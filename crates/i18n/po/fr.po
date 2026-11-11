@@ -12144,6 +12144,12 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Ensuite, l'appliquer aux messages déjà dans {folder}"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "Il n'y a pas de Boîte de réception sur laquelle exécuter les règles"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "There is no data folder to open here"
 msgstr ""

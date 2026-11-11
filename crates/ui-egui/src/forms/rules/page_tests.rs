@@ -369,3 +369,66 @@ fn with_no_account_yet_there_is_no_all_accounts() {
     h.run_steps(3);
     assert!(h.query_by_label("Add Rule").is_some());
 }
+
+/// Two accounts, A's Inbox in view and B chosen in "Rules for": Run Rules Now runs B's rules over
+/// B's Inbox, as Outlook runs the rules of the mailbox chosen, and its tip says whose Inbox; so
+/// does a rule's Run Rule Now. With a folder of B's in view, they run over that folder (#786).
+#[test]
+fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", "a@example.org"), NOW, 0), Services::default());
+    app.autosave = false;
+    let a = app.session.mailbox.accounts[0].id;
+    let b = app.session.mailbox.add_account(mailcraft_model::Account { name: "Work".into(), email: "b@example.org".into(), ..Default::default() });
+    for (account, name) in [(a, "Mine"), (b, "Theirs")] {
+        let rule =
+            json!({"name": name, "account": account, "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "markRead"}]});
+        app.execute("rules.add", rule).unwrap();
+    }
+    let mb = &mut app.session.mailbox;
+    let folder = |mb: &Mailbox, account, kind| mb.folder_of_kind(account, kind).unwrap();
+    let (a_inbox, b_inbox, b_archive) = (folder(mb, a, FolderKind::Inbox), folder(mb, b, FolderKind::Inbox), folder(mb, b, FolderKind::Archive));
+    let mut mail = |folder| mb.add_message(mailcraft_model::Message { folder, subject: "x".into(), ..Default::default() }).unwrap();
+    let (in_a, in_b, archived) = (mail(a_inbox), mail(b_inbox), mail(b_archive));
+    app.session.view.folder = a_inbox;
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(6);
+    let read = |h: &Harness<'_, MailApp>, id: Id| h.state().session.mailbox.message(id).unwrap().read;
+    assert!(h.query_by_label("Mine").is_some());
+    h.get_by_role(egui::accesskit::Role::ComboBox).click();
+    h.run_steps(3);
+    h.get_by_label("b@example.org").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Theirs").is_some() && h.query_by_label("Mine").is_none());
+    // Its tip names the Inbox and whose it is.
+    h.get_by_label("Run Rules Now").hover();
+    h.run_steps(40);
+    assert!(h.query_by_label_contains("over Inbox - b@example.org").is_some(), "the tip names B's Inbox");
+    h.get_by_label("Run Rules Now").click();
+    h.run_steps(3);
+    assert!(read(&h, in_b), "B's rules ran over B's Inbox");
+    assert!(!read(&h, in_a) && !read(&h, archived), "and over nothing else");
+    // A rule's own Run Rule Now: the same Inbox.
+    h.state_mut().session.mailbox.message_mut(in_b).unwrap().read = false;
+    h.get_all_by_label("More for this rule").next().unwrap().click();
+    h.run_steps(3);
+    h.get_by_label("Run Rule Now").hover();
+    h.run_steps(40);
+    assert!(h.query_by_label_contains("Run this rule over Inbox - b@example.org").is_some(), "the rule's tip names B's Inbox");
+    h.get_by_label("Run Rule Now").click();
+    h.run_steps(3);
+    assert!(read(&h, in_b) && !read(&h, in_a) && !read(&h, archived));
+    // A folder of B's in view: over that folder.
+    h.state_mut().session.view.folder = b_archive;
+    h.run_steps(3);
+    h.get_by_label("Run Rules Now").click();
+    h.run_steps(3);
+    assert!(read(&h, archived) && !read(&h, in_a));
+}

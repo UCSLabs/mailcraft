@@ -6406,8 +6406,31 @@ pub(crate) mod rules {
         app: &'a MailApp,
         /// The accounts whose servers keep rules: id and address.
         servers: &'a [(Id, String)],
-        /// The folder in view, by its path: what Run Rule Now runs over.
-        folder: &'a str,
+        /// What Run Rule Now runs over ([`run_over`]), and its name with whose it is; `None` with
+        /// no Inbox to run over.
+        folder: Option<(Id, &'a str)>,
+    }
+
+    /// The folder Run Rules Now and a rule's Run Rule Now run over (#786): the one in view when it
+    /// is the chosen account's (with All accounts chosen, any account's), else that account's
+    /// Inbox, so that one account's rules never run over another's mail. `None` with no Inbox.
+    fn run_over(mb: &Mailbox, account: Id, in_view: Id) -> Option<Id> {
+        match mb.folder(in_view) {
+            Some(f) if account == 0 || f.account == account => Some(in_view),
+            _ if account == 0 => mb.inbox(),
+            _ => mb.folder_of_kind(account, FolderKind::Inbox),
+        }
+    }
+
+    /// A folder as the tips of Run Rules Now name it: its path and whose it is, so that one
+    /// account's Inbox isn't taken for another's (#786).
+    fn over_name(mb: &Mailbox, folder: Id) -> String {
+        let path = crate::nav::folder_path(mb, folder);
+        let account = mb.folder(folder).and_then(|f| mb.account(f.account));
+        match account.map(|a| if a.email.trim().is_empty() { a.name.trim() } else { a.email.trim() }) {
+            Some(who) if !who.is_empty() => crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", &path), ("mailbox", who)]),
+            _ => path,
+        }
     }
 
     /// Whether a rule can go one place up or down in its list: `Err` with why not, in words, or
@@ -6529,15 +6552,22 @@ pub(crate) mod rules {
         }
     }
 
-    /// The menu of a rule's "⋯" button: run it now over the folder in view, keep it on a server
-    /// that can, delete it.
+    /// The menu of a rule's "⋯" button: run it now over the folder in view (or its account's
+    /// Inbox), keep it on a server that can, delete it.
     fn rule_menu(ui: &mut Ui, rows: &Rows<'_>, r: &Rule, to: &[&(Id, String)], run: &mut Option<(&'static str, Value)>) {
         let fixed = r.read_only();
-        let over = crate::i18n::fmt(tl!("Run this rule over {folder}"), &[("folder", &shown(rows.folder, 80))]);
-        let why_not = if r.known() { tl!("Switch the rule on to run it") } else { tl!("MailCraft can't run a rule with parts it can't show") };
-        let can_run = r.enabled && r.known();
-        if ui.add_enabled(can_run, egui::Button::new(tl!("Run Rule Now"))).on_hover_text(over).on_disabled_hover_text(why_not).clicked() {
-            *run = Some(("rules.run", json!({"id": r.id})));
+        let over = rows.folder.map(|(_, name)| crate::i18n::fmt(tl!("Run this rule over {folder}"), &[("folder", &shown(name, 80))]));
+        let why_not = match rows.folder {
+            None => tl!("There is no Inbox to run the rules over"),
+            Some(_) if r.known() => tl!("Switch the rule on to run it"),
+            Some(_) => tl!("MailCraft can't run a rule with parts it can't show"),
+        };
+        let can_run = r.enabled && r.known() && rows.folder.is_some();
+        let button = ui.add_enabled(can_run, egui::Button::new(tl!("Run Rule Now"))).on_hover_text(over.unwrap_or_default());
+        if button.on_disabled_hover_text(why_not).clicked()
+            && let Some((folder, _)) = rows.folder
+        {
+            *run = Some(("rules.run", json!({"id": r.id, "folder": folder})));
             ui.close();
         }
         match to {
@@ -6845,11 +6875,13 @@ pub(crate) mod rules {
                 mb.rules_in_order(account).into_iter().filter_map(|i| mb.rules.get(i)).filter(|r| r.account == account).cloned().collect();
             let (there, here): (Vec<Rule>, Vec<Rule>) = rules.into_iter().partition(|r| r.account == account && r.keep == Keep::Server);
             let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id)).collect::<Vec<_>>();
-            let folder_in_view = crate::nav::folder_path(mb, app.session.view.folder);
+            // What Run Rules Now runs over: the chosen account's mail, named with whose it is.
+            let run_in = run_over(mb, account, app.session.view.folder);
+            let over = run_in.map(|f| over_name(mb, f)).unwrap_or_default();
             let marks: Vec<(Id, String)> = there.iter().chain(&here).map(|r| (r.id, mark(app, r, account))).collect();
             let held = app.rules_held(account);
             let gone = if held { mb.rule_gone.iter().filter(|g| g.account == account && !g.id.is_empty()).count() } else { 0 };
-            let rows = Rows { app, servers: &servers, folder: &folder_in_view };
+            let rows = Rows { app, servers: &servers, folder: run_in.map(|f| (f, over.as_str())) };
             let mut new = false;
             let ran = self.ran;
             let (query, unfolded) = (&mut self.query, &mut self.unfolded);
@@ -6936,11 +6968,16 @@ pub(crate) mod rules {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let tip = crate::i18n::fmt(tl!("Run every rule that is switched on over {folder}"), &[("folder", &folder_in_view)]);
+                    let tip = crate::i18n::fmt(tl!("Run every rule that is switched on over {folder}"), &[("folder", &over)]);
                     // The rules of All accounts run over any account's mail too.
                     let any = !(there.is_empty() && here.is_empty()) || any_apart;
-                    if ui.add_enabled(any, egui::Button::new(tl!("Run Rules Now"))).on_hover_text(tip).clicked() {
-                        *run = Some(("rules.run", json!({})));
+                    let button = ui.add_enabled(any && run_in.is_some(), egui::Button::new(tl!("Run Rules Now"))).on_hover_text(tip);
+                    let button =
+                        if run_in.is_none() { button.on_disabled_hover_text(tl!("There is no Inbox to run the rules over")) } else { button };
+                    if button.clicked()
+                        && let Some(folder) = run_in
+                    {
+                        *run = Some(("rules.run", json!({"folder": folder})));
                     }
                     if let Some(n) = ran {
                         let found = tln!(n, "{n} message matched", "{n} messages matched");

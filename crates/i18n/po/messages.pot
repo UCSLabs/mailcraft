@@ -10545,6 +10545,11 @@ msgid "Then run it over the mail already in {folder}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "There is no Inbox to run the rules over"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "There is no data folder to open here"
 msgstr ""
