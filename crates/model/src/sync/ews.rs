@@ -159,6 +159,12 @@ pub struct EwsDirectoryRequest {
     pub from: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub to: i64,
+    /// The public folders the owner picked to be shown (#1263): each read, never written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub public: Vec<crate::PublicFolder>,
+    /// List the calendars and address books of the public folders, for the owner to pick from.
+    #[serde(skip_serializing_if = "is_false")]
+    pub browse_public: bool,
     /// The calendar changes made here, first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes: Option<EventsUpload>,
@@ -227,6 +233,14 @@ pub struct EwsDirectoryResult {
     /// How the run signed in, `basic` or `ntlm`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signed_in_with: String,
+    /// The request asked for a listing of the public folders (`browse_public`): whether or not
+    /// one came, the asking is answered.
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_browsed: bool,
+    /// The calendars and address books found in the public folders, when they were listed; `None`
+    /// when they weren't asked for or couldn't be listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_listing: Option<Vec<crate::PublicFolder>>,
 }
 
 impl EwsDirectoryResult {
@@ -271,6 +285,17 @@ impl EwsDirectoryResult {
         // (A calendar or contacts folder with more items than are taken is taken as far as they
         // go, and not as whole, by the merge: never refused here with what became of the changes
         // sent.)
+        if let Some(listing) = &self.public_listing {
+            if listing.len() > crate::MAX_PUBLIC_LISTING {
+                return Err(TOO_MANY);
+            }
+            if !listing
+                .iter()
+                .all(|folder| id_ok(&folder.id) && folder.name.chars().take(crate::MAX_PUBLIC_NAME + 1).count() <= crate::MAX_PUBLIC_NAME)
+            {
+                return Err("names a public folder that can't be one");
+            }
+        }
         Ok(())
     }
 
@@ -294,6 +319,8 @@ impl std::fmt::Debug for EwsDirectoryRequest {
             .field("account", &self.account)
             .field("calendars", &self.calendars)
             .field("contacts", &self.contacts)
+            .field("public", &self.public.len())
+            .field("browse_public", &self.browse_public)
             .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
             .field("contact_changes", &self.contact_changes.as_ref().map(|upload| upload.ops.len()))
             .field("background", &self.background)
@@ -688,6 +715,12 @@ pub struct EwsMailResult {
 /// Whether `id` may be a server id of a folder or an item: not empty, at most [`MAX_EWS_ID`] bytes,
 /// no control character. Nothing else is assumed of it.
 fn id_ok(id: &str) -> bool {
+    ews_id_ok(id)
+}
+
+/// [`id_ok`], for the rest of the model: whether `id` may be an Exchange server's id of a folder or
+/// an item.
+pub fn ews_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_EWS_ID && !id.chars().any(char::is_control)
 }
 

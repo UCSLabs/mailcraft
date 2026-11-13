@@ -277,6 +277,7 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod public_folders;
 mod read_delay;
 pub mod reading;
 mod recent_attachments;

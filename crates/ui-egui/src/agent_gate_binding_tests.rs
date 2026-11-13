@@ -207,6 +207,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.subscribe", r#"{"address": "https://cal.example.org/private/token/x.ics"}"#, Setup::None),
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
+    ("publicFolders.open", r#"{"id": "pf-1"}"#, Setup::None),
+    ("publicFolders.close", r#"{"id": "pf-1"}"#, Setup::None),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
     ("calendar.moveToAccount", "{}", Setup::None),
     ("ui.checkCalendar", "{}", Setup::None),

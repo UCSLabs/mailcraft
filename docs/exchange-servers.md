@@ -8,6 +8,26 @@ yet). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
+The calendars and address books of the organisation's public folders (#1263) are listed only when
+the owner asks for the list (Public Folders, on the Calendar's and People's Home tabs): the next
+Send/Receive walks the public folder tree from its top one level at a time (`FindFolder`,
+`Shallow`, within caps on the folders, the depth and the requests) and keeps the folders whose
+class is a calendar or an address book, with the names of the folders they lie in. Those the owner
+ticks are read at each Send/Receive beside the account's own, read-only, listed under Public
+Folders; nothing in them is written. The requests carry no `X-AnchorMailbox` or
+`X-PublicFolderMailbox` routing headers: an organisation's own Exchange Server sends them on to the
+public folder mailbox that holds the folder, and Exchange Online, which wants them, is never
+reached through Exchange Web Services with a password.
+
+## Calendar acceptance on a hosted EWS mailbox
+
+On Linux, the EWS directory runner discovered the default calendar over HTTPS and created a
+disposable appointment without attendees. A separate calendar read returned its subject and
+server ID. The runner changed the subject, read back the change, deleted the appointment and
+verified its absence in a complete read of the same time window. This check exercised the
+directory runner with a test transport, independently of the desktop window and its scheduler.
+The server product and version were not established.
+
 ## Grommunio
 
 **Seen:** Grommunio's own container deployment, Gromox 3.13.33 (October 2026), one domain, three
@@ -181,7 +201,8 @@ server, with the numbers published on #964; the stand-in's tests reproduce what 
 ## Not yet tried
 
 Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
-and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
+and modern sign-in (not built), a shared mailbox, Autodiscover from an address, and the public
+folders of a real organisation.
 
 ## Revision history
 

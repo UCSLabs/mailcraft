@@ -302,6 +302,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
         }
+        // The public folders' calendars and books the owner picked, and their listing when asked.
+        if mailbox.is_none() {
+            self.public_folders(request, out).await?;
+        }
         Ok(())
     }
 

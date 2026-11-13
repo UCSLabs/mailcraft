@@ -151,6 +151,20 @@ pub fn ews_directory_request(
         .collect();
     // The address books ride the same run: they are read whole, and what waits in the queue of
     // contact changes goes first (the days on screen read calendars alone).
+    // The public folders' calendars and books the owner picked, and their listing when asked (#1263).
+    // A read of the calendar alone takes their calendars and nothing else (#1274).
+    let (public, browse_public) = if a.is_shared() {
+        (Vec::new(), false)
+    } else {
+        let public = a
+            .opened_public
+            .iter()
+            .filter(|picked| whole || picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+            .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+            .cloned()
+            .collect();
+        (public, whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked))
+    };
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,
@@ -165,6 +179,8 @@ pub fn ews_directory_request(
         contacts: whole && a.keeps_contacts(),
         from,
         to,
+        public,
+        browse_public,
         changes,
         contact_changes,
         read_at: s.now(),
@@ -234,6 +250,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     // (Whether the calendar list was taken in: one with no main calendar takes nothing in.)
     let mut list_taken = false;
+    let before: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account).map(|c| c.id).collect();
     if let Some(list) = &result.calendars {
         let applied = super::remote::apply_calendars(s, list)?;
         counts["calendars"] = applied.get("added").cloned().unwrap_or_else(|| json!(0));
@@ -276,6 +293,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         books_gone = dropped;
         said.extend(kept);
     }
+    super::public_folders::after_run(s, result, &before);
     if uploaded || contacts_sent || books_gone || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
         s.mailbox_changed();
     }
