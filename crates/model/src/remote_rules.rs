@@ -88,15 +88,16 @@ impl RemoteRule {
                 if words.len() > MAX_WORDS_EACH {
                     note(CUT_PARTS);
                 }
+                let longest = if matches!(condition, Condition::From(_) | Condition::SentTo(_)) { crate::MAX_ADDRESS } else { MAX_WORDS };
                 let mut tidied: Vec<String> = Vec::new();
                 for t in words.iter().take(MAX_WORDS_EACH) {
-                    let word = line(t, MAX_WORDS);
+                    let word = line(t, longest);
                     if word.is_empty() {
                         note(CUT_EMPTY);
-                    } else if t.trim().chars().count() > MAX_WORDS {
+                    } else if t.trim().chars().count() > longest {
                         note(CUT_WORDS);
                     }
-                    if !word.is_empty() && !tidied.iter().any(|w| w.eq_ignore_ascii_case(&word)) {
+                    if !word.is_empty() && !tidied.iter().any(|w| crate::rule::same_word(condition.word_kind(), w, &word)) {
                         tidied.push(word);
                     }
                 }
@@ -116,7 +117,7 @@ impl RemoteRule {
                 Action::MoveTo(_) | Action::CopyTo(_) => {}
                 // What no server's rule does (a server's list that says so is not believed): such a
                 // rule would do it here, at Run Rules Now (#566).
-                Action::DeleteForGood | Action::FlagFor(_) | Action::ClearFlag | Action::ClearCategories => note(CUT_NOT_SERVERS),
+                Action::FlagFor(_) | Action::ClearFlag | Action::ClearCategories => note(CUT_NOT_SERVERS),
                 Action::Categorize(c) => match clean_name(&c) {
                     Some(name) if c.trim().chars().count() <= MAX_NAME => actions.push(Action::Categorize(name)),
                     _ => note(CUT_CATEGORY),

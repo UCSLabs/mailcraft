@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An agent's undo or redo that takes a message away asks for Delete, as `mail.delete` does for
 //! the messages it deletes for good (#473).
+//! A refused undo or redo leaves the undo and redo stacks as they were (#767).
 
 use std::sync::Arc;
 
@@ -47,7 +48,7 @@ fn undo_of_a_copy_asks_for_delete() {
     s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
     assert!(asks_delete(&s, "edit.undo"));
     assert_eq!(check(&s, "edit.undo", &json!({}), &[Class::Delete]), Verdict::Run);
-    assert!(describe(&s, "edit.undo", &json!({})).contains("messages"));
+    assert!(describe(&s, "edit.undo", &json!({})).contains("takes away 1 message"));
 }
 
 #[test]
@@ -145,14 +146,14 @@ fn a_step_that_takes_mail_and_reverts_the_accounts_is_described_with_the_account
     let mut s = sample();
     let (m, other) = message_and_other_folder(&s);
     s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
-    assert!(describe(&s, "edit.undo", &json!({})).contains("messages"));
+    assert!(describe(&s, "edit.undo", &json!({})).contains("takes away 1 message"));
     if let Some(step) = s.history.last_mut() {
         step.mailbox.accounts.pop();
     }
     assert!(s.undo_takes_mail(false));
     assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
     let d = describe(&s, "edit.undo", &json!({}));
-    assert!(d.contains("accounts"), "{d}");
+    assert!(d.contains("accounts") && d.contains("takes away"), "{d}");
 }
 
 #[test]
@@ -232,4 +233,291 @@ fn the_gate_agrees_with_what_the_undo_drops() {
             }
         }
     }
+}
+
+/// The accounts changed since the last step, by no step of their own: undoing it puts them back.
+fn accounts_changed_since(s: &mut Session) {
+    if let Some(a) = s.mailbox.accounts.first_mut() {
+        a.name.push_str(" (renamed)");
+    }
+}
+
+/// A draft of the sample's and a message that isn't one, in one account, and a folder of it
+/// that holds neither.
+fn draft_message_and_folder(s: &Session) -> (Id, Id, Id) {
+    let mb = &s.mailbox;
+    let d = mb.messages.values().find(|m| m.draft && !m.subject.trim().is_empty()).unwrap();
+    let m = mb.messages.values().find(|m| !m.draft && m.account == d.account && !m.subject.trim().is_empty()).unwrap();
+    let other =
+        mb.folders.iter().find(|f| f.account == d.account && f.id != d.folder && f.id != m.folder && f.kind == FolderKind::Custom).unwrap().id;
+    (d.id, m.id, other)
+}
+
+fn subject(s: &Session, id: Id) -> String {
+    format!("\u{201c}{}\u{201d}", s.mailbox.message(id).unwrap().subject.trim())
+}
+
+#[test]
+fn a_step_that_reverts_the_accounts_and_takes_mail_is_asked_as_both() {
+    // The question about the accounts names the messages too, and a yes to it covers them;
+    // Accounts allowed in advance doesn't, so Delete is asked.
+    let mut s = sample();
+    let (m, other) = message_and_other_folder(&s);
+    s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
+    accounts_changed_since(&mut s);
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
+    assert_eq!(also(&s, "edit.undo", &json!({}), Class::Accounts), vec![Class::Delete]);
+    assert_eq!(answered(&s, "edit.undo", &json!({}), &[], Class::Accounts), Verdict::Run);
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[Class::Accounts]), Verdict::Ask(Class::Delete, _)));
+    assert_eq!(answered(&s, "edit.undo", &json!({}), &[Class::Accounts], Class::Delete), Verdict::Run);
+    assert_eq!(check(&s, "edit.undo", &json!({}), &[Class::Accounts, Class::Delete]), Verdict::Run);
+    // Run with both in its grant, as the window runs it after the yes: the copy goes.
+    let before = s.mailbox.messages.len();
+    s.agent = Some(vec![Class::Accounts, Class::Delete]);
+    let r = s.run("edit.undo", &json!({}));
+    s.agent = None;
+    r.unwrap();
+    assert_eq!(s.mailbox.messages.len(), before - 1);
+    assert!(!s.mailbox.accounts.iter().any(|a| a.name.ends_with(" (renamed)")));
+}
+
+#[test]
+fn a_step_that_reverts_the_accounts_and_takes_no_mail_asks_nothing_more() {
+    let mut s = sample();
+    let (m, _) = message_and_other_folder(&s);
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    accounts_changed_since(&mut s);
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
+    assert!(also(&s, "edit.undo", &json!({}), Class::Accounts).is_empty());
+    assert_eq!(check(&s, "edit.undo", &json!({}), &[Class::Accounts]), Verdict::Run);
+    // Nor is a step asked as Delete asked for it twice.
+    let mut s = sample();
+    let (m, other) = message_and_other_folder(&s);
+    s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
+    assert!(also(&s, "edit.undo", &json!({}), Class::Delete).is_empty());
+}
+
+#[test]
+fn an_unsaved_undo_that_reverts_the_accounts_and_takes_mail_is_covered_by_its_yes() {
+    let mut s = sample();
+    let (m, other) = message_and_other_folder(&s);
+    s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
+    accounts_changed_since(&mut s);
+    let params = json!({"unsaved": {"form": "appointment", "title": "Lunch"}});
+    assert!(matches!(check(&s, "edit.undo", &params, &[Class::Accounts, Class::Delete]), Verdict::Ask(Class::Accounts, _)));
+    assert_eq!(also(&s, "edit.undo", &params, Class::Accounts), vec![Class::Delete]);
+    assert_eq!(answered(&s, "edit.undo", &params, &[], Class::Accounts), Verdict::Run);
+}
+
+#[test]
+fn the_question_about_the_accounts_names_the_messages_taken_too() {
+    let mut s = sample();
+    let (m, other) = message_and_other_folder(&s);
+    s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
+    accounts_changed_since(&mut s);
+    let d = describe(&s, "edit.undo", &json!({}));
+    assert!(d.contains("the accounts") && d.contains("takes away 1 message") && d.contains(&subject(&s, m)), "{d}");
+}
+
+#[test]
+fn an_undo_of_a_copy_of_a_draft_and_a_message_names_both() {
+    // The draft is said, and so is the other message the undo takes away.
+    let mut s = sample();
+    let (d, m, other) = draft_message_and_folder(&s);
+    s.run("mail.copy", &json!({"ids": [d, m], "folder": other})).unwrap();
+    assert!(asks_delete(&s, "edit.undo"));
+    let text = describe(&s, "edit.undo", &json!({}));
+    assert!(text.contains("in Drafts"), "{text}");
+    assert!(text.contains(&subject(&s, d)) && text.contains(&subject(&s, m)), "{text}");
+    assert!(text.contains("takes away 1 message"), "{text}");
+}
+
+#[test]
+fn an_undo_that_takes_a_draft_alone_says_only_the_draft() {
+    let mut s = sample();
+    let (d, _, other) = draft_message_and_folder(&s);
+    s.run("mail.copy", &json!({"ids": [d], "folder": other})).unwrap();
+    let text = describe(&s, "edit.undo", &json!({}));
+    assert!(text.contains("in Drafts") && !text.contains("takes away 1 message"), "{text}");
+}
+
+#[test]
+fn a_redo_that_reverts_the_accounts_and_deletes_for_good_is_asked_as_both() {
+    let mut s = sample();
+    let (m, _) = message_and_other_folder(&s);
+    s.run("mail.deletePermanently", &json!({"ids": [m]})).unwrap();
+    assert!(s.undo());
+    accounts_changed_since(&mut s);
+    assert!(matches!(check(&s, "edit.redo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
+    assert_eq!(also(&s, "edit.redo", &json!({}), Class::Accounts), vec![Class::Delete]);
+    assert!(describe(&s, "edit.redo", &json!({})).contains("takes away 1 message"));
+    assert!(matches!(check(&s, "edit.redo", &json!({}), &[Class::Accounts]), Verdict::Ask(Class::Delete, _)));
+}
+
+#[test]
+fn a_step_that_reverts_the_accounts_and_removes_a_contact_needs_delete_too() {
+    // Not messages, but gone for good all the same: the yes to the accounts covers it, and the
+    // question says so; Accounts allowed in advance doesn't.
+    let mut s = sample();
+    s.run("people.new", &json!({"first": "Noor", "email": "noor@example.org"})).unwrap();
+    accounts_changed_since(&mut s);
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
+    assert_eq!(also(&s, "edit.undo", &json!({}), Class::Accounts), vec![Class::Delete]);
+    let d = describe(&s, "edit.undo", &json!({}));
+    assert!(d.contains("the accounts") && d.contains("takes away contacts, events, tasks, calendars or categories made since, for good"), "{d}");
+    // Not a restore: nothing says the contact comes back.
+    assert!(!d.contains("deleted back"), "{d}");
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[Class::Accounts]), Verdict::Ask(Class::Delete, _)));
+    assert_eq!(check(&s, "edit.undo", &json!({}), &[Class::Accounts, Class::Delete]), Verdict::Run);
+}
+
+#[test]
+fn a_step_that_removes_a_contact_and_takes_mail_names_both() {
+    let mut s = sample();
+    let (m, other) = message_and_other_folder(&s);
+    let made = s.run("people.new", &json!({"first": "Noor", "email": "noor@example.org"})).unwrap()["id"].as_u64().unwrap();
+    s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
+    // The same step made the contact too.
+    if let Some(step) = s.history.last_mut() {
+        step.mailbox.contacts.remove(&made);
+        step.touched = crate::undo::touched(&step.mailbox, &s.mailbox);
+    }
+    assert!(asks_delete(&s, "edit.undo"));
+    let d = describe(&s, "edit.undo", &json!({}));
+    assert!(d.contains("takes away contacts") && d.contains("takes away 1 message"), "{d}");
+}
+
+#[test]
+fn the_steps_moved_count_changes_with_every_step_and_nothing_else() {
+    let mut s = sample();
+    let (m, _) = message_and_other_folder(&s);
+    let start = s.undo_steps_moved();
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    let flagged = s.undo_steps_moved();
+    assert_ne!(flagged, start);
+    arrive(&mut s);
+    assert_eq!(s.undo_steps_moved(), flagged, "mail coming in is no step");
+    assert!(s.undo());
+    let undone = s.undo_steps_moved();
+    assert_ne!(undone, flagged);
+    assert!(s.redo());
+    let redone = s.undo_steps_moved();
+    assert_ne!(redone, undone);
+    s.forget_history();
+    assert_ne!(s.undo_steps_moved(), redone);
+}
+
+#[test]
+fn an_import_kept_as_one_step_moves_the_steps_count() {
+    let mut s = sample();
+    let (m, _) = message_and_other_folder(&s);
+    let before = s.undo_steps_moved();
+    let categories = s.mailbox.categories.clone();
+    s.keep_import_step("Import", &[m], &[], &[], categories);
+    assert_eq!(s.undo_label(), Some("Import"));
+    assert_ne!(s.undo_steps_moved(), before, "a question asked before the import is about another step");
+}
+
+/// The labels and depths of the undo and redo stacks.
+fn stacks(s: &Session) -> (Option<&'static str>, Option<&'static str>, usize, usize) {
+    (s.undo_label(), s.redo_label(), s.history.len(), s.redo.len())
+}
+
+/// A message the owner flags and then puts in its account's Outbox, and the folder it was in.
+fn into_outbox(s: &mut Session) -> (Id, Id) {
+    let (m, _) = message_and_other_folder(s);
+    let message = s.mailbox.message(m).unwrap();
+    let (account, from) = (message.account, message.folder);
+    let outbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Outbox && f.account == account).unwrap().id;
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    s.run("mail.move", &json!({"ids": [m], "folder": outbox})).unwrap();
+    (m, from)
+}
+
+#[test]
+fn a_refused_undo_leaves_the_stacks_as_they_were() {
+    // The owner makes an appointment and flags a message; undoing the appointment would take it
+    // away while the owner is changing it in a window: refused after the undo ran (#767).
+    let mut s = sample();
+    let made = s.run("calendar.new", &json!({"title": "Retro", "start": "2026-10-16T10:00"})).unwrap()["id"].as_u64().unwrap();
+    let (m, _) = message_and_other_folder(&s);
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    s.undo();
+    let was = stacks(&s);
+    let mailbox = s.mailbox.clone();
+    s.owner_changing = vec![made];
+    s.agent = Some(Class::ALL.to_vec());
+    let refused = s.run("edit.undo", &json!({}));
+    s.agent = None;
+    s.owner_changing = Vec::new();
+    assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
+    assert_eq!(stacks(&s), was);
+    assert!(s.mailbox == mailbox);
+    // The owner's undo undoes the step that was on top, and the redo still redoes the flag last.
+    assert!(s.undo());
+    assert!(s.mailbox.event(made).is_none());
+    assert!(s.redo());
+    assert_eq!(s.redo_label(), was.1);
+    assert!(s.redo() && !s.can_redo());
+}
+
+#[test]
+fn a_refused_redo_leaves_the_stacks_as_they_were() {
+    let mut s = sample();
+    let (m, from) = into_outbox(&mut s);
+    s.undo();
+    let was = stacks(&s);
+    let mailbox = s.mailbox.clone();
+    s.agent = Some(Vec::new());
+    let refused = s.run("edit.redo", &json!({}));
+    s.agent = None;
+    assert!(refused.unwrap_err().to_string().contains("nothing was changed"));
+    assert_eq!(stacks(&s), was);
+    assert!(s.mailbox == mailbox);
+    assert_eq!(s.mailbox.message(m).unwrap().folder, from);
+    assert!(s.redo());
+    assert_ne!(s.mailbox.message(m).unwrap().folder, from);
+    assert!(!s.can_redo());
+}
+
+#[test]
+fn a_redo_refused_for_an_appointment_the_owner_is_changing_leaves_the_stacks() {
+    // The owner deletes an appointment and undoes that; an agent's redo would take it away again
+    // while the owner is changing it in a window, whatever the agent is allowed.
+    let mut s = sample();
+    let event = s.mailbox.events.values().find(|e| !e.title.is_empty() && e.recurrence.is_none()).unwrap().id;
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    s.undo();
+    let was = stacks(&s);
+    s.owner_changing = vec![event];
+    s.agent = Some(Class::ALL.to_vec());
+    let refused = s.run("edit.redo", &json!({}));
+    s.agent = None;
+    s.owner_changing = Vec::new();
+    assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
+    assert_eq!(stacks(&s), was);
+    assert!(s.mailbox.event(event).is_some());
+    assert!(s.redo());
+    assert!(s.mailbox.event(event).is_none());
+}
+
+#[test]
+fn an_account_list_of_categories_the_step_lacks_is_taken_away_and_asked_about() {
+    // An account's own list of categories that came since the step: the undo takes the whole
+    // list away (the step has none for it), so it asks for Delete, and with the accounts it
+    // asks for Delete too.
+    let mut s = sample();
+    let (m, _) = message_and_other_folder(&s);
+    let account = s.mailbox.message(m).unwrap().account;
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    assert!(!s.mailbox.account_categories.contains_key(&account));
+    let fresh = mailcraft_model::Category { name: "Fresh".into(), color: mailcraft_model::GREY_CATEGORY };
+    s.mailbox.account_categories.insert(account, vec![fresh]);
+    assert!(s.undo_removes_items(false));
+    assert!(asks_delete(&s, "edit.undo"));
+    accounts_changed_since(&mut s);
+    assert_eq!(also(&s, "edit.undo", &json!({}), Class::Accounts), vec![Class::Delete]);
+    // What the gate says is what the undo does.
+    assert!(s.undo());
+    assert!(!s.mailbox.account_categories.get(&account).is_some_and(|l| l.iter().any(|c| c.name == "Fresh")));
 }

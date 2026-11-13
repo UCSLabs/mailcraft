@@ -18,10 +18,7 @@
 //!   still is, as that server message, or to the folder on this computer it came from; a copy is
 //!   taken away here again (its source is where it was). Said once per run and kind, as other
 //!   refusals are (R3 spec S20). A move whose original was gone already is kept in a folder on
-//!   this computer: it is all there is of it. A copy whose source was deleted for good here
-//!   meanwhile, by the owner or by a rule that copies and then deletes, brings the source back:
-//!   its delete on its own server waited for this answer ([`Mailbox::copy_waits_for`],
-//!   [`original_back`], #566). One whose source can't be brought back is kept on this computer.
+//!   this computer: it is all there is of it.
 //! - **No answer**, or a shared mailbox's 403 that isn't "no access": it waits for the next run,
 //!   where the copy is looked for by its marker before it is made again.
 //! - Moved on, deleted or undone meanwhile: a copy made all the same is deleted there again.
@@ -48,8 +45,9 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
         if *a != account {
             continue;
         }
-        // (Not one whose text couldn't be read here: the original is all there is of it.)
-        let readable = |m: &Message| !m.kept.as_deref().is_some_and(|k| k.failed);
+        // (Not one whose text couldn't be read here, nor one not here whole: the original is all
+        // there is of it, #793.)
+        let readable = |m: &Message| !m.kept.as_deref().is_some_and(|k| k.failed) && !m.unfetched && !m.incomplete && m.not_downloaded == 0;
         let Some(m) = mb.message(*message).filter(|m| m.account == account && m.server.is_none() && Some(m.folder) != outbox && readable(m)) else {
             continue;
         };
@@ -58,9 +56,16 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
         if out.len() >= limit || (!out.is_empty() && spent.saturating_add(m.size()) > PLACE_BYTES) {
             continue;
         }
-        spent = spent.saturating_add(m.size());
-        match s.loaded_message(m.id) {
-            Ok(m) => out.push(PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now))),
+        // (Nor one whose original can't be read while the copy it came from may hold it, #30:
+        // made of its parts, it would be taken for the message, and that copy let go. Only what
+        // goes counts toward what a run carries.)
+        let size = m.size();
+        match s.placeable(m) {
+            Ok(None) => log::warn!("message {} waits to go to another mailbox: the bytes it came as can't be read here, and are asked for", m.id),
+            Ok(Some(m)) => {
+                spent = spent.saturating_add(size);
+                out.push(PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now)));
+            }
             Err(e) => log::warn!("message {} waits to go to another mailbox: {e}", m.id),
         }
     }
@@ -80,14 +85,22 @@ pub(crate) fn unreadable_waiting(s: &Session, account: Id) -> Vec<String> {
         let Some(m) = mb.message(*message).filter(|m| *a == account && m.account == account && m.uid == 0 && m.server.is_none()) else {
             continue;
         };
-        if Some(m.folder) == outbox || m.unfetched || m.incomplete || m.not_downloaded > 0 {
-            continue;
-        }
         if taken >= MAX_PLACES || (taken > 0 && spent.saturating_add(m.size()) > PLACE_BYTES) {
             break;
         }
+        // One whose original can't be read while the copy it came from may hold it waits for it
+        // from there, and says so once for each reason (#30), whatever else it waits for; one
+        // whose original nothing else can hold goes made of its parts.
+        if let Some(notice) = s.held_notice(m) {
+            said.extend(notice);
+            taken += 1;
+            continue;
+        }
+        if Some(m.folder) == outbox || m.unfetched || m.incomplete || m.not_downloaded > 0 {
+            continue;
+        }
         spent = spent.saturating_add(m.size());
-        if m.kept.as_deref().is_some_and(|k| k.failed) || !s.readable_whole(m) {
+        if m.kept.as_deref().is_some_and(|k| k.failed) || !s.parts_readable(m) {
             let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(80).collect();
             said.push(format!("Couldn't put \"{subject}\" on the server: it couldn't be read on this computer"));
         } else {
@@ -95,6 +108,20 @@ pub(crate) fn unreadable_waiting(s: &Session, account: Id) -> Vec<String> {
         }
     }
     said
+}
+
+/// What is said once of the messages moved out of `account` onto this computer that wait for the
+/// bytes they came as (#30, [`Session::held_notice`]): this account's run says it, as no run of
+/// theirs does. As far as a run looks ([`MAX_PLACES`]).
+pub(crate) fn held_for_this_computer(s: &Session, account: Id) -> Vec<String> {
+    let mb = &s.mailbox;
+    let local = |m: &Message| mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local);
+    let moved = mb.pending.iter().filter_map(|p| match p {
+        mailcraft_model::Pending::Move { message, .. } if p.account() == account => Some(*message),
+        _ => None,
+    });
+    let out = mb.messages.values().filter(|m| m.moving_out.as_ref().is_some_and(|o| o.account == account)).map(|m| m.id);
+    moved.chain(out).filter_map(|id| mb.message(id)).filter(|m| local(m)).take(MAX_PLACES).filter_map(|m| s.held_notice(m).flatten()).collect()
 }
 
 /// Whether `m`, moved here out of an account whose server still has the original, is safe where
@@ -105,14 +132,28 @@ pub(crate) fn unreadable_waiting(s: &Session, account: Id) -> Vec<String> {
 /// Only when `read` are its parts read back, which is done for a change that goes into a request:
 /// a count of what waits to go, which a host asks for every few seconds, reads no file, and
 /// counts one that can't be read as it does a change the server refused.
+///
+/// And, of a Digitally signed or Encrypted message (#30), only once the bytes it came as can't be
+/// lost with the original ([`Message::may_release`]), or, when `read`, are whole on the disk here
+/// ([`Session::original_readable`], whatever account it is in): the gate every release of a copy
+/// something was moved out of goes through.
 pub(crate) fn safe_here(s: &Session, m: &Message, saved: bool, read: bool) -> bool {
+    let released = || {
+        if m.may_release() || !read || s.original_readable(m, saved) {
+            return true;
+        }
+        // Read and lost: asked for from the copy it came from.
+        let _ = s.held_for_original(m);
+        false
+    };
     if s.mailbox.is_graph(m.account) {
-        m.server.as_ref().is_some_and(|server| !server.gone && !server.id.is_empty())
+        m.server.as_ref().is_some_and(|server| !server.gone && !server.id.is_empty()) && released()
     } else if s.mailbox.puts_on_server(m.account) {
-        m.uid != 0
+        m.uid != 0 && released()
     } else {
         let whole = !m.unfetched && !m.incomplete && m.not_downloaded == 0 && !m.kept.as_deref().is_some_and(|k| k.failed);
-        whole && (saved || s.saved_whole.contains(&m.id)) && (!read || s.readable_whole(m))
+        // (Whole with the bytes it came as, or of its parts once those can't be lost.)
+        whole && (saved || s.saved_whole.contains(&m.id)) && (!read || (s.parts_readable(m) && released()))
     }
 }
 
@@ -152,9 +193,9 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
         // Made, but which one isn't said: found by its marker next time.
         return false;
     }
-    let (copy, from, source) = match mb.queued.get(entry) {
-        Some(Queued::PlaceMessage { copy, from, source, .. }) => (*copy, *from, *source),
-        _ => (false, None, None),
+    let (copy, from) = match mb.queued.get(entry) {
+        Some(Queued::PlaceMessage { copy, from, .. }) => (*copy, *from),
+        _ => (false, None),
     };
     mb.queued.remove(entry);
     let to_name = folder_name(mb, account, &change.to, change.to_folder);
@@ -193,8 +234,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
             let Some(m) = mb.message(id) else { return true };
             let subject = m.subject.clone();
             refusals.note(if copy { Kind::Copy } else { Kind::Move }, why, &subject, to_name);
-            let taken_away = original_back(mb, id, copy, source);
-            put_back(mb, id, taken_away, from);
+            put_back(mb, id, copy, from);
             true
         }
     }
@@ -204,20 +244,17 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
 /// folder (`going`, of the account it waits for and the message): it has no copy there, so it
 /// goes back to where it came from (#451).
 pub(crate) fn put_back_waiting(mb: &mut Mailbox, going: impl Fn(&Mailbox, Id, Id) -> bool) {
-    let waiting: Vec<(Id, bool, Option<Id>, Option<Id>)> = mb
+    let waiting: Vec<(Id, bool, Option<Id>)> = mb
         .queued
         .iter()
         .filter_map(|q| match q {
-            Queued::PlaceMessage { account, message, copy, from, source, .. } if going(mb, *account, *message) => {
-                Some((*message, *copy, *source, *from))
-            }
+            Queued::PlaceMessage { account, message, copy, from, .. } if going(mb, *account, *message) => Some((*message, *copy, *from)),
             _ => None,
         })
         .collect();
-    for (message, copy, source, from) in waiting {
+    for (message, copy, from) in waiting {
         mb.queued.retain(|q| !matches!(q, Queued::PlaceMessage { message: other, .. } if *other == message));
-        let taken_away = original_back(mb, message, copy, source);
-        put_back(mb, message, taken_away, from);
+        put_back(mb, message, copy, from);
     }
 }
 
@@ -256,124 +293,8 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
         if let Some(out) = original {
             s.mailbox.queued.push(Queued::DeleteMessage { account: out.account, id: out.id, kept: None });
         }
-        super::account::original_goes(&mut s.mailbox, id);
+        super::account::original_goes(&mut s.mailbox, id, true);
     }
-}
-
-/// Whether a message waiting to be made elsewhere is a copy whose source is still here (`source`;
-/// one queued before #566 names none), which a refusal takes away. One whose source went
-/// meanwhile, deleted for good by its owner or by a rule that copies and then deletes, is all
-/// there is of it: refused, it is kept on this computer, as a move whose original is gone is.
-pub(crate) fn a_copy_of_one_here(mb: &Mailbox, copy: bool, source: Option<Id>) -> bool {
-    copy && source.is_none_or(|s| mb.message(s).is_some())
-}
-
-/// A copy (`id`) that won't be made where it was to go, refused or called off: when its source was
-/// deleted for good here meanwhile, that delete waited for this answer
-/// ([`Mailbox::copy_waits_for`]), so the server still has the original, which comes back here
-/// from what was kept of where and how it lay, with the copy's content (its text and files,
-/// which the copy names for the mailbox file), where its server has it, and the delete is called
-/// off (#566). It comes back once: put back on the Microsoft account it lay in, the deletion of
-/// the IMAP original it was moved there from goes as that move meant it to; put back on the IMAP
-/// account, so does the deletion of the Microsoft original it was moved there from; and one still
-/// being moved out of a Microsoft account, not on the IMAP server yet, goes back as that server's
-/// message, as a refused move does. Then [`a_copy_of_one_here`]: whether the copy is to be taken
-/// away. With nowhere here to put the original back (its folder gone here, a mailbox its server
-/// numbered anew since, or its server no longer has it: deleted on a phone, say), its delete
-/// goes, and the copy is kept on this computer instead.
-pub(crate) fn original_back(mb: &mut Mailbox, id: Id, copy: bool, source: Option<Id>) -> bool {
-    if let Some(source) = source.filter(|s| mb.message(*s).is_none())
-        && let Some(copied) = mb.message(id).cloned()
-    {
-        if original_back_on_graph(mb, source, &copied, false) {
-            for p in &mut mb.pending {
-                if let Pending::Delete { kept, .. } = p
-                    && kept.as_ref().is_some_and(|m| m.id == source)
-                {
-                    *kept = None;
-                }
-            }
-        } else if original_back_on_imap(mb, source, &copied) {
-            for q in &mut mb.queued {
-                if let Queued::DeleteMessage { kept, .. } = q
-                    && kept.as_ref().is_some_and(|m| m.id == source)
-                {
-                    *kept = None;
-                }
-            }
-        } else {
-            original_back_on_graph(mb, source, &copied, true);
-        }
-        if let Ok(m) = mb.message_mut(source) {
-            // Should the server say it is gone since (deleted elsewhere meanwhile), it is kept.
-            m.returned = RETURNED_LISTINGS;
-        }
-    }
-    a_copy_of_one_here(mb, copy, source)
-}
-
-/// [`original_back`] for a Microsoft or an Exchange server account's message, as it lay there,
-/// or (`moving`) as it was being moved out of there. Whether it is back.
-fn original_back_on_graph(mb: &mut Mailbox, source: Id, copied: &Message, moving: bool) -> bool {
-    let at = mb.queued.iter().position(|q| match q {
-        Queued::DeleteMessage { account, id, kept: Some(m) } if m.id == source && !moving => {
-            m.server.as_ref().is_some_and(|s| s.id == *id && !s.gone && mb.folder_by_server(*account, &s.folder).is_some())
-        }
-        Queued::DeleteMessage { account, id, kept: Some(m) } if m.id == source => {
-            m.moving_out.as_ref().is_some_and(|out| out.account == *account && out.id == *id && !out.left && mb.is_graph(*account))
-        }
-        _ => false,
-    });
-    let Some(Queued::DeleteMessage { account, id, kept: Some(mut kept) }) = at.filter(|at| *at < mb.queued.len()).map(|at| mb.queued.remove(at))
-    else {
-        return false;
-    };
-    kept.take_content_of(copied);
-    let out = if moving { kept.moving_out.take() } else { None };
-    match out {
-        Some(out) => {
-            let folder = mb.folder_by_server(account, &out.folder).or_else(|| mb.folder_of_kind(account, FolderKind::Inbox));
-            let Some(folder) = folder else { return false };
-            let server = ServerMessage {
-                id,
-                folder: out.folder,
-                read: kept.read,
-                flag: kept.flag,
-                flag_due: kept.flag_due,
-                categories: kept.categories.clone(),
-                importance: kept.importance,
-                ..Default::default()
-            };
-            kept.server = Some(server);
-            kept.lies_in(folder, account, 0, None);
-            let _ = mb.add_message(*kept);
-        }
-        None => {
-            super::graph_up::put_back(mb, account, &id, Some(kept), None);
-        }
-    }
-    mb.message(source).is_some()
-}
-
-/// [`original_back`] for an IMAP account's message: into the folder that follows the mailbox
-/// the server has it in, under its UID there, as that account's message (not one a Microsoft
-/// server it was moved to has, or was being moved from: that copy goes, as its delete is no
-/// longer held). Whether it is back.
-fn original_back_on_imap(mb: &mut Mailbox, source: Id, copied: &Message) -> bool {
-    let at = mb.pending.iter().position(|p| matches!(p, Pending::Delete { kept: Some(m), uid, .. } if m.id == source && *uid != 0));
-    let Some(Pending::Delete { account, from, uid, kept: Some(kept), .. }) = at.and_then(|at| mb.pending.get(at)).cloned() else { return false };
-    let Some(folder) = mb.folders.iter().find(|f| f.account == account && !f.remote.is_empty() && f.remote == from).map(|f| f.id) else {
-        return false;
-    };
-    if let Some(at) = at {
-        mb.pending.remove(at);
-    }
-    let mut m = *kept;
-    m.take_content_of(copied);
-    let synced = m.synced.take().map(|flags| flags.at(uid));
-    m.lies_in(folder, account, uid, synced);
-    (m.server, m.moving_out) = (None, None);
-    mb.add_message(m).is_ok()
 }
 
 /// A message the destination wouldn't take: a move back to where its original still is, as that
@@ -470,12 +391,9 @@ fn back_on_imap(mb: &mut Mailbox, id: Id) -> bool {
 /// the server says is gone since (deleted elsewhere meanwhile): kept on this computer, in
 /// Imported, as all there is of it (#451). Whether it was one.
 pub(crate) fn kept_instead(mb: &mut Mailbox, id: Id) -> bool {
-    mb.message(id).is_some_and(|m| m.returned > 0) && kept_in_imported(mb, id)
-}
-
-/// The message `id` kept on this computer, in Imported, as all there is of it: none of its
-/// server's. Whether it is.
-pub(crate) fn kept_in_imported(mb: &mut Mailbox, id: Id) -> bool {
+    if !mb.message(id).is_some_and(|m| m.returned > 0) {
+        return false;
+    }
     let Ok(folder) = mb.imported_folder(false) else { return false };
     let Some(account) = mb.folder(folder).map(|f| f.account) else { return false };
     let Ok(m) = mb.message_mut(id) else { return false };

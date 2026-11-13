@@ -24,6 +24,10 @@ use crate::{Address, FlagStatus, Id, Importance, Message, ModelError, Sensitivit
 /// Most words one condition looks for, any of which is enough.
 pub const MAX_WORDS_EACH: usize = 20;
 
+/// Most characters of a word a condition looks for: a longer one is refused, not cut, since a
+/// part of it is found in more mail (#566).
+pub const MAX_WORD: usize = 200;
+
 /// The words of a condition, any of which is enough (Outlook's Search Text): one is written as
 /// text, as rules had it before they took several (#566), so that an earlier MailCraft still
 /// reads it; either is read.
@@ -137,6 +141,15 @@ pub struct RuleClock {
     pub due_hour: u8,
 }
 
+/// The text of `m` a rule reads: none of a message too large to download, whose text here is
+/// MailCraft's note saying so ([`Message::not_downloaded`], which a sender can't set), not the
+/// message's own; nor of one whose text kept beside the mailbox couldn't be brought in, whose text
+/// may be MailCraft's note saying that ([`crate::KeptBody::failed`]). Either is partly here, and a
+/// rule that reads its text can't tell yet.
+fn own_text(m: &Message) -> &str {
+    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) { "" } else { &m.body.text }
+}
+
 /// Whether one of `words` (an empty one looks for nothing) is in one of `texts`, whatever the
 /// letters' case: each text is put in lower case once, for all the words, and only when the texts
 /// before it don't have one.
@@ -150,6 +163,15 @@ fn any_in(words: &[String], texts: &[&str]) -> bool {
 }
 
 impl Condition {
+    /// What its words are, as [`same_word`] compares them.
+    pub fn word_kind(&self) -> Words {
+        match self {
+            Condition::From(_) | Condition::SentTo(_) => Words::Addresses,
+            Condition::Category(_) => Words::Categories,
+            _ => Words::Text,
+        }
+    }
+
     pub fn matches(&self, m: &Message) -> bool {
         self.matches_in(m, &Matching::default())
     }
@@ -164,7 +186,7 @@ impl Condition {
             Condition::FromContains(w) => any(w, &|t| person(&m.from, t)),
             Condition::ToContains(w) => any(w, &|t| m.to.iter().chain(&m.cc).any(|a| person(a, t))),
             Condition::SubjectContains(w) => any(w, &|t| contains_ci(&m.subject, t)),
-            Condition::BodyContains(w) => any_in(w, &[&m.body.text, &m.hidden_text]),
+            Condition::BodyContains(w) => any_in(w, &[own_text(m), &m.hidden_text]),
             Condition::HasAttachment => m.has_attachments(),
             Condition::Importance(i) => m.importance == *i,
             Condition::From(people) => people.iter().any(|p| is(&m.from, p)),
@@ -174,7 +196,7 @@ impl Condition {
             Condition::CcMe => m.cc.iter().any(me),
             Condition::ToOrCcMe => m.to.iter().chain(&m.cc).any(me),
             Condition::NotToMe => !how.me.trim().is_empty() && !m.to.iter().any(me),
-            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, &m.body.text, &m.hidden_text]),
+            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, own_text(m), &m.hidden_text]),
             Condition::HeaderContains(w) => {
                 let lines = m.header_lines_lowered();
                 any_in(w, &lines.iter().map(String::as_str).collect::<Vec<_>>())
@@ -207,7 +229,7 @@ impl Condition {
     /// stay as they are, in quotes.
     pub fn describe_in(&self, lang: Lang, addresses_only: bool) -> String {
         let words = |w: &[String]| {
-            let mut quoted = w.iter().map(|t| format!("\"{t}\""));
+            let mut quoted = w.iter().map(|t| said(t));
             let first = quoted.next().unwrap_or_default();
             quoted.fold(first, |all, next| fmt(lang.t("{words} or {word}"), &[("words", &all), ("word", &next)]))
         };
@@ -293,11 +315,24 @@ impl Condition {
         matches!(self, Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_) | Condition::MeetingRequest)
     }
 
+    /// Whether it reads the address of the account whose mail it is ([`Matching::me`]).
+    pub fn about_me(&self) -> bool {
+        matches!(self, Condition::SentOnlyToMe | Condition::ToMe | Condition::CcMe | Condition::ToOrCcMe | Condition::NotToMe)
+    }
+
+    /// Whether it can't be told of `m` by `how`: it reads what isn't here ([`Condition::unread_in`]),
+    /// or it is about "me" and the account has no address of its own.
+    pub fn untold_in(&self, m: &Message, how: &Matching<'_>) -> bool {
+        self.unread_in(m) || (self.about_me() && how.me.trim().is_empty())
+    }
+
     /// [`Condition::matches_in`], and not on a guess: a sensitivity that can't be read yet doesn't
     /// hold, though no header reads as Normal. A word found in what is here of the text holds, as
     /// ever, and a size that can't be told never matches.
     pub fn holds_in(&self, m: &Message, how: &Matching<'_>) -> bool {
-        self.matches_in(m, how) && !(matches!(self, Condition::Sensitivity(_)) && self.unread_in(m))
+        // (Nor one that holds for what isn't there, of recipients that were left out: "sent only to
+        // me" of a Cc that was cut too.)
+        self.matches_in(m, how) && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
     }
 
     /// Whether it can't be told of `m` yet: it reads what isn't here, of a message only part of
@@ -308,12 +343,55 @@ impl Condition {
             // large to download don't.
             Condition::HasAttachment => m.partly_here() && !m.unfetched,
             Condition::SizeBetween { .. } => !m.size_known(),
-            Condition::HeaderContains(_) | Condition::Sensitivity(_) | Condition::AutomaticReply => m.unfetched || m.incomplete,
+            // Nor what the headers said past what was kept of them ([`Message::headers_cut`]), nor
+            // the header of a message whose lines MailCraft reads into it weren't kept as they came
+            // ([`Message::read_header`]: one read before they were, or made here).
+            Condition::HeaderContains(_) => m.unfetched || m.incomplete || m.headers_cut || m.read_header.is_empty(),
+            Condition::Sensitivity(_) | Condition::AutomaticReply => m.unfetched || m.incomplete || m.headers_cut,
+            // Nor a person a server's list gives by name alone (an Exchange server's own kind of
+            // address), whose address the message, once here, says.
+            Condition::FromContains(_) | Condition::From(_) => m.unfetched && m.from.email.trim().is_empty(),
+            Condition::ToContains(_)
+            | Condition::SentTo(_)
+            | Condition::SentOnlyToMe
+            | Condition::ToMe
+            | Condition::CcMe
+            | Condition::ToOrCcMe
+            | Condition::NotToMe => m.headers_cut || (m.unfetched && m.to.iter().chain(&m.cc).any(|a| a.email.trim().is_empty())),
+            Condition::Category(_) => m.headers_cut || m.categories_cut,
+            // Nor the end of a subject its server's list left out.
+            Condition::SubjectContains(_) => m.unfetched && m.headers_cut,
             // A calendar part kept on disk and not brought in (one too large to be read) doesn't
             // say whether it asks.
             Condition::MeetingRequest => m.partly_here() || m.attachments.iter().any(|a| a.is_calendar() && !a.is_loaded()),
             other => other.reads_body() && m.partly_here(),
         }
+    }
+}
+
+/// What a condition's words are, for telling whether two of them are the same ([`same_word`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Words {
+    /// People's whole addresses (From, Sent to).
+    Addresses,
+    /// Names of categories.
+    Categories,
+    /// Words looked for in a text.
+    Text,
+}
+
+/// Whether `a` and `b`, two words of one condition, look for the same thing, and so are kept once
+/// and are the same as the server's: as [`Condition::matches_in`] compares them, so that a word
+/// kept once finds the same mail as the one let go. Two people's addresses A to Z in either case
+/// and nothing else folded; two categories a letter at a time ([`crate::sync::same_category`]); two
+/// words of a text in small letters, the whole word at once, as one is found ([`contains_ci`]).
+/// (The last two differ in Greek at a word's end: "ΛΌΓΟΣ" is "λόγος" as a word, "λόγοσ" as a
+/// category.)
+pub fn same_word(kind: Words, a: &str, b: &str) -> bool {
+    match kind {
+        Words::Addresses => a.trim().eq_ignore_ascii_case(b.trim()),
+        Words::Categories => crate::sync::same_category(a, b),
+        Words::Text => a.to_lowercase() == b.to_lowercase(),
     }
 }
 
@@ -331,7 +409,7 @@ pub fn fold_exceptions(list: Vec<Condition>) -> Result<Vec<Condition>, ModelErro
         match (c.words(), out.iter_mut().find(|d| std::mem::discriminant(*d) == kind && d.words().is_some())) {
             (Some(words), Some(had)) => {
                 let mut all = had.words().unwrap_or_default().to_vec();
-                for w in words.iter().filter(|w| !all.iter().any(|a| a.eq_ignore_ascii_case(w))).collect::<Vec<_>>() {
+                for w in words.iter().filter(|w| !all.iter().any(|a| same_word(c.word_kind(), a, w))).collect::<Vec<_>>() {
                     if all.len() >= MAX_WORDS_EACH {
                         return Err(ModelError::Invalid(format!("exceptions of one kind look for at most {MAX_WORDS_EACH} words or addresses")));
                     }
@@ -401,16 +479,28 @@ pub enum Action {
     Flag,
     MarkRead,
     SetImportance(Importance),
-    /// Move to Deleted Items.
+    /// Move to Deleted Items. (A "delete it permanently" a build of #566 before it went to a later
+    /// change wrote is read as this: never for good.)
+    #[serde(alias = "deleteForGood")]
     Delete,
     /// Put a copy in the folder with this id.
     CopyTo(Id),
-    /// Delete for good, past Deleted Items.
-    DeleteForGood,
     /// Flag it, due then.
     FlagFor(FollowUp),
     ClearFlag,
     ClearCategories,
+}
+
+/// A word or a name of a rule in its description, in double quotes, with a quote or a backslash in
+/// it escaped: one that holds `x" or from contains "boss` reads as that text, never as the end of
+/// the word and another part of the rule (#566).
+fn said(t: &str) -> String {
+    format!("\"{}\"", escaped(t))
+}
+
+/// [`said`] without the quotes round it, for a catalogue's text that has them.
+fn escaped(t: &str) -> String {
+    t.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 impl Action {
@@ -422,7 +512,7 @@ impl Action {
     pub fn describe_in(&self, lang: Lang) -> String {
         match self {
             Action::MoveTo(_) => lang.t("move it to a folder").into(),
-            Action::Categorize(c) => fmt(lang.t("categorize it as \"{category}\""), &[("category", c)]),
+            Action::Categorize(c) => fmt(lang.t("categorize it as \"{category}\""), &[("category", &escaped(c))]),
             Action::Flag => lang.t("flag it").into(),
             Action::MarkRead => lang.t("mark it as read").into(),
             Action::SetImportance(i) => match i {
@@ -432,7 +522,6 @@ impl Action {
             },
             Action::Delete => lang.t("delete it").into(),
             Action::CopyTo(_) => lang.t("copy it to a folder").into(),
-            Action::DeleteForGood => lang.t("delete it permanently").into(),
             Action::FlagFor(f) => match f {
                 FollowUp::Today => lang.t("flag it for today").into(),
                 FollowUp::Tomorrow => lang.t("flag it for tomorrow").into(),
@@ -445,7 +534,7 @@ impl Action {
     }
 
     /// When it runs among a rule's actions: what changes the message first, then a copy, then
-    /// where it goes, and a deletion for good last (nothing is left to act on after it).
+    /// where it goes.
     pub fn stage(&self) -> u8 {
         match self {
             Action::Categorize(_)
@@ -457,7 +546,6 @@ impl Action {
             | Action::ClearCategories => 0,
             Action::CopyTo(_) => 1,
             Action::MoveTo(_) | Action::Delete => 2,
-            Action::DeleteForGood => 3,
         }
     }
 }
@@ -542,6 +630,39 @@ pub struct RulesWaiting {
     /// In the order they ran as it arrived.
     #[serde(deserialize_with = "crate::sync::lenient_list")]
     pub rules: Vec<RuleWaiting>,
+    /// Its categories, flag and importance once the rules had acted on it as it arrived
+    /// ([`Marks`]). Changed by the time it is here whole (by an agent, say, or on another device),
+    /// what the rules decided then may no longer hold, so none of the rules that wait copies or
+    /// moves it into another account (#566).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub marked: Option<Marks>,
+    /// Whether that folder lay in Deleted Items then (a rule's Delete put it there). One that lies
+    /// there only since (deleted meanwhile with its folder, which keeps the folder's id) is let
+    /// alone.
+    #[serde(skip_serializing_if = "is_false")]
+    pub binned: bool,
+}
+
+/// What a message carries that a rule reads and an agent may change without asking: its
+/// categories (in any order and case: a server may give back the categories it was sent so), its
+/// flag and its importance (#566). Kept as they are, never as a checksum, which an agent could
+/// match by the categories it chooses.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Marks {
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub categories: Vec<String>,
+    pub flag: FlagStatus,
+    pub importance: Importance,
+}
+
+impl Marks {
+    pub fn of(m: &Message) -> Marks {
+        // (Each letter in small, as "has the category" reads them, [`crate::sync::same_category`].)
+        let mut categories: Vec<String> = m.categories.iter().map(|c| c.chars().flat_map(char::to_lowercase).collect()).collect();
+        categories.sort_unstable();
+        Marks { categories, flag: m.flag, importance: m.importance }
+    }
 }
 
 /// One of [`RulesWaiting::rules`].
@@ -549,8 +670,9 @@ pub struct RulesWaiting {
 #[serde(default, rename_all = "camelCase")]
 pub struct RuleWaiting {
     pub rule: Id,
-    /// It acted as the message arrived, but for its delete for good: that waited on a rule
-    /// before it that couldn't tell and stops the rules after it.
+    /// It acted as the message arrived, but for a delete that waited on its own. Only an earlier
+    /// build of #566 wrote this; it is read so that such a file opens, and the rule isn't run again
+    /// ([`crate::Mailbox::run_waiting_rules`]).
     #[serde(skip_serializing_if = "is_false")]
     pub delete_only: bool,
 }
@@ -602,20 +724,27 @@ impl Rule {
     /// matches nothing here: what it would do is not known.
     pub fn matches_in(&self, m: &Message, how: &Matching<'_>) -> bool {
         // An exception that can't be told yet may hold: a rule doesn't act on a guess.
-        self.reaches(m, how) && !self.exceptions.iter().any(|c| c.unread_in(m) || c.matches_in(m, how))
+        self.reaches(m, how) && !self.exceptions.iter().any(|c| c.untold_in(m, how) || c.matches_in(m, how))
     }
 
-    /// Whether it may apply to `m`, for what can't be told yet: a condition or an exception that
-    /// reads what isn't here. It doesn't act; should it stop the rules after it, those delete
-    /// nothing for good ([`Mailbox::run_rules`](crate::Mailbox::run_rules)).
+    /// Whether it may apply to `m`, for what can't be told yet ([`Condition::untold_in`]): a
+    /// condition or an exception that reads what isn't here, or one about "me" of an account with
+    /// no address. It doesn't act; should it stop the rules after it, those copy or move nothing
+    /// into another account ([`Mailbox::run_rules`](crate::Mailbox::run_rules)).
+    /// So is one with parts not known here that stops the rules after it, when its known
+    /// conditions hold or can't be told and no exception known here holds: it may apply, as its
+    /// server ran it, and stop them (#566).
     pub fn undecided_in(&self, m: &Message, how: &Matching<'_>) -> bool {
-        let open = |c: &Condition| c.unread_in(m) && !c.holds_in(m, how);
+        let open = |c: &Condition| c.untold_in(m, how) && !c.holds_in(m, how);
+        let spares = |c: &Condition| !c.untold_in(m, how) && c.matches_in(m, how);
+        if !self.known() {
+            return self.enabled && self.stop && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how)) && !self.exceptions.iter().any(spares);
+        }
         self.enabled
-            && self.known()
             && !self.conditions.is_empty()
             && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how))
-            && !self.exceptions.iter().any(|c| !c.unread_in(m) && c.matches_in(m, how))
-            && (self.conditions.iter().any(open) || self.exceptions.iter().any(|c| c.unread_in(m)))
+            && !self.exceptions.iter().any(spares)
+            && (self.conditions.iter().any(open) || self.exceptions.iter().any(|c| c.untold_in(m, how)))
     }
 
     /// Whether it is on and its conditions hold, exceptions aside.
@@ -649,6 +778,56 @@ impl Rule {
             said.fold(first, |all, next| fmt(template, &[("all", &all), ("next", &next)]))
         };
         (joined(&self.conditions, lang.t("{all} and {next}")), joined(&self.exceptions, lang.t("{all} or {next}")))
+    }
+
+    /// Whether it names the category `name`, as a rule matches a category
+    /// ([`crate::sync::same_category`]): in a condition or an exception, or (`whole`) in
+    /// Categorize too.
+    pub fn names_category(&self, name: &str, whole: bool) -> bool {
+        let named = |n: &String| crate::sync::same_category(n, name);
+        let names = |c: &Condition| matches!(c, Condition::Category(names) if names.iter().any(named));
+        self.conditions.iter().chain(&self.exceptions).any(names)
+            || (whole && self.actions.iter().any(|a| matches!(a, Action::Categorize(n) if named(n))))
+    }
+
+    /// The category `from` called `to` wherever it names it, matched as a rule matches a category
+    /// ([`crate::sync::same_category`]), each name once (#566): Categorize puts the new name on,
+    /// while a condition and an exception name the category by both, so that the rule still takes
+    /// and leaves alone what it did: the mail renamed here and the mail that comes with the old
+    /// name (a server's rule, a rule for every account, or another program, may still put that
+    /// on: a Microsoft account's list isn't written to its server, #661). Categorize only when
+    /// `whole`.
+    pub fn rename_category(&mut self, from: &str, to: &str, whole: bool) {
+        let rename = |names: &mut Vec<String>| {
+            if !names.iter().any(|n| crate::sync::same_category(n, from)) {
+                return;
+            }
+            let mut kept: Vec<String> = Vec::with_capacity(names.len().saturating_add(1));
+            for n in names.drain(..) {
+                let renamed = crate::sync::same_category(&n, from);
+                for n in std::iter::once(n).chain(renamed.then(|| to.to_string())) {
+                    if !kept.iter().any(|k| crate::sync::same_category(k, &n)) {
+                        kept.push(n);
+                    }
+                }
+            }
+            *names = kept;
+        };
+        for c in self.conditions.iter_mut().chain(&mut self.exceptions) {
+            if let Condition::Category(names) = c {
+                rename(names);
+            }
+        }
+        if !whole {
+            return;
+        }
+        for a in &mut self.actions {
+            if let Action::Categorize(name) = a
+                && crate::sync::same_category(name, from)
+            {
+                *name = to.to_string();
+            }
+        }
     }
 
     /// Whether it reads the body of a message, which has to be in memory for it.

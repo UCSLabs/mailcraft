@@ -5,6 +5,7 @@
 //! Pure Rust (std + serde_json). `cargo` and `git` are invoked through `std::process::Command`.
 
 mod assets;
+mod docs_log;
 mod i18n;
 mod ico;
 mod icon;
@@ -16,6 +17,7 @@ mod spdx;
 mod stats;
 mod test_files;
 mod version;
+mod workflows;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -28,10 +30,12 @@ commands:
   spdx [--fix]    check that every Rust file starts with its SPDX copyright and licence lines
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   layers          enforce the crate dependency layering (docs/architecture.md)
+  workflows       no job of .github/workflows that holds signing material builds or runs what was built;
+                  no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
-  ci              fmt --check, clippy -D warnings, test, assets, spdx, test-files, layers, wasm, deny, i18n --check,
-                  release-notes (the fragments join)
+  ci              fmt --check, clippy -D warnings, test, assets, spdx, test-files, workflows, layers, wasm, deny, i18n --check,
+                  release-notes and docs-log (the fragments join)
                   (stops at first failure)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
   i18n [--check]  gather the interface's English into crates/i18n/po/messages.pot and merge it into
@@ -44,6 +48,9 @@ commands:
   release-notes [--write]
                   print the release notes with the fragments in packaging/release-notes.d/ joined in;
                   --write (before tagging) joins them into packaging/release-notes.md and removes them
+  docs-log [--check | --write]
+                  print each document with the table-row fragments in docs/log.d/ joined in; --check
+                  only checks they join; --write (in the release's pull request) joins them and removes them
   release-key new <dir>
                   make the two release keys (in use, spare): private keys into <dir>, public keys printed
   release-key sign <file>
@@ -58,6 +65,7 @@ fn main() -> ExitCode {
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
         Some("layers") => cmd_layers(),
+        Some("workflows") => workflows::run(&root()),
         Some("wasm") => cmd_wasm(),
         Some("deny") => cmd_deny(),
         Some("ci") => cmd_ci(),
@@ -68,6 +76,7 @@ fn main() -> ExitCode {
         Some("icon") => icon::run(&root()),
         Some("version") => version::run(&root(), &rest),
         Some("release-notes") => release_notes::run(&root(), rest.contains(&"--write")),
+        Some("docs-log") => docs_log::run(&root(), &rest),
         Some("release-key") => release_key::run(&rest),
         Some("-h" | "--help" | "help") | None => {
             print!("{USAGE}");
@@ -146,8 +155,8 @@ fn cmd_layers() -> Result<(), String> {
     }
 }
 
-/// Workspace packages that must build for wasm32: all L0–L5 crates plus
-/// the egui shell.
+/// Workspace packages that must build for wasm32: all L0–L5 crates, the egui shell and the
+/// browser app.
 fn wasm_set() -> Result<Vec<String>, String> {
     let crates = layers::from_metadata(&metadata()?)?;
     Ok(crates
@@ -158,6 +167,8 @@ fn wasm_set() -> Result<Vec<String>, String> {
             _ => false,
         })
         .map(|c| c.name)
+        // The browser app itself: its own code is wasm-only, and the release builds it.
+        .chain(std::iter::once("mailcraft-web".to_string()))
         .collect())
 }
 
@@ -236,11 +247,13 @@ fn cmd_ci() -> Result<(), String> {
         ("assets", Box::new(|| assets::run(&root()))),
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
+        ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
         ("wasm", Box::new(cmd_wasm)),
         ("deny", Box::new(cmd_deny)),
         ("i18n", Box::new(|| i18n::run(&root(), true))),
         ("release-notes", Box::new(|| release_notes::check(&root()))),
+        ("docs-log", Box::new(|| docs_log::check(&root()))),
     ];
     // `XTASK_CI_SKIP=clippy,wasm`: steps another runner covers (CI runs them on Linux only).
     let skip = std::env::var("XTASK_CI_SKIP").unwrap_or_default();

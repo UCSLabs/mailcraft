@@ -156,6 +156,73 @@ impl Attachment {
     }
 }
 
+/// The most bytes of a Digitally signed or Encrypted message's original that are kept
+/// ([`Message::original`], #30): a larger one is read as any other message, without them.
+pub const MAX_ORIGINAL: usize = 64 << 20;
+
+/// The most bytes of originals a mailbox keeps in all (#30): past it, a message that comes in is
+/// kept without its original, as one read before they were kept, and Check again
+/// (`mail.checkAgain`) can fetch it once there is room.
+pub const MAX_ORIGINALS: u64 = 1 << 30;
+
+/// The bytes a Digitally signed or Encrypted message came as (#30): its MIME as its server or
+/// file gave it, in CRLF lines, which a Digital signature is checked against and whose body a
+/// copy of it elsewhere (another account's server, a saved `.eml`) carries, so that the
+/// signature still checks there. Kept as an attachment is: in memory (`data`) or in the content folder beside
+/// the mailbox file (`kept`), hashed and checked against its length when read back.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Original {
+    /// The bytes, when they are in memory. Empty while they are kept outside (`kept`).
+    #[serde(with = "crate::b64")]
+    pub data: Arc<Vec<u8>>,
+    /// Where the bytes are when `data` doesn't hold them ([`Attachment::kept`]). Not written.
+    #[serde(skip)]
+    pub kept: Option<ContentRef>,
+}
+
+impl std::fmt::Debug for Original {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Original({} bytes{})", self.size(), if self.is_loaded() { "" } else { ", kept" })
+    }
+}
+
+impl Original {
+    /// `bytes` as a message's original; `None` when there are none, or more than [`MAX_ORIGINAL`].
+    pub fn new(bytes: Vec<u8>) -> Option<Original> {
+        (!bytes.is_empty() && bytes.len() <= MAX_ORIGINAL).then(|| Original { data: Arc::new(bytes), kept: None })
+    }
+
+    /// How many bytes it is, in memory or where it is kept.
+    pub fn size(&self) -> u64 {
+        match self.kept {
+            Some(k) if self.data.is_empty() => k.len,
+            _ => self.data.len() as u64,
+        }
+    }
+
+    /// Whether its bytes are in memory, or there is nothing kept outside to bring in.
+    pub fn is_loaded(&self) -> bool {
+        self.kept.is_none() || !self.data.is_empty()
+    }
+
+    /// Whether there is anything of it: bytes in memory or kept outside.
+    pub fn is_there(&self) -> bool {
+        !self.data.is_empty() || self.kept.is_some()
+    }
+}
+
+/// [`Message::original`] as a file or a synchronisation result holds it: past [`MAX_ORIGINAL`]
+/// it is read as none.
+fn capped_original<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Original>, D::Error> {
+    let original = Option::<Original>::deserialize(d)?;
+    Ok(original.filter(|o| o.data.len() <= MAX_ORIGINAL))
+}
+
+/// Most characters of its text a message to be fetched again keeps as its preview
+/// ([`Message::to_fetch_again`]): as many as Microsoft Graph gives as one.
+pub const PREVIEW_CHARS: usize = 255;
+
 /// A hash of a body's text, to know it again within one run ([`KeptBody::text_hash`]).
 pub fn text_hash(text: &str) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -195,6 +262,10 @@ pub fn size_label_in(lang: mailcraft_i18n::Lang, bytes: u64) -> String {
 
 /// The most text of what a sender hid ([`Message::hidden_text`]) that is kept, in bytes.
 pub const MAX_HIDDEN_TEXT: usize = 16 * 1024;
+
+/// Most bytes [`Message::read_header`] keeps: past them, the message says its header was cut
+/// ([`Message::headers_cut`]).
+pub const MAX_READ_HEADER: usize = 64 * 1024;
 
 /// A message body. `text` is always there (readers derive it from the HTML when a message has no
 /// plain part); `html` is the original HTML when the message has one.
@@ -259,6 +330,10 @@ pub struct Message {
     pub forwarded: bool,
     pub draft: bool,
     pub pinned: bool,
+    /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
+    /// mark it wears until opened. `None` for a message never snoozed.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub snooze: Option<crate::Snooze>,
     /// The kinds of sender warning ([`crate::sender_warnings::Warning::kind`]) the owner dismissed
     /// the banner for (#508). The banner is hidden while every kind it would show is among these;
     /// a kind that appears later brings it back.
@@ -267,6 +342,21 @@ pub struct Message {
     /// Headers MailCraft doesn't model, kept so a saved message round-trips.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<(String, String)>,
+    /// The lines of its header MailCraft reads into the message itself (From, To, Cc, Bcc,
+    /// Reply-To, Subject, Message-ID, In-Reply-To, References, Date, MIME-Version, the Content-
+    /// lines, Importance, X-Priority, Keywords, Status, X-Status) or keeps in [`Message::headers`]
+    /// only decoded (a line with encoded words), as they came, one `name: value` to a line, at most
+    /// [`MAX_READ_HEADER`] bytes: with [`Message::headers`], the header as it came, for a rule
+    /// with words in the header alone, and never written into a message (#566). Empty for a
+    /// message read before it was kept, or made here: a header rule can't tell of such a message
+    /// ([`crate::Condition::unread_in`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub read_header: String,
+    /// Whether Exchange's stamps in [`Message::headers`] were read from the message by a MailCraft
+    /// that leaves them behind when mail goes to another account (#781). Only then are they
+    /// believed: one saved before may be a sender's own, carried in from another account.
+    #[serde(skip_serializing_if = "is_false")]
+    pub fresh_stamps: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]
@@ -289,6 +379,27 @@ pub struct Message {
     /// from before has none, and one that holds something other than a size there reads as 0.
     #[serde(skip_serializing_if = "is_zero_u64", deserialize_with = "crate::sync::lenient_or_default")]
     pub not_downloaded: u64,
+    /// For a message of a Gmail account's Inbox: which of Gmail's five categories it is in (#911),
+    /// like a read mark: as its server last said, or as the owner moved it here and Gmail hasn't
+    /// heard yet ([`Message::gmail_synced`]). `None` for mail anywhere else, of any other account,
+    /// and of a file from before there were any (or one that holds something else).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub gmail_category: Option<crate::GmailCategory>,
+    /// The Gmail category Gmail last said the message is in (#911): where it differs from
+    /// `gmail_category`, the owner moved it here and the move goes to Gmail at the next run.
+    /// `None` until Gmail has said, and for a file from before moves.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub gmail_synced: Option<crate::GmailCategory>,
+    /// How many times (runs) Gmail refused the move waiting for this message on its own (#911);
+    /// a run that didn't try the move counts neither way. At
+    /// [`crate::gmail::MAX_GMAIL_REFUSALS`] the move is given up. 0 whenever no move is waiting:
+    /// Gmail took it, Gmail's word won, the owner made a new move or undid it.
+    #[serde(skip_serializing_if = "is_zero_u8", deserialize_with = "crate::sync::lenient_or_default")]
+    pub gmail_refusals: u8,
+    /// For a message of a Gmail account's Inbox: Gmail's own id of it (`X-GM-MSGID`), as its
+    /// server gave it; 0 when it gave none.
+    #[serde(skip_serializing_if = "is_zero_u64", deserialize_with = "crate::sync::lenient_or_default")]
+    pub gmail_id: u64,
     /// For a message of a Microsoft account that the server has: its server id and what the
     /// server last said of it ([`ServerMessage`], ADR 0003). `None` for a message the server
     /// hasn't got (or hasn't said so yet), and for every message of any other account; `uid` and
@@ -320,8 +431,7 @@ pub struct Message {
     /// whole and the mailbox file holding it is saved. `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub moving_out: Option<MovingOut>,
-    /// Put back as its server's message when a copy of it in another account was refused (#451),
-    /// or a copy in another folder of its own while it was deleted for good here (#566):
+    /// Put back as its server's message when a copy of it in another account was refused (#451):
     /// how many more times that server is to list its folder with it still there before it is
     /// the server's message as any other ([`RETURNED_LISTINGS`] at first, since the first listing
     /// may have been asked for before it was put back). Should the server say meanwhile that it
@@ -337,6 +447,17 @@ pub struct Message {
     /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
     #[serde(skip_serializing_if = "is_false")]
     pub incomplete: bool,
+    /// Some of its header fields, recipients (To, Cc) or categories were left out as it was read,
+    /// past what is kept of one message (`mailcraft_mime`), or, before it is fetched, some of its
+    /// recipients or its subject as its server listed it ([`crate::sync::GraphMessage::cut`]): a
+    /// rule can't tell from it what they said (#566).
+    #[serde(skip_serializing_if = "is_false")]
+    pub headers_cut: bool,
+    /// Some of its categories were left out as its server listed it
+    /// ([`crate::sync::GraphMessage::categories_cut`]): they are the server's still once it is
+    /// fetched, so a rule can't tell from it what they said (#566).
+    #[serde(skip_serializing_if = "is_false")]
+    pub categories_cut: bool,
     /// While it is not fetched: the rules that couldn't tell of it as it arrived, which have
     /// their say once it is ([`crate::RulesWaiting`], #566). `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
@@ -349,6 +470,13 @@ pub struct Message {
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held: String,
+    /// The message was handed to a server to be sent and what became of it hasn't been taken in
+    /// yet (AU3-26). Saved before the send leaves; cleared when the run's answer is applied. A
+    /// message still marked when the next run of its account begins is **held** (it may have
+    /// gone) rather than sent again: the window opened another mailbox meanwhile, or the program
+    /// stopped mid-send.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sending: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
@@ -363,6 +491,66 @@ pub struct Message {
     /// once the run or the download is over, wherever the rule put it. Not written.
     #[serde(skip)]
     pub rule_alert: bool,
+    /// For a Digitally signed or Encrypted message (#30): the bytes it came as ([`Original`]).
+    /// `None` for every other message, for one read before they were kept (Check again downloads
+    /// them, `mail.checkAgain`), and once something the bytes hold was taken out of it here (an
+    /// attachment removed). Wherever the message is written whole (another account's server, a
+    /// saved `.eml`, a forward as an attachment) its body is these bytes' body, under their own
+    /// content fields, and its header is written from the message, with the filters every
+    /// message's header goes through.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "capped_original")]
+    pub original: Option<Original>,
+    /// A part of it was taken out here (Remove Attachment): the bytes it came as no longer are
+    /// this message, and Check again never brings them back (#30).
+    #[serde(skip_serializing_if = "is_false")]
+    pub parts_removed: bool,
+    /// Check again asked for the bytes it came as (#30): what its server gives next brings those
+    /// and nothing else; its text, files, headers and marks stay as they are here.
+    #[serde(skip_serializing_if = "is_false")]
+    pub original_wanted: bool,
+    /// The bytes it came as were asked for again (#30), and what came didn't bring them: the
+    /// server's copy isn't protected either (one put there from its parts). Not asked again, and
+    /// a copy made of its parts may stand for it where it goes.
+    #[serde(skip_serializing_if = "is_false")]
+    pub original_asked: bool,
+    /// How many times the server refused the bytes it came as when they were asked for again
+    /// (#30), or [`ORIGINAL_TRIES`] once it is given up on (refused that often over at least
+    /// [`ORIGINAL_PATIENCE`], or too large to take): not asked again then until Check again, and
+    /// what waits for them goes on waiting.
+    #[serde(skip_serializing_if = "is_zero_u8")]
+    pub original_tries: u8,
+    /// When the server first refused them ([`Message::original_tries`]); 0: it hasn't.
+    #[serde(skip_serializing_if = "is_zero_i64")]
+    pub original_refused: Timestamp,
+    /// Not asked for again before this time, after a refusal (#30); 0: whenever.
+    #[serde(skip_serializing_if = "is_zero_i64")]
+    pub original_retry: Timestamp,
+    /// The size of the bytes it came as when there was no room for them here (#30), the bytes
+    /// having come: not asked for again until there is room for that much. 0: none of that.
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub original_no_room: u64,
+    /// The IMAP account whose server took a copy of it, moved there, written from the bytes it
+    /// came as (#30): what it was moved out of may go then. 0: no such copy. (A copy Graph makes
+    /// is made of its parts, and never holds them.)
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub original_placed: Id,
+}
+
+/// The least time, in seconds, over which a server's refusals of the bytes a message came as are
+/// counted before they are asked for no more ([`Message::original_tries`]): a day, so that an
+/// outage doesn't hold a move for good.
+pub const ORIGINAL_PATIENCE: Timestamp = 24 * 60 * 60;
+
+fn is_zero_i64(n: &i64) -> bool {
+    *n == 0
+}
+
+/// How many refusals of the bytes a message came as are taken before they are asked for no more
+/// ([`Message::original_tries`]).
+pub const ORIGINAL_TRIES: u8 = 5;
+
+fn is_zero_u8(n: &u8) -> bool {
+    *n == 0
 }
 
 /// The message a reply or forward not sent yet answers or forwards ([`Message::answers`]).
@@ -443,26 +631,21 @@ fn is_zero_u64(n: &u64) -> bool {
 impl Message {
     /// It lies in `folder` of `account` from now on: the message `uid` of that folder's server
     /// mailbox (0: none yet), of which the server last said `synced`. A copy of it that was
-    /// expected where it lay is no longer what it waits for ([`Message::placed`], #451).
+    /// expected where it lay is no longer what it waits for ([`Message::placed`], #451). Out of the
+    /// folder it was in, it is in none of Gmail's categories, which are of a Gmail Inbox (#911).
     pub fn lies_in(&mut self, folder: Id, account: Id, uid: u32, synced: Option<RemoteFlags>) {
+        if folder != self.folder {
+            self.left_gmail_inbox();
+        }
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
 
-    /// The message without its content (its text, HTML, the words its sender hid and its files,
-    /// in memory or kept on disk): where and how it lies, for a copy that gives it its content
-    /// back (#566).
-    pub fn without_content(&self) -> Message {
-        Message { body: Body::default(), hidden_text: String::new(), attachments: Vec::new(), kept: None, ..self.clone() }
-    }
-
-    /// The content of `other` (its text, HTML, the words its sender hid and its files, in memory
-    /// or as `other` names them on disk) in place of this one's.
-    pub fn take_content_of(&mut self, other: &Message) {
-        self.body = other.body.clone();
-        self.hidden_text = other.hidden_text.clone();
-        self.attachments = other.attachments.clone();
-        self.kept = other.kept.clone();
+    /// It is in none of Gmail's categories, and Gmail's id of it and a move between them waiting
+    /// for Gmail are forgotten: what the server says of the folder it is in now says them again,
+    /// if anything (#911).
+    pub fn left_gmail_inbox(&mut self) {
+        (self.gmail_category, self.gmail_synced, self.gmail_refusals, self.gmail_id) = (None, None, 0, 0);
     }
 
     /// Every recipient: To, Cc, Bcc.
@@ -477,17 +660,23 @@ impl Message {
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures
-    /// the HTML body shows in place (`cid:` references). A file merely marked "inline" by the
-    /// sending program, which nothing in the body refers to, is still listed. While the HTML is
-    /// kept outside memory ([`Message::kept`]), an inline picture with a `Content-ID` is taken to
-    /// be one it shows, until the HTML is read and says.
+    /// the HTML body shows in place ([`crate::shown`]: an `<img>` asks for it by `cid:`, and it is
+    /// a PNG, JPEG, GIF or WebP by its bytes). A file merely marked "inline" by the sending
+    /// program, which no `<img>` of the body asks for, is still listed, and so is a file of any
+    /// other kind, whatever the body says of it. While the HTML is kept outside memory
+    /// ([`Message::kept`]), an inline picture with a `Content-ID` is taken to be one it shows,
+    /// until the HTML is read and says; a file that is no picture is listed all the same.
     pub fn listed_attachments(&self) -> impl Iterator<Item = (usize, &Attachment)> {
-        let html = self.body.html.as_deref().unwrap_or("");
         let html_kept = self.body.html.is_none() && self.kept.as_ref().is_some_and(|k| k.html.is_some() && !k.failed);
-        self.attachments
-            .iter()
-            .enumerate()
-            .filter(move |(_, a)| !(a.inline && !a.content_id.is_empty() && (html_kept || html.contains(&format!("cid:{}", a.content_id)))))
+        // Read only when some part may be one it shows.
+        let may_show = self.attachments.iter().any(|a| a.inline && !a.content_id.is_empty());
+        let ids = if may_show && !html_kept { crate::shown::shown_ids(self.body.html.as_deref().unwrap_or("")) } else { Default::default() };
+        self.attachments.iter().enumerate().filter(move |(_, a)| {
+            let shown = a.inline
+                && !a.content_id.is_empty()
+                && if html_kept { crate::shown::is_picture_part(a) } else { crate::shown::shown_in_place(&ids, a) };
+            !shown
+        })
     }
 
     /// The subject without `Re:` / `Fw:` prefixes: what a conversation is about.
@@ -495,11 +684,12 @@ impl Message {
         normalize_subject(&self.subject)
     }
 
-    /// The key messages of one conversation share (the topic, case-folded); a message without a
-    /// subject is its own conversation.
-    pub fn thread_key(&self) -> String {
-        let t = self.topic().to_lowercase();
-        if t.is_empty() { format!("\u{0}{}", self.id) } else { t }
+    /// The topic, case-folded: what the messages of one conversation have the same of (empty
+    /// for a message without a subject, which is a conversation of its own). Two messages with
+    /// the same topic are of one conversation only when they are linked too
+    /// ([`crate::ThreadIndex`], #795).
+    pub fn topic_key(&self) -> String {
+        self.topic().to_lowercase()
     }
 
     /// Its size as the message list shows and sorts it (#273, #300): an IMAP message too large to
@@ -521,10 +711,12 @@ impl Message {
         if self.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)) {
             return None;
         }
-        Some(self.size())
+        // The bytes it came as are a second copy of what its parts hold (#30).
+        Some(self.size().saturating_sub(self.original.as_ref().map_or(0, Original::size)))
     }
 
-    /// Size in bytes, roughly: text, HTML and attachments, in memory or where they are kept.
+    /// Size in bytes, roughly: text, HTML, attachments and the bytes a Digitally signed or
+    /// Encrypted message came as (#30), in memory or where they are kept.
     pub fn size(&self) -> u64 {
         let kept = self.kept.as_deref();
         let text = if self.body.text.is_empty() { kept.and_then(|k| k.text).map_or(0, |r| r.len) } else { self.body.text.len() as u64 };
@@ -533,7 +725,41 @@ impl Message {
             None => kept.and_then(|k| k.html).map_or(0, |r| r.len),
         };
         let hidden = if self.hidden_text.is_empty() { kept.and_then(|k| k.hidden).map_or(0, |r| r.len) } else { self.hidden_text.len() as u64 };
-        self.attachments.iter().map(|a| a.size() as u64).fold(text.saturating_add(html).saturating_add(hidden), u64::saturating_add)
+        let original = self.original.as_ref().map_or(0, Original::size);
+        self.attachments
+            .iter()
+            .map(|a| a.size() as u64)
+            .fold(text.saturating_add(html).saturating_add(hidden).saturating_add(original), u64::saturating_add)
+    }
+
+    /// To be fetched again, whole, from the server that has it (#793): its headers, marks and
+    /// server state stay, with the first [`PREVIEW_CHARS`] characters of its text as its preview
+    /// when that text is in memory (its HTML may be on disk); its body and files go, and it
+    /// wears the paperclip when it had files. What a message deleted for good keeps of itself, unless it was whole in memory,
+    /// while its server is asked to delete it: the content kept on disk for it is named by
+    /// nothing once the mailbox file no longer has the message, and goes with the next sweep.
+    pub fn to_fetch_again(&mut self) {
+        let had_files = self.has_attachments();
+        // (The text in memory, when there is one: a short text stays in the mailbox file while
+        // its HTML is kept on disk. Not the words that say the text couldn't be read.)
+        let failed = self.kept.as_deref().is_some_and(|k| k.failed);
+        let preview = if failed { String::new() } else { self.body.text.chars().take(PREVIEW_CHARS).collect() };
+        self.body = Body { text: preview, html: None };
+        self.hidden_text = String::new();
+        self.attachments.clear();
+        self.kept = None;
+        (self.original, self.original_wanted) = (None, false);
+        self.attachments_on_server = had_files;
+        self.unfetched = true;
+    }
+
+    /// Whether the message looks as one put back by 0.5.0 up to #793 after a refused delete for
+    /// good: a file of no bytes that names nothing kept outside, or no text at all with nothing
+    /// kept outside. (A message that really is so is fetched again once, for nothing.)
+    pub fn looks_hollow(&self) -> bool {
+        let empty_file = self.attachments.iter().any(|a| a.data.is_empty() && a.kept.is_none());
+        let no_text = self.body.text.is_empty() && self.body.html.is_none() && self.kept.as_deref().is_none_or(|k| k.is_empty() && !k.failed);
+        empty_file || no_text
     }
 
     /// Whether some of the body is kept outside memory and not brought in yet ([`Message::kept`]):
@@ -550,11 +776,43 @@ impl Message {
 
     /// Whether everything of the message is in memory: its body and every attachment.
     pub fn is_loaded(&self) -> bool {
-        !self.body_is_kept() && self.attachments.iter().all(Attachment::is_loaded)
+        !self.body_is_kept() && self.attachments.iter().all(Attachment::is_loaded) && self.original.as_ref().is_none_or(Original::is_loaded)
     }
 
+    /// Whether the copy it was moved out of may go, as far as the mailbox alone can tell (#30):
+    /// the bytes it came as can't be lost with it. It has none named, a download from a server
+    /// brought it without them ([`Message::original_asked`]), or the copy where it is now, on
+    /// an IMAP server of the account it is in, was written from them
+    /// ([`Message::original_placed`]). Otherwise only bytes read whole here at the release let
+    /// it go (the engine's gate); a placement gone wrong is a copy too many, never a loss.
+    pub fn may_release(&self) -> bool {
+        self.original.is_none() || self.original_asked || (self.original_placed != 0 && self.original_placed == self.account)
+    }
+
+    /// Whether the bytes it came as are here ([`Message::original`]): in memory or kept outside.
+    pub fn has_original(&self) -> bool {
+        self.original.as_ref().is_some_and(Original::is_there)
+    }
+
+    /// The bytes it came as, when they are in memory ([`Message::original`]).
+    pub fn original_bytes(&self) -> Option<&[u8]> {
+        self.original.as_ref().map(|o| o.data.as_slice()).filter(|d| !d.is_empty())
+    }
+
+    /// Whether it looks Digitally signed or Encrypted by what was read of it (#30), for a message
+    /// without the bytes it came as: a part that carries a signature or encrypted content
+    /// (`smime.p7s`, `smime.p7m`, `signature.asc`, PGP/MIME's control part), or OpenPGP armour
+    /// at the start of a line in the first 64 KB of its text in memory
+    /// ([`crate::protected::has_armour_within`]): cheap enough to ask as a menu is drawn.
+    pub fn looks_protected(&self) -> bool {
+        self.attachments.iter().any(|a| crate::protected::is_protection_part(&a.mime, &a.name))
+            || crate::protected::has_armour_within(self.body.text.as_bytes(), 64 * 1024)
+    }
+
+    /// Whether the message carries the category `name`, compared as category names are
+    /// ([`crate::sync::same_category`]: in every script's case, so "BÜRO" is "Büro").
     pub fn has_category(&self, name: &str) -> bool {
-        self.categories.iter().any(|c| c.eq_ignore_ascii_case(name))
+        self.categories.iter().any(|c| crate::sync::same_category(c, name))
     }
 
     /// The value of a header MailCraft doesn't model ([`Message::headers`]), the first of its
@@ -602,46 +860,70 @@ impl Message {
         })
     }
 
-    /// Whether a line of its header holds `word`, whatever the letters' case: those MailCraft
-    /// models, written as a message has them, and those it keeps as they came.
+    /// Whether a line of its header holds `word`, whatever the letters' case: the header as it
+    /// came, but for MailCraft's own lines (`X-MailCraft-…`, such as where a .pst import found it),
+    /// which it wasn't sent with ([`Message::header_lines_lowered`]).
     pub fn header_contains(&self, word: &str) -> bool {
         let word = word.to_lowercase();
         self.header_lines_lowered().iter().any(|line| line.contains(&word))
     }
 
     /// The lines of its header [`Message::header_contains`] looks in, in lower case: made once for
-    /// all the words looked for.
+    /// all the words looked for. Those read into the message as they came ([`Message::read_header`])
+    /// and those kept beside it, of a field not read so; for a message read before they were kept,
+    /// or made here, those it models written as it has them instead (a rule can't tell of what isn't
+    /// among them, [`crate::Condition::unread_in`]).
     pub fn header_lines_lowered(&self) -> Vec<String> {
+        let line = |name: &str, value: &str| format!("{name}: {value}").to_lowercase();
+        let ours = |name: &str| name.get(..12).is_some_and(|p| p.eq_ignore_ascii_case("x-mailcraft-"));
+        if !self.read_header.is_empty() {
+            let read: Vec<String> = self.read_header.lines().map(str::to_lowercase).collect();
+            let names: std::collections::HashSet<&str> = read.iter().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
+            let kept = self
+                .headers
+                .iter()
+                .filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str()))
+                .map(|(name, value)| line(name, value));
+            let kept: Vec<String> = kept.collect();
+            return read.into_iter().chain(kept).collect();
+        }
         let people = |list: &[Address]| list.iter().map(Address::full).collect::<Vec<_>>().join(", ");
         let modelled = [
             ("From", self.from.full()),
             ("To", people(&self.to)),
             ("Cc", people(&self.cc)),
+            ("Bcc", people(&self.bcc)),
             ("Reply-To", people(&self.reply_to)),
             ("Subject", self.subject.clone()),
             ("Message-ID", self.message_id.clone()),
             ("In-Reply-To", self.in_reply_to.clone()),
+            ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
         ];
-        let line = |name: &str, value: &str| format!("{name}: {value}").to_lowercase();
         let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
-        modelled.chain(self.headers.iter().map(|(name, value)| line(name, value))).collect()
+        let kept = self.headers.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value));
+        modelled.chain(kept).collect()
     }
 }
 
 /// Strip reply and forward prefixes (`Re:`, `RE:`, `Fw:`, `Fwd:`, `Re[2]:`; German `AW:`, `WG:`;
 /// Spanish `RV:`; Italian `R:`, `I:`; French `TR :`; Dutch `Antw:`, `Doorst:`), however many there are.
 pub fn normalize_subject(subject: &str) -> String {
+    topic_of(subject).to_string()
+}
+
+/// [`normalize_subject`] as a part of `subject`, without a copy.
+pub(crate) fn topic_of(subject: &str) -> &str {
+    const PREFIXES: [&str; 13] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst"];
     let mut s = subject.trim();
     while let Some((prefix, rest)) = s.split_once(':') {
-        let p = prefix.trim().to_ascii_lowercase();
-        let p = p.split('[').next().unwrap_or("").trim();
-        if matches!(p, "re" | "fw" | "fwd" | "aw" | "wg" | "sv" | "vs" | "tr" | "rv" | "r" | "i" | "antw" | "doorst") {
+        let p = prefix.trim().split('[').next().unwrap_or("").trim();
+        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) {
             s = rest.trim();
         } else {
             break;
         }
     }
-    s.to_string()
+    s
 }
 
 #[cfg(test)]
@@ -672,9 +954,9 @@ mod tests {
     fn threads_and_sizes() {
         let mut a = Message { id: 1, subject: "Budget".into(), ..Default::default() };
         let b = Message { id: 2, subject: "RE: budget".into(), ..Default::default() };
-        assert_eq!(a.thread_key(), b.thread_key());
+        assert_eq!(a.topic_key(), b.topic_key());
         a.subject.clear();
-        assert_ne!(a.thread_key(), Message { id: 3, ..Default::default() }.thread_key());
+        assert!(a.topic_key().is_empty());
         assert_eq!(size_label(900), "900 bytes");
         assert_eq!(size_label(1025), "2 KB");
         assert_eq!(size_label(5 * 1024 * 1024 / 2), "2.5 MB");
@@ -691,7 +973,8 @@ mod tests {
 
     #[test]
     fn inline_files_nothing_refers_to_are_still_listed() {
-        let picture = Attachment { content_id: "logo@x".into(), inline: true, ..Attachment::new("logo.png", "image/png", vec![1]) };
+        let picture =
+            Attachment { content_id: "logo@x".into(), inline: true, ..Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) };
         let report = Attachment { inline: true, ..Attachment::new("report.pdf", "application/pdf", vec![2]) };
         let mut m = Message { attachments: vec![picture, report], ..Default::default() };
         m.body.html = Some("<p>Hello <img src=\"cid:logo@x\"></p>".into());
@@ -714,7 +997,8 @@ mod tests {
     #[test]
     fn what_is_kept_outside_memory_counts_and_is_never_written() {
         let r = |len: u64| ContentRef { sha256: [7; 32], len };
-        let logo = Attachment { content_id: "logo@x.example".into(), inline: true, kept: Some(r(900)), ..Attachment::default() };
+        let logo =
+            Attachment { content_id: "logo@x.example".into(), mime: "image/png".into(), inline: true, kept: Some(r(900)), ..Attachment::default() };
         let file = Attachment { name: "a.pdf".into(), kept: Some(r(5_000)), ..Attachment::default() };
         let mut m = Message {
             body: Body { text: "Short text.".into(), html: None },

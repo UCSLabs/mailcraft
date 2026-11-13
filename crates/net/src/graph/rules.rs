@@ -211,7 +211,13 @@ fn condition_of(name: &str, value: &Value) -> Option<Condition> {
 /// version doesn't know, each after `prefix`.
 fn conditions_of(entry: &Value, key: &str, prefix: &str, unknown: &mut Vec<String>) -> Vec<Condition> {
     let empty = Map::new();
-    let parts = entry.get(key).and_then(Value::as_object).unwrap_or(&empty);
+    let given = entry.get(key);
+    // Something other than an object can't be read: the rule has a part not known here, so that
+    // it isn't run here without it.
+    if given.is_some_and(|v| !v.is_object() && said(v)) {
+        unknown.push(key.to_string());
+    }
+    let parts = given.and_then(Value::as_object).unwrap_or(&empty);
     let mut conditions = Vec::new();
     for (name, value) in parts.iter().filter(|(name, value)| !name.starts_with('@') && said(value)) {
         match condition_of(name, value) {
@@ -383,8 +389,6 @@ pub(super) fn rule_body(rule: &RemoteRule) -> Result<Value, &'static str> {
             Action::Delete => {
                 actions.insert("delete".into(), json!(true));
             }
-            // Graph's delete past the recoverable items is asked of no server (R3).
-            Action::DeleteForGood => return Err("a rule that deletes mail for good stays on this computer"),
             Action::Flag | Action::FlagFor(_) | Action::ClearFlag => return Err("the server's rules can't flag mail"),
             Action::ClearCategories => return Err("the server's rules can't clear categories"),
             Action::MoveTo(_) | Action::CopyTo(_) => return Err("a folder a rule puts mail in is named by the server's id"),
@@ -553,7 +557,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
             status => {
                 done.result = RuleResult::Refused;
                 done.error = match super::refusal(Doing::Rules, &reply, &[token, sent], mailcraft_time::now()) {
-                    NetError::Proto(mailcraft_proto::ProtoError::Rejected(why)) => why,
+                    NetError::Proto(mailcraft_proto::ProtoError::Rejected(why)) => why.to_string(),
                     e => e.to_string(),
                 };
                 if done.error.is_empty() {

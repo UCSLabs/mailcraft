@@ -105,6 +105,9 @@ fn an_exception_that_holds_leaves_the_message_alone() {
     assert!(!rule.matches_in(&m, &how), "I'm in Cc");
     rule.exceptions = vec![Condition::Flagged, Condition::ToMe];
     assert!(rule.matches_in(&m, &how), "no exception holds");
+    // Of an account with no address of its own, an exception about me can't be told: the rule
+    // leaves the message alone.
+    assert!(!rule.matches_in(&m, &Matching::default()));
     assert_eq!(
         rule.describe(),
         r#"When subject contains "invoice", except if is flagged or my address is in To: mark it as read, show a desktop alert"#
@@ -180,6 +183,57 @@ fn the_header_sensitivity_size_and_kind_of_a_message_are_read() {
 }
 
 #[test]
+fn a_header_rule_reads_the_headers_mail_came_with_and_not_mailcrafts_own() {
+    // As a .pst import and a copy put on a server leave them: lines the mail wasn't sent with,
+    // which the server's own rule never sees.
+    let m = Message {
+        headers: vec![
+            ("X-MailCraft-Pst-Item".into(), "5a110e93c0ffee00c0ffee00c0ffee00:00200024".into()),
+            ("x-mailcraft-place".into(), "pst-marker".into()),
+            ("X-Mailer".into(), "Harbor Mail 3".into()),
+        ],
+        ..Default::default()
+    };
+    for word in ["pst", "mailcraft", "00200024", "marker"] {
+        assert!(!Condition::HeaderContains(words(&[word])).matches(&m), "{word}");
+        assert!(!m.header_contains(word), "{word}");
+    }
+    assert!(Condition::HeaderContains(words(&["harbor"])).matches(&m));
+    // A name too short to be one of ours, or with a letter outside ASCII where ours has its
+    // dash, is read as it came.
+    let odd = Message { headers: vec![("X-MailCraft".into(), "plain".into()), ("X-MailCraft\u{e9}x".into(), "accent".into())], ..Default::default() };
+    assert!(odd.header_contains("plain") && odd.header_contains("accent"));
+}
+
+#[test]
+fn a_text_rule_doesnt_read_mailcrafts_note_in_place_of_a_message_too_large_to_download() {
+    // As `mailcraft-net` keeps such a message: its header, and a note in place of its text.
+    let note = format!(
+        "{NOT_DOWNLOADED_NOTE} it is 60 MB on the server. The message itself, with anything attached to it, is still on the server. Read it there on the web.\n"
+    );
+    let big = Message {
+        subject: "Holiday photos".into(),
+        body: Body { text: note.clone(), html: None },
+        headers: vec![(NOT_DOWNLOADED.into(), "62914560".into())],
+        not_downloaded: 62_914_560,
+        ..Default::default()
+    };
+    for word in ["attached", "on the web", "too large"] {
+        let rule =
+            Rule { enabled: true, conditions: vec![Condition::BodyContains(words(&[word]))], actions: vec![Action::Delete], ..Default::default() };
+        assert!(!rule.matches(&big), "{word}");
+        assert!(!Condition::SubjectOrBodyContains(words(&[word])).matches(&big), "{word}");
+        // Nor can it be told: as an exception it is not here.
+        assert!(Condition::BodyContains(words(&[word])).unread_in(&big), "{word}");
+    }
+    assert!(Condition::SubjectOrBodyContains(words(&["photos"])).matches(&big), "the subject is its own");
+    // A sender can write the note and the header into a message of their own, not the size the
+    // server gave: its text is read as its own.
+    let written = Message { not_downloaded: 0, ..big };
+    assert!(Condition::BodyContains(words(&["on the web"])).matches(&written));
+}
+
+#[test]
 fn received_between_reads_the_day_by_the_calendars_clock() {
     use crate::time::{Date, DateTime, Zone};
     let berlin = Zone::named("Europe/Berlin").unwrap();
@@ -248,13 +302,9 @@ fn exceptions_of_a_kind_are_one_as_a_server_keeps_them() {
 #[test]
 fn an_exception_that_reads_what_isnt_here_yet_leaves_the_mail_alone() {
     let words = |t: &str| vec![t.to_string()];
-    let mut rule = Rule {
-        enabled: true,
-        conditions: vec![Condition::SubjectContains(words("report"))],
-        actions: vec![Action::DeleteForGood],
-        ..Default::default()
-    };
-    let whole = Message { subject: "Report".into(), ..Default::default() };
+    let mut rule =
+        Rule { enabled: true, conditions: vec![Condition::SubjectContains(words("report"))], actions: vec![Action::Delete], ..Default::default() };
+    let whole = Message { subject: "Report".into(), from: Address::new("Bo", "bo@example.org"), ..Default::default() };
     let stub = Message { unfetched: true, ..whole.clone() };
     let headers_only = Message { incomplete: true, ..whole.clone() };
     let not_all = Message { not_downloaded: 2048, ..whole.clone() };
@@ -266,7 +316,10 @@ fn an_exception_that_reads_what_isnt_here_yet_leaves_the_mail_alone() {
             assert!(!rule.matches(part), "{:?}", rule.exceptions);
         }
     }
-    // Headers are there as soon as a message is, unless a server's list gave none.
+    // Headers are there as soon as a message is, unless a server's list gave none (and, for a
+    // rule with words in the header, with the lines read into it kept, as the reader keeps them).
+    let read = |m: &Message| Message { read_header: "MIME-Version: 1.0\n".into(), ..m.clone() };
+    let (whole, not_all, unreadable, stub, headers_only) = (read(&whole), read(&not_all), read(&unreadable), read(&stub), read(&headers_only));
     for exception in [Condition::HeaderContains(words("X-Keep")), Condition::Sensitivity(Sensitivity::Private), Condition::AutomaticReply] {
         rule.exceptions = vec![exception];
         for here in [&whole, &not_all, &unreadable] {
@@ -279,6 +332,15 @@ fn an_exception_that_reads_what_isnt_here_yet_leaves_the_mail_alone() {
     // What a message has from the start is read as ever.
     rule.exceptions = vec![Condition::From(words("ada@example.org")), Condition::Flagged, Condition::HasAttachment];
     assert!(rule.matches(&stub));
+    // But not a person a server's list gives by name alone: once here, the message says who.
+    let by_name = Message { from: Address::new("Ada", ""), ..stub.clone() };
+    assert!(!rule.matches(&by_name));
+    rule.exceptions = vec![Condition::ToMe];
+    let to_by_name = Message { to: vec![Address::new("Ada", "")], ..stub.clone() };
+    let how = Matching { me: "ada@example.org", ..Default::default() };
+    assert!(rule.matches_in(&stub, &how) && !rule.matches_in(&to_by_name, &how));
+    assert!(rule.matches_in(&Message { unfetched: false, ..to_by_name }, &how));
+    rule.exceptions = vec![Condition::From(words("ada@example.org")), Condition::Flagged, Condition::HasAttachment];
     // A server's list says whether there are attachments; the headers of a message too large to
     // download don't.
     rule.exceptions = vec![Condition::HasAttachment];
@@ -370,7 +432,6 @@ fn a_rule_in_words_goes_through_the_catalogue() {
         Action::SetImportance(Importance::High),
         Action::Delete,
         Action::CopyTo(1),
-        Action::DeleteForGood,
         Action::FlagFor(FollowUp::Today),
         Action::FlagFor(FollowUp::Tomorrow),
         Action::FlagFor(FollowUp::ThisWeek),
@@ -389,4 +450,174 @@ fn a_rule_in_words_goes_through_the_catalogue() {
         ("from contains \"a\" or \"x2\" and recipient contains \"a\" or \"x2\"".to_string(), "is flagged or my address is in To".to_string())
     );
     assert_eq!(rule.looks_for_in(Lang::Pseudo, false).1, "ís flággéd ór my áddréss ís ín Tó");
+}
+
+/// A From or Sent to address of 201 to 254 characters, which `rules.add` keeps whole and so does
+/// a Microsoft account's server, is still whole and known when the server's rules are read back
+/// ([`crate::remote_rules::RemoteRule::tidy`]), not cut to 200 and greyed. Words looked for are
+/// still cut at 200.
+#[test]
+fn a_long_address_read_back_from_the_server_stays_whole() {
+    let long = format!("a@{}.{}.{}.{}.example", "b".repeat(60), "c".repeat(60), "d".repeat(60), "e".repeat(30));
+    assert!(long.len() > 200 && long.len() <= 254);
+    let mut remote = crate::remote_rules::RemoteRule {
+        id: "A1".into(),
+        name: "Long".into(),
+        conditions: vec![Condition::From(vec![long.clone()]), Condition::SentTo(vec![long.clone()])],
+        actions: vec![Action::MarkRead],
+        ..Default::default()
+    };
+    remote.tidy();
+    assert!(remote.unknown.is_empty(), "{:?}", remote.unknown);
+    assert_eq!(remote.conditions, vec![Condition::From(vec![long.clone()]), Condition::SentTo(vec![long.clone()])]);
+    let mut words =
+        crate::remote_rules::RemoteRule { id: "A2".into(), conditions: vec![Condition::SubjectContains(vec![long])], ..Default::default() };
+    words.tidy();
+    assert_eq!(words.unknown, ["(words longer than are kept)"]);
+}
+
+/// A server rule's addresses read back are kept once as a person's address is compared (A to Z
+/// in either case), its words in any script's case: "Ünal@" and "ünal@" stay two people.
+#[test]
+fn a_server_rules_addresses_read_back_are_kept_once_as_addresses_compare() {
+    let mut remote = crate::remote_rules::RemoteRule {
+        id: "A3".into(),
+        name: "People".into(),
+        conditions: vec![Condition::SubjectContains(vec!["Büro".into(), "BÜRO".into()])],
+        exceptions: vec![Condition::From(vec!["Ünal@example.org".into(), "ünal@example.org".into(), "ÜNAL@EXAMPLE.ORG".into()])],
+        actions: vec![Action::MarkRead],
+        ..Default::default()
+    };
+    remote.tidy();
+    assert_eq!(remote.conditions, vec![Condition::SubjectContains(vec!["Büro".into()])]);
+    assert_eq!(remote.exceptions, vec![Condition::From(vec!["Ünal@example.org".into(), "ünal@example.org".into()])]);
+    assert!(same_word(Words::Addresses, "Ünal@example.org", "ÜNAL@EXAMPLE.ORG"));
+    assert!(!same_word(Words::Addresses, "Ünal@example.org", "ünal@example.org"));
+    assert!(same_word(Words::Text, "Büro", "BÜRO") && same_word(Words::Categories, "Büro", "BÜRO"));
+    // A Greek word's final sigma: the same word in capitals, as it is found; another category.
+    assert!(same_word(Words::Text, "λόγος", "ΛΌΓΟΣ") && !same_word(Words::Categories, "λόγος", "ΛΌΓΟΣ"));
+}
+
+/// Recipients and categories left out as a message was read or listed ([`Message::headers_cut`])
+/// can't be told by a condition or an exception that reads them.
+#[test]
+fn recipients_and_categories_left_out_cant_be_told() {
+    let w = || vec!["ada".to_string()];
+    let group = [
+        Condition::ToContains(w()),
+        Condition::SentTo(w()),
+        Condition::SentOnlyToMe,
+        Condition::ToMe,
+        Condition::CcMe,
+        Condition::ToOrCcMe,
+        Condition::NotToMe,
+        Condition::Category(w()),
+    ];
+    let mut m = Message::default();
+    assert!(group.iter().all(|c| !c.unread_in(&m)));
+    m.headers_cut = true;
+    for c in &group {
+        assert!(c.unread_in(&m), "{c:?}");
+    }
+}
+
+/// Two words that `same_word` keeps once find the same mail as the matcher reads it: a Greek
+/// capital word ending in Σ and the same with a small σ, which a letter at a time are alike in
+/// small letters but as a word are not (a final Σ is ς), are both kept (#566).
+#[test]
+fn words_kept_once_find_the_same_mail() {
+    let (a, b) = ("ΟΔΟΣ".to_string(), "ΟΔΟσ".to_string());
+    let m = Message { subject: "ΟΔΟΣΗ 12".into(), ..Default::default() };
+    // Each alone, as the matcher reads it.
+    let alone = |w: &str| Condition::SubjectContains(vec![w.to_string()]).matches(&m);
+    assert!(!alone(&a) && alone(&b), "the matcher tells them apart");
+    // Kept once as exceptions of a kind, the one that holds may be the one dropped.
+    let folded = fold_exceptions(vec![Condition::SubjectContains(vec![a.clone()]), Condition::SubjectContains(vec![b.clone()])]).unwrap();
+    let rule = Rule {
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(vec!["12".into()])],
+        exceptions: folded.clone(),
+        actions: vec![Action::Delete],
+        ..Default::default()
+    };
+    assert!(!rule.matches(&m), "an exception the owner gave leaves it alone; folded: {folded:?}");
+}
+
+/// `Marks` change when "has the category" reads a message's categories otherwise: "οδος" changed
+/// to "ΟΔΟΣ", the same in small letters as a word but not a letter at a time (#566).
+#[test]
+fn marks_change_when_a_category_rule_reads_otherwise() {
+    let before = Message { categories: vec!["οδος".into()], ..Default::default() };
+    let after = Message { categories: vec!["ΟΔΟΣ".into()], ..Default::default() };
+    let rule_reads = |m: &Message| Condition::Category(vec!["οδος".into()]).matches(m);
+    assert_ne!(rule_reads(&before), rule_reads(&after), "the rule reads them otherwise");
+    assert_ne!(Marks::of(&before), Marks::of(&after), "so the marks differ");
+}
+
+/// "my address isn't in To" as a condition, of a message whose recipients were
+/// cut past what is kept (`headers_cut`, 600 people with the owner past the 500 a Microsoft
+/// listing keeps): the To that is here lacks the owner, but the To that came may not, so the
+/// condition doesn't hold and the rule can't tell yet ([`Condition::holds_in`]), as for one the
+/// recipients of which are all here it holds.
+#[test]
+fn not_to_me_doesnt_hold_of_recipients_cut_short() {
+    let me = "ada@example.org";
+    let how = Matching { me, ..Default::default() };
+    let rule = Rule { enabled: true, conditions: vec![Condition::NotToMe], actions: vec![Action::Delete], ..Default::default() };
+    let whole = Message { to: (0..500).map(|i| Address::new("", format!("p{i}@example.org"))).collect(), ..Default::default() };
+    assert!(rule.matches_in(&whole, &how), "all its recipients are here, and the owner isn't one");
+    let cut = Message { headers_cut: true, ..whole };
+    assert!(!rule.matches_in(&cut, &how), "the owner may be among those left out");
+    assert!(rule.undecided_in(&cut, &how));
+}
+
+/// a rule an earlier build of #566 saved with "delete permanently" opens, and
+/// that action reads as Delete.
+#[test]
+fn an_earlier_builds_delete_for_good_reads_as_delete() {
+    let saved = r#"{"id": 7, "name": "Purge", "enabled": true, "conditions": [{"type": "subjectContains", "value": "x"}],
+        "actions": [{"type": "deleteForGood"}]}"#;
+    let rule: Rule = serde_json::from_str(saved).unwrap();
+    assert_eq!(rule.actions, vec![Action::Delete]);
+    assert!(!serde_json::to_string(&rule).unwrap().contains("deleteForGood"));
+}
+
+/// "Sent only to me" of a message whose Cc was left out as it was read (`headers_cut`: the Cc line
+/// past the 2,000 fields a header keeps, say). The To that is here is the owner alone, but the Cc
+/// that came may name others: like "my address isn't in To", the condition can't be told, and the
+/// rule doesn't act on the guess, here a copy into an IMAP account, onto that account's server.
+#[test]
+fn sent_only_to_me_doesnt_hold_of_recipients_cut_short() {
+    let me = "ada@example.org";
+    let mut mb = Mailbox::with_local_account("Ada", me);
+    let local = mb.accounts[0].id;
+    let inbox = mb.folder_of_kind(local, FolderKind::Inbox).unwrap();
+    let other = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
+    let theirs = mb.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    let rule = Rule {
+        id: 1,
+        enabled: true,
+        account: local,
+        conditions: vec![Condition::SentOnlyToMe],
+        actions: vec![Action::CopyTo(theirs)],
+        ..Default::default()
+    };
+    mb.rules.push(rule.clone());
+    let m = Message {
+        folder: inbox,
+        from: Address::new("Zoe", "zoe@example.org"),
+        to: vec![Address::new("Ada", me)],
+        subject: "Plan".into(),
+        headers_cut: true,
+        ..Default::default()
+    };
+    let id = mb.add_message(m).unwrap();
+    let how = Matching { me, ..Default::default() };
+    let msg = mb.message(id).unwrap().clone();
+    assert!(Condition::SentOnlyToMe.untold_in(&msg, &how), "the condition says it can't be told");
+    let clock = RuleClock { now: 1_800_000_000, zone: crate::time::Zone::UTC, due_hour: 17 };
+    mb.run_rules(id, true, &clock);
+    let copied = mb.messages.values().filter(|m| m.folder == theirs).count();
+    let placed = mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { account, .. } if *account == other)).count();
+    assert!(!rule.matches_in(&msg, &how) && (copied, placed) == (0, 0), "acted on a guess: copies {copied}, placed on the IMAP server {placed}");
 }

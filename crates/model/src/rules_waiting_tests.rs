@@ -35,10 +35,11 @@ fn listed(mb: &mut Mailbox, inbox: Id) -> Id {
     mb.add_message(m).unwrap()
 }
 
-/// The fetch: the text, the headers, and it is whole.
+/// The fetch: the text, the header's lines as they came, and it is whole.
 fn fetched(mb: &mut Mailbox, id: Id, text: &str) {
     let m = mb.message_mut(id).unwrap();
     m.body.text = text.into();
+    m.read_header = "From: Zoe <zoe@example.org>\nSubject: Report\n".into();
     m.unfetched = false;
 }
 
@@ -65,7 +66,8 @@ fn a_rule_that_couldnt_tell_acts_once_the_message_is_whole_and_one_that_acted_is
     assert_eq!(mb.apply_rules(m, &clock()), ["".to_string()], "the copy, which could tell");
     assert_eq!(mb.messages_in(kept).count(), 1);
     let waiting = mb.message(m).unwrap().rules_waiting.clone().unwrap();
-    assert_eq!(*waiting, RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule: 1, delete_only: false }] });
+    let marked = Some(crate::Marks::of(mb.message(m).unwrap()));
+    assert_eq!(*waiting, RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule: 1, delete_only: false }], marked, binned: false });
     // A copy of it doesn't wait for anything.
     let other = mb.add_folder(mb.accounts[0].id, None, "Other").unwrap();
     let copied = mb.copy_message(m, other).unwrap();
@@ -75,6 +77,11 @@ fn a_rule_that_couldnt_tell_acts_once_the_message_is_whole_and_one_that_acted_is
     assert!(json.contains(r#""rulesWaiting":{"folder":"#), "{json}");
     assert_eq!(serde_json::from_str::<Message>(&json).unwrap().rules_waiting, Some(waiting));
     assert!(serde_json::from_str::<Message>(r#"{"id": 3, "rulesWaiting": "soon"}"#).unwrap().rules_waiting.is_none());
+    // Its marks as they were, never a checksum; nonsense there is none, and the waiting rules stay.
+    assert!(json.contains(r#""marked":{"#), "{json}");
+    let odd = r#"{"id": 3, "rulesWaiting": {"folder": 2, "rules": [{"rule": 1}], "marks": 12345, "marked": "red"}}"#;
+    let read = serde_json::from_str::<Message>(odd).unwrap().rules_waiting.unwrap();
+    assert_eq!((read.folder, read.rules.len(), read.marked), (2, 1, None));
     // Not while it is only listed.
     assert!(mb.run_waiting_rules(m, &clock()).is_empty());
     assert!(mb.message(m).unwrap().rules_waiting.is_some());
@@ -108,46 +115,30 @@ fn an_exception_that_holds_once_the_text_is_here_leaves_the_message_alone() {
     assert!(got.flag == FlagStatus::None && got.rules_waiting.is_none());
 }
 
+/// A delete that an earlier build kept waiting on its own doesn't go once the message is here: its
+/// rule acted as the message arrived, and isn't run again.
 #[test]
-fn a_delete_for_good_that_waited_on_a_rule_before_it_goes_only_if_that_rule_doesnt_apply() {
-    let rules = |kept| {
-        vec![
-            // Couldn't tell, and stops the rules after it.
-            Rule { conditions: vec![Condition::BodyContains(words("keep"))], actions: vec![Action::MoveTo(kept)], stop: true, ..Default::default() },
-            Rule {
-                conditions: vec![Condition::SubjectContains(words("report"))],
-                actions: vec![Action::MarkRead, Action::DeleteForGood],
-                ..Default::default()
-            },
-        ]
+fn a_delete_kept_waiting_on_its_own_by_an_earlier_build_doesnt_go() {
+    let (mut mb, inbox, kept) = mailbox(vec![]);
+    let mut rule = Rule {
+        conditions: vec![Condition::SubjectContains(words("report"))],
+        actions: vec![Action::CopyTo(kept), Action::Delete],
+        ..Default::default()
     };
-    for (text, gone) in [("Nothing to see.", true), ("Please keep this.", false)] {
-        let (mut mb, inbox, kept) = mailbox(vec![]);
-        for (n, mut rule) in rules(kept).into_iter().enumerate() {
-            (rule.id, rule.enabled) = (n as Id + 1, true);
-            mb.rules.push(rule);
-        }
-        let m = listed(&mut mb, inbox);
-        mb.apply_rules(m, &clock());
-        // Marked read as it arrived, and not deleted: the rule before may yet apply.
-        let got = mb.message(m).unwrap();
-        assert!(got.read && got.folder == inbox, "{text}");
-        assert_eq!(
-            got.rules_waiting.as_deref().map(|w| w.rules.clone()),
-            Some(vec![RuleWaiting { rule: 1, delete_only: false }, RuleWaiting { rule: 2, delete_only: true }])
-        );
-        fetched(&mut mb, m, text);
-        mb.run_waiting_rules(m, &clock());
-        match mb.message(m) {
-            None => assert!(gone, "{text}"),
-            Some(got) => assert!(!gone && got.folder == kept, "{text}"),
-        }
-    }
+    (rule.id, rule.enabled) = (1, true);
+    mb.rules.push(rule);
+    let m = listed(&mut mb, inbox);
+    let waiting = r#"{"folder": FOLDER, "rules": [{"rule": 1, "deleteOnly": true}]}"#.replace("FOLDER", &inbox.to_string());
+    mb.message_mut(m).unwrap().rules_waiting = Some(Box::new(serde_json::from_str(&waiting).unwrap()));
+    fetched(&mut mb, m, "The report.");
+    assert!(mb.run_waiting_rules(m, &clock()).is_empty());
+    let got = mb.message(m).unwrap();
+    assert!(got.folder == inbox && got.rules_waiting.is_none());
 }
 
 #[test]
 fn the_waiting_rules_let_alone_a_message_moved_before_it_was_fetched() {
-    let rule = Rule { conditions: vec![Condition::BodyContains(words("invoice"))], actions: vec![Action::DeleteForGood], ..Default::default() };
+    let rule = Rule { conditions: vec![Condition::BodyContains(words("invoice"))], actions: vec![Action::Delete], ..Default::default() };
     let (mut mb, inbox, kept) = mailbox(vec![rule]);
     let m = listed(&mut mb, inbox);
     mb.apply_rules(m, &clock());
@@ -195,4 +186,72 @@ fn a_rule_that_shows_a_desktop_alert_marks_the_message_for_it_once_it_acts_after
     assert!(arrived(&mut mb, "The invoice, in full.", None));
     assert!(!arrived(&mut mb, "Nothing to pay.", None), "the rule doesn't apply");
     assert!(!arrived(&mut mb, "The invoice, in full.", Some(kept)), "moved by the owner before it was fetched");
+}
+
+#[test]
+fn the_waiting_rules_let_alone_a_message_moved_away_and_back_before_it_was_fetched() {
+    let rule = Rule { conditions: vec![Condition::BodyContains(words("invoice"))], actions: vec![Action::Delete], ..Default::default() };
+    let (mut mb, inbox, kept) = mailbox(vec![rule]);
+    let m = listed(&mut mb, inbox);
+    mb.apply_rules(m, &clock());
+    mb.move_message(m, kept).unwrap();
+    mb.move_message(m, inbox).unwrap();
+    fetched(&mut mb, m, "The invoice, in full.");
+    assert!(mb.run_waiting_rules(m, &clock()).is_empty());
+    let got = mb.message(m).unwrap();
+    assert!(got.folder == inbox && got.rules_waiting.is_none());
+}
+
+/// Mail whose header lines weren't kept as they came (downloaded by 0.12.0 and earlier): an
+/// exception that looks for a word in the header can't be told, and the rule doesn't act (#566).
+#[test]
+fn a_header_exception_on_mail_read_before_the_lines_were_kept_cant_be_told() {
+    let rule = Rule {
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(words("report"))],
+        exceptions: vec![Condition::HeaderContains(words("x-keep"))],
+        actions: vec![Action::Delete],
+        ..Default::default()
+    };
+    let m = Message { subject: "Report".into(), headers: vec![("X-Mailer".into(), "Harbor".into())], ..Default::default() };
+    assert!(m.read_header.is_empty());
+    assert!(!rule.matches(&m), "acts past an exception it can't tell");
+    assert!(rule.undecided_in(&m, &crate::Matching::default()));
+}
+
+/// A rule copies new mail into another account's folder and waits for the message to be here
+/// whole. Meanwhile the owner renames a category the message carries: the copy is still made once
+/// it is here, as without the rename. The rename is the owner's, not a change the rules that acted
+/// may have read; a flag set meanwhile still holds the copy back (#566).
+#[test]
+fn a_rename_meanwhile_keeps_a_waiting_copy_into_another_account() {
+    for (rename, flag) in [(false, false), (true, false), (true, true)] {
+        let (mut mb, inbox, _) = mailbox(vec![]);
+        let a = mb.accounts[0].id;
+        let b = mb.add_account(Account { email: "bea@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+        let theirs = mb.add_folder(b, None, "From Ada").unwrap();
+        mb.categories = vec![Category { name: "Work".into(), color: Rgb(200, 0, 0) }];
+        let copy = Rule {
+            id: 1,
+            enabled: true,
+            account: a,
+            conditions: vec![Condition::SubjectContains(words("report"))],
+            actions: vec![Action::CopyTo(theirs)],
+            ..Default::default()
+        };
+        mb.rules.push(copy);
+        let m = listed(&mut mb, inbox);
+        mb.message_mut(m).unwrap().categories = vec!["Work".into()];
+        mb.apply_rules(m, &clock());
+        assert!(mb.message(m).unwrap().rules_waiting.is_some(), "the copy waits for the message");
+        if rename {
+            mb.rename_category(a, "Work", "Office").unwrap();
+        }
+        if flag {
+            mb.message_mut(m).unwrap().flag = FlagStatus::Flagged;
+        }
+        fetched(&mut mb, m, "About the report");
+        mb.run_waiting_rules(m, &clock());
+        assert_eq!(mb.messages_in(theirs).count(), usize::from(!flag), "renamed meanwhile: {rename}, flagged: {flag}");
+    }
 }

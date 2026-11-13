@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Header fields: reading them (unfolding, parameters) and writing them (folding).
 
+use mailcraft_model::auth_results::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS};
+
 use crate::charset;
 use crate::words::decode_words;
 
@@ -13,6 +15,9 @@ const MAX_VALUE: usize = 256 * 1024;
 
 /// Most header bytes kept from one header block in all (names and values together).
 const MAX_BLOCK: usize = 4 * 1024 * 1024;
+
+/// Longest value of an [`AUTH_AS`] or [`DIRECTIONALITY`] field kept, in bytes.
+const AUTH_AS_BYTES: usize = 64;
 
 /// Most parameters read from one `Content-Type` or `Content-Disposition`.
 const MAX_PARAMS: usize = 64;
@@ -27,9 +32,10 @@ pub(crate) struct Field {
     pub value: String,
 }
 
-/// The header fields of a message or of one MIME part, in order.
+/// The header fields of a message or of one MIME part, in order, and whether any were left out
+/// or cut short past the caps of [`split`] (#566: what they said can't be told).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Headers(pub Vec<Field>);
+pub(crate) struct Headers(pub Vec<Field>, pub bool);
 
 impl Headers {
     /// The value of the first field called `name` (any letter case).
@@ -54,17 +60,37 @@ pub(crate) fn line_at(bytes: &[u8], pos: usize) -> (&[u8], usize) {
 /// empty line, or at the first line that can't be a header field (some senders forget the empty
 /// line). At the `top` of a message a leading mbox `From ` line is skipped.
 pub(crate) fn split(bytes: &[u8], top: bool) -> (Headers, &[u8]) {
-    fn push(fields: &mut Vec<Field>, kept: &mut usize, current: Option<(String, Vec<u8>)>) {
-        if let Some((name, value)) = current
-            && fields.len() < MAX_FIELDS
-            && *kept + name.len() + value.len() <= MAX_BLOCK
-        {
+    fn push(fields: &mut Vec<Field>, kept: &mut usize, stamps: &mut [usize; 2], cut: &mut bool, current: Option<(String, Vec<u8>)>) {
+        let Some((name, value)) = current else { return };
+        // Exchange's own stamps get room past both caps, so that a sender's padding can't push
+        // them out, at most `MAX_AUTH_AS` of each; each is cut short, with a mark so that it is
+        // never cut down to `Internal` or `Incoming`.
+        let stamp = [AUTH_AS, DIRECTIONALITY].iter().position(|stamp| name.eq_ignore_ascii_case(stamp));
+        if let Some(count) = stamp.and_then(|i| stamps.get_mut(i)) {
+            if *count < MAX_AUTH_AS {
+                *count += 1;
+                let value = value.trim_ascii();
+                let mut text = charset::guess(value.get(..AUTH_AS_BYTES).unwrap_or(value));
+                if value.len() > AUTH_AS_BYTES {
+                    text.push('…');
+                }
+                fields.push(Field { name, value: text });
+            } else {
+                *cut = true;
+            }
+            return;
+        }
+        if fields.len() < MAX_FIELDS && *kept + name.len() + value.len() <= MAX_BLOCK {
             *kept += name.len() + value.len();
             fields.push(Field { name, value: charset::guess(value.trim_ascii()) });
+        } else {
+            *cut = true;
         }
     }
     let mut fields = Vec::new();
+    let mut cut = false;
     let mut kept = 0usize;
+    let mut stamps = [0usize; 2];
     let mut current: Option<(String, Vec<u8>)> = None;
     let mut pos = 0;
     let mut first = true;
@@ -81,13 +107,16 @@ pub(crate) fn split(bytes: &[u8], top: bool) -> (Headers, &[u8]) {
                 Some((_, value)) => {
                     if value.len() + line.len() <= MAX_VALUE {
                         value.extend_from_slice(line);
+                    } else {
+                        cut = true;
                     }
                 }
                 // A continuation of nothing: this is not a header block.
                 None => break pos,
             }
         } else if let Some((name, value)) = field(line) {
-            push(&mut fields, &mut kept, current.take());
+            push(&mut fields, &mut kept, &mut stamps, &mut cut, current.take());
+            cut |= value.len() > MAX_VALUE;
             current = Some((name, value.get(..MAX_VALUE).unwrap_or(value).to_vec()));
         } else if !(top && first && (line.starts_with(b"From ") || line.starts_with(b">From "))) {
             break pos;
@@ -95,8 +124,8 @@ pub(crate) fn split(bytes: &[u8], top: bool) -> (Headers, &[u8]) {
         first = false;
         pos = next;
     };
-    push(&mut fields, &mut kept, current.take());
-    (Headers(fields), bytes.get(body..).unwrap_or_default())
+    push(&mut fields, &mut kept, &mut stamps, &mut cut, current.take());
+    (Headers(fields, cut), bytes.get(body..).unwrap_or_default())
 }
 
 /// A header line as a name and a raw value, when it is one.
@@ -331,7 +360,7 @@ mod tests {
         let (h, body) = split(b"A: 1\nB: 2\n\nBody\n", true);
         assert_eq!(h.0.len(), 2);
         assert_eq!(body, b"Body\n");
-        assert_eq!(split(b"A: 1", true), (Headers(vec![Field { name: "A".into(), value: "1".into() }]), &b""[..]));
+        assert_eq!(split(b"A: 1", true), (Headers(vec![Field { name: "A".into(), value: "1".into() }], false), &b""[..]));
         assert_eq!(split(b"A: 1\r\n", true).1, b"");
         assert_eq!(split(b"", true), (Headers::default(), &b""[..]));
         assert_eq!(split(b"\r\nBody", true), (Headers::default(), &b"Body"[..]));

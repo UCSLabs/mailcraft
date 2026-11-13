@@ -428,7 +428,7 @@ fn add_shared_mailbox_waits_for_a_graph_job_that_brings_no_mail_down_without_cal
     // The owner's run has its mail in and is on its calendar and contacts: short, and not
     // called off; the shared mailbox's run starts once it has ended.
     let (end, held) = mpsc::channel::<GraphResult>();
-    app.graph_rx = Some((owner, true, false, held));
+    app.graph_rx = Some((owner, true, false, app.session.openings(), held));
     add_in_dialog(&mut app, &answers, owner, SHARED, vec![inbox_read(SHARED)]);
     assert!(matches!(&app.dialog, Some(crate::dialogs::Dialog::SharedMailbox { checking: Some(_), error, .. }) if error.is_empty()));
     let shared = app.session.mailbox.accounts.iter().find(|a| a.email == SHARED).map(|a| a.id).unwrap();
@@ -451,7 +451,7 @@ fn add_shared_mailbox_called_off_while_it_waits_starts_nothing() {
     let (mut app, owner, answers, jobs, _) = window();
     // A run that never ends by itself.
     let (_hold, held) = mpsc::channel::<GraphResult>();
-    app.graph_rx = Some((owner, true, false, held));
+    app.graph_rx = Some((owner, true, false, app.session.openings(), held));
     add_in_dialog(&mut app, &answers, owner, SHARED, Vec::new());
     let shared = app.session.mailbox.accounts.iter().find(|a| a.email == SHARED).map(|a| a.id).unwrap();
     app.drop_shared_check(shared);
@@ -554,11 +554,13 @@ fn add_shared_mailbox_waits_for_a_sign_in_being_renewed() {
     // A sign-in renewed with a kept token: nobody is in the browser, and it is short.
     let (renewed, rx) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
+    let snapshot = app.session.mailbox.account(owner).cloned();
     app.signing_in = Some(crate::SigningIn {
         graph: false,
         favorites: false,
         quiet: true,
         account: owner,
+        snapshot,
         shared: None,
         shared_send: false,
         shared_calendars: false,
@@ -1071,4 +1073,18 @@ fn delete_on_a_shared_mailboxs_conversation_names_whose_folder_it_is() {
     assert_eq!(app.run("mail.delete", json!({})).unwrap()["pending"], "confirm");
     let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &app.dialog else { panic!("not asked") };
     assert!(ask.text.starts_with(&format!("This deletes the conversation from Inbox - {SHARED}: ")), "{}", ask.text);
+}
+
+/// Run Rules Now on the ribbon, in the Rules drop-down and the menus is greyed over a shared
+/// mailbox's folder, whose mail the rules leave alone, as in the folder's own menu (#566).
+#[test]
+fn run_rules_now_is_greyed_over_a_shared_mailboxs_folder() {
+    let (mut app, owner, ..) = window();
+    let shared = app.execute("account.addSharedMailbox", json!({"address": SHARED})).unwrap()["id"].as_u64().unwrap();
+    let theirs = app.session.mailbox.folder_of_kind(shared, FolderKind::Inbox).unwrap();
+    let own = app.session.mailbox.folder_of_kind(owner, FolderKind::Inbox).unwrap();
+    app.session.view.folder = own;
+    assert!(app.enabled("rules.run"), "the owner's own Inbox");
+    app.session.view.folder = theirs;
+    assert!(!app.enabled("rules.run"), "the shared mailbox's");
 }

@@ -84,7 +84,7 @@ fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     h.run_steps(3);
     h.get_by_label("Run Rule Now").click();
     h.run_steps(3);
-    assert!(h.query(By::new().label_contains("matched")).is_some());
+    assert!(h.query(By::new().label_contains("changed")).is_some());
     h.get_all_by_label("More for this rule").next().unwrap().click();
     h.run_steps(3);
     h.get_by_label("Delete Rule").click();

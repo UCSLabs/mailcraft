@@ -6,7 +6,13 @@
 //! read in pieces ([`JmapMailResult`]), each to be taken in as it comes. Nothing here keeps anything
 //! between runs: what the engine already has comes with the request.
 //!
-//! **What is asked of the server**, in order, each in one request:
+//! **What is asked of the server**, in order:
+//!
+//! - First what the request brings to the server, so that what is read afterwards already shows it: the
+//!   changes of messages made here ([`JmapMailRequest::changes`]: marks, moves, messages deleted for good)
+//!   with `Email/set`, as `changes` tells.
+//!
+//! Then the reading, each step in one request:
 //!
 //! 1. `Mailbox/get`, always: the mailboxes (their roles say which is the Inbox, which a run that reads
 //!    only the Inbox and the mailboxes on screen needs as much as one that reads them all). It is the
@@ -38,10 +44,18 @@
 //! name the place, it is a removal and an arrival.) The header fields are read from the raw `headers`,
 //! whatever else the server serves.
 //!
-//! **Pieces**, in this order: the folder list (when asked for), then one piece for each window read, then
+//! **Pieces**, in this order: what became of the changes ([`JmapMailResult::changes`], a piece for each
+//! call that took some up), the folder list (when asked for), then one piece for each window read, then
 //! the last, which says how the run ended: `partial` is false only there, `whole` is true when nothing
 //! went wrong and the run was not stopped, and the problems are in `errors`. [`JmapMailResult::stopped`]:
-//! the `cancel` flag was set, which is looked at before every request.
+//! the `cancel` flag was set, which is looked at before every request. A caller that takes the pieces in
+//! as they come has what became of the changes even when the reading fails after.
+//!
+//! **A change the server refuses** is told where it belongs
+//! ([`JmapOutcome`](mailcraft_model::sync::JmapOutcome)) and is nothing wrong with the run: no line, and
+//! `whole` as the reading has it. A change that got no answer is not reported at all, so the engine brings
+//! it again. Only a step that could not be asked (the call for the changes failed as a whole) is a line in
+//! `errors`, and a run that is not `whole`.
 //!
 //! **When something goes wrong.** The server refusing the credentials or the access (401, 403) ends the run
 //! with `auth_refused`; one that is busy (429, 503) ends it with `busy_for`, as many seconds as it asked, or
@@ -58,25 +72,37 @@
 //! with no mailbox in it is a line as well: an account always has an Inbox. The lines written here name no
 //! mailbox, and what a server says in one is scrubbed of the session's address, the account's, the
 //! credentials and any word that holds an `@`. A window that a stop (cancel, a busy server, a refused
-//! sign-in) cuts between its requests is not handed on. What the request asks that is not done here yet
-//! (`changes`, `sends`) gets no answer, so the engine asks again.
+//! sign-in) cuts between its requests is not handed on. The same ends hold while the changes go up: a
+//! refused sign-in, a busy server and a stop end the run there, and what was not answered by then is
+//! brought again by the engine; any other failure of that step is a line, and the run goes on to read.
+//! What the request asks that is not done here yet (`sends`) gets no answer.
 //!
 //! **What comes back is hostile.** Counts, ids, names, previews, addresses and header fields are cut to
 //! sizes; an answer is held to the size its request can need; an entry that cannot be read is passed over;
 //! nothing is indexed, unwrapped or recursed into.
 
+mod changes;
+#[cfg(test)]
+mod changes_tests;
 mod folders;
 mod message;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod threads_tests;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mailcraft_jmap_types::{Comparator, EmailFilterCondition, EmailQueryRequest, Filter, GetRequest, QueryRequest};
 use mailcraft_model::FolderKind;
-use mailcraft_model::sync::{FolderListing, GraphMessage, GraphProgress, JmapMailRequest, JmapMailResult, JmapScope, MAX_JMAP_WINDOW, MessagePage};
-use serde_json::{Map, Value, json};
+use mailcraft_model::sync::{
+    FolderListing, GraphMessage, GraphProgress, JmapMailRequest, JmapMailResult, JmapScope, MAX_JMAP_WINDOW, MAX_THREAD_ASKS, MessagePage, ThreadOf,
+    thread_id,
+};
+use serde::Serialize;
+use serde_json::{Map, Value};
 
 use self::message::{Marks, claims};
 use crate::connection::{busy_seconds, unusable};
@@ -115,13 +141,18 @@ const DETAILS_BYTES: usize = 8 << 20;
 /// What the mailboxes' list asks for, and what an email is read for in the window and for a message list.
 const MAILBOX_PROPERTIES: [&str; 6] = ["id", "name", "parentId", "role", "totalEmails", "unreadEmails"];
 const WINDOW_PROPERTIES: [&str; 3] = ["id", "keywords", "mailboxIds"];
-const EMAIL_PROPERTIES: [&str; 9] = ["id", "blobId", "keywords", "mailboxIds", "size", "receivedAt", "hasAttachment", "preview", "headers"];
+const EMAIL_PROPERTIES: [&str; 10] =
+    ["id", "blobId", "keywords", "mailboxIds", "size", "receivedAt", "hasAttachment", "preview", "headers", "threadId"];
+/// Most emails one call asks the thread of (#795), and never more than the server's
+/// `maxObjectsInGet`.
+const THREADS_AT_ONCE: usize = 100;
 /// The special mailboxes after the Inbox, in the order the folder pane lists them.
 const SPECIAL: [FolderKind; 5] = [FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive, FolderKind::Junk];
 
-/// Read the folders and the newest messages of a JMAP account as `request` says, and hand them to `emit`
-/// piece by piece (see the module documentation): the folder list when asked for, a piece for each window,
-/// and a last piece (the only one that is not `partial`) that says how the run ended. `connection` is signed
+/// Take the changes of a JMAP account's messages up, and read its folders and the newest messages in them,
+/// as `request` says; and hand what came of it to `emit` piece by piece (see the module documentation): what
+/// became of the changes, the folder list when asked for, a piece for each window, and a last piece (the
+/// only one that is not `partial`) that says how the run ended. `connection` is signed
 /// in already ([`Connection::connect`]); a caller whose sign-in failed ends the run with [`failed_run`]. `cancel`
 /// is read before every request: set, the run ends there, with a last piece that says `stopped`.
 ///
@@ -144,8 +175,20 @@ pub async fn sync_mail<H: HttpExchange>(
             Stop::Down(error) | Stop::Failed(error) => out.halted = Some(run.said(&error)),
         }
     }
+    // Then the threads of mail listed before they were asked for (#795), unless the run was stopped or
+    // the server asked to be left alone. Never worth failing the run for.
+    let threads = if request.threads.is_empty() || out.stopped || out.auth_refused || out.busy_for.is_some() {
+        Vec::new()
+    } else {
+        let (threads, busy) = run.threads().await;
+        if let Some((seconds, why)) = busy {
+            (out.busy_for, out.halted) = (Some(seconds), Some(why));
+        }
+        threads
+    };
     log::debug!("jmap mail: the run is over (clean: {}, stopped: {}, busy: {})", out.clean(), out.stopped, out.busy_for.is_some());
     emit(run.piece(JmapMailResult {
+        threads,
         errors: out.lines(),
         busy_for: out.busy_for,
         whole: out.clean(),
@@ -199,6 +242,9 @@ impl From<BuildError> for Stop {
 /// What went wrong in a run, to be said in a few lines at its end.
 #[derive(Default)]
 struct Outcome {
+    /// Why changes could not be taken up: a step that could not be asked. (A change the server refused is
+    /// not here: it is told with the change.)
+    changes: Option<String>,
     /// Why the mailboxes could not be listed.
     listing: Option<String>,
     /// A request failed in a way that ended the run (the server was busy, or could not be had).
@@ -218,9 +264,11 @@ struct Outcome {
 }
 
 impl Outcome {
-    /// Nothing went wrong, and the run was not stopped: every mailbox it meant to read was read.
+    /// Nothing went wrong, and the run was not stopped: every mailbox it meant to read was read, and what
+    /// it had to bring to the server could be asked.
     fn clean(&self) -> bool {
-        self.listing.is_none()
+        self.changes.is_none()
+            && self.listing.is_none()
             && self.halted.is_none()
             && self.windows.0 == 0
             && self.details.0 == 0
@@ -234,6 +282,9 @@ impl Outcome {
     fn lines(&self) -> Vec<String> {
         let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
         let mut lines = Vec::new();
+        if let Some(why) = &self.changes {
+            lines.push(format!("Couldn't take the changes of messages up to the server: {why}"));
+        }
         if let Some(why) = &self.listing {
             lines.push(format!("Couldn't list the mailboxes on the server: {why}"));
         }
@@ -401,9 +452,9 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     }
 
     /// A request of the one call `method` with `args`, and its answer, held to `most` bytes.
-    async fn one_call(&self, method: &str, args: Value, most: usize) -> Result<Value, Stop> {
+    async fn one_call(&self, method: &str, args: Map<String, Value>, most: usize) -> Result<Value, Stop> {
         let mut request = mail_request(most)?;
-        let call = request.add_call(method, arguments(args))?;
+        let call = request.add_call(method, args)?;
         let mut answers = self.post(&request).await?;
         Self::take(&mut answers, &call, method)
     }
@@ -413,8 +464,9 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         if self.cancel.load(Ordering::Relaxed) { Err(Stop::Cancelled) } else { Ok(()) }
     }
 
-    /// The whole run: the mailboxes, then the windows.
+    /// The whole run: the changes go up, then the mailboxes, then the windows.
     async fn all(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+        self.changes(out, emit).await?;
         let places = self.list(out).await?;
         if self.request.list_folders
             && let Some(places) = &places
@@ -459,7 +511,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     /// without a listing; one that says the server can not be had ends the run.
     async fn list(&self, out: &mut Outcome) -> Result<Option<Places>, Stop> {
         self.check()?;
-        let args = json!({"accountId": self.account(), "properties": MAILBOX_PROPERTIES});
+        let args = arguments(&get(self.account(), None, &MAILBOX_PROPERTIES))?;
         let told = |out: &mut Outcome, error: &dyn fmt::Display| out.listing = Some(self.said(error));
         let answer = match self.one_call("Mailbox/get", args, LIST_BYTES).await {
             Ok(answer) => answer,
@@ -613,20 +665,26 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     /// keywords and the mailboxes they lie in.
     async fn newest(&self, mailbox: &str, places: Option<&Places>) -> Result<Newest, Stop> {
         let account = self.account();
-        let query = json!({
-            "accountId": account,
-            "filter": {"inMailbox": mailbox},
-            "sort": [{"property": "receivedAt", "isAscending": false}],
-            "limit": self.window,
-            "calculateTotal": true,
-        });
+        let query = arguments(&EmailQueryRequest {
+            query: QueryRequest {
+                account_id: account.to_owned(),
+                filter: Some(Filter::Condition(EmailFilterCondition { in_mailbox: Some(mailbox.to_owned()), ..Default::default() })),
+                sort: Some(vec![Comparator { property: "receivedAt".to_owned(), is_ascending: Some(false), ..Default::default() }]),
+                position: None,
+                anchor: None,
+                anchor_offset: None,
+                limit: Some(u64::try_from(self.window).unwrap_or(u64::MAX)),
+                calculate_total: Some(true),
+            },
+            collapse_threads: None,
+        })?;
         let (found, marks) = if self.two_calls {
             // The get is given the ids the query finds (RFC 8620 §3.7).
             let mut request = mail_request(WINDOW_BYTES)?;
-            let listed = request.add_call("Email/query", arguments(query))?;
+            let listed = request.add_call("Email/query", query)?;
             let ids = request.reference(&listed, "Email/query", "/ids")?;
-            let get = json!({"accountId": account, "properties": WINDOW_PROPERTIES});
-            let read = request.add_call_with_references("Email/get", arguments(get), vec![("ids", ids)])?;
+            let marks = arguments(&get(account, None, &WINDOW_PROPERTIES))?;
+            let read = request.add_call_with_references("Email/get", marks, vec![("ids", ids)])?;
             let mut answers = self.post(&request).await?;
             (Self::take(&mut answers, &listed, "Email/query")?, Self::take(&mut answers, &read, "Email/get")?)
         } else {
@@ -643,8 +701,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
                 .filter_map(Value::as_str)
                 .filter(|id| Id::new(id).is_ok())
                 .collect();
-            let get = json!({"accountId": account, "ids": ids, "properties": WINDOW_PROPERTIES});
-            let marks = self.one_call("Email/get", get, WINDOW_BYTES).await?;
+            let marks = self.one_call("Email/get", arguments(&get(account, Some(&ids), &WINDOW_PROPERTIES))?, WINDOW_BYTES).await?;
             (found, marks)
         };
         self.newest_of(mailbox, &found, &marks, places).map_err(|error| Stop::Failed(error.into()))
@@ -719,10 +776,64 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         Ok(Newest { slots, total: total.map(|total| u32::try_from(total).unwrap_or(u32::MAX)), complete })
     }
 
+    /// The threads of the emails the request names (`threadId`, RFC 8621 §4.1.1; #795), at most
+    /// [`MAX_THREAD_ASKS`], [`THREADS_AT_ONCE`] to a call: what the server answered for, until it doesn't.
+    async fn threads(&self) -> (Vec<ThreadOf>, Option<(u32, String)>) {
+        let ids: Vec<&str> = self.request.threads.iter().take(MAX_THREAD_ASKS).map(String::as_str).filter(|id| Id::new(id).is_ok()).collect();
+        let at_once = usize::try_from(self.connection.client().limits().max_objects_in_get()).unwrap_or(usize::MAX).clamp(1, THREADS_AT_ONCE);
+        let mut out = Vec::new();
+        let mut busy = None;
+        for some in ids.chunks(at_once) {
+            if self.check().is_err() {
+                break;
+            }
+            let Ok(args) = arguments(&get(self.account(), Some(some), &["id", "threadId"])) else {
+                log::info!("jmap mail: threads not asked for now; a later run goes on");
+                break;
+            };
+            let got = match self.one_call("Email/get", args, WINDOW_BYTES).await {
+                Ok(got) => got,
+                Err(Stop::Busy(seconds, why)) => {
+                    busy = Some((seconds, why));
+                    break;
+                }
+                // The server answered and refused: asked again in a later run, a few times.
+                Err(Stop::Failed(_)) => {
+                    log::info!("jmap mail: the server refused to say the threads; asked again in a later run, a few times");
+                    out.extend(some.iter().map(|id| ThreadOf::refused(id)));
+                    break;
+                }
+                Err(_) => {
+                    log::info!("jmap mail: threads not asked for now; a later run goes on");
+                    break;
+                }
+            };
+            let asked: HashSet<&str> = some.iter().copied().collect();
+            let before = out.len();
+            let list = got.get("list").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+            for email in list.iter().take(some.len()) {
+                let Some(id) = email.get("id").and_then(Value::as_str).filter(|id| asked.contains(id)) else { continue };
+                let thread = thread_id(email.get("threadId").and_then(Value::as_str).unwrap_or_default());
+                out.push(ThreadOf { id: id.to_string(), thread, refused: false });
+            }
+            // Gone from the server: none, and not asked again.
+            let gone = got.get("notFound").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+            for id in gone.iter().take(some.len()).filter_map(Value::as_str).filter(|id| asked.contains(id)) {
+                out.push(ThreadOf { id: id.to_string(), ..ThreadOf::default() });
+            }
+            if out.len() == before {
+                break;
+            }
+        }
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out.dedup_by(|a, b| a.id == b.id);
+        log::info!("jmap mail: the threads of {} of {} emails asked for", out.len(), self.request.threads.len());
+        (out, busy)
+    }
+
     /// `Email/get` of the emails `ids`, for what a message list shows of them.
     async fn whole(&self, mailbox: &str, ids: &[&str], claimable: Option<&HashMap<String, usize>>) -> Result<Details, Stop> {
-        let args = json!({"accountId": self.account(), "ids": ids, "properties": EMAIL_PROPERTIES});
-        let got = self.one_call("Email/get", args, DETAILS_BYTES).await?;
+        let got = self.one_call("Email/get", arguments(&get(self.account(), Some(ids), &EMAIL_PROPERTIES))?, DETAILS_BYTES).await?;
         let list = got.get("list").and_then(Value::as_array).ok_or_else(|| Stop::Failed(unusable("the answer has no list of emails").into()))?;
         let gone: HashSet<&str> =
             got.get("notFound").and_then(Value::as_array).into_iter().flatten().take(ids.len()).filter_map(Value::as_str).collect();
@@ -764,11 +875,20 @@ fn mail_request(most: usize) -> Result<ApiRequest, BuildError> {
     Ok(request)
 }
 
-/// The arguments of a call, from the JSON object they are written as.
-fn arguments(args: Value) -> Map<String, Value> {
-    match args {
-        Value::Object(args) => args,
-        _ => Map::new(),
+/// The arguments of a call, written from their type (an object, as every method's arguments are).
+pub(crate) fn arguments<T: Serialize>(args: &T) -> Result<Map<String, Value>, BuildError> {
+    match serde_json::to_value(args) {
+        Ok(Value::Object(args)) => Ok(args),
+        _ => Err(BuildError::Serialisation),
+    }
+}
+
+/// The arguments of a `/get` (RFC 8620 §5.1) of `properties`, of the objects `ids` (none: all of them).
+pub(crate) fn get(account: &str, ids: Option<&[&str]>, properties: &[&str]) -> GetRequest {
+    GetRequest {
+        account_id: account.to_owned(),
+        ids: ids.map(|ids| ids.iter().map(|id| (*id).to_owned()).collect()),
+        properties: Some(properties.iter().map(|property| (*property).to_owned()).collect()),
     }
 }
 
@@ -785,6 +905,19 @@ pub(crate) fn secrets_of(email: &str, session: &str, client: &Redactor, account_
         secrets.add_personal(account_id);
     }
     secrets
+}
+
+/// What a server says of something it would not change (a `SetError`, RFC 8620 §5.3), as a few
+/// words for the owner: its description, cleaned as every line is ([`said`]), else the error's type when
+/// that is a plain name, else that it did not say.
+pub(crate) fn refusal(secrets: &Redactor, error: &Value) -> String {
+    let described = error.get("description").and_then(Value::as_str).map(|text| said(secrets, &text)).filter(|text| !text.trim().is_empty());
+    let kind = error
+        .get("type")
+        .and_then(Value::as_str)
+        .filter(|kind| !kind.is_empty() && kind.len() <= 64 && kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .filter(|kind| !secrets.mentions_secret(kind));
+    described.or_else(|| kind.map(str::to_string)).unwrap_or_else(|| "the server refused it without saying why".to_string())
 }
 
 /// `error` as a line: one line, short, the secrets taken out before it is cut ([`Redactor::excerpt`]), and

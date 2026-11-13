@@ -22,75 +22,24 @@
 //! as for the Favorites ([`crate::favorites_sync::NEEDS_APPROVAL`]…).
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
 use mailcraft_engine::cmd::tasks_remote;
-use mailcraft_model::remote_tasks::{TasksDownload, TasksUpload, TasksUploaded};
-use mailcraft_model::{Account, Id, LocalTasks};
+use mailcraft_engine::sync_driver::{JobBook, Pacing, SETTLING_TRIES, Start};
+use mailcraft_model::{Id, LocalTasks};
 use serde_json::{Value, json};
 
 use crate::dialogs::{Dialog, Question};
 use crate::{MailApp, Tokens, now_ms};
 
-/// How often an account's to-dos are read when nothing is waiting to go, and how long a change
-/// is left to settle before it goes (milliseconds), and the wait after a job that failed.
-const REFRESH_MS: f64 = 5.0 * 60_000.0;
-const QUIET_MS: f64 = 3_000.0;
-const FIRST_RETRY_MS: f64 = 30_000.0;
-const LONGEST_RETRY_MS: f64 = 15.0 * 60_000.0;
-/// How many times a job tries again, quietly, when the to-dos are refused right after the owner
-/// allowed them (#491): a permission given a moment ago can be refused until Microsoft has taken
-/// it in everywhere. With [`FIRST_RETRY_MS`] doubling, the last try is some minutes after.
-const SETTLING_TRIES: u32 = 3;
+pub(crate) use mailcraft_engine::sync_driver::{Permission, fingerprint};
+pub use mailcraft_host::tasks::{TasksJob, TasksResult};
 
-/// What the host is asked to do for one account's to-dos ([`crate::Services::graph_tasks`]).
-pub struct TasksJob {
-    pub account: Account,
-    /// The account's sign-in settings, with the application id filled in.
-    pub oauth: mailcraft_model::OAuth,
-    /// The account's refresh token: the job gets its own token for the to-dos with it.
-    pub refresh: String,
-    /// What the server is to be told first.
-    pub upload: TasksUpload,
-    pub cancel: Arc<AtomicBool>,
-}
-
-/// What a [`TasksJob`] came to. Never an error as a whole: every trouble is a line in the answer.
-#[derive(Default)]
-pub struct TasksResult {
-    pub account: Id,
-    /// The refresh token is the account's newest.
-    pub tokens: Option<Tokens>,
-    /// The sign-in doesn't cover `Tasks.ReadWrite`: the owner is to be asked.
-    pub consent_needed: bool,
-    /// The sign-in itself is no longer taken.
-    pub sign_in_refused: bool,
-    /// The server said this account may not use its to-dos.
-    pub denied: bool,
-    pub uploaded: Option<TasksUploaded>,
-    pub download: Option<TasksDownload>,
-    pub errors: Vec<String>,
-}
-
-/// Where an account's permission for its to-dos stands.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Permission {
-    /// A job read them with it.
-    Given,
-    /// A job found the sign-in doesn't cover it: the owner is to be asked.
-    Needed,
-    /// The owner is being asked: the question, or Microsoft's page.
-    Asking,
-    /// The question went away unanswered: not asked again by itself.
-    Declined,
-    /// Asked, and no: why, in a few words.
-    Refused(String),
-    /// Microsoft no longer took the sign-in the job had (its refresh token's [`fingerprint`]),
-    /// for mail either (#520). Ask again (File › Info) is one way back; a new sign-in for mail is
-    /// the other, and the next look runs a job again by itself.
-    SignInOver(u64),
+/// What a to-do job was started for: the mailbox opening ([`mailcraft_engine::Session::openings`])
+/// and the account as it was, whose address the answer is taken in for (AU3-08).
+struct Begun {
+    opening: u64,
+    account: mailcraft_model::Account,
 }
 
 /// The state of the to-do jobs, in the window.
@@ -98,16 +47,14 @@ pub(crate) enum Permission {
 pub struct TaskSync {
     /// The job under way: for which account, since when, the [`fingerprint`] of the refresh
     /// token it was given, and the answer to come.
-    rx: Option<(Id, f64, u64, Receiver<TasksResult>)>,
-    /// When each account's to-dos were last asked for, and the failures since the last answer.
-    checked: HashMap<Id, f64>,
-    failures: HashMap<Id, (u32, f64)>,
+    rx: Option<(Id, f64, u64, Begun, Receiver<TasksResult>)>,
+    /// When each account's to-dos were last asked for, the failures since the last answer, and
+    /// the changes waiting (the engine's bookkeeping: [`JobBook`]).
+    book: JobBook,
     pub(crate) perm: HashMap<Id, Permission>,
     /// The owner allowed the to-dos on Microsoft's page: how many refusals are still taken for
     /// Microsoft not having taken it in yet, rather than for a no.
     settling: HashMap<Id, u32>,
-    /// How many changes were waiting the last time, and since when.
-    waiting: HashMap<Id, (usize, f64)>,
     /// The question about the to-dos that exist only here is on screen.
     pub(crate) offer_open: bool,
     /// How many changes wait per account, worked out for the mailbox as of this revision (every
@@ -125,13 +72,8 @@ impl TaskSync {
 impl MailApp {
     /// Whether the to-dos of `account` wait for the owner's permission, or for a new sign-in.
     fn tasks_blocked(&self, account: Id) -> bool {
-        match self.tasks.perm.get(&account) {
-            Some(Permission::Needed | Permission::Asking | Permission::Declined | Permission::Refused(_)) => true,
-            Some(Permission::SignInOver(over)) => {
-                !self.tokens.get(&account).is_some_and(|t| !t.refresh.is_empty() && fingerprint(&t.refresh) != *over)
-            }
-            _ => false,
-        }
+        let refresh = self.tokens.get(&account).map(|t| t.refresh.as_str());
+        Permission::blocks(self.tasks.perm.get(&account), refresh)
     }
 
     /// Look whether any account's to-dos are due, and start a job when they are. Called every
@@ -142,13 +84,7 @@ impl MailApp {
             return false;
         }
         // One thing at a time: the calendar's job, a Send/Receive and a sign-in go first.
-        if self.calendar.rx.is_some()
-            || self.rules.busy()
-            || self.graph_rx.is_some()
-            || self.sync_rx.is_some()
-            || self.signing_in.is_some()
-            || !self.sync_queue.is_empty()
-        {
+        if self.job_busy().blocks(Start::Tasks) {
             return false;
         }
         for account in tasks_remote::task_accounts(&self.session.mailbox) {
@@ -173,21 +109,7 @@ impl MailApp {
                     n
                 }
             };
-            let since = match self.tasks.waiting.get(&account) {
-                Some((seen, since)) if *seen == ready => *since,
-                _ => {
-                    self.tasks.waiting.insert(account, (ready, now));
-                    now
-                }
-            };
-            let pushes = ready > 0 && now - since >= QUIET_MS;
-            let asked = self.tasks.checked.get(&account).copied();
-            if !(pushes || asked.is_none_or(|at| now - at >= REFRESH_MS)) {
-                continue;
-            }
-            let (failures, at) = self.tasks.failures.get(&account).copied().unwrap_or((0, 0.0));
-            let patience = (FIRST_RETRY_MS * f64::from(1u32 << failures.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS);
-            if failures > 0 && now - at < patience {
+            if !self.tasks.book.due(&Pacing::TASKS, account, ready, now) {
                 continue;
             }
             if self.start_tasks_job(account, now) {
@@ -210,25 +132,39 @@ impl MailApp {
         let Some(owner) = self.session.mailbox.account(account).cloned() else { return false };
         let Some(oauth) = owner.oauth.clone() else { return false };
         let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", &owner.email)).unwrap_or_default();
+        let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();
         if refresh.is_empty() {
             // (Nothing to renew with: Send/Receive signs in first.)
             return false;
         }
         let Ok(upload) = tasks_remote::task_upload(&self.session.mailbox, account) else { return false };
         let given = fingerprint(&refresh);
-        let job = TasksJob { account: owner, oauth: self.effective_oauth(oauth), refresh, upload, cancel: Default::default() };
+        let deletes = tasks_remote::carries_delete(&upload);
+        let zone = self.session.zone();
+        let begun = Begun { opening: self.session.openings(), account: owner.clone() };
+        let job = TasksJob { account: owner, oauth: self.effective_oauth(oauth), refresh, upload, zone, cancel: Default::default() };
         let Some(graph) = self.services.graph_tasks.as_ref().filter(|_| !self.offline()) else { return false };
-        self.tasks.rx = Some((account, now, given, graph(job)));
-        self.tasks.checked.insert(account, now);
+        let rx = graph(job);
+        // A delete that goes out can't be undone: the task would come back here, gone there (#706).
+        tasks_remote::mark_sent(&mut self.session, deletes);
+        self.tasks.rx = Some((account, now, given, begun, rx));
+        self.tasks.book.started(account, now);
         true
     }
 
     /// The job answered: keep the refresh token, take in what the server made of the changes, and
     /// what it has. (Public for a host's tests.)
     pub fn poll_tasks(&mut self) {
-        let Some((account, started, given, rx)) = &self.tasks.rx else { return };
+        let Some((account, started, given, begun, rx)) = &self.tasks.rx else { return };
         let (account, started, given) = (*account, *started, *given);
+        // For a mailbox that has been closed since: its ids may name other accounts and tasks in
+        // this one, and the answer is nobody's (AU3-08).
+        if begun.opening != self.session.openings() {
+            log::info!("tasks: the answer is for a mailbox that is no longer open; let go of");
+            self.tasks = TaskSync::default();
+            return;
+        }
+        let ran_for = begun.account.clone();
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -247,8 +183,7 @@ impl MailApp {
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
         {
-            let address = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
-            self.remember("refresh", &address, &tokens.refresh);
+            self.remember("refresh", account, &tokens.refresh);
             if let Some(mail) = self.tokens.get_mut(&account) {
                 mail.refresh = tokens.refresh.clone();
             }
@@ -260,9 +195,8 @@ impl MailApp {
         if result.consent_needed && settling > 0 {
             log::info!("tasks, account {account}: refused just after the owner allowed them; trying again ({settling} more)");
             self.tasks.settling.insert(account, settling - 1);
-            let (n, _) = self.tasks.failures.get(&account).copied().unwrap_or((0, 0.0));
-            self.tasks.failures.insert(account, (n.saturating_add(1), started));
-            self.tasks.checked.remove(&account);
+            self.tasks.book.failed(account, started);
+            self.tasks.book.forget_checked(account);
         } else if result.consent_needed {
             log::info!("tasks, account {account}: the sign-in doesn't cover to-dos; the owner is to be asked");
             if !matches!(self.tasks.perm.get(&account), Some(Permission::Asking | Permission::Declined | Permission::Refused(_))) {
@@ -287,7 +221,8 @@ impl MailApp {
         }
         let mut worked = false;
         if let Some(uploaded) = &result.uploaded {
-            let uploaded = uploaded.clone().for_account_of(&self.session.mailbox, account);
+            // (Taken in for the account as the job had it, never relabelled with what is here now.)
+            let uploaded = uploaded.clone().for_account(&ran_for);
             match tasks_remote::apply_task_changes(&mut self.session, &uploaded) {
                 Ok(merged) => {
                     errors.extend(merged.messages);
@@ -303,14 +238,11 @@ impl MailApp {
             }
         }
         if worked && errors.is_empty() {
-            self.tasks.failures.remove(&account);
-        } else if !worked || !errors.is_empty() {
-            let (n, _) = self.tasks.failures.get(&account).copied().unwrap_or((0, 0.0));
-            if !result.consent_needed && !result.sign_in_refused {
-                self.tasks.failures.insert(account, (n.saturating_add(1), started));
-            }
+            self.tasks.book.worked(account);
+        } else if !result.consent_needed && !result.sign_in_refused {
+            self.tasks.book.failed(account, started);
         }
-        self.note_sync_problems(account, &errors, false);
+        self.note_problems_from("tasks", account, &errors, None, false);
     }
 
     /// Ask the owner, once, when a job found the sign-in doesn't cover to-dos: a question first,
@@ -485,7 +417,6 @@ impl MailApp {
         use crate::approval::NO_BROWSER;
         use crate::favorites_sync::{NEEDS_APPROVAL, REFUSED_BY_ORGANISATION, REFUSED_FOR_ACCOUNT};
         self.session.sync_status.clear();
-        let address = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
         match answer {
             // (Somebody else's tokens are neither used nor remembered, #103.)
             Ok(tokens) if self.signed_in_as_other(account, &tokens) => {
@@ -493,7 +424,7 @@ impl MailApp {
             }
             Ok(tokens) => {
                 if !tokens.refresh.is_empty() {
-                    self.remember("refresh", &address, &tokens.refresh);
+                    self.remember("refresh", account, &tokens.refresh);
                     if let Some(kept) = self.tokens.get_mut(&account) {
                         kept.refresh = tokens.refresh.clone();
                     }
@@ -502,8 +433,8 @@ impl MailApp {
                 log::info!("tasks, account {account}: the owner allowed to-dos; the next job finds out");
                 self.tasks.perm.remove(&account);
                 self.tasks.settling.insert(account, SETTLING_TRIES);
-                self.tasks.failures.remove(&account);
-                self.tasks.checked.remove(&account);
+                self.tasks.book.worked(account);
+                self.tasks.book.forget_checked(account);
             }
             Err(e) if e == NEEDS_APPROVAL => {
                 let said = tl!("Your organisation's administrator has to approve keeping tasks in step with Microsoft To Do once: File › Info");
@@ -547,27 +478,4 @@ impl MailApp {
             None => (tl!("Tasks: not asked yet").to_string(), false),
         })
     }
-}
-
-trait ForAccount {
-    fn for_account_of(self, mailbox: &mailcraft_model::Mailbox, account: Id) -> TasksUploaded;
-}
-
-impl ForAccount for TasksUploaded {
-    /// The answer as one for `account` (the host only knows who signed in).
-    fn for_account_of(self, mailbox: &mailcraft_model::Mailbox, account: Id) -> TasksUploaded {
-        match mailbox.account(account) {
-            Some(a) => self.for_account(a),
-            None => self,
-        }
-    }
-}
-
-/// A refresh token, told apart from another without being kept: whether the account has signed
-/// in again since a job's was refused.
-pub(crate) fn fingerprint(refresh: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    refresh.hash(&mut hasher);
-    hasher.finish()
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use mailcraft_model::sync::{FolderDelta, SyncResult};
-use mailcraft_model::{Address, FolderKind, Id, Message, ServerFolder};
+use mailcraft_model::{Address, FolderKind, GmailCategory, Id, Message, ServerFolder};
 use serde_json::json;
 
 use super::*;
@@ -17,7 +17,14 @@ fn session() -> (Session, Id, Id) {
 }
 
 fn message(uid: u32, from: &str, subject: &str) -> Message {
-    Message { uid, from: Address::new(from, "someone@sender.example"), subject: subject.into(), date: 1_700_000_000, ..Default::default() }
+    Message {
+        uid,
+        from: Address::new(from, "someone@sender.example"),
+        subject: subject.into(),
+        message_id: format!("{uid}.{from}@sender.example"),
+        date: 1_700_000_000,
+        ..Default::default()
+    }
 }
 
 /// What the server says of its Inbox: these messages are new, and it has been read up to the last
@@ -313,6 +320,8 @@ fn an_accounts_first_download_shows_no_rules_alert_either() {
     let before = mark(&s.mailbox);
     apply(&mut s, account, vec![inbox_delta(inbox, vec![message(1, "Rowan", "Urgent")])]);
     assert!(arrivals(&s.mailbox, &before).is_empty());
+    // Nor is it marked for one, for later.
+    assert!(s.mailbox.messages.values().all(|m| !m.rule_alert));
 }
 
 #[test]
@@ -334,4 +343,50 @@ fn mail_a_rule_alerts_for_once_it_is_fetched_whole_is_told_of_in_the_owners_own_
     assert_eq!(subjects(&found), ["Invoice"]);
     assert!(found[0].rule && found[0].sender == "Zoe" && found[0].account == owner);
     assert!(alerted(&s.mailbox, &[]).is_empty());
+}
+
+#[test]
+fn a_rules_alert_is_told_of_in_any_gmail_category_when_alerts_are_for_primary_alone() {
+    let mut s = Session::empty();
+    let servers = json!({"email": "ada@mail.example", "incoming": {"host": "imap.gmail.com"}, "outgoing": {"host": "smtp.gmail.com"}});
+    let account = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    apply(&mut s, account, vec![inbox_delta(inbox, vec![message(1, "Old", "Already here")])]);
+    s.run("account.edit", &json!({"id": account, "alertPrimaryOnly": true})).unwrap();
+    let urgent = json!({"name": "Urgent", "conditions": [{"type": "subjectContains", "value": "urgent"}], "actions": [], "alert": true});
+    s.run("rules.add", &urgent).unwrap();
+    let before = mark(&s.mailbox);
+    let promotion = |uid: u32, subject: &str| Message {
+        gmail_category: Some(GmailCategory::Promotions),
+        gmail_id: 9_000 + u64::from(uid),
+        ..message(uid, "Shop", subject)
+    };
+    apply(&mut s, account, vec![inbox_delta(inbox, vec![promotion(2, "Urgent: last day"), promotion(3, "Flash sale")])]);
+    let found = arrivals(&s.mailbox, &before);
+    assert_eq!(subjects(&found), ["Urgent: last day"], "the rule's alert, and not the new mail in Promotions");
+    assert!(found[0].rule);
+}
+
+/// With alerts for new mail off, the window shows the arrivals a rule asked for: another account's
+/// flood of new mail in the same Send/Receive, over the most told of at once, doesn't leave them
+/// out (#566).
+#[test]
+fn a_rules_alert_is_not_cut_by_another_accounts_flood() {
+    let (mut s, account, inbox) = read_once();
+    let servers = json!({"email": "avery@other.example", "incoming": {"host": "imap.other.example"}, "outgoing": {"host": "smtp.other.example"}});
+    let other = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
+    let other_inbox = s.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    apply(&mut s, other, vec![inbox_delta(other_inbox, vec![message(1, "Old", "Already there")])]);
+    let urgent =
+        json!({"name": "Urgent", "account": other, "conditions": [{"type": "subjectContains", "value": "urgent"}], "actions": [], "alert": true});
+    s.run("rules.add", &urgent).unwrap();
+    let before = mark(&s.mailbox);
+    let many: Vec<Message> = (2..(MOST as u32 + 2)).map(|uid| message(uid, "Bulk", "Newsletter")).collect();
+    apply(&mut s, account, vec![inbox_delta(inbox, many)]);
+    apply(&mut s, other, vec![inbox_delta(other_inbox, vec![message(2, "Boss", "Urgent: call me")])]);
+    let found = arrivals(&s.mailbox, &before);
+    assert_eq!(found.len(), MOST, "still the most told of at once");
+    let shown: Vec<&str> = found.iter().filter(|a| a.rule).map(|a| a.subject.as_str()).collect();
+    assert_eq!(shown, ["Urgent: call me"]);
+    assert_eq!(found.last().map(|a| a.subject.as_str()), Some("Urgent: call me"), "oldest first");
 }
