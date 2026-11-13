@@ -124,6 +124,10 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
+        // A calendar or an address book of the public folders (#1263): read with the owner's
+        // sign-in, and removing one removes what is kept of it here.
+        | "publicFolders.open"
+        | "publicFolders.close"
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"
