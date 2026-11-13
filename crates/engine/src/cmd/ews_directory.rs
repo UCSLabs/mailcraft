@@ -66,6 +66,20 @@ fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &Account, &EwsSer
     Ok((a, signer, server))
 }
 
+/// The stretch a picked public calendar is read for (#1263): a few months back and a year ahead of
+/// `now`, with the stretch on screen (`from..to`) added when both together stay short enough for
+/// one calendar view. Otherwise the stretch on screen alone, so a month far away is still read
+/// when the owner looks at it and presses Send/Receive.
+pub(crate) fn public_stretch(now: i64, from: i64, to: i64) -> (i64, i64) {
+    const DAY: i64 = 86_400;
+    let wide = (
+        now.saturating_sub(mailcraft_model::PUBLIC_DAYS_BEHIND.saturating_mul(DAY)),
+        now.saturating_add(mailcraft_model::PUBLIC_DAYS_AHEAD.saturating_mul(DAY)),
+    );
+    let both = (from.min(wide.0), to.max(wide.1));
+    if both.1.saturating_sub(both.0) <= mailcraft_model::MAX_PUBLIC_STRETCH_DAYS.saturating_mul(DAY) { both } else { (from, to) }
+}
+
 /// Whether `result` was read from the server `account` has now (a result that doesn't say is
 /// taken for it), signed in as who it signs in as now: its user name, or else its address, on
 /// both sides (a result that says no address is this account's, as everywhere). A read of the server or the user the account had before it was changed is
@@ -165,6 +179,13 @@ pub fn ews_directory_request(
             .collect();
         (public, whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked))
     };
+    // A picked public calendar: wide at a Send/Receive (#1263), the days asked for alone when
+    // the calendar is read by itself as the owner moves (#1274).
+    let (public_from, public_to) = match (public.is_empty(), whole) {
+        (true, _) => (0, 0),
+        (false, true) => public_stretch(s.now(), from, to),
+        (false, false) => (from, to),
+    };
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,
@@ -181,6 +202,8 @@ pub fn ews_directory_request(
         to,
         public,
         browse_public,
+        public_from,
+        public_to,
         changes,
         contact_changes,
         read_at: s.now(),
