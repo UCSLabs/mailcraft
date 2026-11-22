@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use mailcraft_model::pictures as model;
-use mailcraft_model::pictures::{HEAVY_BYTES, MAX_PICTURE_BYTES, MAX_SHOWN_WIDTH};
+use mailcraft_model::pictures::{HEAVY_BYTES, MAX_PICTURE_BYTES, MAX_SHOWN_WIDTH, MIN_SHOWN_WIDTH};
 use mailcraft_model::rich::{Mark, Paragraph, RichText, Run, Style};
 use mailcraft_model::signature::Picture;
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.picture.set", "Picture Size", "Picture Format › Size", set)
             .pure()
             .params(
-                r#"{"id": number (a picture in the message's text, as insert.picture answered), "width": number (pixels; more than 1920 is 1920) | null (its own width)} — the width the picture is shown and sent at, its height in proportion; one step of the message's undo (compose.undo). The width is the picture's, not the place's: where one picture stands twice in the text (a draft that names one cid: twice), both are sized. Answers {"id", "width"}"#,
+                r#"{"id": number (a picture in the message's text, as insert.picture answered), "width": number (pixels; more than 1920 is 1920, less than 3 is 3) | null (its own width)} — the width the picture is shown and sent at, its height in proportion; one step of the message's undo (compose.undo). The width is the picture's, not the place's: where one picture stands twice in the text (a draft that names one cid: twice), both are sized. Answers {"id", "width"}"#,
             )
             .when_writing(needs_resize),
     ]
@@ -127,7 +127,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => Some(
             p::u64(v, "width")
                 .filter(|n| *n > 0)
-                .map(|n| u16::try_from(n).unwrap_or(MAX_SHOWN_WIDTH).min(MAX_SHOWN_WIDTH))
+                .map(|n| u16::try_from(n).unwrap_or(MAX_SHOWN_WIDTH).clamp(MIN_SHOWN_WIDTH, MAX_SHOWN_WIDTH))
                 .ok_or_else(|| bad("`width` is a number of pixels, or null"))?,
         ),
         None => return Err(bad("`width` is a number of pixels, or null (its own width)")),
@@ -149,7 +149,9 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 /// puts back the width it had (undo and redo, `format.rs`).
 pub(super) fn swap_width(pictures: &mut [Picture], mark: Mark) -> Mark {
     match pictures.iter_mut().find(|p| p.id == mark.picture) {
-        Some(p) => Mark { picture: mark.picture, width: std::mem::replace(&mut p.width, mark.width.map(|w| w.clamp(1, MAX_SHOWN_WIDTH))) },
+        Some(p) => {
+            Mark { picture: mark.picture, width: std::mem::replace(&mut p.width, mark.width.map(|w| w.clamp(MIN_SHOWN_WIDTH, MAX_SHOWN_WIDTH))) }
+        }
         None => mark,
     }
 }

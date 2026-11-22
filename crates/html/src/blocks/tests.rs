@@ -2002,3 +2002,25 @@ fn a_hook_is_not_asked_about_a_picture_past_the_most_blocks_counting_a_table_sho
     });
     assert_eq!(asked, 0);
 }
+
+/// Both reads decode the pictures written into the HTML, as `parse` does: what a background
+/// decides of the frames around a list item (a white block in a tinted one) is decided alike, so
+/// the hooked read keeps hidden what `parse` keeps hidden, and asks about no picture in it.
+#[test]
+fn a_background_written_into_the_html_decides_the_frames_alike_in_both_reads() {
+    let html = "<div style=\"background-image:url(data:image/png;base64,iVBORw0KGgo=)\">\
+        <ul><li><div style=\"background-color:#fff\">\
+        <section hidden><article><div style=\"display:table-cell\"></section>HIDDEN<img src=\"cid:1@x\"></div></article></section>\
+        </div></li></ul></div><img src=\"cid:2@x\">";
+    assert!(parse(html).iter().all(|b| !b.text().contains("HIDDEN")));
+    for take in [false, true] {
+        let mut asked = Vec::new();
+        let blocks = parse_text_with(html, &mut |p| {
+            asked.push(p.cid.to_string());
+            take.then_some(1)
+        });
+        assert!(blocks.iter().all(|b| !b.text().contains("HIDDEN")), "take {take}: {blocks:?}");
+        assert_eq!(asked, ["2@x"], "take {take}");
+    }
+    // (Not `hook_differs`: `parse_text`, which decodes nothing, reads this one otherwise.)
+}

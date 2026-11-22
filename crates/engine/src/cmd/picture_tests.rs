@@ -418,6 +418,19 @@ fn a_picture_is_resized_and_sent_at_that_width() {
 }
 
 #[test]
+fn a_picture_resized_to_one_or_two_pixels_is_three_wide() {
+    // The reading pane takes a narrower picture for a tracker and hides it: the narrowest a picture
+    // is made is the narrowest it is sent and read back at.
+    let mut s = message();
+    let id = run(&mut s, "insert.picture", json!({"data": b64(&png_bytes(8)), "alt": "Chart"}))["id"].as_u64().unwrap();
+    for narrow in [1, 2] {
+        let out = run(&mut s, "compose.picture.set", json!({"id": id, "width": narrow}));
+        assert_eq!(out, json!({"id": id, "width": mailcraft_model::pictures::MIN_SHOWN_WIDTH}));
+        assert_eq!(width(&s, id), Some(mailcraft_model::pictures::MIN_SHOWN_WIDTH));
+    }
+}
+
+#[test]
 fn its_own_width_again_is_null() {
     let mut s = message();
     let id = run(&mut s, "insert.picture", json!({"data": b64(&png_bytes(8)), "width": 300}))["id"].as_u64().unwrap();

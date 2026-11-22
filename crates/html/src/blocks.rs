@@ -290,10 +290,11 @@ fn with_hook(
     // pictures it shows, and what its line lets be ([`Lets`]: a picture taken stands in its line,
     // and one refused leaves none, which would otherwise decide that).
     let env = Env::default();
-    // (Decoding the pictures written into it, as [`parse`] does: a box shown only by one is kept.)
+    // (Both decode the pictures written into it, as [`parse`] does: a box shown only by one is
+    // kept, and what a background decides of the frames around it is decided alike.)
     let first = build_with(html, true, &env, false, own_link, tables, false, None);
     let hook = Hook { ask: attached, shown: first.pictures, lets: first.lets };
-    build_with(html, false, &env, false, own_link, tables, false, Some(hook)).blocks
+    build_with(html, true, &env, false, own_link, tables, false, Some(hook)).blocks
 }
 
 /// What the read with a hook ([`with_hook`]) is given.
