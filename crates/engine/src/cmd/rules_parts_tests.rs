@@ -3,7 +3,7 @@
 //! The rest of Outlook's conditions, exceptions and actions (#566): what `rules.add` takes and
 //! refuses, and what a rule does with the mail it finds.
 
-use mailcraft_model::{Action, Address, Condition, FlagStatus, FolderKind, FollowUp, Id, Importance, Message, Sensitivity};
+use mailcraft_model::{Action, Address, Condition, FlagDue, FlagStatus, FolderKind, Id, Importance, Message, Sensitivity};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -70,7 +70,7 @@ fn every_new_part_is_taken_and_one_of_the_wrong_type_is_refused() {
         r.exceptions,
         [Condition::SubjectContains(vec!["opt out".into(), "Unsubscribe".into()]), Condition::HasAttachment, Condition::Importance(Importance::Low)]
     );
-    assert_eq!(r.actions, [Action::CopyTo(kept), Action::FlagFor(FollowUp::NextWeek), Action::ClearFlag, Action::ClearCategories, Action::Delete]);
+    assert_eq!(r.actions, [Action::CopyTo(kept), Action::FlagFor(FlagDue::NextWeek), Action::ClearFlag, Action::ClearCategories, Action::Delete]);
     // A desktop alert is something to do by itself; nothing at all is not.
     let alert = json!({"name": "Boss", "conditions": [{"type": "from", "value": "boss@example.org"}], "actions": [], "alert": true});
     let boss = s.run("rules.add", &alert).unwrap()["id"].as_u64().unwrap();
@@ -349,7 +349,7 @@ fn a_size_rule_measures_a_message_as_the_list_shows_it() {
     let ids: Vec<(&str, Id)> = ["ordinary", "detached", "p7m file", "encrypted file"]
         .into_iter()
         .map(|kind| {
-            let mut m = mailcraft_mime::parse_fetched(&report(kind, 256 << 10));
+            let mut m = mailcraft_mime_model::parse_fetched(&report(kind, 256 << 10));
             m.folder = inbox;
             (kind, s.mailbox.add_message(m).unwrap())
         })
@@ -625,7 +625,7 @@ fn an_exception_for_a_word_in_a_header_line_read_into_the_message_leaves_it_alon
     });
     s.run("rules.add", &rule).unwrap();
     let mut add = |bytes: Vec<u8>| {
-        let mut m = mailcraft_mime::parse_fetched(&bytes);
+        let mut m = mailcraft_mime_model::parse_fetched(&bytes);
         m.folder = inbox;
         s.mailbox.add_message(m).unwrap()
     };
@@ -634,9 +634,21 @@ fn an_exception_for_a_word_in_a_header_line_read_into_the_message_leaves_it_alon
         format!("From: Ann <ann@example.org>\r\nTo: Me <{ME}>\r\nSubject: Now\r\nMessage-ID: <urgent@example.org>\r\nX-Priority: 1 (Highest)\r\n\r\nCall me.\r\n")
             .into_bytes(),
     );
+    let plain =
+        add(format!("From: Ann <ann@example.org>\r\nTo: Me <{ME}>\r\nSubject: Lunch\r\nMessage-ID: <plain@example.org>\r\n\r\nNoon?\r\n")
+            .into_bytes());
+    // The exception is told on each, found in the first two and not in the third: not left alone
+    // because it can't be told.
+    let exception = s.mailbox.rules.last().unwrap().exceptions[0].clone();
+    let how = mailcraft_model::Matching { me: ME, ..Default::default() };
+    for (id, found) in [(signed, true), (urgent, true), (plain, false)] {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(!exception.unread_in(m) && exception.matches_in(m, &how) == found, "{:?}", m.subject);
+    }
     s.run("rules.run", &json!({"folder": inbox})).unwrap();
     let gone: Vec<&str> = [("signed", signed), ("urgent", urgent)].into_iter().filter(|(_, id)| !here(&s, *id)).map(|(k, _)| k).collect();
     assert!(gone.is_empty(), "deleted past their exception: {gone:?}");
+    assert!(!here(&s, plain), "Ann's mail without either word is deleted");
 }
 
 /// A word longer than a rule keeps is refused, not cut, as a long address or category is: cut, the

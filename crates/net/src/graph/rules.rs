@@ -5,8 +5,9 @@
 //! one.
 //!
 //! Reading them needs `MailboxSettings.Read`, which every sign-in has; changing them needs
-//! `MailboxSettings.ReadWrite`, which is asked for by itself: a sign-in that doesn't cover it is
-//! answered 403, which is [`RuleResult::Denied`]. Nothing of a rule (its name, the words it looks
+//! `MailboxSettings.ReadWrite`, which a new sign-in's page asks for as an extra and an older
+//! sign-in is given by the one question of keeping in step with Outlook (#661): a sign-in that
+//! doesn't cover it is answered 403, which is [`RuleResult::Denied`]. Nothing of a rule (its name, the words it looks
 //! for, its id) is written to a log.
 //!
 //! Folders are named by their immutable ids, as the account's mail has them: every request asks
@@ -161,12 +162,20 @@ fn words_of(value: &Value) -> Option<Vec<String>> {
 }
 
 /// The addresses of a list of recipients (Graph's `fromAddresses`), each by its address alone;
-/// none when one has none.
+/// none when one has none, or one that isn't an Internet address (an Exchange organisation's
+/// own, `/o=…/cn=…`, which no message's sender or recipient is read here as) or is longer than a
+/// rule made here may hold one: a rule with it is one with a part not known here.
 fn addresses_of(value: &Value) -> Option<Vec<String>> {
     let list = value.as_array()?;
     let addresses: Vec<String> = list
         .iter()
-        .map(|r| r.get("emailAddress").and_then(|e| e.get("address")).and_then(Value::as_str).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()))
+        .map(|r| {
+            r.get("emailAddress")
+                .and_then(|e| e.get("address"))
+                .and_then(Value::as_str)
+                .map(|a| a.trim().to_string())
+                .filter(|a| a.chars().count() <= mailcraft_model::MAX_ADDRESS && mailcraft_model::search::is_address(a))
+        })
         .collect::<Option<_>>()?;
     (!addresses.is_empty()).then_some(addresses)
 }
@@ -196,8 +205,6 @@ fn condition_of(name: &str, value: &Value) -> Option<Condition> {
         }
         "isMeetingRequest" if yes => Some(Condition::MeetingRequest),
         "isAutomaticReply" if yes => Some(Condition::AutomaticReply),
-        // Flagged for any action: Outlook's flags for one action (call, reply…) aren't MailCraft's.
-        "messageActionFlag" if value.as_str() == Some("any") => Some(Condition::Flagged),
         "sentOnlyToMe" if yes => Some(Condition::SentOnlyToMe),
         "sentToMe" if yes => Some(Condition::ToMe),
         "sentCcMe" if yes => Some(Condition::CcMe),
@@ -309,7 +316,9 @@ fn predicate(condition: &Condition) -> Result<(&'static str, Value), &'static st
         Condition::SizeBetween { min, max } => ("withinSizeRange", json!({"minimumSize": min, "maximumSize": max})),
         Condition::MeetingRequest => ("isMeetingRequest", json!(true)),
         Condition::AutomaticReply => ("isAutomaticReply", json!(true)),
-        Condition::Flagged => ("messageActionFlag", json!("any")),
+        // (The server's `messageActionFlag` is the flag for an action a sender puts on mail, not
+        // the owner's own flag: a rule with it is one with a part not known here.)
+        Condition::Flagged => return Err("the server's rules have no condition on the owner's flag"),
         Condition::SentOnlyToMe => ("sentOnlyToMe", json!(true)),
         Condition::ToMe => ("sentToMe", json!(true)),
         Condition::CcMe => ("sentCcMe", json!(true)),

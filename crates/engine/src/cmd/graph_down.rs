@@ -150,7 +150,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let junk = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Junk);
     // (Of a Microsoft or Exchange server account alone, as the repair that puts right what an
     // earlier version kept: a JMAP server's Sent folder is read through here too.)
-    let sent_items = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent) && mb.keeps_drafts_on_server(account);
+    let in_sent = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent);
+    let sent_items = in_sent && mb.keeps_drafts_on_server(account);
     let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared());
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> =
@@ -185,11 +186,16 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
             continue;
         };
-        if let Ok(m) = mb.message_mut(m)
-            && let Some(s) = m.server.as_mut().filter(|s| s.folder == page.folder && !s.gone)
-        {
-            s.gone = true;
-            down.gone += 1;
+        if let Ok(m) = mb.message_mut(m) {
+            // A draft sent here, gone from Drafts there: Exchange has filed it, and a listing of it
+            // as a draft outside Sent Items is no longer one from before that (#1160).
+            if m.sent_here && !in_sent {
+                m.sent_here = false;
+            }
+            if let Some(s) = m.server.as_mut().filter(|s| s.folder == page.folder && !s.gone) {
+                s.gone = true;
+                down.gone += 1;
+            }
         }
     }
     for there in &page.read {
@@ -274,6 +280,15 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
         }
     }
+    // Listed afresh as it was to be (MB3.16): the new listing goes on from here. Only the first
+    // page of the listing that request began says so; a page of an earlier one, or one that
+    // followed a link, never meets a request made after it.
+    if page.afresh
+        && let Ok(f) = mb.folder_mut(folder)
+        && let Some(s) = f.server.as_mut().filter(|s| s.relist && s.relist_gen == page.relist_gen)
+    {
+        s.relist = false;
+    }
     if !page.link.is_empty()
         && let Ok(f) = mb.folder_mut(folder)
         && let Some(s) = f.server.as_mut()
@@ -341,7 +356,15 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // Where the server last had it, as this mailbox has that folder: a message still there here
     // follows the server; one moved here since stays where it was put (that move goes up, R3.3).
     let was_here = mb.folder_by_server(account, &last.folder);
-    let follows = last.gone || was_here.is_none_or(|was| m.folder == was);
+    // A draft sent here, listed as a draft outside Sent Items: Exchange hasn't filed it yet, or
+    // this listing was made before it did (#1160). It is the message sent, in Sent Items here: it
+    // doesn't follow, and once the server has listed it in Sent Items such a listing says nothing.
+    let in_sent = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent);
+    let unfiled = m.sent_here && !in_sent && there.draft == Some(true);
+    if unfiled && !last.gone && was_here.and_then(|was| mb.folder(was)).is_some_and(|was| was.kind == FolderKind::Sent) {
+        return false;
+    }
+    let follows = !unfiled && (last.gone || was_here.is_none_or(|was| m.folder == was));
     let in_drafts = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts);
     // Only of a JMAP account: a Microsoft server keeps a follow-up's dates and "complete" itself.
     let flag_bit_alone = mb.account(account).is_some_and(|a| a.kind == AccountKind::Jmap);
@@ -419,17 +442,22 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     }
     if changed_there || sent || drafted {
         // Changed elsewhere only: the server's version, fetched afresh.
+        // (Its recipients and subject are the listing's now, and so is whether it left some out.
+        // What else is here of it is the version downloaded before, kept until the new one comes,
+        // and no word on what it is now: no rule goes by it meanwhile, [`Message::stale`], #566.)
         (m.subject, m.to, m.cc, m.unfetched) = (there.subject.clone(), there.to.clone(), there.cc.clone(), true);
+        m.headers_cut = there.cut;
+        m.stale = true;
         m.attachments_on_server = there.has_attachments;
         if let Some(sd) = m.server_draft.as_mut() {
             sd.synced = None;
         }
     }
     // A delta never says a size (#300): the last one known, of the whole message when it was
-    // fetched, stays; but not for a draft changed elsewhere, whose new version is still to be
-    // fetched and may be smaller than the background fetch's limit, which its old size is held
-    // against. Until then the list says what is here, its old version.
-    let size = if now.size > 0 || changed_there { now.size } else { last.size };
+    // fetched, stays; but not for a draft changed elsewhere, sent or a draft again, whose new
+    // version is still to be fetched and may be smaller than the background fetch's limit, which
+    // its old size is held against, and is no size a rule may go by (#566).
+    let size = if now.size > 0 || changed_there || sent || drafted { now.size } else { last.size };
     // The conversation id, as the size: one a listing doesn't say (a JMAP server's marks alone)
     // is the last one known (#795).
     let (thread, thread_asked, thread_tries) =
@@ -439,7 +467,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
 }
 
 /// Every folder's delta reached its end: what is still gone from every folder is gone here too.
-pub fn sweep(mb: &mut Mailbox, account: Id, down: &mut Down) {
+pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut Down) {
     // But for a draft saved here that waits to go up: it is made on the server anew (S26); and
     // for what waits in the Outbox, or is held there (R3.4.2): it stays, for the owner to see.
     let outbox = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox);
@@ -459,6 +487,29 @@ pub fn sweep(mb: &mut Mailbox, account: Id, down: &mut Down) {
         mb.messages.values().filter(|m| m.account == account && m.returned > 0 && m.server.as_ref().is_some_and(|s| s.gone)).map(|m| m.id).collect();
     for id in returned {
         super::graph_place::kept_instead(mb, id);
+    }
+    // A message outside the window of a device that lists only that (`since`: where the window
+    // starts) is marked gone by a listing afresh (MB3.16), though the server has it: with a change
+    // here that hasn't gone up, it stays (as the server's, so that the change goes up) and loses
+    // nothing. Without a window, or inside it, gone is gone: the server deleted or moved it.
+    let unsent: Vec<Id> = mb
+        .messages
+        .values()
+        .filter(|m| {
+            let received = if m.received != 0 { m.received } else { m.date };
+            m.account == account
+                && since.is_some_and(|since| received != 0 && received < since)
+                && m.server.as_ref().is_some_and(|s| s.gone)
+                && super::graph_up::has_unsent(mb, account, m)
+        })
+        .map(|m| m.id)
+        .collect();
+    for id in unsent {
+        if let Some(m) = mb.messages.get_mut(&id)
+            && let Some(server) = std::sync::Arc::make_mut(m).server.as_mut()
+        {
+            server.gone = false;
+        }
     }
     let before = mb.messages.len();
     mb.messages.retain(|_, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone)));
@@ -599,20 +650,27 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
         read.original = None;
         no_room = needs.max(1);
     }
+    // Its header as it came, only for the mail of an account a rule looks for words in its header
+    // for (#566).
+    let keeps_header = mb.message(here).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
     let m = mb.message_mut(here).ok()?;
     // Check again asked for the bytes it came as alone (#30), or a move asked the copy it came
-    // from for them: nothing else of it changes.
+    // from for them: nothing else of it changes. Unless the server has had another version of it
+    // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
+    // and not left the old version with no fetch to come.
     if std::mem::take(&mut m.original_wanted) {
         m.original_asked |= !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
         }
-        // (A copy that brings none, one put on the server from its parts, takes nothing away.)
-        if !m.parts_removed && read.original.is_some() {
-            m.original = read.original;
+        if !m.stale {
+            // (A copy that brings none, one put on the server from its parts, takes nothing away.)
+            if !m.parts_removed && read.original.is_some() {
+                m.original = read.original;
+            }
+            (m.unfetched, m.attachments_on_server) = (false, false);
+            return Some(here);
         }
-        (m.unfetched, m.attachments_on_server) = (false, false);
-        return Some(here);
     }
     // What a listing left out of its recipients and subject comes with it whole, but for one of
     // them the download doesn't give, which stays as the listing said (#566).
@@ -651,8 +709,8 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
         m.original = read.original;
     }
     m.parts_removed = false;
-    (m.headers, m.fresh_stamps) = (read.headers, read.fresh_stamps);
-    m.read_header = read.read_header;
+    (m.headers, m.header_block, m.fresh_stamps) = (read.headers, read.header_block, read.fresh_stamps);
+    (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)
     m.headers_cut = read.headers_cut || listing_cut;
@@ -663,6 +721,7 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     // What it is now is all of it: nothing the mailbox kept on disk of its preview is its body.
     m.kept = None;
     m.unfetched = false;
+    m.stale = false;
     m.attachments_on_server = false;
     // Its size is that of the MIME brought (#300), which the fetch caps and which is measured
     // here: kept for when it is back to its preview, and taken anew at every fetch, so that a

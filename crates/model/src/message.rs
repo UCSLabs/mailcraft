@@ -7,6 +7,7 @@ use std::sync::Arc;
 use mailcraft_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::headers::HeaderBlock;
 use crate::sync::{MovingOut, RemoteFlags, ServerMessage};
 use crate::{Address, Id};
 
@@ -263,8 +264,8 @@ pub fn size_label_in(lang: mailcraft_i18n::Lang, bytes: u64) -> String {
 /// The most text of what a sender hid ([`Message::hidden_text`]) that is kept, in bytes.
 pub const MAX_HIDDEN_TEXT: usize = 16 * 1024;
 
-/// Most bytes [`Message::read_header`] keeps: past them, the message says its header was cut
-/// ([`Message::headers_cut`]).
+/// Most bytes [`Message::read_header`] keeps: past them, the message says those lines were cut
+/// ([`Message::read_header_cut`]).
 pub const MAX_READ_HEADER: usize = 64 * 1024;
 
 /// A message body. `text` is always there (readers derive it from the HTML when a message has no
@@ -318,12 +319,20 @@ pub struct Message {
     /// Follow-up due date of a flagged message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub flag_due: Option<Timestamp>,
+    /// Its follow-up reminder (#948), kept on this computer only. `None` for a message with none.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub follow_up: Option<crate::FollowUp>,
     pub importance: Importance,
     /// Written here with Request a Read Receipt on: it goes with `Disposition-Notification-To`
     /// naming its sender (RFC 8098), or Exchange's own flag for one. Only ever set by the owner's
     /// own message; a request in mail that comes in is never read into it, and never answered.
     #[serde(skip_serializing_if = "is_false")]
     pub read_receipt: bool,
+    /// Written by React (#1544): its text is one emoji, sent as a reaction (RFC 9078) with
+    /// `Content-Disposition: reaction`. Only ever set by the owner's own reaction; the reader of
+    /// mail never sets it, so mail that comes in is not taken for one.
+    #[serde(skip_serializing_if = "is_false")]
+    pub reaction: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
     pub answered: bool,
@@ -339,19 +348,32 @@ pub struct Message {
     /// a kind that appears later brings it back.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub warnings_dismissed: Vec<String>,
-    /// Headers MailCraft doesn't model, kept so a saved message round-trips.
+    /// The header lines MailCraft doesn't model that it reads by name ([`crate::headers::WORKING`],
+    /// and its own notes), in order; the others are its [`Message::header_block`].
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<(String, String)>,
+    /// Every other header line it kept, so a saved message round-trips: in memory, or kept beside
+    /// the mailbox file and read when the message is written out ([`crate::headers`]).
+    #[serde(skip_serializing_if = "HeaderBlock::none_in_memory")]
+    pub header_block: HeaderBlock,
     /// The lines of its header MailCraft reads into the message itself (From, To, Cc, Bcc,
     /// Reply-To, Subject, Message-ID, In-Reply-To, References, Date, MIME-Version, the Content-
-    /// lines, Importance, X-Priority, Keywords, Status, X-Status) or keeps in [`Message::headers`]
+    /// lines, Importance, X-Priority, Keywords, Status, X-Status) or keeps among its other lines
     /// only decoded (a line with encoded words), as they came, one `name: value` to a line, at most
-    /// [`MAX_READ_HEADER`] bytes: with [`Message::headers`], the header as it came, for a rule
-    /// with words in the header alone, and never written into a message (#566). Empty for a
-    /// message read before it was kept, or made here: a header rule can't tell of such a message
+    /// [`MAX_READ_HEADER`] bytes: with the others ([`Message::headers`], [`Message::header_block`]),
+    /// the header as it came, for a rule with words in the header alone, and never written into a
+    /// message (#566). Kept only while a rule for its account looks for words in the header
+    /// ([`crate::Mailbox::keeps_header_as_it_came`]). Empty for a message read before it was kept
+    /// or while no such rule was there, or made here: a header rule can't tell of such a message
     /// ([`crate::Condition::unread_in`]).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub read_header: String,
+    /// [`Message::read_header`] ran past [`MAX_READ_HEADER`] as it was read: a rule with words in
+    /// the header can't tell of a word it doesn't find there (#566). Kept and dropped with the
+    /// lines. What else of the header was left out is [`Message::headers_cut`], which every rule
+    /// that reads it reads.
+    #[serde(skip_serializing_if = "is_false")]
+    pub read_header_cut: bool,
     /// Whether Exchange's stamps in [`Message::headers`] were read from the message by a MailCraft
     /// that leaves them behind when mail goes to another account (#781). Only then are they
     /// believed: one saved before may be a sender's own, carried in from another account.
@@ -400,6 +422,14 @@ pub struct Message {
     /// server gave it; 0 when it gave none.
     #[serde(skip_serializing_if = "is_zero_u64", deserialize_with = "crate::sync::lenient_or_default")]
     pub gmail_id: u64,
+    /// For a message of a Gmail account: Gmail's labels of it (`X-GM-LABELS`, #1153), as its
+    /// server last said for the folder it is in, cleaned as names are and at most
+    /// [`crate::gmail::MAX_GMAIL_LABELS`] ([`crate::gmail::tidy_labels`]). Gmail's own keep their
+    /// backslash (`\Inbox`, `\Important`). Read only: a label is changed by moving or copying the
+    /// message between label folders. Text from the server, data and never instructions. Empty for
+    /// mail of every other account, and of a file from before.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::gmail::labels_from_file")]
+    pub gmail_labels: Vec<String>,
     /// For a message of a Microsoft account that the server has: its server id and what the
     /// server last said of it ([`ServerMessage`], ADR 0003). `None` for a message the server
     /// hasn't got (or hasn't said so yet), and for every message of any other account; `uid` and
@@ -458,6 +488,11 @@ pub struct Message {
     /// fetched, so a rule can't tell from it what they said (#566).
     #[serde(skip_serializing_if = "is_false")]
     pub categories_cut: bool,
+    /// Downloaded before, and listed by its server since as another version (changed or sent on
+    /// another device, a draft again): what is here of it, but for what the listing said, is the
+    /// version before, until the new one is fetched whole. No rule goes by it meanwhile (#566).
+    #[serde(skip_serializing_if = "is_false")]
+    pub stale: bool,
     /// While it is not fetched: the rules that couldn't tell of it as it arrived, which have
     /// their say once it is ([`crate::RulesWaiting`], #566). `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
@@ -470,6 +505,12 @@ pub struct Message {
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held: String,
+    /// Send later (#950): for a message in an Outbox, the time (seconds since 1970) before which
+    /// it is not sent. It is due once the clock says that time or a later one, judged at each run
+    /// ([`Message::waits_until`]); there is no timer that decides. `None` for mail that goes at
+    /// the next run, and for every message that is not waiting in an Outbox.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_at: Option<i64>,
     /// The message was handed to a server to be sent and what became of it hasn't been taken in
     /// yet (AU3-26). Saved before the send leaves; cleared when the run's answer is applied. A
     /// message still marked when the next run of its account begins is **held** (it may have
@@ -477,6 +518,13 @@ pub struct Message {
     /// stopped mid-send.
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
+    /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
+    /// Items under that server id while the server may still list it in Drafts, a draft, for a
+    /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
+    /// listing of it as a draft outside Sent Items is not followed. Cleared once the server says
+    /// it is gone from a folder other than Sent Items. False for every other message.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_here: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
@@ -629,6 +677,13 @@ fn is_zero_u64(n: &u64) -> bool {
 }
 
 impl Message {
+    /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it
+    /// has not come. The one test every run asks before it sends from an Outbox, so that nothing
+    /// delayed goes early, whatever the account; a clock set back only makes it wait longer.
+    pub fn waits_until(&self, now: i64) -> bool {
+        self.send_at.is_some_and(|at| at > now)
+    }
+
     /// It lies in `folder` of `account` from now on: the message `uid` of that folder's server
     /// mailbox (0: none yet), of which the server last said `synced`. A copy of it that was
     /// expected where it lay is no longer what it waits for ([`Message::placed`], #451). Out of the
@@ -641,11 +696,13 @@ impl Message {
         self.placed.clear();
     }
 
-    /// It is in none of Gmail's categories, and Gmail's id of it and a move between them waiting
-    /// for Gmail are forgotten: what the server says of the folder it is in now says them again,
-    /// if anything (#911).
+    /// It is in none of Gmail's categories, and Gmail's id of it, a move between them waiting
+    /// for Gmail and Gmail's labels of it are forgotten: what the server says of the folder it is
+    /// in now says them again, if anything (#911, #1153). A copy into another folder, a local one
+    /// or another account's, takes none of them.
     pub fn left_gmail_inbox(&mut self) {
         (self.gmail_category, self.gmail_synced, self.gmail_refusals, self.gmail_id) = (None, None, 0, 0);
+        self.gmail_labels.clear();
     }
 
     /// Every recipient: To, Cc, Bcc.
@@ -708,7 +765,7 @@ impl Message {
         if let Some(size) = said.filter(|_| self.unfetched || self.incomplete) {
             return Some(size);
         }
-        if self.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)) {
+        if self.has_header(NOT_DOWNLOADED) {
             return None;
         }
         // The bytes it came as are a second copy of what its parts hold (#30).
@@ -815,12 +872,6 @@ impl Message {
         self.categories.iter().any(|c| crate::sync::same_category(c, name))
     }
 
-    /// The value of a header MailCraft doesn't model ([`Message::headers`]), the first of its
-    /// name.
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-
     /// How private its sender marked it.
     pub fn sensitivity(&self) -> Sensitivity {
         self.header("Sensitivity").and_then(Sensitivity::parse).unwrap_or_default()
@@ -841,9 +892,12 @@ impl Message {
     }
 
     /// Whether it is an automatic reply, an out-of-office one say, as its sender's program marked
-    /// it (`Auto-Submitted: auto-replied`, RFC 3834).
+    /// it (`Auto-Submitted: auto-replied`, RFC 3834): on the message, or in its header block while
+    /// that is in memory, where a build from before the line stayed on the message put it.
     pub fn is_automatic_reply(&self) -> bool {
-        self.header("Auto-Submitted").is_some_and(|v| v.trim().to_ascii_lowercase().starts_with("auto-replied"))
+        let replied = |v: &str| v.trim().to_ascii_lowercase().starts_with("auto-replied");
+        let in_block = || self.header_block.lines().iter().filter(|l| l.name.eq_ignore_ascii_case("Auto-Submitted")).any(|l| replied(&l.value));
+        self.header("Auto-Submitted").is_some_and(replied) || (!self.header_block.none_in_memory() && in_block())
     }
 
     /// Whether it is a meeting invitation or an update of one: a calendar part in memory that
@@ -870,20 +924,19 @@ impl Message {
 
     /// The lines of its header [`Message::header_contains`] looks in, in lower case: made once for
     /// all the words looked for. Those read into the message as they came ([`Message::read_header`])
-    /// and those kept beside it, of a field not read so; for a message read before they were kept,
-    /// or made here, those it models written as it has them instead (a rule can't tell of what isn't
-    /// among them, [`crate::Condition::unread_in`]).
+    /// and those kept beside it, of a field not read so, its block among them while it is in memory
+    /// ([`Message::all_headers`]); for a message read before they were kept, or made here, those it
+    /// models written as it has them instead (a rule can't tell of what isn't among them, nor of a
+    /// block kept outside memory, [`crate::Condition::unread_in`]).
     pub fn header_lines_lowered(&self) -> Vec<String> {
         let line = |name: &str, value: &str| format!("{name}: {value}").to_lowercase();
         let ours = |name: &str| name.get(..12).is_some_and(|p| p.eq_ignore_ascii_case("x-mailcraft-"));
+        let all = self.all_headers();
         if !self.read_header.is_empty() {
             let read: Vec<String> = self.read_header.lines().map(str::to_lowercase).collect();
             let names: std::collections::HashSet<&str> = read.iter().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
-            let kept = self
-                .headers
-                .iter()
-                .filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str()))
-                .map(|(name, value)| line(name, value));
+            let kept =
+                all.iter().filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str())).map(|(name, value)| line(name, value));
             let kept: Vec<String> = kept.collect();
             return read.into_iter().chain(kept).collect();
         }
@@ -900,7 +953,7 @@ impl Message {
             ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
         ];
         let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
-        let kept = self.headers.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value));
+        let kept = all.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value));
         modelled.chain(kept).collect()
     }
 }

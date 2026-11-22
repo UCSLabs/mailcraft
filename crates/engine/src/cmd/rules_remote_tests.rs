@@ -1062,7 +1062,7 @@ fn what_is_for_another_account_or_hostile_changes_nothing_it_shouldnt() {
     merge_rules(&mut s.mailbox, &RulesDownload { complete: false, ..download(account, vec![unnamed]) }).unwrap();
     assert!(!s.mailbox.rules.iter().find(|r| r.name == "Unnamed").unwrap().known());
     // And so is an action no server's rule takes, which would act here at Run Rules Now.
-    for (n, action) in [Action::FlagFor(mailcraft_model::FollowUp::Today), Action::ClearFlag, Action::ClearCategories].into_iter().enumerate() {
+    for (n, action) in [Action::FlagFor(mailcraft_model::FlagDue::Today), Action::ClearFlag, Action::ClearCategories].into_iter().enumerate() {
         let mut odd = remote(&format!("r{}", 10 + n), &format!("Odd {n}"), 10 + n as i32);
         odd.actions = vec![Action::MarkRead, action.clone()];
         merge_rules(&mut s.mailbox, &RulesDownload { complete: false, ..download(account, vec![odd]) }).unwrap();
@@ -1341,7 +1341,7 @@ fn the_owner_says_whether_a_new_rule_is_kept_on_the_server_and_is_told_why_it_ca
 #[test]
 fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
     use super::rules::{NotOnServer, server_cannot};
-    use mailcraft_model::{FollowUp, Importance, Sensitivity, time::Date};
+    use mailcraft_model::{FlagDue, Importance, Sensitivity, time::Date};
     let (mut s, account, local, news) = session();
     let here = s.mailbox.folder_of_kind(local, FolderKind::Inbox).unwrap();
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
@@ -1362,7 +1362,6 @@ fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
             Condition::MeetingRequest,
             Condition::AutomaticReply,
             Condition::Category(vec!["Red category".into()]),
-            Condition::Flagged,
         ],
         exceptions: vec![Condition::SubjectContains(vec!["unsubscribe".into()]), Condition::Importance(Importance::Low)],
         actions: vec![Action::CopyTo(news), Action::MarkRead],
@@ -1373,6 +1372,8 @@ fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
     for (rule, why) in [
         (Rule { conditions: vec![Condition::ReceivedBetween { from: day, to: None }], ..base.clone() }, NotOnServer::Days),
         (Rule { exceptions: vec![Condition::ReceivedBetween { from: None, to: day }], ..base.clone() }, NotOnServer::Days),
+        (Rule { conditions: vec![Condition::Flagged], ..base.clone() }, NotOnServer::Flagged),
+        (Rule { exceptions: vec![Condition::Flagged], ..base.clone() }, NotOnServer::Flagged),
         (Rule { exceptions: vec![Condition::FromContains(vec!["Noor Smith".into()])], ..base.clone() }, NotOnServer::Names),
         (Rule { alert: true, ..base.clone() }, NotOnServer::Alert),
         (Rule { actions: vec![Action::CopyTo(here)], ..base.clone() }, NotOnServer::CopyHere),
@@ -1380,7 +1381,7 @@ fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
         (Rule { actions: vec![Action::CopyTo(999_999)], ..base.clone() }, NotOnServer::CopyNotThere),
         (Rule { actions: vec![Action::CopyTo(news), Action::CopyTo(news)], ..base.clone() }, NotOnServer::TwoCopies),
         (Rule { actions: vec![Action::ClearCategories], ..base.clone() }, NotOnServer::ClearCategories),
-        (Rule { actions: vec![Action::FlagFor(FollowUp::Today)], ..base.clone() }, NotOnServer::Flag),
+        (Rule { actions: vec![Action::FlagFor(FlagDue::Today)], ..base.clone() }, NotOnServer::Flag),
         (Rule { actions: vec![Action::ClearFlag], ..base.clone() }, NotOnServer::ClearFlag),
         (
             Rule { exceptions: vec![Condition::Importance(Importance::Low), Condition::Importance(Importance::High)], ..base.clone() },
@@ -1445,14 +1446,14 @@ fn a_rule_this_version_couldnt_show_before_is_shown_once_its_parts_are_known() {
     assert!(!rule(&s, id).known());
     // Read whole by this one: all of it is known.
     let mut now = remote("r1", "Club", 1);
-    now.exceptions = vec![Condition::Flagged];
+    now.exceptions = vec![Condition::MeetingRequest];
     now.copy_to = "news".into();
     merge_rules(&mut s.mailbox, &download(account, vec![now])).unwrap();
     let r = rule(&s, id);
     assert!(r.known(), "{:?}", r.server);
     assert_eq!(
         (r.exceptions.as_slice(), r.actions.as_slice()),
-        ([Condition::Flagged].as_slice(), [Action::CopyTo(news), Action::MarkRead].as_slice())
+        ([Condition::MeetingRequest].as_slice(), [Action::CopyTo(news), Action::MarkRead].as_slice())
     );
 }
 
@@ -1484,7 +1485,7 @@ fn mail_a_rule_copies_into_another_account_isnt_deleted_before_it_is_whole() {
 }
 
 /// A rule that copies mail onto another account's server and deletes it is asked as a send, and
-/// a yes to that makes it; the question about running the rules says which servers they move
+/// a yes to that, with the settings a rule call needs too (#661), makes it; the question about running the rules says which servers they move
 /// mail onto and which they copy mail onto, each account once.
 #[test]
 fn an_agent_is_asked_as_a_send_for_a_rule_that_copies_onto_another_server_and_deletes() {
@@ -1497,7 +1498,8 @@ fn an_agent_is_asked_as_a_send_for_a_rule_that_copies_onto_another_server_and_de
         "actions": [{"type": "copyTo", "value": there}, {"type": "delete"}],
     });
     assert!(matches!(check(&s, "rules.add", &params, &[]), Verdict::Ask(Class::Send, _)));
-    assert_eq!(check(&s, "rules.add", &params, &[Class::Send]), Verdict::Run);
+    assert!(matches!(check(&s, "rules.add", &params, &[Class::Send]), Verdict::Ask(Class::Settings, _)));
+    assert_eq!(check(&s, "rules.add", &params, &[Class::Send, Class::Settings]), Verdict::Run);
     let asked = crate::agent::describe(&s, "rules.add", &params);
     assert!(asked.contains("copy it onto the server of other@example.org"), "{asked}");
     // Run over the Inbox, the question says the rule copies.
@@ -3019,4 +3021,20 @@ fn a_category_in_the_servers_capitals_finds_the_rule_again() {
 
 fn strings(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()
+}
+
+/// A change to the Safe or Blocked Senders asked as a send for a rule beside it that puts mail
+/// onto another server is still a change of settings (#566), as a rule call is (#661): `send`
+/// alone doesn't run it.
+#[test]
+fn a_junk_change_asked_as_a_send_needs_settings_too() {
+    use crate::agent::{Class, Verdict, check};
+    let (mut s, account, _, _) = session();
+    let elsewhere = elsewhere(&mut s);
+    add(&mut s, account, "Away", json!([{"type": "fromContains", "value": "zoe"}]), json!([{"type": "moveTo", "value": elsewhere}]));
+    run(&mut s, "junk.add", json!({"list": "blocked", "entry": "zoe@example.org", "account": account}));
+    let params = json!({"list": "blocked", "entry": "zoe@example.org", "account": account});
+    assert!(matches!(check(&s, "junk.remove", &params, &[]), Verdict::Ask(Class::Send, _)));
+    assert!(matches!(check(&s, "junk.remove", &params, &[Class::Send]), Verdict::Ask(Class::Settings, _)));
+    assert_eq!(check(&s, "junk.remove", &params, &[Class::Send, Class::Settings]), Verdict::Run);
 }

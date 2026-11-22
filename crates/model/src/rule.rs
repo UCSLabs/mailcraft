@@ -328,16 +328,23 @@ impl Condition {
 
     /// [`Condition::matches_in`], and not on a guess: a sensitivity that can't be read yet doesn't
     /// hold, though no header reads as Normal. A word found in what is here of the text holds, as
-    /// ever, and a size that can't be told never matches.
+    /// ever, and a size that can't be told never matches. Nothing holds of a version its server
+    /// has replaced ([`Message::stale`]).
     pub fn holds_in(&self, m: &Message, how: &Matching<'_>) -> bool {
         // (Nor one that holds for what isn't there, of recipients that were left out: "sent only to
         // me" of a Cc that was cut too.)
-        self.matches_in(m, how) && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
+        !m.stale
+            && self.matches_in(m, how)
+            && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
     }
 
     /// Whether it can't be told of `m` yet: it reads what isn't here, of a message only part of
-    /// which is ([`Message::partly_here`]).
+    /// which is ([`Message::partly_here`]), or of one whose server has another version of it
+    /// ([`Message::stale`]).
     pub fn unread_in(&self, m: &Message) -> bool {
+        if m.stale {
+            return true;
+        }
         match self {
             // A server's list says whether there are attachments; the headers of a message too
             // large to download don't.
@@ -345,9 +352,18 @@ impl Condition {
             Condition::SizeBetween { .. } => !m.size_known(),
             // Nor what the headers said past what was kept of them ([`Message::headers_cut`]), nor
             // the header of a message whose lines MailCraft reads into it weren't kept as they came
-            // ([`Message::read_header`]: one read before they were, or made here).
-            Condition::HeaderContains(_) => m.unfetched || m.incomplete || m.headers_cut || m.read_header.is_empty(),
-            Condition::Sensitivity(_) | Condition::AutomaticReply => m.unfetched || m.incomplete || m.headers_cut,
+            // ([`Message::read_header`]: one read before they were, or made here), or were kept
+            // only in part ([`Message::read_header_cut`]), nor lines kept outside memory
+            // ([`Message::header_block`]; Run Rules Now brings them in first).
+            Condition::HeaderContains(_) => {
+                m.unfetched || m.incomplete || m.headers_cut || m.read_header_cut || m.read_header.is_empty() || !m.header_block.is_loaded()
+            }
+            Condition::Sensitivity(_) => m.unfetched || m.incomplete || m.headers_cut,
+            // Nor a mark kept outside memory with the lines of its header block, as a build from
+            // before the mark stayed on the message kept it (Run Rules Now brings them in first).
+            Condition::AutomaticReply => {
+                m.unfetched || m.incomplete || m.headers_cut || (!m.header_block.is_loaded() && !m.has_header("Auto-Submitted"))
+            }
             // Nor a person a server's list gives by name alone (an Exchange server's own kind of
             // address), whose address the message, once here, says.
             Condition::FromContains(_) | Condition::From(_) => m.unfetched && m.from.email.trim().is_empty(),
@@ -426,7 +442,7 @@ pub fn fold_exceptions(list: Vec<Condition>) -> Result<Vec<Condition>, ModelErro
 /// When a flag a rule sets falls due (Outlook's "flag message for follow up at this time").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum FollowUp {
+pub enum FlagDue {
     Today,
     Tomorrow,
     /// This week's Friday, as on the ribbon.
@@ -435,19 +451,19 @@ pub enum FollowUp {
     NextWeek,
 }
 
-impl FollowUp {
-    pub const ALL: [FollowUp; 4] = [FollowUp::Today, FollowUp::Tomorrow, FollowUp::ThisWeek, FollowUp::NextWeek];
+impl FlagDue {
+    pub const ALL: [FlagDue; 4] = [FlagDue::Today, FlagDue::Tomorrow, FlagDue::ThisWeek, FlagDue::NextWeek];
 
-    pub fn parse(s: &str) -> Option<FollowUp> {
-        FollowUp::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(s.trim()))
+    pub fn parse(s: &str) -> Option<FlagDue> {
+        FlagDue::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(s.trim()))
     }
 
     pub fn code(self) -> &'static str {
         match self {
-            FollowUp::Today => "today",
-            FollowUp::Tomorrow => "tomorrow",
-            FollowUp::ThisWeek => "thisWeek",
-            FollowUp::NextWeek => "nextWeek",
+            FlagDue::Today => "today",
+            FlagDue::Tomorrow => "tomorrow",
+            FlagDue::ThisWeek => "thisWeek",
+            FlagDue::NextWeek => "nextWeek",
         }
     }
 
@@ -456,10 +472,10 @@ impl FollowUp {
     pub fn day(self, today: Date) -> Date {
         let weekday = i64::from(today.weekday().index());
         match self {
-            FollowUp::Today => today,
-            FollowUp::Tomorrow => today.add_days(1),
-            FollowUp::ThisWeek => today.add_days((4 - weekday).max(0)),
-            FollowUp::NextWeek => today.add_days(11 - weekday),
+            FlagDue::Today => today,
+            FlagDue::Tomorrow => today.add_days(1),
+            FlagDue::ThisWeek => today.add_days((4 - weekday).max(0)),
+            FlagDue::NextWeek => today.add_days(11 - weekday),
         }
     }
 
@@ -486,7 +502,7 @@ pub enum Action {
     /// Put a copy in the folder with this id.
     CopyTo(Id),
     /// Flag it, due then.
-    FlagFor(FollowUp),
+    FlagFor(FlagDue),
     ClearFlag,
     ClearCategories,
 }
@@ -523,10 +539,10 @@ impl Action {
             Action::Delete => lang.t("delete it").into(),
             Action::CopyTo(_) => lang.t("copy it to a folder").into(),
             Action::FlagFor(f) => match f {
-                FollowUp::Today => lang.t("flag it for today").into(),
-                FollowUp::Tomorrow => lang.t("flag it for tomorrow").into(),
-                FollowUp::ThisWeek => lang.t("flag it for this week").into(),
-                FollowUp::NextWeek => lang.t("flag it for next week").into(),
+                FlagDue::Today => lang.t("flag it for today").into(),
+                FlagDue::Tomorrow => lang.t("flag it for tomorrow").into(),
+                FlagDue::ThisWeek => lang.t("flag it for this week").into(),
+                FlagDue::NextWeek => lang.t("flag it for next week").into(),
             },
             Action::ClearFlag => lang.t("clear its flag").into(),
             Action::ClearCategories => lang.t("clear its categories").into(),
@@ -833,6 +849,13 @@ impl Rule {
     /// Whether it reads the body of a message, which has to be in memory for it.
     pub fn reads_body(&self) -> bool {
         self.conditions.iter().chain(&self.exceptions).any(Condition::reads_body)
+    }
+
+    /// Whether it reads the lines of a message's header block, which have to be in memory for it
+    /// ([`Message::header_block`]): words in the header, and an automatic reply's mark, which a
+    /// build from before it stayed on the message kept there.
+    pub fn reads_header(&self) -> bool {
+        self.conditions.iter().chain(&self.exceptions).any(|c| matches!(c, Condition::HeaderContains(_) | Condition::AutomaticReply))
     }
 
     /// Whether it is for the arriving mail of `account`.

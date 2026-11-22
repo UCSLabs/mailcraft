@@ -1242,3 +1242,379 @@ fn a_second_delivery_at_a_later_inbox_check_is_mail_the_account_had() {
     check(&mut s, vec![twin("N3")]);
     assert_eq!((alerted(&s, "N3"), s.mailbox.messages_in(copies).count()), ((inbox, false), 2), "mail the account had");
 }
+
+/// An Exchange 2010 server didn't give the recipients of two new messages (they are listed `cut`,
+/// with no To), and a rule deletes mail when my address isn't in To: nothing is deleted as it
+/// arrives. Once downloaded, the message to me stays and the one to somebody else goes to Deleted
+/// Items.
+#[test]
+fn new_exchange_2010_mail_whose_recipients_werent_given_waits_for_the_download() {
+    let mut s = Session::empty();
+    let url = "https://exchange.example.org/EWS/Exchange.asmx";
+    let account = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+    s.run("rules.add", &json!({"name": "Not me", "account": account, "conditions": [{"type": "notToMe"}], "actions": [{"type": "delete"}]})).unwrap();
+    let piece = || EwsMailResult { account, email: ME.into(), url: url.into(), partial: true, ..Default::default() };
+    let folders = vec![
+        GraphFolder { id: "F1".into(), name: "Inbox".into(), kind: FolderKind::Inbox, ..Default::default() },
+        GraphFolder { id: "F2".into(), name: "Deleted Items".into(), kind: FolderKind::Deleted, ..Default::default() },
+    ];
+    let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
+    ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
+    let first = EwsMessagePage { folder: "F1".into(), afresh: true, last: true, state: "S-1".into(), ..Default::default() };
+    ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![first], ..piece() }).unwrap();
+    ews_mail::apply_ews_mail(&mut s, EwsMailResult { whole: true, partial: false, ..piece() }).unwrap();
+    let unanswered = |id: &str| GraphMessage { to: Vec::new(), cut: true, ..listed(id, "F1", "Plan") };
+    let delta = EwsMessagePage {
+        folder: "F1".into(),
+        messages: vec![unanswered("N1"), unanswered("N2")],
+        last: true,
+        from: "S-1".into(),
+        state: "S-2".into(),
+        ..Default::default()
+    };
+    ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![delta], ..piece() }).unwrap();
+    let binned = |s: &Session, id: &str| s.mailbox.folder(here(s, account, id).folder).is_some_and(|f| f.kind == FolderKind::Deleted);
+    assert!(!binned(&s, "N1") && !binned(&s, "N2"), "deleted as it arrived, its recipients unknown");
+    assert!(here(&s, account, "N1").rules_waiting.is_some());
+    let to_ben = GraphFetched {
+        id: "N2".into(),
+        mime: "From: Zoe Park <zoe@example.org>\r\nTo: Ben <ben@example.org>\r\nSubject: Plan\r\nMessage-ID: <N2@example.org>\r\n\r\nHi Ben.\r\n"
+            .as_bytes()
+            .to_vec(),
+    };
+    let fetched = vec![whole("N1", "Plan", "", "Hi Ada."), to_ben];
+    ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    assert!(!binned(&s, "N1"), "mail to me deleted once downloaded");
+    assert!(binned(&s, "N2"), "mail to somebody else not deleted once downloaded");
+}
+
+/// A draft to Ben is here whole on an Exchange 2010 account. It is changed on a phone, or sent
+/// from it, and the server doesn't give the recipients of what it is now (its GetItem failed): it
+/// is listed `cut`, with no To. A rule deletes mail when my address isn't in To: Run Rules Now
+/// leaves it alone until it is downloaded, and doesn't take the recipients it had before as known.
+/// (Exchange gives a draft sent from a phone a new id: the half that sends it is how a Microsoft
+/// 365 or JMAP account lists one, through the same code.)
+#[test]
+fn a_downloaded_draft_relisted_without_its_recipients_isnt_deleted_by_a_rule_about_them() {
+    for sent in [false, true] {
+        let mut s = Session::empty();
+        let url = "https://exchange.example.org/EWS/Exchange.asmx";
+        let account = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+        let rule = json!({"name": "Not me", "account": account, "conditions": [{"type": "notToMe"}], "actions": [{"type": "delete"}]});
+        s.run("rules.add", &rule).unwrap();
+        let piece = || EwsMailResult { account, email: ME.into(), url: url.into(), partial: true, ..Default::default() };
+        let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+        let folders = vec![
+            folder("F1", "Inbox", FolderKind::Inbox),
+            folder("F2", "Drafts", FolderKind::Drafts),
+            folder("F3", "Sent Items", FolderKind::Sent),
+            folder("F4", "Deleted Items", FolderKind::Deleted),
+        ];
+        let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
+        let draft = GraphMessage { to: vec![Address::new("Ben", "ben@example.org")], draft: Some(true), ..listed("D1", "F2", "Plan") };
+        let first = |folder: &str, messages: Vec<GraphMessage>| EwsMessagePage {
+            folder: folder.into(),
+            messages,
+            afresh: true,
+            last: true,
+            state: "S-1".into(),
+            ..Default::default()
+        };
+        let pages = vec![first("F1", Vec::new()), first("F2", vec![draft]), first("F3", Vec::new()), first("F4", Vec::new())];
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages, ..piece() }).unwrap();
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { whole: true, partial: false, ..piece() }).unwrap();
+        let to_ben = GraphFetched {
+            id: "D1".into(),
+            mime: "From: Ada <ada@example.org>\r\nTo: Ben <ben@example.org>\r\nSubject: Plan\r\nMessage-ID: <D1@example.org>\r\n\r\nHi Ben.\r\n"
+                .as_bytes()
+                .to_vec(),
+        };
+        ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched: vec![to_ben], ..Default::default() }).unwrap();
+        assert!(!here(&s, account, "D1").unfetched && !here(&s, account, "D1").headers_cut);
+        // What it is now, as the server lists it without its recipients.
+        let (into, change_key) = if sent { ("F3", "CK1") } else { ("F2", "CK2") };
+        let mut now = GraphMessage { to: Vec::new(), cut: true, draft: Some(!sent), ..listed("D1", into, "Plan") };
+        now.server.change_key = change_key.into();
+        let delta =
+            EwsMessagePage { folder: into.into(), messages: vec![now], last: true, from: "S-1".into(), state: "S-2".into(), ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![delta], ..piece() }).unwrap();
+        let m = here(&s, account, "D1");
+        assert_eq!((m.unfetched, m.draft, m.to.len(), m.headers_cut), (true, !sent, 0, true), "sent {sent}: its recipients aren't said cut");
+        let (id, in_folder) = (m.id, m.folder);
+        s.run("rules.run", &json!({"folder": in_folder})).unwrap();
+        let binned = s.mailbox.message(id).and_then(|m| s.mailbox.folder(m.folder)).is_some_and(|f| f.kind == FolderKind::Deleted);
+        assert!(!binned, "sent {sent}: deleted on recipients the listing didn't give");
+    }
+}
+
+/// A draft with a file is here whole on an Exchange 2010 account; on a phone
+/// the file is taken out and the draft changed or sent. The server lists what it is now, with no
+/// attachment. A rule deletes mail with an attachment: Run Rules Now doesn't go by the file the old
+/// download had, but waits for the download.
+#[test]
+fn a_downloaded_draft_relisted_without_its_file_isnt_deleted_by_a_rule_about_files() {
+    for sent in [true, false] {
+        let mut s = Session::empty();
+        let url = "https://exchange.example.org/EWS/Exchange.asmx";
+        let account = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+        let rule = json!({"name": "Files", "account": account, "conditions": [{"type": "hasAttachment"}], "actions": [{"type": "delete"}]});
+        s.run("rules.add", &rule).unwrap();
+        let piece = || EwsMailResult { account, email: ME.into(), url: url.into(), partial: true, ..Default::default() };
+        let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+        let folders = vec![
+            folder("F1", "Inbox", FolderKind::Inbox),
+            folder("F2", "Drafts", FolderKind::Drafts),
+            folder("F3", "Sent Items", FolderKind::Sent),
+            folder("F4", "Deleted Items", FolderKind::Deleted),
+        ];
+        let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
+        let draft = GraphMessage { has_attachments: true, draft: Some(true), ..listed("D1", "F2", "Plan") };
+        let first = |folder: &str, messages: Vec<GraphMessage>| EwsMessagePage {
+            folder: folder.into(),
+            messages,
+            afresh: true,
+            last: true,
+            state: "S-1".into(),
+            ..Default::default()
+        };
+        let pages = vec![first("F1", Vec::new()), first("F2", vec![draft]), first("F3", Vec::new()), first("F4", Vec::new())];
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages, ..piece() }).unwrap();
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { whole: true, partial: false, ..piece() }).unwrap();
+        let mime = "From: Ada <ada@example.org>\r\nTo: Ada <ada@example.org>\r\nSubject: Plan\r\nMessage-ID: <D1@example.org>\r\n\
+MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi.\r\n\
+--b\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\nContent-Disposition: attachment; filename=\"plan.pdf\"\r\n\
+Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b--\r\n";
+        let with_file = GraphFetched { id: "D1".into(), mime: mime.as_bytes().to_vec() };
+        ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched: vec![with_file], ..Default::default() }).unwrap();
+        assert!(!here(&s, account, "D1").unfetched && here(&s, account, "D1").has_attachments());
+        // What it is now, as the server lists it: no attachment.
+        let (into, change_key) = if sent { ("F3", "CK1") } else { ("F2", "CK2") };
+        let mut now = GraphMessage { has_attachments: false, draft: Some(!sent), ..listed("D1", into, "Plan") };
+        now.server.change_key = change_key.into();
+        let delta =
+            EwsMessagePage { folder: into.into(), messages: vec![now], last: true, from: "S-1".into(), state: "S-2".into(), ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![delta], ..piece() }).unwrap();
+        let m = here(&s, account, "D1");
+        assert!(m.unfetched && !m.attachments_on_server, "sent {sent}: {m:?}");
+        let (id, in_folder) = (m.id, m.folder);
+        s.run("rules.run", &json!({"folder": in_folder})).unwrap();
+        let binned = s.mailbox.message(id).and_then(|m| s.mailbox.folder(m.folder)).is_some_and(|f| f.kind == FolderKind::Deleted);
+        assert!(!binned, "sent {sent}: deleted for the file the server says it no longer has");
+    }
+}
+
+/// A draft with a large file is here whole on a Microsoft account; on a phone
+/// the file is taken out and the draft sent. Graph lists the sent message under the draft's id,
+/// with no size (a delta never says one). A rule deletes mail of 64 KB or more: Run Rules Now
+/// doesn't decide on the size of the draft as it was, but waits for the download.
+#[test]
+fn a_downloaded_draft_sent_elsewhere_isnt_judged_by_its_old_size() {
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": ME, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    for (kind, id) in [(FolderKind::Drafts, "F2"), (FolderKind::Sent, "F3")] {
+        let f = s.mailbox.folder_of_kind(account, kind).unwrap();
+        s.mailbox.folder_mut(f).unwrap().server = Some(ServerFolder { id: id.into(), caught_up: true, ..Default::default() });
+    }
+    let big = json!({"name": "Big", "account": account, "server": false,
+        "conditions": [{"type": "sizeBetween", "value": {"min": 64, "max": 100000}}], "actions": [{"type": "delete"}]});
+    s.run("rules.add", &big).unwrap();
+    let mut draft = GraphMessage { draft: Some(true), has_attachments: true, ..listed("D1", "F2", "Plan") };
+    draft.server.size = 0;
+    let page = MessagePage { folder: "F2".into(), messages: vec![draft], ..Default::default() };
+    graph_mail::apply_graph_mail(&mut s, GraphMailResult { account, email: ME.into(), pages: vec![page], partial: true, ..Default::default() })
+        .unwrap();
+    let file = "A".repeat(200 * 1024);
+    let mime = format!(
+        "From: Ada <ada@example.org>\r\nTo: Ben <ben@example.org>\r\nSubject: Plan\r\nMessage-ID: <D1@example.org>\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi.\r\n--b\r\n\
+Content-Type: application/octet-stream; name=\"big.bin\"\r\nContent-Disposition: attachment; filename=\"big.bin\"\r\n\r\n{file}\r\n--b--\r\n"
+    );
+    let fetched = vec![GraphFetched { id: "D1".into(), mime: mime.into_bytes() }];
+    graph_mail::apply_graph_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    assert!(!here(&s, account, "D1").unfetched && here(&s, account, "D1").draft);
+    // Sent from the phone without the file: filed in Sent Items under its id, no size said.
+    let mut now = GraphMessage { draft: Some(false), has_attachments: false, ..listed("D1", "F3", "Plan") };
+    now.server.size = 0;
+    let page = MessagePage { folder: "F3".into(), messages: vec![now], ..Default::default() };
+    graph_mail::apply_graph_mail(&mut s, GraphMailResult { account, email: ME.into(), pages: vec![page], partial: true, ..Default::default() })
+        .unwrap();
+    let m = here(&s, account, "D1");
+    assert!(m.unfetched && !m.draft, "{m:?}");
+    let (id, in_folder) = (m.id, m.folder);
+    s.run("rules.run", &json!({"folder": in_folder})).unwrap();
+    let binned = s.mailbox.message(id).and_then(|m| s.mailbox.folder(m.folder)).is_some_and(|f| f.kind == FolderKind::Deleted);
+    assert!(!binned, "deleted on the size of the draft before it was sent");
+}
+
+/// A draft here whole on an Exchange account, to Ben with Carl in Bcc, private, with "budget" in
+/// its text and a file, is changed on a phone, or sent from it. Until what it is now is
+/// downloaded, what is here of it stays as it was (its text, file, Bcc and header lines), and no
+/// condition holds of it or can be told, as a condition or an exception: Run Rules Now neither
+/// deletes it for a word of the version before nor copies it into another account. Once the new
+/// version is here, the rules go by it.
+#[test]
+fn a_downloaded_draft_relisted_keeps_what_it_was_and_no_rule_decides_on_it_until_it_is_fetched() {
+    use mailcraft_model::{Action, Condition, Importance, Matching, Rule, Sensitivity};
+    let conditions = [
+        Condition::FromContains(vec!["ada".into()]),
+        Condition::ToContains(vec!["ben".into()]),
+        Condition::SubjectContains(vec!["plan".into()]),
+        Condition::BodyContains(vec!["budget".into()]),
+        Condition::SubjectOrBodyContains(vec!["budget".into()]),
+        Condition::HasAttachment,
+        Condition::Importance(Importance::Normal),
+        Condition::From(vec![ME.into()]),
+        Condition::SentTo(vec!["ben@example.org".into()]),
+        Condition::SentOnlyToMe,
+        Condition::ToMe,
+        Condition::CcMe,
+        Condition::ToOrCcMe,
+        Condition::NotToMe,
+        Condition::Sensitivity(Sensitivity::Private),
+        Condition::SizeBetween { min: 0, max: 100_000 },
+        Condition::MeetingRequest,
+        Condition::AutomaticReply,
+        Condition::HeaderContains(vec!["carl@example.org".into()]),
+        Condition::Category(vec!["Blue".into()]),
+        Condition::Flagged,
+        Condition::ReceivedBetween { from: None, to: None },
+    ];
+    // Every kind of condition is in the list: the match has no catch-all, so a new kind can't be
+    // left out of it.
+    let kind = |c: &Condition| match c {
+        Condition::FromContains(_) => 0,
+        Condition::ToContains(_) => 1,
+        Condition::SubjectContains(_) => 2,
+        Condition::BodyContains(_) => 3,
+        Condition::SubjectOrBodyContains(_) => 4,
+        Condition::HasAttachment => 5,
+        Condition::Importance(_) => 6,
+        Condition::From(_) => 7,
+        Condition::SentTo(_) => 8,
+        Condition::SentOnlyToMe => 9,
+        Condition::ToMe => 10,
+        Condition::CcMe => 11,
+        Condition::ToOrCcMe => 12,
+        Condition::NotToMe => 13,
+        Condition::Sensitivity(_) => 14,
+        Condition::SizeBetween { .. } => 15,
+        Condition::MeetingRequest => 16,
+        Condition::AutomaticReply => 17,
+        Condition::HeaderContains(_) => 18,
+        Condition::Category(_) => 19,
+        Condition::Flagged => 20,
+        Condition::ReceivedBetween { .. } => 21,
+    };
+    assert_eq!(conditions.iter().map(kind).collect::<Vec<_>>(), (0..conditions.len()).collect::<Vec<_>>());
+    for sent in [false, true] {
+        let mut s = Session::empty();
+        let url = "https://exchange.example.org/EWS/Exchange.asmx";
+        let account = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+        let rule = json!({"name": "Budget", "account": account, "server": false,
+            "conditions": [{"type": "bodyContains", "value": "budget"}], "actions": [{"type": "delete"}]});
+        s.run("rules.add", &rule).unwrap();
+        // (And one with words in the header, so that the header lines as they came are kept.)
+        let carl = json!({"name": "Carl", "account": account, "server": false,
+            "conditions": [{"type": "headerContains", "value": "carl@example.org"}], "actions": [{"type": "delete"}]});
+        s.run("rules.add", &carl).unwrap();
+        let (to, b) = imap_inbox(&mut s);
+        let copy = json!({"name": "Ada to Blake", "account": account, "server": false,
+            "conditions": [{"type": "fromContains", "value": "ada"}], "actions": [{"type": "copyTo", "value": to}]});
+        s.run("rules.add", &copy).unwrap();
+        let piece = || EwsMailResult { account, email: ME.into(), url: url.into(), partial: true, ..Default::default() };
+        let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+        let folders = vec![
+            folder("F1", "Inbox", FolderKind::Inbox),
+            folder("F2", "Drafts", FolderKind::Drafts),
+            folder("F3", "Sent Items", FolderKind::Sent),
+            folder("F4", "Deleted Items", FolderKind::Deleted),
+        ];
+        let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
+        let draft = GraphMessage { draft: Some(true), has_attachments: true, ..listed("D1", "F2", "Plan") };
+        let first = |folder: &str, messages: Vec<GraphMessage>| EwsMessagePage {
+            folder: folder.into(),
+            messages,
+            afresh: true,
+            last: true,
+            state: "S-1".into(),
+            ..Default::default()
+        };
+        let pages = vec![first("F1", Vec::new()), first("F2", vec![draft]), first("F3", Vec::new()), first("F4", Vec::new())];
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages, ..piece() }).unwrap();
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { whole: true, partial: false, ..piece() }).unwrap();
+        let mime = |text: &str| {
+            format!(
+                "From: Ada <{ME}>\r\nTo: Ben <ben@example.org>\r\nBcc: Carl <carl@example.org>\r\nSubject: Plan\r\nMessage-ID: <D1@example.org>\r\n\
+Sensitivity: Private\r\nAuto-Submitted: auto-replied\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\n{text}\r\n--b\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\n\
+Content-Disposition: attachment; filename=\"plan.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b--\r\n"
+            )
+            .into_bytes()
+        };
+        let whole = GraphFetched { id: "D1".into(), mime: mime("Hi Ben. The budget is attached.") };
+        ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched: vec![whole], ..Default::default() }).unwrap();
+        let m = here(&s, account, "D1");
+        assert!(
+            !m.unfetched && !m.stale && m.body.text.contains("budget") && m.has_attachments() && !m.bcc.is_empty() && m.read_header.contains("carl@")
+        );
+        // What it is now, as the server lists it: to me alone, no file.
+        let (into, change_key) = if sent { ("F3", "CK1") } else { ("F2", "CK2") };
+        let mut now = GraphMessage { draft: Some(!sent), from: Address::new("Ada", ME), ..listed("D1", into, "Plan") };
+        now.server.change_key = change_key.into();
+        let delta =
+            EwsMessagePage { folder: into.into(), messages: vec![now], last: true, from: "S-1".into(), state: "S-2".into(), ..Default::default() };
+        ews_mail::apply_ews_mail(&mut s, EwsMailResult { pages: vec![delta], ..piece() }).unwrap();
+        let m = here(&s, account, "D1");
+        assert!(m.unfetched && m.stale, "sent {sent}");
+        // Nothing of it is dropped meanwhile.
+        assert!(
+            m.body.text.contains("budget")
+                && m.has_attachments()
+                && !m.bcc.is_empty()
+                && m.has_header("Sensitivity")
+                && m.read_header.contains("carl@"),
+            "sent {sent}: {m:?}"
+        );
+        let how = Matching { addresses_only: false, me: ME, zone: s.zone() };
+        for c in &conditions {
+            assert!(!c.holds_in(m, &how) && c.unread_in(m), "sent {sent}: {c:?}");
+            let when = Rule { enabled: true, conditions: vec![c.clone()], actions: vec![Action::MarkRead], ..Default::default() };
+            let unless = Rule { conditions: vec![Condition::HasAttachment], exceptions: vec![c.clone()], ..when.clone() };
+            for r in [when, unless] {
+                assert!(!r.matches_in(m, &how) && r.undecided_in(m, &how), "sent {sent}: {r:?}");
+            }
+        }
+        let (id, in_folder) = (m.id, m.folder);
+        s.run("rules.run", &json!({"folder": in_folder})).unwrap();
+        let binned = |s: &Session| s.mailbox.message(id).and_then(|m| s.mailbox.folder(m.folder)).is_some_and(|f| f.kind == FolderKind::Deleted);
+        assert!(!binned(&s), "sent {sent}: deleted for a word of the version downloaded before");
+        assert_eq!(copies(&s, to, b), (0, 0), "sent {sent}: copied into another account");
+        // The new version comes: the rules go by it.
+        let whole = GraphFetched { id: "D1".into(), mime: mime("Hi Ben. The budget, as of today.") };
+        ews_mail::apply_ews_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched: vec![whole], ..Default::default() }).unwrap();
+        let m = here(&s, account, "D1");
+        assert!(!m.unfetched && !m.stale && m.body.text.contains("as of today"), "sent {sent}");
+        assert!(Condition::BodyContains(vec!["budget".into()]).holds_in(m, &how), "sent {sent}");
+        s.run("rules.run", &json!({"folder": in_folder})).unwrap();
+        assert!(binned(&s), "sent {sent}: the rules don't go by the version downloaded");
+    }
+}
+
+/// A Microsoft account made an IMAP one keeps no message waiting for its server's other version:
+/// IMAP never fetches it again, so the rules read it as it is here (#566).
+#[test]
+fn an_account_that_no_longer_fetches_again_keeps_nothing_waiting_for_it() {
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": ME, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let id = s.mailbox.add_message(Message { folder: inbox, account, subject: "Plan".into(), stale: true, ..Default::default() }).unwrap();
+    s.run("account.edit", &json!({"id": account, "kind": "jmap", "jmap": {"url": "https://jmap.example.org/.well-known/jmap"}})).ok();
+    s.run("account.edit", &json!({"id": account, "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}})).ok();
+    assert!(s.mailbox.message(id).unwrap().stale, "an account that fetches again keeps it waiting");
+    s.run("account.edit", &json!({"id": account, "kind": "imap", "incoming": {"host": "imap.example.org"}})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().kind, mailcraft_model::AccountKind::Imap);
+    assert!(!s.mailbox.message(id).unwrap().stale);
+}
