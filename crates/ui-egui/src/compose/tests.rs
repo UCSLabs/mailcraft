@@ -712,7 +712,7 @@ fn tab_takes_a_list_item_a_level_deeper_and_shift_tab_out() {
 }
 
 /// File › Signatures with "Standard" open and a message being written behind it.
-fn signature_page() -> Window {
+pub(super) fn signature_page() -> Window {
     let mut a = app();
     a.execute("mail.new", json!({})).unwrap();
     a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();

@@ -21764,6 +21764,11 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "wiadomości, która jest pisana lub czeka na wysłanie, nie można uśpić"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "a message holds at most {n} pictures"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -21900,6 +21905,11 @@ msgstr "adresu udostępnionej skrzynki pocztowej nie można zmienić: usuń ją 
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "reguły udostępnionej skrzynki pocztowej są jej własne: ta wersja ich nie tworzy"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "a signature holds at most {n} pictures"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -23283,6 +23293,11 @@ msgid "that was only looked at, not read in full"
 msgstr "została tylko przejrzana, a nie wczytana w całości"
 
 #. what a command says
+#: crates/model/src/rich.rs
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -24225,6 +24240,11 @@ msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis ma zmiany: zapisz go lub zamknij z odrzuceniem"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "the signature is no longer there"
@@ -24624,6 +24644,11 @@ msgstr "ta seria ma zbyt wiele odwołanych dni"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ta seria ma zbyt wiele zmienionych dni"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+msgid "this signature has had as many pictures as it can"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
