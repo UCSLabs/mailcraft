@@ -447,7 +447,10 @@ fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
     }
     let part = own(s, &body.text().slice(sel.start(), sel.end()).map_err(model)?);
     let (prefix, pictures, _) = held(s);
-    let img = |id: u32| pictures.iter().find(|p| p.id == id).map(|p| Img::of(p, picture_cid(prefix, p)));
+    // Each picture shown named once, however often it is shown: a name hashes every byte.
+    let shown: std::collections::HashSet<u32> = part.pictures().into_iter().collect();
+    let names: Vec<(u32, Img)> = pictures.iter().filter(|p| shown.contains(&p.id)).map(|p| (p.id, Img::of(p, picture_cid(prefix, p)))).collect();
+    let img = |id: u32| names.iter().find(|(held, _)| *held == id).map(|(_, img)| img.clone());
     let html = (!plain).then(|| mailcraft_mime_model::rich::to_html_with(&part, &img));
     Ok(json!({"text": plain_text(s, &part), "html": html}))
 }

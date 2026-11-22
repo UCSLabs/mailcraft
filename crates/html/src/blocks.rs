@@ -120,6 +120,8 @@ pub(crate) struct Built {
     pub pictures: usize,
     /// The start tags, by number, let be boxes on a line.
     pub boxes: Vec<usize>,
+    /// The start tags, by number, where the line let a CSS table part open.
+    pub grids: Vec<usize>,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
@@ -291,7 +293,7 @@ fn with_hook(
     // which would otherwise decide that).
     let env = Env::default();
     let first = build_with(html, false, &env, false, own_link, tables, false, None);
-    let hook = Hook { ask: attached, shown: first.pictures, boxes: first.boxes };
+    let hook = Hook { ask: attached, shown: first.pictures, boxes: first.boxes, grids: first.grids };
     build_with(html, false, &env, false, own_link, tables, false, Some(hook)).blocks
 }
 
@@ -303,6 +305,10 @@ struct Hook<'a> {
     /// The start tags, by number, that [`parse`] lets be boxes on a line: these, and only these,
     /// are ([`Builder::can_box`]).
     boxes: Vec<usize>,
+    /// The start tags, by number, where [`parse`]'s line (after a picture, or with text in it) let
+    /// a CSS table part open ([`Builder::open_css_table_part`]): a picture taken stands in its
+    /// line, and one not taken leaves none, either of which would otherwise decide that.
+    grids: Vec<usize>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -374,8 +380,8 @@ fn build_with(
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
     let seen = builder.seen.take();
-    let (shown, boxes) = (builder.pictures, std::mem::take(&mut builder.boxes));
-    Built { blocks: builder.finish(), dark_design, hidden, seen, pictures: shown, boxes }
+    let (shown, boxes, grids) = (builder.pictures, std::mem::take(&mut builder.boxes), std::mem::take(&mut builder.grids));
+    Built { blocks: builder.finish(), dark_design, hidden, seen, pictures: shown, boxes, grids }
 }
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
@@ -956,6 +962,9 @@ struct Builder<'a> {
     pictures: usize,
     /// The start tags, by number, let be boxes on a line so far ([`Builder::can_box`]).
     boxes: Vec<usize>,
+    /// The start tags, by number, where the line let a CSS table part open so far
+    /// ([`Builder::open_css_table_part`]).
+    grids: Vec<usize>,
 }
 
 impl<'a> Builder<'a> {
@@ -1013,6 +1022,7 @@ impl<'a> Builder<'a> {
             hook,
             pictures: 0,
             boxes: Vec::new(),
+            grids: Vec::new(),
         }
     }
 
@@ -2581,11 +2591,19 @@ impl<'a> Builder<'a> {
             .rev()
             .take_while(|n| !matches!(n.kind, Kind::Table(_) | Kind::Row(_) | Kind::Cell(_)))
             .any(|n| matches!(n.kind, Kind::Inline | Kind::Format | Kind::Marker | Kind::InlineBox(..)));
+        // Not in a line after a picture or with text in it: where [`parse`] reads it so (a
+        // picture a hook took stands in its line, and one it refused leaves none).
+        let line_lets = match &self.hook {
+            Some(hook) => hook.grids.binary_search(&self.at.1).is_ok(),
+            None => !self.after_picture && self.line_is_blank(),
+        };
+        if line_lets {
+            self.grids.push(self.at.1);
+        }
         if !(in_grid || block)
             || inline
             || self.item_depth().is_some()
-            || self.after_picture
-            || !self.line_is_blank()
+            || !line_lets
             || self.overflow > 0
             || self.inline_overflow > 0
             || self.nodes.len().saturating_add(3) > MAX_DEPTH

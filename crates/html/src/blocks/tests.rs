@@ -1953,3 +1953,23 @@ fn a_picture_one_or_two_pixels_wide_is_never_asked_about_as_parse_shows_none() {
         assert!(parse(&html).iter().all(|b| !matches!(b.kind, BlockKind::Image { .. })), "width {width}");
     }
 }
+
+/// A picture not taken leaves the reader where `parse` leaves it, after a picture: an element
+/// styled as a table's cell is not opened there, so a stray end tag can't end the hidden element
+/// around it and show what it hides, or a picture in it.
+#[test]
+fn a_picture_not_taken_keeps_a_hidden_css_cell_after_it_hidden() {
+    let html = "<img src=\"cid:1@x\"><div hidden style=\"display:table-cell\"></td>HIDDEN</div>";
+    for take in [false, true] {
+        let blocks = parse_text_with(html, &mut |_| take.then_some(1));
+        assert!(blocks.iter().all(|b| !b.text().contains("HIDDEN")), "take {take}: {blocks:?}");
+    }
+    assert!(parse(html).iter().all(|b| !b.text().contains("HIDDEN")));
+    for html in [
+        html.to_string(),
+        "<img src=\"cid:1@x\"><div hidden style=\"display:table-cell\"></td><img src=\"cid:2@x\"></div><img src=\"cid:3@x\">".to_string(),
+        "a<img src=\"cid:1@x\"><div style=\"display:table-cell\">b</div><img src=\"cid:2@x\">".to_string(),
+    ] {
+        assert_eq!(hook_differs(&html), None, "{html}");
+    }
+}

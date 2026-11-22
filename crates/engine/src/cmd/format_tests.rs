@@ -1123,3 +1123,24 @@ fn a_picture_pasted_with_a_table_into_the_body_keeps_both_and_one_in_a_cell_keep
     assert_eq!((tables(&s), compose(&s).body.text().pictures()), (1, vec![id, id, id]));
     assert!(mine(&s).contains(&format!("Q3 {OBJECT}")), "{:?}", mine(&s));
 }
+
+#[test]
+fn a_copy_of_a_text_showing_one_big_picture_many_times_names_it_in_a_moment() {
+    // A text read from a file can show one picture as often as it holds characters: its name, a
+    // hash of all its bytes, is made once, not once for each time it is shown.
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": ""}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    let mut big = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    big.resize(4 * 1024 * 1024, 7);
+    let id =
+        run(&mut s, "insert.picture", json!({"data": mailcraft_charset::base64::STANDARD.encode(&big), "file": "big.png", "at": 0}))["id"].as_u64();
+    let id = u32::try_from(id.unwrap()).unwrap();
+    let runs = vec![mailcraft_model::rich::Run::picture(id, mailcraft_model::rich::Style::default()); 20_000];
+    let text = mailcraft_model::RichText::from_paragraphs(vec![mailcraft_model::rich::Paragraph::new(runs, ListKind::None)]);
+    s.compose.as_mut().unwrap().body = mailcraft_model::RichBody::new(text);
+    let started = std::time::Instant::now();
+    let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 20_000}));
+    assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
+    assert_eq!(copied["html"].as_str().unwrap().matches("<img").count(), 20_000);
+}
