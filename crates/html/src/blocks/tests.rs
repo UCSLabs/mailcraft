@@ -1973,3 +1973,32 @@ fn a_picture_not_taken_keeps_a_hidden_css_cell_after_it_hidden() {
         assert_eq!(hook_differs(&html), None, "{html}");
     }
 }
+
+/// A picture taken in a list item leaves the reader where `parse` leaves it: the item's marker
+/// still to come, a span styled as a block after it is not opened as one, so a stray end tag
+/// can't end the hidden element around it and show what it hides.
+#[test]
+fn a_picture_taken_in_a_list_item_keeps_a_hidden_element_after_it_hidden() {
+    let html = "<ul><li><img src=\"cid:1@x\"><span style=\"display:block;padding:4px\"><div hidden></span>HIDDEN</div></li></ul>";
+    for take in [false, true] {
+        let blocks = parse_text_with(html, &mut |_| take.then_some(1));
+        assert!(blocks.iter().all(|b| !b.text().contains("HIDDEN")), "take {take}: {blocks:?}");
+    }
+    assert!(parse(html).iter().all(|b| !b.text().contains("HIDDEN")));
+    assert_eq!(hook_differs(html), None);
+}
+
+/// A table whose only show is a picture written into it as its background is a block to `parse`,
+/// which decodes it: the pictures `parse` shows are counted with it.
+#[test]
+fn a_hook_is_not_asked_about_a_picture_past_the_most_blocks_counting_a_table_shown_by_its_background() {
+    let table = "<table><tr><td background=\"data:image/png;base64,iVBORw0KGgo=\"></td></tr></table>";
+    let html = format!("{table}{}<img src=\"cid:1@x\">", "<hr>".repeat(MAX_BLOCKS - 1));
+    assert!(parse(&html).iter().all(|b| !matches!(&b.kind, BlockKind::Image { src, .. } if src.starts_with("cid:"))));
+    let mut asked = 0;
+    parse_text_with(&html, &mut |_| {
+        asked += 1;
+        Some(1)
+    });
+    assert_eq!(asked, 0);
+}

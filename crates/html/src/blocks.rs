@@ -118,10 +118,8 @@ pub(crate) struct Built {
     pub seen: Option<Seen>,
     /// How many pictures were shown: given a block, or with a hook, reached.
     pub pictures: usize,
-    /// The start tags, by number, let be boxes on a line.
-    pub boxes: Vec<usize>,
-    /// The start tags, by number, where the line let a CSS table part open.
-    pub grids: Vec<usize>,
+    /// What the line let be, by start tag ([`Lets`]).
+    pub lets: Lets,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
@@ -289,11 +287,12 @@ fn with_hook(
 ) -> Vec<Block> {
     // [`parse`] ends the text before a picture as a block and gives the picture one of its own, so
     // it comes to the most blocks it makes sooner: read as it reads first, to know how many
-    // pictures it shows, and where it makes boxes on a line (a picture taken stands in its line,
-    // which would otherwise decide that).
+    // pictures it shows, and what its line lets be ([`Lets`]: a picture taken stands in its line,
+    // and one refused leaves none, which would otherwise decide that).
     let env = Env::default();
-    let first = build_with(html, false, &env, false, own_link, tables, false, None);
-    let hook = Hook { ask: attached, shown: first.pictures, boxes: first.boxes, grids: first.grids };
+    // (Decoding the pictures written into it, as [`parse`] does: a box shown only by one is kept.)
+    let first = build_with(html, true, &env, false, own_link, tables, false, None);
+    let hook = Hook { ask: attached, shown: first.pictures, lets: first.lets };
     build_with(html, false, &env, false, own_link, tables, false, Some(hook)).blocks
 }
 
@@ -302,13 +301,41 @@ struct Hook<'a> {
     ask: &'a mut dyn FnMut(&Attached<'_>) -> Option<u32>,
     /// The pictures [`parse`] shows: no picture past them is shown.
     shown: usize,
-    /// The start tags, by number, that [`parse`] lets be boxes on a line: these, and only these,
-    /// are ([`Builder::can_box`]).
+    /// What [`parse`]'s line let be, by start tag: that, and only that, is ([`Builder::line_lets`]).
+    lets: Lets,
+}
+
+/// Decisions of the reader's that hang on the line an element opens in (after a picture, with
+/// text in it, a list item's marker still to come), which a picture a hook took (standing in its
+/// line) or refused (leaving none) would otherwise change: made by the read without a hook, and
+/// taken from it by the read with one ([`Builder::line_lets`]). Each holds the start tags, by
+/// number, where the line let it be.
+#[derive(Default)]
+pub(crate) struct Lets {
+    /// A box on a line ([`Builder::can_box`]).
     boxes: Vec<usize>,
-    /// The start tags, by number, where [`parse`]'s line (after a picture, or with text in it) let
-    /// a CSS table part open ([`Builder::open_css_table_part`]): a picture taken stands in its
-    /// line, and one not taken leaves none, either of which would otherwise decide that.
+    /// A CSS table part ([`Builder::open_css_table_part`]).
     grids: Vec<usize>,
+    /// A link or a span as a block ([`Builder::open_block_box`]).
+    block_boxes: Vec<usize>,
+}
+
+/// Which of [`Lets`].
+#[derive(Clone, Copy)]
+enum Let {
+    Box,
+    Grid,
+    BlockBox,
+}
+
+impl Lets {
+    fn of(&mut self, which: Let) -> &mut Vec<usize> {
+        match which {
+            Let::Box => &mut self.boxes,
+            Let::Grid => &mut self.grids,
+            Let::BlockBox => &mut self.block_boxes,
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -380,8 +407,8 @@ fn build_with(
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
     let seen = builder.seen.take();
-    let (shown, boxes, grids) = (builder.pictures, std::mem::take(&mut builder.boxes), std::mem::take(&mut builder.grids));
-    Built { blocks: builder.finish(), dark_design, hidden, seen, pictures: shown, boxes, grids }
+    let (shown, lets) = (builder.pictures, std::mem::take(&mut builder.lets));
+    Built { blocks: builder.finish(), dark_design, hidden, seen, pictures: shown, lets }
 }
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
@@ -960,11 +987,8 @@ struct Builder<'a> {
     hook: Option<Hook<'a>>,
     /// The pictures shown so far, attached or not.
     pictures: usize,
-    /// The start tags, by number, let be boxes on a line so far ([`Builder::can_box`]).
-    boxes: Vec<usize>,
-    /// The start tags, by number, where the line let a CSS table part open so far
-    /// ([`Builder::open_css_table_part`]).
-    grids: Vec<usize>,
+    /// What the line let be so far ([`Builder::line_lets`]).
+    lets: Lets,
 }
 
 impl<'a> Builder<'a> {
@@ -1021,8 +1045,7 @@ impl<'a> Builder<'a> {
             foreign: Vec::new(),
             hook,
             pictures: 0,
-            boxes: Vec::new(),
-            grids: Vec::new(),
+            lets: Lets::default(),
         }
     }
 
@@ -1838,27 +1861,33 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Whether the line lets `which` be at the start tag being read: `plain` tells, in a read
+    /// without a hook; with one, what [`parse`]'s line let be ([`Lets`]).
+    fn line_lets(&mut self, which: Let, plain: impl FnOnce(&Self) -> bool) -> bool {
+        let at = self.at.1;
+        let lets = match &mut self.hook {
+            Some(hook) => hook.lets.of(which).binary_search(&at).is_ok(),
+            None => plain(self),
+        };
+        if lets && self.hook.is_none() {
+            self.lets.of(which).push(at);
+        }
+        lets
+    }
+
     /// Whether an element with this style may be a box on a line (`display: inline-block`, or a
     /// table floated to a side): the message has not had too many, and there is room to nest one. Only a box that was made
     /// counts ([`Builder::made_box`]).
     /// It gives the id of what holds the box.
     fn can_box(&mut self, tag: &Tag<'_>, css: &Css) -> Option<usize> {
         let parent = self.boxed?;
-        let can = match &self.hook {
-            // Where [`parse`] makes one: a picture taken stands in its line, which would otherwise
-            // decide it.
-            Some(hook) => hook.boxes.binary_search(&self.at.1).is_ok(),
-            None => {
-                let room = self.inline_boxes < MAX_INLINE_BOXES && self.frames.len() < MAX_TABLE_DEPTH && self.hidden == 0;
-                // (A list item's marker, a heading and preformatted text are kept as they are.)
-                let plain = self.item.is_none() && self.heading.is_none() && self.pre == 0;
-                let asks = asks_box(tag, css) || floated(tag, css).is_some();
-                asks && !left_out(tag, css) && room && plain && self.line_is_blank()
-            }
-        };
-        if can {
-            self.boxes.push(self.at.1);
-        }
+        let can = self.line_lets(Let::Box, |b| {
+            let room = b.inline_boxes < MAX_INLINE_BOXES && b.frames.len() < MAX_TABLE_DEPTH && b.hidden == 0;
+            // (A list item's marker, a heading and preformatted text are kept as they are.)
+            let plain = b.item.is_none() && b.heading.is_none() && b.pre == 0;
+            let asks = asks_box(tag, css) || floated(tag, css).is_some();
+            asks && !left_out(tag, css) && room && plain && b.line_is_blank()
+        });
         can.then_some(parent)
     }
 
@@ -2593,13 +2622,7 @@ impl<'a> Builder<'a> {
             .any(|n| matches!(n.kind, Kind::Inline | Kind::Format | Kind::Marker | Kind::InlineBox(..)));
         // Not in a line after a picture or with text in it: where [`parse`] reads it so (a
         // picture a hook took stands in its line, and one it refused leaves none).
-        let line_lets = match &self.hook {
-            Some(hook) => hook.grids.binary_search(&self.at.1).is_ok(),
-            None => !self.after_picture && self.line_is_blank(),
-        };
-        if line_lets {
-            self.grids.push(self.at.1);
-        }
+        let line_lets = self.line_lets(Let::Grid, |b| !b.after_picture && b.line_is_blank());
         if !(in_grid || block)
             || inline
             || self.item_depth().is_some()
@@ -2844,7 +2867,7 @@ impl<'a> Builder<'a> {
             return false;
         }
         // (A list item's marker, a heading and preformatted text are kept as they are.)
-        if self.item.is_some() || self.heading.is_some() || self.pre > 0 {
+        if !self.line_lets(Let::BlockBox, |b| b.item.is_none() && b.heading.is_none() && b.pre == 0) {
             return false;
         }
         // Taken out of the line it was in, the element can't be told apart from an inline one
