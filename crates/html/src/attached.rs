@@ -95,9 +95,9 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                     // A line a picture started is what the text that goes on in it is (a list
                     // item's, a heading's), as it would be had the picture been text; the
                     // marker it holds stays with it.
-                    let kind = match (line.holds, block.aside.marker_of) {
-                        (Some(at), Some(of)) if at == of => line.block.kind.clone(),
-                        _ => marked(&block.kind, block.aside.marker_of, given),
+                    let kind = match line.holds {
+                        Some(_) => line.block.kind.clone(),
+                        None => marked(&block.kind, block.aside.marker_of, given),
                     };
                     let (space, gap, beside) = (line.block.space, line.block.gap, line.block.beside);
                     line.block = Block { kind, spans, space, gap, beside, aside: Aside::default(), ..block };

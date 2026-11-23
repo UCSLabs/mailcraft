@@ -1962,6 +1962,7 @@ impl Builder {
                 self.flush();
                 if block.mso {
                     self.item = None;
+                    self.dropped_item = None;
                     self.marker_due = None;
                     self.mso_item = false;
                 }
@@ -1995,6 +1996,7 @@ impl Builder {
             Kind::Item(_) => {
                 self.flush();
                 self.item = None;
+                self.dropped_item = None;
                 self.marker_due = None;
             }
             Kind::Quote { margin } => {
@@ -2988,6 +2990,7 @@ impl Builder {
         if mso && let Some(MsoList::Level(level)) = css.mso_list {
             self.item = Some(BlockKind::ListItem { marker: Marker::Bullet, depth: level.saturating_sub(1) });
             self.item_at = self.at.1;
+            self.dropped_item = None;
             self.marker_due = None;
             self.mso_item = true;
         }
@@ -3067,6 +3070,7 @@ impl Builder {
         if self.open_structure("li", Kind::Item(depth), tag) {
             self.item = Some(BlockKind::ListItem { marker, depth });
             self.item_at = self.at.1;
+            self.dropped_item = None;
             self.marker_due = None;
         }
     }

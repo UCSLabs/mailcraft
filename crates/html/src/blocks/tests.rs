@@ -2379,3 +2379,91 @@ fn a_picture_after_a_space_alone_in_a_list_item_holds_the_items_marker() {
     let kinds: Vec<BlockKind> = blocks.iter().map(|b| b.kind.clone()).collect();
     assert_eq!(kinds, [BlockKind::ListItem { marker: Marker::Number(1), depth: 0 }, BlockKind::ListItem { marker: Marker::Number(2), depth: 0 }]);
 }
+
+#[test]
+fn the_hook_is_asked_about_the_attached_pictures_parse_shows_and_gives_the_others_parse_gives() {
+    let c = |n: u32| format!("<img src=\"cid:{n}@x\">");
+    let web = "<img src=\"https://example.org/a.png\">";
+    let written = "<img src=\"data:image/png;base64,iVBORw0KGgo=\">";
+    let mut corpus = vec![
+        // In a line, alone on one, side by side.
+        format!("<div>a{}b</div><div>{}</div><div>{}{} {}</div>", c(1), c(2), c(3), c(4), c(5)),
+        format!("<p>a {web} b{} c{written}</p>{}", c(1), c(2)),
+        // In table cells, and in tables a stray cell implies.
+        format!("<table><tr><td>x{}</td><td>{}y</td></tr></table>{}", c(1), c(2), c(3)),
+        format!("<td>x</td>{}<span hidden></tr>{}</span>{}", c(1), c(2), c(3)),
+        format!("<td>x</td>y{}<span hidden></tr>{}</span>{}", c(1), c(2), c(3)),
+        format!("<tr><td>x</td></tr>{}<td>{}</td>y{}<div hidden></table>{}</div>{}", c(1), c(2), c(3), c(4), c(5)),
+        format!("<td>{}</td>{web}<span hidden><td>{}</span>{}", c(1), c(2), c(3)),
+        format!("<table><tr><td><td>x</td>{}<tr>{}</table>{}<td>{}", c(1), c(2), c(3), c(4)),
+        // In list items, quotes and links.
+        format!("<ul><li>{} one</li><li>two{}</li><ol><li>{}</li></ol></ul>", c(1), c(2), c(3)),
+        format!("<blockquote>q{}r<blockquote>{}</blockquote></blockquote>", c(1), c(2)),
+        format!("<a href=\"https://example.org\">{}</a> and <a href=\"https://example.org\">t{}</a>", c(1), c(2)),
+        // Hidden by their place, by their own tag and by a sheet, sibling selectors included.
+        format!("<div style=\"display:none\">{}</div><div hidden>{}</div>x{}", c(1), c(2), c(3)),
+        format!("<img hidden src=\"cid:1@x\"><img style=\"display:none\" src=\"cid:2@x\"><img width=1 src=\"cid:3n@x\">{}", c(4)),
+        format!(
+            "<style>img.gone{{display:none}} .h img{{display:none}}</style><img class=\"gone\" src=\"cid:1@x\"><div class=\"h\">{}</div>{}",
+            c(2),
+            c(3)
+        ),
+        // One or two pixels wide, alone or with other ways of hiding: never asked about.
+        format!("<div>a<img src=\"cid:1n@x\" width=\"1\">b{}c<img width=\"2\" src=\"cid:3n@x\"></div><td>x<img width=1 src=\"cid:4n@x\"></td>{}", c(2), c(5)),
+        "<img hidden width=1 src=\"cid:1@x\"><img width=1 height=1 src=\"cid:2@x\"><img width=1 style=\"display:none\" src=\"cid:3@x\"><div hidden><img width=1 src=\"cid:4@x\"></div><img style=\"width:1px\" src=\"cid:5@x\">".to_string(),
+        "<style>img.x{display:none} img.y{width:2px}</style><img class=\"x\" width=\"1\" src=\"cid:1@x\"><img class=\"y\" src=\"cid:2@x\"><img width=\"2\" src=\"https://example.org/a.png\">".to_string(),
+        format!(
+            "<style>img + img{{display:none}} span ~ img{{display:none}} td:first-child img{{display:none}}</style><p>{}{}</p><p><span>s</span>{}</p><table><tr><td>{}</td><td>{}</td></tr></table>",
+            c(1),
+            c(2),
+            c(3),
+            c(4),
+            c(5)
+        ),
+    ];
+    // Boxes on a line (`display:inline-block`), beside pictures and in a list item, and where
+    // there is no room left to open one.
+    let boxed = "<span style=\"display:inline-block;padding:4px\">x</span>";
+    corpus.push(format!("<div>{}{boxed}</div><div><span style=\"display:inline-block;padding:4px\">{}</span>{boxed}</div>", c(1), c(2)));
+    corpus.push(format!("<div><img width=\"1\" src=\"cid:1n@x\">{boxed}</div>{}", c(2)));
+    // A picture one pixel wide near the most blocks.
+    for rules in MAX_BLOCKS - 4..=MAX_BLOCKS - 2 {
+        corpus.push(format!("{}<td>x</td><td>y</td><img width=1 src=\"cid:1n@x\">", "<hr>".repeat(rules)));
+    }
+    corpus.push(format!(
+        "{}<div><span style=\"display:inline-block;padding:4px\">{}</span>{boxed}</div>{}",
+        "<span>".repeat(MAX_DEPTH - 1),
+        c(1),
+        "</span>".repeat(MAX_DEPTH - 1)
+    ));
+    corpus.push(format!("<div>{}</div>{boxed}{boxed}<div>a{}b{boxed}</div>{}", c(1), c(2), c(3)));
+    corpus.push(format!("<ul><li><div><p>{}</p>{boxed}</div></li></ul>{}", c(1), c(2)));
+    // The most blocks `parse` gives, reached before, at and after each picture.
+    for rules in MAX_BLOCKS - 8..=MAX_BLOCKS + 1 {
+        corpus.push(format!("{}<ul><li><div><p>{}</p>{boxed}</div></li></ul>{}", "<hr>".repeat(rules), c(1), c(2)));
+        corpus.push(format!("<div>a{}b</div>{}{}{web}x{}{}", c(1), "<hr>".repeat(rules), c(2), c(3), c(4)));
+        corpus.push(format!("{}{web}<div>a{}b</div>{}", "<hr>".repeat(rules), c(1), c(2)));
+    }
+    corpus.push(format!("<div>a{}b</div>{web}", c(1)).repeat(MAX_BLOCKS / 4 + 2));
+    // The most input read, the pictures written into the message aside.
+    let at_end = |extra: &str, short: usize| format!("{extra}<!--{}--><div>x{}</div>", "a".repeat(MAX_INPUT - 50 + short), c(1));
+    let data = format!("<img src=\"data:image/png;base64,{}\">", "A".repeat(100_000));
+    for short in 0..30 {
+        corpus.push(at_end("", short));
+        corpus.push(at_end(&data, short));
+    }
+    let wrong: Vec<String> = corpus.iter().filter_map(|html| hook_differs(html)).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A picture after a white space alone in a list item holds the item's marker, with text after
+/// it in its line or not; and a marker so kept never reaches past its item.
+#[test]
+fn a_marker_kept_for_a_picture_stays_with_its_line_and_in_its_item() {
+    let one = BlockKind::ListItem { marker: Marker::Number(1), depth: 0 };
+    let two = BlockKind::ListItem { marker: Marker::Number(2), depth: 0 };
+    let kinds = |html: &str| parse_text_with(html, &mut |_| Some(1)).iter().map(|b| b.kind.clone()).collect::<Vec<_>>();
+    assert_eq!(kinds("<ol><li>&nbsp;<img src=\"cid:x\">caption</li><li>two</li></ol>"), [one.clone(), two.clone()]);
+    assert_eq!(kinds("<ol><li>&nbsp;</li></ol><img src=\"cid:x\">"), [BlockKind::Paragraph]);
+    assert_eq!(kinds("<ol><li>&nbsp;</li><li>two</li></ol><p><img src=\"cid:x\"></p>"), [two, BlockKind::Paragraph]);
+}

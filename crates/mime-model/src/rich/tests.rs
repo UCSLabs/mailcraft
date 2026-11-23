@@ -1022,3 +1022,13 @@ fn a_picture_after_a_space_alone_in_a_numbered_item_keeps_the_items_place() {
     let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
     assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
 }
+
+#[test]
+fn a_picture_and_its_caption_after_a_space_alone_in_a_numbered_item_are_the_first_item() {
+    let t = from_html_with_pictures("<ol><li>&nbsp;<img src=\"cid:x\">caption</li><li>two</li></ol>", &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(lists, vec![ListKind::Numbered, ListKind::Numbered]);
+    let t = from_html_with_pictures("<ol><li>&nbsp;</li></ol><img src=\"cid:x\">", &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(lists, vec![ListKind::None]);
+}
