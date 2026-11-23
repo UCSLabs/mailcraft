@@ -957,3 +957,18 @@ fn a_list_item_holding_only_a_picture_keeps_its_place_in_the_list() {
     let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
     assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
 }
+
+#[test]
+fn a_picture_that_starts_a_list_item_takes_its_marker_and_the_paragraph_after_it_is_the_items() {
+    let html = "<ul><li><img src=\"cid:x\"><div>caption</div></li><li>next</li></ul>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(
+        (t.text(), lists),
+        (format!("{}\ncaption\nnext", mailcraft_model::rich::OBJECT), vec![ListKind::Bullet, ListKind::None, ListKind::Bullet])
+    );
+    // Refused, the picture is no line, and the caption is the item's.
+    let t = from_html_with_pictures(html, &mut |_| None);
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.text(), lists), ("caption\nnext".to_string(), vec![ListKind::Bullet, ListKind::Bullet]));
+}

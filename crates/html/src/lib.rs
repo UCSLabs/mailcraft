@@ -421,6 +421,9 @@ pub struct Aside {
     /// For a picture: the list item whose marker was still to come there (the pane draws none for
     /// an item that holds nothing else), so that the composer keeps the item.
     pub item: Option<BlockKind>,
+    /// The list item's marker this block took is the one a picture before it was given
+    /// (`item`): in the composer it is that item's further paragraph.
+    pub taken: bool,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {

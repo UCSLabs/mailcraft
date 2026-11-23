@@ -7,7 +7,7 @@
 //! the pane draws as a picture with text beside it is one block of text. Nothing else is touched:
 //! what the pane shows or hides was decided by the read, and stays so.
 
-use crate::{Aside, Attached, Block, BlockKind, Span};
+use crate::{Aside, Attached, Block, BlockKind, Marker, Span, is_blank};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
 /// shown.
@@ -16,6 +16,8 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
     let mut out: Vec<(Block, bool)> = Vec::with_capacity(blocks.len());
     // Whether the last block of `out` is a line that a block standing beside it goes on in.
     let mut open = false;
+    // Whether a picture taken was given the marker of the list item it starts ([`Aside::item`]).
+    let mut item_given = false;
     for mut block in blocks {
         if let BlockKind::Table(table) = &mut block.kind {
             for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
@@ -39,7 +41,13 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
                 // The picture starts its line: a line of its own, in the picture's place (the list
                 // item's, when it is all an item holds).
                 None => {
-                    let kind = block.aside.item.take().unwrap_or(BlockKind::Paragraph);
+                    let kind = match block.aside.item.take() {
+                        Some(item) => {
+                            item_given = picture.is_some();
+                            item
+                        }
+                        None => BlockKind::Paragraph,
+                    };
                     out.push((Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block }, true));
                 }
             }
@@ -64,12 +72,23 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
             }
             None => {
                 open = text;
+                // The marker a picture before it was given is the picture's: this is the item's
+                // further paragraph, unless the picture was refused.
+                if block.aside.taken
+                    && std::mem::take(&mut item_given)
+                    && let BlockKind::ListItem { depth, .. } = block.kind
+                {
+                    block.kind = BlockKind::ListItem { marker: Marker::None, depth };
+                }
                 out.push((Block { aside: Aside::default(), ..block }, false));
             }
         }
     }
-    // A line a refused picture started, with nothing joined to it, is no line.
-    out.into_iter().filter(|(block, made)| !(*made && block.spans.is_empty())).map(|(block, _)| block).collect()
+    // A line refused pictures started, with nothing but the white space between them, is no line.
+    out.into_iter()
+        .filter(|(block, made)| !(*made && block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank))))
+        .map(|(block, _)| block)
+        .collect()
 }
 
 /// The address without `cid:` of the picture `block` is, when it is an attached one.

@@ -1144,3 +1144,14 @@ fn a_copy_of_a_text_showing_one_big_picture_many_times_names_it_in_a_moment() {
     assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
     assert_eq!(copied["html"].as_str().unwrap().matches("<img").count(), 20_000);
 }
+
+#[test]
+fn a_paste_whose_pictures_are_all_refused_gives_way_to_its_text() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": ""}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    // Nothing but the space between two pictures the message doesn't hold: that is no text.
+    run(&mut s, "edit.paste", json!({"html": "<img src=\"cid:a\"> <img src=\"cid:b\">", "text": "[A] [B]"}));
+    assert_eq!(mine(&s), "[A] [B]");
+}

@@ -939,6 +939,10 @@ struct Builder {
     parting: bool,
     /// White space after a picture in its line that no text has taken in yet ([`Builder::parting`]).
     parted: String,
+    /// The list item's marker still to come was given to a picture ([`Aside::item`]); and the
+    /// block being built took it after that ([`Aside::taken`]). Kept only, as `parting` is.
+    shared: bool,
+    took_shared: bool,
 }
 
 impl Builder {
@@ -995,6 +999,8 @@ impl Builder {
             foreign: Vec::new(),
             parting: false,
             parted: String::new(),
+            shared: false,
+            took_shared: false,
         }
     }
 
@@ -1224,6 +1230,7 @@ impl Builder {
             self.kind = if self.pre > 0 {
                 BlockKind::Preformatted
             } else if let Some(item) = self.item.take() {
+                self.took_shared = std::mem::take(&mut self.shared);
                 // (Its written-out marker is shown with it, as the pane makes it.)
                 if let (Some(seen), Some((at, marker))) = (self.seen.as_mut(), self.marker_due.take()) {
                     if let Some(shown) = seen.shown.get_mut(at) {
@@ -1389,6 +1396,7 @@ impl Builder {
         let breaks = self.trim_tail(pre);
         let spans = std::mem::take(&mut self.spans);
         let kind = std::mem::replace(&mut self.kind, BlockKind::Paragraph);
+        let taken = std::mem::take(&mut self.took_shared);
         if spans.iter().all(|s| s.text.chars().all(is_blank)) {
             // A paragraph that holds only a no-break space is how mail programs write an empty
             // line; but the spaces between two pictures in a line only part them.
@@ -1436,7 +1444,7 @@ impl Builder {
             beside,
             in_item: self.in_item,
             line_height: self.line_height,
-            aside: Aside { gap: parting, item: None },
+            aside: Aside { gap: parting, item: None, taken },
             ..Block::new(kind, spans)
         };
         self.emit(block, false);
@@ -1647,7 +1655,7 @@ impl Builder {
                     beside,
                     in_item: self.inside_item(),
                     image_padding: css.padding_insets().filter(|padding| padding.any()),
-                    aside: Aside { gap: parting, item: if self.parting { self.item.clone() } else { None } },
+                    aside: Aside { gap: parting, item: if self.parting { self.item.clone() } else { None }, taken: false },
                     ..Block::new(kind, spans)
                 };
                 self.emit(block, false);
@@ -1655,6 +1663,7 @@ impl Builder {
                 self.after_picture = self.frame().blocks.len() > count;
                 if self.after_picture {
                     self.drew = drew;
+                    self.shared |= self.parting && self.item.is_some();
                 }
             }
             // No picture to load: its description is all there is, where text can be read.
@@ -1928,6 +1937,7 @@ impl Builder {
                 self.flush();
                 if block.mso {
                     self.item = None;
+                    self.shared = false;
                     self.marker_due = None;
                     self.mso_item = false;
                 }
@@ -1961,6 +1971,7 @@ impl Builder {
             Kind::Item(_) => {
                 self.flush();
                 self.item = None;
+                self.shared = false;
                 self.marker_due = None;
             }
             Kind::Quote { margin } => {
@@ -2953,6 +2964,7 @@ impl Builder {
         }
         if mso && let Some(MsoList::Level(level)) = css.mso_list {
             self.item = Some(BlockKind::ListItem { marker: Marker::Bullet, depth: level.saturating_sub(1) });
+            self.shared = false;
             self.marker_due = None;
             self.mso_item = true;
         }
@@ -3031,6 +3043,7 @@ impl Builder {
         }
         if self.open_structure("li", Kind::Item(depth), tag) {
             self.item = Some(BlockKind::ListItem { marker, depth });
+            self.shared = false;
             self.marker_due = None;
         }
     }
