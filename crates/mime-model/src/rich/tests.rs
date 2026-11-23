@@ -1005,3 +1005,20 @@ fn a_list_item_of_pictures_and_a_caption_is_one_item_whichever_pictures_are_take
         assert_eq!(lists, want, "taking {takes:?}");
     }
 }
+
+#[test]
+fn white_space_left_out_beside_a_picture_is_put_back_as_one_space_at_most() {
+    let html = format!("<pre><img src=\"cid:missing\">{}<img src=\"cid:mine\">B</pre><div>TAIL</div>", " ".repeat(1 << 20));
+    let (t, _) = from_html_with_pictures_and_others(&html, false, &mut |img| (img.cid == "mine").then_some(7));
+    let text = t.text();
+    assert_eq!(t.pictures(), vec![7]);
+    assert!(text.contains('B') && text.contains("TAIL") && text.len() < 64, "{} characters", text.len());
+}
+
+#[test]
+fn a_picture_after_a_space_alone_in_a_numbered_item_keeps_the_items_place() {
+    let html = "<ol><li>&nbsp;<img src=\"cid:mine\"></li><li>two</li></ol>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
+}

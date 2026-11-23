@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use crate::{Aside, Attached, Block, BlockKind, Marker, Span, is_blank};
+use crate::{Aside, Attached, Block, BlockKind, Marker, Span};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
 /// shown.
@@ -25,6 +25,8 @@ struct Line {
     made: bool,
     /// The list item (by its start tag) whose marker a picture taken gave it.
     holds: Option<usize>,
+    /// It holds no picture and no text yet (only white space, if anything).
+    blank: bool,
 }
 
 /// [`place`] of one list of blocks; `given` holds the list items (by their start tags) whose
@@ -55,14 +57,15 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                         // as it would be had it started the line.
                         if line.made
                             && line.holds.is_none()
-                            && line.block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank))
+                            && line.blank
                             && let Some((kind, at)) = block.aside.item.take()
                         {
                             (line.block.kind, line.holds) = if given.insert(at) { (kind, Some(at)) } else { (further(&kind), None) };
                         }
                         let style = line_style(&line.block);
-                        push_text(&mut line.block.spans, &spaces(&block.aside.gap), style);
+                        push_text(&mut line.block.spans, spaces(&block.aside.gap), style);
                         join(&mut line.block.spans, Some(picture));
+                        line.blank = false;
                     }
                 }
                 // The picture starts its line: a line of its own, in the picture's place; taken,
@@ -74,8 +77,9 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                         (Some((kind, _)), Some(_)) => (further(&kind), None),
                         _ => (BlockKind::Paragraph, None),
                     };
+                    let blank = picture.is_none();
                     let block = Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block };
-                    out.push(Line { block, made: true, holds });
+                    out.push(Line { block, made: true, holds, blank });
                 }
             }
             open = true;
@@ -85,7 +89,7 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
         match out.last_mut().filter(|_| text && block.beside && open) {
             Some(line) => {
                 let mut spans = std::mem::take(&mut line.block.spans);
-                push_text(&mut spans, &spaces(&block.aside.gap), block.spans.first().map(look_of).unwrap_or_default());
+                push_text(&mut spans, spaces(&block.aside.gap), block.spans.first().map(look_of).unwrap_or_default());
                 join(&mut spans, std::mem::take(&mut block.spans));
                 if line.made {
                     // A line a picture started is what the text that goes on in it is (a list
@@ -101,11 +105,13 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                 } else {
                     line.block.spans = spans;
                 }
+                // (The pane gives no block that is white space alone.)
+                line.blank = false;
             }
             None => {
                 open = text;
                 let kind = marked(&block.kind, block.aside.marker_of, given);
-                out.push(Line { block: Block { kind, aside: Aside::default(), ..block }, made: false, holds: None });
+                out.push(Line { block: Block { kind, aside: Aside::default(), ..block }, made: false, holds: None, blank: false });
             }
         }
     }
@@ -116,7 +122,7 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
     // after them starts its line).
     let mut dropped: Option<bool> = None;
     for mut line in out {
-        if line.made && line.block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank)) {
+        if line.made && line.blank {
             dropped = Some(dropped.unwrap_or(true) && line.block.beside);
             continue;
         }
@@ -166,9 +172,11 @@ fn picture_span(block: &Block, n: u32) -> Span {
     Span { text: "\u{fffc}".to_string(), picture: Some(n), link, bare: false, ..look }
 }
 
-/// The white space of `gap` but its line breaks: within a line the pane shows none.
-fn spaces(gap: &str) -> String {
-    gap.chars().filter(|c| !matches!(c, '\n' | '\r')).collect()
+/// What is put back of `gap`, the white space the pane left out beside a picture: one space when
+/// it held any but line breaks (the pane shows no line break in a line, and white space in a line
+/// as one space), else nothing.
+fn spaces(gap: &str) -> &'static str {
+    if gap.chars().any(|c| !matches!(c, '\n' | '\r')) { " " } else { "" }
 }
 
 /// The look white space takes at the end of `line`: its last span's.

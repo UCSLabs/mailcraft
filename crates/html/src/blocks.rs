@@ -945,6 +945,9 @@ struct Builder {
     /// only, as `parting` is.
     item_at: usize,
     took_item: Option<usize>,
+    /// A list item's marker taken by a block of white space alone, which the pane leaves out with
+    /// it, and the item's start tag. Kept only, as `parting` is.
+    dropped_item: Option<(BlockKind, usize)>,
 }
 
 impl Builder {
@@ -1003,6 +1006,7 @@ impl Builder {
             parted: String::new(),
             item_at: 0,
             took_item: None,
+            dropped_item: None,
         }
     }
 
@@ -1407,6 +1411,11 @@ impl Builder {
             if !self.after_picture {
                 self.add_space();
             }
+            // (A list item's marker it took goes with it: kept aside for a picture after it in
+            // the item, [`Aside::item`].)
+            if let Some(at) = marker_of {
+                self.dropped_item = Some((kind, at));
+            }
             return;
         }
         let beside = std::mem::take(&mut self.after_picture);
@@ -1661,7 +1670,14 @@ impl Builder {
                     image_padding: css.padding_insets().filter(|padding| padding.any()),
                     aside: Aside {
                         gap: parting,
-                        item: if self.parting { self.item.clone().map(|item| (item, self.item_at)) } else { None },
+                        item: match self.parting {
+                            true => self
+                                .item
+                                .clone()
+                                .map(|item| (item, self.item_at))
+                                .or_else(|| self.dropped_item.clone().filter(|(_, at)| *at == self.item_at)),
+                            false => None,
+                        },
                         marker_of: None,
                     },
                     ..Block::new(kind, spans)

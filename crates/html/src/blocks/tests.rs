@@ -2358,3 +2358,24 @@ fn a_list_item_holds_one_marker_whichever_of_its_pictures_are_taken() {
         assert_eq!(list_kinds(&blocks), want, "taking {takes:?}");
     }
 }
+
+/// Many pictures taken in a line after a long run of white space: each one is put in its line
+/// without looking at the line again.
+#[test]
+fn many_pictures_taken_after_a_long_run_of_white_space_are_read_in_a_moment() {
+    let html = format!("<pre><img src=\"cid:missing\">{}{}</pre>", " ".repeat(500_000), "<img src=\"cid:mine\">".repeat(12_000));
+    let started = std::time::Instant::now();
+    let blocks = parse_text_with(&html, &mut |p| (p.cid == "mine").then_some(1));
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    assert!(taken_among(&blocks) > 0);
+}
+
+/// A white space alone before a picture in a list item, which the pane leaves out with the
+/// item's marker it took, leaves the marker to the picture.
+#[test]
+fn a_picture_after_a_space_alone_in_a_list_item_holds_the_items_marker() {
+    let html = "<ol><li>&nbsp;<img src=\"cid:mine\"></li><li>two</li></ol>";
+    let blocks = parse_text_with(html, &mut |_| Some(1));
+    let kinds: Vec<BlockKind> = blocks.iter().map(|b| b.kind.clone()).collect();
+    assert_eq!(kinds, [BlockKind::ListItem { marker: Marker::Number(1), depth: 0 }, BlockKind::ListItem { marker: Marker::Number(2), depth: 0 }]);
+}
