@@ -16,8 +16,9 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
     let mut out: Vec<(Block, bool)> = Vec::with_capacity(blocks.len());
     // Whether the last block of `out` is a line that a block standing beside it goes on in.
     let mut open = false;
-    // Whether a picture taken was given the marker of the list item it starts ([`Aside::item`]).
-    let mut item_given = false;
+    // The line a picture started that was given the marker of the list item it is in
+    // ([`Aside::item`]), by its place in `out`.
+    let mut item_line: Option<usize> = None;
     for mut block in blocks {
         if let BlockKind::Table(table) = &mut block.kind {
             for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
@@ -43,7 +44,7 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
                 None => {
                     let kind = match block.aside.item.take() {
                         Some(item) => {
-                            item_given = picture.is_some();
+                            item_line = Some(out.len());
                             item
                         }
                         None => BlockKind::Paragraph,
@@ -72,12 +73,11 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
             }
             None => {
                 open = text;
-                // The marker a picture before it was given is the picture's: this is the item's
-                // further paragraph, unless the picture was refused.
-                if block.aside.taken
-                    && std::mem::take(&mut item_given)
-                    && let BlockKind::ListItem { depth, .. } = block.kind
-                {
+                // The marker a picture before it was given is that picture's line's, when the line
+                // holds a picture taken: this is the item's further paragraph.
+                let given = block.aside.taken
+                    && item_line.take().and_then(|at| out.get(at)).is_some_and(|(line, _)| line.spans.iter().any(|s| s.picture.is_some()));
+                if given && let BlockKind::ListItem { depth, .. } = block.kind {
                     block.kind = BlockKind::ListItem { marker: Marker::None, depth };
                 }
                 out.push((Block { aside: Aside::default(), ..block }, false));

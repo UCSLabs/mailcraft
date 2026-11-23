@@ -972,3 +972,11 @@ fn a_picture_that_starts_a_list_item_takes_its_marker_and_the_paragraph_after_it
     let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
     assert_eq!((t.text(), lists), ("caption\nnext".to_string(), vec![ListKind::Bullet, ListKind::Bullet]));
 }
+
+#[test]
+fn a_list_items_line_of_pictures_the_first_refused_still_holds_its_marker_alone() {
+    let html = "<ul><li><img src=\"cid:a\"><img src=\"cid:b\"><div>caption</div></li></ul>";
+    let t = from_html_with_pictures(html, &mut |img| (img.cid == "b").then_some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Bullet, ListKind::None]));
+}
