@@ -1764,58 +1764,74 @@ fn taken_among(blocks: &[Block]) -> usize {
         .sum()
 }
 
-/// The text of `blocks` but their pictures' descriptions, blanks left out, table cells walked.
-fn text_among(blocks: &[Block], out: &mut String) {
+/// What `blocks` show, table cells walked: the text of the blocks between pictures and tables
+/// (blanks left out, a block's end not marked, so that a line read as one block or as several
+/// reads alike), `P` for an attached picture standing there, `I` for any other picture, and a
+/// table as `T[`, its cells each ended by `|`, `]`. In `parse`'s blocks an attached picture is
+/// `P` when `take` takes it (asked in the order they are shown); in a hooked read's, it is a span.
+fn shape(blocks: &[Block], take: &mut dyn FnMut() -> bool, out: &mut String) {
     for b in blocks {
         match &b.kind {
-            BlockKind::Image { .. } => {}
-            BlockKind::Table(t) => t.rows.iter().flat_map(|r| &r.cells).for_each(|c| text_among(&c.blocks, out)),
-            _ => out.extend(b.text().chars().filter(|c| !is_blank(*c))),
+            BlockKind::Image { src, .. } if src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) => {
+                if take() {
+                    out.push('P');
+                }
+            }
+            BlockKind::Image { .. } => out.push('I'),
+            BlockKind::Table(t) => {
+                out.push_str("T[");
+                for cell in t.rows.iter().flat_map(|r| &r.cells) {
+                    shape(&cell.blocks, take, out);
+                    out.push('|');
+                }
+                out.push(']');
+            }
+            _ => {
+                for span in &b.spans {
+                    match span.picture {
+                        Some(_) => out.push('P'),
+                        None => out.extend(span.text.chars().filter(|c| !is_blank(*c))),
+                    }
+                }
+            }
         }
     }
 }
 
-/// Whether the hook is asked about exactly the attached pictures `parse` shows, in the order they
-/// are written, every one it takes stands in the text, and the others are given a block where
-/// `parse` gives one, whichever of them it takes (`take`, by the order it is asked); the first
-/// input where not, and what each gave. (`html` numbers its attached pictures in the order they
-/// are written, `cid:<n>@x`: `parse` shows what a table holds outside its cells above the table,
-/// ahead of the pictures in it.) Every picture refused, the text is `parse_text`'s (blanks
-/// aside), and more only where `parse_text` stopped at the most blocks.
+/// Whether, with each pattern of answers (`take`, by the order it is asked), the hook is asked
+/// about exactly the attached pictures `parse` shows, in the order it shows them, and the hooked
+/// read shows what `parse` shows (its text, its tables and their cells, its other pictures) with
+/// each attached picture taken standing where `parse` shows it and each one refused gone, and
+/// nothing else changed; the first input where not, and what each gave.
 fn hook_differs(html: &str) -> Option<String> {
+    let read = parse(html);
     let (mut shown, mut others) = (Vec::new(), 0);
-    pictures_among(&parse(html), &mut shown, &mut others);
-    shown.sort_by_key(|cid| cid.split('@').next().and_then(|n| n.parse::<usize>().ok()));
-    // By the order it is asked.
+    pictures_among(&read, &mut shown, &mut others);
     let takes: [fn(usize) -> bool; 4] = [|_| false, |_| true, |n| n % 2 == 0, |n| n % 2 == 1];
+    let head: String = html.chars().take(200).collect();
     for (pattern, take) in takes.iter().enumerate() {
         let mut asked = Vec::new();
-        let mut taken = 0usize;
         let blocks = parse_text_with(html, &mut |p| {
             let n = asked.len();
             asked.push(p.cid.to_string());
-            taken += usize::from(take(n));
             take(n).then_some(1)
         });
-        let head: String = html.chars().take(160).collect();
-        if taken_among(&blocks) != taken {
-            return Some(format!("pattern {pattern}, {head}…: {taken} taken, {} standing", taken_among(&blocks)));
+        if asked != shown {
+            return Some(format!("pattern {pattern}, {head}…: asked {asked:?}; parse shows {shown:?}"));
         }
-        if pattern == 0 {
-            let (mut read, mut hooked) = (String::new(), String::new());
-            text_among(&parse_text(html), &mut read);
-            text_among(&blocks, &mut hooked);
-            if !hooked.starts_with(&read) {
-                return Some(format!("{head}…: every picture refused, the text is {hooked:?}; parse_text's is {read:?}"));
-            }
-        }
-        let (mut left, mut given) = (Vec::new(), 0);
-        pictures_among(&blocks, &mut left, &mut given);
-        if (&asked, left.len(), given) != (&shown, 0, others) {
-            return Some(format!(
-                "pattern {pattern}, {head}…: asked {asked:?} and gave {given} others, {} attached; parse shows {shown:?} and {others} others",
-                left.len()
-            ));
+        let (mut want, mut got) = (String::new(), String::new());
+        let mut n = 0usize;
+        shape(
+            &read,
+            &mut || {
+                n += 1;
+                take(n - 1)
+            },
+            &mut want,
+        );
+        shape(&blocks, &mut || false, &mut got);
+        if got != want {
+            return Some(format!("pattern {pattern}, {head}…: the hooked read shows {got:?}; parse, so answered, {want:?}"));
         }
     }
     None
@@ -1897,20 +1913,79 @@ fn the_hook_is_asked_about_the_attached_pictures_parse_shows_and_gives_the_other
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-proptest::proptest! {
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(96))]
-    #[test]
-    fn the_hook_is_asked_about_what_parse_shows_in_tag_soup(parts in proptest::collection::vec(0usize..22, 0..40)) {
-        const PARTS: [&str; 22] = [
-            "<table>", "</table>", "<tr>", "</tr>", "<td>", "</td>", "<div>", "</div>", "<span hidden>", "</span>", "", "<img src=\"https://example.org/a.png\">",
-            "<br>", "text", " ", "<li>", "</li>", "<blockquote>", "</blockquote>", "narrow", "<span style=\"display:inline-block;padding:4px\">", "<p>",
-        ];
-        let html: String = parts.iter().enumerate().map(|(i, p)| match PARTS.get(*p) {
+/// A picture written into the message, which `parse` decodes from a budget the message shares.
+const WRITTEN: &str = "data:image/png;base64,iVBORw0KGgo=";
+
+/// The pieces of tag soup the hooked read is tried on: tables and implied ones, boxes, CSS table
+/// parts, block spans, lists, quotes, hidden elements and stray end tags, pictures attached,
+/// written into the message (one, and enough at once to spend its budget) and on the web, and
+/// backgrounds written into the message on tables, cells and blocks.
+const SOUP: [&str; 42] = [
+    "<table>",
+    "</table>",
+    "<tr>",
+    "</tr>",
+    "<td>",
+    "</td>",
+    "<div>",
+    "</div>",
+    "<span hidden>",
+    "</span>",
+    "",
+    "<img src=\"https://example.org/a.png\">",
+    "<br>",
+    "text",
+    " ",
+    "<li>",
+    "</li>",
+    "<blockquote>",
+    "</blockquote>",
+    "narrow",
+    "<span style=\"display:inline-block;padding:4px\">",
+    "<p>",
+    "written",
+    "spent",
+    "<table background=\"WRITTEN\">",
+    "<td background=\"WRITTEN\">",
+    "<div style=\"background-image:url(WRITTEN)\">",
+    "<div style=\"background-color:#fff\">",
+    "<div style=\"display:table-cell\">",
+    "<div hidden style=\"display:table-cell\">",
+    "<span style=\"display:block;padding:4px\">",
+    "<ul>",
+    "</ul>",
+    "<section hidden>",
+    "</section>",
+    "<div hidden>",
+    "<article>",
+    "</article>",
+    "<div style=\"display:table-row\">",
+    "<a href=\"https://example.org/\">",
+    "</a>",
+    "HIDDEN",
+];
+
+/// The soup `parts` name, its attached pictures numbered by where they stand.
+fn soup(parts: &[usize]) -> String {
+    parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| match SOUP.get(*p) {
             Some(&"") => format!("<img src=\"cid:{i}@x\">"),
             Some(&"narrow") => format!("<img width=1 src=\"cid:{i}n@x\">"),
-            Some(part) => part.to_string(),
+            Some(&"written") => format!("<img src=\"{WRITTEN}\">"),
+            Some(&"spent") => format!("<img src=\"{WRITTEN}\">").repeat(crate::MAX_DATA_PICTURES),
+            Some(part) => part.replace("WRITTEN", WRITTEN),
             None => String::new(),
-        }).collect();
+        })
+        .collect()
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
+    #[test]
+    fn the_hook_is_asked_about_what_parse_shows_in_tag_soup(parts in proptest::collection::vec(0usize..SOUP.len(), 0..60)) {
+        let html = soup(&parts);
         let differs = hook_differs(&html);
         proptest::prop_assert!(differs.is_none(), "{:?}", differs);
     }
@@ -2022,5 +2097,56 @@ fn a_background_written_into_the_html_decides_the_frames_alike_in_both_reads() {
         assert!(blocks.iter().all(|b| !b.text().contains("HIDDEN")), "take {take}: {blocks:?}");
         assert_eq!(asked, ["2@x"], "take {take}");
     }
-    // (Not `hook_differs`: `parse_text`, which decodes nothing, reads this one otherwise.)
+    assert_eq!(hook_differs(html), None);
+}
+
+/// The reading pane decodes the pictures written into a message from a budget they share: a
+/// table whose picture is refused is still the table it shows, and spends what it spends, so a
+/// background after it is decoded or not as the pane decodes it, and the frames it decides with it.
+#[test]
+fn a_refused_picture_in_a_table_leaves_the_pictures_written_after_it_decoded_as_the_pane_decodes_them() {
+    let d = WRITTEN;
+    let html = format!(
+        "<table background='{d}'><tr><td><img src='cid:1@x'></td></tr></table>{}\
+         <div style='background-image:url({d})'><ul><li>\
+         <div style='background-color:#fff'>\
+         <div hidden style='display:table-cell'></td>HIDDEN<img src='cid:2@x'>\
+         </div></div></li></ul></div><img src='cid:3@x'>",
+        format!("<img src='{d}'>").repeat(31)
+    );
+    assert!(parse(&html).iter().all(|b| !b.text().contains("HIDDEN")));
+    let (mut shown, mut others) = (Vec::new(), 0);
+    pictures_among(&parse(&html), &mut shown, &mut others);
+    for take in [false, true] {
+        let mut asked = Vec::new();
+        let blocks = parse_text_with(&html, &mut |p| {
+            asked.push(p.cid.to_string());
+            take.then_some(1)
+        });
+        let mut text = String::new();
+        shape(&blocks, &mut || false, &mut text);
+        assert!(!text.contains("HIDDEN"), "take {take}: {text}");
+        assert_eq!(asked, shown, "take {take}");
+    }
+    assert_eq!(hook_differs(&html), None);
+}
+
+/// The inputs earlier reviews found the hooked read showing what `parse` hides, each kept to the
+/// one test that says the hooked read shows what `parse` shows.
+#[test]
+fn every_input_a_review_found_reads_as_parse_reads_it() {
+    let d = WRITTEN;
+    for html in [
+        "<img src=\"cid:1@x\"><div hidden style=\"display:table-cell\"></td>HIDDEN</div>".to_string(),
+        "<img src=\"cid:1@x\"><div hidden style=\"display:table-cell\"></td><img src=\"cid:2@x\"></div><img src=\"cid:3@x\">".to_string(),
+        "<ul><li><img src=\"cid:1@x\"><span style=\"display:block;padding:4px\"><div hidden></span>HIDDEN</div></li></ul>".to_string(),
+        format!("<table><tr><td background=\"{d}\"></td></tr></table>{}<img src=\"cid:1@x\">", "<hr>".repeat(MAX_BLOCKS - 1)),
+        format!(
+            "<div style=\"background-image:url({d})\"><ul><li><div style=\"background-color:#fff\">\
+             <section hidden><article><div style=\"display:table-cell\"></section>HIDDEN<img src=\"cid:1@x\"></div></article></section>\
+             </div></li></ul></div><img src=\"cid:2@x\">"
+        ),
+    ] {
+        assert_eq!(hook_differs(&html), None, "{html}");
+    }
 }

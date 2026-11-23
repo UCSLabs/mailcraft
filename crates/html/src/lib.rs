@@ -25,6 +25,7 @@
 //! [`MAX_TABLE_DEPTH`], [`MAX_CELLS`]), and the work is linear in the input.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod attached;
 mod bg;
 mod bidi;
 mod blocks;
@@ -405,6 +406,11 @@ pub struct Block {
     /// How a rule looks, where the source draws it with a border (a `Rule` block only).
     #[serde(default, skip_serializing_if = "is_default_line")]
     pub line: Line,
+    /// In a read for the composer ([`parse_text_with`]) only, the white space the reading pane
+    /// left out of the line between this block and the one it stands `beside`: kept so that the
+    /// line the composer makes of them is written as it was. Empty in every other read.
+    #[serde(skip)]
+    pub parting: String,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {
@@ -436,6 +442,7 @@ impl Block {
             inset: [0, 0],
             image_padding: None,
             line: Line::default(),
+            parting: String::new(),
         }
     }
 

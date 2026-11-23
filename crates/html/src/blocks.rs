@@ -116,14 +116,10 @@ pub(crate) struct Built {
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
     pub seen: Option<Seen>,
-    /// How many pictures were shown: given a block, or with a hook, reached.
-    pub pictures: usize,
-    /// What the line let be, by start tag ([`Lets`]).
-    pub lets: Lets,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
-    build_with(html, decode, env, keep_hidden, None, ComposeTables::Off, false, None)
+    build_with(html, decode, env, keep_hidden, None, ComposeTables::Off, false, false)
 }
 
 /// What the reading pane shows of the tokens of `html` (cut to [`crate::MAX_INPUT_WITH_PICTURES`]),
@@ -159,7 +155,7 @@ pub(crate) struct Drew {
 /// pictures written into it decoded when `decode` (else only counted, as the pane counts them).
 pub(crate) fn seen(html: &str, env: &Env, decode: bool) -> Seen {
     // lean: decoding, what the pane decodes (at most MAX_DATA_PICTURES_BYTES), in one look only.
-    build_with(html, decode, env, false, None, ComposeTables::Off, true, None).seen.unwrap_or_default()
+    build_with(html, decode, env, false, None, ComposeTables::Off, true, false).seen.unwrap_or_default()
 }
 
 /// [`Seen`] of `html` as each of the panes `envs` shows it: what is shown in every one of them,
@@ -232,25 +228,17 @@ pub(crate) fn both(a: Vec<(usize, String)>, b: &[(usize, String)]) -> Vec<(usize
 /// judged by `accept` (which gives the address to keep, or `None` for no link) instead of the
 /// reading rule ([`is_safe_url`]). Never for received mail.
 pub fn parse_text_own(html: &str, accept: fn(&str) -> Option<String>) -> Vec<Block> {
-    build_with(html, false, &Env::default(), false, Some(accept), ComposeTables::Off, false, None).blocks
+    build_with(html, false, &Env::default(), false, Some(accept), ComposeTables::Off, false, false).blocks
 }
 
 /// Read spreadsheet geometry from the clipboard, or only from marked tables when reopening a draft.
 pub fn parse_text_with_tables(html: &str, own_link: Option<fn(&str) -> Option<String>>) -> Vec<Block> {
     let tables = if own_link.is_some() { ComposeTables::Marked } else { ComposeTables::All };
-    build_with(html, false, &Env::default(), false, own_link, tables, false, None).blocks
+    build_with(html, false, &Env::default(), false, own_link, tables, false, false).blocks
 }
 
-#[derive(Clone, Copy)]
-enum ComposeTables {
-    Off,
-    All,
-    Marked,
-}
-
-/// A picture attached to the message (`cid:`), as [`parse_text_with`] asks about it: its address
-/// without `cid:`, its description and its `width`, each as the reader reads it (the first one
-/// written, character references decoded).
+/// An attached picture (`cid:`) the reading pane shows, as [`parse_text_with`] asks about it: its
+/// address without `cid:`, and its description and width as the pane has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Attached<'a> {
     pub cid: &'a str,
@@ -258,85 +246,45 @@ pub struct Attached<'a> {
     pub width: Option<u16>,
 }
 
-/// [`parse_text`], asking `attached` about each attached picture where [`parse`] shows it, in
-/// the order they are written: the number it answers stands in the line as a span of its own
-/// ([`Span::picture`]), the line unbroken; for `None`, nothing does. Only the pictures [`parse`]
-/// shows are there, attached or not, and the hook is asked about no other.
+/// The text and the look of `html` for the composer, as [`parse_text`] gives them, read once as
+/// the reading pane reads it ([`parse`], the pictures written into it decoded from the same
+/// budget), so that whatever it shows or hides is shown or hidden here alike. Then each attached
+/// picture it shows is put to `attached`, in the order the pane shows them: the number it
+/// answers stands in the picture's line as a span of its own ([`Span::picture`]), the line
+/// unbroken; for `None`, nothing does. Every other block is the pane's.
 pub fn parse_text_with(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_hook(html, None, ComposeTables::Off, attached)
+    with_attached(html, None, ComposeTables::Off, attached)
 }
 
 /// [`parse_text_with`] for a paste into a message's body: a table's cells are kept as
 /// [`parse_text_with_tables`] keeps them from the clipboard.
 pub fn parse_text_with_tables_asking(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_hook(html, None, ComposeTables::All, attached)
+    with_attached(html, None, ComposeTables::All, attached)
 }
 
 /// [`parse_text_with`] for HTML the owner wrote (a draft), its links judged by `accept` as
 /// [`parse_text_own`] judges them, and its own tables kept as [`parse_text_with_tables`] keeps
 /// a draft's. Never for received mail.
 pub fn parse_text_own_with(html: &str, accept: fn(&str) -> Option<String>, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_hook(html, Some(accept), ComposeTables::Marked, attached)
+    with_attached(html, Some(accept), ComposeTables::Marked, attached)
 }
 
-fn with_hook(
+fn with_attached(
     html: &str,
     own_link: Option<fn(&str) -> Option<String>>,
     tables: ComposeTables,
     attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>,
 ) -> Vec<Block> {
-    // [`parse`] ends the text before a picture as a block and gives the picture one of its own, so
-    // it comes to the most blocks it makes sooner: read as it reads first, to know how many
-    // pictures it shows, and what its line lets be ([`Lets`]: a picture taken stands in its line,
-    // and one refused leaves none, which would otherwise decide that).
-    let env = Env::default();
-    // (Both decode the pictures written into it, as [`parse`] does: a box shown only by one is
-    // kept, and what a background decides of the frames around it is decided alike.)
-    let first = build_with(html, true, &env, false, own_link, tables, false, None);
-    let hook = Hook { ask: attached, shown: first.pictures, lets: first.lets };
-    build_with(html, true, &env, false, own_link, tables, false, Some(hook)).blocks
+    // One read, the pane's own; what it leaves out beside a picture is kept aside for the line.
+    let built = build_with(html, true, &Env::default(), false, own_link, tables, false, true);
+    crate::attached::place(built.blocks, attached)
 }
 
-/// What the read with a hook ([`with_hook`]) is given.
-struct Hook<'a> {
-    ask: &'a mut dyn FnMut(&Attached<'_>) -> Option<u32>,
-    /// The pictures [`parse`] shows: no picture past them is shown.
-    shown: usize,
-    /// What [`parse`]'s line let be, by start tag: that, and only that, is ([`Builder::line_lets`]).
-    lets: Lets,
-}
-
-/// Decisions of the reader's that hang on the line an element opens in (after a picture, with
-/// text in it, a list item's marker still to come), which a picture a hook took (standing in its
-/// line) or refused (leaving none) would otherwise change: made by the read without a hook, and
-/// taken from it by the read with one ([`Builder::line_lets`]). Each holds the start tags, by
-/// number, where the line let it be.
-#[derive(Default)]
-pub(crate) struct Lets {
-    /// A box on a line ([`Builder::can_box`]).
-    boxes: Vec<usize>,
-    /// A CSS table part ([`Builder::open_css_table_part`]).
-    grids: Vec<usize>,
-    /// A link or a span as a block ([`Builder::open_block_box`]).
-    block_boxes: Vec<usize>,
-}
-
-/// Which of [`Lets`].
 #[derive(Clone, Copy)]
-enum Let {
-    Box,
-    Grid,
-    BlockBox,
-}
-
-impl Lets {
-    fn of(&mut self, which: Let) -> &mut Vec<usize> {
-        match which {
-            Let::Box => &mut self.boxes,
-            Let::Grid => &mut self.grids,
-            Let::BlockBox => &mut self.block_boxes,
-        }
-    }
+enum ComposeTables {
+    Off,
+    All,
+    Marked,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -348,9 +296,10 @@ fn build_with(
     own_link: Option<fn(&str) -> Option<String>>,
     compose_tables: ComposeTables,
     record: bool,
-    hook: Option<Hook<'_>>,
+    parting: bool,
 ) -> Built {
-    let mut builder = Builder::new(decode, hook);
+    let mut builder = Builder::new(decode);
+    builder.parting = parting;
     builder.seen = record.then(Seen::default);
     builder.count_only = record && !decode;
     builder.own_link = own_link;
@@ -408,8 +357,7 @@ fn build_with(
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
     let seen = builder.seen.take();
-    let (shown, lets) = (builder.pictures, std::mem::take(&mut builder.lets));
-    Built { blocks: builder.finish(), dark_design, hidden, seen, pictures: shown, lets }
+    Built { blocks: builder.finish(), dark_design, hidden, seen }
 }
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
@@ -425,7 +373,7 @@ fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
 
 /// For an element that asks to be a box on a line: the id of what holds it, when everything
 /// that holder holds besides boxes is white space (`look.rs`).
-fn box_holder(builder: &Builder<'_>, look: &mut Look<'_>, tag: &Tag<'_>) -> Option<usize> {
+fn box_holder(builder: &Builder, look: &mut Look<'_>, tag: &Tag<'_>) -> Option<usize> {
     // (A quick look at the style first: only one that names an `inline-block` or a `table`
     // display is read whole.)
     let asks = tag.sheet.as_ref().is_some_and(|a| asks_box(tag, &a.css))
@@ -888,7 +836,7 @@ struct Frame {
     outer: Context,
 }
 
-struct Builder<'a> {
+struct Builder {
     root: Frame,
     /// The frames inside the message, innermost last.
     frames: Vec<Frame>,
@@ -929,8 +877,7 @@ struct Builder<'a> {
     hidden: usize,
     /// The text of what is hidden, when it is wanted: only the owner's search and agents read it.
     unseen: Option<String>,
-    /// How a link's address is judged, when the HTML is the owner's own ([`parse_text_own`],
-    /// [`parse_text_own_with`]).
+    /// How a link's address is judged, when the HTML is the owner's own ([`parse_text_own`]).
     own_link: Option<fn(&str) -> Option<String>>,
     compose_tables: ComposeTables,
     /// A space is due before the next hidden word.
@@ -984,16 +931,16 @@ struct Builder<'a> {
     /// for each, how many nodes were open when it was (so that it ends with what holds it), and
     /// whether it is a `<math>`.
     foreign: Vec<(usize, bool)>,
-    /// Asked about each attached picture shown, which then stands in its line ([`parse_text_with`]).
-    hook: Option<Hook<'a>>,
-    /// The pictures shown so far, attached or not.
-    pictures: usize,
-    /// What the line let be so far ([`Builder::line_lets`]).
-    lets: Lets,
+    /// The white space the reading pane leaves out beside a picture in a line is kept on the
+    /// block it would have been in ([`Block::parting`]), for the composer ([`parse_text_with`]).
+    /// Only kept: it decides nothing.
+    parting: bool,
+    /// White space after a picture in its line that no text has taken in yet ([`Builder::parting`]).
+    parted: String,
 }
 
-impl<'a> Builder<'a> {
-    fn new(decode: bool, hook: Option<Hook<'a>>) -> Builder<'a> {
+impl Builder {
+    fn new(decode: bool) -> Builder {
         Builder {
             root: Frame::default(),
             frames: Vec::new(),
@@ -1044,9 +991,8 @@ impl<'a> Builder<'a> {
             marker_at: None,
             marker_due: None,
             foreign: Vec::new(),
-            hook,
-            pictures: 0,
-            lets: Lets::default(),
+            parting: false,
+            parted: String::new(),
         }
     }
 
@@ -1263,17 +1209,14 @@ impl<'a> Builder<'a> {
     fn space(&mut self) {
         if self.spans.last().is_some_and(|last| !last.text.ends_with([' ', '\n'])) {
             self.append(' ');
+        } else if self.parting && self.spans.is_empty() && self.after_picture && self.parted.is_empty() {
+            // (Right after a picture in its line: the gap the pane draws, kept aside.)
+            self.parted.push(' ');
         }
     }
 
     /// One visible character of the current block.
     fn push(&mut self, c: char) {
-        self.begin();
-        self.append(c);
-    }
-
-    /// Start the current block, unless it is started.
-    fn begin(&mut self) {
         if self.spans.is_empty() {
             self.settle();
             self.kind = if self.pre > 0 {
@@ -1301,6 +1244,7 @@ impl<'a> Builder<'a> {
             self.start_line_height();
             self.fresh = true;
         }
+        self.append(c);
     }
 
     /// Add a character in the current style, to the last span when it has the same style.
@@ -1317,7 +1261,7 @@ impl<'a> Builder<'a> {
             self.inline_line_height = None;
         }
         match self.spans.last_mut() {
-            Some(last) if last.picture.is_none() && (!self.fresh || style.matches(last)) => last.text.push(c),
+            Some(last) if !self.fresh || style.matches(last) => last.text.push(c),
             _ => self.spans.push(style.span_within(c.to_string(), &mut self.copies)),
         }
         self.fresh = false;
@@ -1368,6 +1312,25 @@ impl<'a> Builder<'a> {
         if !self.spans.is_empty() {
             self.append('\n');
         }
+    }
+
+    /// The white space [`Builder::trim_tail`] would drop at the end of the block being built (all
+    /// of it, when the block is nothing but white space, as [`Builder::flush`] then drops it).
+    /// Looked at only: it changes nothing.
+    fn blank_tail(&self) -> String {
+        if self.spans.iter().all(|s| s.text.chars().all(is_blank)) {
+            return self.spans.iter().map(|s| s.text.as_str()).collect();
+        }
+        let pre = self.kind == BlockKind::Preformatted;
+        let mut tail: Vec<&str> = Vec::new();
+        for span in self.spans.iter().rev() {
+            let kept = if pre { span.text.trim_end_matches('\n') } else { span.text.trim_end_matches([' ', '\n']) };
+            tail.push(span.text.get(kept.len()..).unwrap_or_default());
+            if !kept.is_empty() {
+                break;
+            }
+        }
+        tail.iter().rev().copied().collect()
     }
 
     /// Drop white space at the end of the block being built; the number of line breaks dropped.
@@ -1434,15 +1397,27 @@ impl<'a> Builder<'a> {
         }
         let beside = std::mem::take(&mut self.after_picture);
         let mut spans = spans;
+        // (What is left out of it in front, beside the picture, kept aside: [`Builder::parting`].)
+        let mut parting = std::mem::take(&mut self.parted);
+        if !beside {
+            parting.clear();
+        }
         if beside {
             // The spaces between the picture and the text are the gap between them, drawn as such.
             // One pass: drop the blank spans in front in a single drain, then trim the first
             // span that has text (at a char boundary: `trim_start_matches` ends on one).
             let lead = spans.iter().position(|s| !s.text.chars().all(is_blank)).unwrap_or(spans.len());
-            spans.drain(..lead);
+            for dropped in spans.drain(..lead) {
+                if self.parting {
+                    parting.push_str(&dropped.text);
+                }
+            }
             if let Some(first) = spans.first_mut() {
                 let trimmed = first.text.trim_start_matches(is_blank);
                 if trimmed.len() != first.text.len() {
+                    if self.parting {
+                        parting.push_str(first.text.get(..first.text.len().saturating_sub(trimmed.len())).unwrap_or_default());
+                    }
                     first.text = trimmed.to_string();
                 }
             }
@@ -1452,8 +1427,16 @@ impl<'a> Builder<'a> {
         let dir = if beside && self.dir == Dir::Auto { Dir::Ltr } else { self.dir };
         let rtl = bidi::rtl(dir, spans.iter().flat_map(|s| s.text.chars()));
         let align = bidi::placed(self.align, self.align_from, rtl);
-        let block =
-            Block { quote: self.quote_depth(), align, rtl, beside, in_item: self.in_item, line_height: self.line_height, ..Block::new(kind, spans) };
+        let block = Block {
+            quote: self.quote_depth(),
+            align,
+            rtl,
+            beside,
+            in_item: self.in_item,
+            line_height: self.line_height,
+            parting,
+            ..Block::new(kind, spans)
+        };
         self.emit(block, false);
         // `text<br><br>` ends with an empty line.
         if !pre && breaks >= 2 {
@@ -1620,37 +1603,19 @@ impl<'a> Builder<'a> {
             }
             None => picture_url(raw).map(|src| (src, None)),
         };
-        let attached = picture.as_ref().is_some_and(|(src, _)| src.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("cid:")));
-        if let Some(hook) = &self.hook
-            && picture.is_some()
-        {
-            // With a hook, the pictures [`parse`] shows are the first so many reached, as the
-            // elements around them are ended alike: none past them is shown.
-            if self.pictures >= hook.shown {
-                return;
-            }
-            self.pictures = self.pictures.saturating_add(1);
-        }
         match picture {
-            Some((src, _)) if attached && self.hook.is_some() => {
-                // The elements a picture ends, ended as [`parse`] ends them, whatever the answer
-                // (the text before it goes on in its line). Taken, it stands in its line as a span
-                // of its own; else nothing stands there.
-                self.settle();
-                let width = tag.attr("width").and_then(|w| w.trim().parse().ok());
-                let shown = Attached { cid: src.get(4..).unwrap_or(""), alt: &tag.attr("alt").unwrap_or_default(), width };
-                if let Some(n) = self.hook.as_mut().and_then(|hook| (hook.ask)(&shown)) {
-                    self.begin();
-                    let style = self.style().clone();
-                    let span = Span { picture: Some(n), ..style.span_within("\u{fffc}".to_string(), &mut self.copies) };
-                    self.spans.push(span);
-                }
-            }
             Some((src, data)) => {
                 // Text in the line before it, or a picture with nothing but spaces since: the
                 // picture stands in that line.
                 let blank = self.spans.iter().all(|s| s.text.chars().all(is_blank));
                 let beside = !blank || self.after_picture;
+                // (What the line leaves out between it and what is before it, kept aside.)
+                // (The white space after a picture before it goes to the text in between, if any.)
+                let parting = match self.parting {
+                    true if blank => std::mem::take(&mut self.parted) + &self.blank_tail(),
+                    true => self.blank_tail(),
+                    false => String::new(),
+                };
                 self.flush();
                 self.settle();
                 let style = self.style().clone();
@@ -1680,6 +1645,7 @@ impl<'a> Builder<'a> {
                     beside,
                     in_item: self.inside_item(),
                     image_padding: css.padding_insets().filter(|padding| padding.any()),
+                    parting,
                     ..Block::new(kind, spans)
                 };
                 self.emit(block, false);
@@ -1687,9 +1653,6 @@ impl<'a> Builder<'a> {
                 self.after_picture = self.frame().blocks.len() > count;
                 if self.after_picture {
                     self.drew = drew;
-                    if self.hook.is_none() {
-                        self.pictures = self.pictures.saturating_add(1);
-                    }
                 }
             }
             // No picture to load: its description is all there is, where text can be read.
@@ -1862,34 +1825,17 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Whether the line lets `which` be at the start tag being read: `plain` tells, in a read
-    /// without a hook; with one, what [`parse`]'s line let be ([`Lets`]).
-    fn line_lets(&mut self, which: Let, plain: impl FnOnce(&Self) -> bool) -> bool {
-        let at = self.at.1;
-        let lets = match &mut self.hook {
-            Some(hook) => hook.lets.of(which).binary_search(&at).is_ok(),
-            None => plain(self),
-        };
-        if lets && self.hook.is_none() {
-            self.lets.of(which).push(at);
-        }
-        lets
-    }
-
     /// Whether an element with this style may be a box on a line (`display: inline-block`, or a
     /// table floated to a side): the message has not had too many, and there is room to nest one. Only a box that was made
     /// counts ([`Builder::made_box`]).
     /// It gives the id of what holds the box.
-    fn can_box(&mut self, tag: &Tag<'_>, css: &Css) -> Option<usize> {
+    fn can_box(&self, tag: &Tag<'_>, css: &Css) -> Option<usize> {
         let parent = self.boxed?;
-        let can = self.line_lets(Let::Box, |b| {
-            let room = b.inline_boxes < MAX_INLINE_BOXES && b.frames.len() < MAX_TABLE_DEPTH && b.hidden == 0;
-            // (A list item's marker, a heading and preformatted text are kept as they are.)
-            let plain = b.item.is_none() && b.heading.is_none() && b.pre == 0;
-            let asks = asks_box(tag, css) || floated(tag, css).is_some();
-            asks && !left_out(tag, css) && room && plain && b.line_is_blank()
-        });
-        can.then_some(parent)
+        let room = self.inline_boxes < MAX_INLINE_BOXES && self.frames.len() < MAX_TABLE_DEPTH && self.hidden == 0;
+        // (A list item's marker, a heading and preformatted text are kept as they are.)
+        let plain = self.item.is_none() && self.heading.is_none() && self.pre == 0;
+        let asks = asks_box(tag, css) || floated(tag, css).is_some();
+        (asks && !left_out(tag, css) && room && plain && self.line_is_blank()).then_some(parent)
     }
 
     /// What holds the element about to open, if a box may stand in it: the nearest element that
@@ -2621,13 +2567,11 @@ impl<'a> Builder<'a> {
             .rev()
             .take_while(|n| !matches!(n.kind, Kind::Table(_) | Kind::Row(_) | Kind::Cell(_)))
             .any(|n| matches!(n.kind, Kind::Inline | Kind::Format | Kind::Marker | Kind::InlineBox(..)));
-        // Not in a line after a picture or with text in it: where [`parse`] reads it so (a
-        // picture a hook took stands in its line, and one it refused leaves none).
-        let line_lets = self.line_lets(Let::Grid, |b| !b.after_picture && b.line_is_blank());
         if !(in_grid || block)
             || inline
             || self.item_depth().is_some()
-            || !line_lets
+            || self.after_picture
+            || !self.line_is_blank()
             || self.overflow > 0
             || self.inline_overflow > 0
             || self.nodes.len().saturating_add(3) > MAX_DEPTH
@@ -2733,11 +2677,8 @@ impl<'a> Builder<'a> {
         // (Not in the middle of a sentence: there it is a run of text with a highlight, as before.)
         let parent = if has_box_look(&css) && !hidden { self.can_box(tag, &css) } else { None };
         if let Some(parent) = parent {
-            // (White space in front of it is not a line of its own; a picture a hook took is, as
-            // [`parse`] gives it a block: [`Builder::can_box`].)
-            if self.line_is_blank() {
-                self.spans.clear();
-            }
+            // (White space in front of it is not a line of its own.)
+            self.spans.clear();
             self.flush();
             self.after_picture = false;
             let margins = css.margin_insets();
@@ -2868,7 +2809,7 @@ impl<'a> Builder<'a> {
             return false;
         }
         // (A list item's marker, a heading and preformatted text are kept as they are.)
-        if !self.line_lets(Let::BlockBox, |b| b.item.is_none() && b.heading.is_none() && b.pre == 0) {
+        if self.item.is_some() || self.heading.is_some() || self.pre > 0 {
             return false;
         }
         // Taken out of the line it was in, the element can't be told apart from an inline one

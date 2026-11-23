@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc bc5ae916e07523f6db9a55dffa8ad1864efd4a4513f6ac9accb73185929f04e4 # shrinks to parts = [0, 4, 19, 20]
+cc 21f67a7092499fc6dfe42f7f3d7180acd322fe27bbcdf1e7f9442ea84760fdd2 # shrinks to parts = [0, 26, 10]
