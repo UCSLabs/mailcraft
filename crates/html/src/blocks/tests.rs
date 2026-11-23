@@ -2150,3 +2150,14 @@ fn every_input_a_review_found_reads_as_parse_reads_it() {
         assert_eq!(hook_differs(&html), None, "{html}");
     }
 }
+
+/// A long line before many attached pictures that are refused: each refusal looks at the line,
+/// never copies it.
+#[test]
+fn many_refused_pictures_after_a_long_line_are_read_in_a_moment() {
+    let html = format!("{}{}", "A".repeat(1 << 20), " <img src=\"cid:missing\">".repeat(18_000));
+    let started = std::time::Instant::now();
+    let blocks = parse_text_with(&html, &mut |_| None);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    assert_eq!(taken_among(&blocks), 0);
+}

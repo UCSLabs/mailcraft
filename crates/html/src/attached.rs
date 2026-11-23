@@ -7,7 +7,7 @@
 //! the pane draws as a picture with text beside it is one block of text. Nothing else is touched:
 //! what the pane shows or hides was decided by the read, and stays so.
 
-use crate::{Attached, Block, BlockKind, Span};
+use crate::{Aside, Attached, Block, BlockKind, Span};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
 /// shown.
@@ -32,11 +32,16 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
             match out.last_mut().filter(|_| block.beside && open) {
                 Some((line, _)) => {
                     let style = line_style(line);
-                    push_text(&mut line.spans, &block.parting, style);
+                    push_text(&mut line.spans, &block.aside.gap, style);
                     join(&mut line.spans, picture);
                 }
                 // The picture starts its line: a line of its own, in the picture's place.
-                None => out.push((Block { kind: BlockKind::Paragraph, spans: picture.into_iter().collect(), parting: String::new(), ..block }, true)),
+                // The picture starts its line: a line of its own, in the picture's place (the list
+                // item's, when it is all an item holds).
+                None => {
+                    let kind = block.aside.item.take().unwrap_or(BlockKind::Paragraph);
+                    out.push((Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block }, true));
+                }
             }
             open = true;
             continue;
@@ -45,13 +50,13 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
         match out.last_mut().filter(|_| text && block.beside && open) {
             Some((line, made)) => {
                 let mut spans = std::mem::take(&mut line.spans);
-                push_text(&mut spans, &block.parting, block.spans.first().cloned().unwrap_or_default());
+                push_text(&mut spans, &block.aside.gap, block.spans.first().map(look_of).unwrap_or_default());
                 join(&mut spans, std::mem::take(&mut block.spans));
                 if *made {
                     // A line a picture started is what the text that goes on in it is (a list
                     // item's, a heading's), as it would be had the picture been text.
                     let (space, gap, beside) = (line.space, line.gap, line.beside);
-                    *line = Block { spans, space, gap, beside, parting: String::new(), ..block };
+                    *line = Block { spans, space, gap, beside, aside: Aside::default(), ..block };
                     *made = false;
                 } else {
                     line.spans = spans;
@@ -59,7 +64,7 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
             }
             None => {
                 open = text;
-                out.push((Block { parting: String::new(), ..block }, false));
+                out.push((Block { aside: Aside::default(), ..block }, false));
             }
         }
     }
@@ -82,13 +87,13 @@ fn picture_span(block: &Block, n: u32) -> Span {
         BlockKind::Image { link, .. } => link.clone(),
         _ => None,
     };
-    let look = block.spans.first().cloned().unwrap_or_default();
+    let look = block.spans.first().map(look_of).unwrap_or_default();
     Span { text: "\u{fffc}".to_string(), picture: Some(n), link, bare: false, ..look }
 }
 
 /// The look white space takes at the end of `line`: its last span's.
 fn line_style(line: &Block) -> Span {
-    line.spans.last().filter(|s| s.picture.is_none()).cloned().unwrap_or_default()
+    line.spans.last().filter(|s| s.picture.is_none()).map(look_of).unwrap_or_default()
 }
 
 /// Add `text` (white space the pane left out of the line) to `spans`, in the look of `style`.
@@ -103,14 +108,36 @@ fn push_text(spans: &mut Vec<Span>, text: &str, style: Span) {
 fn join(spans: &mut Vec<Span>, more: impl IntoIterator<Item = Span>) {
     for span in more {
         match spans.last_mut() {
-            Some(last)
-                if last.picture.is_none()
-                    && span.picture.is_none()
-                    && Span { text: String::new(), ..last.clone() } == Span { text: String::new(), ..span.clone() } =>
-            {
-                last.text.push_str(&span.text)
-            }
+            Some(last) if last.picture.is_none() && span.picture.is_none() && same_look(last, &span) => last.text.push_str(&span.text),
             _ => spans.push(span),
         }
+    }
+}
+
+/// Whether `a` and `b` look alike (all but their text), compared in place: a line's last span may
+/// hold much of the text.
+fn same_look(a: &Span, b: &Span) -> bool {
+    let Span { text: _, bold, italic, underline, strike, code, link, bare, color, background, size, font, picture } = a;
+    (bold, italic, underline, strike, code, link, bare, color, background, size, font, picture)
+        == (&b.bold, &b.italic, &b.underline, &b.strike, &b.code, &b.link, &b.bare, &b.color, &b.background, &b.size, &b.font, &b.picture)
+}
+
+/// `span`'s look, without its text (which a line's last span may hold much of).
+fn look_of(span: &Span) -> Span {
+    let Span { text: _, bold, italic, underline, strike, code, link, bare, color, background, size, font, picture } = span;
+    Span {
+        text: String::new(),
+        bold: *bold,
+        italic: *italic,
+        underline: *underline,
+        strike: *strike,
+        code: *code,
+        link: link.clone(),
+        bare: *bare,
+        color: *color,
+        background: *background,
+        size: *size,
+        font: font.clone(),
+        picture: *picture,
     }
 }

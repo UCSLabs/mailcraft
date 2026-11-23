@@ -406,11 +406,21 @@ pub struct Block {
     /// How a rule looks, where the source draws it with a border (a `Rule` block only).
     #[serde(default, skip_serializing_if = "is_default_line")]
     pub line: Line,
-    /// In a read for the composer ([`parse_text_with`]) only, the white space the reading pane
-    /// left out of the line between this block and the one it stands `beside`: kept so that the
-    /// line the composer makes of them is written as it was. Empty in every other read.
+    /// What a read for the composer keeps aside ([`parse_text_with`]); nothing in any other read.
     #[serde(skip)]
-    pub parting: String,
+    pub aside: Aside,
+}
+
+/// What a read for the composer ([`parse_text_with`]) keeps aside of a block, which the reading
+/// pane leaves out: kept only, it decides nothing of what is shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Aside {
+    /// The white space left out of the line between this block and the one it stands `beside`,
+    /// so that the line the composer makes of them is written as it was.
+    pub gap: String,
+    /// For a picture: the list item whose marker was still to come there (the pane draws none for
+    /// an item that holds nothing else), so that the composer keeps the item.
+    pub item: Option<BlockKind>,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {
@@ -442,7 +452,7 @@ impl Block {
             inset: [0, 0],
             image_padding: None,
             line: Line::default(),
-            parting: String::new(),
+            aside: Aside::default(),
         }
     }
 

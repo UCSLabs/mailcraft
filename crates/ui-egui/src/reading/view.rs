@@ -186,7 +186,7 @@ fn in_pieces(blocks: Vec<Block>) -> (Vec<Block>, Vec<Option<Glue>>) {
                 inset: block.inset,
                 image_padding: block.image_padding,
                 line: block.line,
-                parting: String::new(),
+                aside: mailcraft_html::Aside::default(),
             });
             cuts.push((n > 0).then_some(glue));
         }

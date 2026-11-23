@@ -948,3 +948,12 @@ fn collect_cids(blocks: &[mailcraft_html::Block], out: &mut Vec<String>) {
         }
     }
 }
+
+#[test]
+fn a_list_item_holding_only_a_picture_keeps_its_place_in_the_list() {
+    // A numbered list whose first item is a picture alone, as a draft of this program's writes it.
+    let html = "<ol><li><img src=\"cid:pic-7.x@mailcraft.invalid\" alt=\"Chart\"></li><li>two</li></ol>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
+}

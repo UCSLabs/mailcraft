@@ -19,8 +19,9 @@ use crate::sheet;
 use crate::style::{self, Css, MsoList, Size, TableDisplay};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{
-    Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
-    MAX_ROW_SPAN, MAX_TABLE_COLUMNS, MAX_TABLE_DEPTH, MAX_TABLE_ROWS, Marker, Rgb, Row, Sides, Span, Table, VAlign, is_blank, is_safe_url, truncate,
+    Align, Aside, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES,
+    MAX_INPUT, MAX_ROW_SPAN, MAX_TABLE_COLUMNS, MAX_TABLE_DEPTH, MAX_TABLE_ROWS, Marker, Rgb, Row, Sides, Span, Table, VAlign, is_blank, is_safe_url,
+    truncate,
 };
 
 /// Deepest nesting of elements that is tracked; what is nested deeper keeps its text and loses its
@@ -932,7 +933,8 @@ struct Builder {
     /// whether it is a `<math>`.
     foreign: Vec<(usize, bool)>,
     /// The white space the reading pane leaves out beside a picture in a line is kept on the
-    /// block it would have been in ([`Block::parting`]), for the composer ([`parse_text_with`]).
+    /// block it would have been in ([`Block::aside`]), for the composer ([`parse_text_with`]), and the
+    /// list item a picture's line leaves to come.
     /// Only kept: it decides nothing.
     parting: bool,
     /// White space after a picture in its line that no text has taken in yet ([`Builder::parting`]).
@@ -1434,7 +1436,7 @@ impl Builder {
             beside,
             in_item: self.in_item,
             line_height: self.line_height,
-            parting,
+            aside: Aside { gap: parting, item: None },
             ..Block::new(kind, spans)
         };
         self.emit(block, false);
@@ -1645,7 +1647,7 @@ impl Builder {
                     beside,
                     in_item: self.inside_item(),
                     image_padding: css.padding_insets().filter(|padding| padding.any()),
-                    parting,
+                    aside: Aside { gap: parting, item: if self.parting { self.item.clone() } else { None } },
                     ..Block::new(kind, spans)
                 };
                 self.emit(block, false);
