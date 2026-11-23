@@ -419,11 +419,12 @@ pub struct Aside {
     /// so that the line the composer makes of them is written as it was.
     pub gap: String,
     /// For a picture: the list item whose marker was still to come there (the pane draws none for
-    /// an item that holds nothing else), so that the composer keeps the item.
-    pub item: Option<BlockKind>,
-    /// The list item's marker this block took is the one a picture before it was given
-    /// (`item`): in the composer it is that item's further paragraph.
-    pub taken: bool,
+    /// an item that holds nothing else), and its start tag by number, so that the composer keeps
+    /// the item.
+    pub item: Option<(BlockKind, usize)>,
+    /// For a block that took a list item's marker: that item's start tag, by number. The
+    /// composer gives each item's marker to the first of its lines that it keeps.
+    pub marker_of: Option<usize>,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {

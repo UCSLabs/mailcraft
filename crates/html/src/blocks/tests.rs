@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     Insets, Line, LineHeight, LineStyle, MAX_BOX_PX, MAX_FONT_PX, MAX_LINE_HEIGHT, MAX_LINE_PX, MAX_RADIUS_PX, MIN_FONT_PX, MIN_LINE_HEIGHT,
 };
+use std::collections::HashSet;
 
 #[test]
 fn a_list_without_margins_has_no_gap_around_it() {
@@ -1798,119 +1799,247 @@ fn shape(blocks: &[Block], take: &mut dyn FnMut() -> bool, out: &mut String) {
     }
 }
 
-/// Whether, with each pattern of answers (`take`, by the order it is asked), the hook is asked
-/// about exactly the attached pictures `parse` shows, in the order it shows them, and the hooked
-/// read shows what `parse` shows (its text, its tables and their cells, its other pictures) with
-/// each attached picture taken standing where `parse` shows it and each one refused gone, and
-/// nothing else changed; the first input where not, and what each gave.
-fn hook_differs(html: &str) -> Option<String> {
-    let read = parse(html);
-    let (mut shown, mut others) = (Vec::new(), 0);
-    pictures_among(&read, &mut shown, &mut others);
-    let takes: [fn(usize) -> bool; 4] = [|_| false, |_| true, |n| n % 2 == 0, |n| n % 2 == 1];
-    let head: String = html.chars().take(200).collect();
-    for (pattern, take) in takes.iter().enumerate() {
-        let mut asked = Vec::new();
-        let blocks = parse_text_with(html, &mut |p| {
-            let n = asked.len();
-            asked.push(p.cid.to_string());
-            take(n).then_some(1)
-        });
-        if asked != shown {
-            return Some(format!("pattern {pattern}, {head}…: asked {asked:?}; parse shows {shown:?}"));
+/// The look of a character of text as the composer keeps it: its formatting and its link.
+type Look = (bool, bool, bool, bool, bool, Option<String>, Option<Rgb>, Option<Rgb>, Option<u8>, Option<String>);
+
+fn look(s: &Span) -> Look {
+    (s.bold, s.italic, s.underline, s.strike, s.code, s.link.as_deref().map(str::to_string), s.color, s.background, s.size, s.font.clone())
+}
+
+/// What a line shows, in order.
+#[derive(Clone, Debug, PartialEq)]
+enum Shows {
+    /// A character of text, in its look.
+    Char(char, Look),
+    /// White space (as the pane shows it: one between words, none at the ends of a line nor
+    /// beside a picture or a line break).
+    Space,
+    Break,
+    /// An attached picture taken.
+    Taken,
+    /// Any other picture.
+    Other,
+    /// A picture of the message's that was asked about and refused: it leaves nothing, but the
+    /// white space the source had beside it, which the pane's blocks don't keep: one space or none.
+    Refused,
+}
+
+/// What a read shows: lines (blocks that stand beside each other are one), each with the kind of
+/// its text (a list item's marker and depth) and how deep it is quoted, and tables cell by cell.
+#[derive(Clone, Debug, PartialEq)]
+enum Shown {
+    Line { kind: BlockKind, quote: u8, shows: Vec<Shows> },
+    Table(Vec<Vec<Shown>>),
+    Rule,
+}
+
+/// The white space of `shows` as the pane shows it.
+fn as_shown(shows: Vec<Shows>) -> Vec<Shows> {
+    let quiet = |s: &Shows| matches!(s, Shows::Taken | Shows::Other | Shows::Break | Shows::Refused);
+    let mut out: Vec<Shows> = Vec::new();
+    for s in shows {
+        match (&s, out.last()) {
+            (Shows::Space, None | Some(Shows::Space)) => {}
+            (Shows::Space, Some(last)) if quiet(last) => {}
+            (Shows::Refused, Some(Shows::Refused)) => {}
+            (s2, Some(Shows::Space)) if quiet(s2) => {
+                out.pop();
+                out.push(s);
+            }
+            _ => out.push(s),
         }
-        let (mut want, mut got) = (String::new(), String::new());
-        let mut n = 0usize;
-        shape(
-            &read,
-            &mut || {
-                n += 1;
-                take(n - 1)
-            },
-            &mut want,
-        );
-        shape(&blocks, &mut || false, &mut got);
-        if got != want {
-            return Some(format!("pattern {pattern}, {head}…: the hooked read shows {got:?}; parse, so answered, {want:?}"));
+    }
+    while matches!(out.last(), Some(Shows::Space | Shows::Refused)) {
+        out.pop();
+    }
+    while matches!(out.first(), Some(Shows::Refused)) {
+        out.remove(0);
+    }
+    out
+}
+
+/// Whether a hooked read's `got` shows what `want` does, where a refused picture stood one space
+/// or none.
+fn shows_alike(got: &[Shown], want: &[Shown]) -> bool {
+    got.len() == want.len()
+        && got.iter().zip(want).all(|(g, w)| match (g, w) {
+            (Shown::Line { kind: gk, quote: gq, shows: gs }, Shown::Line { kind: wk, quote: wq, shows: ws }) => {
+                let (mut i, mut j) = (0, 0);
+                let mut alike = gk == wk && gq == wq;
+                while alike && (i < gs.len() || j < ws.len()) {
+                    match (gs.get(i), ws.get(j)) {
+                        (Some(Shows::Space), Some(Shows::Refused)) => (i, j) = (i + 1, j + 1),
+                        (_, Some(Shows::Refused)) => j += 1,
+                        (Some(a), Some(b)) if a == b => (i, j) = (i + 1, j + 1),
+                        _ => alike = false,
+                    }
+                }
+                alike
+            }
+            (Shown::Table(g), Shown::Table(w)) => g.len() == w.len() && g.iter().zip(w).all(|(g, w)| shows_alike(g, w)),
+            (g, w) => g == w,
+        })
+}
+
+/// What `blocks` show ([`Shown`]). In `parse`'s blocks (`pane`, the asides kept), each attached
+/// picture is asked of `take` in the order shown, and a list item's marker goes to the first of
+/// its lines that shows anything (a picture taken that was given it, or the text that took it);
+/// in a hooked read's, a picture taken is a span.
+fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &mut HashSet<usize>) -> Vec<Shown> {
+    let mut out = Vec::new();
+    // The line being gathered: its blocks' shows, its first block of text, and the list item a
+    // picture first in it was given, when taken.
+    let mut line: Option<(Vec<Shows>, Option<&Block>, Option<(BlockKind, usize)>, &Block)> = None;
+    let finish =
+        |line: Option<(Vec<Shows>, Option<&Block>, Option<(BlockKind, usize)>, &Block)>, out: &mut Vec<Shown>, given: &mut HashSet<usize>| {
+            let Some((shows, text, item, first)) = line else { return };
+            let shows = as_shown(shows);
+            if shows.is_empty() {
+                return;
+            }
+            let quote = text.unwrap_or(first).quote;
+            let (kind, key) = match (item, text) {
+                (Some((kind, at)), _) => (kind, Some(at)),
+                (None, Some(b)) => (b.kind.clone(), b.aside.marker_of),
+                (None, None) => (BlockKind::Paragraph, None),
+            };
+            let kind = match key {
+                Some(at) if pane && !given.insert(at) => match kind {
+                    BlockKind::ListItem { depth, .. } => BlockKind::ListItem { marker: Marker::None, depth },
+                    kind => kind,
+                },
+                _ => kind,
+            };
+            out.push(Shown::Line { kind, quote, shows });
+        };
+    for b in blocks {
+        match &b.kind {
+            BlockKind::Table(t) => {
+                finish(line.take(), &mut out, given);
+                out.push(Shown::Table(t.rows.iter().flat_map(|r| &r.cells).map(|c| shown(&c.blocks, pane, take, given)).collect()));
+                continue;
+            }
+            BlockKind::Rule => {
+                finish(line.take(), &mut out, given);
+                out.push(Shown::Rule);
+                continue;
+            }
+            _ => {}
+        }
+        if !b.beside || line.is_none() {
+            finish(line.take(), &mut out, given);
+            line = Some((Vec::new(), None, None, b));
+        }
+        let Some((shows, text, item, _)) = line.as_mut() else { continue };
+        if !shows.is_empty() {
+            shows.push(Shows::Space);
+        }
+        match &b.kind {
+            BlockKind::Image { src, .. } if src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) => {
+                if !pane {
+                    shows.push(Shows::Refused);
+                    shows.push(Shows::Char('?', look(&Span::default())));
+                } else if take() {
+                    // (The first picture taken in a line with no text before it: the other
+                    // pictures are not kept.)
+                    if text.is_none() && !shows.contains(&Shows::Taken) {
+                        *item = b.aside.item.clone();
+                    }
+                    shows.push(Shows::Taken);
+                } else {
+                    shows.push(Shows::Refused);
+                }
+            }
+            BlockKind::Image { .. } => shows.push(Shows::Other),
+            _ => {
+                if text.is_none() {
+                    *text = Some(b);
+                }
+                for span in &b.spans {
+                    match span.picture {
+                        Some(_) => shows.push(Shows::Taken),
+                        None => shows.extend(span.text.chars().map(|c| match c {
+                            '\n' => Shows::Break,
+                            c if is_blank(c) => Shows::Space,
+                            c => Shows::Char(c, look(span)),
+                        })),
+                    }
+                }
+            }
+        }
+    }
+    finish(line.take(), &mut out, given);
+    out
+}
+
+/// A draft's links, kept as they are written.
+fn keep_link(address: &str) -> Option<String> {
+    Some(address.to_string())
+}
+
+/// [`parse_text_own_with`], a draft's links kept as they are written.
+fn own_with(html: &str, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    parse_text_own_with(html, keep_link, ask)
+}
+
+/// Whether, in each of the composer's reads (a signature or a plain-text message's paste, a
+/// message's paste with its tables, a draft with its own) and with each pattern of answers
+/// (`take`, by the order it is asked), the hook is asked about exactly the attached pictures the
+/// same read without a hook shows, in the order it shows them, and the hooked read shows what
+/// that read shows: line by line, each line's kind (a list item's marker and depth) and quote,
+/// every character in its look and link, its line breaks and white space as the pane shows them,
+/// the tables cell by cell and the other pictures; each attached picture taken standing where it
+/// was shown, each refused one gone, and a list item's marker
+/// on the first of its lines that shows anything. The first input where not, and what each gave.
+/// (Each entry point is compared with itself, without the hook.)
+fn hook_differs(html: &str) -> Option<String> {
+    type Hooked = fn(&str, &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block>;
+    let reads: [(&str, Option<fn(&str) -> Option<String>>, ComposeTables, Hooked); 3] = [
+        ("parse_text_with", None, ComposeTables::Off, parse_text_with),
+        ("parse_text_with_tables_asking", None, ComposeTables::All, parse_text_with_tables_asking),
+        ("parse_text_own_with", Some(keep_link), ComposeTables::Marked, own_with),
+    ];
+    let head: String = html.chars().take(200).collect();
+    for (name, own, tables, hooked) in reads {
+        // The same read without a hook (its asides kept, which decide nothing).
+        let read = build_with(html, true, &Env::default(), false, own, tables, false, true).blocks;
+        let (mut cids, mut others) = (Vec::new(), 0);
+        pictures_among(&read, &mut cids, &mut others);
+        let takes: [fn(usize) -> bool; 4] = [|_| false, |_| true, |n| n % 2 == 0, |n| n % 2 == 1];
+        for (pattern, take) in takes.iter().enumerate() {
+            let mut asked = Vec::new();
+            let blocks = hooked(html, &mut |p| {
+                let n = asked.len();
+                asked.push(p.cid.to_string());
+                take(n).then_some(1)
+            });
+            if asked != cids {
+                return Some(format!("{name}, pattern {pattern}, {head}…: asked {asked:?}; the read shows {cids:?}"));
+            }
+            let mut n = 0usize;
+            let want = shown(
+                &read,
+                true,
+                &mut || {
+                    n += 1;
+                    take(n - 1)
+                },
+                &mut HashSet::new(),
+            );
+            let got = shown(&blocks, false, &mut || false, &mut HashSet::new());
+            if !shows_alike(&got, &want) {
+                let at = got.iter().zip(&want).position(|(g, w)| g != w).unwrap_or(got.len().min(want.len()));
+                return Some(format!(
+                    "{name}, pattern {pattern}, {head}…: line {at} of {} shows {:?}; the read, so answered, {:?} (of {})",
+                    got.len(),
+                    got.get(at),
+                    want.get(at),
+                    want.len()
+                ));
+            }
         }
     }
     None
-}
-
-#[test]
-fn the_hook_is_asked_about_the_attached_pictures_parse_shows_and_gives_the_others_parse_gives() {
-    let c = |n: u32| format!("<img src=\"cid:{n}@x\">");
-    let web = "<img src=\"https://example.org/a.png\">";
-    let written = "<img src=\"data:image/png;base64,iVBORw0KGgo=\">";
-    let mut corpus = vec![
-        // In a line, alone on one, side by side.
-        format!("<div>a{}b</div><div>{}</div><div>{}{} {}</div>", c(1), c(2), c(3), c(4), c(5)),
-        format!("<p>a {web} b{} c{written}</p>{}", c(1), c(2)),
-        // In table cells, and in tables a stray cell implies.
-        format!("<table><tr><td>x{}</td><td>{}y</td></tr></table>{}", c(1), c(2), c(3)),
-        format!("<td>x</td>{}<span hidden></tr>{}</span>{}", c(1), c(2), c(3)),
-        format!("<td>x</td>y{}<span hidden></tr>{}</span>{}", c(1), c(2), c(3)),
-        format!("<tr><td>x</td></tr>{}<td>{}</td>y{}<div hidden></table>{}</div>{}", c(1), c(2), c(3), c(4), c(5)),
-        format!("<td>{}</td>{web}<span hidden><td>{}</span>{}", c(1), c(2), c(3)),
-        format!("<table><tr><td><td>x</td>{}<tr>{}</table>{}<td>{}", c(1), c(2), c(3), c(4)),
-        // In list items, quotes and links.
-        format!("<ul><li>{} one</li><li>two{}</li><ol><li>{}</li></ol></ul>", c(1), c(2), c(3)),
-        format!("<blockquote>q{}r<blockquote>{}</blockquote></blockquote>", c(1), c(2)),
-        format!("<a href=\"https://example.org\">{}</a> and <a href=\"https://example.org\">t{}</a>", c(1), c(2)),
-        // Hidden by their place, by their own tag and by a sheet, sibling selectors included.
-        format!("<div style=\"display:none\">{}</div><div hidden>{}</div>x{}", c(1), c(2), c(3)),
-        format!("<img hidden src=\"cid:1@x\"><img style=\"display:none\" src=\"cid:2@x\"><img width=1 src=\"cid:3n@x\">{}", c(4)),
-        format!(
-            "<style>img.gone{{display:none}} .h img{{display:none}}</style><img class=\"gone\" src=\"cid:1@x\"><div class=\"h\">{}</div>{}",
-            c(2),
-            c(3)
-        ),
-        // One or two pixels wide, alone or with other ways of hiding: never asked about.
-        format!("<div>a<img src=\"cid:1n@x\" width=\"1\">b{}c<img width=\"2\" src=\"cid:3n@x\"></div><td>x<img width=1 src=\"cid:4n@x\"></td>{}", c(2), c(5)),
-        "<img hidden width=1 src=\"cid:1@x\"><img width=1 height=1 src=\"cid:2@x\"><img width=1 style=\"display:none\" src=\"cid:3@x\"><div hidden><img width=1 src=\"cid:4@x\"></div><img style=\"width:1px\" src=\"cid:5@x\">".to_string(),
-        "<style>img.x{display:none} img.y{width:2px}</style><img class=\"x\" width=\"1\" src=\"cid:1@x\"><img class=\"y\" src=\"cid:2@x\"><img width=\"2\" src=\"https://example.org/a.png\">".to_string(),
-        format!(
-            "<style>img + img{{display:none}} span ~ img{{display:none}} td:first-child img{{display:none}}</style><p>{}{}</p><p><span>s</span>{}</p><table><tr><td>{}</td><td>{}</td></tr></table>",
-            c(1),
-            c(2),
-            c(3),
-            c(4),
-            c(5)
-        ),
-    ];
-    // Boxes on a line (`display:inline-block`), beside pictures and in a list item, and where
-    // there is no room left to open one.
-    let boxed = "<span style=\"display:inline-block;padding:4px\">x</span>";
-    corpus.push(format!("<div>{}{boxed}</div><div><span style=\"display:inline-block;padding:4px\">{}</span>{boxed}</div>", c(1), c(2)));
-    corpus.push(format!("<div><img width=\"1\" src=\"cid:1n@x\">{boxed}</div>{}", c(2)));
-    // A picture one pixel wide near the most blocks.
-    for rules in MAX_BLOCKS - 4..=MAX_BLOCKS - 2 {
-        corpus.push(format!("{}<td>x</td><td>y</td><img width=1 src=\"cid:1n@x\">", "<hr>".repeat(rules)));
-    }
-    corpus.push(format!(
-        "{}<div><span style=\"display:inline-block;padding:4px\">{}</span>{boxed}</div>{}",
-        "<span>".repeat(MAX_DEPTH - 1),
-        c(1),
-        "</span>".repeat(MAX_DEPTH - 1)
-    ));
-    corpus.push(format!("<div>{}</div>{boxed}{boxed}<div>a{}b{boxed}</div>{}", c(1), c(2), c(3)));
-    corpus.push(format!("<ul><li><div><p>{}</p>{boxed}</div></li></ul>{}", c(1), c(2)));
-    // The most blocks `parse` gives, reached before, at and after each picture.
-    for rules in MAX_BLOCKS - 8..=MAX_BLOCKS + 1 {
-        corpus.push(format!("{}<ul><li><div><p>{}</p>{boxed}</div></li></ul>{}", "<hr>".repeat(rules), c(1), c(2)));
-        corpus.push(format!("<div>a{}b</div>{}{}{web}x{}{}", c(1), "<hr>".repeat(rules), c(2), c(3), c(4)));
-        corpus.push(format!("{}{web}<div>a{}b</div>{}", "<hr>".repeat(rules), c(1), c(2)));
-    }
-    corpus.push(format!("<div>a{}b</div>{web}", c(1)).repeat(MAX_BLOCKS / 4 + 2));
-    // The most input read, the pictures written into the message aside.
-    let at_end = |extra: &str, short: usize| format!("{extra}<!--{}--><div>x{}</div>", "a".repeat(MAX_INPUT - 50 + short), c(1));
-    let data = format!("<img src=\"data:image/png;base64,{}\">", "A".repeat(100_000));
-    for short in 0..30 {
-        corpus.push(at_end("", short));
-        corpus.push(at_end(&data, short));
-    }
-    let wrong: Vec<String> = corpus.iter().filter_map(|html| hook_differs(html)).collect();
-    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A picture written into the message, which `parse` decodes from a budget the message shares.
@@ -1979,6 +2108,23 @@ fn soup(parts: &[usize]) -> String {
             None => String::new(),
         })
         .collect()
+}
+
+/// Pieces long enough that a few of them reach the most blocks and the most input read, with
+/// the soup's pictures and line breaks between them.
+const LONG: [&str; 6] = ["<br>", "<p>x</p>", "<hr>", "<li>x</li>", "a<br>", "<img src=\"https://example.org/a.png\">"];
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+    #[test]
+    fn the_hook_is_asked_about_what_parse_shows_in_soup_that_reaches_the_caps(parts in proptest::collection::vec((0usize..SOUP.len() + LONG.len(), 1usize..9000), 0..12)) {
+        let html: String = parts.iter().enumerate().map(|(i, (p, n))| match p.checked_sub(SOUP.len()).and_then(|l| LONG.get(l)) {
+            Some(long) => long.repeat(*n),
+            None => soup(&[*p]).replace("cid:0@x", &format!("cid:{i}@x")),
+        }).collect();
+        let differs = hook_differs(&html);
+        proptest::prop_assert!(differs.is_none(), "{:?}", differs);
+    }
 }
 
 proptest::proptest! {
@@ -2146,6 +2292,9 @@ fn every_input_a_review_found_reads_as_parse_reads_it() {
              <section hidden><article><div style=\"display:table-cell\"></section>HIDDEN<img src=\"cid:1@x\"></div></article></section>\
              </div></li></ul></div><img src=\"cid:2@x\">"
         ),
+        format!("<div>A{}<img src=\"cid:x\">B</div><div>TAIL</div>", "<br>".repeat(50_000)),
+        "<ul><li><img src=\"cid:a\"><br><img src=\"cid:b\"><div>caption</div></li></ul>".to_string(),
+        "<ul><li><img src=\"cid:a\"><img src=\"cid:b\"><div>caption</div></li><li>next</li></ul>".to_string(),
     ] {
         assert_eq!(hook_differs(&html), None, "{html}");
     }
@@ -2160,4 +2309,52 @@ fn many_refused_pictures_after_a_long_line_are_read_in_a_moment() {
     let blocks = parse_text_with(&html, &mut |_| None);
     assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
     assert_eq!(taken_among(&blocks), 0);
+}
+
+/// What `blocks` say in line breaks, table cells walked.
+fn breaks_among(blocks: &[Block]) -> usize {
+    blocks
+        .iter()
+        .map(|b| match &b.kind {
+            BlockKind::Table(t) => t.rows.iter().flat_map(|r| &r.cells).map(|c| breaks_among(&c.blocks)).sum::<usize>(),
+            _ => b.spans.iter().map(|s| s.text.matches('\n').count()).sum::<usize>(),
+        })
+        .sum()
+}
+
+/// The line breaks the pane leaves out before a picture are not put back, taken or refused: the
+/// hooked read holds no more of them than the pane shows, and every word the pane shows.
+#[test]
+fn the_line_breaks_left_out_before_a_picture_are_not_put_back() {
+    let html = format!("<div>A{}<img src=\"cid:x\">B</div><div>TAIL</div>", "<br>".repeat(50_000));
+    let shown = breaks_among(&parse(&html));
+    for take in [false, true] {
+        let blocks = parse_text_with(&html, &mut |_| take.then_some(1));
+        assert!(breaks_among(&blocks) <= shown, "take {take}: {} breaks, the pane shows {shown}", breaks_among(&blocks));
+        let text: String = blocks.iter().map(Block::text).collect();
+        assert!(text.contains('A') && text.contains('B') && text.contains("TAIL"), "take {take}");
+    }
+}
+
+/// The kinds of `blocks`, for their lists: the marker of each item's first line, none for the rest.
+fn list_kinds(blocks: &[Block]) -> Vec<BlockKind> {
+    blocks.iter().map(|b| b.kind.clone()).collect()
+}
+
+/// A list item's lines of pictures and the paragraph after them hold one marker between them,
+/// whichever of the pictures are taken: the first line kept.
+#[test]
+fn a_list_item_holds_one_marker_whichever_of_its_pictures_are_taken() {
+    let html = "<ul><li><img src=\"cid:a\"><br><img src=\"cid:b\"><div>caption</div></li></ul>";
+    let bullet = BlockKind::ListItem { marker: Marker::Bullet, depth: 0 };
+    let further = BlockKind::ListItem { marker: Marker::None, depth: 0 };
+    for (takes, want) in [
+        (&["a", "b"] as &[&str], vec![bullet.clone(), further.clone(), further.clone()]),
+        (&["a"][..], vec![bullet.clone(), further.clone()]),
+        (&["b"][..], vec![bullet.clone(), further.clone()]),
+        (&[] as &[&str], vec![bullet.clone()]),
+    ] {
+        let blocks = parse_text_with(html, &mut |p| takes.contains(&p.cid).then_some(1));
+        assert_eq!(list_kinds(&blocks), want, "taking {takes:?}");
+    }
 }

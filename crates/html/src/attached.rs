@@ -4,25 +4,39 @@
 //! the reading pane's, read once by its own reader, and this only walks them afterwards. Each
 //! attached picture the pane shows is put to the hook in the order the pane shows them; one it
 //! takes stands in its line as a span ([`Span::picture`]), one it refuses is gone, and the line
-//! the pane draws as a picture with text beside it is one block of text. Nothing else is touched:
-//! what the pane shows or hides was decided by the read, and stays so.
+//! the pane draws as a picture with text beside it is one block of text. What the pane shows or
+//! hides was decided by the read, and stays so: the walk adds no line break, and a list item's
+//! marker goes to the first of the item's lines that is kept, whatever the answers.
+
+use std::collections::HashSet;
 
 use crate::{Aside, Attached, Block, BlockKind, Marker, Span, is_blank};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
 /// shown.
 pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    // Each block, and whether it is a line a picture started here that no text has joined yet.
-    let mut out: Vec<(Block, bool)> = Vec::with_capacity(blocks.len());
-    // Whether the last block of `out` is a line that a block standing beside it goes on in.
+    place_in(blocks, ask, &mut HashSet::new())
+}
+
+/// A block of the walk's result, as it is being made.
+struct Line {
+    block: Block,
+    /// A picture started it here, and no text has joined it yet.
+    made: bool,
+    /// The list item (by its start tag) whose marker a picture taken gave it.
+    holds: Option<usize>,
+}
+
+/// [`place`] of one list of blocks; `given` holds the list items (by their start tags) whose
+/// marker a line kept has already.
+fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>, given: &mut HashSet<usize>) -> Vec<Block> {
+    let mut out: Vec<Line> = Vec::with_capacity(blocks.len());
+    // Whether the last line of `out` is one that a block standing beside it goes on in.
     let mut open = false;
-    // The line a picture started that was given the marker of the list item it is in
-    // ([`Aside::item`]), by its place in `out`.
-    let mut item_line: Option<usize> = None;
     for mut block in blocks {
         if let BlockKind::Table(table) = &mut block.kind {
             for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
-                cell.blocks = place(std::mem::take(&mut cell.blocks), ask);
+                cell.blocks = place_in(std::mem::take(&mut cell.blocks), ask, given);
             }
         }
         if let Some(cid) = attached_cid(&block) {
@@ -33,23 +47,35 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
             };
             let picture = ask(&Attached { cid, alt: &alt, width }).map(|n| picture_span(&block, n));
             match out.last_mut().filter(|_| block.beside && open) {
-                Some((line, _)) => {
-                    let style = line_style(line);
-                    push_text(&mut line.spans, &block.aside.gap, style);
-                    join(&mut line.spans, picture);
-                }
-                // The picture starts its line: a line of its own, in the picture's place.
-                // The picture starts its line: a line of its own, in the picture's place (the list
-                // item's, when it is all an item holds).
-                None => {
-                    let kind = match block.aside.item.take() {
-                        Some(item) => {
-                            item_line = Some(out.len());
-                            item
+                // (A refused picture puts back nothing of what was around it; a taken one the
+                // white space before it, no line break: the pane shows none in a line.)
+                Some(line) => {
+                    if let Some(picture) = picture {
+                        // The first picture taken in a line refused ones started: the list item's,
+                        // as it would be had it started the line.
+                        if line.made
+                            && line.holds.is_none()
+                            && line.block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank))
+                            && let Some((kind, at)) = block.aside.item.take()
+                        {
+                            (line.block.kind, line.holds) = if given.insert(at) { (kind, Some(at)) } else { (further(&kind), None) };
                         }
-                        None => BlockKind::Paragraph,
+                        let style = line_style(&line.block);
+                        push_text(&mut line.block.spans, &spaces(&block.aside.gap), style);
+                        join(&mut line.block.spans, Some(picture));
+                    }
+                }
+                // The picture starts its line: a line of its own, in the picture's place; taken,
+                // it is the list item's, when the item's marker was still to come there and no
+                // line of the item kept has it.
+                None => {
+                    let (kind, holds) = match (block.aside.item.take(), &picture) {
+                        (Some((kind, at)), Some(_)) if given.insert(at) => (kind, Some(at)),
+                        (Some((kind, _)), Some(_)) => (further(&kind), None),
+                        _ => (BlockKind::Paragraph, None),
                     };
-                    out.push((Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block }, true));
+                    let block = Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block };
+                    out.push(Line { block, made: true, holds });
                 }
             }
             open = true;
@@ -57,38 +83,68 @@ pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Op
         }
         let text = !matches!(block.kind, BlockKind::Image { .. } | BlockKind::Table(_) | BlockKind::Rule);
         match out.last_mut().filter(|_| text && block.beside && open) {
-            Some((line, made)) => {
-                let mut spans = std::mem::take(&mut line.spans);
-                push_text(&mut spans, &block.aside.gap, block.spans.first().map(look_of).unwrap_or_default());
+            Some(line) => {
+                let mut spans = std::mem::take(&mut line.block.spans);
+                push_text(&mut spans, &spaces(&block.aside.gap), block.spans.first().map(look_of).unwrap_or_default());
                 join(&mut spans, std::mem::take(&mut block.spans));
-                if *made {
+                if line.made {
                     // A line a picture started is what the text that goes on in it is (a list
-                    // item's, a heading's), as it would be had the picture been text.
-                    let (space, gap, beside) = (line.space, line.gap, line.beside);
-                    *line = Block { spans, space, gap, beside, aside: Aside::default(), ..block };
-                    *made = false;
+                    // item's, a heading's), as it would be had the picture been text; the
+                    // marker it holds stays with it.
+                    let kind = match (line.holds, block.aside.marker_of) {
+                        (Some(at), Some(of)) if at == of => line.block.kind.clone(),
+                        _ => marked(&block.kind, block.aside.marker_of, given),
+                    };
+                    let (space, gap, beside) = (line.block.space, line.block.gap, line.block.beside);
+                    line.block = Block { kind, spans, space, gap, beside, aside: Aside::default(), ..block };
+                    line.made = false;
                 } else {
-                    line.spans = spans;
+                    line.block.spans = spans;
                 }
             }
             None => {
                 open = text;
-                // The marker a picture before it was given is that picture's line's, when the line
-                // holds a picture taken: this is the item's further paragraph.
-                let given = block.aside.taken
-                    && item_line.take().and_then(|at| out.get(at)).is_some_and(|(line, _)| line.spans.iter().any(|s| s.picture.is_some()));
-                if given && let BlockKind::ListItem { depth, .. } = block.kind {
-                    block.kind = BlockKind::ListItem { marker: Marker::None, depth };
-                }
-                out.push((Block { aside: Aside::default(), ..block }, false));
+                let kind = marked(&block.kind, block.aside.marker_of, given);
+                out.push(Line { block: Block { kind, aside: Aside::default(), ..block }, made: false, holds: None });
             }
         }
     }
-    // A line refused pictures started, with nothing but the white space between them, is no line.
-    out.into_iter()
-        .filter(|(block, made)| !(*made && block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank))))
-        .map(|(block, _)| block)
-        .collect()
+    // A line refused pictures started, with nothing but the white space between them, is no line;
+    // what stood beside it starts its line.
+    let mut kept: Vec<Block> = Vec::with_capacity(out.len());
+    // Whether the lines just left out all stood beside what was before them (else what comes
+    // after them starts its line).
+    let mut dropped: Option<bool> = None;
+    for mut line in out {
+        if line.made && line.block.spans.iter().all(|s| s.picture.is_none() && s.text.chars().all(is_blank)) {
+            dropped = Some(dropped.unwrap_or(true) && line.block.beside);
+            continue;
+        }
+        if let Some(beside) = dropped.take()
+            && line.block.beside
+        {
+            line.block.beside = beside;
+        }
+        kept.push(line.block);
+    }
+    kept
+}
+
+/// `kind` of a block that took the marker of the list item `marker_of`: the item's, unless a
+/// line of the item kept has it already, when it is the item's further paragraph.
+fn marked(kind: &BlockKind, marker_of: Option<usize>, given: &mut HashSet<usize>) -> BlockKind {
+    match marker_of {
+        Some(at) if !given.insert(at) => further(kind),
+        _ => kind.clone(),
+    }
+}
+
+/// A further paragraph of the list item `kind` is: no marker of its own.
+fn further(kind: &BlockKind) -> BlockKind {
+    match kind {
+        BlockKind::ListItem { depth, .. } => BlockKind::ListItem { marker: Marker::None, depth: *depth },
+        kind => kind.clone(),
+    }
 }
 
 /// The address without `cid:` of the picture `block` is, when it is an attached one.
@@ -108,6 +164,11 @@ fn picture_span(block: &Block, n: u32) -> Span {
     };
     let look = block.spans.first().map(look_of).unwrap_or_default();
     Span { text: "\u{fffc}".to_string(), picture: Some(n), link, bare: false, ..look }
+}
+
+/// The white space of `gap` but its line breaks: within a line the pane shows none.
+fn spaces(gap: &str) -> String {
+    gap.chars().filter(|c| !matches!(c, '\n' | '\r')).collect()
 }
 
 /// The look white space takes at the end of `line`: its last span's.

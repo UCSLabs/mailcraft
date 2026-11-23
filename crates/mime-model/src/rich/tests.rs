@@ -980,3 +980,28 @@ fn a_list_items_line_of_pictures_the_first_refused_still_holds_its_marker_alone(
     let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
     assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Bullet, ListKind::None]));
 }
+
+#[test]
+fn a_paste_of_a_picture_after_many_line_breaks_keeps_every_word_whatever_the_answer() {
+    let html = format!("<div>A{}<img src=\"cid:x\">B</div><div>TAIL</div>", "<br>".repeat(50_000));
+    for take in [false, true] {
+        let (t, _) = from_html_with_pictures_and_others(&html, false, &mut |_| take.then_some(1));
+        let text = t.text();
+        assert!(text.contains('A') && text.contains('B') && text.contains("TAIL"), "take {take}: {} paragraphs", t.paragraphs().len());
+    }
+}
+
+#[test]
+fn a_list_item_of_pictures_and_a_caption_is_one_item_whichever_pictures_are_taken() {
+    let html = "<ul><li><img src=\"cid:a\"><br><img src=\"cid:b\"><div>caption</div></li></ul>";
+    for (takes, want) in [
+        (&["a", "b"][..], vec![ListKind::Bullet, ListKind::None, ListKind::None]),
+        (&["a"][..], vec![ListKind::Bullet, ListKind::None]),
+        (&["b"][..], vec![ListKind::Bullet, ListKind::None]),
+        (&[][..], vec![ListKind::Bullet]),
+    ] {
+        let t = from_html_with_pictures(html, &mut |img| takes.contains(&img.cid.as_str()).then_some(7));
+        let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+        assert_eq!(lists, want, "taking {takes:?}");
+    }
+}

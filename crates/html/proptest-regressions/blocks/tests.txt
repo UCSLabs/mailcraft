@@ -6,3 +6,7 @@
 # everyone who runs the test benefits from these saved cases.
 cc bc5ae916e07523f6db9a55dffa8ad1864efd4a4513f6ac9accb73185929f04e4 # shrinks to parts = [0, 4, 19, 20]
 cc 21f67a7092499fc6dfe42f7f3d7180acd322fe27bbcdf1e7f9442ea84760fdd2 # shrinks to parts = [0, 26, 10]
+cc 2d3d6ca7e02d556f21ea5a60546d7f4f5402533c51b55aa08cbcd6836bdc1345 # shrinks to parts = [0, 0, 15, 11, 10, 0]
+cc e481f5f0957f7ae17c829429f326062638dda3d072fb45880d9ce9dee19272d6 # shrinks to parts = [10, 21, 10, 11]
+cc c5d03542579eb84d629f68dbd66a3e1727732b502d132f1db13817fe1bef0e93 # shrinks to parts = [11, 10, 11]
+cc 0e71a72d57f8c3160cdadaa5fd5f9ffa63084db1a189622c85483d889d5c9900 # shrinks to parts = [11, 10, 6, 10, 11]
