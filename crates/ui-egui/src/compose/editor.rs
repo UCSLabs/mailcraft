@@ -1080,10 +1080,12 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 reveal = true;
                 // `run`: the link's dialog opens from Ctrl+K, and what goes wrong is said. A
                 // picture pasted into a signature goes as Paste Picture's does: made smaller when
-                // it is too big as it is.
+                // it is too big as it is; a paste into it says on its page what it left out.
                 let enabled = app.enabled(command);
                 if command == "signature.picture.add" {
                     crate::signatures::add_picture(app, params);
+                } else if command == "edit.paste" && which == Which::Signature {
+                    crate::signatures::paste(app, params);
                 } else if enabled
                     || !matches!(command, "compose.undo" | "compose.redo" | "format.bold" | "format.italic" | "format.underline" | "compose.link")
                 {

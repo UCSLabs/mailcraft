@@ -90,6 +90,20 @@ pub(crate) fn add_picture(app: &mut MailApp, params: serde_json::Value) {
     }
 }
 
+/// Paste into the open signature (`edit.paste`'s params): what it left out, or why it was
+/// refused, is said on the page, as for [`add_picture`].
+pub(crate) fn paste(app: &mut MailApp, params: serde_json::Value) {
+    app.signature_note = None;
+    match app.run("edit.paste", params) {
+        Ok(out) => {
+            if let Some(note) = out.get("note").and_then(|n| n.as_str()) {
+                app.signature_note = Some(Note { text: note.to_string(), error: false });
+            }
+        }
+        Err(why) => refuse(app, why),
+    }
+}
+
 pub(crate) fn refuse(app: &mut MailApp, why: String) {
     app.signature_note = Some(Note { text: why, error: true });
 }

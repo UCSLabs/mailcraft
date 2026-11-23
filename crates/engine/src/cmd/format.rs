@@ -98,7 +98,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
             .pure()
-            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. In a plain-text message, HTML is the text a copy of it gives: lists with their markers, links with their address, each picture named by cid: as its description. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. A cid: picture comes only when it is one edit.copy named of the message's own pictures (in a signature, the open signature's) that it holds now, the same bytes, as wide and described as it has it; a paste that would show one in the message's signature (which goes out with its own pictures only), or have the text show pictures more than 30 times (a signature's, 10), each time counted, is refused; any other picture is left out, which a signature's answer says in `note` when the reading pane shows it"#)
+            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. In a plain-text message, HTML is the text a copy of it gives: lists with their markers, links with their address, each picture named by cid: as its description. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. A cid: picture comes only when it is one edit.copy named of the message's own pictures (in a signature, the open signature's) that it holds now, the same bytes, as wide and described as it has it; a paste that would show one in the message's signature (which goes out with its own pictures only), or have the text show pictures more than 30 times (a signature's, 10), each time counted, is refused; any other picture is left out, which a signature's answer says in `note` when the reading pane shows it (and then `text` doesn't come in its place)"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
         CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),
@@ -609,8 +609,12 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => None,
     };
+    // A signature says what it left out (below): the text beside it, the left-out pictures'
+    // descriptions as a copy gives them, doesn't come in their place.
+    let said = left_out > 0 && s.signature_edit.is_some();
     let fragment = match (from_html, text) {
         (Some(rich), _) => Some(rich),
+        (None, _) if said => None,
         (None, Some(text)) if text.len() > MAX_PASTE => return Err(too_much()),
         (None, Some(text)) => Some(RichText::from_plain(text)),
         (None, None) => None,

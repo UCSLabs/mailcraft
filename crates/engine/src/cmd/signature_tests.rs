@@ -636,6 +636,22 @@ fn a_pasted_img_the_signature_does_not_hold_is_left_out_and_said() {
 }
 
 #[test]
+fn a_message_picture_alone_pasted_into_a_signature_leaves_its_text_as_it_was_and_says_why() {
+    let mut s = session();
+    let id = open_with_logo(&mut s);
+    let own = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    let before = s.signature_edit.as_ref().unwrap().body.text().clone();
+    // A message's picture, as a copy of it gives it: the HTML and the picture's description beside
+    // it. The picture is left out, and its description doesn't come in its place.
+    let html = own["html"].as_str().unwrap().replace("cid:sig-", "cid:pic-");
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let out = run(&mut s, "edit.paste", json!({"html": html, "text": own["text"]}));
+    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
+    assert_eq!(s.signature_edit.as_ref().unwrap().body.text(), &before);
+    assert_eq!(open_pictures(&s), [id]);
+}
+
+#[test]
 fn a_picture_pasted_as_often_as_the_open_signature_holds_is_cut_and_pasted_back_whole_and_no_more_go_in() {
     let mut s = session();
     let id = open_with_logo(&mut s);
