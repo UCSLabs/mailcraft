@@ -1898,10 +1898,12 @@ fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &m
                 return;
             }
             let quote = text.unwrap_or(first).quote;
-            let (kind, key) = match (item, text) {
-                (Some((kind, at)), _) => (kind, Some(at)),
-                (None, Some(b)) => (b.kind.clone(), b.aside.marker_of),
-                (None, None) => (BlockKind::Paragraph, None),
+            // The marker the line's text took, else the one a picture taken in it was given.
+            let took = text.and_then(|b| b.aside.marker_of.map(|at| (b.kind.clone(), at)));
+            let (kind, key) = match (took, item, text) {
+                (Some((kind, at)), _, _) | (None, Some((kind, at)), _) => (kind, Some(at)),
+                (None, None, Some(b)) => (b.kind.clone(), None),
+                (None, None, None) => (BlockKind::Paragraph, None),
             };
             let kind = match key {
                 Some(at) if pane && !given.insert(at) => match kind {
@@ -1940,9 +1942,8 @@ fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &m
                     shows.push(Shows::Refused);
                     shows.push(Shows::Char('?', look(&Span::default())));
                 } else if take() {
-                    // (The first picture taken in a line with no text before it: the other
-                    // pictures are not kept.)
-                    if text.is_none() && !shows.contains(&Shows::Taken) {
+                    // (The first picture taken in the line that was given an item's marker.)
+                    if item.is_none() {
                         *item = b.aside.item.clone();
                     }
                     shows.push(Shows::Taken);
@@ -2466,4 +2467,14 @@ fn a_marker_kept_for_a_picture_stays_with_its_line_and_in_its_item() {
     assert_eq!(kinds("<ol><li>&nbsp;<img src=\"cid:x\">caption</li><li>two</li></ol>"), [one.clone(), two.clone()]);
     assert_eq!(kinds("<ol><li>&nbsp;</li></ol><img src=\"cid:x\">"), [BlockKind::Paragraph]);
     assert_eq!(kinds("<ol><li>&nbsp;</li><li>two</li></ol><p><img src=\"cid:x\"></p>"), [two, BlockKind::Paragraph]);
+}
+
+/// A picture taken after text in its line, the line holding no marker yet, takes the list item's
+/// marker kept aside for it.
+#[test]
+fn a_picture_taken_after_text_in_its_line_holds_the_marker_kept_for_it() {
+    let html = "<ol><li>&nbsp;<img src=\"cid:a\">caption<img src=\"cid:b\"></li><li>two</li></ol>";
+    let kinds: Vec<BlockKind> = parse_text_with(html, &mut |p| (p.cid == "b").then_some(1)).iter().map(|b| b.kind.clone()).collect();
+    assert_eq!(kinds, [BlockKind::ListItem { marker: Marker::Number(1), depth: 0 }, BlockKind::ListItem { marker: Marker::Number(2), depth: 0 }]);
+    assert_eq!(hook_differs(html), None);
 }

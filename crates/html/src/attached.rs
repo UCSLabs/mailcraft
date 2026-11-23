@@ -53,14 +53,18 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                 // white space before it, no line break: the pane shows none in a line.)
                 Some(line) => {
                     if let Some(picture) = picture {
-                        // The first picture taken in a line refused ones started: the list item's,
-                        // as it would be had it started the line.
-                        if line.made
-                            && line.holds.is_none()
-                            && line.blank
+                        // A picture taken in a line that holds no list item's marker yet, the item's
+                        // marker still to come at it: the line is the item's, as it would be had
+                        // the picture started it (a line of refused pictures alone, a further
+                        // paragraph of an item that has its marker).
+                        if line.holds.is_none()
                             && let Some((kind, at)) = block.aside.item.take()
                         {
-                            (line.block.kind, line.holds) = if given.insert(at) { (kind, Some(at)) } else { (further(&kind), None) };
+                            if given.insert(at) {
+                                (line.block.kind, line.holds) = (kind, Some(at));
+                            } else if line.blank {
+                                line.block.kind = further(&kind);
+                            }
                         }
                         let style = line_style(&line.block);
                         push_text(&mut line.block.spans, spaces(&block.aside.gap), style);
