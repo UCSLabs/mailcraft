@@ -445,7 +445,7 @@ pub(crate) mod kit {
             let resp = ui.add(
                 egui::TextEdit::singleline(text)
                     .id(field_id(key))
-                    .desired_width(84.0)
+                    .desired_width(100.0)
                     .char_limit(10)
                     .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5)),
             );
@@ -4434,7 +4434,7 @@ pub(crate) mod rules {
     use mailcraft_engine::Session;
     use mailcraft_engine::cmd::rules::{NotOnServer, by_address, server_cannot, server_cannot_draft};
     use mailcraft_model::time::Date;
-    use mailcraft_model::{Action, FlagDue, FolderKind, Id, Importance, Keep, MAX_WORD, MAX_WORDS_EACH, Mailbox, Rule, Sensitivity};
+    use mailcraft_model::{Action, Condition, FlagDue, FolderKind, Id, Importance, Keep, MAX_WORD, MAX_WORDS_EACH, Mailbox, Rule, Sensitivity};
     use serde_json::{Value, json};
 
     use super::kit::{Pass, body_over, close_button, error, error_room, footer, row, shown, tall_row};
@@ -4886,7 +4886,10 @@ pub(crate) mod rules {
                 let current = if c.category.is_empty() { tl!("Choose a category").to_string() } else { shown(&c.category, 200) };
                 egui::ComboBox::from_id_salt((part, "category", i)).width(width).selected_text(current).truncate().show_ui(ui, |ui| {
                     for name in categories {
-                        if ui.selectable_label(mailcraft_model::sync::same_category(name, &c.category), shown(name, 200)).clicked() {
+                        if ui
+                            .selectable_label(mailcraft_model::sync::same_category(name, &c.category), crate::i18n::category_label(&shown(name, 200)))
+                            .clicked()
+                        {
                             c.category = name.clone();
                         }
                     }
@@ -4999,6 +5002,91 @@ pub(crate) mod rules {
         out
     }
 
+    /// A condition in words, in the interface language (the model's own wording is English, for
+    /// agents and logs).
+    fn condition_text(c: &Condition, addresses_only: bool) -> String {
+        use crate::i18n::fmt;
+        let words = |w: &[String]| w.iter().map(|t| mailcraft_model::said(t)).collect::<Vec<_>>().join(&format!(" {} ", tl!("or")));
+        let one = |s: &str, w: &[String]| fmt(s, &[("words", &words(w))]);
+        match c {
+            Condition::FromContains(t) if addresses_only => one(tl!("sender's address contains {words}"), t),
+            Condition::ToContains(t) if addresses_only => one(tl!("recipient's address contains {words}"), t),
+            Condition::FromContains(t) => one(tl!("from contains {words}"), t),
+            Condition::ToContains(t) => one(tl!("recipient contains {words}"), t),
+            Condition::SubjectContains(t) => one(tl!("subject contains {words}"), t),
+            Condition::BodyContains(t) => one(tl!("body contains {words}"), t),
+            Condition::HasAttachment => tl!("has an attachment").to_string(),
+            Condition::Importance(i) => {
+                let level = match i {
+                    Importance::Low => tl!("low"),
+                    Importance::Normal => tl!("normal"),
+                    Importance::High => tl!("high"),
+                };
+                fmt(tl!("importance is {level}"), &[("level", level)])
+            }
+            Condition::From(p) => one(tl!("from {words}"), p),
+            Condition::SentTo(p) => one(tl!("sent to {words}"), p),
+            Condition::SentOnlyToMe => tl!("sent only to me").to_string(),
+            Condition::ToMe => tl!("my address is in To").to_string(),
+            Condition::CcMe => tl!("my address is in Cc").to_string(),
+            Condition::ToOrCcMe => tl!("my address is in To or Cc").to_string(),
+            Condition::NotToMe => tl!("my address isn't in To").to_string(),
+            Condition::SubjectOrBodyContains(t) => one(tl!("subject or body contains {words}"), t),
+            Condition::HeaderContains(t) => one(tl!("header contains {words}"), t),
+            Condition::Sensitivity(s) => {
+                let level = match s {
+                    Sensitivity::Normal => tl!("normal"),
+                    Sensitivity::Personal => tl!("personal"),
+                    Sensitivity::Private => tl!("private"),
+                    Sensitivity::Confidential => tl!("confidential"),
+                };
+                fmt(tl!("sensitivity is {level}"), &[("level", level)])
+            }
+            Condition::SizeBetween { min, max } => fmt(tl!("size is {min} KB to {max} KB"), &[("min", &min.to_string()), ("max", &max.to_string())]),
+            Condition::MeetingRequest => tl!("is a meeting invitation or update").to_string(),
+            Condition::AutomaticReply => tl!("is an automatic reply").to_string(),
+            Condition::Category(c) => one(tl!("category is {words}"), c),
+            Condition::Flagged => tl!("is flagged").to_string(),
+            Condition::ReceivedBetween { from, to } => {
+                let day = |d: &mailcraft_time::Date| crate::dates::medium(*d);
+                match (from, to) {
+                    (Some(f), Some(t)) => fmt(tl!("received from {from} to {to}"), &[("from", &day(f)), ("to", &day(t))]),
+                    (Some(f), None) => fmt(tl!("received on or after {day}"), &[("day", &day(f))]),
+                    (None, Some(t)) => fmt(tl!("received on or before {day}"), &[("day", &day(t))]),
+                    (None, None) => tl!("received on any day").to_string(),
+                }
+            }
+        }
+    }
+
+    /// An action that names no folder, in the interface language.
+    fn action_text(a: &Action) -> String {
+        match a {
+            Action::MoveTo(_) => tl!("move it to a folder").to_string(),
+            Action::CopyTo(_) => tl!("copy it to a folder").to_string(),
+            Action::Categorize(c) => crate::i18n::fmt(tl!("categorize it as {category}"), &[("category", &mailcraft_model::said(c))]),
+            Action::Flag => tl!("flag it").to_string(),
+            Action::MarkRead => tl!("mark it as read").to_string(),
+            Action::SetImportance(i) => {
+                let level = match i {
+                    Importance::Low => tl!("low"),
+                    Importance::Normal => tl!("normal"),
+                    Importance::High => tl!("high"),
+                };
+                crate::i18n::fmt(tl!("set importance to {level}"), &[("level", level)])
+            }
+            Action::Delete => tl!("delete it").to_string(),
+            Action::FlagFor(f) => match f {
+                FlagDue::Today => tl!("flag it for today").to_string(),
+                FlagDue::Tomorrow => tl!("flag it for tomorrow").to_string(),
+                FlagDue::ThisWeek => tl!("flag it for this week").to_string(),
+                FlagDue::NextWeek => tl!("flag it for next week").to_string(),
+            },
+            Action::ClearFlag => tl!("clear its flag").to_string(),
+            Action::ClearCategories => tl!("clear its categories").to_string(),
+        }
+    }
+
     /// The rule in words, naming the folder a move goes to:
     /// `When from contains "x": move it to Inbox/Projects, flag it`.
     pub fn describe(mb: &Mailbox, r: &Rule) -> String {
@@ -5008,20 +5096,20 @@ pub(crate) mod rules {
             then.push(tl!("show a desktop alert").to_string());
         }
         let then = then.join(", ");
+        let f = crate::i18n::fmt;
         if except.is_empty() {
-            crate::i18n::fmt(tl!("When {conditions}: {actions}"), &[("conditions", &when), ("actions", &then)])
+            f(tl!("When {when}: {then}"), &[("when", &when), ("then", &then)])
         } else {
-            crate::i18n::fmt(
-                tl!("When {conditions}, except if {exceptions}: {actions}"),
-                &[("conditions", &when), ("exceptions", &except), ("actions", &then)],
-            )
+            f(tl!("When {when}, except if {except}: {then}"), &[("when", &when), ("except", &except), ("then", &then)])
         }
     }
 
     /// What a rule looks for, in words: its conditions, all of which must hold, and its
     /// exceptions, any one of which leaves a message alone.
     fn looks_for(mb: &Mailbox, r: &Rule) -> (String, String) {
-        r.looks_for_in(crate::i18n::current(), mb.rule_reads_addresses(r))
+        let addresses = mb.rule_reads_addresses(r);
+        let joined = |list: &[Condition], by: &str| list.iter().map(|c| condition_text(c, addresses)).collect::<Vec<_>>().join(&format!(" {by} "));
+        (joined(&r.conditions, tl!("and")), joined(&r.exceptions, tl!("or")))
     }
 
     /// The rule as a rule opened in the list shows it: what it looks for, what it leaves alone,
@@ -5053,17 +5141,17 @@ pub(crate) mod rules {
     /// What a rule does, each action in words, naming the folder a move or a copy goes to.
     fn actions_said(mb: &Mailbox, r: &Rule) -> Vec<String> {
         let into = |copy: bool, f: Id| {
-            let (to, to_other, gone) = if copy {
-                (tl!("copy it to {folder}"), tl!("copy it to {folder} - {mailbox}"), tl!("copy it to a folder that is gone"))
+            let (here, there, gone) = if copy {
+                (tl!("copy it to {folder}"), tl!("copy it to {folder} - {who}"), tl!("copy it to a folder that is gone"))
             } else {
-                (tl!("move it to {folder}"), tl!("move it to {folder} - {mailbox}"), tl!("move it to a folder that is gone"))
+                (tl!("move it to {folder}"), tl!("move it to {folder} - {who}"), tl!("move it to a folder that is gone"))
             };
             match mb.folder(f) {
                 // (A rule for every account's mail names the account too: it runs on every account's.)
-                Some(folder) if folder.account == r.account => crate::i18n::fmt(to, &[("folder", &crate::nav::folder_path(mb, f))]),
+                Some(folder) if folder.account == r.account => crate::i18n::fmt(here, &[("folder", &crate::nav::folder_path(mb, f))]),
                 Some(folder) if let Some(other) = mb.account(folder.account) => {
                     let who = if other.email.trim().is_empty() { other.name.trim() } else { other.email.trim() };
-                    crate::i18n::fmt(to_other, &[("folder", &crate::nav::folder_path(mb, f)), ("mailbox", who)])
+                    crate::i18n::fmt(there, &[("folder", &crate::nav::folder_path(mb, f)), ("who", who)])
                 }
                 _ => gone.to_string(),
             }
@@ -5073,7 +5161,7 @@ pub(crate) mod rules {
             .map(|a| match a {
                 Action::MoveTo(f) => into(false, *f),
                 Action::CopyTo(f) => into(true, *f),
-                other => other.describe_in(crate::i18n::current()),
+                other => action_text(other),
             })
             .collect()
     }

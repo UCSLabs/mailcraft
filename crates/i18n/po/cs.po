@@ -279,6 +279,12 @@ msgid ".pst file ({format})"
 msgstr "Soubor .pst ({format})"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "1 Line"
+msgstr "1 řádek"
+
+#. interface
 #: crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "1 day"
@@ -308,6 +314,12 @@ msgstr "1 týden"
 msgid "1. Copy the message below and send it to your organisation's administrator."
 msgstr "1. Zkopírujte níže uvedenou zprávu a pošlete ji správci vaší organizace."
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "10 Minutes"
+msgstr "10 minut"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt crates/model/src/offline.rs crates/ui-egui/src/keep_offline.rs
 #, fuzzy
@@ -319,6 +331,24 @@ msgstr "10 let"
 #, fuzzy
 msgid "12 months"
 msgstr "12 měsíců"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "12-hour (3:05 PM)"
+msgstr "12hodinový (3:05 PM)"
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "15 Minutes"
+msgstr "15 minut"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "2 Lines"
+msgstr "2 řádky"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt crates/model/src/offline.rs crates/ui-egui/src/keep_offline.rs
@@ -338,6 +368,18 @@ msgstr "2 roky"
 msgid "2. When they have approved MailCraft, come back here and sign in again."
 msgstr "2. Až správce MailCraft schválí, vraťte se sem a znovu se přihlaste."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "24-hour (15:05)"
+msgstr "24hodinový (15:05)"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "3 Lines"
+msgstr "3 řádky"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt crates/model/src/offline.rs crates/ui-egui/src/keep_offline.rs
 #, fuzzy
@@ -350,11 +392,23 @@ msgstr "3 dny"
 msgid "3 months"
 msgstr "3 měsíce"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "30 Minutes"
+msgstr "30 minut"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "3D Models"
 msgstr "3D modely"
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "5 Minutes"
+msgstr "5 minut"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt crates/model/src/offline.rs crates/ui-egui/src/keep_offline.rs
@@ -362,11 +416,23 @@ msgstr "3D modely"
 msgid "5 years"
 msgstr "5 let"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "6 Minutes"
+msgstr "6 minut"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt crates/model/src/offline.rs crates/ui-egui/src/keep_offline.rs
 #, fuzzy
 msgid "6 months"
 msgstr "6 měsíců"
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "60 Minutes"
+msgstr "60 minut"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -794,8 +860,8 @@ msgstr "Hledané slovo může mít nejvýše 200 znaků."
 msgid "AM"
 msgstr "dop."
 
-#. android, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/lib.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "About"
 msgstr "O aplikaci"
@@ -1223,7 +1289,7 @@ msgid "Added to Contacts"
 msgstr ""
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Address"
 msgstr "Adresa"
@@ -1316,11 +1382,28 @@ msgstr "Když v poště přijmete, předběžně přijmete nebo odmítnete žád
 msgid "Agenda"
 msgstr "Agenda"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Align Text"
+msgstr ""
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs
 #, fuzzy
 msgid "All"
 msgstr "Vše"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Accounts"
+msgstr "Všechny účty"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Archives"
+msgstr "Všechny archivy"
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -1341,10 +1424,34 @@ msgid "All Categories…"
 msgstr "Všechny kategorie…"
 
 #. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Deleted Items"
+msgstr "Veškerá odstraněná pošta"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Drafts"
+msgstr "Všechny koncepty"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Inboxes"
+msgstr "Všechny doručené"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "All Mailboxes"
 msgstr "Všechny poštovní schránky"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "All Sent Items"
+msgstr "Veškerá odeslaná pošta"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
@@ -2319,6 +2426,12 @@ msgstr "Automatická archivace"
 msgid "Automatic"
 msgstr "Automaticky"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic (the language's)"
+msgstr "Automaticky (podle jazyka)"
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -2595,6 +2708,12 @@ msgstr "Blokovaní odesílatelé"
 msgid "Blue"
 msgstr "Modrá"
 
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Blue category"
+msgstr "Modrá kategorie"
+
 #. name
 #: crates/ui-egui/src/theme/blue.rs
 #, fuzzy
@@ -2624,6 +2743,12 @@ msgstr "Tučné"
 #, fuzzy
 msgid "Bookmark"
 msgstr "Záložka"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Bottom"
+msgstr "Dole"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -3292,6 +3417,12 @@ msgid "Check for Updates"
 msgstr "Vyhledat aktualizace"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Check for new fonts"
+msgstr "Check for new fonts"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Check for new versions"
@@ -3542,6 +3673,11 @@ msgstr "Kliknutím vyberete {name}; dvojitým kliknutím jej otevřete"
 #, fuzzy
 msgid "Clipboard"
 msgstr "Schránka"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Clock"
+msgstr ""
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
@@ -3841,7 +3977,7 @@ msgid "Continues"
 msgstr "Pokračuje"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contributors"
 msgstr "Přispěvatelé"
@@ -5311,7 +5447,7 @@ msgid "Either button writes to {name}: your answer, and the time you propose."
 msgstr "Obě tlačítka píší organizátorovi {name}: vaši odpověď a čas, který navrhujete."
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Email"
 msgstr "E-mail"
@@ -5902,6 +6038,12 @@ msgstr "Najít související zprávy"
 #, fuzzy
 msgid "Find a Time"
 msgstr "Najít čas"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Find a font"
+msgstr "Find a font"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -6819,6 +6961,12 @@ msgstr "Gravataru se zasílá dotaz na obrázek odesílatele spolu s hashem jeho
 #, fuzzy
 msgid "Green"
 msgstr "Zelená"
+
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Green category"
+msgstr "Zelená kategorie"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -7954,7 +8102,7 @@ msgid "January"
 msgstr "ledna"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Job title"
 msgstr "Pracovní pozice"
@@ -8540,6 +8688,12 @@ msgstr "Podobná adresa."
 #, fuzzy
 msgid "Looking at the server's certificate…"
 msgstr "Prohlížím certifikát serveru…"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Looking for fonts…"
+msgstr "Looking for fonts…"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -9564,7 +9718,7 @@ msgid "Minimize"
 msgstr "Minimalizovat"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
 msgstr "Mobil"
@@ -9938,8 +10092,14 @@ msgstr "Moje organizace musí MailCraft nejprve schválit: co dělat"
 msgid "My outgoing server needs no sign-in"
 msgstr "Můj odchozí server nevyžaduje přihlášení"
 
+#. interface
+#: crates/ui-egui/src/symbol.rs
+#, fuzzy
+msgid "NBSP"
+msgstr "NBSP"
+
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Název"
@@ -11334,7 +11494,7 @@ msgid "October"
 msgstr "října"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "Vypnuto"
@@ -11990,6 +12150,18 @@ msgstr "Nebo je to jeden z těchto?"
 msgid "Orange"
 msgstr "Oranžová"
 
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Orange category"
+msgstr "Oranžová kategorie"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Organisation"
+msgstr "Organizace"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -12325,7 +12497,7 @@ msgid "Permissions"
 msgstr "Oprávnění"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Phone"
 msgstr "Telefon"
@@ -12662,6 +12834,12 @@ msgstr "Soukromí"
 msgid "Private"
 msgstr "Soukromé"
 
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "Programs that open files like this act on what is in them: they can show web content in it, or take in the keys and certificates it holds. Open it only if you know who sent it and expect it."
+msgstr "Programy, které otevírají soubory tohoto druhu, pracují s jejich obsahem: mohou zobrazit webový obsah v nich nebo převzít klíče a certifikáty, které obsahují. Otevřete jej, jen pokud víte, kdo ho poslal, a očekáváte ho."
+
 #. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -12768,6 +12946,12 @@ msgstr "Veřejné klíče jiných lidí"
 #, fuzzy
 msgid "Purple"
 msgstr "Fialová"
+
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Purple category"
+msgstr "Fialová kategorie"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -13046,6 +13230,12 @@ msgstr "Znovu se připojte přes Google, pokud vaše přihlášení vypršelo ne
 #, fuzzy
 msgid "Recurrence"
 msgstr "Opakování"
+
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Red category"
+msgstr "Červená kategorie"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -13794,6 +13984,12 @@ msgstr "Formátovaný text"
 #, fuzzy
 msgid "Rich text"
 msgstr "Formátovaný text"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Right"
+msgstr "Vpravo"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -16711,6 +16907,12 @@ msgid "Tentatively accepted on {when}"
 msgstr "Předběžně přijato {when}"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Testers"
+msgstr "Testeři"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Testers are credited when they say so; see docs/contributors.md."
@@ -19117,6 +19319,12 @@ msgid "This copy of MailCraft doesn't update itself."
 msgstr "Tato kopie MailCraftu se sama neaktualizuje."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
+msgstr "Tato kopie MailCraftu běží v sandboxu Flatpak, kde nemůže zajistit, že se soubor tohoto druhu otevře správným programem. Uložte jej pomocí Uložit jako a otevřete jej sami."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This deletes the conversation from {folder}: its {n} message there goes to Deleted Items."
@@ -19982,6 +20190,12 @@ msgid "To me"
 msgstr "Mně"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "To open an attachment, MailCraft first asks the desktop what kind of file it is, and neither gio (from GLib) nor kmimetypefinder (from KDE) is installed. Install one of them, or save the attachment with Save As."
+msgstr "Před otevřením přílohy se MailCraft nejprve zeptá pracovního prostředí, o jaký druh souboru jde, a není nainstalován ani gio (z GLib), ani kmimetypefinder (z KDE). Nainstalujte jeden z nich, nebo přílohu uložte pomocí Uložit jako."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
@@ -20513,12 +20727,6 @@ msgid "Use YYYY-MM-DD"
 msgstr "Použijte RRRR-MM-DD"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Use a 12-hour clock (3:05 PM)"
-msgstr "Použít 12hodinový formát času (3:05 PM)"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -20729,7 +20937,7 @@ msgid "Want to be one? Sign up in #11"
 msgstr "Chcete být mezi nimi? Přihlaste se v #11"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
 msgstr "Web"
@@ -20939,14 +21147,14 @@ msgstr "Při přepnutí:"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "When {conditions}, except if {exceptions}: {actions}"
-msgstr "Když {conditions}, kromě případů, kdy {exceptions}: {actions}"
+msgid "When {when}, except if {except}: {then}"
+msgstr "Když {when}, kromě případu, kdy {except}: {then}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "When {conditions}: {actions}"
-msgstr "Když {conditions}: {actions}"
+msgid "When {when}: {then}"
+msgstr "Když {when}: {then}"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -21198,6 +21406,12 @@ msgstr "Yahoo Mail"
 #, fuzzy
 msgid "Yellow"
 msgstr "Žlutá"
+
+#. interface
+#: crates/ui-egui/src/i18n.rs
+#, fuzzy
+msgid "Yellow category"
+msgstr "Žlutá kategorie"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/updates.rs
@@ -22120,11 +22334,11 @@ msgctxt "between e-mail addresses"
 msgid "{others}, {last}"
 msgstr "{others}, {last}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "body contains {words}"
-msgstr "text zprávy obsahuje {words}"
+msgstr "tělo obsahuje {words}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
@@ -22150,14 +22364,14 @@ msgstr "nelze přečíst"
 msgid "cancelled"
 msgstr "zrušeno"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "categorize it as \"{category}\""
-msgstr "zařadit ji do kategorie \"{category}\""
+msgid "categorize it as {category}"
+msgstr "zařadit do kategorie {category}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "category is {words}"
 msgstr "kategorie je {words}"
@@ -22168,17 +22382,17 @@ msgstr "kategorie je {words}"
 msgid "choose a time within a year"
 msgstr "zvolte čas do jednoho roku"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "clear its categories"
-msgstr "zrušit její kategorie"
+msgstr "vymazat jeho kategorie"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "clear its flag"
-msgstr "zrušit její příznak"
+msgstr "zrušit jeho příznak"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -22198,6 +22412,12 @@ msgstr "shromážděno z pošty"
 msgid "comes once Google has reviewed MailCraft"
 msgstr "přijde, až Google MailCraft posoudí"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "confidential"
+msgstr "důvěrné"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
@@ -22210,29 +22430,29 @@ msgstr "problém s připojením: {reason}"
 msgid "contact"
 msgstr "kontakt"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "copy it to a folder"
-msgstr "zkopírovat ji do složky"
+msgstr "zkopírovat do složky"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "copy it to a folder that is gone"
-msgstr "zkopírovat ji do složky, která už neexistuje"
+msgstr "zkopírovat do složky, která už neexistuje"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "copy it to {folder}"
-msgstr "zkopírovat ji do {folder}"
+msgstr "zkopírovat do {folder}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "copy it to {folder} - {mailbox}"
-msgstr "zkopírovat ji do {folder} - {mailbox}"
+msgid "copy it to {folder} - {who}"
+msgstr "zkopírovat do {folder} - {who}"
 
 #. why a mail server couldn't be used
 #: crates/net/src/lib.rs
@@ -22252,11 +22472,11 @@ msgstr "nepodařilo se spojit s {host}: {reason}"
 msgid "day"
 msgstr "den"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "delete it"
-msgstr "odstranit ji"
+msgstr "smazat"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22288,35 +22508,35 @@ msgstr "všichni na @{domain}"
 msgid "expected and replacement must be on one line"
 msgstr "hledaný i náhradní text musí být na jednom řádku"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "flag it"
-msgstr "označit ji příznakem"
+msgstr "označit příznakem"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "flag it for next week"
-msgstr "označit ji příznakem na příští týden"
+msgstr "označit příznakem na příští týden"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "flag it for this week"
-msgstr "označit ji příznakem na tento týden"
+msgstr "označit příznakem na tento týden"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "flag it for today"
-msgstr "označit ji příznakem na dnešek"
+msgstr "označit příznakem na dnes"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "flag it for tomorrow"
-msgstr "označit ji příznakem na zítřek"
+msgstr "označit příznakem na zítřek"
 
 #. folder name
 #: crates/model/src/mailbox.rs
@@ -22398,11 +22618,11 @@ msgstr "složky jsou vnořeny příliš hluboko"
 msgid "for the mail of {account}"
 msgstr "pro poštu účtu {account}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "from contains {words}"
-msgstr "odesílatel obsahuje {words}"
+msgstr "od obsahuje {words}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22410,17 +22630,17 @@ msgstr "odesílatel obsahuje {words}"
 msgid "from {from} to {to}"
 msgstr "od {from} do {to}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "from {words}"
-msgstr "odesílatel je {words}"
+msgstr "od {words}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "has an attachment"
-msgstr "obsahuje přílohu"
+msgstr "má přílohu"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -22428,11 +22648,17 @@ msgstr "obsahuje přílohu"
 msgid "has too many files: the rest was not removed"
 msgstr "obsahuje příliš mnoho souborů: zbytek nebyl odstraněn"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "header contains {words}"
 msgstr "záhlaví obsahuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "high"
+msgstr "vysoká"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -22452,23 +22678,11 @@ msgstr "iCloud"
 msgid "icloud.com, me.com and mac.com"
 msgstr "icloud.com, me.com a mac.com"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "importance is high"
-msgstr "důležitost je vysoká"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "importance is low"
-msgstr "důležitost je nízká"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "importance is normal"
-msgstr "důležitost je normální"
+msgid "importance is {level}"
+msgstr "důležitost je {level}"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -22500,23 +22714,23 @@ msgstr "neúplné"
 msgid "is a link: not followed, and nothing in it was removed"
 msgstr "je odkaz: nesleduje se a nic v něm nebylo odstraněno"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "is a meeting invitation or update"
-msgstr "je to pozvánka na schůzku nebo její aktualizace"
+msgstr "je pozvánka na schůzku nebo její aktualizace"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "is an automatic reply"
-msgstr "je to automatická odpověď"
+msgstr "je automatická odpověď"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "is flagged"
-msgstr "má příznak"
+msgstr "je označena příznakem"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -22722,11 +22936,17 @@ msgstr "jeho název není takový, vůči kterému lze certifikát ověřit"
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "větší než {mb} MB: přeneste ho pomocí Soubor › Import"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "low"
+msgstr "nízká"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "mark it as read"
-msgstr "označit ji jako přečtenou"
+msgstr "označit jako přečtené"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -22764,50 +22984,50 @@ msgstr "víc příznaků, než pojme jeden výpis"
 msgid "more than {max} folders"
 msgstr "víc než {max} složek"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "move it to a folder"
-msgstr "přesunout ji do složky"
+msgstr "přesunout do složky"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "move it to a folder that is gone"
-msgstr "přesunout ji do složky, která už neexistuje"
+msgstr "přesunout do složky, která už neexistuje"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "move it to {folder}"
-msgstr "přesunout ji do {folder}"
+msgstr "přesunout do {folder}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "move it to {folder} - {mailbox}"
-msgstr "přesunout ji do {folder} - {mailbox}"
+msgid "move it to {folder} - {who}"
+msgstr "přesunout do {folder} - {who}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
-msgstr "moje adresa je v poli Kopie"
+msgstr "moje adresa je v Kopii"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in To"
 msgstr "moje adresa je v poli Komu"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in To or Cc"
-msgstr "moje adresa je v poli Komu nebo Kopie"
+msgstr "moje adresa je v poli Komu nebo v Kopii"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address isn't in To"
 msgstr "moje adresa není v poli Komu"
@@ -22823,6 +23043,12 @@ msgstr "vyžaduje přihlášení přes Google"
 #, fuzzy
 msgid "needs a Gmail account"
 msgstr "vyžaduje účet Gmail"
+
+#. why a command can't run
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "needs two mailboxes at least (a shared mailbox counts)"
+msgstr "vyžaduje alespoň dvě poštovní schránky (sdílená schránka se počítá)"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -22853,6 +23079,12 @@ msgstr "pro tuto adresu není uložen žádný veřejný klíč s tímto otiskem
 #, fuzzy
 msgid "no account has a calendar and contacts server"
 msgstr "žádný účet nemá server kalendářů a kontaktů"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no account has a folder of that kind"
+msgstr "žádný účet nemá složku tohoto druhu"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -23117,6 +23349,12 @@ msgstr "žádná z těchto zpráv nemá zobrazené připomenutí"
 msgid "none of these messages is snoozed"
 msgstr "žádná z těchto zpráv není odložená"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "normal"
+msgstr "běžná"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -23302,11 +23540,23 @@ msgstr "vlastník"
 msgid "past"
 msgstr "minulé"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "personal"
+msgstr "osobní"
+
 #. what a command says
 #: crates/engine/src/cmd/picture.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "obrázky z webu se nestahují: obrázek uložte a přidejte ho ze souboru"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "private"
+msgstr "soukromé"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -23314,38 +23564,38 @@ msgstr "obrázky z webu se nestahují: obrázek uložte a přidejte ho ze soubor
 msgid "readOnly"
 msgstr "jen pro čtení"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "received from {from} to {to}"
-msgstr "přišla od {from} do {to}"
+msgstr "přijato od {from} do {to}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "received on any day"
-msgstr "přišla kterýkoli den"
+msgstr "přijato kterýkoli den"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "received on or after {date}"
-msgstr "přišla {date} nebo později"
+msgid "received on or after {day}"
+msgstr "přijato {day} nebo později"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "received on or before {date}"
-msgstr "přišla {date} nebo dříve"
+msgid "received on or before {day}"
+msgstr "přijato {day} nebo dříve"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "recipient contains {words}"
 msgstr "příjemce obsahuje {words}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa příjemce obsahuje {words}"
@@ -23411,8 +23661,8 @@ msgstr "nejprve vyberte úkol"
 msgid "select an appointment first"
 msgstr "nejprve vyberte událost"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "sender's address contains {words}"
 msgstr "adresa odesílatele obsahuje {words}"
@@ -23445,59 +23695,29 @@ msgctxt "sensitivity"
 msgid "Private"
 msgstr "Soukromé"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "sensitivity is confidential"
-msgstr "citlivost je důvěrná"
+msgid "sensitivity is {level}"
+msgstr "citlivost je {level}"
 
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "sensitivity is normal"
-msgstr "citlivost je normální"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "sensitivity is personal"
-msgstr "citlivost je osobní"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "sensitivity is private"
-msgstr "citlivost je soukromá"
-
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "sent only to me"
-msgstr "byla odeslána jen mně"
+msgstr "odesláno pouze mně"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "sent to {words}"
-msgstr "byla odeslána na {words}"
+msgstr "odesláno {words}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "set importance to high"
-msgstr "nastavit důležitost na vysokou"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "set importance to low"
-msgstr "nastavit důležitost na nízkou"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "set importance to normal"
-msgstr "nastavit důležitost na normální"
+msgid "set importance to {level}"
+msgstr "nastavit důležitost na {level}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -23547,8 +23767,8 @@ msgstr "přihlášení selhalo: {reason}"
 msgid "sign-in needed"
 msgstr "je potřeba přihlášení"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "size is {min} KB to {max} KB"
 msgstr "velikost je {min} KB až {max} KB"
@@ -23565,17 +23785,17 @@ msgstr "někdo@example.org nebo @example.org"
 msgid "stop processing more rules"
 msgstr "nezpracovávat další pravidla"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
 msgstr "předmět obsahuje {words}"
 
-#. what a command says
-#: crates/model/src/rule.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject or body contains {words}"
-msgstr "předmět nebo text zprávy obsahuje {words}"
+msgstr "předmět nebo tělo obsahuje {words}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -24067,6 +24287,12 @@ msgstr "poslední Odeslat/přijmout mělo potíže"
 #, fuzzy
 msgid "the last calendar can't be deleted"
 msgstr "poslední kalendář nelze odstranit"
+
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "the list shows every account's folder: open one account's folder, or name the folder"
+msgstr "seznam zobrazuje složky všech účtů: otevřete složku jednoho účtu, nebo složku pojmenujte"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -25387,18 +25613,6 @@ msgstr "{address}: {error}. Zkusí se znovu při dalším Odeslat/přijmout."
 #, fuzzy
 msgid "{address}: {error}. See File › Info."
 msgstr "{address}: {error}. Viz Soubor › Informace."
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "{all} and {next}"
-msgstr "{all} a {next}"
-
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "{all} or {next}"
-msgstr "{all} nebo {next}"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -27290,12 +27504,6 @@ msgstr "{why}, takže se přihlášení nepamatují: MailCraft se při každém 
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. Změny, které v něm byly provedeny zde ({n}), čekají v tomto počítači."
 
-#. what a command says
-#: crates/model/src/rule.rs
-#, fuzzy
-msgid "{words} or {word}"
-msgstr "{words} nebo {word}"
-
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -27341,6 +27549,15 @@ msgstr "„{subject}“ nebyla nalezena na serveru, takže ji nelze přeposlat j
 #, fuzzy
 msgid "• to {to}, subject “{subject}”"
 msgstr "• komu: {to}, předmět „{subject}“"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "…and {n} more — type to narrow it"
+msgid_plural "…and {n} more — type to narrow it"
+msgstr[0] "…and {n} more — type to narrow it"
+msgstr[1] "…and {n} more — type to narrow it"
+msgstr[2] ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -27389,6 +27606,10 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "server nedovoluje přesunout sousední pravidlo"
+
+#, fuzzy
+#~ msgid "Use a 12-hour clock (3:05 PM)"
+#~ msgstr "Použít 12hodinový formát času (3:05 PM)"
 
 #, fuzzy
 #~ msgid "Its {n} rule goes too; one its server keeps stays there."
@@ -27627,4 +27848,3 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "Show a notification when a calendar reminder falls due. Off, none is shown; the reminders themselves stay in the calendar."
 #~ msgstr "Zobrazit oznámení, když nastane čas připomenutí v kalendáři. Pokud je vypnuto, nezobrazí se žádné; samotná připomenutí zůstávají v kalendáři."
-
