@@ -3815,10 +3815,13 @@ msgstr "Los colaboradores eligen sus propios nombres; consulte docs/contributors
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"Configuración de\n"
+"conversaciones"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

@@ -210,6 +210,38 @@ fn read_alone_a_reply_shows_what_it_quotes() {
     assert!(text.contains("Freeze the main branch Tuesday noon"), "the quoted history isn't laid out: {text}");
 }
 
+/// Frames enough for a column of the most messages shown whole to have made all their bodies.
+const FRAMES_TO_OPEN: usize = super::conversation_state::MAX_OPEN / super::conversation::NEW_BODIES_PER_FRAME + 3;
+
+#[test]
+fn a_column_of_many_large_messages_opens_over_a_few_frames() {
+    use super::conversation::NEW_BODIES_PER_FRAME;
+    use super::conversation_state::MAX_OPEN;
+    let (mut w, ids) = long_conversation(60, None);
+    let focus = *ids.last().unwrap();
+    w.state_mut().execute("mail.select", json!({"id": focus})).unwrap();
+    // Each frame makes the selected message's body and at most NEW_BODIES_PER_FRAME others;
+    // the rest wait as their rows.
+    let mut made = view::docs_made(&w.ctx);
+    let mut frames = 0;
+    let laid = |w: &testing::Window| ids.iter().filter(|id| laid_out(w, Place::Thread(**id), **id)).count();
+    while laid(&w) < MAX_OPEN {
+        w.step();
+        frames += 1;
+        let now = view::docs_made(&w.ctx);
+        assert!(now - made <= NEW_BODIES_PER_FRAME + 1, "{} bodies made in one frame", now - made);
+        made = now;
+        assert!(frames <= FRAMES_TO_OPEN, "only {} of {MAX_OPEN} bodies made after {frames} frames", laid(&w));
+    }
+    // None waits as its row any more, and the selected message is where the column was scrolled
+    // to, in view, though all that came in above it pushed it down.
+    w.run_steps(2);
+    let waiting = ids.iter().filter(|id| w.state().hit.rect("conversationRow", **id).is_some_and(|r| r.is_positive())).count();
+    assert_eq!(waiting, 0, "rows still drawn in view");
+    assert!(laid_out(&w, Place::Pane, focus));
+    assert!(drawn(&w, "conversationHeader", focus), "the selected message was scrolled out of view");
+}
+
 /// The text of the body of `id` at `place`, as far as it is laid out.
 fn laid_text(w: &testing::Window, place: Place, id: Id) -> String {
     use super::layout::ItemKind;
@@ -227,7 +259,7 @@ fn every_open_message_in_a_long_column_keeps_its_unreadable_answer() {
     use super::conversation_state::MAX_OPEN;
     let (mut w, ids) = long_conversation(60, None);
     w.state_mut().execute("mail.select", json!({"id": *ids.last().unwrap()})).unwrap();
-    w.run_steps(3);
+    w.run_steps(FRAMES_TO_OPEN);
     let open = ids.iter().filter(|id| w.state().hit.rect("conversationCard", **id).is_some()).count();
     assert_eq!(open, MAX_OPEN);
     // Each frame looks the selected message and every open card up: none is looked for again.
@@ -545,7 +577,7 @@ fn showing_the_quoted_text_lets_go_of_what_was_selected() {
 fn page_down_after_a_click_in_a_stacked_message_scrolls_the_column() {
     let (mut w, ids) = long_conversation(60, None);
     w.state_mut().execute("mail.select", json!({"id": *ids.last().unwrap()})).unwrap();
-    w.run_steps(3);
+    w.run_steps(FRAMES_TO_OPEN);
     // The keys are for a stacked message once its text is selected (as a click in it does).
     let card = ids.iter().copied().rev().find(|id| drawn(&w, "conversationCard", *id)).unwrap();
     w.state_mut().execute("ui.selectAllInMessage", json!({"thread": card})).unwrap();

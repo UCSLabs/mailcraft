@@ -3814,10 +3814,13 @@ msgstr "A hozzájárulók maguk választják meg a nevüket; lásd: dokumentáci
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"Beszélgetés-\n"
+"beállítások"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

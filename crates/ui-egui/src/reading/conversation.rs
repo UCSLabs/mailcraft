@@ -38,6 +38,10 @@ use crate::theme::{Tokens, paint_clipped, regular, semibold};
 pub(crate) const ROW_HEIGHT: f32 = 54.0;
 /// Most characters of a closed message's text its row shows.
 const PREVIEW_CHARS: usize = 200;
+/// How many bodies of the column are made new in one frame, besides the selected message's: one
+/// that hasn't been read in, parsed and laid out yet waits its turn as its row, so that a column
+/// of 49 large newsletters opens over a few frames, not in one long one.
+pub(crate) const NEW_BODIES_PER_FRAME: usize = 6;
 
 fn key() -> egui::Id {
     egui::Id::unique("mailcraft-conversation-stack")
@@ -65,6 +69,10 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
     title(app, ui, focus, &listed, thread.len(), &t, &mut open);
     let older = thread.len().saturating_sub(listed.len());
     let whole = open.shown_whole(&listed, |id| app.session.mailbox.message(id));
+    // Bodies made new this frame, and whether one above the selected message waits for a later
+    // frame (it will push the selected message down when it comes).
+    let mut fresh = 0usize;
+    let mut waited_above = false;
     let room = ui.available_rect_before_wrap().intersect(ui.clip_rect());
     ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
         egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("conversation", thread.first().copied().unwrap_or_default())).show(
@@ -84,9 +92,19 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
                     let Some(m) = app.session.mailbox.messages.get(id).cloned() else { continue };
                     if whole.contains(&m.id) {
                         let place = if m.id == focus.id { Place::Pane } else { Place::Thread(m.id) };
+                        let new = place != Place::Pane && view::with_laid(ui.ctx(), place, m.id, |_| ()).is_none();
+                        let wait = new && fresh >= NEW_BODIES_PER_FRAME;
                         let top = ui.cursor().min.y;
-                        if card(app, ui, &m, place, &mut open) {
-                            open.close(m.id);
+                        if wait {
+                            // Its row until its turn, at the next frames.
+                            let _ = row(app, ui, &m, &t, &mut open);
+                            waited_above |= !open.scrolled;
+                            ui.ctx().request_repaint();
+                        } else {
+                            fresh += usize::from(new);
+                            if card(app, ui, &m, place, &mut open) {
+                                open.close(m.id);
+                            }
                         }
                         let shown = Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().min.y.max(top + 1.0));
                         if place != Place::Pane {
@@ -94,7 +112,8 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
                         }
                         if m.id == focus.id && !open.scrolled {
                             ui.scroll_to_rect(shown.with_max_y(top + 1.0), Some(egui::Align::TOP));
-                            open.scrolled = true;
+                            // Again at the next frame while what is above it is still coming.
+                            open.scrolled = !waited_above;
                         }
                     } else if row(app, ui, &m, &t, &mut open).clicked() {
                         open.open(m.id);

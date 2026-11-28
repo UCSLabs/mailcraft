@@ -3821,10 +3821,13 @@ msgstr "Współtwórcy sami wybierają swoje nazwy; zobacz docs/contributors.md.
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"Ustawienia\n"
+"konwersacji"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

@@ -3815,10 +3815,13 @@ msgstr "贡献者选择自己的名字；请参阅 docs/contributors.md。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"对话\n"
+"设置"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

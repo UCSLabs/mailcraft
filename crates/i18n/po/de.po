@@ -3613,10 +3613,13 @@ msgstr "Mitwirkende wählen ihren Namen selbst; siehe docs/contributors.md."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"Unterhaltungs-\n"
+"einstellungen"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

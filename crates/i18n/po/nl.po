@@ -3682,10 +3682,13 @@ msgstr "Bijdragers kiezen zelf hun namen; zie docs/contributors.md."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Conversation\n"
 "Settings"
 msgstr ""
+"Gespreks-\n"
+"instellingen"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs

@@ -198,23 +198,30 @@ Old text
 
 #[test]
 fn a_hostile_message_is_read_in_linear_time() {
-    // About 8000 "On a wrote:" lines, a quote, then one block of 130,000 whitespace spans ending
-    // in a letter: each candidate once rescanned that block, a billion spans in all. Read once,
-    // it takes milliseconds; the bound is loose for slow, emulated and instrumented runs.
+    // 3,900 "On a wrote:" lines (under MAX_BLOCKS, so the scan runs), a quote, then one block of
+    // 220,000 whitespace spans ending in a letter, all within the parser's MAX_INPUT so the letter
+    // is read: each candidate once rescanned that block, close to a billion spans in all. Read
+    // once, it takes about 3 ms here, where the rescanning took 2.5 s: the bound leaves room for
+    // slow, emulated and instrumented runs, and the rescanning would still fail it.
     let mut html = String::from("<p>Mine.</p>");
-    for _ in 0..8_000 {
+    for _ in 0..3_900 {
         html.push_str("<p>On a wrote:</p>");
     }
     html.push_str("<blockquote><p>q</p></blockquote><pre>");
-    for i in 0..130_000 {
+    for i in 0..220_000 {
         html.push_str(if i % 2 == 0 { "<b> </b>" } else { "<i> </i>" });
     }
     html.push_str("x</pre>");
+    assert!(html.len() < crate::MAX_INPUT, "{} bytes", html.len());
     let blocks = parse(&html);
+    assert!(blocks.len() > 3_900 && blocks.len() <= crate::history::MAX_BLOCKS, "{} blocks", blocks.len());
     let began = std::time::Instant::now();
-    let _ = start(&blocks);
+    let cut = start(&blocks);
     let took = began.elapsed();
-    assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+    // The letter at the end is an answer after the quote: nothing is cut, so every line was a
+    // candidate and the big block was reached.
+    assert_eq!(cut, None);
+    assert!(took < std::time::Duration::from_millis(500), "{took:?}");
 }
 
 #[test]
