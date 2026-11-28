@@ -154,6 +154,9 @@ impl MailApp {
         if self.services.data_wipe.is_none() {
             return Err(tl!("Removing MailCraft's data isn't available here").to_string());
         }
+        if self.translation_models.busy() || self.message_translation.busy() {
+            return Err(crate::translation::Error::Busy.label());
+        }
         // A save still running would write the mailbox back after (or while) it is removed: the
         // saver is waited for, and when it is not idle by then nothing has been touched.
         if let Some(saver) = &self.services.saver {

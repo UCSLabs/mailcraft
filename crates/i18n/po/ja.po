@@ -1009,6 +1009,11 @@ msgid "About MailCraft"
 msgstr "MailCraft のバージョン情報"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "About {size} MB"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
@@ -2297,6 +2302,11 @@ msgstr "アクア"
 msgid "Archive"
 msgstr "アーカイブ"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Argos Translate installation instructions"
+msgstr ""
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -2727,7 +2737,7 @@ msgid "AutoArchive"
 msgstr "自動アーカイブ"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "自動"
@@ -3837,6 +3847,11 @@ msgid "Check Spelling…"
 msgstr "スペル チェック…"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Check again"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Check both servers before you connect."
@@ -3871,6 +3886,11 @@ msgstr "新しいフォントの確認"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "新しいバージョンの確認"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Check language models"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3907,6 +3927,11 @@ msgstr "認証局で確認済み"
 #, fuzzy
 msgid "Checking for a new version…"
 msgstr "新しいバージョンを確認しています…"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Checking language models…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4005,6 +4030,16 @@ msgid "Choose a signature file"
 msgstr "署名ファイルを選択"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose a supported translation language."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose a supported translation model."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "Choose a text, HTML, PNG, JPEG or GIF signature file."
@@ -4035,6 +4070,11 @@ msgid "Choose the kind of account"
 msgstr "アカウントの種類を選択"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose the message language to translate it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Choose where to save the diagnostics: GitHub's page opens once they are saved."
@@ -4045,6 +4085,11 @@ msgstr "診断情報の保存先を選択してください。保存後に GitHu
 #, fuzzy
 msgid "Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so."
 msgstr "これらのタスクを Microsoft アカウントの To Do に送信するかどうかを選択します。指定しない限り何も送信されません。"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose whether to offer translation."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -5069,6 +5114,11 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "切り取りにはパラメーターはありません。選択されているものを切り取ります"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Czech"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "DKIM"
@@ -5269,6 +5319,11 @@ msgstr "既定のアカウント"
 #, fuzzy
 msgid "Default spelling language"
 msgstr "スペル チェックの既定の言語"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Default translation language"
+msgstr ""
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -5538,6 +5593,11 @@ msgstr "詳細"
 #, fuzzy
 msgid "Details of {subject}"
 msgstr "{subject} の詳細"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Detect automatically"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -5828,7 +5888,7 @@ msgid "Double-click to open {name}"
 msgstr "ダブルクリックして{name}を開きます"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Download"
 msgstr "ダウンロード"
@@ -5971,6 +6031,16 @@ msgstr "このメッセージが届いたときのバイトをもう一度ダウ
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "このメッセージの元のデータを再ダウンロードして、デジタル署名を確認します"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Download the {pair} model in Translation settings."
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Download translation model"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -6049,6 +6119,11 @@ msgstr "{done}/{all}をダウンロードしています"
 #, fuzzy
 msgid "Downloading {done} of {all} · {large} large messages download when opened"
 msgstr "{done}/{all}をダウンロードしています · 大きいメッセージ {large} 件は開いたときにダウンロードされます"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Downloading…"
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6151,6 +6226,11 @@ msgstr "期限: {when}"
 #, fuzzy
 msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 msgstr "開発中は、Google が承認済みのテスト ユーザーにサインインを制限する場合があります。テスト モードでは、Google の更新トークンが 7 日で失効することがあります。"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Dutch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
@@ -6475,6 +6555,11 @@ msgstr "終了日"
 #, fuzzy
 msgid "Ends on a day"
 msgstr "日付を指定して終了"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "English"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -7496,6 +7581,11 @@ msgstr "空き時間"
 msgid "Free and Busy Times"
 msgstr "空き時間情報"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "French"
+msgstr ""
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -7651,6 +7741,11 @@ msgstr "全般"
 #, fuzzy
 msgid "Georgia"
 msgstr "Georgia"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "German"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8143,6 +8238,11 @@ msgid "Header contains"
 msgstr "ヘッダーに次の文字が含まれる"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Hebrew"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -8399,6 +8499,11 @@ msgstr "配信停止の方法"
 #, fuzzy
 msgid "How would you like to add it?"
 msgstr "どのように追加しますか?"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Hungarian"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -9025,6 +9130,11 @@ msgstr "組織内"
 msgid "Inspect View"
 msgstr "検査ビュー"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Install Argos Translate on this computer and make its commands available on PATH."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9032,10 +9142,20 @@ msgid "Install Updates Automatically"
 msgstr "更新プログラムを自動的にインストール"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Install the models for the languages you use. Translation between two other languages uses English in between."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "更新プログラムを自動的にインストール"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Installed"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -9307,6 +9427,11 @@ msgstr "MailCraft が届いたときのバイトを保持するようになる�
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "古い暗号化方式で送信されたため、途中で変更されたかどうかを判別できず、画像は一切ダウンロードされません。"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Italian"
+msgstr ""
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9409,6 +9534,11 @@ msgstr "1月"
 #, fuzzy
 msgid "January"
 msgstr "1月"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Japanese"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -9765,6 +9895,11 @@ msgid "Language"
 msgstr "言語"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Language models"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Larger messages download when you open them. Choosing less removes nothing already downloaded."
@@ -10087,6 +10222,11 @@ msgstr "読み込み中…"
 #, fuzzy
 msgid "Local mailbox"
 msgstr "ローカル メールボックス"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/translation.rs
+msgid "Local translation is available in the desktop app."
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs
@@ -11108,6 +11248,11 @@ msgstr "メッセージの詳細"
 msgid "Message Preview"
 msgstr "メッセージのプレビュー"
 
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Message language"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11467,6 +11612,11 @@ msgstr "最小化"
 #, fuzzy
 msgid "Mobile"
 msgstr "携帯電話"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Model licences and sources"
+msgstr ""
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
@@ -13561,6 +13711,11 @@ msgstr "オフ"
 msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
 msgstr "オフ: 画像はメモリ内にのみ保持され、次に必要になったときに再ダウンロードされるため、画像のサーバーにはより多くの開封が見える場合があります。"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Offer message translation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -14992,6 +15147,11 @@ msgstr "いずれかをポイントすると理由が表示されます。"
 msgid "Policy"
 msgstr "ポリシー"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Polish"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15439,6 +15599,11 @@ msgstr "閲覧ウィンドウ"
 msgid "Reading accounts from GNOME…"
 msgstr "GNOME からアカウントを読み取り中…"
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "Reading pane"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -15730,7 +15895,7 @@ msgid "Reminders Window"
 msgstr "アラーム ウィンドウ"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Remove"
 msgstr "削除"
@@ -15999,6 +16164,11 @@ msgstr "この条件を削除"
 msgid "Remove this exception"
 msgstr "この例外を削除"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Remove translation model"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16022,6 +16192,11 @@ msgstr "このスマートフォンに保存されているメール、予定表
 #, fuzzy
 msgid "Removing MailCraft's data isn't available here"
 msgstr "ここでは MailCraft のデータを削除できません"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Removing…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -16497,6 +16672,11 @@ msgstr "右"
 msgid "Right before or after: {items}"
 msgstr "直前または直後: {items}"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Romanian"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -16644,6 +16824,11 @@ msgstr "悲しい"
 #, fuzzy
 msgid "Safe Senders"
 msgstr "信頼できる差出人"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Same as interface language"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18237,6 +18422,11 @@ msgid "Show Only This Calendar"
 msgstr "この予定表のみ表示"
 
 #. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs
+msgid "Show Original"
+msgstr ""
+
+#. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Show Outlook's Favorites"
@@ -18922,6 +19112,11 @@ msgstr "サインイン方法: {how}"
 msgid "Signs with {key}"
 msgstr "{key} で署名します"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Simplified Chinese"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18987,6 +19182,11 @@ msgstr "Skype"
 #, fuzzy
 msgid "Skype for Business"
 msgstr "Skype for Business"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Slovenian"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19143,6 +19343,11 @@ msgstr "メールに使う容量の上限"
 #, fuzzy
 msgid "Spam level (SCL)"
 msgstr "スパムレベル (SCL)"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Spanish"
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -21044,6 +21249,11 @@ msgid "The local program receives the selected attachment and runs with your per
 msgstr "ローカル プログラムが選択した添付ファイルを受け取り、ユーザーの権限で実行されます。"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The local translation could not be completed."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "The logo is the signature's first picture: add one with Insert Picture."
@@ -21162,6 +21372,11 @@ msgstr "管理者向けのメッセージを作成できませんでした。"
 #, fuzzy
 msgid "The message has no such attachment"
 msgstr "メッセージにそのような添付ファイルはありません"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The message is already in the requested language."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -22323,6 +22538,26 @@ msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "送信した To Do を記録できませんでした: {error}"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation download did not match its expected checksum."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation model could not be downloaded or loaded. Try again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation model could not be removed. Try again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation task took too long. Try again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
@@ -22405,6 +22640,11 @@ msgstr "ダウンロードできる保存されたメールボックスはあり
 #, fuzzy
 msgid "There is no such account"
 msgstr "そのようなアカウントはありません"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "There is no text to translate in this message."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23393,6 +23633,11 @@ msgstr "このメッセージは、MailCraft がまだ開けない方式で暗�
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "このメッセージは迷惑メールにあります。配信停止せずに削除してください。"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "This message is too long to translate."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -24003,11 +24248,46 @@ msgstr "合計サイズ"
 msgid "Tracking"
 msgstr "追跡"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Translate"
 msgstr "翻訳"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Translate messages on this computer. Downloads contain language models only."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translate to"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translated to {language}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translating…"
+msgstr ""
+
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Translation"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translation Options"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translation Settings"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24461,6 +24741,16 @@ msgstr "送受信を使って{address}にサインインします"
 msgid "Use This Address"
 msgstr "このアドレスを使用"
 
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Use Translate on the message you are reading."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Use Translation settings to download or remove a model."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24688,6 +24978,11 @@ msgstr "送信前に待機"
 #, fuzzy
 msgid "Wait before sending"
 msgstr "送信前に待機"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Wait for the current translation task to finish."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

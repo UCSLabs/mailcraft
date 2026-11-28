@@ -1009,6 +1009,11 @@ msgid "About MailCraft"
 msgstr "Sobre o MailCraft"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "About {size} MB"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
@@ -2302,6 +2307,11 @@ msgstr "Água"
 msgid "Archive"
 msgstr "Arquivar"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Argos Translate installation instructions"
+msgstr ""
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -2733,7 +2743,7 @@ msgid "AutoArchive"
 msgstr "Arquivamento Automático"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "Automático"
@@ -3843,6 +3853,11 @@ msgid "Check Spelling…"
 msgstr "Verificar Ortografia…"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Check again"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Check both servers before you connect."
@@ -3877,6 +3892,11 @@ msgstr "Verificar novas fontes"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "Verificar novas versões"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Check language models"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3913,6 +3933,11 @@ msgstr "Verificado com sua autoridade certificadora"
 #, fuzzy
 msgid "Checking for a new version…"
 msgstr "Verificando se há uma nova versão…"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Checking language models…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4011,6 +4036,16 @@ msgid "Choose a signature file"
 msgstr "Escolha um ficheiro de assinatura"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose a supported translation language."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose a supported translation model."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "Choose a text, HTML, PNG, JPEG or GIF signature file."
@@ -4041,6 +4076,11 @@ msgid "Choose the kind of account"
 msgstr "Escolher o tipo de conta"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose the message language to translate it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Choose where to save the diagnostics: GitHub's page opens once they are saved."
@@ -4051,6 +4091,11 @@ msgstr "Escolha onde guardar os diagnósticos: a página do GitHub abre quando f
 #, fuzzy
 msgid "Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so."
 msgstr "Escolha se estas tarefas são enviadas ao To Do de uma conta Microsoft. Nada é enviado a menos que diga."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Choose whether to offer translation."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -5075,6 +5120,11 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Recortar não recebe parâmetros: recorta o que está selecionado"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Czech"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "DKIM"
@@ -5275,6 +5325,11 @@ msgstr "Conta predefinida"
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Idioma predefinido de ortografia"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Default translation language"
+msgstr ""
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -5545,6 +5600,11 @@ msgstr "Detalhes"
 #, fuzzy
 msgid "Details of {subject}"
 msgstr "Detalhes de {subject}"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Detect automatically"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -5835,7 +5895,7 @@ msgid "Double-click to open {name}"
 msgstr "Clique duas vezes para abrir {name}"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Download"
 msgstr "Transferir"
@@ -5978,6 +6038,16 @@ msgstr "Transferir novamente os bytes com que esta mensagem chegou"
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "Transferir de novo os bytes desta mensagem para verificar a assinatura digital"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Download the {pair} model in Translation settings."
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Download translation model"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -6057,6 +6127,11 @@ msgstr "A transferir {done} de {all}"
 #, fuzzy
 msgid "Downloading {done} of {all} · {large} large messages download when opened"
 msgstr "A transferir {done} de {all} · {large} mensagens grandes baixam ao abrir"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Downloading…"
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6159,6 +6234,11 @@ msgstr "Vence {when}"
 #, fuzzy
 msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 msgstr "Durante o desenvolvimento, o Google pode restringir a entrada a testadores aprovados. Em modo de teste, tokens de atualização do Google podem expirar em sete dias."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Dutch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
@@ -6485,6 +6565,11 @@ msgstr "Termina em"
 #, fuzzy
 msgid "Ends on a day"
 msgstr "Termina em um dia"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "English"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -7512,6 +7597,11 @@ msgstr "Livre"
 msgid "Free and Busy Times"
 msgstr "Horários Livres e Ocupados"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "French"
+msgstr ""
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -7667,6 +7757,11 @@ msgstr "Geral"
 #, fuzzy
 msgid "Georgia"
 msgstr "Georgia"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "German"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8161,6 +8256,11 @@ msgid "Header contains"
 msgstr "O cabeçalho contém"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Hebrew"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -8417,6 +8517,11 @@ msgstr "Como cancelar a subscrição"
 #, fuzzy
 msgid "How would you like to add it?"
 msgstr "Como gostaria de adicioná-lo?"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Hungarian"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -9044,6 +9149,11 @@ msgstr "Dentro da Minha Organização"
 msgid "Inspect View"
 msgstr "Inspecionar Exibição"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Install Argos Translate on this computer and make its commands available on PATH."
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9051,10 +9161,20 @@ msgid "Install Updates Automatically"
 msgstr "Instalar Atualizações Automaticamente"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Install the models for the languages you use. Translation between two other languages uses English in between."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Instalar atualizações automaticamente"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Installed"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -9326,6 +9446,11 @@ msgstr "Foi transferida antes de o MailCraft guardar os bytes com que chegou: Ve
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Foi enviada com uma encriptação mais antiga que não consegue saber se foi alterada pelo caminho, pelo que as suas imagens nunca são transferidas."
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Italian"
+msgstr ""
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9429,6 +9554,11 @@ msgstr "jan."
 #, fuzzy
 msgid "January"
 msgstr "janeiro"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Japanese"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -9785,6 +9915,11 @@ msgid "Language"
 msgstr "Idioma"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Language models"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Larger messages download when you open them. Choosing less removes nothing already downloaded."
@@ -10107,6 +10242,11 @@ msgstr "Carregando…"
 #, fuzzy
 msgid "Local mailbox"
 msgstr "Caixa de correio local"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/translation.rs
+msgid "Local translation is available in the desktop app."
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs
@@ -11130,6 +11270,11 @@ msgstr "Detalhes da mensagem"
 msgid "Message Preview"
 msgstr "Visualização da Mensagem"
 
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Message language"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11489,6 +11634,11 @@ msgstr "Minimizar"
 #, fuzzy
 msgid "Mobile"
 msgstr "Telemóvel"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Model licences and sources"
+msgstr ""
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
@@ -13584,6 +13734,11 @@ msgstr "Desativado"
 msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
 msgstr "Desativado: as imagens ficam só na memória e são descarregadas de novo quando forem necessárias, por isso o servidor delas pode ver mais aberturas."
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Offer message translation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -15016,6 +15171,11 @@ msgstr "Aponte para um para ver o motivo."
 msgid "Policy"
 msgstr "Política"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Polish"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15464,6 +15624,11 @@ msgstr "Painel de Leitura"
 msgid "Reading accounts from GNOME…"
 msgstr "Leitura de contas do GNOME…"
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+msgid "Reading pane"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -15755,7 +15920,7 @@ msgid "Reminders Window"
 msgstr "Janela de Lembretes"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Remover"
@@ -16024,6 +16189,11 @@ msgstr "Remover esta condição"
 msgid "Remove this exception"
 msgstr "Remover esta exceção"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Remove translation model"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16047,6 +16217,11 @@ msgstr "Remove o e-mail, calendários, contactos e tarefas neste telefone, suas 
 #, fuzzy
 msgid "Removing MailCraft's data isn't available here"
 msgstr "Remover os dados do MailCraft não está disponível aqui"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Removing…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -16522,6 +16697,11 @@ msgstr "Direita"
 msgid "Right before or after: {items}"
 msgstr "Logo antes ou depois: {items}"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Romanian"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -16669,6 +16849,11 @@ msgstr "Triste"
 #, fuzzy
 msgid "Safe Senders"
 msgstr "Remetentes Confiáveis"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Same as interface language"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18267,6 +18452,11 @@ msgid "Show Only This Calendar"
 msgstr "Mostrar Somente Este Calendário"
 
 #. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs
+msgid "Show Original"
+msgstr ""
+
+#. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Show Outlook's Favorites"
@@ -18952,6 +19142,11 @@ msgstr "Entra com: {how}"
 msgid "Signs with {key}"
 msgstr "Assina com {key}"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Simplified Chinese"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19017,6 +19212,11 @@ msgstr "Skype"
 #, fuzzy
 msgid "Skype for Business"
 msgstr "Skype for Business"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Slovenian"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19173,6 +19373,11 @@ msgstr "Espaço para e-mail, no máximo"
 #, fuzzy
 msgid "Spam level (SCL)"
 msgstr "Nível de spam (SCL)"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Spanish"
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -21077,6 +21282,11 @@ msgid "The local program receives the selected attachment and runs with your per
 msgstr "O programa local recebe o anexo selecionado e roda com suas permissões."
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The local translation could not be completed."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "The logo is the signature's first picture: add one with Insert Picture."
@@ -21195,6 +21405,11 @@ msgstr "A mensagem para o seu administrador não pôde ser criada."
 #, fuzzy
 msgid "The message has no such attachment"
 msgstr "A mensagem não tem esse anexo"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The message is already in the requested language."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -22363,6 +22578,26 @@ msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "As tarefas enviadas não puderam ser anotadas: {error}"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation download did not match its expected checksum."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation model could not be downloaded or loaded. Try again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation model could not be removed. Try again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "The translation task took too long. Try again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
@@ -22445,6 +22680,11 @@ msgstr "Não há caixa guardada para transferir"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Não existe essa conta"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "There is no text to translate in this message."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23442,6 +23682,11 @@ msgstr "Esta mensagem está encriptada de uma forma que o MailCraft ainda não c
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Esta mensagem está no Lixo Eletrônico: elimine em vez de cancelar a assinatura."
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "This message is too long to translate."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -24054,11 +24299,46 @@ msgstr "Tamanho total"
 msgid "Tracking"
 msgstr "Acompanhamento"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Translate"
 msgstr "Traduzir"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Translate messages on this computer. Downloads contain language models only."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translate to"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translated to {language}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translating…"
+msgstr ""
+
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+msgid "Translation"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translation Options"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Translation Settings"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24517,6 +24797,16 @@ msgstr "Use Enviar/Receber para entrar em {address}"
 msgid "Use This Address"
 msgstr "Usar Este Endereço"
 
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+msgid "Use Translate on the message you are reading."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Use Translation settings to download or remove a model."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24744,6 +25034,11 @@ msgstr "Aguardar Antes de Enviar"
 #, fuzzy
 msgid "Wait before sending"
 msgstr "Aguardar antes de enviar"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+msgid "Wait for the current translation task to finish."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
