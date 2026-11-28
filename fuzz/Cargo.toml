@@ -105,6 +105,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "managesieve"
+path = "fuzz_targets/managesieve.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "po"
 path = "fuzz_targets/po.rs"
 test = false
@@ -268,6 +275,13 @@ bench = false
 [[bin]]
 name = "spell"
 path = "fuzz_targets/spell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sieve_check"
+path = "fuzz_targets/sieve_check.rs"
 test = false
 doc = false
 bench = false

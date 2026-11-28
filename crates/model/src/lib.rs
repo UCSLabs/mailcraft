@@ -157,6 +157,11 @@ pub fn clean_name(s: &str) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// For leaving a number out of what is written when it is 0.
+pub(crate) fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
+}
+
 /// For leaving an id out of what is written when there is none.
 pub(crate) fn is_zero_id(id: &Id) -> bool {
     *id == 0
