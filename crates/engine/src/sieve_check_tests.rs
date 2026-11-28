@@ -433,6 +433,32 @@ proptest! {
     }
 }
 
+#[test]
+fn the_scripts_mailcraft_writes_pass() {
+    use mailcraft_model::auto_replies::{AutoReplyStatus, ExternalAudience};
+
+    use crate::sieve::{Owner, Vacation, vacation_script};
+    let owner = Owner { domain: "example.org".into(), addresses: vec!["ada@example.org".into()] };
+    for status in [AutoReplyStatus::AlwaysEnabled, AutoReplyStatus::Scheduled, AutoReplyStatus::Disabled] {
+        let vacation = Vacation {
+            status,
+            start: Some(1_795_507_200),
+            end: Some(1_796_112_000),
+            internal: "In \"quotes\" \\ and\nlines.".into(),
+            external: "Away.".into(),
+            audience: ExternalAudience::All,
+        };
+        let script = vacation_script(&vacation, &owner);
+        let server = vec![s("vacation"), s("date"), s("relational")];
+        let checked = check(&script, Some(&server)).unwrap_or_else(|p| panic!("{script}: {p:?}"));
+        assert!(checked.warnings.is_empty(), "{script}: {:?}", checked.warnings);
+        let (mut requires, mut needs) = (checked.requires, checked.needs);
+        requires.sort();
+        needs.sort();
+        assert_eq!(requires, needs, "{script}");
+    }
+}
+
 /// A raw NUL is refused wherever it is, a comment too (#2058).
 #[test]
 fn a_raw_nul_is_refused_even_in_a_comment() {

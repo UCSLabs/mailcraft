@@ -1,24 +1,46 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Sieve (RFC 5228) as MailCraft reads and quotes it (#2057): the bounded reader of a script's
-//! tokens and comments, with where each is ([`lex_or_why`], which says where and why a text stops
-//! being Sieve), and a value as one quoted string ([`quoted`]).
+//! The Sieve script (RFC 5228) MailCraft keeps on an IMAP account's server, through ManageSieve:
+//! written from what the owner set, and read back. One script, [`SCRIPT_NAME`], holds what
+//! MailCraft keeps there: for now the Automatic Replies (a `vacation` action, RFC 5230; the time
+//! range a `currentdate` test, RFC 5260 with RFC 5231's relational match).
 //!
-//! **Nothing in a value becomes Sieve.** A value goes into a script as one quoted string: a quote
-//! or a backslash in it is escaped, and a line break is a line break inside the string; nothing
-//! else of the language means anything inside one, so no value can end it early and add a command
-//! of its own. The reader ([`tokens`]) is the same grammar read back, bounded, and is what the
-//! tests check every value against.
+//! **Nothing in a value becomes Sieve.** Every value (a reply, an address, a time) goes into the
+//! script as one quoted string ([`quoted`]): a quote or a backslash in it is escaped, and a line
+//! break is a line break inside the string; nothing else of the language means anything inside
+//! one, so no value can end it early and add a command of its own. The reader ([`tokens`]) is the
+//! same grammar read back, bounded, and is what the tests check every script against.
 //!
-//! **A script is hostile.** It is read within [`MAX_SCRIPT`] bytes and [`MAX_TOKENS`] tokens, and
-//! nothing here panics on junk.
+//! **What is read back** is only ever the shape MailCraft writes ([`read_vacation`]); a script
+//! that has another shape, or was changed elsewhere, is not taken for MailCraft's own (the host
+//! compares its digest with the one kept, `mailcraft_model::SieveKept`).
 
 use std::ops::Range;
 
+use mailcraft_model::auto_replies::{AutoReplyStatus, ExternalAudience};
+use mailcraft_time::{DateTime, Timestamp};
+
+/// The name of MailCraft's script on the server.
+pub const SCRIPT_NAME: &str = "mailcraft";
 /// The largest script read back, in bytes (what the ManageSieve client takes).
 pub const MAX_SCRIPT: usize = 1 << 20;
 /// Most tokens read back from one script.
 const MAX_TOKENS: usize = 100_000;
+/// How many days pass before the same sender is answered again (RFC 5230 §4.1).
+pub const DAYS: u32 = 7;
+/// The `:handle` of each reply, which is also how the reader tells them apart.
+const INSIDE: &str = "mailcraft-internal";
+const OUTSIDE: &str = "mailcraft-external";
+/// The first line of every script MailCraft writes.
+pub(crate) const HEADER: &str = "# MailCraft: automatic replies kept on this server. Changed elsewhere, MailCraft leaves it as it is.";
+
+/// The SHA-256 digest of a script, in lower-case hexadecimal: what an account keeps of the script
+/// MailCraft last wrote ([`mailcraft_model::Account::sieve_written`]), as `mailcraft_net::sieve`
+/// compares it.
+pub fn digest(script: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(script.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
 
 /// One token of a script.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,4 +304,177 @@ fn text_block(s: &str) -> Result<(String, &str), LexFault> {
         value.push_str(line.strip_prefix('.').filter(|_| line.starts_with("..")).unwrap_or(line));
         value.push('\n');
     }
+}
+
+/// The Automatic Replies to write into the script.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vacation {
+    pub status: AutoReplyStatus,
+    /// The time range, for [`AutoReplyStatus::Scheduled`].
+    pub start: Option<Timestamp>,
+    pub end: Option<Timestamp>,
+    /// The reply to people at the account's own domain, and to everybody else.
+    pub internal: String,
+    pub external: String,
+    /// Who outside gets one: [`ExternalAudience::ContactsOnly`] can't be written (the server
+    /// doesn't have the owner's contacts), and is refused before it gets here.
+    pub audience: ExternalAudience,
+}
+
+/// The account a script is written for: its domain ("inside the organisation") and its own
+/// addresses (which the server takes as the owner's, RFC 5230 §4.5).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Owner {
+    pub domain: String,
+    pub addresses: Vec<String>,
+}
+
+/// `at` as the script compares it with the server's clock: `YYYY-MM-DDTHH:MM:SS`, in UTC (the
+/// `currentdate` test is told the zone `+0000`; the server's own value then carries `+00:00`
+/// after it, which compares as later than the bare time, so a start is reached on its second
+/// and an end is past on its second).
+fn utc(at: Timestamp) -> String {
+    DateTime::from_timestamp(at, 0).iso()
+}
+
+/// The extensions a script MailCraft writes may need, in the order its `require` names them.
+pub const EXTENSIONS: [&str; 3] = ["vacation", "date", "relational"];
+
+/// MailCraft's whole script: the Automatic Replies of `vacation` on `owner`'s account. The
+/// extensions it needs are the caller's to check.
+pub fn vacation_script(vacation: &Vacation, owner: &Owner) -> String {
+    let mut out = format!("{HEADER}\r\n");
+    let scheduled = vacation.status == AutoReplyStatus::Scheduled && vacation.start.is_some() && vacation.end.is_some();
+    let replies = vacation.status != AutoReplyStatus::Disabled;
+    let needed: Vec<&str> = EXTENSIONS.into_iter().filter(|e| replies && (*e == "vacation" || scheduled)).collect();
+    if !needed.is_empty() {
+        let names: Vec<String> = needed.iter().map(|e| quoted(e)).collect();
+        out.push_str(&format!("require [{}];\r\n", names.join(", ")));
+    }
+    if replies {
+        out.push_str(&vacation_section(vacation, owner, scheduled));
+    } else {
+        out.push_str("# Automatic replies are off.\r\n");
+    }
+    out
+}
+
+/// The replies, to go first in the script.
+fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> String {
+    let mut out = String::new();
+    let addresses: Vec<String> = owner.addresses.iter().map(|a| quoted(a)).collect();
+    let reply = |handle: &str, text: &str| {
+        format!("vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n", addresses.join(", "), quoted(handle), quoted(text))
+    };
+    let mut body = String::new();
+    let outside = vacation.audience != ExternalAudience::None;
+    if owner.domain.is_empty() {
+        // No domain to tell the organisation by: everybody gets the reply for outside, if anyone.
+        if outside {
+            body.push_str(&reply(OUTSIDE, &vacation.external));
+        }
+    } else {
+        body.push_str(&format!("if address :domain :is \"from\" {} {{\r\n    {}}}", quoted(&owner.domain), reply(INSIDE, &vacation.internal)));
+        if outside {
+            body.push_str(&format!(" else {{\r\n    {}}}", reply(OUTSIDE, &vacation.external)));
+        }
+        body.push_str("\r\n");
+    }
+    if let (true, Some(start), Some(end)) = (scheduled, vacation.start, vacation.end) {
+        out.push_str(&format!(
+            "if allof (currentdate :zone \"+0000\" :value \"ge\" \"iso8601\" {}, currentdate :zone \"+0000\" :value \"lt\" \"iso8601\" {}) {{\r\n",
+            quoted(&utc(start)),
+            quoted(&utc(end))
+        ));
+        out.push_str(&indented(&body));
+        out.push_str("}\r\n");
+    } else {
+        out.push_str(&body);
+    }
+    out
+}
+
+/// `body` (Sieve MailCraft wrote, with no comments) with each line that starts outside a quoted
+/// string indented by four spaces: a line of a reply's text, inside its string, is the reply's
+/// own and stays as it is (#2058).
+fn indented(body: &str) -> String {
+    let mut out = String::with_capacity(body.len().saturating_add(body.len() / 8));
+    let mut in_string = false;
+    for line in body.split_inclusive("\r\n") {
+        if !in_string {
+            out.push_str("    ");
+        }
+        out.push_str(line);
+        let mut escaped = false;
+        for c in line.chars() {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' if in_string => escaped = true,
+                '"' => in_string = !in_string,
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The Automatic Replies a script MailCraft wrote holds, read back through [`tokens`]; `None` for
+/// a script that isn't one of MailCraft's shape.
+pub fn read_vacation(script: &str) -> Option<Vacation> {
+    if !script.starts_with(HEADER) {
+        return None;
+    }
+    let tokens = tokens(script)?;
+    let mut vacation = Vacation {
+        status: AutoReplyStatus::Disabled,
+        start: None,
+        end: None,
+        internal: String::new(),
+        external: String::new(),
+        audience: ExternalAudience::None,
+    };
+    let mut replies = 0;
+    let mut at = 0;
+    while let Some(token) = tokens.get(at) {
+        match token {
+            Tok::Ident(word) if word == "vacation" => {
+                // `vacation` and its arguments, up to the `;`: the handle says which reply it is,
+                // and the last string is the reply.
+                let end = tokens.get(at..)?.iter().position(|t| *t == Tok::Punct(';'))?.checked_add(at)?;
+                let args = tokens.get(at.checked_add(1)?..end)?;
+                let handle = args.iter().position(|t| *t == Tok::Tag("handle".into())).and_then(|i| args.get(i.checked_add(1)?));
+                let Some(Tok::Str(text)) = args.last() else { return None };
+                match handle {
+                    Some(Tok::Str(h)) if h == INSIDE => vacation.internal = text.clone(),
+                    Some(Tok::Str(h)) if h == OUTSIDE => {
+                        vacation.external = text.clone();
+                        vacation.audience = ExternalAudience::All;
+                    }
+                    _ => return None,
+                }
+                replies += 1;
+                at = end;
+            }
+            Tok::Ident(word) if word == "currentdate" => {
+                // currentdate :zone "+0000" :value "ge"|"lt" "iso8601" "<time>"
+                let args = tokens.get(at.checked_add(1)?..at.checked_add(7)?)?;
+                let (Some(Tok::Str(how)), Some(Tok::Str(time))) = (args.get(3), args.get(5)) else { return None };
+                let (wall, _) = mailcraft_time::parse_iso(time)?;
+                let instant = wall.to_timestamp(0);
+                match how.as_str() {
+                    "ge" => vacation.start = Some(instant),
+                    "lt" => vacation.end = Some(instant),
+                    _ => return None,
+                }
+                at = at.checked_add(7)?;
+            }
+            _ => at = at.checked_add(1)?,
+        }
+    }
+    vacation.status = match (replies, vacation.start, vacation.end) {
+        (0, _, _) => AutoReplyStatus::Disabled,
+        (_, Some(_), Some(_)) => AutoReplyStatus::Scheduled,
+        _ => AutoReplyStatus::AlwaysEnabled,
+    };
+    Some(vacation)
 }
