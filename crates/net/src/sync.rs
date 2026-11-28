@@ -600,8 +600,8 @@ fn planned<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], microsoft:
     plan
 }
 
-/// The folders of mail a run will read, as a tree: each with the path of the folder it lies in
-/// (where the server names its parts apart and that folder is one of them).
+/// The folders of mail a run will read, each with its leaf name and the path of its parent
+/// when the server gives a hierarchy delimiter. The parent may be missing from the list.
 ///
 /// Each folder's parent is found by its name in an index made in one pass over the folders read
 /// (#991), the first of a name being the one: searching them all for each folder would be a
@@ -635,8 +635,11 @@ fn listed(plan: &[(&Mailbox, FolderKind)]) -> Vec<mailcraft_model::sync::ListedF
         } else {
             by_name.get(above).copied()
         };
-        let parent = at.and_then(|at| read.get(at)).map(|(other, _)| kinds::remote_name(other)).unwrap_or_default();
-        let name = if leaf.is_empty() || (parent.is_empty() && !above.is_empty()) { name } else { leaf };
+        let parent = at.and_then(|at| read.get(at)).map_or_else(
+            || if above.eq_ignore_ascii_case("inbox") { "INBOX".to_string() } else { above.to_string() },
+            |(other, _)| kinds::remote_name(other),
+        );
+        let name = if leaf.is_empty() { name } else { leaf };
         out.push(mailcraft_model::sync::ListedFolder { remote, kind: *kind, parent, name: name.to_string() });
     }
     out
@@ -1037,12 +1040,14 @@ pub(crate) fn remote_flags(message: &Fetched) -> RemoteFlags {
 /// The message a server handed over, with what the server knows about it.
 fn message_from(fetched: Fetched) -> Message {
     let flags = remote_flags(&fetched);
-    let mut message = mailcraft_mime_model::parse_fetched(fetched.body.as_deref().unwrap_or_default());
+    let mut message = mailcraft_mime_model::parse_fetched_unmarked(fetched.body.as_deref().unwrap_or_default());
     message.uid = fetched.uid;
     message.read = flags.read;
     message.flag = if flags.flagged { FlagStatus::Flagged } else { FlagStatus::None };
     message.answered = flags.answered;
     message.draft = flags.draft;
+    // The pictures its body draws, now that it is known whether it is a draft (left as it is).
+    mailcraft_mime_model::mark_drawn(&mut message);
     message.forwarded |= has(&fetched.flags, "$Forwarded");
     message.received = fetched.internal_date.as_deref().and_then(internal_date).unwrap_or(message.date);
     message
@@ -1659,6 +1664,10 @@ mod quote_tests;
 #[cfg(test)]
 #[path = "sync_size_tests.rs"]
 mod size_tests;
+
+#[cfg(test)]
+#[path = "sync_drawn_tests.rs"]
+mod drawn_tests;
 
 #[cfg(test)]
 #[path = "sync_many_folders_tests.rs"]
