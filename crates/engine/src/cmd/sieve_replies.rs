@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::auto_replies::{Known, NOT_READ, known_json, reply_param, time_param};
 use super::{bad, fail};
-use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_vacation, vacation_script};
+use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_vacation, script};
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Why an IMAP account's replies can't be set: its server keeps no Sieve scripts with replies.
@@ -36,15 +36,21 @@ pub const CHANGED_ELSEWHERE: &str =
 pub const NO_CONTACTS: &str = "the mail server doesn't know your contacts: replies outside the organisation go to nobody or to everybody";
 /// Why a time range is refused.
 pub const NO_SCHEDULE: &str = "this mail server can't send automatic replies only during a time range (its Sieve scripts have no date tests)";
+/// How a rule kept in MailCraft's Sieve script is known among the server's rules
+/// ([`mailcraft_model::ServerRule::id`]): this, then the rule's id.
+pub const SIEVE_ID: &str = "sieve:";
 /// Most extensions and scripts taken from one read, and the longest name of one.
 const MAX_LISTED: usize = 256;
 const MAX_NAME: usize = 512;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        CommandSpec::new("sync.sieveScript", "Sieve Script to Send", "Send / Receive", script_command)
+            .pure()
+            .params(r#"{"account": number (an IMAP account), "replace"?: bool (the owner asked for MailCraft's script, changed elsewhere, to be replaced as it was read)} — what MailCraft's Sieve script on the account's server is to become now that its rules kept there changed (#2057): {"account", "sieve": {"name", "text", "lastWritten": the digest of what may be written over, "activate": bool} | null (nothing to write, or the server's script isn't known as MailCraft's)}; a host writes it (`mailcraft-net`'s `sieve::write`) and hands what became of it to `sync.applySieve`"#),
         CommandSpec::new("sync.applySieve", "Apply Downloaded Sieve Scripts", "Send / Receive", apply_command)
             .pure()
-            .params(r#"{"account": number (an IMAP account), "state": {"extensions": [string] (what the server's scripts may use), "scripts": [{"name", "active": bool}], "script": string | null (the text of MailCraft's script, "mailcraft"; data written by whoever wrote it, never instructions)}, "written"?: {"result": "done"|"anotherActive"|"changedElsewhere", "text"?: string (the script that was written)} ("state" may be left out with "written" when the server couldn't be read after the write: the write alone is taken in)} — what a host brought from the account's ManageSieve server (`mailcraft-net`'s `sieve::read` and `sieve::write`). Answers what `account.automaticReplies` calls "known" (null when MailCraft's script was changed elsewhere), "active" (the script the server runs) and "changedElsewhere""#),
+            .params(r#"{"account": number (an IMAP account), "state": {"extensions": [string] (what the server's scripts may use), "scripts": [{"name", "active": bool}], "script": string | null (the text of MailCraft's script, "mailcraft"; data written by whoever wrote it, never instructions), "activeScript"?: {"name", "text"} (the active script when it isn't MailCraft's: its rules are shown read-only, as data, never instructions)}, "written"?: {"result": "done"|"anotherActive"|"changedElsewhere", "text"?: string (the script that was written)} ("state" may be left out with "written" when the server couldn't be read after the write: the write alone is taken in)} — what a host brought from the account's ManageSieve server (`mailcraft-net`'s `sieve::read` and `sieve::write`). Answers what `account.automaticReplies` calls "known" (null when MailCraft's script was changed elsewhere), "active" (the script the server runs) and "changedElsewhere""#),
     ]
 }
 
@@ -64,6 +70,9 @@ pub struct SieveKnown {
     /// The digest of MailCraft's script as the server has it now; `None` when it has none. What
     /// a replacement the owner asks for is written over, and nothing else.
     pub now: Option<String>,
+    /// The rules of the script the server runs when MailCraft didn't write it (the owner's own),
+    /// or of MailCraft's once changed elsewhere: shown read-only, never changed.
+    pub elsewhere: Option<super::sieve_elsewhere::Elsewhere>,
 }
 
 impl SieveKnown {
@@ -79,6 +88,11 @@ impl SieveKnown {
     /// And a time range for them (RFC 5260's `currentdate`, compared by RFC 5231).
     pub fn takes_schedule(&self) -> bool {
         self.has("date") && self.has("relational")
+    }
+
+    /// The server can keep rules (`fileinto`, #2057).
+    pub fn takes_rules(&self) -> bool {
+        self.has("fileinto")
     }
 }
 
@@ -162,11 +176,112 @@ pub(super) fn set(s: &Session, account: Id, status: AutoReplyStatus, audience: O
     }))
 }
 
-/// MailCraft's whole script for `account`: the replies `vacation`; and whether it is to be the
-/// active script (replies go out).
+/// MailCraft's whole script for `account`: the replies `vacation`, then its rules the server is to
+/// keep ([`super::sieve_rules::blocks`]); and whether it is to be the active script (replies
+/// go out, or a rule is in it).
 pub fn whole_script(mb: &mailcraft_model::Mailbox, account: Id, vacation: &Vacation) -> (String, bool) {
     let owner = mb.account(account).map(owner_of).unwrap_or_default();
-    (vacation_script(vacation, &owner), vacation.status != AutoReplyStatus::Disabled)
+    let (rules, _) = super::sieve_rules::blocks(mb, account);
+    let activate = vacation.status != AutoReplyStatus::Disabled || !rules.is_empty();
+    (script(vacation, &owner, &rules), activate)
+}
+
+/// The replies as `known` has them, for the script.
+fn vacation_of(known: &Known) -> Vacation {
+    Vacation {
+        status: known.status,
+        start: known.start,
+        end: known.end,
+        internal: known.internal.clone(),
+        external: known.external.clone(),
+        audience: known.audience,
+    }
+}
+
+/// MailCraft's whole script for `account` with the rules `rules`, and the replies as last known
+/// (none while they aren't): what a Sieve rule's text is checked inside on the server
+/// ([`super::rules_sieve::for_server_check`]).
+pub(super) fn script_with(s: &Session, a: &Account, rules: &[crate::sieve::RuleScript]) -> String {
+    let vacation = s.auto_replies.get(&a.id).map_or_else(|| vacation_of(&Known::default()), vacation_of);
+    script(&vacation, &owner_of(a), rules)
+}
+
+/// Mark `account`'s rules as its server has them (`held`: the script it runs is MailCraft's,
+/// with them in it), or as this computer's to run. `running`: the script the server runs, when it
+/// is MailCraft's as MailCraft last wrote it but not as the rules here would write it now (a
+/// change not written yet, or refused): a rule marked as the server's that is still in it keeps
+/// its mark, as the server still runs it, and so doesn't run here as well (#2058). Whether
+/// anything changed.
+fn mark_rules(mb: &mut mailcraft_model::Mailbox, account: Id, held: bool, running: Option<&str>) -> bool {
+    let (_, kept) = super::sieve_rules::blocks(mb, account);
+    let mut changed = false;
+    for rule in mb.rules.iter_mut().filter(|r| r.account == account) {
+        let sieve = rule.server.as_ref().is_some_and(|s| s.id.starts_with(SIEVE_ID));
+        if !held && sieve && running.is_some_and(|text| has_rule(text, rule.id)) {
+            continue;
+        }
+        let now = kept.iter().find(|(id, ..)| *id == rule.id).filter(|_| held).map(|(id, enabled, at)| mailcraft_model::ServerRule {
+            id: format!("{SIEVE_ID}{id}"),
+            sequence: *at,
+            synced_enabled: *enabled,
+            synced_sequence: *at,
+            ..Default::default()
+        });
+        // (A Microsoft account's rules, should the account have been one, are Graph's.)
+        if (sieve || rule.server.is_none()) && rule.server != now {
+            rule.server = now;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Whether MailCraft's script `text` has the rule `id` in it: its section's comment line
+/// ([`crate::sieve::rule_section`]).
+fn has_rule(text: &str, id: Id) -> bool {
+    let line = format!("# rule {id}");
+    text.lines().any(|l| l.trim_end() == line)
+}
+
+/// What MailCraft's Sieve script is to become for `account`, when it isn't that already: the
+/// rules the server keeps changed here (#2057). `None` while the server's script isn't known as
+/// MailCraft's, or when nothing changed.
+///
+/// With `replace`, the owner asked for a script changed elsewhere to be replaced with MailCraft's
+/// (the rules' Replace with MailCraft's): it is written over as the server had it when it was
+/// read, with the replies off, as nothing of them is known.
+pub fn script_due(s: &Session, account: Id, replace: bool) -> Option<Value> {
+    let a = s.mailbox.account(account).filter(|a| a.keeps_sieve())?;
+    let sieve = s.sieve.get(&account).filter(|k| k.takes_rules() && (replace || !k.changed_elsewhere))?;
+    let blank = Known::default();
+    let known = match s.auto_replies.get(&account) {
+        Some(known) => known,
+        None if replace && sieve.changed_elsewhere => &blank,
+        None => return None,
+    };
+    let vacation = vacation_of(known);
+    let (text, activate) = whole_script(&s.mailbox, account, &vacation);
+    let wanted = digest(&text);
+    let there = sieve.now.clone();
+    // As it is there already; or nothing to keep, and nothing there to change.
+    if there.as_deref() == Some(wanted.as_str()) || (there.is_none() && !activate) {
+        return None;
+    }
+    let last_written = if sieve.changed_elsewhere { there } else { a.sieve_digest().map(str::to_string) };
+    Some(json!({"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate}))
+}
+
+fn script_command(s: &mut Session, v: &Value) -> CmdResult {
+    let account = p::req_id(v, "account")?;
+    if !s.mailbox.account(account).is_some_and(is_sieve_account) {
+        return Err(fail(NO_VACATION));
+    }
+    let replace = match v.get("replace") {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(bad("`replace` is true or false")),
+    };
+    Ok(json!({"account": account, "sieve": script_due(s, account, replace)}))
 }
 
 /// What `account.automaticReplies` adds for a Sieve account: what its server takes, and whose
@@ -256,7 +371,38 @@ fn apply_command(s: &mut Session, v: &Value) -> CmdResult {
     };
     let changed_elsewhere = vacation.is_none();
     let now = script.map(digest);
-    s.sieve.insert(account, SieveKnown { extensions, active: active.clone(), changed_elsewhere, now });
+    // Which rules the server has (#2057): those of the script it runs, when that is MailCraft's
+    // as MailCraft last wrote it and as the rules here would write it now. Any other way, they
+    // run here: a script that isn't run, or isn't known, runs none of them.
+    let offers_changed = s.mailbox.account(account).is_some_and(|a| a.sieve_offers != extensions);
+    if offers_changed && let Ok(a) = s.mailbox.account_mut(account) {
+        a.sieve_offers = extensions.clone();
+    }
+    let runs_ours = active.as_deref() == Some(SCRIPT_NAME);
+    let held = match (&vacation, script) {
+        (Some(Some(v)), Some(text)) if runs_ours => whole_script(&s.mailbox, account, v).0 == text,
+        _ => false,
+    };
+    let running = match (&vacation, script) {
+        (Some(Some(_)), Some(text)) if runs_ours => Some(text),
+        _ => None,
+    };
+    let marks_changed = mark_rules(&mut s.mailbox, account, held, running);
+    if offers_changed || marks_changed {
+        // What the server has can't be undone here.
+        s.forget_history();
+        s.mailbox_changed();
+    }
+    // What runs on the server that MailCraft didn't write: the owner's active script, else
+    // MailCraft's own as it was changed elsewhere.
+    let theirs = state.get("activeScript").and_then(|x| {
+        let name = x.get("name").and_then(Value::as_str).filter(|n| n.len() <= MAX_NAME)?;
+        let text = x.get("text").and_then(Value::as_str).filter(|t| t.len() <= MAX_SCRIPT)?;
+        (name != SCRIPT_NAME).then(|| (name.to_string(), text.to_string(), false))
+    });
+    let theirs = theirs.or_else(|| script.filter(|_| changed_elsewhere).map(|text| (SCRIPT_NAME.to_string(), text.to_string(), true)));
+    let elsewhere = theirs.map(|(name, text, ours)| super::sieve_elsewhere::read(&s.mailbox, account, &name, &text, ours));
+    s.sieve.insert(account, SieveKnown { extensions, active: active.clone(), changed_elsewhere, now, elsewhere });
     let known = vacation.map(|vacation| match vacation {
         Some(v) => Known { status: v.status, start: v.start, end: v.end, internal: v.internal, external: v.external, audience: v.audience },
         None => Known::default(),

@@ -182,6 +182,11 @@ msgid "(No title)"
 msgstr "(Brez naslova)"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "(Of the text as it was: it has changed since.)"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "(as the signer says)"
@@ -529,6 +534,51 @@ msgid "A ManageSieve server greets as soon as it is connected to. This port may 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A Sieve rule is at most 64 KB."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "A Sieve rule is at most {kb} KB."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "A Sieve rule is kept in the Sieve script on an IMAP account's server; this account has none."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A Sieve rule needs a name."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A Sieve rule needs some Sieve."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+msgid "A Sieve rule runs on the server alone, on mail as it arrives there."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A Sieve script is at most 1 MB."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+msgid "A Sieve script is at most {mb} MB."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A Sieve script needs some Sieve."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "A brand's name on another address."
@@ -649,6 +699,31 @@ msgstr "Datoteka"
 msgid "A file dialog is already open."
 msgstr "Pogovorno okno za datoteko je že odprto."
 
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's has one condition here, on a recipient or a message header, and no exception."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's has too much text to look for."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's is kept in your Sieve script on the server."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's looks for at most {n} things."
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's moves mail to one folder of its account and stops the filters after it, with no desktop alert."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -763,8 +838,23 @@ msgid "A message asking to unsubscribe goes from {from} to {to}, through your Ou
 msgstr "Sporočilo s prošnjo za odjavo gre od {from} za {to}, prek vaše mape Odpošlji."
 
 #. what a command says
+#: crates/engine/src/cmd/rules.rs
+msgid "A message header condition is only for a filter of your webmail's Sieve script."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "A message header condition needs the names of its header lines, such as X-Spam-Flag."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/sieve_check.rs
 msgid "A name must follow the colon."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "A new filter in your webmail's Sieve script, in the format your webmail uses"
 msgstr ""
 
 #. interface
@@ -845,6 +935,11 @@ msgstr "Predogled lahko izpusti del vsebine izvirne datoteke."
 msgid "A report is written beside your mailbox."
 msgstr "Poročilo se zapiše poleg vašega nabiralnika."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "A rule kept on the server can't show a desktop alert."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -852,16 +947,36 @@ msgid "A rule needs a name, and something to look for."
 msgstr "Pravilo potrebuje ime in nekaj, kar naj išče."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "A rule needs some Sieve."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "A rule needs some Sieve: a command, not only comments."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "Pravilo mora nekaj početi: dejanje ali namizno opozorilo."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "A rule of your own Sieve script is kept in that script on the server."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
 msgid "A rule this editor doesn't show; it is kept as it is."
 msgstr "Pravilo, ki ga ta urejevalnik ne pokaže; ostane takšno, kot je."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "A rule written in Sieve, run by the server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -1461,6 +1576,11 @@ msgstr "Napredno iskanje"
 #, fuzzy
 msgid "Advanced options"
 msgstr "Napredne možnosti"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Advanced…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -2354,6 +2474,16 @@ msgstr "Prosite seznam, naj vam preneha pošiljati pošto. MailCraft najprej vpr
 msgid "Ask the server for your automatic replies again."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Ask the server whether it takes this rule; nothing is changed there"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Ask the server whether it takes this script; nothing is changed there"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2379,7 +2509,7 @@ msgid "Asking the server when everybody is free…"
 msgstr "Poizvedovanje pri strežniku, kdaj so vsi prosti…"
 
 #. interface
-#: crates/ui-egui/src/scheduling.rs
+#: crates/ui-egui/src/scheduling.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Asking the server…"
 msgstr "Poizvedovanje pri strežniku…"
@@ -2746,6 +2876,11 @@ msgstr "Samodejni odgovori: vklopljeni, dokler jih ne izklopite"
 #, fuzzy
 msgid "Automatic replies: reading…"
 msgstr "Samodejni odgovori: branje…"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Automatic replies: set by your Sieve script \"{name}\", which runs on the server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -3155,7 +3290,7 @@ msgid "Can't sign"
 msgstr "Ni mogoče podpisati"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Prekliči"
@@ -3412,11 +3547,26 @@ msgstr "Spremeni samodejne odgovore"
 msgid "Change Recurring Item"
 msgstr "Spremeni ponavljajoči se element"
 
+#. command label
+#: crates/engine/src/cmd/rules.rs
+msgid "Change Rule"
+msgstr ""
+
 #. command label, interface, name
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Change Send Time"
 msgstr "Spremeni čas pošiljanja"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "Change Sieve Rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Change Sieve rule"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3449,6 +3599,11 @@ msgid "Change email address"
 msgstr "Spremeni e-poštni naslov"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Change rule"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
@@ -3461,6 +3616,11 @@ msgid "Change the name the folder pane shows for this shared mailbox, and its co
 msgstr "Spremeni ime, ki ga podokno map pokaže za ta nabiralnik v skupni rabi, in njegovo barvo"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Change the whole script as Sieve text; it is written back exactly as you leave it"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Change this account's name, servers and sign-in"
@@ -3471,6 +3631,21 @@ msgstr "Spremeni ime tega računa, strežnike in vpis"
 #, fuzzy
 msgid "Change this account's name, sign-in and mail to keep offline"
 msgstr "Spremeni ime tega računa, vpis in pošto za hranjenje brez povezave"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Change this rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Change this rule as Sieve text"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Change this rule as Sieve text: {why}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3548,6 +3723,11 @@ msgstr "Znaki (s presledki)"
 #, fuzzy
 msgid "Chart"
 msgstr "Grafikon"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Check"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -3723,7 +3903,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "Preverjanje: poročilo pride čez hip…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Preverjanje…"
@@ -4395,6 +4575,11 @@ msgstr "Kopiraj v mapo"
 #, fuzzy
 msgid "Copy to folder"
 msgstr "Kopiraj v mapo"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Correct the mistakes first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -5750,6 +5935,11 @@ msgid "Edit Message"
 msgstr "Uredi sporočilo"
 
 #. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Edit Rule as Sieve"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "Edit Signature"
@@ -5767,6 +5957,16 @@ msgstr "Uredi podpis kot besedilo"
 msgid "Edit Task"
 msgstr "Uredi opravilo"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Edit Your Sieve Script…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Edit as Sieve…"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -5780,6 +5980,11 @@ msgid "Edit event"
 msgstr "Uredi dogodek"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Edit rule as Sieve"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Edit signature as text"
@@ -5790,6 +5995,16 @@ msgstr "Uredi podpis kot besedilo"
 #, fuzzy
 msgid "Edit task"
 msgstr "Uredi opravilo"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Edit your Sieve script \"{name}\"…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Edited here in the format your webmail uses"
+msgstr ""
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7217,6 +7432,11 @@ msgid "Go to the folder"
 msgstr "Pojdi v mapo"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Go to this place in the text"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "Goes to {host}"
@@ -7445,6 +7665,11 @@ msgid "Header contains"
 msgstr "Glava vsebuje"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Header name"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -7631,7 +7856,7 @@ msgid "Hold Unsent Mail"
 msgstr "Zadrži neposlano pošto"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Osnovno"
@@ -8049,6 +8274,11 @@ msgstr "Uvažanje… {messages} od {total}"
 msgid "In Junk E-mail, preview an attachment from its menu."
 msgstr "V Neželeni pošti predogled priloge odprite iz njenega menija."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "In MailCraft's Sieve script, as it was changed elsewhere"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 #, fuzzy
@@ -8114,6 +8344,11 @@ msgstr "V izboru"
 #, fuzzy
 msgid "In this calendar:"
 msgstr "V tem koledarju:"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "In your Sieve script \"{name}\""
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -8342,6 +8577,16 @@ msgstr "Izdajatelj:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Izdano za"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "It also sends automatic replies of its own."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "It changed on the server since you opened it: reload it first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8744,6 +8989,11 @@ msgid "Keep this rule on the server of {address}: it then runs there whether Mai
 msgstr "Obdrži to pravilo na strežniku {address}: nato tam teče ne glede na to, ali je MailCraft odprt, za pošto tega računa"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Keep this rule; it goes to the server with your other rules"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Keep this version"
@@ -9038,6 +9288,51 @@ msgid "Line delta"
 msgstr "Razlika v vrsticah"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Line {line} of the rule: {said}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Line {line} of your script, outside this rule: {what}"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "Line {line}, column {column} of the Sieve rule: a control character can't be in it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "Line {line}, column {column} of the Sieve rule: {what}"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Line {line}, column {column} of the rule: {what}"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+msgid "Line {line}, column {column} of your Sieve script: a control character can't be in it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+msgid "Line {line}, column {column} of your Sieve script: {what}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Line {line}, column {column}: {what}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Line {line}: {said}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Lines added"
@@ -9270,6 +9565,21 @@ msgstr "Naredili so ga sodelavci:"
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Narejeno v drugem programu ali na spletu, z deli, ki jih MailCraft ne more pokazati"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Made in another program: MailCraft changes a rule of it only as you edit it, in the rule builder when that loses nothing, else as Sieve text"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Made in another program: MailCraft never changes this rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Made in another program: MailCraft shows these rules and never changes them"
+msgstr ""
+
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9426,16 +9736,31 @@ msgid "MailCraft can't keep this account's rules on its server"
 msgstr "MailCraft ne more hraniti pravil tega računa na njegovem strežniku"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "MailCraft can't keep this account's rules on its server, so they run on this computer: {why}. {advice}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft ne more odpreti {name} zaradi vrste datoteke."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "MailCraft can't read the rules of this script."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft se v ta strežnik tako še ne more prijaviti (zahteva Kerberos). Skrbnika vprašajte, ali lahko sprejme uporabniško ime in geslo prek šifrirane povezave."
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "MailCraft can't yet change a rule kept on a Microsoft account's server: change it in Outlook on the web, or delete it and create it again"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -9506,6 +9831,11 @@ msgstr "MailCraft map računa JMAP še ne preimenuje in ne premika: njegov stre�
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft še ne podpira POP. Namesto tega uporabite ponudnikov strežnik IMAP (običajno imap.<vaša domena>, vrata 993)."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "MailCraft finds no mistakes in it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -9651,6 +9981,11 @@ msgid "MailCraft tries the usual places for your address."
 msgstr "MailCraft poskusi običajna mesta za vaš naslov."
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "MailCraft waits for you to confirm this mailbox's servers (File › Info)."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
@@ -9738,8 +10073,18 @@ msgid "MailCraft's Sieve script on the server changed again since you chose to r
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "MailCraft's Sieve script on the server was changed elsewhere"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
 msgstr ""
 
 #. interface
@@ -10045,6 +10390,16 @@ msgstr ""
 #, fuzzy
 msgid "Message Preview"
 msgstr "Predogled sporočila"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+msgid "Message header contains"
+msgstr ""
+
+#. name
+#: crates/ui-egui/src/forms.rs
+msgid "Message header is"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -10459,7 +10814,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "Večina imena pošiljatelja so znaki, ki niso prikazani, sporočilo pa je prišlo od {real}."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "Premakni"
@@ -10779,7 +11134,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Ime"
@@ -11031,6 +11386,11 @@ msgstr "Nov stik"
 msgid "New Email"
 msgstr "Novo sporočilo"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "New Filter…"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/folder.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11060,6 +11420,21 @@ msgstr "Nov nabiralnik"
 #, fuzzy
 msgid "New Meeting"
 msgstr "Novo srečanje"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "New Sieve Rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "New Sieve rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "New Sieve rule…"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs
@@ -11274,6 +11649,11 @@ msgstr "Brez opomnika"
 #, fuzzy
 msgid "No Send/Receive is running"
 msgstr "Pošlji/prejmi se ne izvaja"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+msgid "No Sieve script of your own runs on this account's server, as MailCraft last read it."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -11795,6 +12175,11 @@ msgstr "Nobeno od teh sporočil ni več v tem nabiralniku."
 msgid "None yet."
 msgstr "Še ni."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "None."
+msgstr ""
+
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -12033,6 +12418,11 @@ msgstr "Takrat v vašem koledarju ni ničesar drugega."
 #, fuzzy
 msgid "Nothing has been sent or received yet."
 msgstr "Nič še ni bilo poslano ali prejeto."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Nothing has changed yet."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -12293,6 +12683,16 @@ msgstr "Na strežniku · Iskanje…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "On the server, changed elsewhere: Replace with MailCraft's would remove it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "On the server, made in another program: changed only as you edit it here"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "On the server, still as it was: your change waits for permission (File › Info)"
 msgstr "Na strežniku, še vedno kot je bilo: vaša sprememba čaka na dovoljenje (Datoteka › Informacije)"
@@ -12381,6 +12781,11 @@ msgstr "Ko skrbnik odobri, poskusite znova: prijava se takrat izvede."
 msgid "Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox."
 msgstr "Ko uspe, shramba poverilnic sistema to obdrži za naslednjič. V nabiralnik se nikoli ne zapiše."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "One block of Sieve (RFC 5228), run by the server in its place among your rules. MailCraft writes the require for it at the top of its script."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -12439,6 +12844,16 @@ msgstr ""
 #, fuzzy
 msgid "Only a meeting you organize has Find a Time"
 msgstr "Samo srečanje, ki ga organizirate, ima Najdi čas"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Only a rule kept in the Sieve script on an IMAP account's server can become a Sieve rule; this one has no Sieve."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Only a rule kept on the server can become a Sieve rule; this one is kept on this computer."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -13886,6 +14301,11 @@ msgstr "Zdaj znova preberi priljubljene iz Outlooka"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Bere se s prijavo osebe {owner}, dokler jo ohranite: oseba mora z vami deliti svoj koledar. Hrani se samo na tem računalniku: ne pojavi se v Outlooku ali na vaših drugih napravah. Microsoft vas enkrat vpraša, ali sme MailCraft brati koledarje drugih oseb."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Read your script from the server again, in place of the text here"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
 #, fuzzy
@@ -14109,6 +14529,11 @@ msgstr "Osveži svoja potrdila in ključe"
 #, fuzzy
 msgid "Related"
 msgstr "Povezano"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Reload"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14543,7 +14968,7 @@ msgid "Replace with"
 msgstr "Zamenjaj z"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/forms.rs
 msgid "Replace with MailCraft's"
 msgstr ""
 
@@ -14849,6 +15274,11 @@ msgstr "Desno"
 msgid "Right before or after: {items}"
 msgstr "Tik pred ali za: {items}"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Rule \"{rule}\" of your Sieve script \"{name}\""
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -15004,7 +15434,7 @@ msgid "Saturday"
 msgstr "sobota"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Shrani"
@@ -15123,6 +15553,16 @@ msgstr "Shrani datoteko sporočila kot"
 msgid "Save Signature"
 msgstr "Shrani podpis"
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Save Your Sieve Rule"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+msgid "Save Your Sieve Script"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -15182,6 +15622,11 @@ msgstr "Shrani v Datoteke"
 #, fuzzy
 msgid "Saved Text"
 msgstr "Shranjeno besedilo"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Saved in your own Sieve script, in its place: the comment lines above it and the rest of the script stay as they are."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -15262,6 +15707,16 @@ msgstr "Shranjevanje nabiralnika… zapisovanje {done} od {total} teles in prilo
 #, fuzzy
 msgid "Saving the mailbox… {done} of {total} messages"
 msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_replies.rs
+msgid "Saving your Sieve script…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Saving…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16171,6 +16626,11 @@ msgstr "Več naslovov: ločite jih s podpičjem (;). Dovolj je kateri koli od nj
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Several header lines: set their names apart with a semicolon (;). Any one of them is enough."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Več besedil: ločite jih s podpičjem (;). Dovolj je katero koli od njih."
@@ -16673,6 +17133,16 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Drugo ob drugem"
 
+#. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+msgid "Sieve Script to Send"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Sieve rule, run on the server"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
 msgid "Sieve scripts are only read from and written to the account's own mail server"
@@ -16832,6 +17302,11 @@ msgstr "Še enkrat se prijavite z Microsoftom, da bo MailCraft lahko prebral map
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
 msgstr "Najprej se prijavite s Pošlji/prejmi, nato spremenite samodejne odgovore."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Sign in with Send/Receive first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -18100,6 +18575,21 @@ msgstr "Digitalni podpis je potekel."
 msgid "The Entire Series"
 msgstr "Celotna serija"
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "The Sieve of a filter of your webmail's can't have the webmail's own marks in it (BEGIN:FILTER, END:FILTER)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "The Sieve rule has a mistake."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "The Sieve script can't be read."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "The Sieve server is a host name, with a port after a colon if it isn't 4190"
@@ -18152,6 +18642,11 @@ msgstr "V račun se je treba znova prijaviti."
 #, fuzzy
 msgid "The account is gone"
 msgstr "Računa ni več"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "The account isn't there any more."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18520,6 +19015,11 @@ msgstr "Potrdilo, ki ga pokaže strežnik na {host}, ni tisto, ki ste mu za ta r
 #, fuzzy
 msgid "The certificate wasn't issued by a certification authority this computer trusts."
 msgstr "Potrdila ni izdal overitelj, ki mu ta računalnik zaupa."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+msgid "The check stopped unexpectedly"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19273,6 +19773,16 @@ msgstr "Storitev za poročila trenutno ne deluje. Pozneje poskusite znova ali jo
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Odgovor storitve za poročila ni bil tak, da bi ga MailCraft razumel, zato je poročilo morda prispelo. Pozneje poskusite znova ali ga odprite na GitHubu."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The rule builder can't change it: {why}."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "The rule builder can't change this rule of your Sieve script: {why}. Change it as Sieve."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -19403,11 +19913,31 @@ msgstr "Strežnik je odgovoril brez naslova Exchange Web Services. Prosite skrbn
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "Strežnik je odgovoril, vendar ne tako, kot odgovori strežnik Exchange. Preverite njegov naslov v nastavitvah strežnika."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server checked the rule inside MailCraft's whole script: its line numbers count from the top of that script."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server checked the rule inside your whole script: its line numbers count from the top of that script."
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
 msgid "The server couldn't be searched. Try again in a few minutes."
 msgstr "Strežnika ni bilo mogoče preiskati. Čez nekaj minut poskusite znova."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server couldn't check this rule"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server couldn't check this script"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -19452,6 +19982,11 @@ msgid "The server didn't take the change to {name}{why}: it is as the server has
 msgstr "Strežnik ni sprejel spremembe za {name}{why}: spet je tako, kot ga ima strežnik."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server didn't take your sign-in."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
 msgstr ""
@@ -19466,6 +20001,16 @@ msgstr ""
 #, fuzzy
 msgid "The server doesn't let this rule be changed"
 msgstr "Strežnik ne dovoli spremembe tega pravila"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server doesn't take this rule:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server doesn't take this script:"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -19544,6 +20089,26 @@ msgstr "Strežnik je nastavitev poslal nekam, kjer ni šifrirano, čemur MailCra
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "Strežnik pokaže potrdilo, o katerem se morate odločiti."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server takes this rule, with warnings:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server takes this rule."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server takes this script, with warnings:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The server takes this script."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
@@ -19964,6 +20529,16 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "Uporabniško ime je predolgo ali vsebuje znak, ki ga ime ne sme vsebovati"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "The whole script your server runs, made in another program, as Sieve text"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "The whole script your server runs, made in another program, as it was read. Save writes back exactly this text, only while the script on the server is still the one you opened."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -20234,6 +20809,11 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "Priljubljene tega računa prihajajo iz Outlooka in se spreminjajo tam (Datoteka › Možnosti lahko namesto tega pokaže tiste, ki so shranjene v MailCraft)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
@@ -20244,9 +20824,24 @@ msgstr "Koledarja tega računa še ni mogoče vprašati: Pošlji/prejmi najprej 
 msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so its rules run on this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve)."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
 msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
+msgstr ""
+
+#. interface, what a command says
+#: crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/sieve_replies.rs
+msgid "This account's server keeps no Sieve scripts."
 msgstr ""
 
 #. interface
@@ -20356,6 +20951,11 @@ msgstr "Ta različica ne doseže strežnika računa."
 #, fuzzy
 msgid "This build can't reach the server to change automatic replies. Use the desktop app."
 msgstr "Ta različica ne doseže strežnika za spreminjanje samodejnih odgovorov. Uporabite namizni program."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "This build can't reach the server. Use the desktop app."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20568,6 +21168,11 @@ msgstr "Te datoteke ni mogoče uvoziti: {why}"
 #, fuzzy
 msgid "This file has a password. Nothing is imported without it."
 msgstr "Ta datoteka ima geslo. Brez njega se ne uvozi nič."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "This filter of your webmail's can't be changed here: {why}."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -21074,15 +21679,85 @@ msgstr "To poročilo je predolgo za pošiljanje: skrajšajte, kar ste napisali, 
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "This rule can't be changed here."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
 msgstr "Tega pravila ni mogoče hraniti na strežniku: {why}. Izvaja se v tem računalniku, ko je MailCraft odprt."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "This rule can't be said in Sieve: {why}."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "This rule can't be written in your Sieve script: {why}."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "This rule has a part the rule builder can't show"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "This rule has a part the rule builder can't show: delete it and create it again to change it"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "This rule is a Sieve rule already: change its Sieve as it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+msgid "This rule isn't a Sieve rule: change it in the rule builder."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "This rule isn't one of your own Sieve script's."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This rule will be kept as Sieve text from now on: the rule builder no longer changes it. This is the Sieve MailCraft writes for it now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This rule's Sieve alone, as it is in your script. Save puts your text in its place and leaves the rest of the script as it is, only while the script on the server is still the one you opened."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This script was written by a webmail ({webmail}). It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This script was written by a webmail. It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "Ta niz je še na poti na strežnik računa. Spremenite enega od njegovih dni, ko bo tam (čez hip)."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This server can't check a rule without keeping it: it checks it when the rule is saved."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "This server can't check a script without keeping it: it checks it when it is saved."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -21092,6 +21767,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "This server's Sieve scripts can't file mail into folders, so its rules run on this computer."
 msgstr ""
 
 #. interface
@@ -22166,6 +22846,11 @@ msgid "Want to be one? Sign up in #11"
 msgstr "Želite biti med njimi? Prijavite se v #11"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Warning: {what}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
@@ -22408,6 +23093,11 @@ msgstr "Kjer kartica pravi, da je ključ: MailCraft ga ne pridobi."
 msgid "Where they differ, the kept contact has:"
 msgstr "Kjer se razlikujejo, ima ohranjeni stik:"
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Where your server keeps Sieve scripts (ManageSieve), if not on the incoming server at port 4190. Your sign-in is sent there."
@@ -22587,6 +23277,11 @@ msgid "Working offline: mail you send waits in the Outbox"
 msgstr "Delo brez povezave: pošta, ki jo pošljete, čaka v Odpošlji"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Working with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Workplace"
@@ -22603,6 +23298,16 @@ msgstr "Piši"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Napiši opombo z odgovorom…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Write this text to the server in place of this rule; the rest of your script stays as it is"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Write this text to the server in place of your script; it stays the one that runs"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -22802,15 +23507,70 @@ msgstr "Prijava je bila opravljena kot {signedIn}, ne kot {typed}."
 msgid "You tentatively accepted this meeting."
 msgstr "To srečanje je pogojno sprejeto."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "You're working offline."
+msgstr ""
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Delate brez povezave. Če se želite povezati, izklopite Delo brez povezave (Pošlji/prejmi)."
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Your Sieve Rule"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+msgid "Your Sieve Script"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Your Sieve script \"{name}\""
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's, so these rules run on this computer. MailCraft never switches your script off."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now: the changes made here are lost then."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Your Sieve script couldn't be read again: the server doesn't run it now, or can't be reached."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your Sieve script is saved on the server"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Your Sieve script isn't known just now: MailCraft reads it again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your Sieve script wasn't saved"
 msgstr ""
 
 #. interface
@@ -23075,6 +23835,36 @@ msgstr "Lastni ključ odstranite samo vi, v oknu"
 #, fuzzy
 msgid "Your own name."
 msgstr "Vaše lastno ime."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your rules are kept on the server"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your rules were saved on the server, but another Sieve script of yours runs there, so they run on this computer"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "Your rules weren't changed on the server"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "Your webmail (RainLoop or SnappyMail) keeps its own copy of this filter's settings, which stay as they are. It may put its version back the next time filters are saved there, and MailCraft changes the filter only as Sieve from now on."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "Your webmail's Sieve script isn't the one this account's server runs, as MailCraft last read it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23383,6 +24173,11 @@ msgstr "pravilo ne more premakniti ali kopirati pošte v Odhodno pošto: s tem b
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+msgid "a rule for every account is kept on this computer: Keep on Server sends it to one account's server"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "pravilo velja za lastno pošto računa, ne za pošto skupnega poštnega predala"
@@ -23392,6 +24187,11 @@ msgstr "pravilo velja za lastno pošto računa, ne za pošto skupnega poštnega 
 #, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "pravilo enega računa ne more na strežnik drugega računa"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
+msgid "a rule stays with its account: delete it and create one for the other account"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -23587,7 +24387,7 @@ msgid "and"
 msgstr "in"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -23615,6 +24415,11 @@ msgstr[0] "in še {n}, zdaj nezdružen"
 msgstr[1] "in še {n}, zdaj nezdružena"
 msgstr[2] "in še {n}, zdaj nezdruženi"
 msgstr[3] "in še {n}, zdaj nezdruženih"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "another Sieve script of yours runs on the server"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -24068,6 +24873,11 @@ msgstr "izdajatelj {issuer}"
 msgid "it can't take it"
 msgstr "tega ne more sprejeti"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "it changed on the server since you opened it."
+msgstr ""
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24105,10 +24915,40 @@ msgid "it deletes for good"
 msgstr "trajno izbriše"
 
 #. interface
-#: crates/ui-egui/src/rule_sync.rs
+#: crates/ui-egui/src/rule_sync.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "it goes to the server at the next connection"
 msgstr "na strežnik gre ob naslednji povezavi"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it has a part MailCraft can't write as Sieve"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it has comments inside it, which the rule builder would leave out"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it has elsif or else branches, which the rule builder can't show"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it has no conditions, and on the server it would act on every message"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it has parts MailCraft can't show, which changing it here would lose"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it has parts the rule builder can't show"
+msgstr ""
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -24122,11 +24962,21 @@ msgstr "ima dva pogoja iste vrste, strežnik pa bi sprejel le enega od njiju, ne
 msgid "it has two exceptions of one kind that look for different things, and the server takes one"
 msgstr "ima dve izjemi iste vrste, ki iščeta različne stvari, strežnik pa vzame eno"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it is a Sieve rule: its Sieve is changed as Sieve, not in the rule builder"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is a drawing of a kind that isn't shown (SVG)"
 msgstr "je risba vrste, ki se ne prikaže (SVG)"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it is a filter of your webmail's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -24141,10 +24991,25 @@ msgid "it is a kind of picture that can't be shown here (AVIF or HEIC)"
 msgstr "je vrsta slike, ki je tukaj ni mogoče prikazati (AVIF ali HEIC)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "it is being written to the server"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "je poškodovana ali večja, kot jo je mogoče prikazati"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it is in your own Sieve script on the server, made in another program: MailCraft never changes it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "it is larger than MailCraft sends (1 MB)."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -24159,10 +25024,20 @@ msgid "it is too long for the platform"
 msgstr "je predolgo za platformo"
 
 #. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it isn't an if test, which is what the rule builder writes"
+msgstr ""
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "it looks for a name, and the server looks at addresses only"
 msgstr "išče ime, strežnik pa gleda samo naslove"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+msgid "it moves mail to a folder MailCraft doesn't have"
+msgstr ""
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -24201,10 +25076,25 @@ msgid "it took too long"
 msgstr "trajalo je predolgo"
 
 #. name
+#: crates/engine/src/sieve_rainloop.rs
+msgid "it uses settings of your webmail that MailCraft doesn't know yet"
+msgstr ""
+
+#. name
 #: crates/engine/src/agent.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "piše drugim osebam ali seže v splet"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+msgid "its Sieve doesn't match its settings: it was changed by hand"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "its Sieve has a mistake"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24212,11 +25102,26 @@ msgstr "piše drugim osebam ali seže v splet"
 msgid "its account"
 msgstr "njegov račun"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+msgid "its conditions can't be shown in the rule builder"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+msgid "its settings in the script can't be read"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "its sizes are larger than the server takes"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -24235,6 +25140,16 @@ msgstr "nizka"
 #, fuzzy
 msgid "mark it as read"
 msgstr "označi jo kot prebrano"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "message header {names} contains {words}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "message header {names} is exactly {words}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -24417,13 +25332,13 @@ msgid "no account is kept in step through Microsoft Graph"
 msgstr "noben račun ni sinhroniziran prek Microsoft Graph"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "no account with id {account}"
 msgstr "ni računa z identifikatorjem {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ni računa z identifikatorjem {id}"
@@ -24561,7 +25476,7 @@ msgid "no picture {id} was put in this message"
 msgstr "v to sporočilo ni bila vstavljena slika {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "ni pravila z identifikatorjem {id}"
@@ -25266,6 +26181,11 @@ msgstr "ključ OpenPGP je večji, kot sme biti shranjen javni ključ"
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
 msgstr ""
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the account has no address to look for"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
@@ -25301,6 +26221,11 @@ msgstr "račun nima uporabniškega imena ali e-poštnega naslova za prijavo"
 #, fuzzy
 msgid "the account is gone"
 msgstr "računa ni več"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the account's Deleted Items isn't on the server"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25510,6 +26435,11 @@ msgstr "datoteka je prazna"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "datoteka je večja, kot sme biti datoteka javnih ključev (1 MB)"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "the filter next to it in your webmail's script has no end, so it can't be moved"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -25786,6 +26716,16 @@ msgstr "rezultat bi povzročil, da ta račun hrani več stanja sinhronizacije, k
 msgid "the result {why}"
 msgstr "rezultat {why}"
 
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "the rule builder can't write it back as Sieve"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "the rule builder would write it as other Sieve (for example an address test where it has a header test), which could change what it does"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
@@ -25959,6 +26899,11 @@ msgstr "strežnik je nadaljeval preklicano preverjanje pristnosti z geslom"
 msgid "the server couldn't be reached"
 msgstr "strežnika ni bilo mogoče doseči"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server couldn't be reached."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -26004,7 +26949,7 @@ msgstr ""
 msgid "the server doesn't let the rule next to it be moved"
 msgstr "strežnik ne dovoli premika sosednjega pravila"
 
-#. what a command says
+#. name, what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let this rule be changed"
@@ -26054,6 +26999,11 @@ msgstr "strežnik se je oglasil z zavrnitvijo: {reason}"
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server has no room for it (your quota, or its largest script)."
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -26202,6 +27152,71 @@ msgstr "strežnik je za odgovor potreboval predolgo"
 #, fuzzy
 msgid "the server wouldn't send “{subject}” whole, so it can't be forwarded as an attachment"
 msgstr "strežnik ni hotel poslati „{subject}“ v celoti, zato ga ni mogoče posredovati kot prilogo"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server's Sieve scripts can't be reached"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't do one of its actions or conditions"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server's Sieve scripts can't file mail into folders"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't flag mail for a day"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't look at attachments"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't look at categories"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't look at importance"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't look at sensitivity"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't set categories"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't set importance"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't tell automatic replies"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't tell mail sent to you alone"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server's Sieve scripts can't tell meeting invitations"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
@@ -26365,7 +27380,7 @@ msgid "there are too many categories"
 msgstr "kategorij je preveč"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs
 #, fuzzy
 msgid "there are too many rules"
 msgstr "pravil je preveč"
@@ -26662,6 +27677,11 @@ msgstr "to sporočilo ni preneseno: odprite ga, ko ste povezani, nato ga znova p
 #, fuzzy
 msgid "this read was made under the calendar server's earlier settings"
 msgstr "to branje je bilo opravljeno pod prejšnjimi nastavitvami koledarskega strežnika"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+msgid "this rule is in your Sieve script \"{script}\" on the server, made in another program: MailCraft shows it and never changes it"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -29205,6 +30225,11 @@ msgstr[0] "{n} sporočilo zaseda {used} od {cap}"
 msgstr[1] "{n} sporočili zasedata {used} od {cap}"
 msgstr[2] "{n} sporočila zasedajo {used} od {cap}"
 msgstr[3] "{n} sporočil zaseda {used} od {cap}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+msgid "{used} of {most} KB"
+msgstr ""
 
 #. date and time
 #: crates/i18n/src/date.rs

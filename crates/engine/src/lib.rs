@@ -72,6 +72,9 @@ pub mod sieve;
 pub mod sieve_check;
 #[cfg(test)]
 mod sieve_check_tests;
+pub mod sieve_rainloop;
+#[cfg(test)]
+mod sieve_rainloop_tests;
 #[cfg(test)]
 mod sieve_tests;
 pub mod spelling;

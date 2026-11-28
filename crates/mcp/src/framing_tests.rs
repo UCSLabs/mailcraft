@@ -907,6 +907,10 @@ const WRITTEN_PARAMS: &[&str] = &[
     // A Sieve script's text, and the extensions its server names (`sync.applySieve`, host only, #2057).
     "script",
     "extensions",
+    // A Sieve rule's text, the agent's own (`rules.addSieve`, `rules.editSieve`, #2057).
+    "sieve",
+    // The words a header condition of a webmail's filter looks for (#2057).
+    "words",
     "query",
     "text",
     "html",

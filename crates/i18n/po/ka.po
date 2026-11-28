@@ -184,6 +184,12 @@ msgid "(No title)"
 msgstr "(უსათაურო)"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "(Of the text as it was: it has changed since.)"
+msgstr "(ტექსტს ეხება, როგორიც იყო: მას შემდეგ შეიცვალა.)"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "(as the signer says)"
@@ -538,6 +544,60 @@ msgid "A ManageSieve server greets as soon as it is connected to. This port may 
 msgstr "ManageSieve სერვერი მისალმებას დაკავშირებისთანავე აგზავნის. შესაძლოა ეს პორტი თავიდანვე დაშიფრულ კავშირს ელის (Dovecot-ში ssl = yes sieve listener-ზე), რომელსაც ManageSieve არ იყენებს: ის დაუშიფრავად იწყება და STARTTLS-ით გადადის დაშიფვრაზე. ან სერვერის წინ მდგარი პროქსი ელის რაღაცას, რასაც MailCraft არ აგზავნის. შეამოწმეთ Sieve სერვერი (ავტომატური პასუხები) ანგარიშის პარამეტრებში, ან ჰკითხეთ სერვერის ადმინისტრატორს."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule is at most 64 KB."
+msgstr "Sieve წესი მაქსიმუმ 64 KB-ია."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is at most {kb} KB."
+msgstr "Sieve-ის წესი არაუმეტეს {kb} KB-ია."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is kept in the Sieve script on an IMAP account's server; this account has none."
+msgstr "Sieve-ის წესი ინახება IMAP ანგარიშის სერვერზე არსებულ Sieve სკრიპტში; ამ ანგარიშს ასეთი არ აქვს."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs a name."
+msgstr "Sieve წესს სახელი სჭირდება."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs some Sieve."
+msgstr "Sieve წესს Sieve კოდი სჭირდება."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A Sieve rule runs on the server alone, on mail as it arrives there."
+msgstr "Sieve-ის წესი მხოლოდ სერვერზე მუშაობს, ფოსტაზე, როცა ის იქ მოდის."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script is at most 1 MB."
+msgstr "Sieve სკრიპტი მაქსიმუმ 1 MB-ია."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "A Sieve script is at most {mb} MB."
+msgstr "Sieve სკრიპტი მაქსიმუმ {mb} MB-ია."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script needs some Sieve."
+msgstr "Sieve სკრიპტს ცოტა Sieve მაინც სჭირდება."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "A brand's name on another address."
@@ -663,6 +723,35 @@ msgstr "ფაილი"
 msgid "A file dialog is already open."
 msgstr "ფაილის დიალოგი უკვე გახსნილია."
 
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's has one condition here, on a recipient or a message header, and no exception."
+msgstr "თქვენი ვებფოსტის ფილტრს აქ აქვს ერთი პირობა, მიმღებზე ან სათაურზე, და არანაირი გამონაკლისი."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "A filter of your webmail's has too much text to look for."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's is kept in your Sieve script on the server."
+msgstr "თქვენი ვებფოსტის ფილტრი ინახება თქვენს Sieve სკრიპტში სერვერზე."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's looks for at most {n} things."
+msgstr "თქვენი ვებფოსტის ფილტრი ეძებს არაუმეტეს {n} რამეს."
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's moves mail to one folder of its account and stops the filters after it, with no desktop alert."
+msgstr "თქვენი ვებფოსტის ფილტრი ფოსტას გადაიტანს თავისი ანგარიშის ერთ საქაღალდეში და აჩერებს მომდევნო ფილტრებს, სამუშაო მაგიდის შეტყობინების გარეშე."
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -778,10 +867,28 @@ msgid "A message asking to unsubscribe goes from {from} to {to}, through your Ou
 msgstr "გამოწერის გაუქმების მოთხოვნა გაიგზავნება მისამართიდან {from} მისამართზე {to}, თქვენი „გასაგზავნების“ გავლით."
 
 #. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A message header condition is only for a filter of your webmail's Sieve script."
+msgstr "სათაურის პირობა მხოლოდ თქვენი ვებფოსტის Sieve სკრიპტის ფილტრისთვისაა."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A message header condition needs the names of its header lines, such as X-Spam-Flag."
+msgstr "სათაურის პირობას სჭირდება მისი სათაურის სტრიქონების სახელები, მაგალითად X-Spam-Flag."
+
+#. what a command says
 #: crates/engine/src/sieve_check.rs
 #, fuzzy
 msgid "A name must follow the colon."
 msgstr "ორწერტილს სახელი უნდა მოსდევდეს."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new filter in your webmail's Sieve script, in the format your webmail uses"
+msgstr "ახალი ფილტრი თქვენი ვებფოსტის Sieve სკრიპტში, თქვენი ვებფოსტის ფორმატში"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -861,6 +968,12 @@ msgstr "წინასწარ ნახვაში ორიგინალ�
 msgid "A report is written beside your mailbox."
 msgstr "მოხსენება თქვენი საფოსტო ყუთის გვერდით იწერება."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule kept on the server can't show a desktop alert."
+msgstr "სერვერზე შენახულ წესს არ შეუძლია სამუშაო მაგიდის შეტყობინების ჩვენება."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -868,16 +981,40 @@ msgid "A rule needs a name, and something to look for."
 msgstr "წესს სჭირდება სახელი და საძიებელი რამ."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A rule needs some Sieve."
+msgstr "წესს Sieve სჭირდება."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule needs some Sieve: a command, not only comments."
+msgstr "წესს Sieve სჭირდება: ბრძანება და არა მხოლოდ კომენტარები."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "წესს სჭირდება, რომ რამე გააკეთოს: ქმედება ან სამუშაო მაგიდის შეტყობინება."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule of your own Sieve script is kept in that script on the server."
+msgstr "თქვენი Sieve სკრიპტის წესი ამ სკრიპტში ინახება სერვერზე."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
 msgid "A rule this editor doesn't show; it is kept as it is."
 msgstr "წესი, რომელსაც ეს რედაქტორი ვერ აჩვენებს; ის უცვლელად ინახება."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule written in Sieve, run by the server"
+msgstr "Sieve-ზე დაწერილი წესი, რომელსაც სერვერი ასრულებს"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -1480,6 +1617,12 @@ msgstr "გაფართოებული ძიება"
 #, fuzzy
 msgid "Advanced options"
 msgstr "დამატებითი პარამეტრები"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Advanced…"
+msgstr "გაფართოებული…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -2371,6 +2514,18 @@ msgstr "სთხოვეთ სიას, აღარ გამოგიგ�
 msgid "Ask the server for your automatic replies again."
 msgstr "სერვერს კვლავ ჰკითხეთ თქვენი ავტომატური პასუხები."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this rule; nothing is changed there"
+msgstr "სერვერს ეკითხება, მიიღებს თუ არა ამ წესს; იქ არაფერი იცვლება"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this script; nothing is changed there"
+msgstr "ჰკითხეთ სერვერს, მიიღებს თუ არა ამ სკრიპტს; იქ არაფერი იცვლება"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2396,7 +2551,7 @@ msgid "Asking the server when everybody is free…"
 msgstr "სერვერის გამოკითხვა, როდის არის ყველა თავისუფალი…"
 
 #. interface
-#: crates/ui-egui/src/scheduling.rs
+#: crates/ui-egui/src/scheduling.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Asking the server…"
 msgstr "სერვერის გამოკითხვა…"
@@ -2766,6 +2921,12 @@ msgstr "ავტომატური პასუხები: ჩართუ
 #, fuzzy
 msgid "Automatic replies: reading…"
 msgstr "ავტომატური პასუხები: იკითხება…"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: set by your Sieve script \"{name}\", which runs on the server"
+msgstr "ავტომატური პასუხები: მათ აყენებს თქვენი Sieve-ის სკრიპტი „{name}“, რომელიც სერვერზე მუშაობს"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -3176,7 +3337,7 @@ msgid "Can't sign"
 msgstr "ხელმოწერა შეუძლებელია"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "გაუქმება"
@@ -3435,11 +3596,29 @@ msgstr "ავტომატური პასუხების შეცვ�
 msgid "Change Recurring Item"
 msgstr "განმეორებადი ელემენტის შეცვლა"
 
+#. command label
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "Change Rule"
+msgstr "წესის შეცვლა"
+
 #. command label, interface, name
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Change Send Time"
 msgstr "გაგზავნის დროის შეცვლა"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Change Sieve Rule"
+msgstr "Sieve-ის წესის შეცვლა"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Change Sieve rule"
+msgstr "Sieve წესის შეცვლა"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3472,6 +3651,12 @@ msgid "Change email address"
 msgstr "ელფოსტის მისამართის შეცვლა"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change rule"
+msgstr "წესის შეცვლა"
+
+#. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
@@ -3484,6 +3669,12 @@ msgid "Change the name the folder pane shows for this shared mailbox, and its co
 msgstr "ამ საერთო საფოსტო ყუთის სახელისა და ფერის შეცვლა, რომლებსაც საქაღალდეების პანელი აჩვენებს"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change the whole script as Sieve text; it is written back exactly as you leave it"
+msgstr "მთელი სკრიპტის შეცვლა Sieve ტექსტად; ის ზუსტად ისე ჩაიწერება უკან, როგორც დატოვებთ"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Change this account's name, servers and sign-in"
@@ -3494,6 +3685,24 @@ msgstr "ამ ანგარიშის სახელის, სერვ�
 #, fuzzy
 msgid "Change this account's name, sign-in and mail to keep offline"
 msgstr "ამ ანგარიშის სახელის, შესვლისა და ოფლაინ შესანახი ფოსტის შეცვლა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule"
+msgstr "ამ წესის შეცვლა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text"
+msgstr "ამ წესის შეცვლა Sieve ტექსტად"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text: {why}"
+msgstr "ამ წესის შეცვლა Sieve ტექსტად: {why}"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3572,6 +3781,12 @@ msgstr "სიმბოლო (შორისებით)"
 #, fuzzy
 msgid "Chart"
 msgstr "დიაგრამა"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Check"
+msgstr "შემოწმება"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -3752,7 +3967,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "შემოწმება: მოხსენება მალე გამოჩნდება…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "შემოწმება…"
@@ -4424,6 +4639,12 @@ msgstr "საქაღალდეში კოპირება"
 #, fuzzy
 msgid "Copy to folder"
 msgstr "საქაღალდეში კოპირება"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Correct the mistakes first."
+msgstr "ჯერ შეცდომები გაასწორეთ."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -5778,6 +5999,12 @@ msgid "Edit Message"
 msgstr "წერილის რედაქტირება"
 
 #. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Edit Rule as Sieve"
+msgstr "წესის რედაქტირება Sieve-ად"
+
+#. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "Edit Signature"
@@ -5795,6 +6022,18 @@ msgstr "ხელმოწერის რედაქტირება ტე�
 msgid "Edit Task"
 msgstr "დავალების რედაქტირება"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit Your Sieve Script…"
+msgstr "თქვენი Sieve სკრიპტის რედაქტირება…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit as Sieve…"
+msgstr "Sieve-ად რედაქტირება…"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -5808,6 +6047,12 @@ msgid "Edit event"
 msgstr "ღონისძიების რედაქტირება"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Edit rule as Sieve"
+msgstr "წესის რედაქტირება Sieve-ად"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Edit signature as text"
@@ -5818,6 +6063,18 @@ msgstr "ხელმოწერის რედაქტირება ტე�
 #, fuzzy
 msgid "Edit task"
 msgstr "დავალების რედაქტირება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit your Sieve script \"{name}\"…"
+msgstr "თქვენი Sieve სკრიპტის „{name}“ რედაქტირება…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edited here in the format your webmail uses"
+msgstr "აქ რედაქტირებული თქვენი ვებფოსტის ფორმატში"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7224,6 +7481,12 @@ msgid "Go to the folder"
 msgstr "საქაღალდეზე გადასვლა"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Go to this place in the text"
+msgstr "ტექსტში ამ ადგილზე გადასვლა"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "Goes to {host}"
@@ -7452,6 +7715,12 @@ msgid "Header contains"
 msgstr "სათაური შეიცავს"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Header name"
+msgstr "სათაურის სახელი"
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -7638,7 +7907,7 @@ msgid "Hold Unsent Mail"
 msgstr "გაუგზავნელი ფოსტის შეჩერება"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "მთავარი"
@@ -8059,6 +8328,12 @@ msgstr "იმპორტი… {messages} / {total}"
 msgid "In Junk E-mail, preview an attachment from its menu."
 msgstr "„არასასურველ ფოსტაში“ დანართის წინასწარ სანახავად გამოიყენეთ მისი მენიუ."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In MailCraft's Sieve script, as it was changed elsewhere"
+msgstr "MailCraft-ის Sieve-ის სკრიპტში, როგორც ის სხვაგან შეიცვალა"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 #, fuzzy
@@ -8124,6 +8399,12 @@ msgstr "მონიშნულში"
 #, fuzzy
 msgid "In this calendar:"
 msgstr "ამ კალენდარში:"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In your Sieve script \"{name}\""
+msgstr "თქვენს Sieve-ის სკრიპტში „{name}“"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -8352,6 +8633,18 @@ msgstr "გამცემი:"
 #, fuzzy
 msgid "Issued to"
 msgstr "ვის გაიცა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It also sends automatic replies of its own."
+msgstr "ის საკუთარ ავტომატურ პასუხებსაც აგზავნის."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "It changed on the server since you opened it: reload it first."
+msgstr "გახსნის შემდეგ ის სერვერზე შეიცვალა: ჯერ თავიდან ჩატვირთეთ."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8752,6 +9045,12 @@ msgid "Keep this rule on the server of {address}: it then runs there whether Mai
 msgstr "ეს წესი შეინახეთ ანგარიშის {address} სერვერზე: ამის შემდეგ ის იქ იმუშავებს, ღიაა MailCraft თუ არა, იმ ანგარიშის ფოსტისთვის"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Keep this rule; it goes to the server with your other rules"
+msgstr "ამ წესის შენახვა; ის სერვერზე თქვენს სხვა წესებთან ერთად წავა"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Keep this version"
@@ -9046,6 +9345,60 @@ msgid "Line delta"
 msgstr "სტრიქონების სხვაობა"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of the rule: {said}"
+msgstr "წესის {line}-ე ხაზი: {said}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of your script, outside this rule: {what}"
+msgstr "თქვენი სკრიპტის სტრიქონი {line}, ამ წესის გარეთ: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: a control character can't be in it."
+msgstr "Sieve-ის წესის {line}-ე სტრიქონი, {column}-ე სვეტი: მასში მმართველი სიმბოლო არ შეიძლება იყოს."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: {what}"
+msgstr "Sieve-ის წესის {line}-ე სტრიქონი, {column}-ე სვეტი: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the rule: {what}"
+msgstr "წესის სტრიქონი {line}, სვეტი {column}: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: a control character can't be in it."
+msgstr "თქვენი Sieve სკრიპტის სტრიქონი {line}, სვეტი {column}: მასში მმართველი სიმბოლო ვერ იქნება."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: {what}"
+msgstr "თქვენი Sieve სკრიპტის სტრიქონი {line}, სვეტი {column}: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}, column {column}: {what}"
+msgstr "ხაზი {line}, სვეტი {column}: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}: {said}"
+msgstr "სტრიქონი {line}: {said}"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Lines added"
@@ -9279,6 +9632,24 @@ msgstr "შექმნეს მისმა მონაწილეებმ�
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "შექმნილია სხვა პროგრამაში ან ვებში, ნაწილებით, რომლებსაც MailCraft ვერ აჩვენებს"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft changes a rule of it only as you edit it, in the rule builder when that loses nothing, else as Sieve text"
+msgstr "შექმნილია სხვა პროგრამაში: MailCraft მის წესს მხოლოდ თქვენი რედაქტირებით ცვლის, წესების რედაქტორში, როცა არაფერი იკარგება, სხვა შემთხვევაში Sieve ტექსტად"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft never changes this rule"
+msgstr "შექმნილია სხვა პროგრამაში: MailCraft ამ წესს არასდროს ცვლის"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft shows these rules and never changes them"
+msgstr "შექმნილია სხვა პროგრამაში: MailCraft ამ წესებს აჩვენებს და არასოდეს ცვლის"
+
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9436,16 +9807,34 @@ msgid "MailCraft can't keep this account's rules on its server"
 msgstr "MailCraft ვერ ინახავს ამ ანგარიშის წესებს მის სერვერზე"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep this account's rules on its server, so they run on this computer: {why}. {advice}"
+msgstr "MailCraft ვერ შეინახავს ამ ანგარიშის წესებს მის სერვერზე, ამიტომ ისინი ამ კომპიუტერზე სრულდება: {why}. {advice}"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft-ს არ შეუძლია {name}-ის გახსნა მისი ფაილის ტიპის გამო."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't read the rules of this script."
+msgstr "MailCraft ამ სკრიპტის წესებს ვერ კითხულობს."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft ამ სერვერზე ამ გზით შესვლას ჯერ ვერ ახერხებს (ის Kerberos-ს ითხოვს). ჰკითხეთ ადმინისტრატორს, შეუძლია თუ არა მომხმარებლის სახელისა და პაროლის მიღება დაშიფრული კავშირით."
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "MailCraft can't yet change a rule kept on a Microsoft account's server: change it in Outlook on the web, or delete it and create it again"
+msgstr "MailCraft-ს ჯერ არ შეუძლია Microsoft-ის ანგარიშის სერვერზე შენახული წესის შეცვლა: შეცვალეთ ის Outlook-ში ვებზე, ან წაშალეთ და თავიდან შექმენით"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -9518,6 +9907,12 @@ msgstr "MailCraft ჯერ ვერ შეუცვლის სახელ�
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft ჯერ არ უჭერს მხარს POP-ს. სანაცვლოდ გამოიყენეთ თქვენი პროვაიდერის IMAP სერვერი (ჩვეულებრივ imap.<your domain>, პორტი 993)."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "MailCraft finds no mistakes in it."
+msgstr "MailCraft მასში შეცდომებს ვერ პოულობს."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -9664,6 +10059,12 @@ msgid "MailCraft tries the usual places for your address."
 msgstr "MailCraft თქვენი მისამართისთვის ჩვეულ ადგილებს ცდის."
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft waits for you to confirm this mailbox's servers (File › Info)."
+msgstr "MailCraft ელოდება, რომ ამ საფოსტო ყუთის სერვერებს დაადასტურებთ (ფაილი › ინფორმაცია)."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
@@ -9749,10 +10150,22 @@ msgid "MailCraft's Sieve script on the server changed again since you chose to r
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere"
+msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერზე სხვაგან შეიცვალა"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერზე მისი ჩაწერის შემდეგ სხვაგან შეიცვალა, ამიტომ MailCraft მას ისე ტოვებს. აქ ავტომატური პასუხების დასაყენებლად ჩაანაცვლეთ ის MailCraft-ის სკრიპტით: რაც მასში სხვაგან შეიცვალა, დაიკარგება."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
+msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერზე სხვაგან შეიცვალა, ამიტომ MailCraft მას ისე ტოვებს და ეს წესები ამ კომპიუტერზე მუშაობს. სერვერზე შესანახად ჩაანაცვლეთ ის MailCraft-ის სკრიპტით: რაც მასში სხვაგან შეიცვალა, დაიკარგება."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -10058,6 +10471,18 @@ msgstr ""
 #, fuzzy
 msgid "Message Preview"
 msgstr "წერილის წინასწარი ხედი"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header contains"
+msgstr "სათაური შეიცავს"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header is"
+msgstr "სათაური არის"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -10474,7 +10899,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "გამგზავნის სახელის უმეტესი ნაწილი უხილავი სიმბოლოებია, წერილი კი მისამართიდან {real} მოვიდა."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "გადატანა"
@@ -10792,7 +11217,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "სახელი"
@@ -11045,6 +11470,12 @@ msgstr "ახალი კონტაქტი"
 msgid "New Email"
 msgstr "ახალი წერილი"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Filter…"
+msgstr "ახალი ფილტრი…"
+
 #. command label, interface
 #: crates/engine/src/cmd/folder.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11074,6 +11505,24 @@ msgstr "ახალი საფოსტო ყუთი"
 #, fuzzy
 msgid "New Meeting"
 msgstr "ახალი შეხვედრა"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "New Sieve Rule"
+msgstr "Sieve-ის ახალი წესი"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "New Sieve rule"
+msgstr "ახალი Sieve წესი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Sieve rule…"
+msgstr "ახალი Sieve წესი…"
 
 #. command label, interface
 #: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs
@@ -11288,6 +11737,12 @@ msgstr "შეხსენების გარეშე"
 #, fuzzy
 msgid "No Send/Receive is running"
 msgstr "გაგზავნა/მიღება არ მიმდინარეობს"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "No Sieve script of your own runs on this account's server, as MailCraft last read it."
+msgstr "ამ ანგარიშის სერვერზე თქვენი საკუთარი Sieve სკრიპტი არ მუშაობს, MailCraft-ის ბოლო წაკითხვის მიხედვით."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -11811,6 +12266,12 @@ msgstr "იმ წერილებიდან არცერთი ამ �
 msgid "None yet."
 msgstr "ჯერ არაფერი."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "None."
+msgstr "არცერთი."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -12050,6 +12511,12 @@ msgstr "ამ დროს თქვენს კალენდარში �
 #, fuzzy
 msgid "Nothing has been sent or received yet."
 msgstr "ჯერ არაფერი გაგზავნილა და არც მიღებულა."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Nothing has changed yet."
+msgstr "ჯერ არაფერი შეცვლილა."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -12312,6 +12779,18 @@ msgstr "სერვერზე · ძიება…"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "On the server, changed elsewhere: Replace with MailCraft's would remove it"
+msgstr "სერვერზე, სხვაგან შეცვლილი: MailCraft-ის სკრიპტით ჩანაცვლება მას წაშლიდა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "On the server, made in another program: changed only as you edit it here"
+msgstr "სერვერზე, შექმნილია სხვა პროგრამაში: იცვლება მხოლოდ აქ რედაქტირებისას"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "On the server, still as it was: your change waits for permission (File › Info)"
 msgstr "სერვერზე, ისევ ძველებურად: თქვენი ცვლილება ნებართვას ელოდება (ფაილი › ინფორმაცია)"
 
@@ -12399,6 +12878,12 @@ msgstr "ადმინისტრატორის დამტკიცე�
 msgid "Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox."
 msgstr "როგორც კი იმუშავებს, თქვენი სისტემის ავტორიზაციის მონაცემების საცავი მას შემდეგი ჯერისთვის შეინახავს. საფოსტო ყუთში ის არასოდეს იწერება."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "One block of Sieve (RFC 5228), run by the server in its place among your rules. MailCraft writes the require for it at the top of its script."
+msgstr "Sieve-ის ერთი ბლოკი (RFC 5228), რომელსაც სერვერი თქვენს წესებს შორის თავის ადგილზე ასრულებს. MailCraft მისთვის require-ს თავისი სკრიპტის დასაწყისში წერს."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -12458,6 +12943,18 @@ msgstr "text:-ის შემდეგ მის ხაზზე მხოლ�
 #, fuzzy
 msgid "Only a meeting you organize has Find a Time"
 msgstr "„დროის ძებნა“ მხოლოდ თქვენ მიერ ორგანიზებულ შეხვედრას აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept in the Sieve script on an IMAP account's server can become a Sieve rule; this one has no Sieve."
+msgstr "Sieve წესად შეიძლება იქცეს მხოლოდ IMAP ანგარიშის სერვერის Sieve სკრიპტში შენახული წესი; ამას Sieve არ აქვს."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept on the server can become a Sieve rule; this one is kept on this computer."
+msgstr "Sieve წესად შეიძლება იქცეს მხოლოდ სერვერზე შენახული წესი; ეს ამ კომპიუტერზე ინახება."
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -13905,6 +14402,12 @@ msgstr "რჩეულების Outlook-იდან ახლავე ხ�
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "იკითხება ანგარიშით {owner}, სანამ შეინახავთ: ამ ადამიანს თავისი კალენდარი თქვენთვის უნდა ჰქონდეს გაზიარებული. ის მხოლოდ ამ კომპიუტერზე ინახება: არ გამოჩნდება Outlook-ში ან თქვენს სხვა მოწყობილობებზე. Microsoft ერთხელ გკითხავთ, მისცეთ თუ არა MailCraft-ს სხვა ადამიანების კალენდრების წაკითხვის უფლება."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Read your script from the server again, in place of the text here"
+msgstr "სკრიპტის თავიდან წაკითხვა სერვერიდან, აქაური ტექსტის ნაცვლად"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
 #, fuzzy
@@ -14128,6 +14631,12 @@ msgstr "თქვენი სერტიფიკატებისა და 
 #, fuzzy
 msgid "Related"
 msgstr "დაკავშირებული"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Reload"
+msgstr "თავიდან ჩატვირთვა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14564,7 +15073,7 @@ msgid "Replace with"
 msgstr "ჩანაცვლება ამით"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Replace with MailCraft's"
 msgstr "MailCraft-ის სკრიპტით ჩანაცვლება"
@@ -14871,6 +15380,12 @@ msgstr "მარჯვნივ"
 msgid "Right before or after: {items}"
 msgstr "უშუალოდ ადრე ან შემდეგ: {items}"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Rule \"{rule}\" of your Sieve script \"{name}\""
+msgstr "წესი „{rule}“ თქვენი Sieve სკრიპტიდან „{name}“"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -15026,7 +15541,7 @@ msgid "Saturday"
 msgstr "შაბათი"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "შენახვა"
@@ -15145,6 +15660,18 @@ msgstr "წერილის ფაილის შენახვა როგ
 msgid "Save Signature"
 msgstr "ხელმოწერის შენახვა"
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Save Your Sieve Rule"
+msgstr "თქვენი Sieve წესის შენახვა"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Save Your Sieve Script"
+msgstr "თქვენი Sieve სკრიპტის შენახვა"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -15204,6 +15731,12 @@ msgstr "„ფაილებში“ შენახვა"
 #, fuzzy
 msgid "Saved Text"
 msgstr "შენახული ტექსტი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Saved in your own Sieve script, in its place: the comment lines above it and the rest of the script stay as they are."
+msgstr "ინახება თქვენს Sieve სკრიპტში, თავის ადგილას: ზემოთ მყოფი კომენტარები და სკრიპტის დანარჩენი ნაწილი უცვლელი რჩება."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -15280,6 +15813,18 @@ msgstr "საფოსტო ყუთის შენახვა… იწე
 #, fuzzy
 msgid "Saving the mailbox… {done} of {total} messages"
 msgstr "საფოსტო ყუთის შენახვა… წერილი: {done} / {total}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Saving your Sieve script…"
+msgstr "თქვენი Sieve სკრიპტი ინახება…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Saving…"
+msgstr "ინახება…"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16186,6 +16731,12 @@ msgstr "რამდენიმე მისამართი: გამოყ
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Several header lines: set their names apart with a semicolon (;). Any one of them is enough."
+msgstr "რამდენიმე სათაურის სტრიქონი: გამოყავით მათი სახელები წერტილმძიმით (;). საკმარისია ერთ-ერთი."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "რამდენიმე ტექსტი: გამოყავით წერტილ-მძიმით (;). საკმარისია რომელიმე მათგანი."
 
@@ -16687,6 +17238,18 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "გვერდიგვერდ"
 
+#. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Sieve Script to Send"
+msgstr "გასაგზავნი Sieve-ის სკრიპტი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sieve rule, run on the server"
+msgstr "Sieve-ის წესი, სერვერზე შესრულებადი"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
 #, fuzzy
@@ -16848,6 +17411,12 @@ msgstr "კიდევ ერთხელ შედით Microsoft-ით, რ
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
 msgstr "ჯერ შედით „გაგზავნა/მიღებით“, შემდეგ შეცვალეთ ავტომატური პასუხები."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Sign in with Send/Receive first."
+msgstr "ჯერ შედით გაგზავნა/მიღებით."
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -18121,6 +18690,24 @@ msgstr "ციფრულ ხელმოწერას ვადა გაუ
 msgid "The Entire Series"
 msgstr "მთელი სერია"
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve of a filter of your webmail's can't have the webmail's own marks in it (BEGIN:FILTER, END:FILTER)."
+msgstr "ვებფოსტის ფილტრის Sieve არ შეიძლება შეიცავდეს ვებფოსტის საკუთარ ნიშნებს (BEGIN:FILTER, END:FILTER)."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "The Sieve rule has a mistake."
+msgstr "Sieve-ის წესში შეცდომაა."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve script can't be read."
+msgstr "Sieve სკრიპტის წაკითხვა შეუძლებელია."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18174,6 +18761,12 @@ msgstr "ანგარიშში ხელახლა უნდა შეხ
 #, fuzzy
 msgid "The account is gone"
 msgstr "ანგარიში აღარ არსებობს"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The account isn't there any more."
+msgstr "ანგარიში აღარ არსებობს."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18538,6 +19131,12 @@ msgstr "სერტიფიკატი, რომელსაც სერვ
 #, fuzzy
 msgid "The certificate wasn't issued by a certification authority this computer trusts."
 msgstr "სერტიფიკატი ისეთმა სერტიფიცირების ორგანომ არ გასცა, რომელსაც ეს კომპიუტერი ენდობა."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The check stopped unexpectedly"
+msgstr "შემოწმება მოულოდნელად შეწყდა"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19291,6 +19890,18 @@ msgstr "მოხსენებების სერვისი ახლა 
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "მოხსენებების სერვისის პასუხი MailCraft-ისთვის გაუგებარია, ამიტომ მოხსენება შესაძლოა მივიდა. მოგვიანებით სცადეთ ან გახსენით GitHub-ზე."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The rule builder can't change it: {why}."
+msgstr "წესების რედაქტორს მისი შეცვლა არ შეუძლია: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The rule builder can't change this rule of your Sieve script: {why}. Change it as Sieve."
+msgstr "წესების რედაქტორს არ შეუძლია თქვენი Sieve სკრიპტის ამ წესის შეცვლა: {why}. შეცვალეთ Sieve-ად."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -19423,11 +20034,35 @@ msgstr "სერვერმა უპასუხა Exchange Web Services-ი
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "სერვერმა უპასუხა, მაგრამ არა ისე, როგორც Exchange სერვერი პასუხობს. შეამოწმეთ მისი მისამართი სერვერის პარამეტრებში."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside MailCraft's whole script: its line numbers count from the top of that script."
+msgstr "სერვერმა წესი MailCraft-ის მთლიან სკრიპტში შეამოწმა: ხაზის ნომრები ამ სკრიპტის დასაწყისიდან ითვლება."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside your whole script: its line numbers count from the top of that script."
+msgstr "სერვერმა წესი მთელ სკრიპტში შეამოწმა: სტრიქონები ითვლება ამ სკრიპტის დასაწყისიდან."
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
 msgid "The server couldn't be searched. Try again in a few minutes."
 msgstr "სერვერზე ძიება ვერ მოხერხდა. სცადეთ რამდენიმე წუთში."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this rule"
+msgstr "სერვერმა ეს წესი ვერ შეამოწმა"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this script"
+msgstr "სერვერმა ამ სკრიპტის შემოწმება ვერ შეძლო"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -19472,6 +20107,12 @@ msgid "The server didn't take the change to {name}{why}: it is as the server has
 msgstr "სერვერმა არ მიიღო ცვლილება {name}{why}: ის ისევ ისეთია, როგორიც სერვერზეა."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server didn't take your sign-in."
+msgstr "სერვერმა თქვენი შესვლა არ მიიღო."
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
@@ -19488,6 +20129,18 @@ msgstr "სერვერს არ აქვს გაფართოება
 #, fuzzy
 msgid "The server doesn't let this rule be changed"
 msgstr "სერვერი ამ წესის შეცვლის საშუალებას არ იძლევა"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this rule:"
+msgstr "სერვერი ამ წესს არ იღებს:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this script:"
+msgstr "სერვერი ამ სკრიპტს არ იღებს:"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -19560,6 +20213,30 @@ msgstr "სერვერმა დაყენება დაუშიფრ�
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "სერვერი აჩვენებს სერტიფიკატს, რომელსაც თქვენი გადაწყვეტილება სჭირდება."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule, with warnings:"
+msgstr "სერვერი ამ წესს იღებს, გაფრთხილებებით:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule."
+msgstr "სერვერი ამ წესს იღებს."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script, with warnings:"
+msgstr "სერვერი ამ სკრიპტს იღებს, გაფრთხილებებით:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script."
+msgstr "სერვერი ამ სკრიპტს იღებს."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
@@ -19976,6 +20653,18 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "მომხმარებლის სახელი ზედმეტად გრძელია ან შეიცავს სიმბოლოს, რომელიც სახელში არ შეიძლება იყოს"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as Sieve text"
+msgstr "სრული სკრიპტი, რომელსაც თქვენი სერვერი უშვებს, სხვა პროგრამაში შექმნილი, Sieve ტექსტად"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as it was read. Save writes back exactly this text, only while the script on the server is still the one you opened."
+msgstr "სრული სკრიპტი, რომელსაც თქვენი სერვერი უშვებს, სხვა პროგრამაში შექმნილი, ისე, როგორც წაიკითხეს. შენახვა ზუსტად ამ ტექსტს ჩაწერს უკან, მხოლოდ მანამ, სანამ სერვერზე ისევ ის სკრიპტია, რომელიც გახსენით."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -20246,6 +20935,11 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "ამ ანგარიშის რჩეულები Outlook-იდან მოდის და იქ იცვლება (ფაილი › პარამეტრები შეუძლია ნაცვლად MailCraft-ში შენახულები აჩვენოს)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
@@ -20257,11 +20951,29 @@ msgstr "ამ ანგარიშის კალენდრის გამ
 msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
 msgstr "ამ ანგარიშის სერვერი Sieve-ის სკრიპტებს არ გვთავაზობს (ManageSieve), ამიტომ MailCraft იქ ავტომატურ პასუხებს ვერ შეინახავს."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so its rules run on this computer."
+msgstr "ამ ანგარიშის სერვერი Sieve-ის სკრიპტებს არ გვთავაზობს (ManageSieve), ამიტომ მისი წესები ამ კომპიუტერზე მუშაობს."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "ამ ანგარიშის სერვერი Sieve სკრიპტებს (ManageSieve) არ გვთავაზობს."
+
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
 msgstr "ამ ანგარიშის სერვერი MailCraft-ისგან ავტომატურ პასუხებს არ იღებს: ის შვებულების პასუხებიან Sieve-ის სკრიპტებს არ გვთავაზობს (ManageSieve)"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server keeps no Sieve scripts."
+msgstr "ამ ანგარიშის სერვერი Sieve სკრიპტებს არ ინახავს."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -20370,6 +21082,12 @@ msgstr "ამ ანაწყობს ანგარიშის სერვ
 #, fuzzy
 msgid "This build can't reach the server to change automatic replies. Use the desktop app."
 msgstr "ამ ანაწყობს ავტომატური პასუხების შესაცვლელად სერვერზე წვდომა არ აქვს. გამოიყენეთ სამაგიდო აპლიკაცია."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This build can't reach the server. Use the desktop app."
+msgstr "ეს ვერსია სერვერს ვერ უკავშირდება. გამოიყენეთ სამაგიდო აპი."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20570,6 +21288,12 @@ msgstr "ამ ფაილის იმპორტი შეუძლებე
 #, fuzzy
 msgid "This file has a password. Nothing is imported without it."
 msgstr "ამ ფაილს პაროლი აქვს. მის გარეშე არაფერი შემოიტანება."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "This filter of your webmail's can't be changed here: {why}."
+msgstr "თქვენი ვებფოსტის ამ ფილტრის შეცვლა აქ შეუძლებელია: {why}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -21072,14 +21796,98 @@ msgstr "ეს მოხსენება გასაგზავნად ზ
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "This rule can't be changed here."
+msgstr "ამ წესის აქ შეცვლა შეუძლებელია."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
 msgstr "ამ წესის სერვერზე შენახვა შეუძლებელია: {why}. ის ამ კომპიუტერზე სრულდება, სანამ MailCraft გახსნილია."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be said in Sieve: {why}."
+msgstr "ეს წესი Sieve-ში ვერ გამოიხატება: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be written in your Sieve script: {why}."
+msgstr "ამ წესის თქვენს Sieve სკრიპტში ჩაწერა შეუძლებელია: {why}."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show"
+msgstr "ამ წესს აქვს ნაწილი, რომელსაც წესების რედაქტორი ვერ აჩვენებს"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show: delete it and create it again to change it"
+msgstr "ამ წესს აქვს ნაწილი, რომელსაც წესების კონსტრუქტორი ვერ აჩვენებს: შესაცვლელად წაშალეთ და თავიდან შექმენით"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule is a Sieve rule already: change its Sieve as it is."
+msgstr "ეს წესი უკვე Sieve წესია: შეცვალეთ მისი Sieve პირდაპირ."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "This rule isn't a Sieve rule: change it in the rule builder."
+msgstr "ეს წესი Sieve-ის წესი არ არის: შეცვალეთ ის წესების ოსტატში."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule isn't one of your own Sieve script's."
+msgstr "ეს წესი თქვენი Sieve სკრიპტის არ არის."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule will be kept as Sieve text from now on: the rule builder no longer changes it. This is the Sieve MailCraft writes for it now."
+msgstr "ეს წესი ამიერიდან Sieve ტექსტად შეინახება: წესების რედაქტორი მას აღარ ცვლის. ეს არის Sieve, რომელსაც MailCraft ახლა წერს მისთვის."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule's Sieve alone, as it is in your script. Save puts your text in its place and leaves the rest of the script as it is, only while the script on the server is still the one you opened."
+msgstr "მხოლოდ ამ წესის Sieve, როგორც თქვენს სკრიპტშია. შენახვა თქვენს ტექსტს მის ადგილას ჩასვამს და სკრიპტის დანარჩენს უცვლელად დატოვებს, მხოლოდ მაშინ, თუ სერვერზე ისევ ის სკრიპტია, რომელიც გახსენით."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail ({webmail}). It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "ეს სკრიპტი ვებფოსტამ დაწერა ({webmail}). მან შეიძლება გადაწეროს ან უგულებელყოს აქ შეტანილი ცვლილებები, როცა იქ მისი ფილტრები შემდეგ ჯერზე შეინახება."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail. It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "ეს სკრიპტი ვებფოსტამ დაწერა. მისი ფილტრების შემდეგი შენახვისას შეიძლება აქ შეტანილი ცვლილებები გადაეწეროს ან დაიკარგოს."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "ეს სერია ჯერ კიდევ გზაშია ანგარიშის სერვერისკენ. მისი რომელიმე დღე შეცვალეთ, როცა იქ აღმოჩნდება (ცოტა ხანში)."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a rule without keeping it: it checks it when the rule is saved."
+msgstr "ეს სერვერი წესს შენახვის გარეშე ვერ ამოწმებს: მას წესის შენახვისას ამოწმებს."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a script without keeping it: it checks it when it is saved."
+msgstr "ამ სერვერს სკრიპტის შემოწმება მისი შენახვის გარეშე არ შეუძლია: ამოწმებს შენახვისას."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -21092,6 +21900,12 @@ msgstr "ამ სერვერს მათი მხოლოდ დრო�
 #, fuzzy
 msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
 msgstr "ეს სერვერი Sieve-ის სკრიპტებს ინახავს, მაგრამ მათ ავტომატური პასუხების გაგზავნა არ შეუძლიათ (vacation გაფართოება არ აქვს)."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This server's Sieve scripts can't file mail into folders, so its rules run on this computer."
+msgstr "ამ სერვერის Sieve-ის სკრიპტებს ფოსტის საქაღალდეებში შენახვა არ შეუძლიათ, ამიტომ მისი წესები ამ კომპიუტერზე მუშაობს."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -22164,6 +22978,12 @@ msgid "Want to be one? Sign up in #11"
 msgstr "გსურთ, გახდეთ ერთ-ერთი? დარეგისტრირდით #11-ში"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Warning: {what}"
+msgstr "გაფრთხილება: {what}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
@@ -22407,6 +23227,11 @@ msgstr "სადაც ბარათის თანახმად გას
 msgid "Where they differ, the kept contact has:"
 msgstr "სადაც ისინი განსხვავდება, დატოვებულ კონტაქტს აქვს:"
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -22588,6 +23413,12 @@ msgid "Working offline: mail you send waits in the Outbox"
 msgstr "ოფლაინ მუშაობა: გაგზავნილი ფოსტა „გასაგზავნებში“ ელოდება"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Working with the server…"
+msgstr "მიმდინარეობს მუშაობა სერვერთან…"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Workplace"
@@ -22604,6 +23435,18 @@ msgstr "მიწერა"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "პასუხთან შენიშვნის დაწერა…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of this rule; the rest of your script stays as it is"
+msgstr "ამ ტექსტის სერვერზე ჩაწერა ამ წესის ნაცვლად; სკრიპტის დანარჩენი უცვლელი რჩება"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of your script; it stays the one that runs"
+msgstr "ამ ტექსტის ჩაწერა სერვერზე თქვენი სკრიპტის ნაცვლად; ის რჩება გაშვებულ სკრიპტად"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -22803,17 +23646,83 @@ msgstr "შეხვედით როგორც {signedIn} და არა 
 msgid "You tentatively accepted this meeting."
 msgstr "თქვენ ეს შეხვედრა პირობითად მიიღეთ."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "You're working offline."
+msgstr "თქვენ ხაზგარეშე მუშაობთ."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "ოფლაინ მუშაობთ. დასაკავშირებლად გამორთეთ „ოფლაინ მუშაობა“ (გაგზავნა / მიღება)."
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Your Sieve Rule"
+msgstr "თქვენი Sieve წესი"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve Script"
+msgstr "თქვენი Sieve სკრიპტი"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\""
+msgstr "თქვენი Sieve სკრიპტი „{name}“"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's, so these rules run on this computer. MailCraft never switches your script off."
+msgstr "სერვერზე MailCraft-ის ნაცვლად თქვენი Sieve-ის სკრიპტი „{name}“ მუშაობს, ამიტომ ეს წესები ამ კომპიუტერზე მუშაობს. MailCraft თქვენს სკრიპტს არასოდეს გამორთავს."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
 msgstr "სერვერზე MailCraft-ის ნაცვლად თქვენი Sieve-ის სკრიპტი „{name}“ მუშაობს: ეს პასუხები იქ ინახება, მაგრამ სანამ ის მუშაობს, არ იგზავნება. MailCraft თქვენს სკრიპტს არასოდეს გამორთავს."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now."
+msgstr "თქვენი Sieve სკრიპტი გახსნის შემდეგ სერვერზე შეიცვალა, ამიტომ არაფერი ჩაწერილა. თავიდან ჩატვირთეთ, რომ ნახოთ, რა არის მასში ახლა."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now: the changes made here are lost then."
+msgstr "თქვენი Sieve სკრიპტი გახსნის შემდეგ სერვერზე შეიცვალა, ამიტომ არაფერი ჩაწერილა. თავიდან ჩატვირთეთ, რომ ნახოთ, რა არის მასში ახლა: აქ შეტანილი ცვლილებები მაშინ დაიკარგება."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script couldn't be read again: the server doesn't run it now, or can't be reached."
+msgstr "თქვენი Sieve სკრიპტის თავიდან წაკითხვა ვერ მოხერხდა: სერვერი მას ახლა არ უშვებს, ან მიუწვდომელია."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script is saved on the server"
+msgstr "თქვენი Sieve სკრიპტი სერვერზე შენახულია"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your Sieve script isn't known just now: MailCraft reads it again."
+msgstr "თქვენი Sieve სკრიპტი ახლა უცნობია: MailCraft მას თავიდან კითხულობს."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script wasn't saved"
+msgstr "თქვენი Sieve სკრიპტი არ შეინახა"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -23078,6 +23987,41 @@ msgstr "თქვენს საკუთარ გასაღებს მხ
 #, fuzzy
 msgid "Your own name."
 msgstr "თქვენი სახელი."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules are kept on the server"
+msgstr "თქვენი წესები სერვერზე ინახება"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules were saved on the server, but another Sieve script of yours runs there, so they run on this computer"
+msgstr "თქვენი წესები სერვერზე შეინახა, მაგრამ იქ თქვენი სხვა Sieve-ის სკრიპტი მუშაობს, ამიტომ ისინი ამ კომპიუტერზე მუშაობს"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules weren't changed on the server"
+msgstr "თქვენი წესები სერვერზე არ შეცვლილა"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your webmail (RainLoop or SnappyMail) keeps its own copy of this filter's settings, which stay as they are. It may put its version back the next time filters are saved there, and MailCraft changes the filter only as Sieve from now on."
+msgstr "თქვენი ვებფოსტა (RainLoop ან SnappyMail) ამ ფილტრის პარამეტრების საკუთარ ასლს ინახავს, რომლებიც უცვლელი რჩება. ფილტრების შემდეგი შენახვისას შეიძლება თავისი ვერსია დააბრუნოს, და MailCraft ამიერიდან ფილტრს მხოლოდ Sieve-ად ცვლის."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "Your webmail's Sieve script isn't the one this account's server runs, as MailCraft last read it."
+msgstr "თქვენი ვებფოსტის Sieve სკრიპტი არ არის ის, რომელსაც ამ ანგარიშის სერვერი უშვებს, როგორც MailCraft-მა ბოლოს წაიკითხა."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23388,6 +24332,12 @@ msgstr "წესს არ შეუძლია ფოსტის გად�
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account is kept on this computer: Keep on Server sends it to one account's server"
+msgstr "ყველა ანგარიშის წესი ინახება ამ კომპიუტერზე: „სერვერზე შენახვა“ მას ერთი ანგარიშის სერვერზე აგზავნის"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "წესი ანგარიშის საკუთარი ფოსტისთვისაა და არა საერთო საფოსტო ყუთისთვის"
 
@@ -23396,6 +24346,12 @@ msgstr "წესი ანგარიშის საკუთარი ფო
 #, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "ერთი ანგარიშის წესი სხვა ანგარიშის სერვერზე ვერ გადავა"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "a rule stays with its account: delete it and create one for the other account"
+msgstr "წესი თავის ანგარიშთან რჩება: წაშალეთ და შექმენით ახალი მეორე ანგარიშისთვის"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -23596,7 +24552,7 @@ msgid "and"
 msgstr "და"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -23618,6 +24574,12 @@ msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "და კიდევ {n}, ახლა არ შერწყმულა"
 msgstr[1] "და კიდევ {n}, ახლა არ შერწყმულა"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another Sieve script of yours runs on the server"
+msgstr "სერვერზე თქვენი სხვა Sieve-ის სკრიპტი მუშაობს"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -24072,6 +25034,12 @@ msgstr "გამცემი: {issuer}"
 msgid "it can't take it"
 msgstr "ამას ვერ იღებს"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it changed on the server since you opened it."
+msgstr "გახსნის შემდეგ ის სერვერზე შეიცვალა."
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24109,10 +25077,45 @@ msgid "it deletes for good"
 msgstr "სამუდამოდ შლის"
 
 #. interface
-#: crates/ui-egui/src/rule_sync.rs
+#: crates/ui-egui/src/rule_sync.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "it goes to the server at the next connection"
 msgstr "სერვერზე მომდევნო დაკავშირებისას გადავა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has a part MailCraft can't write as Sieve"
+msgstr "მას აქვს ნაწილი, რომლის Sieve-ად ჩაწერაც MailCraft-ს არ შეუძლია"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+msgid "it has comments inside it, which the rule builder would leave out"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has elsif or else branches, which the rule builder can't show"
+msgstr "მას აქვს elsif ან else განშტოებები, რომლებსაც წესების რედაქტორი ვერ აჩვენებს"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has no conditions, and on the server it would act on every message"
+msgstr "მას პირობები არ აქვს და სერვერზე ყველა წერილზე იმოქმედებდა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has parts MailCraft can't show, which changing it here would lose"
+msgstr "მას აქვს ნაწილები, რომლებსაც MailCraft ვერ აჩვენებს და რომლებიც აქ შეცვლისას დაიკარგებოდა"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has parts the rule builder can't show"
+msgstr "მას აქვს ნაწილები, რომლებსაც წესების რედაქტორი ვერ აჩვენებს"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -24126,11 +25129,23 @@ msgstr "ერთი სახის ორი პირობა აქვს �
 msgid "it has two exceptions of one kind that look for different things, and the server takes one"
 msgstr "მას აქვს ერთი სახის ორი გამონაკლისი, რომლებიც სხვადასხვა რამეს ეძებს, სერვერი კი ერთს იღებს"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is a Sieve rule: its Sieve is changed as Sieve, not in the rule builder"
+msgstr "ეს Sieve-ის წესია: მისი Sieve იცვლება როგორც Sieve, არა წესების ოსტატში"
+
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is a drawing of a kind that isn't shown (SVG)"
 msgstr "ეს ისეთი სახის ნახატია, რომელიც არ ჩანს (SVG)"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it is a filter of your webmail's"
+msgstr "ეს თქვენი ვებფოსტის ფილტრია"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -24145,10 +25160,28 @@ msgid "it is a kind of picture that can't be shown here (AVIF or HEIC)"
 msgstr "ეს ისეთი სახის სურათია, რომლის ჩვენებაც აქ შეუძლებელია (AVIF ან HEIC)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is being written to the server"
+msgstr "ახლა სერვერზე იწერება"
+
+#. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "დაზიანებულია ან საჩვენებლად ზედმეტად დიდია"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is in your own Sieve script on the server, made in another program: MailCraft never changes it"
+msgstr "ის თქვენს საკუთარ Sieve სკრიპტშია სერვერზე, შექმნილი სხვა პროგრამაში: MailCraft მას არასდროს ცვლის"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is larger than MailCraft sends (1 MB)."
+msgstr "ის აღემატება იმას, რასაც MailCraft აგზავნის (1 MB)."
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -24163,10 +25196,22 @@ msgid "it is too long for the platform"
 msgstr "ის პლატფორმისთვის ზედმეტად გრძელია"
 
 #. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it isn't an if test, which is what the rule builder writes"
+msgstr "ეს არ არის if შემოწმება, რასაც წესების რედაქტორი წერს"
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "it looks for a name, and the server looks at addresses only"
 msgstr "ეძებს სახელს, სერვერი კი მხოლოდ მისამართებს უყურებს"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it moves mail to a folder MailCraft doesn't have"
+msgstr "ის ფოსტას გადაიტანს საქაღალდეში, რომელიც MailCraft-ს არ აქვს"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -24205,10 +25250,28 @@ msgid "it took too long"
 msgstr "ზედმეტად დიდხანს გაგრძელდა"
 
 #. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it uses settings of your webmail that MailCraft doesn't know yet"
+msgstr "ის იყენებს თქვენი ვებფოსტის პარამეტრებს, რომლებიც MailCraft-მა ჯერ არ იცის"
+
+#. name
 #: crates/engine/src/agent.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "სხვა ადამიანებს წერს ან ინტერნეტს მიმართავს"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its Sieve doesn't match its settings: it was changed by hand"
+msgstr "მისი Sieve არ ემთხვევა მის პარამეტრებს: ის ხელით შეიცვალა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its Sieve has a mistake"
+msgstr "მის Sieve-ში შეცდომაა"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24216,11 +25279,29 @@ msgstr "სხვა ადამიანებს წერს ან ინ�
 msgid "its account"
 msgstr "მისი ანგარიში"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its conditions can't be shown in the rule builder"
+msgstr "მისი პირობების ჩვენება წესების ოსტატში შეუძლებელია"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its settings in the script can't be read"
+msgstr "მისი პარამეტრების წაკითხვა სკრიპტში შეუძლებელია"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its sizes are larger than the server takes"
+msgstr "მისი ზომები აღემატება იმას, რასაც სერვერი იღებს"
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -24239,6 +25320,18 @@ msgstr "დაბალი"
 #, fuzzy
 msgid "mark it as read"
 msgstr "წაკითხულად მონიშვნა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} contains {words}"
+msgstr "შეტყობინების სათაური {names} შეიცავს {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} is exactly {words}"
+msgstr "შეტყობინების სათაური {names} ზუსტად არის {words}"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -24421,13 +25514,13 @@ msgid "no account is kept in step through Microsoft Graph"
 msgstr "Microsoft Graph-ით არცერთი ანგარიში არ სინქრონიზდება"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "no account with id {account}"
 msgstr "ანგარიში id-ით {account} არ არსებობს"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ანგარიში id-ით {id} არ არსებობს"
@@ -24565,7 +25658,7 @@ msgid "no picture {id} was put in this message"
 msgstr "ამ წერილში სურათი {id} არ ჩასმულა"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "წესი id-ით {id} არ არსებობს"
@@ -25275,6 +26368,12 @@ msgstr "OpenPGP გასაღები იმაზე დიდია, რა
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
 msgstr ""
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account has no address to look for"
+msgstr "ანგარიშს მოსაძებნი მისამართი არ აქვს"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
@@ -25310,6 +26409,12 @@ msgstr "ანგარიშს შესასვლელად მომხ�
 #, fuzzy
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account's Deleted Items isn't on the server"
+msgstr "ანგარიშის წაშლილი ელემენტები სერვერზე არ არის"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25520,6 +26625,12 @@ msgstr "ფაილი ცარიელია"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ფაილი იმაზე დიდია, რისი ზომაც საჯარო გასაღებების ფაილს შეიძლება ჰქონდეს (1 მბ)"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "the filter next to it in your webmail's script has no end, so it can't be moved"
+msgstr "თქვენი ვებფოსტის სკრიპტში მის გვერდით ფილტრს დასასრული არ აქვს, ამიტომ მისი გადატანა შეუძლებელია"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -25797,6 +26908,18 @@ msgstr "შედეგის გამო ეს ანგარიში ი�
 msgid "the result {why}"
 msgstr "შედეგი {why}"
 
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder can't write it back as Sieve"
+msgstr "წესების რედაქტორს მისი Sieve-ად უკან ჩაწერა არ შეუძლია"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder would write it as other Sieve (for example an address test where it has a header test), which could change what it does"
+msgstr "წესების რედაქტორი მას სხვა Sieve-ად ჩაწერდა (მაგალითად address შემოწმებად header-ის ნაცვლად), რამაც შეიძლება შეცვალოს მისი მოქმედება"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
@@ -25971,6 +27094,12 @@ msgstr "სერვერმა გაუქმებული პაროლ�
 msgid "the server couldn't be reached"
 msgstr "სერვერთან დაკავშირება ვერ მოხერხდა"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server couldn't be reached."
+msgstr "სერვერთან დაკავშირება ვერ მოხერხდა."
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -26019,7 +27148,7 @@ msgstr "სერვერმა თქვენი შესვლა არ �
 msgid "the server doesn't let the rule next to it be moved"
 msgstr "სერვერი არ იძლევა მის გვერდით მდგომი წესის გადაადგილების ნებას"
 
-#. what a command says
+#. name, what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let this rule be changed"
@@ -26071,6 +27200,12 @@ msgstr "სერვერი უარით მოგვესალმა: {r
 #: crates/proto/src/managesieve/mod.rs
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
 msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server has no room for it (your quota, or its largest script)."
+msgstr "სერვერზე მისთვის ადგილი არ არის (თქვენი კვოტა, ან მისი უდიდესი სკრიპტი)."
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -26220,6 +27355,82 @@ msgstr "სერვერმა პასუხს ზედმეტად დ
 #, fuzzy
 msgid "the server wouldn't send “{subject}” whole, so it can't be forwarded as an attachment"
 msgstr "სერვერმა „{subject}“ მთლიანად არ გამოგზავნა, ამიტომ მისი დანართად გადაგზავნა შეუძლებელია"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server's Sieve scripts can't be reached"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't do one of its actions or conditions"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ მისი ერთ-ერთი მოქმედების ან პირობის შესრულება"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "the server's Sieve scripts can't file mail into folders"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't flag mail for a day"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ ფოსტის დღისთვის მონიშვნა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at attachments"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ დანართების შემოწმება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at categories"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ კატეგორიების შემოწმება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at importance"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ მნიშვნელობის შემოწმება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at sensitivity"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ კონფიდენციალურობის შემოწმება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set categories"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ კატეგორიების დაყენება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set importance"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ მნიშვნელობის დაყენება"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell automatic replies"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ ავტომატური პასუხების გარჩევა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell mail sent to you alone"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ მხოლოდ თქვენთვის გაგზავნილი ფოსტის გარჩევა"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell meeting invitations"
+msgstr "სერვერის Sieve-ის სკრიპტებს არ შეუძლიათ შეხვედრის მოწვევების გარჩევა"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
@@ -26383,7 +27594,7 @@ msgid "there are too many categories"
 msgstr "ზედმეტად ბევრი კატეგორიაა"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs
 #, fuzzy
 msgid "there are too many rules"
 msgstr "ზედმეტად ბევრი წესია"
@@ -26681,6 +27892,12 @@ msgstr "ეს წერილი არ ჩამოტვირთულა: �
 #, fuzzy
 msgid "this read was made under the calendar server's earlier settings"
 msgstr "ეს წაკითხვა კალენდრის სერვერის წინა პარამეტრებით მოხდა"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "this rule is in your Sieve script \"{script}\" on the server, made in another program: MailCraft shows it and never changes it"
+msgstr "ეს წესი თქვენს Sieve-ის სკრიპტშია „{script}“ სერვერზე, რომელიც სხვა პროგრამაშია შექმნილი: MailCraft მას აჩვენებს და არასოდეს ცვლის"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -28979,6 +30196,12 @@ msgid "{used} of {cap} used by {n} message"
 msgid_plural "{used} of {cap} used by {n} messages"
 msgstr[0] "გამოყენებულია {used} / {cap}, წერილი: {n}"
 msgstr[1] "გამოყენებულია {used} / {cap}, წერილი: {n}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "{used} of {most} KB"
+msgstr "{used} / {most} KB"
 
 #. date and time
 #: crates/i18n/src/date.rs

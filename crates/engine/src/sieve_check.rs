@@ -22,14 +22,15 @@
 //! adds unchecked: what isn't known is then a warning, not an error.
 //!
 //! **The script is hostile.** It is read by the bounded tokenizer ([`crate::sieve::lex_or_why`],
-//! [`crate::sieve::MAX_SCRIPT`]) within caps of its own: how deep it nests, how many commands it has, how many
+//! [`crate::sieve::MAX_SCRIPT`]) within the caps of the reader of the owner's script
+//! ([`crate::cmd::sieve_elsewhere`]): how deep it nests, how many commands it has, how many
 //! arguments one has and how many tests one list holds. Nothing of it runs, and nothing of it is
 //! said as an instruction: a problem names a command, a tag or an extension of it, and where it is.
 //!
 //! **What a script can do** is in the same table: each command and test has its [`Effect`], and
 //! [`effects`] reads a script's from its parsed commands (a word in a string or a comment is no
 //! command). What isn't in the table counts as sending, and so does a text that can't be read:
-//! an agent's approval can ask the most it could need.
+//! an agent's approval asks the most it could need ([`crate::agent`]).
 
 use std::ops::Range;
 
@@ -37,7 +38,7 @@ use mailcraft_i18n::Text;
 
 use crate::sieve::{LexFault, Tok, lex_or_why};
 
-/// How deep tests and blocks may nest.
+/// How deep tests and blocks may nest (as [`crate::cmd::sieve_elsewhere`] reads them).
 pub const MAX_DEPTH: usize = 16;
 /// Commands in one script, all levels together.
 pub const MAX_COMMANDS: usize = 2_000;
