@@ -433,6 +433,7 @@ const SAFE: &[&str] = &[
     // The window's own.
     "ui.tab",
     "ui.showAttachmentMessage",
+    "ui.showOriginalMessage",
     "ui.backstage",
     "ui.collapseRibbon",
     "ui.ribbonMode",
@@ -447,6 +448,9 @@ const SAFE: &[&str] = &[
     "ui.accent",
     "ui.darkStyle",
     "ui.lightMessages",
+    "ui.localTranslation",
+    "ui.translationTarget",
+    "ui.translationModels",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",
@@ -723,6 +727,10 @@ const NEVER: &[&str] = &[
     "mail.openAttachment",
     "ui.openDraftAttachment",
     "ui.previewAttachment",
+    // Starting the local helper with message text or changing the models takes an owner click.
+    "ui.translateMessage",
+    "ui.downloadTranslationModel",
+    "ui.removeTranslationModel",
     // Installing a new version, or going back to the one before: only the owner's click.
     "ui.restartToUpdate",
     "ui.goBackVersion",

@@ -15,6 +15,7 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("info", "Info", "info"),
     ("open", "Open & Export", "import"),
     ("options", "Options", "options"),
+    ("translation", "Translation", "globe"),
     ("signatures", "Signatures", "signature"),
     ("about", "About", "help"),
 ];
@@ -78,6 +79,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                 match app.ui.backstage_page.as_str() {
                     "open" => open(app, ui, &t),
                     "options" => options(app, ui, &t),
+                    "translation" => crate::translation::settings(app, ui, &t),
                     "signatures" => crate::signatures::page(app, ui, &t),
                     "about" => about(app, ui, &t),
                     _ => info(app, ui, &t),
@@ -86,12 +88,12 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         });
 }
 
-fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
+pub(crate) fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(egui::RichText::new(text).font(semibold(22.0)).color(t.text));
     ui.add_space(4.0);
 }
 
-fn section(ui: &mut Ui, text: &str, t: &Tokens) {
+pub(crate) fn section(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add_space(10.0);
     ui.label(egui::RichText::new(text).font(semibold(14.0)).color(t.accent_text));
 }
