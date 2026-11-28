@@ -110,6 +110,7 @@ mod system_locale;
 mod system_motion;
 #[cfg(test)]
 mod token_renew_flow;
+mod translation;
 mod tray;
 #[cfg(test)]
 mod unconfirmed_flow;
@@ -255,6 +256,7 @@ impl eframe::App for App {
         open_pages(ui.ctx(), frame);
     }
     fn on_exit(&mut self) {
+        translation::stop();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
             save_prefs(&self.0);
@@ -1190,6 +1192,7 @@ fn services(
     let autodiscover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
+    let translation = translation::service(&ctx);
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
     let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel = sync_cancel.clone();
@@ -1212,6 +1215,7 @@ fn services(
         platform_calls,
         file_dialog: Some(file_dialog),
         spelling: Some(spelling::host()),
+        translation,
         #[cfg(windows)]
         recent_attachments: Some(Box::new(|ctx| background(ctx, "recent attachments", recent_attachments::list))),
         // Mail arrives in pieces as the run goes (what was sent, then folder by folder), through a

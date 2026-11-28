@@ -57,6 +57,7 @@ mod signature;
 mod signature_tests;
 #[cfg(test)]
 mod tests;
+pub(crate) mod translation;
 pub(crate) mod unsubscribe;
 mod view;
 mod warnings;
@@ -276,15 +277,28 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
             });
         });
     }
+    let translated = if app.ui.local_translation && app.services.translation.is_some() {
+        let doc = view::doc_in(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
+        translation::bar(app, ui, m, &doc, place)
+    } else {
+        false
+    };
     // The body gets the part of the pane that can be seen, whatever was laid out above it: a
     // header too wide for a narrow pane must not make the text run out of sight with it.
     let room = ui.available_rect_before_wrap().intersect(ui.clip_rect());
     ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
         view::page(app, place, ui).show(ui, |ui| {
             // Sideways too: a data table is never squeezed below its words, so a wide one scrolls.
-            egui::ScrollArea::both().auto_shrink([false, false]).id_salt(("body", m.id)).show(ui, |ui| {
+            let scroll = egui::ScrollArea::both().auto_shrink([false, false]);
+            let scroll = if translated { scroll.id_salt(("translated_body", m.id)) } else { scroll.id_salt(("body", m.id)) };
+            scroll.show(ui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 20, top: 12, bottom: 24 }).show(ui, |ui| {
-                    view::show(app, ui, m, place, access);
+                    if translated {
+                        let t = if view::on_light_page(app, place) { Tokens::light() } else { Tokens::get(ui.ctx()) };
+                        translation::body(app, ui, &t);
+                    } else {
+                        view::show(app, ui, m, place, access);
+                    }
                 });
                 keyed_scroll(app, ui, place);
             });

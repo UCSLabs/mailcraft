@@ -899,6 +899,12 @@ msgid "About MailCraft"
 msgstr "A MailCraft névjegye"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "About {size} MB"
+msgstr "Kb. {size} MB"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
@@ -2104,6 +2110,12 @@ msgstr "Akvamarin"
 msgid "Archive"
 msgstr "Archiválás"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Argos Translate installation instructions"
+msgstr "Az Argos Translate telepítési útmutatója"
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -2491,7 +2503,7 @@ msgid "AutoArchive"
 msgstr "Automatikus archívum"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "Automatikus"
@@ -3485,6 +3497,12 @@ msgid "Check Spelling…"
 msgstr "Helyesírás ellenőrzése…"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Check again"
+msgstr "Újraellenőrzés"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Check both servers before you connect."
@@ -3519,6 +3537,12 @@ msgstr "Check for new fonts"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "Új verziók ellenőrzése"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Check language models"
+msgstr "Nyelvi modellek ellenőrzése"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3555,6 +3579,12 @@ msgstr "A tanúsító hatóságnál ellenőrizte"
 #, fuzzy
 msgid "Checking for a new version…"
 msgstr "Új verzió keresése…"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Checking language models…"
+msgstr "Nyelvi modellek ellenőrzése…"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3653,6 +3683,18 @@ msgid "Choose a signature file"
 msgstr "Aláírásfájl kiválasztása"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Choose a supported translation language."
+msgstr "Válasszon egy támogatott célnyelvet."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Choose a supported translation model."
+msgstr "Válasszon egy támogatott fordítási modellt."
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "Choose a text, HTML, PNG, JPEG or GIF signature file."
@@ -3677,6 +3719,12 @@ msgid "Choose the kind of account"
 msgstr "Válassza ki a fiók típusát"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Choose the message language to translate it."
+msgstr "A fordításhoz válassza ki a levél nyelvét."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Choose where to save the diagnostics: GitHub's page opens once they are saved."
@@ -3687,6 +3735,12 @@ msgstr "Válassza ki, hol mentheti meg a diagnosztikát: GitHub oldala egyszer m
 #, fuzzy
 msgid "Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so."
 msgstr "Válassza ki, hogy ezeket a feladatokat elküldték-e a Microsoft To Do fiókjába."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Choose whether to offer translation."
+msgstr "Adja meg, hogy elérhető legyen-e a fordítás."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -4583,6 +4637,12 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "A Kivágás nem fogad paramétert: azt vágja ki, ami ki van jelölve"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Czech"
+msgstr "Cseh"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -4751,6 +4811,12 @@ msgstr "Alapértelmezett"
 #, fuzzy
 msgid "Default spelling language"
 msgstr "A helyesírás-ellenőrzés alapértelmezett nyelve"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Default translation language"
+msgstr "Alapértelmezett célnyelv"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -5007,6 +5073,12 @@ msgstr "Részletek"
 #, fuzzy
 msgid "Details"
 msgstr "Részletek"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Detect automatically"
+msgstr "Automatikus felismerés"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -5267,7 +5339,7 @@ msgid "Double-click to open {name}"
 msgstr "Kattintson duplán a megnyitáshoz: {name}"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/engine/src/cmd/send_receive.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Download"
 msgstr "Letöltés"
@@ -5374,6 +5446,18 @@ msgstr "Képek letöltése a névjegyzékemben szereplő személyek leveleiben"
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "Töltse le a bájtokat, ez az üzenet ismét jött, hogy ellenőrizze a digitális aláírás"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Download the {pair} model in Translation settings."
+msgstr "Töltse le a(z) {pair} modellt a fordítási beállításokban."
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Download translation model"
+msgstr "Fordítási modell letöltése"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -5447,6 +5531,12 @@ msgstr "{done} letöltése {all}"
 #, fuzzy
 msgid "Downloading {done} of {all} · {large} large messages download when opened"
 msgstr "{done} letöltése {all} · {large} nagy üzenetek letöltése megnyitva"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Downloading…"
+msgstr "Letöltés…"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -5549,6 +5639,12 @@ msgstr "Esedékesség: {when}"
 #, fuzzy
 msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 msgstr "A fejlesztés során a Google korlátozhatja a bejelentkezést a tesztelt felhasználók számára. A tesztelési módban a Google frissítő zsetonok hét nap elteltével lejárhatnak."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Dutch"
+msgstr "Holland"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
@@ -5805,6 +5901,12 @@ msgstr "Befejezés dátuma"
 #, fuzzy
 msgid "Ends on a day"
 msgstr "Egy napon ér véget"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "English"
+msgstr "Angol"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -6732,6 +6834,12 @@ msgstr "Szabad"
 msgid "Free and Busy Times"
 msgstr "Szabad és elfoglalt idők"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "French"
+msgstr "Francia"
+
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
@@ -6833,6 +6941,12 @@ msgstr "Általános"
 #, fuzzy
 msgid "Georgia"
 msgstr "Grúzia"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "German"
+msgstr "Német"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -7283,6 +7397,12 @@ msgid "Header contains"
 msgstr "A fejléc tartalmazza"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Hebrew"
+msgstr "héber"
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -7509,6 +7629,12 @@ msgstr "A szervezőnek kell elmondania, hogy hogyan ismételi meg."
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "Hány üzenet van minden mappában és a hely, amit elvesznek"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Hungarian"
+msgstr "Magyar"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -8070,6 +8196,12 @@ msgstr "A szervezetemben"
 msgid "Inspect View"
 msgstr "Megtekintés"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Install Argos Translate on this computer and make its commands available on PATH."
+msgstr "Telepítse az Argos Translate programot, és adja hozzá a parancsait tartalmazó mappát a PATH környezeti változóhoz."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -8077,10 +8209,22 @@ msgid "Install Updates Automatically"
 msgstr "Frissítések automatikus telepítése"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Install the models for the languages you use. Translation between two other languages uses English in between."
+msgstr "Töltse le a használni kívánt nyelvek modelljeit. Két nem angol nyelv között az angol a közvetítő nyelv."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Frissítések automatikus telepítése"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Installed"
+msgstr "Telepítve"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -8286,6 +8430,12 @@ msgstr "Egy olyan algoritmust használ, ami már nem biztonságos."
 msgid "It waits on this computer until To Do is allowed for this account"
 msgstr "Ezen a számítógépen marad, amíg nem engedélyezi a To Do használatát a fiókhoz"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Italian"
+msgstr "Olasz"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8389,6 +8539,12 @@ msgstr "jan."
 #, fuzzy
 msgid "January"
 msgstr "január"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Japanese"
+msgstr "Japán"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -8697,6 +8853,12 @@ msgid "Language"
 msgstr "Nyelv"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Language models"
+msgstr "Nyelvi modellek"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Larger messages download when you open them. Choosing less removes nothing already downloaded."
@@ -8977,6 +9139,12 @@ msgstr "Betöltés…"
 #, fuzzy
 msgid "Local mailbox"
 msgstr "Helyi postafiók"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Local translation is available in the desktop app."
+msgstr "A helyi fordítás az asztali alkalmazásban érhető el."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs
@@ -9831,6 +9999,12 @@ msgstr ""
 #, fuzzy
 msgid "Message Preview"
 msgstr "Üzenetek előnézete"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Message language"
+msgstr "A levél nyelve"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -12000,6 +12174,12 @@ msgstr "október"
 msgid "Off"
 msgstr "Ki"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Offer message translation"
+msgstr "Levelek fordításának engedélyezése"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -13262,6 +13442,12 @@ msgstr "Egyre mutass, hogy miért."
 msgid "Policy"
 msgstr "Szakpolitika"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Polish"
+msgstr "Lengyel"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -13658,6 +13844,12 @@ msgstr "Olvasóablak"
 msgid "Reading Pane"
 msgstr "Olvasóablak"
 
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "Olvasóablak"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -13929,7 +14121,7 @@ msgid "Reminders Window"
 msgstr "Emlékeztető ablak"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs crates/ui-egui/src/translation.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Eltávolítás"
@@ -14168,6 +14360,12 @@ msgstr "Feltétel eltávolítása"
 msgid "Remove this exception"
 msgstr "A kivétel eltávolítása"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Remove translation model"
+msgstr "Fordítási modell eltávolítása"
+
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
@@ -14191,6 +14389,12 @@ msgstr "Eltávolítja a telefonon tárolt leveleket, naptárakat, névjegyeket �
 #, fuzzy
 msgid "Removing MailCraft's data isn't available here"
 msgstr "A MailCraft adatainak eltávolítása nem elérhető itt"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Removing…"
+msgstr "Eltávolítás…"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -14592,6 +14796,12 @@ msgstr "Jobbra"
 msgid "Right before or after: {items}"
 msgstr "Közvetlenül a következő előtt vagy után: {items}"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Romanian"
+msgstr "román"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -14727,6 +14937,12 @@ msgstr "Szomorú"
 #, fuzzy
 msgid "Safe Senders"
 msgstr "Biztonságos feladók"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Same as interface language"
+msgstr "A felület nyelve"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16085,6 +16301,12 @@ msgid "Show Only This Calendar"
 msgstr "Csak a naptár megjelenítése"
 
 #. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Show Original"
+msgstr "Eredeti megjelenítése"
+
+#. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Show Outlook's Favorites"
@@ -16692,6 +16914,12 @@ msgstr "Bejelentkezés ezzel a szolgáltatóval: {provider}"
 msgid "Signs in with: {how}"
 msgstr "Bejelentkezési mód: {how}"
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Simplified Chinese"
+msgstr "kínai (Egyszerűsített)"
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16751,6 +16979,12 @@ msgstr "Skype"
 #, fuzzy
 msgid "Skype for Business"
 msgstr "Skype üzleti célokra"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Slovenian"
+msgstr "szlovén"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -16889,6 +17123,12 @@ msgstr "Az űridős levél"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "A levelek legfeljebb ennyi helyet foglalhatnak"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Spanish"
+msgstr "Spanyol"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -18613,6 +18853,12 @@ msgid "The local program receives the selected attachment and runs with your per
 msgstr "A helyi program megkapja a kiválasztott mellékletet, és az Ön engedélyével fut."
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "The local translation could not be completed."
+msgstr "Nem sikerült lefordítani a levelet."
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "The logo is the signature's first picture: add one with Insert Picture."
@@ -18695,6 +18941,12 @@ msgstr "Az üzenetet a rendszergazdának nem sikerült elkészíteni."
 #, fuzzy
 msgid "The message has no such attachment"
 msgstr "Az üzenetnek nincs ilyen mellékleta."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "The message is already in the requested language."
+msgstr "A levél már a kiválasztott nyelven van."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -19639,6 +19891,24 @@ msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "A küldött feladatok nem voltak megjegyezve: {error}"
 
 #. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "The translation model could not be downloaded or loaded. Try again."
+msgstr "Nem sikerült letölteni vagy betölteni a fordítási modellt. Próbálja újra."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "The translation model could not be removed. Try again."
+msgstr "Nem sikerült eltávolítani a fordítási modellt. Próbálja újra."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "The translation task took too long. Try again."
+msgstr "A fordítási művelet túl sokáig tartott. Próbálja újra."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
@@ -19715,6 +19985,12 @@ msgstr "Nincs kép a vágólapon."
 #, fuzzy
 msgid "There is no such account"
 msgstr "Nincs ilyen fiók"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "There is no text to translate in this message."
+msgstr "A levélben nincs lefordítható szöveg."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -20566,6 +20842,12 @@ msgstr "Ennek az üzenetnek lejárt az ideje, és a következő Küldés/Fogadá
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Ez az üzenet a Levélszemét mappában van: leiratkozás helyett törölje."
 
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "This message is too long to translate."
+msgstr "A levél túl hosszú a fordításhoz."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -21104,11 +21386,53 @@ msgstr "Teljes méret"
 msgid "Tracking"
 msgstr "Nyomon követés"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/translation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Translate"
 msgstr "Fordítás"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Translate messages on this computer. Downloads contain language models only."
+msgstr "A levelek fordítása ezen a gépen történik. Csak a nyelvi modelleket kell letölteni."
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Translate to"
+msgstr "Célnyelv"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Translated to {language}"
+msgstr "A fordítás nyelve: {language}"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Translating…"
+msgstr "Fordítás…"
+
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Translation"
+msgstr "Fordítás"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Translation Options"
+msgstr "Fordítási beállítások"
+
+#. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Translation Settings"
+msgstr "Fordítási beállítások"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -21525,6 +21849,18 @@ msgid "Use This Address"
 msgstr "A cím használata"
 
 #. interface
+#: crates/ui-egui/src/reading/translation.rs
+#, fuzzy
+msgid "Use Translate on the message you are reading."
+msgstr "Válassza a Fordítás gombot a megnyitott levélben."
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Use Translation settings to download or remove a model."
+msgstr "A modellek a fordítási beállításokban tölthetők le és távolíthatók el."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Use YYYY-MM-DD"
@@ -21709,6 +22045,12 @@ msgstr "Várakozás küldés előtt"
 #, fuzzy
 msgid "Wait before sending"
 msgstr "Várakozás küldés előtt"
+
+#. interface
+#: crates/ui-egui/src/translation.rs
+#, fuzzy
+msgid "Wait for the current translation task to finish."
+msgstr "Várja meg, amíg a folyamatban lévő fordítási művelet befejeződik."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

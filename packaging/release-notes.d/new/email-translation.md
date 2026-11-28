@@ -1,0 +1,1 @@
+- Translate received messages on desktop using locally installed Argos Translate. File › Translation manages the language models and default language, and Show Original returns to the sender's email.

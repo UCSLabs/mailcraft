@@ -55,6 +55,24 @@ MailCraft follows the architecture and conventions of [WordCraft](https://github
 - **Everywhere:** every connection that carries mail or a sign-in is TLS or STARTTLS, never a silent downgrade; passwords and sign-in tokens live in memory or the system's credential store, never in MailCraft's files or logs; nothing in a message runs.
 - What MailCraft defends against and how: [docs/threat-model.md](docs/threat-model.md); what it sends anywhere: [PRIVACY.md](PRIVACY.md); reporting a vulnerability: [SECURITY.md](SECURITY.md).
 
+## Translate email on this computer
+
+On desktop, install [Argos Translate 1.11 or later](https://github.com/argosopentech/argos-translate#installation)
+and put `argos-translate` and `argospm` on the PATH MailCraft starts with. With uv, a CPU-only
+installation is `uv tool install argostranslate --torch-backend cpu`. Open **File › Translation**
+to download or remove individual model directions and choose a default target language. Models are
+downloaded only when you choose **Download**. Use **Translate** in a received message, choose a
+source or target language under **Translation Options** if needed, and use **Show Original** to
+return to the sender’s email.
+
+The local runtime starts for each translation and exits when finished. MailCraft translates the
+subject and visible prose and preserves original links. It skips quoted blocks. The download list
+covers Czech, Dutch, French, German, Hebrew, Hungarian, Italian, Japanese, Polish, Romanian,
+Simplified Chinese, Slovenian and Spanish, each with an English model in both directions.
+Georgian has an interface catalogue and currently has no pack in the public Argos index. A route
+such as Japanese to Hungarian needs Japanese → English and English → Hungarian. Translation works
+offline once the selected models are installed.
+
 ## Google accounts on the desktop
 
 Use **Send / Receive → Add Account → Sign in with Google**. App-password setup is a separate

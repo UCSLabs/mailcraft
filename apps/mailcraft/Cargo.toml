@@ -43,6 +43,8 @@ egui = { workspace = true }
 winit = { version = "0.30", default-features = false }
 serde_json = { workspace = true }
 log = { workspace = true }
+# Local language detection for downloaded translation models.
+whatlang = "0.18"
 
 [dev-dependencies]
 # The Graph run's seams, which the flow tests go through with a renewal of their own.

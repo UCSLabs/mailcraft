@@ -426,7 +426,6 @@ impl Entry {
 
 /// The message's blocks for the body width and theme `env`, kept from one frame to the next, fitted
 /// to it ([`Entry::fit`]).
-#[cfg(test)]
 pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
     let store = Store::of(ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -434,9 +433,12 @@ pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_dow
     let Some(entry) = store.entry(message, place, images::frame(ctx), can_download, env) else {
         return Arc::new(Doc::of_in(message, can_download, env));
     };
-    let made = entry.fit(message, can_download, env);
+    let _made = entry.fit(message, can_download, env);
     let doc = entry.doc.clone();
-    store.made += made;
+    #[cfg(test)]
+    {
+        store.made += _made;
+    }
     doc
 }
 
