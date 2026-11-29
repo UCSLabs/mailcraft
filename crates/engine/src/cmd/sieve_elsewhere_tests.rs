@@ -319,8 +319,9 @@ proptest! {
             for r in &e.rules {
                 prop_assert!(r.read_only() && !r.name.is_empty());
                 prop_assert!(r.name.chars().count() <= super::sieve_elsewhere::MAX_NAME + 8);
-                // (A joiner inside a word stays, as the names crate keeps it: scripts need it.)
-                prop_assert!(!r.name.chars().any(|c| c.is_control() || (mailcraft_names::is_format(c) && !mailcraft_names::is_joiner(c))));
+                // Cleaned as the names crate cleans a name (a joiner inside a word stays, a Hangul
+                // filler goes): cleaning it again changes nothing.
+                prop_assert!(mailcraft_names::incoming(&r.name, usize::MAX).as_deref() == Some(r.name.as_str()), "{:?}", r.name);
             }
         }
     }
