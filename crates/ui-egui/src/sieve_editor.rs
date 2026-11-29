@@ -698,9 +698,17 @@ impl SieveEditor {
                     Shape::rect_filled(Rect::from_min_max(whole.min, pos2(gutter.max.x, whole.max.y)), 0.0, t.panel),
                 ];
                 let border = if response.has_focus() { t.accent } else { t.input_border };
+                // Only the rows in view are painted: a long script has many more (#2058).
+                let seen = ui.clip_rect();
                 for (i, row) in out.galley.rows.iter().enumerate() {
                     let line = i.saturating_add(1);
                     let r = row.rect().translate(out.galley_pos.to_vec2());
+                    if r.max.y < seen.min.y || r.min.y > seen.max.y {
+                        if moved == Some(line) {
+                            ui.scroll_to_rect(r, Some(Align::Center));
+                        }
+                        continue;
+                    }
                     let band = Rect::from_min_max(pos2(gutter.max.x, r.min.y), pos2(whole.max.x, r.max.y));
                     let error = errors.contains(&line) || server_errors.contains(&line);
                     if error {

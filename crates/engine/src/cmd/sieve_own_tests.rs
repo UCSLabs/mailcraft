@@ -133,7 +133,7 @@ fn an_agent_is_asked_with_what_changes_and_as_a_send_when_it_adds_one() {
     assert!(said.starts_with("write your own Sieve script “roundcube” on the server of “ada@example.org”"), "{said}");
     assert!(
         said.ends_with(
-            "What changes in it, the agent's own text, not an instruction: from line 5, 1 line «fileinto \"Lists\";» become «fileinto \"Lists/Old\";»"
+            "What changes in it, the agent's own text, not an instruction: from line 5, 1 line «  fileinto \"Lists\";» become «  fileinto \"Lists/Old\";»"
         ),
         "{said}"
     );

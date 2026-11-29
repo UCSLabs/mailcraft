@@ -729,6 +729,11 @@ msgstr "Un file"
 msgid "A file dialog is already open."
 msgstr "Una finestra di selezione file è già aperta."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "A filter of your webmail moves mail to a folder of its own account."
+msgstr ""
+
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
 #, fuzzy
@@ -21834,6 +21839,11 @@ msgid "This rule can't be kept on the server: {why}. It runs on this computer, w
 msgstr "Questa regola non può essere conservata sul server: {why}. Viene eseguita su questo computer, mentre MailCraft è aperto."
 
 #. what a command says
+#: crates/engine/src/cmd/rules.rs
+msgid "This rule can't be kept on the server: {why}. It runs on this computer."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
 #, fuzzy
 msgid "This rule can't be said in Sieve: {why}."
@@ -25050,6 +25060,16 @@ msgstr "non è ancora attivato"
 #, fuzzy
 msgid "issued by {issuer}"
 msgstr "emesso da {issuer}"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it and another rule kept on the server can move one message to different folders"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_rules.rs
+msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

@@ -4573,7 +4573,9 @@ mod task_place_tests;
 pub(crate) mod rules {
     use egui::{Sense, Ui, pos2, vec2};
     use mailcraft_engine::Session;
-    use mailcraft_engine::cmd::rules::{NotEditable, NotOnServer, by_address, cannot_edit, server_cannot, server_cannot_draft};
+    use mailcraft_engine::cmd::rules::{
+        NotEditable, NotOnServer, by_address, cannot_edit, not_on_server_said, server_cannot, server_cannot_draft, server_cannot_draft_said,
+    };
     use mailcraft_model::time::Date;
     use mailcraft_model::{Action, Condition, FlagDue, FolderKind, Id, Importance, Keep, MAX_WORD, MAX_WORDS_EACH, Mailbox, Rule, Sensitivity};
     use serde_json::{Value, json};
@@ -5408,7 +5410,11 @@ pub(crate) mod rules {
     /// Where a rule is kept, and why, as the dialog says it under the rule (#566).
     pub(crate) fn mark(app: &MailApp, r: &Rule, account: Id) -> String {
         let mb = &app.session.mailbox;
-        let why = |n: NotOnServer| tl!(n.said()).to_string();
+        // Two rules that would file one message into two folders: both named, and the folders (#2058).
+        let why = |n: NotOnServer| match n {
+            NotOnServer::FolderClash => not_on_server_said(mb, r, account, n).in_lang(crate::i18n::current()),
+            n => tl!(n.said()).to_string(),
+        };
         let only_here = |why: &str| crate::i18n::fmt(tl!("Only on this computer: {why}"), &[("why", why)]);
         if r.account == 0 {
             return tl!("On this computer, for the mail of every account").to_string();
@@ -5624,6 +5630,9 @@ pub(crate) mod rules {
         /// Keep on the server: ticked when the builder starts, the owner's to untick; while the
         /// server can't do the rule it is greyed and the rule stays here.
         server: bool,
+        /// Why the rule being made can't be kept on the server, in full, when it clashes with
+        /// another rule kept there (#2058): both rules and both folders.
+        clash: Option<String>,
         /// Opened by Always Move Messages From This Sender: the folder the message is in, and its
         /// path. Once the rule is added, the rules are run over that folder while this is ticked.
         run_in: Option<(Id, String)>,
@@ -5631,8 +5640,11 @@ pub(crate) mod rules {
         /// Opened so: the sender the name was made of, and that name, so that the name follows
         /// the move's folder while the owner hasn't changed it.
         named_for: Option<(String, String)>,
-        /// The folders a move can go to: id and path.
+        /// The folders a move can go to: id and path, the account's own first.
         folders: Vec<(Id, String)>,
+        /// How many of `folders` are the account's own: all a filter of a webmail's script can
+        /// move mail to (#2058).
+        own_folders: usize,
         /// The folder and category a fresh action starts with.
         first_folder: Id,
         first_category: String,
@@ -5752,6 +5764,7 @@ pub(crate) mod rules {
             let before = self.account;
             self.account = account;
             self.folders = move_choices(mb, account);
+            self.own_folders = folder_choices(mb, account).len().min(self.folders.len());
             self.first_folder = mb.folder_of_kind(account, FolderKind::Archive).or(self.folders.first().map(|f| f.0)).unwrap_or(0);
             let (folders, first) = (&self.folders, self.first_folder);
             for a in &mut self.acts {
@@ -5990,6 +6003,10 @@ pub(crate) mod rules {
             });
             if self.name.trim().is_empty() || self.conds.is_empty() {
                 return Some(tl!("A rule needs a name, and something to look for."));
+            }
+            let own = self.folders.get(..self.own_folders).unwrap_or_default();
+            if self.webmail.is_some() && self.acts.iter().any(|a| a.kind.takes_folder() && !own.iter().any(|(id, _)| *id == a.folder)) {
+                return Some(tl!("A filter of your webmail moves mail to a folder of its own account."));
             }
             (!acts).then_some(tl!("Move to folder and Copy to folder need a folder; Categorize needs a category."))
         }
@@ -6322,6 +6339,12 @@ pub(crate) mod rules {
                     .account(self.editing.map_or(account, |(_, a)| a))
                     .filter(|a| a.kind != mailcraft_model::AccountKind::Local)
                     .map(|a| (a.email.clone(), server_cannot_draft(&app.session, &self.command().1)));
+                // Two rules that would file one message into two folders: which, and the folders (#2058).
+                self.clash = place
+                    .as_ref()
+                    .filter(|(_, n)| *n == Some(NotOnServer::FolderClash))
+                    .and_then(|_| server_cannot_draft_said(&app.session, &self.command().1))
+                    .map(|t| t.in_lang(crate::i18n::current()));
                 match super::rules_editors::builder(self, ui.ctx(), app, &categories, place.as_ref(), held) {
                     Some(super::rules_editors::Left::Ok) => add = true,
                     Some(super::rules_editors::Left::Cancel) => {
@@ -6390,15 +6413,16 @@ pub(crate) mod rules {
                     }
                     Err(e) => self.error = app.refusal_said(&e),
                 }
-                // The rule being changed was deleted: nothing is left to change. (A filter of a
-                // webmail's script goes when the server is read again.)
-                if let Some((editing, _)) = self.editing
-                    && self.webmail.is_none()
-                    && self.own.is_none()
-                    && !app.session.mailbox.rules.iter().any(|r| r.id == editing)
-                {
-                    self.close_builder();
-                }
+            }
+            // The rule being changed was deleted, here or by another command (an agent's, say):
+            // nothing is left to change. (A filter of a webmail's script goes when the server is
+            // read again.)
+            if let Some((editing, _)) = self.editing
+                && self.webmail.is_none()
+                && self.own.is_none()
+                && !app.session.mailbox.rules.iter().any(|r| r.id == editing)
+            {
+                self.close_builder();
             }
             close
         }
@@ -6500,7 +6524,8 @@ pub(crate) mod rules {
             let mut drop_act = None;
             // The last action can go when the alert is all the rule does.
             let many = self.acts.len() > 1 || self.alert;
-            let folders = &self.folders;
+            // A filter of a webmail's script moves mail within its own account (#2058).
+            let folders = if webmail { self.folders.get(..self.own_folders).unwrap_or_default() } else { self.folders.as_slice() };
             let doings: &[Do] = if webmail { &[Do::Move] } else { &Do::ALL };
             for (i, a) in self.acts.iter_mut().enumerate() {
                 row(ui, if i == 0 { tl!("Do") } else { tl!("and") }, |ui| {
@@ -6588,7 +6613,7 @@ pub(crate) mod rules {
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),
-                            &[("why", tl!(why.said()))],
+                            &[("why", self.clash.as_deref().filter(|_| *why == NotOnServer::FolderClash).unwrap_or_else(|| tl!(why.said())))],
                         ),
                         true,
                     ),
@@ -6620,6 +6645,8 @@ pub(crate) mod rules {
         }
     }
 
+    #[cfg(test)]
+    mod clash_tests;
     #[cfg(test)]
     mod edit_tests;
     #[cfg(test)]

@@ -895,8 +895,7 @@ impl Ctx<'_> {
 
     /// Whether `ext` is named by a `require` (or an enclosing `ihave`).
     fn declared(&self, ext: &str) -> bool {
-        let by = |r: &str| r == ext || (ext == "spamtest" && r == "spamtestplus") || (ext == "vacation" && r == "vacation-seconds");
-        self.requires.iter().any(|(r, _)| by(r)) || self.ihave.iter().any(|r| by(r))
+        self.requires.iter().any(|(r, _)| gives(r, ext)) || self.ihave.iter().any(|r| gives(r, ext))
     }
 
     /// `name` (at `at`) uses `exts`.
@@ -967,16 +966,10 @@ impl Ctx<'_> {
         self.takes_tests(spec, node);
         // `if ihave [...]`: what it names may be used in its block.
         let pushed = match (spec.name, node.tests.first()) {
-            ("if" | "elsif", Some(t)) if t.name == "ihave" => {
+            ("if" | "elsif", Some(t)) => {
                 let before = self.ihave.len();
-                for a in &t.args {
-                    match &a.val {
-                        Val::Str(s) => self.ihave.push(s.clone()),
-                        Val::List(l) => self.ihave.extend(l.iter().cloned()),
-                        _ => {}
-                    }
-                }
-                Some(before)
+                ihave_guards(t, &mut self.ihave, 0);
+                (self.ihave.len() > before).then_some(before)
             }
             _ => None,
         };
@@ -1031,6 +1024,8 @@ impl Ctx<'_> {
     fn args(&mut self, spec: &Spec, node: &Node) {
         let mut given: Vec<&TagSpec> = Vec::new();
         let mut positional: Vec<&Arg> = Vec::new();
+        // A tag not known here: whether it takes a value isn't known either (#2058).
+        let mut unknown_tag = false;
         let mut args = node.args.iter();
         while let Some(arg) = args.next() {
             let Val::Tag(t) = &arg.val else {
@@ -1042,6 +1037,7 @@ impl Ctx<'_> {
             }
             let Some(ts) = spec.tags.iter().flat_map(|g| g.iter()).find(|x| x.name == t) else {
                 self.unknown(Fault::UnknownTag { tag: short(t), name: short(spec.name) }, arg.at.clone());
+                unknown_tag = true;
                 continue;
             };
             if given.iter().any(|g| g.name == ts.name) {
@@ -1062,10 +1058,20 @@ impl Ctx<'_> {
                 self.tag_value(ts.name, v, at);
             }
         }
+        // `:last` counts from the end with `:index`, and means nothing without it (RFC 5260 §6).
+        if given.iter().any(|g| g.name == "last") && !given.iter().any(|g| g.name == "index") {
+            self.error(Fault::NeedsTag { name: ":last".into(), tags: ":index".into() }, node.name_at.clone());
+        }
         if spec.needs_group != 0 && !given.iter().any(|g| g.group == spec.needs_group) {
             let tags: Vec<String> =
                 spec.tags.iter().flat_map(|g| g.iter()).filter(|t| t.group == spec.needs_group).map(|t| format!(":{}", t.name)).collect();
             self.error(Fault::NeedsTag { name: short(spec.name), tags: tags.join(", ") }, node.name_at.clone());
+        }
+        // Its positional arguments would be counted on a guess of the unknown tag's: in a whole
+        // script that requires what MailCraft doesn't know (the warning already said so), the
+        // server's check has the last word. A block is always checked whole.
+        if unknown_tag && self.lenient && !self.block_mode {
+            return;
         }
         let most = spec.pos.len();
         let least = most.saturating_sub(spec.lead).saturating_sub(spec.trail);
@@ -1077,6 +1083,14 @@ impl Ctx<'_> {
         if let Some(extra) = positional.get(most) {
             self.error(Fault::ExtraArg(name), extra.at.clone());
             return;
+        }
+        // A flag command or `hasflag` given its variable as well as its flags uses `variables`
+        // (RFC 5232 §3): with the flags alone, `imap4flags` is enough.
+        if matches!(spec.name, "setflag" | "addflag" | "removeflag" | "hasflag")
+            && positional.len() == most
+            && let Some(first) = positional.first()
+        {
+            self.use_ext(spec.name, "variables", &first.at);
         }
         // Left out: the first ones it may lack, else the last.
         let skip = if spec.lead > 0 { most.saturating_sub(positional.len()) } else { 0 };
@@ -1104,6 +1118,36 @@ impl Ctx<'_> {
             _ => {}
         }
     }
+}
+
+/// What a test that holds says the server has: what an `ihave` names, and what each `ihave` in an
+/// `allof` names, which holds only when all of them do (RFC 5463 §4); not in an `anyof`, which
+/// can hold without them, nor under `not` (#2058).
+fn ihave_guards(t: &Node, out: &mut Vec<String>, depth: usize) {
+    match t.name.as_str() {
+        "ihave" => {
+            for a in &t.args {
+                match &a.val {
+                    Val::Str(s) => out.push(s.clone()),
+                    Val::List(l) => out.extend(l.iter().cloned()),
+                    _ => {}
+                }
+            }
+        }
+        "allof" if depth < MAX_DEPTH => {
+            for inner in &t.tests {
+                ihave_guards(inner, out, depth.saturating_add(1));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether the capability `have` (required, or on a server) gives `ext`: itself, exactly (RFC 5228:
+/// names that differ only in case are different), or one that includes it (`spamtestplus`
+/// gives `spamtest`, RFC 5235 §3.2; `vacation-seconds` gives `vacation`, RFC 6131 §2).
+fn gives(have: &str, ext: &str) -> bool {
+    have == ext || (ext == "spamtest" && have == "spamtestplus") || (ext == "vacation" && have == "vacation-seconds")
 }
 
 /// Whether a value is of the kind wanted (a string is a list of one).
@@ -1140,7 +1184,7 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         cx.lenient = !unknown.is_empty();
         for (ext, at) in unknown {
             // A server that has it knows what it adds; else MailCraft can't check that.
-            let on_server = cx.server.is_some_and(|s| s.iter().any(|e| e.eq_ignore_ascii_case(&ext)));
+            let on_server = cx.server.is_some_and(|s| s.contains(&ext));
             if !on_server {
                 cx.problem(Fault::UnknownExtension(short(&ext)), at, true);
             }
@@ -1153,11 +1197,12 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         let mut said: Vec<&str> = Vec::new();
         let mut lacks = Vec::new();
         for (ext, at) in &wanted {
-            if said.contains(&ext.as_str()) || (!known(ext) && !block_mode) {
+            if said.contains(&ext.as_str()) {
                 continue;
             }
             said.push(ext);
-            if !server.iter().any(|s| s.eq_ignore_ascii_case(ext)) {
+            // Every extension, known to MailCraft or not, is looked for on the server by its exact name.
+            if !server.iter().any(|s| gives(s, ext)) {
                 lacks.push((Fault::ServerLacks(short(ext)), at.clone(), true));
             }
         }
@@ -1166,7 +1211,9 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         }
     }
     let requires = cx.requires.iter().map(|(r, _)| r.clone()).collect();
-    let needs = cx.needs.iter().map(|(n, _)| n.clone()).collect();
+    // `spamtestplus` gives `spamtest`: a block needing both requires the one (RFC 5235 §3.2).
+    let plus = cx.needs.iter().any(|(n, _)| n == "spamtestplus");
+    let needs = cx.needs.iter().filter(|(n, _)| !(plus && n == "spamtest")).map(|(n, _)| n.clone()).collect();
     let errors = cx.problems.iter().any(|(_, _, w)| !w);
     let problems = positioned(script, cx.problems);
     if errors { Err(problems) } else { Ok(Checked { requires, needs, warnings: problems }) }

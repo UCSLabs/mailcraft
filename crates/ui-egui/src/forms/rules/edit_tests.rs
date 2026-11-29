@@ -164,3 +164,18 @@ fn a_sieve_rule_is_shown_by_its_name_goes_to_the_host_and_its_pencil_opens_the_s
     assert_eq!(h.query_all_by_label("Change this rule").count(), 2);
     h.run_steps(1);
 }
+
+/// The rule being changed, deleted by another command (an agent's) while the builder is open:
+/// the builder lets it go on the next frame, with no Save left to press (#2058).
+#[test]
+fn a_rule_deleted_elsewhere_while_it_is_being_changed_closes_the_builder() {
+    let (mut app, _, _, rule, _) = window();
+    app.execute("ui.dialog", json!({"name": "rules", "edit": rule})).unwrap();
+    let mut h = harness(app);
+    assert!(form(&mut h).editing.is_some());
+    h.state_mut().execute("rules.remove", json!({"id": rule})).unwrap();
+    h.run_steps(2);
+    assert!(form(&mut h).editing.is_none());
+    assert_eq!(form(&mut h).command().0, "rules.add");
+    assert!(h.query_by_label("Save").is_none());
+}

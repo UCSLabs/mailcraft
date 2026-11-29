@@ -57,6 +57,9 @@ pub(crate) struct SieveWorld {
     /// Every line received; a literal is written `{n bytes}`.
     pub(crate) log: Vec<String>,
     pub(crate) connections: usize,
+    /// What each connection that wasn't greeted received, byte for byte, by connection in order
+    /// (a greeted one logs its lines in `log`).
+    pub(crate) unheard: Vec<(usize, Vec<u8>)>,
     pub(crate) sign_ins: usize,
 }
 
@@ -79,6 +82,7 @@ impl Default for SieveWorld {
             referral: false,
             log: Vec::new(),
             connections: 0,
+            unheard: Vec::new(),
             sign_ins: 0,
         }
     }
@@ -113,6 +117,9 @@ fn quoted(text: &str) -> String {
 fn said(text: &str) -> String {
     if text.contains(['\r', '\n']) { format!("{{{}}}\r\n{text}", text.len()) } else { quoted(text) }
 }
+
+/// The largest literal the fake reads (a script of the client's largest size, with room).
+const MAX_LITERAL: usize = 4 * 1024 * 1024;
 
 /// The arguments of a command line: quoted strings, bare words, and a literal at the end of the
 /// line, read from `reader` (and the rest of the line after it).
@@ -149,6 +156,10 @@ fn arguments(mut rest: String, reader: &mut BufReader<TcpStream>, log: &mut Vec<
             }
         }
         let Some(n) = literal else { return Some(out) };
+        // Room for the largest script and SASL answer the client sends, and no more.
+        if n > MAX_LITERAL {
+            return None;
+        }
         let mut bytes = vec![0u8; n];
         reader.read_exact(&mut bytes).ok()?;
         log.push(format!("{{{n} bytes}}"));
@@ -172,7 +183,8 @@ fn oauthbearer(payload: &str) -> (String, String) {
 }
 
 /// A connection that isn't begun with a greeting: as `opening` says, until the client goes away.
-fn serve_otherwise(mut stream: TcpStream, opening: Opening) {
+/// What it receives is kept in the world's `unheard`, under the connection's number.
+fn serve_otherwise(mut stream: TcpStream, opening: Opening, shared: &Arc<Mutex<SieveWorld>>, number: usize) {
     if let Opening::Says(bytes) = &opening {
         let _ = stream.write_all(bytes);
     }
@@ -180,41 +192,48 @@ fn serve_otherwise(mut stream: TcpStream, opening: Opening) {
         return;
     }
     let mut buf = [0u8; 1024];
+    // The first bytes the client sent, kept across reads (one read may bring a single byte).
+    let mut first: Vec<u8> = Vec::new();
     while let Ok(n) = stream.read(&mut buf) {
         if n == 0 {
             return;
         }
+        shared.lock().unwrap().unheard.push((number, buf.get(..n).unwrap_or_default().to_vec()));
+        if first.len() < 2 {
+            first.extend(buf.get(..n.min(2 - first.len())).unwrap_or_default());
+        }
         // A TLS record (a hello): refused with a TLS alert (fatal, handshake_failure), as an
         // encrypted listener that doesn't take it would.
-        if opening == Opening::ImplicitTls && matches!(buf.get(..2), Some([0x16, 0x03])) {
+        if opening == Opening::ImplicitTls && first == [0x16u8, 0x03] {
             let _ = stream.write_all(&[0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28]);
             return;
         }
     }
 }
 
+/// The capability lines, the same in the greeting and in answer to CAPABILITY: SASL and STARTTLS
+/// only before signing in (RFC 5804 §1.7), VERSION only when the world has it.
+fn capabilities(world: &SieveWorld, signed_in: bool) -> String {
+    let sasl = if world.token.is_empty() { "PLAIN" } else { "PLAIN OAUTHBEARER" };
+    let sasl = if signed_in { String::new() } else { format!("\"SASL\" \"{sasl}\"\r\n") };
+    let starttls = if world.offer_starttls && !signed_in { "\"STARTTLS\"\r\n" } else { "" };
+    let version = if world.version { "\"VERSION\" \"1.0\"\r\n" } else { "" };
+    format!("\"IMPLEMENTATION\" \"Fake Sieve\"\r\n{sasl}\"SIEVE\" {}\r\n{starttls}{version}", quoted(&world.extensions))
+}
+
 fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
-    let opening = {
+    let (opening, number) = {
         let mut world = shared.lock().unwrap();
         world.connections += 1;
-        world.opening.clone()
+        (world.opening.clone(), world.connections)
     };
     if opening != Opening::Greets {
-        serve_otherwise(stream, opening);
+        serve_otherwise(stream, opening, &shared, number);
         return;
     }
     let mut out = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream);
-    let greeting = {
-        let world = shared.lock().unwrap();
-        let sasl = if world.token.is_empty() { "PLAIN" } else { "PLAIN OAUTHBEARER" };
-        let starttls = if world.offer_starttls { "\"STARTTLS\"\r\n" } else { "" };
-        let version = if world.version { "\"VERSION\" \"1.0\"\r\n" } else { "" };
-        format!(
-            "\"IMPLEMENTATION\" \"Fake Sieve\"\r\n\"SASL\" \"{sasl}\"\r\n\"SIEVE\" {}\r\n{starttls}{version}OK \"Ready.\"\r\n",
-            quoted(&world.extensions)
-        )
-    };
+    let greeting = format!("{}OK \"Ready.\"\r\n", capabilities(&shared.lock().unwrap(), false));
     let _ = out.write_all(greeting.as_bytes());
     let mut signed_in = false;
     while let Some(line) = read_line(&mut reader) {
@@ -274,7 +293,7 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
                     Err(refusal) => refusal,
                 }
             }
-            "CAPABILITY" => format!("\"IMPLEMENTATION\" \"Fake Sieve\"\r\n\"SIEVE\" {}\r\n\"VERSION\" \"1.0\"\r\nOK", quoted(&world.extensions)),
+            "CAPABILITY" => format!("{}OK", capabilities(&world, signed_in)),
             "LOGOUT" => {
                 let _ = out.write_all(b"OK \"Logout completed.\"\r\n");
                 return;
@@ -300,8 +319,6 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
                     "NO (QUOTA/MAXSIZE) \"Script too large\"".to_string()
                 } else if world.refuse_scripts_with.as_ref().is_some_and(|bad| text.contains(bad.as_str())) {
                     format!("NO {}", said(&world.refusal))
-                } else if let Some(warnings) = warned.filter(|_| command == "CHECKSCRIPT") {
-                    format!("OK (WARNINGS) {}", said(&warnings))
                 } else {
                     if command == "PUTSCRIPT" {
                         match world.scripts.iter_mut().find(|(n, _)| *n == name) {
@@ -309,7 +326,11 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
                             None => world.scripts.push((name, text)),
                         }
                     }
-                    "OK".to_string()
+                    // A script with warnings is still taken (stored on PUTSCRIPT), with them said.
+                    match warned {
+                        Some(warnings) => format!("OK (WARNINGS) {}", said(&warnings)),
+                        None => "OK".to_string(),
+                    }
                 }
             }
             "SETACTIVE" => {

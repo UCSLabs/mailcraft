@@ -602,3 +602,29 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// A filter the webmail wrote within what the builder takes (a name and words without white
+    /// space at their ends, of letters and digits in any script) is saved unchanged, and written
+    /// back byte for byte: here the save has to succeed (#2058).
+    #[test]
+    fn a_canonical_filter_saved_unchanged_is_written_back_byte_for_byte(
+        name in "[\\p{L}\\p{N}][\\p{L}\\p{N} ]{0,20}[\\p{L}\\p{N}]",
+        value in "[\\p{L}\\p{N}][\\p{L}\\p{N}@.]{0,30}",
+        id in "[a-z0-9]{1,40}",
+    ) {
+        let json = json!({"ID": id, "Enabled": true, "Name": name, "Conditions": [{"Field": "Recipient", "Type": "Contains", "Value": value, "ValueSecond": ""}],
+            "ConditionsType": "Any", "ActionType": "MoveTo", "ActionValue": "Junk", "ActionValueSecond": "", "ActionValueThird": "", "ActionValueFourth": "",
+            "Keep": true, "Stop": true, "MarkAsRead": false});
+        let settings = Settings::read(&json).expect("canonical settings are read");
+        let text = format!("require \"fileinto\";\n# RAINLOOP:SIEVE\n\n{}\n", settings.block("\n"));
+        let (mut s, account, junk, _) = session(&text);
+        let e = s.sieve[&account].elsewhere.clone().expect("the script is read");
+        let rule = e.rules.first().expect("the filter is a rule").clone();
+        prop_assert_eq!(&rule.name, &name);
+        let Condition::ToContains(words) = &rule.conditions[0] else { panic!("{:?}", rule.conditions) };
+        let got = s.run("rules.edit", &params(rule.id, &rule.name, json!({"type": "toContains", "value": words}), junk));
+        let got = got.unwrap_or_else(|e| panic!("{name:?} {value:?}: {e}"));
+        prop_assert_eq!(got["sieve"]["text"].as_str(), Some(text.as_str()));
+    }
+}

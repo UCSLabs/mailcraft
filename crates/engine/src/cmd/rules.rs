@@ -25,10 +25,10 @@ use mailcraft_model::MAX_RULES;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).params(
-            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}. With "webmail": true and "account" (and "digest"?: the script's as `sieve.ownScript` gives it), a new filter of the owner's own Sieve script that a webmail of the RainLoop kind wrote (RainLoop, SnappyMail), written in that webmail's own shape after its last filter: one condition, {"type": "toContains"} or {"type": "header", "value": {"names": [header name], "words": [string], "exact"?: bool}}, one moveTo a folder of that account, stopping; answered with what a host is to write, as `sieve.putOwnScript` answers"#,
+            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep, saying why: for two rules of an IMAP account that would move one message to different folders, both rules by name and both folders; default: on the server when it can, and such a rule is meant for it but runs here, with the other one, while they clash)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}. With "webmail": true and "account" (and "digest"?: the script's as `sieve.ownScript` gives it), a new filter of the owner's own Sieve script that a webmail of the RainLoop kind wrote (RainLoop, SnappyMail), written in that webmail's own shape after its last filter: one condition, {"type": "toContains"} or {"type": "header", "value": {"names": [header name], "words": [string], "exact"?: bool}}, one moveTo a folder of that account, stopping; answered with what a host is to write, as `sieve.putOwnScript` answers"#,
         ),
         CommandSpec::new("rules.edit", "Change Rule", "Home › Move", edit).params(
-            r#"{"id": number, "name": string, "conditions": [condition], "exceptions"?: [condition], "actions": [action], "stop"?: bool, "alert"?: bool (each as for `rules.add`, and given whole: a part left out is gone), "account"?: number (the rule's own: it stays with its account), "server"?: bool (false keeps it on this computer; true on its account's server when the server can do all of it, else here; default: where it is, and on the server once it can be when it was kept here only because the server couldn't)} — changes a rule in place: its id, its place in the order and whether it is switched on stay; an IMAP account's Sieve script is written again. A rule a Microsoft account's server keeps and one the server doesn't let be changed are refused. A rule of the owner's own Sieve script (its id from `rules.list`'s "elsewhere") is changed when the builder can write it back without loss (the same tests and actions; else it is refused, and `sieve.putOwnBlock` changes it as Sieve): that command alone is written again, in the script's style, "digest"?: the script's as read, answered with what a host is to write, as `sieve.putOwnScript` answers; so is a filter of such a script that a webmail of the RainLoop kind wrote, which this version knows all of: it is written again in that webmail's own shape, settings and Sieve, as for `rules.add` with "webmail" ("digest"?: the script's as read; answered with what a host is to write, as `sieve.putOwnScript` answers; `rules.enable`, `rules.move` and `rules.remove` change such a filter the same way, byte for byte); answers {"id", "keep": "server"|"here", "why"?: why it can't be on the server}"#,
+            r#"{"id": number, "name": string, "conditions": [condition], "exceptions"?: [condition], "actions": [action], "stop"?: bool, "alert"?: bool (each as for `rules.add`, and given whole: a part left out is gone), "account"?: number (the rule's own: it stays with its account), "server"?: bool (false keeps it on this computer; true on its account's server when the server can do all of it, else here, and refused when it would move one message to another folder than a rule kept there does, saying which; default: where it is, and on the server once it can be when it was kept here only because the server couldn't)} — changes a rule in place: its id, its place in the order and whether it is switched on stay; an IMAP account's Sieve script is written again. A rule a Microsoft account's server keeps and one the server doesn't let be changed are refused. A rule of the owner's own Sieve script (its id from `rules.list`'s "elsewhere") is changed when the builder can write it back without loss (the same tests and actions; else it is refused, and `sieve.putOwnBlock` changes it as Sieve): that command alone is written again, in the script's style, "digest"?: the script's as read, answered with what a host is to write, as `sieve.putOwnScript` answers; so is a filter of such a script that a webmail of the RainLoop kind wrote, which this version knows all of: it is written again in that webmail's own shape, settings and Sieve, as for `rules.add` with "webmail" ("digest"?: the script's as read; answered with what a host is to write, as `sieve.putOwnScript` answers; `rules.enable`, `rules.move` and `rules.remove` change such a filter the same way, byte for byte); answers {"id", "keep": "server"|"here", "why"?: why it can't be on the server}"#,
         ),
         CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove)
             .params(r#"{"id": number, "digest"?: string (for a filter of a webmail's script, as for `rules.edit`)} — a rule its server has is deleted there too"#),
@@ -128,6 +128,9 @@ pub enum NotOnServer {
     Unknown,
     /// A Sieve rule whose text has a mistake (#2057).
     SieveText,
+    /// It and another rule kept on the server can both move one message, to different folders
+    /// (#2058): which, [`super::sieve_rules::folder_clash`] says ([`not_on_server_said`]).
+    FolderClash,
 }
 
 impl NotOnServer {
@@ -171,7 +174,30 @@ impl NotOnServer {
             NotOnServer::Extension => "the server's Sieve scripts can't do one of its actions or conditions",
             NotOnServer::Unknown => "it has a part MailCraft can't write as Sieve",
             NotOnServer::SieveText => "its Sieve has a mistake",
+            NotOnServer::FolderClash => "it and another rule kept on the server can move one message to different folders",
         }
+    }
+}
+
+/// Why `rule` can't be kept on `account`'s server, `n` being what [`server_cannot`] said, in full:
+/// for two rules that would file one message into two folders, both rules and both folders
+/// (#2058); else [`NotOnServer::said`].
+pub fn not_on_server_said(mb: &Mailbox, rule: &Rule, account: Id, n: NotOnServer) -> mailcraft_i18n::Text {
+    match n {
+        NotOnServer::FolderClash => super::sieve_rules::folder_clash(mb, rule, account).map(|c| c.said()),
+        _ => None,
+    }
+    .unwrap_or_else(|| mailcraft_i18n::Text::new(n.said(), Vec::new()))
+}
+
+/// The error for a rule asked to be kept on the server that can't be, `n` saying why.
+fn refused_on_server(mb: &Mailbox, rule: &Rule, account: Id, n: NotOnServer) -> CmdError {
+    match n {
+        NotOnServer::FolderClash => failed!(
+            "This rule can't be kept on the server: {why}. It runs on this computer.",
+            why = mailcraft_i18n::Arg::said(not_on_server_said(mb, rule, account, n))
+        ),
+        _ => CmdError::Failed(n.said().to_string()),
     }
 }
 
@@ -186,7 +212,9 @@ pub fn server_cannot(mb: &Mailbox, rule: &Rule, account: Id) -> Option<NotOnServ
         if !mb.keeps_sieve_rules(account) {
             return Some(NotOnServer::NoServer);
         }
-        return super::sieve_rules::cannot(mb, rule, account);
+        // Nor two that would file one message into two folders there (#2058).
+        return super::sieve_rules::cannot(mb, rule, account)
+            .or_else(|| super::sieve_rules::folder_clash(mb, rule, account).map(|_| NotOnServer::FolderClash));
     }
     if !mb.keeps_rules(account) {
         let imap = mb.account(account).is_some_and(|a| a.on_imap_with_microsoft() && !a.is_shared());
@@ -277,14 +305,14 @@ pub fn kept(mb: &Mailbox, r: &Rule) -> (&'static str, Option<String>) {
     }
     let why = server_cannot(mb, r, r.account);
     if r.keep == Keep::Server {
-        return ("waiting", why.map(|w| w.said().to_string()));
+        return ("waiting", why.map(|w| not_on_server_said(mb, r, r.account, w).to_string()));
     }
     if !r.refused.is_empty() {
         return ("here", Some(format!("the server didn't take it: {}", r.refused)));
     }
     match why {
         Some(NotOnServer::NoServer | NotOnServer::NotInStep) | None => ("here", None),
-        Some(why) => ("here", Some(why.said().to_string())),
+        Some(why) => ("here", Some(not_on_server_said(mb, r, r.account, why).to_string())),
     }
 }
 
@@ -579,8 +607,11 @@ fn place(s: &Session, rule: &mut Rule, v: &Value) -> Result<(), CmdError> {
     match (p::opt_bool(v, "server")?, cannot) {
         (Some(false), _) => rule.here_by_choice = true,
         (Some(true), _) if account == 0 => return Err(bad("say which account's server is to keep it (`account`)")),
-        (Some(true), Some(why)) => return Err(CmdError::Failed(why.said().to_string())),
+        (Some(true), Some(why)) => return Err(refused_on_server(&s.mailbox, rule, account, why)),
         (_, None) if account != 0 => rule.keep = Keep::Server,
+        // Meant for the server, as any other, and kept from it only while it clashes with
+        // another rule there: both run here until one of them changes (#2058).
+        (None, Some(NotOnServer::FolderClash)) => rule.keep = Keep::Server,
         _ => {}
     }
     Ok(())
@@ -590,6 +621,19 @@ fn place(s: &Session, rule: &mut Rule, v: &Value) -> Result<(), CmdError> {
 /// its account's server, or `None` when it could: what the New rule form says before the rule
 /// is made. Parts not filled in yet are left out.
 pub fn server_cannot_draft(s: &Session, v: &Value) -> Option<NotOnServer> {
+    let (rule, account) = draft_rule(s, v)?;
+    server_cannot(&s.mailbox, &rule, account)
+}
+
+/// [`server_cannot_draft`] in full words ([`not_on_server_said`]): for a rule that would clash
+/// with another one kept on the server, which and the folders (#2058).
+pub fn server_cannot_draft_said(s: &Session, v: &Value) -> Option<mailcraft_i18n::Text> {
+    let (rule, account) = draft_rule(s, v)?;
+    server_cannot(&s.mailbox, &rule, account).map(|n| not_on_server_said(&s.mailbox, &rule, account, n))
+}
+
+/// The rule `v` describes, as far as it is filled in, and its account.
+fn draft_rule(s: &Session, v: &Value) -> Option<(Rule, Id)> {
     let account = p::id(v, "account").filter(|a| s.mailbox.account(*a).is_some())?;
     let parts = |key: &str| v.get(key).and_then(Value::as_array).map(|a| a.iter().take(MOST_PARTS).collect::<Vec<_>>()).unwrap_or_default();
     let conditions = parts("conditions").into_iter().filter_map(|c| condition(c).ok()).collect();
@@ -600,8 +644,9 @@ pub fn server_cannot_draft(s: &Session, v: &Value) -> Option<NotOnServer> {
     // As `rules.add` keeps them too.
     let actions = once_each(parts("actions").into_iter().filter_map(|a| action(s, a).ok()).collect());
     let alert = p::bool(v, "alert").unwrap_or(false);
-    let rule = Rule { conditions, exceptions, actions, alert, account, ..Default::default() };
-    server_cannot(&s.mailbox, &rule, account)
+    // The rule being changed keeps its id and place: it doesn't clash with itself as it was.
+    let (id, stop) = (p::id(v, "id").unwrap_or(0), p::bool(v, "stop").unwrap_or(false));
+    Some((Rule { id, conditions, exceptions, actions, alert, account, stop, ..Default::default() }, account))
 }
 
 fn add(s: &mut Session, v: &Value) -> CmdResult {
@@ -716,13 +761,19 @@ pub(crate) fn rule_edited(s: &Session, v: &Value) -> Result<(usize, Rule, Option
         Some(true) if account == 0 => {
             return Err(fail("a rule for every account is kept on this computer: Keep on Server sends it to one account's server"));
         }
+        Some(true) if cannot == Some(NotOnServer::FolderClash) => {
+            return Err(refused_on_server(&s.mailbox, &rule, account, NotOnServer::FolderClash));
+        }
         Some(wanted) => {
             rule.here_by_choice = !wanted;
             wanted
         }
         None => old.keep == Keep::Server || forced_here,
     };
-    rule.keep = if wanted && cannot.is_none() { Keep::Server } else { Keep::Here };
+    // One that clashes with another rule kept there stays meant for the server, and runs here
+    // only while it clashes (#2058).
+    let clash = cannot == Some(NotOnServer::FolderClash);
+    rule.keep = if wanted && (cannot.is_none() || clash) { Keep::Server } else { Keep::Here };
     // One that leaves MailCraft's Sieve script leaves it when the script is next written: until
     // the server is read with a script without it, it keeps its mark as the server's, and so
     // doesn't run here too while the server still runs it (`sieve_replies::mark_rules`, #2058).
@@ -742,9 +793,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let (id, keep) = (rule.id, if rule.keep == Keep::Server { "server" } else { "here" });
     let r = s.mailbox.rules.get_mut(i).ok_or_else(|| failed!("no rule with id {id}", id))?;
     *r = rule;
+    let said =
+        why.map(|w| s.mailbox.rules.get(i).map_or_else(|| w.said().to_string(), |r| not_on_server_said(&s.mailbox, r, r.account, w).to_string()));
     let mut out = json!({"id": id, "keep": keep});
-    if let Some(why) = why {
-        out["why"] = json!(why.said());
+    if let Some(why) = said {
+        out["why"] = json!(why);
     }
     Ok(out)
 }
@@ -1135,6 +1188,10 @@ pub(crate) fn keeping_on_server(s: &Session, v: &Value) -> Result<(usize, Rule, 
     let rule = s.mailbox.rules.get(i).cloned().ok_or_else(|| failed!("no rule with id {id}", id))?;
     if rule.keep == Keep::Server {
         let account = rule.account;
+        // Meant for the server, and kept from it while it clashes with another rule there (#2058).
+        if server_cannot(&s.mailbox, &rule, account) == Some(NotOnServer::FolderClash) {
+            return Err(refused_on_server(&s.mailbox, &rule, account, NotOnServer::FolderClash));
+        }
         return Ok((i, rule, account));
     }
     let account = match (rule.account, p::id_strict(v, "account")?) {
@@ -1151,7 +1208,7 @@ pub(crate) fn keeping_on_server(s: &Session, v: &Value) -> Result<(usize, Rule, 
         (own, _) => own,
     };
     if let Some(why) = server_cannot(&s.mailbox, &rule, account) {
-        return Err(CmdError::Failed(why.said().to_string()));
+        return Err(refused_on_server(&s.mailbox, &rule, account, why));
     }
     Ok((i, rule, account))
 }

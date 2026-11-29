@@ -34,6 +34,12 @@ type Own = Arc<Mutex<(String, Vec<SieveWrite>)>>;
 /// A window with an IMAP account and its folder INBOX/Lists, whose server runs the owner's script
 /// `mine`. The window, the account, and what the server keeps.
 fn window() -> (MailApp, Id, Own) {
+    window_with(true)
+}
+
+/// [`window`], its server running the owner's script `mine` (`owners`) or none: then MailCraft's
+/// own script alone, as written.
+fn window_with(owners: bool) -> (MailApp, Id, Own) {
     use mailcraft_engine::sieve::digest;
     let mut app = MailApp::new(Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0), Services::default());
     app.autosave = false;
@@ -44,22 +50,32 @@ fn window() -> (MailApp, Id, Own) {
     app.session.mailbox.folder_mut(inbox).unwrap().remote = "INBOX".into();
     let lists = app.execute("folder.new", json!({"name": "Lists", "parent": inbox})).unwrap()["id"].as_u64().unwrap();
     app.session.mailbox.folder_mut(lists).unwrap().remote = "INBOX/Lists".into();
-    let own: Own = Arc::new(Mutex::new((OWN.to_string(), Vec::new())));
+    let own: Own = Arc::new(Mutex::new((if owners { OWN.to_string() } else { String::new() }, Vec::new())));
     let server = own.clone();
     app.services.sieve = Some(Box::new(move |job: SieveJob| {
         let (tx, rx) = mpsc::channel();
         let mut kept = server.lock().unwrap();
         let written = job.write.as_ref().map(|w| {
             kept.1.push(w.clone());
-            if w.own && w.last_written.as_deref() == Some(digest(&kept.0).as_str()) {
+            if !owners && !w.own {
+                // MailCraft's own script, on a server with no other.
+                kept.0 = w.text.clone();
+                "done".to_string()
+            } else if w.own && w.last_written.as_deref() == Some(digest(&kept.0).as_str()) {
                 kept.0 = w.text.clone();
                 "done".to_string()
             } else {
                 "changedElsewhere".to_string()
             }
         });
-        let state = json!({"extensions": EXTENSIONS, "scripts": [{"name": "mine", "active": true}], "script": null,
-            "activeScript": {"name": "mine", "text": kept.0}});
+        let state = if owners {
+            json!({"extensions": EXTENSIONS, "scripts": [{"name": "mine", "active": true}], "script": null,
+                "activeScript": {"name": "mine", "text": kept.0}})
+        } else {
+            let ours = (!kept.0.is_empty()).then(|| kept.0.clone());
+            let scripts: Vec<Value> = ours.iter().map(|_| json!({"name": "mailcraft", "active": true})).collect();
+            json!({"extensions": EXTENSIONS, "scripts": scripts, "script": ours})
+        };
         tx.send(SieveResult { account: job.account.id, state: Some(state), written, ..Default::default() }).unwrap();
         rx
     }));
@@ -153,19 +169,27 @@ fn edit_as_sieve_is_in_a_rows_menu_and_one_of_mailcrafts_rules_opens_as_sieve() 
     h.run_steps(3);
     h.get_by_label("Cancel").click();
     h.run_steps(3);
-    let rule = h.state().session.sieve.get(&account).and_then(|k| k.elsewhere.as_ref()).map(|e| e.rules[0].id).unwrap();
-    // (The menu's choice, as a right click and a click on it make it.)
-    {
-        let s = &h.state().session;
-        assert!(crate::sieve_editor::text_offered(h.state(), s.sieve[&account].elsewhere.as_ref().unwrap().rules.first().unwrap()));
+    assert!(h.state().session.sieve.get(&account).and_then(|k| k.elsewhere.as_ref()).is_some_and(|e| !e.rules.is_empty()));
+    // A right click on its row, and Edit as Sieve… in the menu (#2058).
+    let pencil = h.get_all_by_label("Change this rule").next().unwrap().rect();
+    let pos = egui::pos2(pencil.min.x - 260.0, pencil.center().y);
+    h.event(egui::Event::PointerMoved(pos));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
     }
-    let editor = crate::sieve_editor::SieveEditor::as_sieve(h.state(), rule).unwrap();
+    h.run_steps(2);
+    h.get_by_label("Edit as Sieve…").click();
+    h.run_steps(3);
+    let editor = form(&mut h).sieve.as_ref().expect("the Sieve editor is open");
     assert_eq!(editor.text, "# rule:[Lists]\nif header :contains \"subject\" \"[list]\" {\n  fileinto \"INBOX/Lists\";\n}");
     assert_eq!(editor.command().0, "sieve.putOwnBlock");
 
     // One of MailCraft's own rules, kept in its script on a server without the owner's script:
     // its words have a semicolon the builder sets words apart with, so it opens as Sieve.
-    let (mut app, account, _) = window();
+    let (mut app, account, _) = window_with(false);
+    assert!(app.session.sieve.get(&account).is_some_and(|k| k.elsewhere.is_none()), "no script of the owner's");
     let made = app
         .execute(
             "rules.add",
@@ -175,8 +199,8 @@ fn edit_as_sieve_is_in_a_rows_menu_and_one_of_mailcrafts_rules_opens_as_sieve() 
     let id = made["id"].as_u64().unwrap();
     app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
     let mut h = harness(app);
-    // (It is listed first, on the server, over the owner's script's rules.)
-    assert_eq!(pencils(&h).first(), Some(&true));
+    // (It is the one rule listed.)
+    assert_eq!(pencils(&h), vec![true]);
     h.get_all_by_label("Change this rule").next().unwrap().click();
     h.run_steps(3);
     let (convert, text) = form(&mut h).sieve.as_ref().map(|e| (e.convert, e.text.clone())).unwrap();

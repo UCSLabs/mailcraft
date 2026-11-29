@@ -312,8 +312,24 @@ fn opened_by(opening: Opening, security: Security) -> (SieveError, String, FakeS
     let started = Instant::now();
     let err = read_with(&account, &server, PASSWORD, "mailcraft", &hurried(), None).unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
-    // Whatever it was, nothing of the owner's went there, nor is it said.
-    assert!(!fake.world().heard("AUTHENTICATE"));
+    // Whatever it was, nothing of the owner's went there, nor is it said: the first connection
+    // was sent nothing at all, and a second one (to tell a silent server) only a TLS hello.
+    let world = fake.world();
+    assert!(!world.heard("AUTHENTICATE"));
+    let mut sent: Vec<(usize, Vec<u8>)> = Vec::new();
+    for (n, bytes) in &world.unheard {
+        match sent.iter_mut().find(|(m, _)| m == n) {
+            Some((_, all)) => all.extend(bytes),
+            None => sent.push((*n, bytes.clone())),
+        }
+    }
+    assert!(sent.iter().all(|(n, _)| *n == 1 || *n == 2), "{:?}", world.unheard);
+    assert!(!sent.iter().any(|(n, _)| *n == 1), "the first connection was sent {sent:?}");
+    if let Some((_, hello)) = sent.iter().find(|(n, _)| *n == 2) {
+        assert!(matches!(hello.as_slice(), [0x16, 0x03, ..]), "{hello:?}");
+        assert!(!hello.windows(PASSWORD.len()).any(|w| w == PASSWORD.as_bytes()));
+    }
+    drop(world);
     assert!(!err.to_string().contains(PASSWORD), "{err}");
     (err, format!("127.0.0.1:{}", fake.port), fake)
 }
@@ -638,4 +654,102 @@ fn a_stop_while_waiting_for_a_greeting_makes_no_second_connection() {
         assert!(read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).is_err());
     });
     assert_eq!(fake.world().connections, 1);
+}
+
+#[test]
+fn a_script_the_server_warns_about_is_written_with_its_warnings() {
+    let fake = Fake::sieve(SieveWorld { warn_scripts_with: Some(("odd".into(), "line 2: warning: odd".into())), ..world() });
+    let (account, server) = account(&fake);
+    let text = "# odd\r\nkeep;\r\n";
+    let written = write(&account, &server, PASSWORD, &change(text, None)).unwrap();
+    assert!(matches!(&written, Written::Done { active: true, warnings: Some(w) } if w == "line 2: warning: odd"), "{written:?}");
+    assert_eq!(fake.world().script("mailcraft"), Some(text));
+}
+
+/// A plain connection to the fake, its greeting read up to its `OK`.
+fn raw(fake: &FakeSieve) -> (std::io::BufReader<std::net::TcpStream>, std::net::TcpStream) {
+    let tcp = std::net::TcpStream::connect(("127.0.0.1", fake.port)).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    (std::io::BufReader::new(tcp.try_clone().unwrap()), tcp)
+}
+
+/// The lines up to and with the next `OK`/`NO`/`BYE` line.
+fn reply(reader: &mut impl std::io::BufRead) -> Vec<String> {
+    let mut lines = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap() == 0 {
+            return lines;
+        }
+        let done = ["OK", "NO", "BYE"].iter().any(|w| line.starts_with(w));
+        lines.push(line.trim_end().to_string());
+        if done {
+            return lines;
+        }
+    }
+}
+
+#[test]
+fn the_fake_says_the_same_capabilities_in_its_greeting_and_when_asked() {
+    use std::io::Write;
+    for version in [true, false] {
+        let fake = Fake::sieve(SieveWorld { version, offer_starttls: true, ..world() });
+        let (mut reader, mut tcp) = raw(&fake);
+        let greeting = reply(&mut reader);
+        tcp.write_all(b"CAPABILITY\r\n").unwrap();
+        let asked = reply(&mut reader);
+        assert_eq!(greeting.split_last().unwrap().1, asked.split_last().unwrap().1);
+        assert_eq!(asked.iter().any(|l| l.starts_with("\"VERSION\"")), version);
+        assert!(asked.iter().any(|l| l.starts_with("\"SASL\"")) && asked.iter().any(|l| l == "\"STARTTLS\""));
+    }
+}
+
+#[test]
+fn the_fake_refuses_a_literal_larger_than_any_script_before_making_room_for_it() {
+    use std::io::{Read, Write};
+    let fake = Fake::sieve(world());
+    let (mut reader, mut tcp) = raw(&fake);
+    reply(&mut reader);
+    tcp.write_all(b"PUTSCRIPT \"a\" {18446744073709551615+}\r\n").unwrap();
+    // The connection is closed: nothing was allocated or read for it.
+    let mut rest = Vec::new();
+    let _ = reader.read_to_end(&mut rest);
+    assert!(rest.is_empty());
+    assert!(fake.world().scripts.is_empty());
+}
+
+#[test]
+fn a_tls_hello_sent_a_byte_at_a_time_still_gets_the_fakes_alert() {
+    use std::io::{Read, Write};
+    let fake = Fake::sieve(SieveWorld { opening: Opening::ImplicitTls, ..world() });
+    let (_, mut tcp) = raw(&fake);
+    tcp.write_all(&[0x16]).unwrap();
+    tcp.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    tcp.write_all(&[0x03, 0x01, 0x00, 0x00]).unwrap();
+    let mut alert = [0u8; 2];
+    tcp.read_exact(&mut alert).unwrap();
+    assert_eq!(alert, [0x15, 0x03]);
+}
+
+#[test]
+fn a_tls_alert_that_comes_a_byte_at_a_time_is_still_known_as_tls() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let peer = std::thread::spawn(move || {
+        let (mut tcp, _) = listener.accept().unwrap();
+        let mut hello = [0u8; 64];
+        let _ = tcp.read(&mut hello).unwrap();
+        tcp.write_all(&[0x15]).unwrap();
+        tcp.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        tcp.write_all(&[0x03, 0x03, 0x00, 0x02, 0x02, 0x28]).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+    });
+    let server = Server { host: "127.0.0.1".into(), port, security: Security::None };
+    let answer = crate::transport::answer_to_hello(&server, crate::transport::Service::ManageSieve, Duration::from_secs(5), Duration::from_secs(5));
+    peer.join().unwrap();
+    assert!(crate::transport::is_tls_record(&answer), "{answer:?}");
+    assert_eq!(LooksLike::of(&answer), Some(LooksLike::Tls));
 }
