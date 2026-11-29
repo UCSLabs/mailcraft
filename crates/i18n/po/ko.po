@@ -4769,7 +4769,7 @@ msgstr "배달 지연"
 #, fuzzy
 msgid "Delayed message goes {when}"
 msgid_plural "{n} delayed messages: the next goes {when}"
-msgstr[0] "지연된 메시지가 표시됩니다 {when}"
+msgstr[0] "{n}개의 지연된 메시지: 다음 메시지는 {when}에 전송됩니다"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -8361,7 +8361,7 @@ msgstr "메시지, 첨부 파일, 설정 및 기억된 로그인이 함께 이�
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
-msgstr[0] "그 규칙도 마찬가지입니다. 서버가 이를 유지하면 그대로 유지됩니다."
+msgstr[0] "{n}개의 규칙도 마찬가지입니다. 서버가 유지하는 규칙은 그대로 남습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -15048,7 +15048,7 @@ msgstr "이것이 \"확인됨\"을 의미한다고 가정해 보세요. 사실�
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Say what happened (`what`)"
-msgstr "무슨 일이 일어났는지 말해 보세요(`무슨`)"
+msgstr "무슨 일이 일어났는지 `what`으로 말하세요"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15060,7 +15060,7 @@ msgstr "무슨 일이 일어났는지 최대 6,000자 이내로 말하세요. �
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Say what to open: `message` or `event` by its id, `compose` (a message being written) by its id, or `new` (\"appointment\" or \"meeting\")"
-msgstr "무엇을 열지 말하세요: ID로 `message` 또는 `event`, ID로 `compose`(작성 중인 메시지) 또는 `new`('약속' 또는 '회의')"
+msgstr "무엇을 열지 말하세요: ID로 `message` 또는 `event`, ID로 `compose`(작성 중인 메시지) 또는 `new`(\"appointment\" 또는 \"meeting\")"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15084,19 +15084,19 @@ msgstr "건너뛸 계정 말하기"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Say which group of calendars (`group`: its heading)"
-msgstr "캘린더의 그룹을 말하세요(`그룹`: 제목)"
+msgstr "캘린더의 어느 그룹인지 말하세요(`group`: 제목)"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Say which reminder (`event` and `occurrence`), or `all`"
-msgstr "어떤 알림('일정' 및 '발생') 또는 '모두'를 말하세요."
+msgstr "어떤 알림인지 말하세요(`event` 및 `occurrence`) 또는 `all`"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "`newMail`, `reminders`(참 또는 거짓) 중 무엇을 말해 보세요."
+msgstr "무엇을 말할지: `newMail`, `reminders`(true 또는 false)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20585,7 +20585,7 @@ msgstr "이 메시지에는 보낸 사람에 대한 경고가 있습니다. 구�
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
 msgid_plural "This message has more recipients than MailCraft checks: only the first {n} were looked at."
-msgstr[0] "이 메시지에는 MailCraft 확인보다 수신자가 더 많습니다. 첫 번째 사람만 살펴보았습니다."
+msgstr[0] "이 메시지에는 MailCraft가 확인하는 수보다 수신자가 더 많습니다. 처음 {n}명만 확인했습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -22731,7 +22731,7 @@ msgstr "[초안]"
 #: crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "`account` is required"
-msgstr "'계정'이 필요합니다"
+msgstr "`account`가 필요합니다"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -22743,7 +22743,7 @@ msgstr "`answer.folders`는 {path, kind} 목록입니다."
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "`answer.outcome` is read, missing, notPermitted, refused, approval or failed"
-msgstr "'answer.outcome'이 읽혀짐, 누락됨, 허용되지 않음, 거부됨, 승인 또는 실패함"
+msgstr "`answer.outcome`은 read, missing, notPermitted, refused, approval 또는 failed입니다"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -22755,37 +22755,37 @@ msgstr "`format`은 \"smime\" 또는 \"openpgp\"입니다."
 #: crates/ui-egui/src/keep_offline.rs
 #, fuzzy
 msgid "`keepOffline` is 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y or all"
-msgstr "'keepOffline'은 3일, 1주, 2주, 1개월, 3개월, 6개월, 12개월, 2년, 5년, 10년 또는 모두입니다."
+msgstr "`keepOffline`은 3d, 1w, 2w, 1m, 3m, 6m, 12m, 2y, 5y, 10y 또는 all입니다"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "`minutes` is 1 to 10080"
-msgstr "'분'은 1~10080입니다."
+msgstr "`minutes`는 1~10080입니다"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "`newMail` and `reminders` are true or false"
-msgstr "`newMail` 및 `미리 알림`은 true 또는 false입니다."
+msgstr "`newMail` 및 `reminders`는 true 또는 false입니다"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
-msgstr "`notice`는 installsItself 또는 didtStart입니다."
+msgstr "`notice`는 installsItself 또는 didntStart입니다"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
-msgstr "'값'은 참 또는 거짓입니다."
+msgstr "`value`는 true 또는 false입니다"
 
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "`verified` is true or false"
-msgstr "'확인됨'은 참 또는 거짓입니다."
+msgstr "`verified`는 true 또는 false입니다"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
