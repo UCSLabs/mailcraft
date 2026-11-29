@@ -321,8 +321,21 @@ pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Durati
             }
         }
         tcp.write_all(&first).ok()?;
+        // One read may bring a single byte. A TLS record is told by its first two, so a reply
+        // that could begin one is read on until it has them, within the same `wait` in all.
+        let until = Instant::now().checked_add(wait).unwrap_or_else(Instant::now);
         let mut answer = [0u8; 16];
-        let n = tcp.read(&mut answer).ok()?;
+        let mut n = tcp.read(&mut answer).ok()?;
+        while n == 1 && matches!(answer.first(), Some(0x15 | 0x16)) {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() || tcp.set_read_timeout(Some(left)).is_err() {
+                break;
+            }
+            match tcp.read(answer.get_mut(n..).unwrap_or_default()) {
+                Ok(0) | Err(_) => break,
+                Ok(more) => n = n.saturating_add(more),
+            }
+        }
         Some(answer.get(..n).unwrap_or_default().to_vec())
     };
     probe().unwrap_or_default()

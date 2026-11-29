@@ -110,6 +110,9 @@ fn a_password_is_never_sent_to_a_server_that_doesnt_take_one() {
         sieve.authenticate_plain("ada@example.org", "hunter2").unwrap_err(),
         ProtoError::Auth(said!("the server offers no way to sign in with a password"))
     );
+    // Refused before anything was sent to that server.
+    drop(sieve);
+    assert!(s.sent().is_empty(), "{}", s.sent());
     let mut s = Script::new("\"SASL\" \"PLAIN\"\r\nOK\r\n");
     let mut sieve = ManageSieve::connect(&mut s).unwrap();
     assert!(sieve.authenticate_token("ada@example.org", "tok").is_err());
