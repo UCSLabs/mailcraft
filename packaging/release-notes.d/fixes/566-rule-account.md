@@ -1,0 +1,1 @@
+- A rule made before the first account was added is that account's once it is added, and moves mail into that account's own folders; its moves went nowhere ([#566](https://github.com/GITHUB_REPOSITORY/issues/566)).

@@ -1015,6 +1015,9 @@ pub struct UiState {
     /// it lists, up to a limit), as the owner dragged them (#145).
     pub sync_panel_width: f32,
     pub sync_panel_height: f32,
+    /// The Rules dialog's size, as the owner dragged its edges (#566); 0 for its own.
+    pub rules_width: f32,
+    pub rules_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
     /// Mailbox files opened lately, most recent first.
@@ -1138,6 +1141,8 @@ impl Default for UiState {
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
+            rules_width: 0.0,
+            rules_height: 0.0,
             collapsed_folders: Vec::new(),
             recent: Vec::new(),
             microsoft_client_id: String::new(),
@@ -2392,6 +2397,7 @@ impl MailApp {
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
         (self.ui.sync_panel_width, self.ui.sync_panel_height) = sync_panel::sane_size(self.ui.sync_panel_width, self.ui.sync_panel_height);
+        (self.ui.rules_width, self.ui.rules_height) = dialogs::sane_size(self.ui.rules_width, self.ui.rules_height);
         spelling::sanitize_saved(&mut self.ui);
         spelling::bump(self);
         self.ui.collapsed_folders.truncate(10_000);

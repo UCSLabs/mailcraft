@@ -25,7 +25,7 @@ use mailcraft_model::MAX_RULES;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).params(
-            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
+            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's or an online archive's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
         ),
         CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove).params(r#"{"id": number} — a rule its server has is deleted there too"#),
         CommandSpec::new("rules.enable", "Enable Rule", "Home › Move", enable).params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
@@ -38,7 +38,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
         CommandSpec::new("rules.move", "Move Rule", "Home › Move", move_rule).params(
-            r#"{"id": number, "direction": "up"|"down", "account"?: number (the list it is moved in, for a rule for every account; default: the account of the folder in view)} — within its list: the rules its account's server keeps, or those of this computer"#,
+            r#"{"id": number, "direction": "up"|"down"} — within its list: the rules its account's server keeps, those of this computer for its account, or those for every account (from before rules had accounts; they run after the server's rules and before the account's own of this computer); a rule the server doesn't let be changed moves too, and goes back to its place there if the server won't have it"#,
         ),
         CommandSpec::new("rules.keepOnServer", "Keep Rule on Server", "Home › Move", keep_on_server).params(
             r#"{"id": number, "account"?: number (for a rule for every account: the Microsoft account whose server is to keep it, which it is then for alone)} — a rule kept on this computer goes to its Microsoft account's server at the next look, when the server can do all of it"#,
@@ -387,31 +387,42 @@ fn refuse_send_queue(s: &Session, folder: Id) -> Result<(), CmdError> {
 }
 
 /// The account whose own mail a folder's is: a shared mailbox's is its owner's (rules leave a
-/// shared mailbox's mail alone, and are made for the account it is opened through).
+/// shared mailbox's mail alone, and are made for the account it is opened through), and so is an
+/// online archive's, which has no rules of its own (#566, #1818).
 fn own_account(mb: &Mailbox, account: Id) -> Id {
     match mb.account(account) {
         Some(a) if a.is_shared() => mb.owner_of(account).map_or(account, |o| o.id),
+        Some(a) if a.is_archive() => mb.archive_owner(account).map_or(account, |o| o.id),
         _ => account,
     }
 }
 
 /// The account a new rule is for: the one `v` names, or else that of the folder in view (a
-/// shared mailbox's owner's), as `rules.move` reads it. A new rule is always for one account's
-/// mail (#566): one for every account's is only what a mailbox from before rules had accounts
-/// holds.
+/// shared mailbox's or an online archive's owner's), as the Rules window opens on it. A new
+/// rule is always for one account's mail (#566): one for every account's is only what a mailbox
+/// from before rules had accounts holds, or one with no account yet, whose first account takes it
+/// once added.
 fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let account = match p::id_strict(v, "account")? {
         Some(account) => account,
-        None => s
-            .mailbox
-            .folder(s.view.folder)
-            .map(|f| own_account(&s.mailbox, f.account))
-            .filter(|a| s.mailbox.account(*a).is_some())
-            .ok_or_else(|| bad("say whose mail the rule is for (`account`): the folder in view is no account's"))?,
+        None => {
+            let mb = &s.mailbox;
+            // (Not an online archive whose owner is gone, nor one of a kind this version doesn't
+            // know: the window shows the rules of neither.)
+            let fits = |a: &Id| mb.account(*a).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.kind != mailcraft_model::AccountKind::Unknown);
+            match mb.folder(s.view.folder).map(|f| own_account(mb, f.account)).filter(fits) {
+                Some(account) => account,
+                None if mb.accounts.is_empty() => return Ok(0),
+                None => return Err(bad("say whose mail the rule is for (`account`): the folder in view is no account's")),
+            }
+        }
     };
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.is_shared() {
         return Err(fail("a rule is for an account's own mail, not a shared mailbox's"));
+    }
+    if a.is_archive() {
+        return Err(fail("a rule is for an account's own mail, not an online archive's: name the account it is the archive of"));
     }
     Ok(account)
 }
@@ -712,11 +723,12 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"id": id, "matched": matched}))
 }
 
-/// The list a rule is in, in the rules of `account`: those for its server, or those of this
-/// computer (with the rules for every account).
+/// Whether a rule is in the list of `account` (0: the rules for every account, from before rules
+/// had accounts) that `server` says: those its server keeps, or those of this computer. Each list
+/// runs in its own place ([`Mailbox::rules_in_order`]), so a rule moves among its own list alone
+/// and no other account's order changes (#566).
 fn same_list(r: &Rule, account: Id, server: bool) -> bool {
-    let for_server = r.account == account && r.keep == Keep::Server;
-    for_server == server && r.is_for(account)
+    r.account == account && (account != 0 && r.keep == Keep::Server) == server
 }
 
 fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
@@ -726,13 +738,12 @@ fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
         "down" => false,
         _ => return Err(bad("`direction` is \"up\" or \"down\"")),
     };
-    let i = changeable(s, id)?;
+    // A rule the server doesn't let be changed moves too: the server is told, and says whether it
+    // has it (#566).
+    let i = s.mailbox.rules.iter().position(|r| r.id == id).ok_or_else(|| failed!("no rule with id {id}", id))?;
     let rule = s.mailbox.rules.get(i).cloned().ok_or_else(|| failed!("no rule with id {id}", id))?;
-    let account = match rule.account {
-        0 => p::id_strict(v, "account")?.or_else(|| s.mailbox.folder(s.view.folder).map(|f| f.account)).map_or(0, |a| own_account(&s.mailbox, a)),
-        own => own,
-    };
-    let server = rule.account == account && rule.keep == Keep::Server;
+    let account = rule.account;
+    let server = account != 0 && rule.keep == Keep::Server;
     let rules = &s.mailbox.rules;
     let next = if up {
         rules.iter().enumerate().take(i).rev().find(|(_, r)| same_list(r, account, server)).map(|(j, _)| j)
@@ -743,28 +754,18 @@ fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"id": id, "moved": false}));
     };
     let other = rules.get(j).ok_or_else(|| failed!("no rule with id {id}", id))?;
-    if other.read_only() {
-        return Err(fail("the server doesn't let the rule next to it be moved"));
-    }
+    let pair = [id, other.id];
     if server && rule.on_server() != other.on_server() {
         return Err(fail("a rule waiting to go to the server goes after those there; it can be moved once it is there"));
     }
-    // The one of the two that is in this account's list alone is taken out and put in on the
-    // other side of the other, not swapped with it: a rule for every account is in every
-    // account's list, and moving one across others would reorder another account's rules.
     let before = server.then(|| s.mailbox.rules.clone());
-    if rule.account == 0 && other.account != 0 {
-        let neighbour = s.mailbox.rules.remove(j);
-        s.mailbox.rules.insert(i, neighbour);
-    } else {
-        let moving = s.mailbox.rules.remove(i);
-        s.mailbox.rules.insert(j, moving);
-    }
-    // A rule the server doesn't let be changed can leave no number free for the order asked
+    let moving = s.mailbox.rules.remove(i);
+    s.mailbox.rules.insert(j, moving);
+    // Another rule the server doesn't let be changed can leave no number free for the order asked
     // (two rules before it, and it second on the server): the server would put one of them after
     // it, so the move is refused and nothing changes.
     if let Some(before) = before
-        && !renumber(&mut s.mailbox, account)
+        && !renumber(&mut s.mailbox, account, pair)
     {
         s.mailbox.rules = before;
         return Err(fail("the server can't keep the rules in that order: a rule it doesn't let be changed leaves no free place for them"));
@@ -772,14 +773,15 @@ fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"id": id, "moved": true}))
 }
 
-/// Give the rules the server of `account` has the places they now stand in: the same numbers as
-/// before, in their new order (all of them afresh when two had the same). One the server doesn't
-/// let be changed keeps its number, which no other is given: a new one would never be sent.
-/// Whether the numbers hold that order, each above the one before it; they don't when such a rule
-/// leaves too few numbers before it (the server's places start at 1).
-pub(crate) fn renumber(mb: &mut Mailbox, account: Id) -> bool {
+/// Give the rules the server of `account` has the places they now stand in, after the two rules
+/// of `moved` changed places: the same numbers as before, in their new order (all of them afresh
+/// when two had the same). Any other the server doesn't let be changed keeps its number, which no
+/// other is given; one of the two is told its new place like any rule, and the server says
+/// whether it has it. Whether the numbers hold that order, each above the one before it; they
+/// don't when such a rule leaves too few numbers before it (the server's places start at 1).
+pub(crate) fn renumber(mb: &mut Mailbox, account: Id, moved: [Id; 2]) -> bool {
     let on: Vec<usize> = mb.rules.iter().enumerate().filter(|(_, r)| r.account == account && r.on_server()).map(|(i, _)| i).collect();
-    let locked = |i: &&usize| mb.rules.get(**i).is_some_and(Rule::read_only);
+    let locked = |i: &&usize| mb.rules.get(**i).is_some_and(|r| r.read_only() && !moved.contains(&r.id));
     let number = |i: &usize| mb.rules.get(*i).and_then(|r| r.server.as_ref()).map(|s| s.sequence);
     let taken: Vec<i32> = on.iter().filter(locked).filter_map(number).collect();
     let mut numbers: Vec<i32> = on.iter().filter(|i| !locked(i)).filter_map(number).collect();

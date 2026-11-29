@@ -233,20 +233,20 @@ msgstr "* חישוב הגדלים אינו כולל הודעות שגודלן א
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ action"
-msgstr "+ פעולה"
+msgid "+ Add a condition"
+msgstr "+ הוספת תנאי"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ condition"
-msgstr "+ תנאי"
+msgid "+ Add an action"
+msgstr "+ הוספת פעולה"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ exception"
-msgstr "+ חריגה"
+msgid "+ Add an exception"
+msgstr "+ הוספת חריג"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -699,6 +699,12 @@ msgid "A message asking to unsubscribe goes from {from} to {to}, through your Ou
 msgstr "הודעה המבקשת לבטל את המינוי תישלח מ־{from} אל {to}, דרך תיבת הדואר היוצא שלכם."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new rule is for one account: choose it in Rules for"
+msgstr "כלל חדש שייך לחשבון אחד: בחרו אותו בכללים עבור"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
@@ -787,6 +793,36 @@ msgstr "יש לציין שם לכלל ולהגדיר מה לחפש."
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "כלל צריך לעשות משהו: פעולה, או התראת שולחן עבודה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule still to go to the server stands after those there: it can be moved once it is there"
+msgstr "כלל שעדיין צריך לעלות לשרת עומד אחרי אלה שכבר שם: אפשר להזיז אותו כשיגיע לשם"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של מחשב זה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של כל החשבונות, אחר כך אלה של מחשב זה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של כל החשבונות, אחר כך אלה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1012,8 +1048,8 @@ msgstr "חתימת החשבון"
 msgid "Accounts"
 msgstr "חשבונות"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Actions"
 msgstr "פעולות"
@@ -1493,7 +1529,7 @@ msgid "All Sent Items"
 msgstr "כל הפריטים שנשלחו"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/widgets.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "All accounts"
 msgstr "כל החשבונות"
@@ -1531,8 +1567,8 @@ msgstr "כולם"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "All the conditions must hold"
-msgstr "כל התנאים חייבים להתקיים"
+msgid "All of them must hold"
+msgstr "כולם חייבים להתקיים"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/forms.rs
@@ -1599,6 +1635,12 @@ msgstr "מורשה"
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "כבר נמצא באנשי הקשר שלך"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Also"
+msgstr "בנוסף"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -1867,6 +1909,12 @@ msgstr "ענו להזמנה בלוח השנה שלכם. לא ניתן לשלוח
 #, fuzzy
 msgid "Answer the invitation. You are asked whether to tell the organizer."
 msgstr "מענה להזמנה. תוצג שאלה אם ליידע את המארגן."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Any one of them leaves the message alone"
+msgstr "כל אחד מהם משאיר את ההודעה כמו שהיא"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2687,6 +2735,12 @@ msgstr "חזרה להודעה"
 #, fuzzy
 msgid "Back to account settings"
 msgstr "חזרה להגדרות החשבון"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: this rule isn't made"
+msgstr "חזרה לכללים: הכלל הזה לא נוצר"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -4002,6 +4056,12 @@ msgstr "הושלמה בתאריך {date}"
 msgid "Completed."
 msgstr "הושלם."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Conditions"
+msgstr "תנאים"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -4848,8 +4908,8 @@ msgstr "מחיקה לצמיתות"
 msgid "Delete Recurring Item"
 msgstr "מחיקת פריט חוזר"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete Rule"
 msgstr "מחיקת כלל"
@@ -4931,12 +4991,6 @@ msgstr "למחוק אירוע זה?"
 #, fuzzy
 msgid "Delete this key from this computer"
 msgstr "מחיקת מפתח זה מהמחשב"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Delete this rule"
-msgstr "מחיקת כלל זה"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -5153,12 +5207,6 @@ msgstr "שם תצוגה"
 #, fuzzy
 msgid "Distribution list"
 msgstr "רשימת תפוצה"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Do"
-msgstr "פעולה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6019,6 +6067,12 @@ msgstr "כל פעולה שהממשק מבצע היא פקודה: {commands} פק
 #, fuzzy
 msgid "Except if"
 msgstr "למעט אם"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Exceptions"
+msgstr "חריגים"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -7450,6 +7504,12 @@ msgstr "הסתרת לוח שנה זה"
 msgid "Hide this message's warning again"
 msgstr "הסתרת האזהרה בהודעה זו שוב"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Hide what this rule does"
+msgstr "הסתרת מה שהכלל הזה עושה"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -8522,8 +8582,8 @@ msgstr "שמירת דואר במגבלות המכשיר הזה"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "השארת MailCraft פועל עבור דואר ותזכורות גם בעת סגירת החלון. יש ללחוץ על הסמל שלו ליד השעון כדי להציג אותו שוב, או לבחור ״יציאה״ מתפריט הסמל. אם אין מגש מערכת זמין, סגירת החלון תביא ליציאה מ־MailCraft."
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "שמירת כלל בשרת"
@@ -8593,12 +8653,6 @@ msgstr "שמירת איש קשר זה"
 #, fuzzy
 msgid "Keep this person in"
 msgstr "שמירת איש קשר זה ב"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "שמירת כלל זה בשרת של חשבון (יש לבחור חשבון). הכלל יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9248,12 +9302,6 @@ msgstr "דואר בטלפון זה"
 msgid "Mail only"
 msgstr "דואר בלבד"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Mail that any one exception holds for is left alone"
-msgstr "דואר שאחת מהחריגות חלה עליו נשאר ללא שינוי"
-
 #. command label, interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9307,6 +9355,12 @@ msgstr "MailCraft אינו יכול לשמור את כללי החשבון הזה
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft אינו יכול לפתוח את {name} בגלל סוג הקובץ."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't run a rule with parts it can't show"
+msgstr "MailCraft אינו יכול להפעיל כלל עם חלקים שהוא אינו יכול להציג"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10247,6 +10301,12 @@ msgid "More commands"
 msgstr "פקודות נוספות"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for this rule"
+msgstr "עוד עבור כלל זה"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -10872,6 +10932,12 @@ msgstr "תיבת דואר חדשה"
 msgid "New Meeting"
 msgstr "פגישה חדשה"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Rule"
+msgstr "כלל חדש"
+
 #. command label, interface
 #: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -11415,6 +11481,12 @@ msgstr "אין תגובה"
 #, fuzzy
 msgid "No results in {scope}"
 msgstr "לא נמצאו תוצאות ב־{scope}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "No rule here has that name."
+msgstr "אין כאן כלל בשם הזה."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -14675,6 +14747,12 @@ msgid "Rules for"
 msgstr "כללים עבור"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+msgstr "כללים מלפני שכלל היה שייך לחשבון אחד. הם פועלים על הדואר של כל חשבון: אחרי הכללים של השרת, לפני הכללים של החשבון עצמו במחשב זה."
+
+#. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
 msgid "Rules: Microsoft no longer takes the sign-in"
@@ -14728,6 +14806,12 @@ msgstr "כללים: לא ניתן לקרוא את כללי השרת עם התח�
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "כללים: ממתינים להרשאתך כדי להישמר בשרת"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run Rule Now"
+msgstr "הפעלת הכלל כעת"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14767,6 +14851,12 @@ msgstr "הפעלת כל הכללים הפעילים על {folder}"
 #, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "הפעלת כלל זה על דואר עם הגעתו"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run this rule over {folder}"
+msgstr "הפעלת הכלל הזה על {folder}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -15247,6 +15337,12 @@ msgstr "חיפוש בדואר (לדוגמה: from:, has:attachment, is:unread)"
 #, fuzzy
 msgid "Search people"
 msgstr "חיפוש באנשי קשר"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Search rules by name"
+msgstr "חיפוש כללים לפי שם"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -16417,6 +16513,12 @@ msgstr "הצגת מספרי שבועות בתצוגת החודש ובנווט ה
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Show what this rule does"
+msgstr "הצגת מה שהכלל הזה עושה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Shown as First Last when empty"
 msgstr "כאשר השדה ריק, מוצג כ״שם פרטי שם משפחה״"
 
@@ -17335,6 +17437,12 @@ msgstr "החלקה ימינה"
 #, fuzzy
 msgid "Switch"
 msgstr "מעבר"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Switch the rule on to run it"
+msgstr "הפעילו את הכלל כדי להריץ אותו"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19763,8 +19871,20 @@ msgstr "ערכת נושא"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Then"
+msgstr "אז"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Then run it over the mail already in {folder}"
 msgstr "ולאחר מכן להפעיל אותו על הדואר שכבר נמצא ב־{folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "אין דואר נכנס להפעיל עליו את הכללים"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21942,6 +22062,12 @@ msgstr "תוצאת השליחה והקבלה הקודמות: לא התקבלו �
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "המארגן הוא שקובע מה מתבקש מהמוזמנים."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule does to the message"
+msgstr "מה הכלל עושה להודעה"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -22037,7 +22163,7 @@ msgid "What's new and how to get it:"
 msgstr "מה חדש וכיצד לקבל זאת:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "מתי"
@@ -23047,6 +23173,12 @@ msgstr "כלל מיועד לדואר של החשבון עצמו, ולא של ת�
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "כלל מיועד לדואר של החשבון עצמו, ולא של ארכיון מקוון: ציינו את החשבון שזה הארכיון שלו"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "כלל של חשבון אחד אינו יכול לעבור לשרת של חשבון אחר"
 
@@ -23532,6 +23664,12 @@ msgstr "התיקייה {p} אינה שייכת לחשבון זה"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "התיקיות מקוננות בעומק רב מדי"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "for the mail of {account}"
+msgstr "עבור הדואר של {account}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24541,6 +24679,13 @@ msgstr "כתובת הנמען מכילה {words}"
 msgid "replies can go to at most {n} addresses"
 msgstr "תשובות יכולות להישלח לכל היותר אל {n} כתובות"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "rule"
+msgid "When"
+msgstr "כאשר"
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24706,6 +24851,12 @@ msgstr "הגודל הוא מ־{min} KB עד {max} KB"
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org או @example.org"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "stop processing more rules"
+msgstr "הפסקת עיבוד כללים נוספים"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25606,12 +25757,6 @@ msgstr "השרת לא בירך כשרת IMAP"
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "השרת לא קיבל זאת ({why})"
-
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
-#, fuzzy
-msgid "the server doesn't let the rule next to it be moved"
-msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -28550,6 +28695,42 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "+ action"
+#~ msgstr "+ פעולה"
+
+#, fuzzy
+#~ msgid "+ condition"
+#~ msgstr "+ תנאי"
+
+#, fuzzy
+#~ msgid "+ exception"
+#~ msgstr "+ חריגה"
+
+#, fuzzy
+#~ msgid "All the conditions must hold"
+#~ msgstr "כל התנאים חייבים להתקיים"
+
+#, fuzzy
+#~ msgid "Delete this rule"
+#~ msgstr "מחיקת כלל זה"
+
+#, fuzzy
+#~ msgid "Do"
+#~ msgstr "פעולה"
+
+#, fuzzy
+#~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
+#~ msgstr "שמירת כלל זה בשרת של חשבון (יש לבחור חשבון). הכלל יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
+
+#, fuzzy
+#~ msgid "Mail that any one exception holds for is left alone"
+#~ msgstr "דואר שאחת מהחריגות חלה עליו נשאר ללא שינוי"
+
+#, fuzzy
+#~ msgid "the server doesn't let the rule next to it be moved"
+#~ msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
 
 #, fuzzy
 #~ msgid "Calendars and contacts on a server are not read or written yet in this version."
