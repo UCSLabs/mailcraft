@@ -222,7 +222,7 @@ fn shots_of_the_webmails_filters() {
 /// (#2058).
 #[test]
 fn a_filters_folder_is_one_of_its_own_accounts() {
-    let (mut app, account, junk, _) = window();
+    let (mut app, _, junk, _) = window();
     let other =
         app.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     let local = app.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
