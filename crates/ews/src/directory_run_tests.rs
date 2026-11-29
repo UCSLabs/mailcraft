@@ -736,3 +736,57 @@ fn a_busy_server_past_its_retries_stops_the_next_upload_from_banging_on() {
     assert_eq!(uploaded.outcomes.len(), 1, "the second change waits for the backoff, it isn't sent into it");
     assert!(uploaded.outcomes[0].retry_after.is_some(), "the outcome carries the wait too");
 }
+
+/// The appointment is made, the organizer's follow-up meets a busy server: the create's `Done`
+/// stands with the server's id, yet the run reports the wait and sends no further change into it.
+struct MadeThenBusy;
+
+impl crate::http::HttpExchange for MadeThenBusy {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:CreateItem") {
+            let reply = crate::standin::response(
+                "CreateItem",
+                r#"<m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="made-event" ChangeKey="key-1"/></t:CalendarItem></m:Items></m:CreateItemResponseMessage>"#,
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        if body.contains("<m:UpdateItem") {
+            let reply = crate::standin::response(
+                "UpdateItem",
+                r#"<m:UpdateItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorServerBusy</m:ResponseCode></m:UpdateItemResponseMessage>"#,
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        panic!("the next change must not be sent into the stop: {body}");
+    }
+}
+
+#[test]
+fn a_busy_server_at_the_sender_follow_up_keeps_the_create_and_stops_the_run() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let op = |n: i64| EventOp {
+        kind: EventChangeKind::Create,
+        fields: EventFields { time: Some(EventTime { start: 1_795_010_400 + n, end: 1_795_014_000 + n, all_day: false }), ..Default::default() },
+        ..Default::default()
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        changes: Some(mailcraft_model::remote::EventsUpload {
+            account: 1,
+            email: "ada@example.org".into(),
+            ops: vec![op(0), op(100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &MadeThenBusy, &request, &cancel, &mut |_| true)).unwrap();
+    let uploaded = result.uploaded.expect("the made appointment stays reported");
+    assert_eq!(uploaded.outcomes[0].result, mailcraft_model::remote::EventResult::Done);
+    assert_eq!(uploaded.outcomes[0].remote, "made-event", "the create's id survives the follow-up's stop");
+    assert_eq!(uploaded.outcomes.len(), 1, "the second change waits for the backoff, it isn't sent into it");
+    assert!(result.busy_for.is_some(), "the run says how long the server asked to wait");
+}

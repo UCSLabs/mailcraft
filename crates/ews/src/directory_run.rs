@@ -585,6 +585,8 @@ impl<E: HttpExchange> Run<'_, E> {
             outcome.error = why;
             return (outcome, None);
         }
+        // A terminal stop met by the sender's follow-up after a create, kept for the run.
+        let mut follow_stop: Option<Stop> = None;
         let result = match op.kind {
             mailcraft_model::remote::EventChangeKind::Respond => {
                 if op.remote.is_empty() {
@@ -636,10 +638,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     match made {
                         // Once more as a change: a server that ignored them in the create (some
                         // Grommunio versions do) then keeps the organizer, and the appointment is
-                        // not left without one.
+                        // not left without one. The appointment stands even when this fails — but
+                        // a terminal stop is kept for the run, which must not go on into it.
                         Ok((id, key)) if !id.is_empty() => {
                             let change = directory::sender_change(&id, &key, &sender);
-                            let _ = self.ask_once(&change, &|reply| directory::saved(reply, "UpdateItem")).await;
+                            if let Err(Asked::Stop(stop)) = self.ask_once(&change, &|reply| directory::saved(reply, "UpdateItem")).await {
+                                follow_stop = Some(stop);
+                            }
                             Ok((id, key))
                         }
                         other => other,
@@ -686,6 +691,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 outcome.error = "the server's answer couldn't be used".to_owned();
             }
         }
+        // The outcome says what became of this change; the follow-up's stop says the run ends here.
+        let stopped = stopped.or(follow_stop);
         (outcome, stopped)
     }
 
