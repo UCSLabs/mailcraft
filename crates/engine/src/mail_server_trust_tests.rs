@@ -134,7 +134,8 @@ fn a_major_providers_own_server_is_never_pinned_even_with_an_app_password() {
     // there would be a pin to an impostor — refused for an app-password account too, not only an
     // OAuth one (#1413).
     let mut s = Session::empty();
-    for host in ["imap.gmail.com", "outlook.office365.com"] {
+    // Bracketed forms must not slip past the guard (they are bracket-stripped before connecting).
+    for host in ["imap.gmail.com", "outlook.office365.com", "[imap.gmail.com]", "[outlook.office365.com]"] {
         let add = json!({
             "email": "ada@example.org",
             "incoming": {"host": host, "port": 993, "security": "tls", "trusted": fingerprint()},

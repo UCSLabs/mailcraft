@@ -180,6 +180,11 @@ pub fn is_google_host(host: &str) -> bool {
 /// providers whose accounts can sign in on the provider's page; an app-password account of one
 /// reaches the very same hosts, so the guard is by the host, not by how the account signs in.
 pub fn is_major_provider_host(host: &str) -> bool {
+    // The brackets an IPv6 literal may wear are stripped before connecting (`transport::bare`), so
+    // strip them here too: `[imap.gmail.com]` must not slip past the guard and then connect to
+    // `imap.gmail.com` all the same (#1413).
+    let host = host.trim();
+    let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
     is_google_host(host) || is_exchange_online(host)
 }
 

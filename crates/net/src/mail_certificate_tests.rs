@@ -185,7 +185,7 @@ fn an_account_that_signs_in_on_its_providers_page_never_connects_by_a_fingerprin
 fn a_pin_for_a_major_providers_own_server_never_connects() {
     // `mail_tls` runs before any socket is opened: a pin for Google's or Microsoft's own server is
     // refused outright, with no connection and no password sent, app-password account or not (#1413).
-    for host in ["imap.gmail.com", "outlook.office365.com"] {
+    for host in ["imap.gmail.com", "outlook.office365.com", "[imap.gmail.com]", "[outlook.office365.com]"] {
         let account = Account {
             email: USER.into(),
             incoming: Some(Server { host: host.into(), port: 993, security: Security::Tls, trusted: "ab".repeat(32) }),
