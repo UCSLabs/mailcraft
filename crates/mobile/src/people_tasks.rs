@@ -35,6 +35,7 @@ fn folder_kind(owner: &FolderOwner) -> &'static str {
         FolderOwner::Own => "own",
         FolderOwner::Mailbox(_) => "mailbox",
         FolderOwner::Person(_) => "person",
+        FolderOwner::Public => "public",
     }
 }
 
@@ -44,7 +45,7 @@ fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) 
     let whose = match owner {
         FolderOwner::Own => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
         FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Person(_) | FolderOwner::Public => "",
     };
     let name = text::clip(name, MAX_NAME);
     if whose.is_empty() { name } else { format!("{name} ({})", text::clip(whose, MAX_ADDRESS)) }
