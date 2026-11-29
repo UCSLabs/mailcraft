@@ -501,7 +501,7 @@ fn the_server_is_asked_for_each_extension_by_its_exact_name() {
     let faults: Vec<Fault> = checked.warnings.iter().map(|w| w.fault.clone()).collect();
     assert_eq!(faults, vec![Fault::UnknownExtension(s("redirect-dsn")), Fault::ServerLacks(s("redirect-dsn"))]);
     // Names differing only in case are different capabilities (RFC 5228).
-    let checked = check("require \"fileinto\";\r\nfileinto \"x\";\r\n", Some(&vec![s("FileInto")])).unwrap();
+    let checked = check("require \"fileinto\";\r\nfileinto \"x\";\r\n", Some(&[s("FileInto")])).unwrap();
     assert_eq!(checked.warnings.iter().map(|w| w.fault.clone()).collect::<Vec<_>>(), vec![Fault::ServerLacks(s("fileinto"))]);
 }
 
