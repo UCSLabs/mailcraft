@@ -528,3 +528,63 @@ fn an_unknown_tags_value_isnt_counted_as_a_positional_argument() {
     assert!(check("redirect :ret \"HDRS\" \"a@example.org\";\r\n", None).is_err());
     assert!(check_block("redirect :ret \"HDRS\" \"a@example.org\";", None).is_err());
 }
+
+/// `addheader :last` and `duplicate :last` stand on their own (RFC 5293 §4, RFC 7352 §3); only
+/// where the command has an `:index` does `:last` need it.
+#[test]
+fn last_needs_index_only_where_the_command_has_one() {
+    assert!(check("require \"editheader\";\r\naddheader :last \"X-Seen\" \"yes\";\r\n", None).is_ok());
+    assert!(check("require \"duplicate\";\r\nif duplicate :last { discard; }\r\n", None).is_ok());
+    let (fault, ..) = first("require \"editheader\";\r\ndeleteheader :last \"X-Seen\";\r\n");
+    assert_eq!(fault, Fault::NeedsTag { name: s(":last"), tags: s(":index") });
+    assert!(check("require \"editheader\";\r\ndeleteheader :index 1 :last \"X-Seen\";\r\n", None).is_ok());
+}
+
+/// After a tag not known here, in a script whose unknown require makes that a warning, the next
+/// argument may be the tag's value: a known tag after it isn't said to come after the positional
+/// arguments. In a block, and without such a require, the order is still checked.
+#[test]
+fn no_order_is_told_after_a_tag_not_known_here() {
+    let script = "require [\"vnd.example.tags\"];\r\nif header :vnd \"x\" :is \"subject\" \"hello\" { keep; }\r\n";
+    let checked = check(script, None).unwrap_or_else(|p| panic!("{p:?}"));
+    assert!(checked.warnings.iter().all(|w| !matches!(w.fault, Fault::TagAfterPositional(_))), "{:?}", checked.warnings);
+    assert!(check_block("if header :vnd \"x\" :is \"subject\" \"hello\" { keep; }", None).is_err());
+    let (fault, ..) = first("if header \"subject\" :is \"hello\" { keep; }\r\n");
+    assert!(matches!(fault, Fault::TagAfterPositional(_)), "{fault:?}");
+}
+
+/// Inside `if ihave` naming an extension not known here, an unknown tag is a warning, and its
+/// value isn't counted as a positional argument either (as with an unknown require).
+#[test]
+fn an_unknown_ihave_guard_leaves_the_arguments_to_the_server_too() {
+    let script = "require [\"ihave\", \"fileinto\"];\r\nif ihave \"vnd.example.where\" { fileinto :vnd \"there\" \"Reports\"; }\r\n";
+    let checked = check(script, None).unwrap_or_else(|p| panic!("{p:?}"));
+    assert!(checked.warnings.iter().all(|w| matches!(w.fault, Fault::UnknownTag { .. })), "{:?}", checked.warnings);
+    assert!(check_block("if ihave \"vnd.example.where\" { fileinto :vnd \"there\" \"Reports\"; }", None).is_err());
+}
+
+/// In an `allof`, a test after an `ihave` may use what it names: they are tried left to right,
+/// and only once it held (RFC 5463 §3). Not before it, and not in an `anyof`.
+#[test]
+fn a_test_after_an_ihave_in_the_same_allof_may_use_it() {
+    let after = "require \"ihave\";\r\nif allof (ihave \"relational\", header :count \"gt\" \"received\" \"5\") { discard; }\r\n";
+    assert!(check(after, None).is_ok(), "{:?}", check(after, None));
+    let before = "require \"ihave\";\r\nif allof (header :count \"gt\" \"received\" \"5\", ihave \"relational\") { discard; }\r\n";
+    let (fault, ..) = first(before);
+    assert!(matches!(&fault, Fault::NeedsRequire { ext, .. } if ext == "relational"), "{fault:?}");
+    let any = "require \"ihave\";\r\nif anyof (ihave \"relational\", header :count \"gt\" \"received\" \"5\") { discard; }\r\n";
+    let (fault, ..) = first(any);
+    assert!(matches!(&fault, Fault::NeedsRequire { ext, .. } if ext == "relational"), "{fault:?}");
+}
+
+/// A require list of tens of thousands of names, checked against a server: each is looked up
+/// once, not against every name before it.
+#[test]
+fn a_long_require_list_is_checked_in_linear_time() {
+    let names: Vec<String> = (0..40_000).map(|n| format!("\"x{n}\"")).collect();
+    let script = format!("require [{}];\r\nkeep;\r\n", names.join(","));
+    let started = std::time::Instant::now();
+    let checked = check(&script, Some(&[s("fileinto")]));
+    assert!(started.elapsed() < std::time::Duration::from_secs(20), "{:?}", started.elapsed());
+    assert!(checked.is_ok());
+}
