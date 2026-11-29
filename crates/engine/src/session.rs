@@ -709,6 +709,25 @@ pub struct Quote {
     pub pictures: Vec<Attachment>,
 }
 
+/// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
+/// spelling replacement of the Subject (the whole line, before and after).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SubjectStep {
+    Body,
+    Subject { before: String, after: String },
+}
+
+/// Undo and redo of Subject spelling replacements, in order with body edits. Not saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SubjectEdits {
+    pub undo: Vec<SubjectStep>,
+    pub redo: Vec<SubjectStep>,
+    /// [`RichBody::undo_pushes`] last time body steps were lined up with [`Self::undo`].
+    pub body_pushes: u64,
+    /// [`RichBody::undo_len`] at that same time, after a body undo or redo has been applied.
+    pub body_len: usize,
+}
+
 /// The message being written. Recipient lines are text, as typed (`Ada <ada@example.org>; bob@…`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -742,6 +761,10 @@ pub struct Compose {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reply_to: String,
     pub subject: String,
+    /// Spelling replacements of the Subject, interleaved with body edits, newest last.
+    /// Not saved. Characters typed in the Subject are undone by the field itself, not here.
+    #[serde(skip)]
+    pub(crate) subject_edits: SubjectEdits,
     /// What the owner writes, in rich text, with its selection and its own undo. Stored as plain
     /// text before rich text; that still reads.
     pub body: RichBody,
@@ -1225,6 +1248,10 @@ pub struct Session {
     /// the run is not made good by one that says all went well). Set by any such piece, cleared
     /// when a run is asked for (`sync.ewsRequest`) and when its last piece has been taken in.
     pub(crate) ews_run_cut: std::collections::HashSet<Id>,
+    /// The folders (by server id) each Exchange server account's run now under way has taken a
+    /// page of: an online archive's run, only ever in part, sweeps what these said is gone and
+    /// nothing else (#1834 review). Cleared as [`Session::ews_run_cut`] is.
+    pub(crate) ews_run_read: std::collections::HashMap<Id, std::collections::HashSet<String>>,
     /// The `Message-ID`s each account had before its run now under way brought new mail into its
     /// Inbox or Junk E-mail ([`crate::cmd::account::message_ids`]), as the run first needed them:
     /// kept for the run's later pieces, so that a second copy of one message in a later piece is
@@ -1576,6 +1603,7 @@ impl Session {
             sync_progress: Default::default(),
             graph_index: Default::default(),
             ews_run_cut: Default::default(),
+            ews_run_read: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
@@ -1864,7 +1892,13 @@ impl Session {
         self.restored
     }
 
-    /// The message the reading pane shows.
+    /// Where the spelling check stops in the text being edited. The signature block is inside
+    /// that text. In a reply or forward, or a draft continuing one, a plain-text quoted original
+    /// is not, and neither is text written below it. A new message is checked in full.
+    pub fn edit_reach(&self) -> usize {
+        crate::cmd::format::spelling_stop(self)
+    }
+
     /// The text being edited and whether it is plain: a signature open in the options, else the
     /// message being written.
     pub fn doc(&self) -> Option<(&RichBody, bool)> {
@@ -1883,6 +1917,7 @@ impl Session {
         }
     }
 
+    /// The message the reading pane shows.
     pub fn focused_message(&self) -> Option<&Message> {
         self.sel.focus().and_then(|id| self.mailbox.message(id))
     }
@@ -2342,7 +2377,10 @@ impl Session {
         };
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
-            _ => crate::words::Words::open(&path, self.mailbox.messages.values().cloned().collect()),
+            _ => crate::words::Words::open(
+                &path,
+                self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
+            ),
         };
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
@@ -3913,6 +3951,7 @@ impl Session {
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
+        self.ews_run_read.clear();
         self.run_had.clear();
         let mail = u.mail;
         let cur = Undo {
