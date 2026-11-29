@@ -84,6 +84,7 @@ crates/net/src/graph/standin/drafts.rs 5  # the fake Graph server's draft; its d
 crates/ui-egui/src/compose/editor.rs 2  # a draft's or signature's rich body lent
 crates/engine/src/cmd/format.rs 3  # a draft's rich body
 crates/ews/src/up.rs 2  # an EWS change's body
+crates/ews/src/directory.rs 1  # an EWS item's body, kept as a calendar description or contact notes, not a shown message's
 crates/mime/src/mailto.rs 1  # a mailto link's body
 crates/ui-egui/src/spelling.rs 1  # a spelling scan's text
 
