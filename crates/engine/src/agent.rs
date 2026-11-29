@@ -413,6 +413,7 @@ const SAFE: &[&str] = &[
     "people.select",
     "people.get",
     "people.list",
+    "people.folders",
     "people.search",
     "people.arrange",
     "people.favorite",
