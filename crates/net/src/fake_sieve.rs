@@ -23,6 +23,9 @@ pub(crate) enum Opening {
     ImplicitTls,
     /// With these bytes, and then nothing (another protocol's banner).
     Says(Vec<u8>),
+    /// With these bytes a few at a time, a moment between each (a banner that comes in pieces),
+    /// and then nothing.
+    Trickles(Vec<u8>),
     /// By closing it at once.
     Closes,
 }
@@ -39,6 +42,8 @@ pub(crate) struct SieveWorld {
     pub(crate) offer_starttls: bool,
     /// The Sieve extensions it says its scripts may use.
     pub(crate) extensions: String,
+    /// The ones it says once the client signed in, when they differ (RFC 5804 §1.7).
+    pub(crate) extensions_signed_in: Option<String>,
     /// The scripts by name, with their text.
     pub(crate) scripts: Vec<(String, String)>,
     pub(crate) active: Option<String>,
@@ -54,6 +59,9 @@ pub(crate) struct SieveWorld {
     pub(crate) version: bool,
     /// Send the client to another server instead of signing it in.
     pub(crate) referral: bool,
+    /// Another program, on a connection of its own, makes this script active (`None`: none) just
+    /// after the fake has taken a command of this name (`PUTSCRIPT`, `GETSCRIPT`, …).
+    pub(crate) meanwhile: Option<(&'static str, Option<String>)>,
     /// Every line received; a literal is written `{n bytes}`.
     pub(crate) log: Vec<String>,
     pub(crate) connections: usize,
@@ -72,6 +80,7 @@ impl Default for SieveWorld {
             token: String::new(),
             offer_starttls: false,
             extensions: "fileinto reject envelope vacation imap4flags copy date relational include".into(),
+            extensions_signed_in: None,
             scripts: Vec::new(),
             active: None,
             refuse_scripts_with: None,
@@ -80,6 +89,7 @@ impl Default for SieveWorld {
             quota: None,
             version: true,
             referral: false,
+            meanwhile: None,
             log: Vec::new(),
             connections: 0,
             unheard: Vec::new(),
@@ -188,6 +198,13 @@ fn serve_otherwise(mut stream: TcpStream, opening: Opening, shared: &Arc<Mutex<S
     if let Opening::Says(bytes) = &opening {
         let _ = stream.write_all(bytes);
     }
+    if let Opening::Trickles(bytes) = &opening {
+        for piece in bytes.chunks(2) {
+            let _ = stream.write_all(piece);
+            let _ = stream.flush();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+    }
     if opening == Opening::Closes {
         return;
     }
@@ -218,7 +235,11 @@ fn capabilities(world: &SieveWorld, signed_in: bool) -> String {
     let sasl = if signed_in { String::new() } else { format!("\"SASL\" \"{sasl}\"\r\n") };
     let starttls = if world.offer_starttls && !signed_in { "\"STARTTLS\"\r\n" } else { "" };
     let version = if world.version { "\"VERSION\" \"1.0\"\r\n" } else { "" };
-    format!("\"IMPLEMENTATION\" \"Fake Sieve\"\r\n{sasl}\"SIEVE\" {}\r\n{starttls}{version}", quoted(&world.extensions))
+    let extensions = match &world.extensions_signed_in {
+        Some(more) if signed_in => more,
+        _ => &world.extensions,
+    };
+    format!("\"IMPLEMENTATION\" \"Fake Sieve\"\r\n{sasl}\"SIEVE\" {}\r\n{starttls}{version}", quoted(extensions))
 }
 
 fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
@@ -349,6 +370,8 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
                 let name = arg(0);
                 if world.active.as_deref() == Some(name.as_str()) {
                     "NO (ACTIVE) \"You may not delete an active script\"".to_string()
+                } else if world.script(&name).is_none() {
+                    "NO (NONEXISTENT) \"There is no script by that name\"".to_string()
                 } else {
                     world.scripts.retain(|(n, _)| *n != name);
                     "OK".to_string()
@@ -360,6 +383,11 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
             },
             _ => "NO \"Unknown command\"".to_string(),
         };
+        if let Some((after, active)) = world.meanwhile.clone()
+            && after == command
+        {
+            world.active = active;
+        }
         drop(world);
         let _ = out.write_all(format!("{reply}\r\n").as_bytes());
         let _ = out.flush();

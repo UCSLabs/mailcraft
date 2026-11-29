@@ -50,6 +50,10 @@ const MAX_ADDRESSES: usize = 8;
 /// What a read or a write fails with once the flag its connection [watches](Stream::watch) is set.
 pub(crate) const STOPPED: &str = "Send/Receive was stopped";
 
+/// How often a wait that a stop may cut short ([`Stream::peek_first`], [`answer_to_hello`]) looks
+/// whether it was.
+const STOP_CHECK: Duration = Duration::from_millis(100);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Service {
     Imap,
@@ -168,14 +172,29 @@ impl<'a> Stream<'a> {
     /// `wait` at most for them (the connection waits as it did before afterwards): before a
     /// protocol that waits for the server to speak first starts, to tell a server that says
     /// nothing from one that says something else. Only on a connection that isn't encrypted yet.
+    /// The wait is in slices of [`STOP_CHECK`], so that a stop is seen while it lasts.
     pub(crate) fn peek_first(&mut self, buf: &mut [u8], wait: Duration) -> std::io::Result<usize> {
-        if self.cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+        let stopped = || self.cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed));
+        if stopped() {
             return Err(std::io::Error::other(STOPPED));
         }
         let Io::Plain(tcp) = &self.io else { return Err(ErrorKind::Unsupported.into()) };
         let before = tcp.read_timeout()?.unwrap_or(IO_TIMEOUT);
-        tcp.set_read_timeout(Some(wait.min(IO_TIMEOUT).max(Duration::from_millis(1))))?;
-        let peeked = tcp.peek(buf);
+        let until = Instant::now().checked_add(wait.min(IO_TIMEOUT)).unwrap_or_else(Instant::now);
+        let peeked = loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if let Err(e) = tcp.set_read_timeout(Some(left.min(STOP_CHECK).max(Duration::from_millis(1)))) {
+                break Err(e);
+            }
+            match tcp.peek(buf) {
+                Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) && !left.is_zero() => {
+                    if stopped() {
+                        break Err(std::io::Error::other(STOPPED));
+                    }
+                }
+                other => break other,
+            }
+        };
         tcp.set_read_timeout(Some(before.min(IO_TIMEOUT).max(Duration::from_millis(1))))?;
         peeked
     }
@@ -305,8 +324,10 @@ pub(crate) fn open_within<'a>(server: &Server, service: Service, connect: Durati
 /// connection of its own: for saying why a server that should have spoken first said nothing (it
 /// may be waiting for encryption from the first byte). Nothing but that hello is sent: no
 /// sign-in, nothing of the owner's; the connection is closed whatever comes back, and never used
-/// for anything else. Empty when nothing came within `wait`, or the server couldn't be reached.
-pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Duration, wait: Duration) -> Vec<u8> {
+/// for anything else. Empty when nothing came within `wait`, or the server couldn't be reached,
+/// or once `cancel` is set (looked at while the answer is waited for).
+pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Duration, wait: Duration, cancel: Option<&AtomicBool>) -> Vec<u8> {
+    let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
     let probe = || -> Option<Vec<u8>> {
         let host = checked_host(server).ok()?;
         let wait = wait.min(IO_TIMEOUT);
@@ -320,25 +341,48 @@ pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Durati
                 break;
             }
         }
-        tcp.write_all(&first).ok()?;
-        // One read may bring a single byte. A TLS record is told by its first two, so a reply
-        // that could begin one is read on until it has them, within the same `wait` in all.
-        let until = Instant::now().checked_add(wait).unwrap_or_else(Instant::now);
-        let mut answer = [0u8; 16];
-        let mut n = tcp.read(&mut answer).ok()?;
-        while n == 1 && matches!(answer.first(), Some(0x15 | 0x16)) {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() || tcp.set_read_timeout(Some(left)).is_err() {
-                break;
-            }
-            match tcp.read(answer.get_mut(n..).unwrap_or_default()) {
-                Ok(0) | Err(_) => break,
-                Ok(more) => n = n.saturating_add(more),
-            }
+        if stopped() {
+            return None;
         }
-        Some(answer.get(..n).unwrap_or_default().to_vec())
+        tcp.write_all(&first).ok()?;
+        // Within the same `wait` in all, in slices so that a stop is seen.
+        let until = Instant::now().checked_add(wait).unwrap_or_else(Instant::now);
+        let mut read = |buf: &mut [u8]| -> std::io::Result<usize> {
+            loop {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                tcp.set_read_timeout(Some(left.min(STOP_CHECK)))?;
+                match tcp.read(buf) {
+                    Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                        if stopped() {
+                            return Err(std::io::Error::other(STOPPED));
+                        }
+                    }
+                    other => return other,
+                }
+            }
+        };
+        Some(first_bytes(&mut read))
     };
-    probe().unwrap_or_default()
+    let answer = probe().unwrap_or_default();
+    if stopped() { Vec::new() } else { answer }
+}
+
+/// The first bytes of a reply, as `read` brings them: one read, and more while it has only the
+/// first byte of what could be a TLS record (one read may bring a single byte, and a record is
+/// told by its first two). Empty when the first read fails.
+pub(crate) fn first_bytes(read: &mut dyn FnMut(&mut [u8]) -> std::io::Result<usize>) -> Vec<u8> {
+    let mut answer = [0u8; 16];
+    let Ok(mut n) = read(&mut answer) else { return Vec::new() };
+    while n == 1 && matches!(answer.first(), Some(0x15 | 0x16)) {
+        match read(answer.get_mut(n..).unwrap_or_default()) {
+            Ok(0) | Err(_) => break,
+            Ok(more) => n = n.saturating_add(more),
+        }
+    }
+    answer.get(..n).unwrap_or_default().to_vec()
 }
 
 /// Whether `bytes` begin a TLS record: a handshake message or an alert, of TLS 1.0 to 1.3 (all

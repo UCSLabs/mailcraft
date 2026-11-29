@@ -10,22 +10,59 @@ use crate::script::Script;
 
 const GREETING: &str = "\"SASL\" \"PLAIN XOAUTH2 OAUTHBEARER\"\r\n\"SIEVE\" \"vacation\"\r\nOK\r\n";
 
-/// Every command, against whatever the server says; nothing may panic or hang.
+/// Every command, against whatever the server says; nothing may panic or hang. All of them in
+/// one session, and each in a session of its own (a session an error leaves broken sends nothing
+/// more, so in one session the later commands would seldom read anything).
 fn drive(server: &[u8]) {
     let secret = String::from_utf8_lossy(server.get(..12).unwrap_or(server)).into_owned();
+    let commands: [&dyn Fn(&mut ManageSieve<Script>); 12] = [
+        &|s| {
+            let _ = s.refresh_capabilities();
+        },
+        &|s| {
+            let _ = s.authenticate_plain("ada@example.org", &secret);
+        },
+        &|s| {
+            let _ = s.authenticate_token("ada@example.org", &secret);
+        },
+        &|s| {
+            let _ = s.list_scripts();
+        },
+        &|s| {
+            let _ = s.get_script("mailcraft");
+        },
+        &|s| {
+            let _ = s.have_space("mailcraft", 10);
+        },
+        &|s| {
+            let _ = s.check_script("keep;");
+        },
+        &|s| {
+            let _ = s.put_script("mailcraft", "keep;");
+        },
+        &|s| {
+            let _ = s.set_active("mailcraft");
+        },
+        &|s| {
+            let _ = s.deactivate();
+        },
+        &|s| {
+            let _ = s.delete_script("mailcraft");
+        },
+        &|s| {
+            let _ = s.get_script("other");
+        },
+    ];
     let Ok(mut sieve) = ManageSieve::connect(Script::new(server)) else { return };
-    let _ = sieve.refresh_capabilities();
-    let _ = sieve.authenticate_plain("ada@example.org", &secret);
-    let _ = sieve.authenticate_token("ada@example.org", &secret);
-    let _ = sieve.list_scripts();
-    let _ = sieve.get_script("mailcraft");
-    let _ = sieve.have_space("mailcraft", 10);
-    let _ = sieve.check_script("keep;");
-    let _ = sieve.put_script("mailcraft", "keep;");
-    let _ = sieve.set_active("mailcraft");
-    let _ = sieve.deactivate();
-    let _ = sieve.delete_script("mailcraft");
+    for command in commands {
+        command(&mut sieve);
+    }
     let _ = sieve.logout();
+    for command in commands {
+        let Ok(mut sieve) = ManageSieve::connect(Script::new(server)) else { return };
+        command(&mut sieve);
+        let _ = sieve.logout();
+    }
 }
 
 #[test]
@@ -120,8 +157,9 @@ fn what_one_command_keeps_is_bounded_across_its_responses() {
 /// A script's text that isn't UTF-8 is refused, not mended: written back, it would change.
 #[test]
 fn a_script_that_isnt_utf8_is_refused_not_mended() {
-    let mut server = format!("{GREETING}{{5}}\r\n").into_bytes();
-    server.extend_from_slice(b"k\xe9ep");
+    let script = b"k\xe9ep";
+    let mut server = format!("{GREETING}{{{}}}\r\n", script.len()).into_bytes();
+    server.extend_from_slice(script);
     server.extend_from_slice(b"\r\nOK\r\n");
     let mut sieve = ManageSieve::connect(Script::whole(server)).unwrap();
     let err = sieve.get_script("mine").unwrap_err();
@@ -141,7 +179,8 @@ fn malformed_responses_are_errors() {
     for junk in [
         "\"unterminated\r\nOK\r\n",
         "OK (\r\n",
-        "OK (CODE (NESTED)) \"x\"\r\n",
+        "OK (CODE (NESTED) \"x\"\r\n",
+        "OK (CODE ((DEEP)) \"x\"\r\n",
         "OK ()\r\n",
         "{3} trailing\r\nabc\r\nOK\r\n",
         "{}\r\nOK\r\n",
@@ -211,6 +250,8 @@ proptest! {
         match scan(first, &mut tokens) {
             Ok(None) => {
                 prop_assert_eq!(end, sent.len());
+                // At most 1024 octets between the quotes, escapes and all (RFC 5804 §4).
+                prop_assert!(sent.len().saturating_sub(2) <= MAX_QUOTED, "{} octets", sent.len());
                 prop_assert_eq!(tokens, vec![Token::Str(bytes)]);
             }
             Ok(Some(n)) => {
