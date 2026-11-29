@@ -48,10 +48,11 @@ fn valid_scripts_pass() {
             &["comparator-i;ascii-numeric"],
         ),
         ("require \"editheader\";\ndeleteheader :index 1 \"X-A\";\ndeleteheader \"X-B\" [\"a\", \"b\"];", &["editheader"]),
-        ("require \"imap4flags\";\nsetflag \"var\" [\"\\\\Seen\"];\nsetflag \"\\\\Seen\";", &["imap4flags"]),
+        ("require \"imap4flags\";\nsetflag \"\\\\Seen\";\nif hasflag \"\\\\Seen\" { keep; }", &["imap4flags"]),
+        ("require [\"imap4flags\", \"variables\"];\nsetflag \"var\" [\"\\\\Seen\"];", &["imap4flags", "variables"]),
         (
             "require [\"spamtestplus\", \"relational\"];\nif spamtest :percent :value \"gt\" :comparator \"i;ascii-casemap\" \"50\" { discard; }",
-            &["spamtest", "spamtestplus", "relational"],
+            &["spamtestplus", "relational"],
         ),
     ];
     for (script, needs) in scripts {
@@ -482,4 +483,74 @@ fn an_error_after_a_full_list_of_warnings_still_fails() {
 fn redirect_to_a_list_is_known() {
     assert!(check("require \"extlists\";\r\nredirect :list \"tag:example.org,2026:list\";\r\n", None).is_ok());
     assert!(check("redirect :list \"tag:example.org,2026:list\";\r\n", None).is_err());
+}
+
+/// `:last` counts from the end with `:index`, and is an error without it (RFC 5260 §6, #2058).
+#[test]
+fn last_without_index_is_an_error() {
+    for test in ["header :last \"received\" \"x\"", "address :last :is \"from\" \"a@example.org\""] {
+        let script = format!("require \"index\";\r\nif {test} {{ keep; }}\r\n");
+        let (fault, line, ..) = first(&script);
+        assert_eq!((fault, line), (Fault::NeedsTag { name: s(":last"), tags: s(":index") }, 2), "{script:?}");
+    }
+    assert!(check("require \"index\";\r\nif header :index 1 :last \"received\" \"x\" { keep; }\r\n", None).is_ok());
+}
+
+/// A flag command with its variable needs `variables`; with the flags alone, `imap4flags` is
+/// enough (RFC 5232 §3, #2058).
+#[test]
+fn a_flag_command_with_a_variable_needs_variables() {
+    for command in
+        ["setflag \"v\" \"\\\\Seen\";", "addflag \"v\" \"\\\\Seen\";", "removeflag \"v\" \"\\\\Seen\";", "if hasflag \"v\" \"\\\\Seen\" { keep; }"]
+    {
+        let script = format!("require \"imap4flags\";\r\n{command}\r\n");
+        let (fault, ..) = first(&script);
+        assert!(matches!(&fault, Fault::NeedsRequire { ext, .. } if ext == "variables"), "{script:?}: {fault:?}");
+        assert_eq!(check_block(command, None).unwrap().needs, vec![s("imap4flags"), s("variables")]);
+    }
+    assert_eq!(check_block("addflag \"\\\\Seen\";", None).unwrap().needs, vec![s("imap4flags")]);
+}
+
+/// A server with `spamtestplus` alone has what `spamtest` needs (RFC 5235 §3.2), and every
+/// extension, known to MailCraft or not, is looked for on the server by its exact name (#2058).
+#[test]
+fn the_server_is_asked_for_each_extension_by_its_exact_name() {
+    let plus = vec![s("spamtestplus"), s("relational")];
+    let block = "if spamtest :percent :value \"gt\" :comparator \"i;ascii-numeric\" \"50\" { discard; }";
+    let block = block.replace(":comparator \"i;ascii-numeric\" ", "");
+    let checked = check_block(&block, Some(&plus)).unwrap();
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    assert_eq!(checked.needs, vec![s("spamtestplus"), s("relational")]);
+    // One MailCraft doesn't know, missing from the server: said as both.
+    let server = vec![s("fileinto")];
+    let checked = check("require \"redirect-dsn\";\r\nkeep;\r\n", Some(&server)).unwrap();
+    let faults: Vec<Fault> = checked.warnings.iter().map(|w| w.fault.clone()).collect();
+    assert_eq!(faults, vec![Fault::UnknownExtension(s("redirect-dsn")), Fault::ServerLacks(s("redirect-dsn"))]);
+    // Names differing only in case are different capabilities (RFC 5228).
+    let checked = check("require \"fileinto\";\r\nfileinto \"x\";\r\n", Some(&[s("FileInto")])).unwrap();
+    assert_eq!(checked.warnings.iter().map(|w| w.fault.clone()).collect::<Vec<_>>(), vec![Fault::ServerLacks(s("fileinto"))]);
+}
+
+/// What an `ihave` in an `allof` names may be used in its block, which runs only when the server
+/// has it; not one in an `anyof`, which can hold without it (RFC 5463 §4, #2058).
+#[test]
+fn an_ihave_in_allof_guards_its_block_and_one_in_anyof_doesnt() {
+    assert!(check("require \"ihave\";\r\nif allof (true, ihave \"fileinto\") { fileinto \"Reports\"; }\r\n", None).is_ok());
+    let (fault, ..) = first("require \"ihave\";\r\nif anyof (true, ihave \"fileinto\") { fileinto \"Reports\"; }\r\n");
+    assert!(matches!(&fault, Fault::NeedsRequire { ext, .. } if ext == "fileinto"), "{fault:?}");
+    let (fault, ..) = first("require \"ihave\";\r\nif not ihave \"fileinto\" { fileinto \"Reports\"; }\r\n");
+    assert!(matches!(&fault, Fault::NeedsRequire { ext, .. } if ext == "fileinto"), "{fault:?}");
+}
+
+/// A tag MailCraft doesn't know, in a script that requires an extension it doesn't know: its
+/// value isn't taken for a positional argument, as its arity isn't known (RFC 6009's `:ret`,
+/// #2058). In a block, or without such a require, it is still checked whole.
+#[test]
+fn an_unknown_tags_value_isnt_counted_as_a_positional_argument() {
+    let server = vec![s("redirect-dsn")];
+    let script = "require \"redirect-dsn\";\r\nredirect :ret \"HDRS\" \"a@example.org\";\r\n";
+    let checked = check(script, Some(&server)).unwrap_or_else(|p| panic!("{p:?}"));
+    assert!(checked.warnings.iter().all(|w| matches!(w.fault, Fault::UnknownTag { .. })), "{:?}", checked.warnings);
+    assert!(check("redirect :ret \"HDRS\" \"a@example.org\";\r\n", None).is_err());
+    assert!(check_block("redirect :ret \"HDRS\" \"a@example.org\";", None).is_err());
 }

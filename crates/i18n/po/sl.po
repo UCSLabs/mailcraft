@@ -152,6 +152,12 @@ msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
+msgstr "»{subject}« ni premaknjeno: poštni strežnik ga je medtem premaknil ali odstranil ali pa mapa, v katero naj bi šlo, ne obstaja več ali ga ne sprejme."
+
+#. what a command says
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
 msgid "'{subject}' may have been sent, even if its copy in Sent (or Drafts) is still marked as a draft. It is held in the Outbox."
@@ -684,8 +690,9 @@ msgstr "Namizno opozorilo za pošto, na katero se pravilo nanaša, ko prispe, me
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "A dictionary word is letters, digits, apostrophes and hyphens, up to 64 characters."
-msgstr ""
+msgstr "Beseda slovarja je sestavljena iz črk, števk, opuščajev in vezajev, do 64 znakov."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -698,6 +705,11 @@ msgstr "Datoteka"
 #, fuzzy
 msgid "A file dialog is already open."
 msgstr "Pogovorno okno za datoteko je že odprto."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "A filter of your webmail moves mail to a folder of its own account."
+msgstr ""
 
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -1456,8 +1468,9 @@ msgstr "Dodaj med stike"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Add to Dictionary"
-msgstr ""
+msgstr "Dodaj v slovar"
 
 #. command label, interface
 #: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
@@ -3517,8 +3530,9 @@ msgstr "Potrdila"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Change"
-msgstr ""
+msgstr "Spremeni"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -3532,8 +3546,9 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Change All"
-msgstr ""
+msgstr "Spremeni vse"
 
 #. command label
 #: crates/engine/src/cmd/auto_replies.rs
@@ -3649,8 +3664,9 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Change to"
-msgstr ""
+msgstr "Spremeni v"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -3777,8 +3793,9 @@ msgstr "Preveri prejemnike"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "Check Spelling…"
-msgstr ""
+msgstr "Preveri črkovanje …"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -3818,8 +3835,9 @@ msgstr "Preverjaj nove različice"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
-msgstr ""
+msgstr "Preverjaj črkovanje med tipkanjem"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -3863,8 +3881,9 @@ msgstr "Preverjanje nove različice…"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Checking spelling…"
-msgstr ""
+msgstr "Preverjanje črkovanja …"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -4865,8 +4884,9 @@ msgstr "Trenutni pogled"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "Custom Dictionary…"
-msgstr ""
+msgstr "Slovar po meri …"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
@@ -4876,8 +4896,9 @@ msgstr "Barva po meri"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Custom dictionary"
-msgstr ""
+msgstr "Slovar po meri"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -5059,8 +5080,9 @@ msgstr "Privzeto"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
-msgstr ""
+msgstr "Privzeti jezik črkovanja"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -6158,8 +6180,9 @@ msgstr "Konča se na dan"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "English (United States, built-in)"
-msgstr ""
+msgstr "angleščina (Združene države, vgrajeno)"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -6794,7 +6817,7 @@ msgstr ""
 "mape"
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Folder Pane"
 msgstr "Podokno map"
@@ -7765,6 +7788,12 @@ msgstr "Skrij podrobnosti"
 msgid "Hide MailCraft"
 msgstr "Skrij MailCraft"
 
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Hide Online Archive"
+msgstr "Skrij spletni arhiv"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -8007,28 +8036,33 @@ msgstr "Če ga imate, sem prilepite njegov ID aplikacije (odjemalca). Izhaja iz 
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Ignore All"
-msgstr ""
+msgstr "Prezri vse"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "Ignore All is full."
-msgstr ""
+msgstr "Seznam Prezri vse je poln."
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Ignore Once"
-msgstr ""
+msgstr "Prezri enkrat"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ignore words in UPPERCASE"
-msgstr ""
+msgstr "Prezri besede z VELIKIMI ČRKAMI"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ignore words that contain numbers"
-msgstr ""
+msgstr "Prezri besede, ki vsebujejo števke"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/picture.rs crates/ui-egui/src/ribbon.rs
@@ -9376,8 +9410,9 @@ msgstr "Navedi stike"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "List Dictionary"
-msgstr ""
+msgstr "Seznam slovarja"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -9421,8 +9456,8 @@ msgstr "Navedi opravila"
 msgid "List {n}"
 msgstr "Seznam {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "Nalaganje…"
@@ -9634,17 +9669,35 @@ msgstr "Poštna mapa: {folder} računa"
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "Pošta iz drugega poštnega predala ne more v mapo Odpošlji: naslednje Pošlji/prejmi bi jo poslalo"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail goes into an online archive only from its own mailbox: move it into that mailbox first"
+msgstr "Pošta gre v spletni arhiv samo iz njegovega nabiralnika: najprej jo premaknite v ta nabiralnik"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Mail in Junk E-mail still asks first. File › Options turns this off again."
 msgstr "Pošta v Neželeni pošti še vedno najprej vpraša. Datoteka › Možnosti to znova izklopi."
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail in an online archive is copied within the archive: move it out instead"
+msgstr "Pošta v spletnem arhivu se kopira samo znotraj arhiva: namesto tega jo premaknite ven"
+
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
 msgstr "Pošta v mapi Odpošlji tega skupnega poštnega predala čaka: pošiljanje iz skupnih poštnih predalov potrebuje vaše dovoljenje. Uporabite Pošlji/prejmi."
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail isn't copied into an online archive from elsewhere: move it there from its own mailbox"
+msgstr "Pošta se v spletni arhiv ne kopira od drugod: premaknite jo tja iz njegovega nabiralnika"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -12046,8 +12099,9 @@ msgstr "Takega računa ni"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "No suggestions"
-msgstr ""
+msgstr "Ni predlogov"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -12302,8 +12356,9 @@ msgstr "Ni na Outlookovem seznamu: tam ni barve"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Not in dictionary"
-msgstr ""
+msgstr "Ni v slovarju"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12821,6 +12876,12 @@ msgstr "Kar je tam že (isti naslov ob istem času), se ne ustvari še enkrat: k
 #, fuzzy
 msgid "Online"
 msgstr "Povezano"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Online Archive – {address}"
+msgstr "Spletni arhiv – {address}"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -14507,7 +14568,7 @@ msgid "Redo {what}"
 msgstr "Ponovi {what}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Refresh"
 msgstr "Osveži"
@@ -14775,8 +14836,9 @@ msgstr "Odstrani iz koledarja"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Remove from Dictionary"
-msgstr ""
+msgstr "Odstrani iz slovarja"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
@@ -14946,8 +15008,9 @@ msgstr "Zamenjaj vse"
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "Replace Subject Text"
-msgstr ""
+msgstr "Zamenjaj besedilo zadeve"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -16380,6 +16443,12 @@ msgstr "Pošlji/prejmi se prijavi pri Microsoftu; nato je mogoče iskati po stre
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Pošlji/prejmi se je nepričakovano ustavil"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "Send/Receive the mailbox to sign in and read its online archive"
+msgstr "Za prijavo in branje spletnega arhiva zaženite Pošlji/prejmi za ta nabiralnik"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -16806,6 +16875,12 @@ msgstr "Pokaži MailCraft"
 #, fuzzy
 msgid "Show Message"
 msgstr "Pokaži sporočilo"
+
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Show Online Archive"
+msgstr "Prikaži spletni arhiv"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_settings.rs crates/ui-egui/src/calendar_view.rs
@@ -17658,13 +17733,15 @@ msgstr "Črkovanje & slovnica"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Spelling Options"
-msgstr ""
+msgstr "Možnosti črkovanja"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Spelling is off for this message"
-msgstr ""
+msgstr "Črkovanje je za to sporočilo izklopljeno"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -17956,8 +18033,9 @@ msgstr "Predlagaj prejemnike"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "Suggestions"
-msgstr ""
+msgstr "Predlogi"
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -18525,8 +18603,9 @@ msgstr "Ta prijava je za poštni predal nekoga drugega, ne tega računa. Nič ni
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "That word isn't in the custom dictionary."
-msgstr ""
+msgstr "Te besede ni v slovarju po meri."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -18536,8 +18615,9 @@ msgstr "Toliko lahko prenese povezava do GitHuba: preostanek dodajte na GitHubu,
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "That's the same word."
-msgstr ""
+msgstr "To je ista beseda."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19101,8 +19181,9 @@ msgstr "Sporočila pogovorov v drugih mapah ostanejo, kjer so."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
+#, fuzzy
 msgid "The custom dictionary is full."
-msgstr ""
+msgstr "Slovar po meri je poln."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19618,6 +19699,18 @@ msgid "The one this build came with"
 msgstr "Tisti, ki je priložen tej gradnji"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The online archive couldn't be read: Refresh to try again"
+msgstr "Spletnega arhiva ni bilo mogoče prebrati: za ponoven poskus izberite Osveži"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "The online archive needs a connection to the server"
+msgstr "Spletni arhiv potrebuje povezavo s strežnikom"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -20036,6 +20129,12 @@ msgstr "Strežnik ima {total} map: en zagon prebere prvih {max} in izpusti preos
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Strežnik je zaseden. Čez nekaj minut poskusite znova."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
+msgstr "Strežnik nima več spletnega arhiva: spremembe v njem, ki še niso prišle na strežnik, so izgubljene"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -20418,13 +20517,15 @@ msgstr "Prostor, ki ga na tem računalniku zavzamejo lastna sporočila mape"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "The spelling check is complete."
-msgstr ""
+msgstr "Preverjanje črkovanja je končano."
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
+#, fuzzy
 msgid "The spelling check is complete. Some of the message was not checked."
-msgstr ""
+msgstr "Preverjanje črkovanja je končano. Del sporočila ni bil preverjen."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -21361,6 +21462,12 @@ msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Ta nabiralnik je bil odprt iz datoteke: najprej potrdite njegove strežnike"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "This mailbox's online archive is kept in Microsoft 365, which needs a Microsoft sign-in, so it isn't shown"
+msgstr "Spletni arhiv tega nabiralnika je v storitvi Microsoft 365, ki zahteva prijavo z Microsoftom, zato ni prikazan"
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "This makes, changes and deletes a test appointment in the account's real calendar. Say that this is meant with \"confirmed\": true."
@@ -21687,6 +21794,11 @@ msgstr ""
 #, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
 msgstr "Tega pravila ni mogoče hraniti na strežniku: {why}. Izvaja se v tem računalniku, ko je MailCraft odprt."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+msgid "This rule can't be kept on the server: {why}. It runs on this computer."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
@@ -23193,8 +23305,9 @@ msgstr "Besede, from:, to:, category:, on:…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Words, separated by commas or spaces"
-msgstr ""
+msgstr "Besede, ločene z vejicami ali presledki"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs
@@ -24380,6 +24493,12 @@ msgstr "račun ima največ {max} naslovov pošiljatelja"
 msgid "an event needs a title"
 msgstr "dogodek potrebuje naslov"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "an online archive stays under its mailbox: move that account"
+msgstr "spletni arhiv ostane pod svojim nabiralnikom: premaknite tisti račun"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -24866,6 +24985,16 @@ msgstr "še ni vklopljeno"
 #, fuzzy
 msgid "issued by {issuer}"
 msgstr "izdajatelj {issuer}"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "it and another rule kept on the server can move one message to different folders"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_rules.rs
+msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -25685,6 +25814,12 @@ msgid "only a message you sent can be sent again"
 msgstr "ponovno je mogoče poslati samo sporočilo, ki je šlo od vas"
 
 #. what a command says
+#: crates/model/src/archive.rs
+#, fuzzy
+msgid "only an Exchange server account has an online archive here"
+msgstr "tukaj ima spletni arhiv samo račun strežnika Exchange"
+
+#. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
@@ -26022,6 +26157,12 @@ msgid "subject or body contains {words}"
 msgstr "zadeva ali telo vsebuje {words}"
 
 #. what a command says
+#: crates/model/src/archive.rs
+#, fuzzy
+msgid "that account isn't an online archive"
+msgstr "ta račun ni spletni arhiv"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "that event doesn't repeat"
@@ -26222,6 +26363,12 @@ msgstr "račun nima uporabniškega imena ali e-poštnega naslova za prijavo"
 msgid "the account is gone"
 msgstr "računa ni več"
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the account {name} is the online archive of is gone"
+msgstr "račun {name}, katerega spletni arhiv je to, ne obstaja več"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 msgid "the account's Deleted Items isn't on the server"
@@ -26277,8 +26424,9 @@ msgstr "brskalnik ne more brati map po poti"
 
 #. what a command says
 #: crates/engine/src/cmd/writing_tools.rs
+#, fuzzy
 msgid "the built-in dictionary is unavailable"
-msgstr ""
+msgstr "vgrajeni slovar ni na voljo"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -26651,6 +26799,18 @@ msgid "the occurrence was not changed; nothing was moved"
 msgstr "ponovitev ni bila spremenjena; nič ni bilo premaknjeno"
 
 #. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then hide it"
+msgstr "spletni arhiv ima spremembe, ki še niso prišle na strežnik: najprej zaženite Pošlji/prejmi, nato ga skrijte"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
+msgstr "spletni arhiv ima spremembe, ki še niso prišle na strežnik: najprej zaženite Pošlji/prejmi, nato označite, da je v storitvi Exchange Online"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "the parent folder belongs to another account"
@@ -26880,6 +27040,12 @@ msgstr "strežnik ne more odstraniti posameznih sporočil (ne ponuja UIDPLUS)"
 #, fuzzy
 msgid "the server can't show a desktop alert"
 msgstr "strežnik ne more prikazati namizne opozorila"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "the server changed its password authentication methods; try again later"
+msgstr "strežnik je spremenil načine overjanja z geslom; poskusite znova pozneje"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs crates/proto/src/line.rs
@@ -29397,6 +29563,16 @@ msgstr[1] "{n} sporočili sta že tukaj in sta izpuščeni"
 msgstr[2] "{n} sporočila so že tukaj in so izpuščena"
 msgstr[3] "{n} sporočil je že tukaj in je izpuščenih"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+#, fuzzy
+msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
+msgid_plural "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them."
+msgstr[0] "{n} sporočilo ni premaknjeno: poštni strežnik ga je medtem premaknil ali odstranil ali pa mapa, v katero naj bi šlo, ne obstaja več ali ga ne sprejme."
+msgstr[1] "{n} sporočili nista premaknjeni: poštni strežnik ju je medtem premaknil ali odstranil ali pa mapi, v kateri naj bi bili, ne obstajata več ali ju ne sprejmeta."
+msgstr[2] "{n} sporočila niso premaknjena: poštni strežnik jih je medtem premaknil ali odstranil ali pa mape, v katere naj bi šla, ne obstajajo več ali jih ne sprejmejo."
+msgstr[3] "{n} sporočil ni premaknjenih: poštni strežnik jih je medtem premaknil ali odstranil ali pa mape, v katere naj bi šla, ne obstajajo več ali jih ne sprejmejo."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
 #, fuzzy
@@ -30039,12 +30215,13 @@ msgstr[3] "{n} tednov prej"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "{n} word"
 msgid_plural "{n} words"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "{n} beseda"
+msgstr[1] "{n} besedi"
+msgstr[2] "{n} besede"
+msgstr[3] "{n} besed"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
