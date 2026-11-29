@@ -26,8 +26,8 @@
 //! connection of its own tells apart, with nothing of the owner's sent; something answers that
 //! isn't ManageSieve; no STARTTLS; a failed handshake. None of it ever names a secret.
 
-use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use mailcraft_i18n::{Arg, Text, said};
 use mailcraft_model::{Account, Security, Server};
@@ -309,8 +309,9 @@ pub fn server_for(account: &Account) -> Result<Server, NetError> {
     Ok(Server { host: host.to_string(), port, security: if plain { Security::None } else { Security::StartTls } })
 }
 
-/// Sign in to the ManageSieve server and read what it has: its capabilities, its scripts, and
-/// the text of the script `name` (when there is one).
+/// Sign in to the ManageSieve server and read what it has: its capabilities (as it says them once
+/// signed in: they may change then, RFC 5804 §1.7), its scripts, and the text of the script `name`
+/// (when there is one).
 pub fn read(account: &Account, server: &Server, secret: &str, name: &str) -> Result<SieveState, SieveError> {
     read_with(account, server, secret, name, &Patience::default(), None)
 }
@@ -326,7 +327,12 @@ pub(crate) fn read_with(
 ) -> Result<SieveState, SieveError> {
     let run = || {
         let mut sieve = open(account, server, secret, patience, cancel)?;
-        let capabilities = sieve.capabilities().clone();
+        // (A server that refuses CAPABILITY once signed in has said what it can do already.)
+        let capabilities = match sieve.refresh_capabilities() {
+            Ok(capabilities) => capabilities.clone(),
+            Err(ProtoError::Rejected(_)) => sieve.capabilities().clone(),
+            Err(e) => return Err(e.into()),
+        };
         let scripts = sieve.list_scripts()?;
         let script = if scripts.iter().any(|s| s.name == name) { sieve.get_script(name)? } else { None };
         let active = scripts.iter().find(|s| s.active && s.name != name).map(|s| s.name.clone());
@@ -344,6 +350,11 @@ pub(crate) fn read_with(
 /// it active when asked and no other script is. What is there is checked just before it is
 /// written; RFC 5804 has no conditional write, so a change another program makes in between can
 /// still be written over.
+///
+/// Before the script is made active the listing is read again, after the write: a script another
+/// program made active meanwhile stays active ([`Written::AnotherActive`]). SETACTIVE isn't
+/// conditional either, so one made active in the one round trip between that listing and
+/// SETACTIVE is still made inactive; it stays on the server, and can be made active again.
 pub fn write(account: &Account, server: &Server, secret: &str, change: &ScriptChange<'_>) -> Result<Written, SieveError> {
     write_with(account, server, secret, change, &Patience::default(), None)
 }
@@ -373,10 +384,14 @@ pub(crate) fn write_with(
         let written = match active {
             Some(other) if other != change.name && change.activate => Written::AnotherActive { active: other, warnings },
             Some(other) if other == change.name => Written::Done { active: true, warnings },
-            _ if change.activate => {
-                sieve.set_active(change.name)?;
-                Written::Done { active: true, warnings }
-            }
+            _ if change.activate => match sieve.list_scripts()?.into_iter().find(|s| s.active) {
+                Some(other) if other.name != change.name => Written::AnotherActive { active: other.name, warnings },
+                Some(_) => Written::Done { active: true, warnings },
+                None => {
+                    sieve.set_active(change.name)?;
+                    Written::Done { active: true, warnings }
+                }
+            },
             _ => Written::Done { active: false, warnings },
         };
         let _ = sieve.logout();
@@ -430,7 +445,8 @@ impl std::fmt::Debug for OwnWritten {
 /// script is made active, and none is renamed, switched off or deleted.
 ///
 /// ManageSieve has no conditional write (RFC 5804): the script is checked just before it is
-/// written, the quota asked first so that nothing comes between the check and PUTSCRIPT. That
+/// written, the quota asked first so that nothing else comes between the check and PUTSCRIPT,
+/// and the listing (whether it is still the active one) read after its text, last of all. That
 /// narrows the time in which a change made in another program could be written over; it can't
 /// close it.
 pub fn write_own(account: &Account, server: &Server, secret: &str, change: &OwnChange<'_>) -> Result<OwnWritten, SieveError> {
@@ -458,9 +474,10 @@ pub(crate) fn write_own_with(
             Err(ProtoError::Rejected(_)) => None,
             Err(e) => return Err(e.into()),
         };
-        let scripts = sieve.list_scripts()?;
-        let active = scripts.iter().any(|s| s.active && s.name == change.name);
-        let now = if scripts.iter().any(|s| s.name == change.name) { sieve.get_script(change.name)? } else { None };
+        // Its text (none when it is gone), then whether it is still the active one: the listing
+        // comes last, just before PUTSCRIPT.
+        let now = sieve.get_script(change.name)?;
+        let active = sieve.list_scripts()?.iter().any(|s| s.active && s.name == change.name);
         // Already as it is to be, and still the active one: a save the server took whose answer
         // was lost, tried again (#2058).
         if active && now.as_deref() == Some(change.text) {
@@ -659,10 +676,26 @@ fn open<'a>(
 /// it waits for encryption from the first byte.
 fn greeting(stream: &mut Stream<'_>, server: &Server, at: &str, patience: &Patience, cancel: Option<&AtomicBool>) -> Result<Vec<u8>, SieveError> {
     let wait = patience.io.min(GREETING_WAIT);
+    let until = Instant::now().checked_add(wait).unwrap_or_else(Instant::now);
     let mut first = [0u8; 16];
     match stream.peek_first(&mut first, wait) {
         Ok(0) => Err(Reach::Closed { at: at.to_string() }.into()),
-        Ok(n) => {
+        Ok(mut n) => {
+            // What answered is told by its first words, and they may come in pieces: they are
+            // waited for (a whole line, or as many bytes as are looked at), within the same wait.
+            let decided = |seen: &[u8]| seen.contains(&b'\n') || transport::is_tls_record(seen);
+            while n < first.len() && !decided(first.get(..n).unwrap_or_default()) {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                std::thread::sleep(left.min(Duration::from_millis(10)));
+                match stream.peek_first(&mut first, left) {
+                    Ok(more) if more > n => n = more,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
             let first = first.get(..n).unwrap_or_default();
             if transport::is_tls_record(first) {
                 return Err(Reach::NotManageSieve { at: at.to_string(), looks_like: Some(LooksLike::Tls) }.into());
@@ -671,10 +704,15 @@ fn greeting(stream: &mut Stream<'_>, server: &Server, at: &str, patience: &Patie
         }
         Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
             // Stopped while waiting: no second connection is made to tell why it was silent.
-            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+            let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+            if stopped() {
                 return Err(ProtoError::Io(Text::verbatim(transport::STOPPED.to_string())).into());
             }
-            let answer = transport::answer_to_hello(server, Service::ManageSieve, patience.connect, wait);
+            let answer = transport::answer_to_hello(server, Service::ManageSieve, patience.connect, wait, cancel);
+            // Stopped while the hello was answered: no reason is made of what came, or didn't.
+            if stopped() {
+                return Err(ProtoError::Io(Text::verbatim(transport::STOPPED.to_string())).into());
+            }
             Err(match LooksLike::of(&answer) {
                 Some(LooksLike::Tls) => Reach::Silent { at: at.to_string(), tls: true },
                 Some(what) => Reach::NotManageSieve { at: at.to_string(), looks_like: Some(what) },
