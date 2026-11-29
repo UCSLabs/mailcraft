@@ -222,7 +222,12 @@ impl eframe::App for App {
         }
         self.3.show(frame);
         let prev = self.0.ui.window;
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
+        let tracked = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
+        // Started hidden in the tray: don't record the hidden window's default geometry, so it
+        // can't overwrite the user's saved geometry on quit.
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+        let tracked = if self.7 { prev } else { tracked };
+        self.0.ui.window = tracked;
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
