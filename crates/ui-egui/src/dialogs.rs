@@ -180,6 +180,9 @@ pub enum Dialog {
     Security(Box<crate::security::SecurityDialog>),
     /// Find and Replace in the message being written ([`crate::find_replace`]).
     FindReplace(crate::find_replace::FindReplace),
+    /// Review › Spelling & Grammar (F7): walks the Subject, then the body. It only collects the
+    /// replacement. Change and Change All run commands ([`crate::spelling_dialog`]).
+    Spelling(Box<crate::spelling_dialog::SpellingDialog>),
     /// Insert › Symbol ([`crate::symbol`]).
     Symbol(crate::symbol::Symbol),
 }
@@ -192,6 +195,25 @@ pub enum AboutTab {
     About,
     Contributors,
     Testers,
+}
+
+/// The UCS Labs monogram for About (white on a dark theme, dark on a light one), made once per
+/// theme and kept in the context. `None` when the picture can't be read (About then shows the text only).
+fn labs_mark(ctx: &egui::Context, dark: bool) -> Option<egui::TextureHandle> {
+    // Trademark files (`assets/trademarks/`, `TRADEMARKS.md`): not under the project licence.
+    const DARK_INK: &[u8] = include_bytes!("../../../assets/trademarks/ucs-labs-monogram-128.png");
+    const WHITE_INK: &[u8] = include_bytes!("../../../assets/trademarks/ucs-labs-monogram-white-128.png");
+    let id = egui::Id::unique(if dark { "mailcraft-labs-mark-white" } else { "mailcraft-labs-mark-dark" });
+    if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(texture);
+    }
+    let png = if dark { WHITE_INK } else { DARK_INK };
+    let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.into_rgba8();
+    let size = [usize::try_from(rgba.width()).ok()?, usize::try_from(rgba.height()).ok()?];
+    let texture =
+        ctx.load_texture("mailcraft-labs-mark", egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
 }
 
 /// What a [`Dialog::Confirm`] asks.
@@ -334,6 +356,7 @@ impl Dialog {
                     "find"
                 }
             }
+            Dialog::Spelling(_) => "spelling",
         }
     }
 
@@ -477,6 +500,9 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
     if matches!(name, "find" | "replace") {
         return crate::find_replace::FindReplace::open(app, name == "replace").map(Dialog::FindReplace);
     }
+    if name == "spelling" {
+        return crate::spelling_dialog::SpellingDialog::open(app).map(|d| Dialog::Spelling(Box::new(d)));
+    }
     if matches!(name, "attachItem" | "businessCard") {
         app.session.compose.as_ref()?;
         let kind = if name == "attachItem" { crate::pick_item::PickKind::Message } else { crate::pick_item::PickKind::Contact };
@@ -533,6 +559,20 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             );
             question(tl!("Download Pictures in All Mail"), text, tl!("Download in all mail"))
         }
+        // Pictures in mail from the contacts, switched on from File › Options (#891): what it
+        // tells each of them. Turning it off asks nothing.
+        "ui.downloadPicturesFromContacts"
+            if !app.ui.download_pictures_from_contacts && params.get("value").and_then(Value::as_bool) != Some(false) =>
+        {
+            let text = format!(
+                "{} {}",
+                tl!(
+                    "Pictures on the web will be downloaded in mail from the people in your contacts. Their servers then learn when you opened the message and from which internet address."
+                ),
+                tl!("Mail in Junk E-mail still asks first. File › Options turns this off again.")
+            );
+            question(tl!("Download Pictures from Contacts"), text, tl!("Download from contacts"))
+        }
         // Unsubscribing from a list (#1207): what is sent, to whom, or what opens.
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
@@ -541,6 +581,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             let (title, text, action) = crate::attachment_open::question(app, params)?;
             question(&title, text, &action)
         }
+        crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
             // shows (#503).
@@ -2118,6 +2159,9 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "edit.replace" if !has("text") => Some("replace"),
         // (What it answers is counts to look at.)
         "review.wordCount" => Some("wordCount"),
+        // The key and the menu open the walkthrough. `MailApp::execute` never comes here, so a
+        // script's `review.spelling` runs the engine command and does not open a dialog.
+        "review.spelling" => Some("spelling"),
         "account.add" if !has("email") => Some("account"),
         "calendar.openShared" if !has("address") => Some("openCalendar"),
         "calendar.subscribe" if !has("address") => Some("subscribe"),
@@ -3050,8 +3094,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     egui::RichText::new(crate::i18n::fmt(tl!("Version {version}"), &[("version", env!("CARGO_PKG_VERSION"))])).color(t.text_dim),
                 );
                 ui.label(tl!("Mail, calendar, people and tasks, written from scratch in Rust."));
+                ui.horizontal(|ui| {
+                    if let Some(mark) = labs_mark(ui.ctx(), t.dark) {
+                        ui.add(egui::Image::new(&mark).fit_to_exact_size(vec2(22.0, 22.0)));
+                    }
+                    ui.label(egui::RichText::new(tl!("Made by UCS Labs")).color(t.text_dim));
+                });
                 crate::backstage::contributors(ui);
                 ui.label(tl!("Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."));
+                ui.label(tl!("The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."));
                 let parity = mailcraft_engine::catalog::parity(&app.session.registry);
                 ui.label(
                     egui::RichText::new(crate::i18n::fmt(
@@ -3133,6 +3184,33 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, title, crate::find_replace::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
             // The keyboard goes back to the text.
+            if close {
+                app.want_body_focus();
+            }
+        }
+        Dialog::Spelling(dialog) => {
+            // Gone with the message it was walking, or with nothing to check. Said here, before
+            // the window, so an unavailable check never flashes an empty dialog.
+            let gone = dialog.tied_to_compose() && app.session.compose.is_none();
+            let unavailable = app.services.spelling.is_none();
+            let off = !unavailable && crate::spelling::locale(app, ctx).is_none();
+            if gone || app.session.doc().is_none() {
+                close = true;
+            } else if unavailable {
+                app.status(tl!("Spelling is unavailable on this platform"));
+                close = true;
+            } else if off {
+                app.status(tl!("Spelling is off for this message"));
+                close = true;
+            } else {
+                let mut done = false;
+                let word = dialog.anchored_word(app, ctx);
+                let pane = dialog.pane_rect(app);
+                let open = crate::spelling_dialog::positioned_window(ctx, tl!("Spelling"), crate::spelling_dialog::WIDTH, word, pane, |ui| {
+                    done = dialog.show(app, ui);
+                });
+                close |= !open || done;
+            }
             if close {
                 app.want_body_focus();
             }

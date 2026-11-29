@@ -1349,6 +1349,8 @@ dependencies = [
  "log",
  "mailcraft-mime-model",
  "mailcraft-model",
+ "mailcraft-oab",
+ "mailcraft-smime",
  "mailcraft-time",
  "md-5 0.11.0",
  "md4",
@@ -1373,10 +1375,12 @@ dependencies = [
  "mailcraft-mime",
  "mailcraft-mime-model",
  "mailcraft-model",
+ "mailcraft-oab",
  "mailcraft-openpgp",
  "mailcraft-proto",
  "mailcraft-pst",
  "mailcraft-smime",
+ "mailcraft-spell",
  "mailcraft-tnef",
  "mailcraft-vcard",
  "serde_json",
@@ -1472,6 +1476,10 @@ name = "mailcraft-names"
 version = "0.15.0"
 
 [[package]]
+name = "mailcraft-oab"
+version = "0.15.0"
+
+[[package]]
 name = "mailcraft-openpgp"
 version = "0.15.0"
 dependencies = [
@@ -1525,6 +1533,10 @@ dependencies = [
  "x509-cert",
  "zeroize",
 ]
+
+[[package]]
+name = "mailcraft-spell"
+version = "0.14.0"
 
 [[package]]
 name = "mailcraft-time"

@@ -171,6 +171,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("account.davOff", r#"{"id": $account}"#, Setup::None),
     ("account.graphSwitch", r#"{"account": $account}"#, Setup::None),
     ("account.addSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
+    ("account.archive.hide", r#"{"account": $account}"#, Setup::None),
+    ("account.archive.show", r#"{"account": $account}"#, Setup::None),
     ("account.removeSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
     ("account.setSenderAddresses", r#"{"id": $account, "addresses": [{"email": "help@example.org"}]}"#, Setup::None),
     ("account.thinOffline", r#"{"account": $account}"#, Setup::None),
@@ -237,6 +239,11 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("junk.list", r#"{"list": "safe"}"#, Setup::None),
     ("keys.import", r#"{"data": "AAAA"}"#, Setup::None),
     ("keys.remove", r#"{"address": "a@example.org", "fingerprint": "00"}"#, Setup::None),
+    // The custom dictionary (File › Options › Spelling). A yes is refused once the window has
+    // changed, so remove never needs the word to be there already.
+    ("ui.dictionary.add", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.remove", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.list", "{}", Setup::None),
     ("signature.set", r#"{"name": "x", "text": "y"}"#, Setup::None),
     ("signature.remove", r#"{"name": "Standard"}"#, Setup::None),
     ("signature.rename", r#"{"from": "Standard", "to": "y"}"#, Setup::None),
@@ -252,6 +259,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("signature.close", "{}", Setup::None),
     ("ui.alwaysDownloadPictures", "{}", Setup::None),
     ("ui.downloadPicturesAutomatically", "{}", Setup::None),
+    ("ui.downloadPicturesFromContacts", "{}", Setup::None),
     ("ui.senderImages", "{}", Setup::None),
     ("ui.desktopAlerts", r#"{"newMail": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
