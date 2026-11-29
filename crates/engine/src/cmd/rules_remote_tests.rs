@@ -1685,8 +1685,8 @@ fn an_agent_asks_the_owner_before_changing_the_rules_beside_one_that_puts_mail_o
 }
 
 /// A new rule is always for one account's mail (#566): `rules.add` without `account` makes it for
-/// the account of the folder in view, as `rules.move` reads it, and is refused when that folder
-/// is no account's. A script or an agent can't make a rule for every account any more.
+/// the account of the folder in view, as the Rules window opens on it, and is refused when that
+/// folder is no account's. A script or an agent can't make a rule for every account any more.
 #[test]
 fn a_rule_made_without_an_account_is_for_the_account_in_view() {
     let (mut s, account, local, news) = session();

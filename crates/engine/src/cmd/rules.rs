@@ -398,7 +398,7 @@ fn own_account(mb: &Mailbox, account: Id) -> Id {
 }
 
 /// The account a new rule is for: the one `v` names, or else that of the folder in view (a
-/// shared mailbox's owner's), as `rules.move` reads it and the Rules window opens on it. A new
+/// shared mailbox's or an online archive's owner's), as the Rules window opens on it. A new
 /// rule is always for one account's mail (#566): one for every account's is only what a mailbox
 /// from before rules had accounts holds, or one with no account yet, whose first account takes it
 /// once added.
