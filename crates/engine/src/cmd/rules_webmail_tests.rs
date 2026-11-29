@@ -606,10 +606,13 @@ proptest! {
 proptest! {
     /// A filter the webmail wrote within what the builder takes (a name and words without white
     /// space at their ends, of letters and digits in any script) is saved unchanged, and written
-    /// back byte for byte: here the save has to succeed (#2058).
+    /// back byte for byte: here the save has to succeed (#2058). The name is one the names crate
+    /// keeps as it is: a letter it takes out on purpose (a Hangul filler, which shows nothing) makes
+    /// the name read another, which the property isn't about.
     #[test]
     fn a_canonical_filter_saved_unchanged_is_written_back_byte_for_byte(
-        name in "[\\p{L}\\p{N}][\\p{L}\\p{N} ]{0,20}[\\p{L}\\p{N}]",
+        name in "[\\p{L}\\p{N}][\\p{L}\\p{N} ]{0,20}[\\p{L}\\p{N}]"
+            .prop_filter("a name the names crate keeps as it is", |n| mailcraft_names::incoming(n, usize::MAX).as_deref() == Some(n.as_str())),
         value in "[\\p{L}\\p{N}][\\p{L}\\p{N}@.]{0,30}",
         id in "[a-z0-9]{1,40}",
     ) {
@@ -626,5 +629,30 @@ proptest! {
         let got = s.run("rules.edit", &params(rule.id, &rule.name, json!({"type": "toContains", "value": words}), junk));
         let got = got.unwrap_or_else(|e| panic!("{name:?} {value:?}: {e}"));
         prop_assert_eq!(got["sieve"]["text"].as_str(), Some(text.as_str()));
+    }
+}
+
+/// A filter whose name holds a Hangul filler (which shows nothing) reads as the name the names
+/// crate keeps, without it; saved unchanged, it is written with that name, the rest byte for byte
+/// (as a name with white space at its ends is saved trimmed). The cases CI found for the property
+/// above.
+#[test]
+fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_unchanged() {
+    for (name, value, kept) in [("ක\u{115f}𒀀", "𑦪", "ක𒀀"), ("ﹰ\u{3164}a", "À", "ﹰa")] {
+        let script = |name: &str| {
+            let json = json!({"ID": "0", "Enabled": true, "Name": name, "Conditions": [{"Field": "Recipient", "Type": "Contains", "Value": value, "ValueSecond": ""}],
+                "ConditionsType": "Any", "ActionType": "MoveTo", "ActionValue": "Junk", "ActionValueSecond": "", "ActionValueThird": "", "ActionValueFourth": "",
+                "Keep": true, "Stop": true, "MarkAsRead": false});
+            let settings = Settings::read(&json).expect("the settings are read");
+            format!("require \"fileinto\";\n# RAINLOOP:SIEVE\n\n{}\n", settings.block("\n"))
+        };
+        let text = script(name);
+        let (mut s, account, junk, _) = session(&text);
+        let e = s.sieve[&account].elsewhere.clone().expect("the script is read");
+        let rule = e.rules.first().expect("the filter is a rule").clone();
+        assert_eq!(rule.name, kept);
+        let Condition::ToContains(words) = &rule.conditions[0] else { panic!("{:?}", rule.conditions) };
+        let got = s.run("rules.edit", &params(rule.id, &rule.name, json!({"type": "toContains", "value": words}), junk)).unwrap();
+        assert_eq!(got["sieve"]["text"].as_str(), Some(script(kept).as_str()), "{name:?}");
     }
 }

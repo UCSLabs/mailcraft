@@ -112,7 +112,8 @@ proptest! {
                 prop_assert!(script.get(f.header.clone()).is_some());
                 prop_assert!(f.end.clone().is_none_or(|e| script.get(e).is_some()));
                 if let Some(n) = &f.name {
-                    prop_assert!(n.chars().count() <= MAX_NAME && !n.chars().any(|c| c.is_control() || (mailcraft_names::is_format(c) && !mailcraft_names::is_joiner(c))));
+                    // Cleaned as the names crate cleans a name: cleaning it again changes nothing.
+                    prop_assert!(n.chars().count() <= MAX_NAME && mailcraft_names::incoming(n, usize::MAX).as_deref() == Some(n.as_str()));
                 }
             }
         }
