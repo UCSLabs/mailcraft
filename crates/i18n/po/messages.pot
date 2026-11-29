@@ -19197,6 +19197,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
 msgid "a rule of one account can't go to another account's server"
 msgstr ""
 

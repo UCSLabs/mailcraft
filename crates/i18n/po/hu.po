@@ -23133,6 +23133,12 @@ msgstr "A szabály a saját postafiókra vonatkozik, nem pedig a megosztott post
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "A szabály a fiók saját levelezésére vonatkozik, nem egy online archívumra: adja meg azt a fiókot, amelynek ez az archívuma."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "a fiók szabálya nem helyezhető át másik fiók kiszolgálójára"
 

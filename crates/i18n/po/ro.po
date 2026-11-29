@@ -23216,6 +23216,12 @@ msgstr "o regulă este pentru e-mailurile proprii ale unui cont, nu ale unei cut
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "o regulă este pentru e-mailurile proprii ale unui cont, nu ale unei arhive online: indicați contul a cărui arhivă este"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "o regulă a unui cont nu poate ajunge pe serverul altui cont"
 

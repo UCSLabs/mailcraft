@@ -23174,6 +23174,12 @@ msgstr "წესი ანგარიშის საკუთარი ფო
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "წესი ანგარიშის საკუთარი ფოსტისთვისაა და არა ონლაინ არქივისთვის: მიუთითეთ ანგარიში, რომლის არქივიცაა"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "ერთი ანგარიშის წესი სხვა ანგარიშის სერვერზე ვერ გადავა"
 

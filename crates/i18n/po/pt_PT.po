@@ -23170,6 +23170,12 @@ msgstr "uma regra é para o e-mail próprio da conta, não de caixa partilhada"
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "uma regra é para o e-mail próprio da conta, não de um arquivo online: indique a conta da qual é o arquivo"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "uma regra de uma conta não pode ir ao servidor de outra conta"
 

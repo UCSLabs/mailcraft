@@ -5086,12 +5086,13 @@ pub(crate) mod rules {
     }
 
     /// The account the dialog opens on: the one in view, as Outlook's "Apply changes to this
-    /// folder" starts on the mailbox in view; for a shared mailbox's folder, its owner's, whose
-    /// rules a new one there is for, as `rules.add` has it (#566).
+    /// folder" starts on the mailbox in view; for a shared mailbox's folder or an online
+    /// archive's, its owner's, whose rules a new one there is for, as `rules.add` has it (#566).
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
         let mb = &s.mailbox;
-        let in_view = mb.folder(s.view.folder).map(|f| mb.owner_of(f.account).map_or(f.account, |o| o.id)).or(mb.default_account().map(|a| a.id));
+        let owner = |account: Id| mb.owner_of(account).or_else(|| mb.archive_owner(account)).map_or(account, |o| o.id);
+        let in_view = mb.folder(s.view.folder).map(|f| owner(f.account)).or(mb.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 
@@ -5273,8 +5274,7 @@ pub(crate) mod rules {
                 // (A rule for every account's mail names the account too: it runs on every account's.)
                 Some(folder) if folder.account == r.account => crate::i18n::fmt(here, &[("folder", &crate::nav::folder_path(mb, f))]),
                 Some(folder) if let Some(other) = mb.account(folder.account) => {
-                    let who = if other.email.trim().is_empty() { other.name.trim() } else { other.email.trim() };
-                    crate::i18n::fmt(there, &[("folder", &crate::nav::folder_path(mb, f)), ("who", who)])
+                    crate::i18n::fmt(there, &[("folder", &crate::nav::folder_path(mb, f)), ("who", &mailbox_said(other))])
                 }
                 _ => gone.to_string(),
             }
@@ -5398,9 +5398,22 @@ pub(crate) mod rules {
     fn over_name(mb: &Mailbox, folder: Id) -> String {
         let path = crate::nav::folder_path(mb, folder);
         let account = mb.folder(folder).and_then(|f| mb.account(f.account));
-        match account.map(|a| if a.email.trim().is_empty() { a.name.trim() } else { a.email.trim() }) {
-            Some(who) if !who.is_empty() => crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", &path), ("mailbox", who)]),
+        match account.map(mailbox_said) {
+            Some(who) if !who.is_empty() => crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", &path), ("mailbox", &who)]),
             _ => path,
+        }
+    }
+
+    /// The mailbox a folder is in, as the rules' words name it: its address (its name while it
+    /// has none), and an online archive as the folder pane names it, so that the archive's folders
+    /// are never taken for its owner's (#1818).
+    fn mailbox_said(a: &mailcraft_model::Account) -> String {
+        if a.is_archive() {
+            crate::nav::account_label(a)
+        } else if a.email.trim().is_empty() {
+            a.name.trim().to_string()
+        } else {
+            a.email.trim().to_string()
         }
     }
 

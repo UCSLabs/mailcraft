@@ -1592,6 +1592,25 @@ fn a_rule_made_without_naming_an_account_is_for_the_one_in_view() {
     assert!(s.run("rules.add", &json!({"name": "R", "account": 0, "conditions": [{"type": "toMe"}], "actions": [{"type": "markRead"}]})).is_err());
 }
 
+/// An online archive (#1818) has no rules of its own: its owner's are its rules. A rule made with
+/// one of its folders in view is its owner's, as for a shared mailbox, and one that names the
+/// archive is refused, as the Rules window never lists it.
+#[test]
+fn a_rule_made_with_an_online_archive_in_view_is_its_owners() {
+    let (mut s, ..) = session();
+    let ews = json!({"url": "https://mail.corp.example/EWS/Exchange.asmx"});
+    let owner = run(&mut s, "account.add", json!({"email": "ada@corp.example", "kind": "exchange", "ews": ews}))["id"].as_u64().unwrap();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    s.view.folder = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    let rule = json!({"name": "Read", "conditions": [{"type": "toMe"}], "actions": [{"type": "markRead"}]});
+    let made = run(&mut s, "rules.add", rule.clone())["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == made).map(|r| r.account), Some(owner));
+    let mut named = rule.clone();
+    named["account"] = json!(archive);
+    assert!(s.run("rules.add", &named).is_err());
+    assert!(s.mailbox.rules.iter().all(|r| r.account != archive));
+}
+
 #[test]
 fn a_rule_made_before_the_first_account_goes_with_it() {
     // A first start has only a placeholder, which the first account added takes the place of:

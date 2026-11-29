@@ -23173,6 +23173,12 @@ msgstr "כלל מיועד לדואר של החשבון עצמו, ולא של ת�
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "כלל מיועד לדואר של החשבון עצמו, ולא של ארכיון מקוון: ציינו את החשבון שזה הארכיון שלו"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "כלל של חשבון אחד אינו יכול לעבור לשרת של חשבון אחר"
 

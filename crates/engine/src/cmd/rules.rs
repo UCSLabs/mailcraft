@@ -387,10 +387,12 @@ fn refuse_send_queue(s: &Session, folder: Id) -> Result<(), CmdError> {
 }
 
 /// The account whose own mail a folder's is: a shared mailbox's is its owner's (rules leave a
-/// shared mailbox's mail alone, and are made for the account it is opened through).
+/// shared mailbox's mail alone, and are made for the account it is opened through), and so is an
+/// online archive's, which has no rules of its own (#566, #1818).
 fn own_account(mb: &Mailbox, account: Id) -> Id {
     match mb.account(account) {
         Some(a) if a.is_shared() => mb.owner_of(account).map_or(account, |o| o.id),
+        Some(a) if a.is_archive() => mb.archive_owner(account).map_or(account, |o| o.id),
         _ => account,
     }
 }
@@ -405,8 +407,9 @@ fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
         Some(account) => account,
         None => {
             let mb = &s.mailbox;
-            // (Not one of a kind this version doesn't know, whose rules the window doesn't show.)
-            let fits = |a: &Id| mb.account(*a).is_some_and(|a| !a.is_shared() && a.kind != mailcraft_model::AccountKind::Unknown);
+            // (Not an online archive whose owner is gone, nor one of a kind this version doesn't
+            // know: the window shows the rules of neither.)
+            let fits = |a: &Id| mb.account(*a).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.kind != mailcraft_model::AccountKind::Unknown);
             match mb.folder(s.view.folder).map(|f| own_account(mb, f.account)).filter(fits) {
                 Some(account) => account,
                 None if mb.accounts.is_empty() => return Ok(0),
@@ -417,6 +420,9 @@ fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.is_shared() {
         return Err(fail("a rule is for an account's own mail, not a shared mailbox's"));
+    }
+    if a.is_archive() {
+        return Err(fail("a rule is for an account's own mail, not an online archive's: name the account it is the archive of"));
     }
     Ok(account)
 }

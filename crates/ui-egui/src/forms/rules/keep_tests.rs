@@ -413,6 +413,26 @@ fn with_a_shared_mailbox_in_view_the_dialog_opens_on_its_owner_and_with_none_on_
     assert_eq!(account_in_view(&s), first);
 }
 
+/// #566, #1818: an online archive has no rules of its own, so with one of its folders in view
+/// the dialog opens on its owner, whose rules a new one there is for, as `rules.add` makes it.
+/// Run Rules Now's tip and a rule's words name a folder of the archive as the folder pane names
+/// the archive, never as its owner's.
+#[test]
+fn with_an_online_archive_in_view_the_dialog_opens_on_its_owner_and_names_its_folders_apart() {
+    let mut s = session();
+    let ews = serde_json::json!({"url": "https://mail.corp.example/EWS/Exchange.asmx"});
+    let owner =
+        s.run("account.add", &serde_json::json!({"email": "ada@corp.example", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    let (old, kept) = (s.mailbox.add_folder(archive, None, "2019").unwrap(), s.mailbox.add_folder(owner, None, "2019").unwrap());
+    s.view.folder = old;
+    assert_eq!(account_in_view(&s), owner);
+    assert_eq!(over_name(&s.mailbox, kept), "2019 - ada@corp.example");
+    assert_eq!(over_name(&s.mailbox, old), "2019 - Online Archive \u{2013} ada@corp.example");
+    let r = Rule { account: s.mailbox.accounts[0].id, actions: vec![Action::MoveTo(old)], ..Default::default() };
+    assert_eq!(actions_said(&s.mailbox, &r), ["move it to 2019 - Online Archive \u{2013} ada@corp.example"]);
+}
+
 /// With "Rules for" switched to another account, Run Rules Now runs the rules shown, over that
 /// account's Inbox, and not the rules of the account in view, which the dialog doesn't show (one
 /// of them deletes).

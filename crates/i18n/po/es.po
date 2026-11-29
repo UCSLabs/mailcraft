@@ -23139,6 +23139,12 @@ msgstr "una regla es para el correo propio de una cuenta, no para el de un buzó
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's: name the account it is the archive of"
+msgstr "una regla es para el correo propio de una cuenta, no para el de un archivo en línea: indique la cuenta de la que es archivo"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "la regla de una cuenta no puede ir al servidor de otra cuenta"
 
