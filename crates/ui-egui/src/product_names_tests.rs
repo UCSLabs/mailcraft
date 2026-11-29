@@ -44,6 +44,10 @@ const ALLOWED: &[(&str, &str)] = &[
     ("Show Outlook's Favorites", "turns on reading the Favorites kept in Outlook on the web"),
     ("Add to Outlook", "sends a category kept on this computer only to the list the mailbox's server keeps, which Outlook shows (#661)"),
     (
+        "Remove Outlook's Copy of the Rules",
+        "the owner's yes to removing the copy of the rules Outlook keeps on an Exchange server (`RemoveOutlookRuleBlob`, #2110): it names what is removed",
+    ),
+    (
         "Keep in Step with Outlook",
         "keeps the to-dos, rules, automatic replies and categories in step with the mailbox's server, which Outlook shows (#661)",
     ),
@@ -53,6 +57,11 @@ const ALLOWED: &[(&str, &str)] = &[
 /// taken out of a text, exactly as written here, before the text is checked.
 const ALLOWED_PHRASES: &[(&str, &str)] = &[
     ("Outlook.com", "Microsoft's mail service, named so the owner knows which account to add"),
+    (
+        "Outlook's copy of the rules",
+        "the copy of the rules Outlook keeps on an Exchange server, which the server asks to remove (#2110): it names what is removed",
+    ),
+    ("Outlook's Copy of the Rules", "the same copy, in a title and a button (#2110)"),
     ("Outlook on the web", "where the account's Favorites and signatures are kept on the server"),
     ("Outlook's Favorites", "the Favorites read from the account's server"),
     ("Favorites from Outlook", "the Favorites read from the account's server"),

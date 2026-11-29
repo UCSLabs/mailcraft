@@ -2173,6 +2173,12 @@ msgid "Ask again"
 msgstr "שאל שוב"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "לשאול שוב אם אפשר להסיר את העותק של Outlook של הכללים, כדי שהשרת יקבל את הכללים של MailCraft. בלי זה, כללים חדשים ושינויים נשארים במחשב זה."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -12860,6 +12866,12 @@ msgstr "דואר יוצא"
 msgid "Outgoing mail (SMTP)"
 msgstr "דואר יוצא (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "העותק של Outlook של הכללים"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14063,6 +14075,12 @@ msgstr "הסרת הנתונים של MailCraft ממחשב זה…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "הסרת דואר ישן יותר ממחשב זה"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "הסרת העותק של Outlook של הכללים"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -17666,6 +17684,12 @@ msgstr "תודה. הדוח התקבל בצוות MailCraft תחת מזהה זה.
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "תודה, יום חמישי בעשר מתאים לי. אביא את השרטוטים."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "החשבון הזה אינו שומר את הכללים שלו בשרת Exchange"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -17899,6 +17923,15 @@ msgstr "פג תוקפה של החתימה הדיגיטלית."
 #, fuzzy
 msgid "The Entire Series"
 msgstr "הסדרה כולה"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr "שרת Exchange מחזיק את העותק של Outlook של הכללים של {address}, והוא משנה כללים רק לאחר שהעותק של Outlook של הכללים מוסר. הכללים עצמם נשארים בשרת וממשיכים לפעול, ו-MailCraft מציג אותם; מה שהיה רק בעותק של Outlook של הכללים, כמו כללים שפועלים במחשב אחד בלבד, יאבד.\n\nעד שתאשרו זאת, כללים חדשים ושינויים נשארים במחשב זה ופועלים כאן, והעותק של Outlook של הכללים נשאר כפי שהוא."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25660,6 +25693,12 @@ msgstr "השרת סיים את ההפעלה: {reason}"
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "השרת פתח בסירוב: {reason}"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "השרת מחזיק את העותק של Outlook של הכללים: ממתין לתשובתך (קובץ › מידע › שאל שוב)"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

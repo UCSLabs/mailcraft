@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules of a Microsoft account, kept on its server (#566, Graph's `messageRules`).
+//! The rules of a Microsoft account, kept on its server (#566, Graph's `messageRules`), and of an
+//! Exchange server account (#2110, EWS's Inbox rules, `mailcraft_ews::rules`), in the same model.
 //!
 //! The engine does no I/O: a host with sockets (`mailcraft_net::graph::rules`) asks what is to
 //! be told to the server (`sync.ruleChanges`, [`rule_upload`]), says what the server made of it
@@ -37,7 +38,8 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::remote_rules::{
-    MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded,
+    EwsRulesRequest, MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload,
+    RulesUploaded,
 };
 use mailcraft_model::{Action, Condition, Id, Keep, MAX_RULE_GONE, MAX_RULES, Mailbox, Rule, RuleGone, ServerRule, same_word};
 use serde_json::{Value, json};
@@ -72,6 +74,24 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The accounts whose rules are kept on their server.
 pub fn rule_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.accounts.iter().map(|a| a.id).filter(|id| mailbox.keeps_rules(*id)).collect()
+}
+
+/// What the host of the Exchange server account `account` reads and changes its rules with
+/// (#2110): its own server, sign-in name and certificate, the mailbox's address, and `upload`.
+/// Never another server: the password goes only where the account's mail does.
+pub fn ews_rules_request(s: &Session, account: Id, upload: RulesUpload) -> Result<EwsRulesRequest, CmdError> {
+    if !s.mailbox.keeps_rules_on_exchange(account) {
+        return Err(bad("that account doesn't keep its rules on an Exchange server"));
+    }
+    let (a, server) = super::ews_mail::ews_account(&s.mailbox, account)?;
+    Ok(EwsRulesRequest {
+        account,
+        email: a.email.trim().to_string(),
+        url: server.url.clone(),
+        username: server.username.clone(),
+        trusted: server.trusted.clone(),
+        upload,
+    })
 }
 
 /// How many changes wait to be told to `account`'s server.

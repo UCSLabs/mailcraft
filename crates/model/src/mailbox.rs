@@ -3483,9 +3483,23 @@ impl Mailbox {
     }
 
     /// Whether `account` keeps its rules on its server (#566): a Microsoft account kept in step
-    /// through Graph, not a shared mailbox (whose mail the rules leave alone).
+    /// through Graph, or an Exchange server account through EWS's Inbox rules (#2110) whose server
+    /// address can be used; not a shared mailbox (whose mail the rules leave alone), nor an online
+    /// archive (the rules are its mailbox's).
     pub fn keeps_rules(&self, account: Id) -> bool {
-        self.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft && !a.is_shared())
+        self.account(account).is_some_and(|a| {
+            !a.is_shared()
+                && match a.kind {
+                    AccountKind::Microsoft => true,
+                    AccountKind::Exchange => !a.is_archive() && a.ews.as_ref().is_some_and(|server| server.problem().is_none()),
+                    _ => false,
+                }
+        })
+    }
+
+    /// Whether `account`'s rules are kept on an Exchange server, through EWS (#2110).
+    pub fn keeps_rules_on_exchange(&self, account: Id) -> bool {
+        self.keeps_rules(account) && self.account(account).is_some_and(|a| a.kind == AccountKind::Exchange)
     }
 
     /// Whether a rule for `account`'s mail (its own or every account's, switched on or off, kept

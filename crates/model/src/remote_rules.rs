@@ -263,6 +263,33 @@ pub struct RulesUploaded {
     pub token_refused: bool,
 }
 
+/// What the host of an Exchange server account (EWS, #2110) reads and changes its rules with:
+/// where its server is and whose mailbox it is, as for every request of the account, and what
+/// the server is to be told first. The password is not here: whoever holds the connection gives
+/// it, and it goes only to `url`.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EwsRulesRequest {
+    pub account: Id,
+    /// The mailbox's address (`MailboxSmtpAddress`).
+    pub email: String,
+    /// The account's Exchange Web Services endpoint.
+    pub url: String,
+    /// The name it signs in with; empty for its address.
+    pub username: String,
+    /// The fingerprint of the certificate the owner chose to trust; empty for none.
+    pub trusted: String,
+    /// What the server is to be told first; empty only reads.
+    pub upload: RulesUpload,
+}
+
+impl std::fmt::Debug for EwsRulesRequest {
+    /// The account and how many changes: never the server's address or the mailbox's.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsRulesRequest").field("account", &self.account).field("ops", &self.upload.ops.len()).finish_non_exhaustive()
+    }
+}
+
 impl RulesUploaded {
     pub fn for_account(mut self, account: &Account) -> RulesUploaded {
         self.account = account.id;

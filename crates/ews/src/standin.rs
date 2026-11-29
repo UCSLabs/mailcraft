@@ -17,7 +17,8 @@
 //! - **The operations.** `GetFolder` (a `FolderShape` of a `BaseShape`, and `FolderIds` of
 //!   `DistinguishedFolderId` and `FolderId`), and `ResolveNames` over an address list of its
 //!   own ([`State::directory`], `crate::standin_directory`), and the automatic replies'
-//!   `GetUserOofSettings` and `SetUserOofSettings` ([`State::oof`], `crate::standin_oof`). Any operation that would change something is
+//!   `GetUserOofSettings` and `SetUserOofSettings` ([`State::oof`], `crate::standin_oof`), and the
+//!   Inbox rules' `GetInboxRules` and `UpdateInboxRules` ([`State::rules`], `crate::standin_rules`). Any operation that would change something is
 //!   noted ([`State::writes`]) and refused: nothing a client of this crate does before it has
 //!   the owner's say may ever be one.
 //! - **Refusals.** An organisation that doesn't allow the service answers 403 with an
@@ -253,6 +254,9 @@ pub struct State {
     /// The mailbox's automatic replies (#2110), for `GetUserOofSettings` and `SetUserOofSettings`
     /// (`crate::standin_oof`).
     pub oof: crate::standin_oof::Oof,
+    /// The mailbox's Inbox rules (#2110), for `GetInboxRules` and `UpdateInboxRules`
+    /// (`crate::standin_rules`).
+    pub rules: crate::standin_rules::Rules,
 }
 
 impl Default for State {
@@ -333,6 +337,7 @@ impl Default for State {
             directory: Vec::new(),
             oab: crate::standin_oab::Publishing::default(),
             oof: crate::standin_oof::Oof::default(),
+            rules: crate::standin_rules::Rules::default(),
         }
     }
 }
@@ -526,6 +531,9 @@ impl State {
             } else {
                 ("ErrorServerBusy", "")
             };
+            if crate::standin_rules::HANDLED.contains(&name.as_str()) {
+                return Ok((200, code.into(), crate::standin_rules::busy_answer(&name, code, inner, self.busy.1)));
+            }
             // (The automatic replies' operations answer one message by itself, under their own name.)
             if let Some(op) = name.strip_suffix("Request").filter(|_| crate::standin_oof::HANDLED.contains(&name.as_str())) {
                 return Ok((200, code.into(), crate::standin_oof::busy_answer(op, code, inner, self.busy.1)));
@@ -545,6 +553,11 @@ impl State {
             "GetItem" => self.get_item(operation),
             "ResolveNames" => self.resolve_names(operation),
             "GetUserOofSettingsRequest" => self.oof("GetUserOofSettingsRequest", operation),
+            "GetInboxRules" => self.inbox_rules("GetInboxRules", operation),
+            "UpdateInboxRules" => {
+                self.writes.push("UpdateInboxRules".to_owned());
+                self.inbox_rules("UpdateInboxRules", operation)
+            }
             "SetUserOofSettingsRequest" => {
                 self.writes.push("SetUserOofSettings".to_owned());
                 self.oof("SetUserOofSettingsRequest", operation)

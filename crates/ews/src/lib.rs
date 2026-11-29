@@ -34,6 +34,9 @@
 //!   there is an archive.
 //! - [`oof`]: automatic replies (#2110), `GetUserOofSettings` and `SetUserOofSettings` of
 //!   [MS-OXWOOF], and [`oof::automatic_replies`], which reads, changes and reads them again.
+//! - [`rules`]: rules kept on the server (#2110), `GetInboxRules` and `UpdateInboxRules` of
+//!   [MS-OXWSRULES], and [`rules::rules`], which tells the server of the changes made here, by
+//!   rule id, and reads its rules whole.
 //!
 //! Everything a server sends is hostile: nothing indexes into what came over the wire, and a
 //! server's ids stay behind types whose `Debug` shows nothing ([`FolderId`], [`Secret`]).
@@ -92,6 +95,9 @@ pub mod reply;
 pub mod resolve;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod rules;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod run;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -117,6 +123,8 @@ pub mod standin_oab;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_oof;
 #[cfg(any(test, feature = "stand-in"))]
+pub mod standin_rules;
+#[cfg(any(test, feature = "stand-in"))]
 pub mod standin_write;
 
 #[cfg(test)]
@@ -140,6 +148,8 @@ mod recipients_cut_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
+mod rules_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod threads_tests;
@@ -161,5 +171,6 @@ pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
 pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
+pub use rules::{GetInboxRules, RulesRun, ServerRules, UpdateInboxRules};
 pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
 pub use soap::{Element, Version};

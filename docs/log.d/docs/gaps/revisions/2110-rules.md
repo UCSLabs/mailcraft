@@ -1,0 +1,1 @@
+| 2026-11-29 | minor | Gap 17: rules kept on an Exchange server (#2110), through EWS `GetInboxRules` and `UpdateInboxRules`, by rule id, with Outlook's own copy of the rules removed only on the owner's yes |

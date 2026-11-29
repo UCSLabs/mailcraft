@@ -36,6 +36,10 @@ pub struct RulesDriver {
     /// The accounts whose server's rules have been read, and those whose can't be.
     pub read: HashSet<Id>,
     pub unreadable: HashSet<Id>,
+    /// The Exchange server accounts whose owner said Outlook's own copy of the rules may be removed
+    /// (#2110), so that the server takes changes: the next change that goes removes it, and the
+    /// yes is spent then. Never kept beyond the session, and never given by anyone but the owner.
+    pub remove_outlook_copy: HashSet<Id>,
     /// How many changes wait per account.
     ready: super::WaitingCache,
 }
@@ -97,6 +101,7 @@ impl RulesDriver {
         self.settling.retain(|account, _| !gone.contains(account));
         self.read.retain(|account| !gone.contains(account));
         self.unreadable.retain(|account| !gone.contains(account));
+        self.remove_outlook_copy.retain(|account| !gone.contains(account));
     }
 }
 

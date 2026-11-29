@@ -3,14 +3,15 @@
 //! Fuzzes every reader of an Exchange Web Services answer: the hostile XML reader, the SOAP
 //! envelope and fault, the response messages, `GetFolder`'s answer, and the mail operations'
 //! (`SyncFolderHierarchy`, `SyncFolderItems`, `GetItem` and its base64), `ResolveNames`', and the automatic replies' (`GetUserOofSettings`,
-//! `SetUserOofSettings`, and a change made to what was read).
+//! `SetUserOofSettings`, and a change made to what was read) and the Inbox rules' (`GetInboxRules`,
+//! a rule written back as read, `UpdateInboxRules`).
 //!
 //! Invariant: nothing panics, and an accepted answer can be inspected.
 
 #![no_main]
 
 use mailcraft_ews::{
-    DistinguishedFolder, GetFolder, GetItemMime, GetUserOofSettings, HttpResponse, Reply, ResolveNames, SetUserOofSettings, Shape,
+    DistinguishedFolder, GetFolder, GetInboxRules, GetItemMime, GetUserOofSettings, UpdateInboxRules, HttpResponse, Reply, ResolveNames, SetUserOofSettings, Shape,
     SyncFolderHierarchy, SyncFolderItems,
 };
 
@@ -41,6 +42,20 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
                     let _ = set.element().write();
                     let _ = set.answer(&reply);
                 }
+            }
+            if let Some(get) = GetInboxRules::new("owner@example.org")
+                && let Ok(read) = get.answer(&reply)
+            {
+                let _ = read.download();
+                for rule in &read.rules {
+                    if let Some(element) = read.patched(&rule.id, Some(false), Some(2)) {
+                        let _ = element.write();
+                    }
+                    let _ = mailcraft_ews::rules::rule_element(rule).map(|e| e.write());
+                }
+            }
+            if let Some(update) = UpdateInboxRules::delete("owner@example.org", "dCsAAABjzvA=") {
+                let _ = update.answer(&reply);
             }
             let _ = reply.busy();
         }

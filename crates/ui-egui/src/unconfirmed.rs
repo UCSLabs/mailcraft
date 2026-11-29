@@ -52,6 +52,7 @@ pub(crate) struct Held {
     ews_fetch: Option<Box<dyn Fn(crate::ews_mail::EwsFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
     ews_resolve: Option<Box<dyn Fn(crate::check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
     ews_auto_replies: Option<Box<dyn Fn(crate::auto_replies::EwsAutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
+    ews_rules: Option<Box<dyn Fn(crate::rule_sync::EwsRulesJob) -> Receiver<crate::rule_sync::RulesResult>>>,
 }
 
 /// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
@@ -173,6 +174,7 @@ impl MailApp {
             ews_fetch: s.ews_fetch.take(),
             ews_resolve: s.ews_resolve.take(),
             ews_auto_replies: s.ews_auto_replies.take(),
+            ews_rules: s.ews_rules.take(),
         };
     }
 
@@ -194,6 +196,7 @@ impl MailApp {
         s.ews_fetch = held.ews_fetch.or(s.ews_fetch.take());
         s.ews_resolve = held.ews_resolve.or(s.ews_resolve.take());
         s.ews_auto_replies = held.ews_auto_replies.or(s.ews_auto_replies.take());
+        s.ews_rules = held.ews_rules.or(s.ews_rules.take());
     }
 
     /// `ui.confirmServers`: the owner has seen where every account connects and says yes. Kept

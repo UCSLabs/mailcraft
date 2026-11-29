@@ -523,6 +523,9 @@ const DELETE: &[&str] = &[
     "category.remove",
     "compose.discard",
     "ui.closeWindow",
+    // The owner's yes to removing Outlook's own copy of an Exchange server account's rules (#2110):
+    // what only that copy had is lost for good.
+    "ui.removeOutlookRules",
 ];
 
 const ACCOUNTS: &[&str] = &[
@@ -3615,6 +3618,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let only = s.mailbox.placeholder() != Some(account.id)
                 && s.mailbox.accounts.iter().all(|x| x.id == account.id || x.shared_of == Some(account.id));
             if only { format!("remove the account {a} (the only account: leaves an empty mailbox)") } else { format!("remove the account {a}") }
+        }
+        // An Exchange server account's yes to removing Outlook's copy of its rules (#2110).
+        "ui.removeOutlookRules" => {
+            let Some(account) = params.get("account").and_then(Value::as_u64).and_then(|a| s.mailbox.account(a)) else {
+                return "remove Outlook's copy of the rules of an account that isn't there".to_string();
+            };
+            format!(
+                "remove Outlook's copy of the rules of {} on its Exchange server, so that the server takes MailCraft's rule changes: what only that copy had (rules that run on one computer alone) is lost",
+                clip(account.email.trim(), 80)
+            )
         }
         // The one question for keeping in step with Outlook (#661), which the older ids put too:
         // Microsoft's page, for everything it covers. (`account` read as the window reads it.)

@@ -120,6 +120,18 @@ fn automatic_replies_never_go_to_a_server_that_is_not_the_account_s_own_exchange
 }
 
 #[test]
+fn rules_never_go_to_a_server_that_is_not_the_account_s_own_exchange() {
+    for url in ["https://outlook.office365.com/EWS/Exchange.asmx", "not an address", "http://exchange.example.org/EWS/Exchange.asmx"] {
+        let request =
+            mailcraft_model::remote_rules::EwsRulesRequest { account: 7, url: url.into(), email: "ada@example.org".into(), ..Default::default() };
+        let out = run_rules_with(&request, true, "pw", &Arc::new(AtomicBool::new(false)));
+        assert_eq!(out.account, 7);
+        assert!(out.download.is_none() && out.uploaded.is_none() && !out.auth_refused && !out.outlook_copy, "{url}");
+        assert!(out.errors.iter().any(|e| e.starts_with("The rules on the server couldn't be read: ")), "{url}: {:?}", out.errors);
+    }
+}
+
+#[test]
 fn a_wait_hears_cancel() {
     let cancel = AtomicBool::new(true);
     let started = std::time::Instant::now();

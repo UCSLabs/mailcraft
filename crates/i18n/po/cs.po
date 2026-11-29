@@ -2174,6 +2174,12 @@ msgid "Ask again"
 msgstr "Zeptat se znovu"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Znovu se zeptat, zda lze odstranit vlastní kopii pravidel v Outlooku, aby server přijímal pravidla z MailCraftu. Bez toho zůstanou nová pravidla a změny v tomto počítači."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -12880,6 +12886,12 @@ msgstr "Pošta k odeslání"
 msgid "Outgoing mail (SMTP)"
 msgstr "Odchozí pošta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Kopie pravidel z Outlooku"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14083,6 +14095,12 @@ msgstr "Odstranit data MailCraftu z tohoto počítače…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "Odstranit starší poštu z tohoto počítače"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Odstranit kopii pravidel v Outlooku"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -17690,6 +17708,12 @@ msgstr "Děkujeme. Tým MailCraftu ho má pod tímto číslem."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Díky, čtvrtek v deset mi vyhovuje. Přinesu výkresy."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Tento účet neuchovává pravidla na serveru Exchange"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -17923,6 +17947,15 @@ msgstr "Platnost digitálního podpisu vypršela."
 #, fuzzy
 msgid "The Entire Series"
 msgstr "Celou řadu"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr "Server Exchange uchovává kopii pravidel účtu {address} z Outlooku a pravidla změní, až když se tato kopie pravidel z Outlooku odstraní. Samotná pravidla zůstanou na serveru a dál fungují a MailCraft je zobrazuje; co měla jen kopie pravidel z Outlooku, například pravidla spouštěná jen na jednom počítači, se ztratí.\n\nDokud to nepovolíte, nová pravidla a změny zůstanou v tomto počítači a fungují zde a kopie pravidel z Outlooku zůstane, jak je."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25710,6 +25743,12 @@ msgstr "server ukončil relaci: {reason}"
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "server pozdravil odmítnutím: {reason}"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "server uchovává kopii pravidel z Outlooku: čeká se na vaši odpověď (Soubor › Informace › Zeptat se znovu)"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

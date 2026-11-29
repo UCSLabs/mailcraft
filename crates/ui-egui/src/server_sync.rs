@@ -389,6 +389,10 @@ impl MailApp {
     /// of them stands at (for the tip), and whether Ask again is offered. `None` for an account
     /// none of them is kept for.
     pub(crate) fn sync_line(&self, account: Id) -> Option<(String, String, bool)> {
+        // (An Exchange server account has no sign-in page: its rules have a line of their own.)
+        if self.session.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
+            return None;
+        }
         let parts: Vec<(String, bool, Perm)> = [
             self.tasks_sync_part(account),
             self.rules_sync_part(account),

@@ -50,6 +50,7 @@ use mailcraft_ews::{
     TransportError, auth, ntlm,
 };
 use mailcraft_model::auto_replies::EwsAutoRepliesRequest;
+use mailcraft_model::remote_rules::EwsRulesRequest;
 use mailcraft_model::sync::{
     DirectoryKind, DirectoryPerson, EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsResolveResult, EwsResolved,
     GraphFetchResult, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXTS, SyncPhase, Timings,
@@ -59,6 +60,7 @@ use mailcraft_net::{CertificateProblem, NetError};
 use mailcraft_ui_egui::auto_replies::{AutoRepliesResult, EwsAutoRepliesJob};
 use mailcraft_ui_egui::check_names::EwsResolveJob;
 use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
+use mailcraft_ui_egui::rule_sync::{EwsRulesJob, RulesResult};
 
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
@@ -627,6 +629,61 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
         out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
         let said = server_words(&error, transport.problem().as_ref(), transport.auth_problem());
         out.error = format!("{line}: {said}");
+    }
+    out
+}
+
+/// Tells an Exchange server account's server of the rules changed here and reads its rules whole
+/// (#2110), on a thread of its own: `mailcraft_ews::rules::rules`, at the account's own server,
+/// with the same sign-in, certificate and caps as every other request of the account.
+pub(crate) fn run_rules(job: EwsRulesJob, wake: &egui::Context) -> Receiver<RulesResult> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wake = wake.clone();
+    let spawned = std::thread::Builder::new().name("exchange rules".into()).spawn(move || {
+        let EwsRulesJob { request, remove_outlook_copy, secret, cancel } = job;
+        let _ = tx.send(run_rules_with(&request, remove_outlook_copy, &secret, &cancel));
+        wake.request_repaint();
+    });
+    if let Err(e) = spawned {
+        log::error!("couldn't start keeping an Exchange server account's rules in step: {e}");
+    }
+    rx
+}
+
+/// [`run_rules`] on this thread.
+pub(crate) fn run_rules_with(request: &EwsRulesRequest, remove_outlook_copy: bool, password: &str, cancel: &Arc<AtomicBool>) -> RulesResult {
+    const LINE: &str = "The rules on the server couldn't be read";
+    let mut out = RulesResult { account: request.account, ..Default::default() };
+    let client = match client(&request.url, &request.username, &request.email, password) {
+        Ok(client) => client,
+        Err(why) => {
+            out.errors.push(format!("{LINE}: {why}"));
+            return out;
+        }
+    };
+    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let run = crate::block_on::block_on(mailcraft_ews::rules::rules(
+        &client,
+        &transport,
+        &request.email,
+        &request.upload,
+        remove_outlook_copy,
+        cancel,
+        &mut |ms| wait(cancel, ms.min(MOST_RESOLVE_WAIT_MS)),
+    ));
+    out.outlook_copy = run.outlook_copy;
+    out.auth_refused = run.unauthorized && transport.auth_problem().is_none();
+    out.denied = run.uploaded.outcomes.iter().any(|o| o.result == mailcraft_model::remote_rules::RuleResult::Denied);
+    if !run.uploaded.outcomes.is_empty() {
+        out.uploaded = Some(run.uploaded);
+    }
+    out.download = run.download.map(|mut d| {
+        d.account = request.account;
+        d.email = request.email.clone();
+        d
+    });
+    if let Some(error) = run.error {
+        out.errors.push(format!("{LINE}: {}", server_words(&error, transport.problem().as_ref(), transport.auth_problem())));
     }
     out
 }

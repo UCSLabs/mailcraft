@@ -1177,6 +1177,7 @@ fn services(
     let fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let ews_replies_ctx = ctx.clone();
+    let ews_rules_ctx = ctx.clone();
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
     let rules_ctx = ctx.clone();
@@ -1289,6 +1290,8 @@ fn services(
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
         // File › Info › Automatic Replies, read and changed on its own server (#2110).
         ews_auto_replies: Some(Box::new(move |job| ews_runner::run_auto_replies(job, &ews_replies_ctx))),
+        // Its rules, kept on its own server (#2110).
+        ews_rules: Some(Box::new(move |job| ews_runner::run_rules(job, &ews_rules_ctx))),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
         graph_search: Some(Box::new(move |job: mailcraft_ui_egui::server_search::GraphSearchJob| {
             background(&search_ctx, "server search", move || mailcraft_net::graph::search_messages(&job.access, &job.request))

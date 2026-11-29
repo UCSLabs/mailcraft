@@ -137,6 +137,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.allowRules"
         | "ui.allowAutomaticReplies"
         | "ui.allowSync"
+        | "ui.removeOutlookRules"
         | "ui.adminConsent"
         | "ui.signInAgain"
         | "ui.microsoftClientId"
