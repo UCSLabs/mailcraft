@@ -195,8 +195,13 @@ impl<S> std::fmt::Debug for ManageSieve<S> {
 impl<S: Read + Write> ManageSieve<S> {
     /// Read the greeting: the server's capabilities, then `OK`.
     pub fn connect(stream: S) -> Result<Self, ProtoError> {
-        let mut session =
-            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false, broken: false };
+        let mut session = ManageSieve {
+            wire: Wire::new(stream),
+            capabilities: Capabilities::default(),
+            secrets: Secrets::default(),
+            authenticated: false,
+            broken: false,
+        };
         session.read_capabilities(true)?;
         Ok(session)
     }
@@ -205,8 +210,13 @@ impl<S: Read + Write> ManageSieve<S> {
     /// in TLS: the server says its capabilities again, and only what it says now counts (RFC
     /// 5804 §2.2).
     pub fn after_starttls(stream: S) -> Result<Self, ProtoError> {
-        let mut session =
-            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false, broken: false };
+        let mut session = ManageSieve {
+            wire: Wire::new(stream),
+            capabilities: Capabilities::default(),
+            secrets: Secrets::default(),
+            authenticated: false,
+            broken: false,
+        };
         session.read_capabilities(false)?;
         Ok(session)
     }
@@ -625,7 +635,9 @@ impl<S: Read + Write> ManageSieve<S> {
     /// for this command's.
     fn send(&mut self, line: &[u8], shown: &str) -> Result<(), ProtoError> {
         if self.broken {
-            return Err(ProtoError::Protocol(said!("the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection")));
+            return Err(ProtoError::Protocol(said!(
+                "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+            )));
         }
         log::trace!("C: {}", for_trace(&self.secrets.hide(shown)));
         let sent = self.wire.write(line).and_then(|()| self.wire.flush());

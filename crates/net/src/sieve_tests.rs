@@ -788,7 +788,8 @@ fn a_tls_alert_that_comes_a_byte_at_a_time_is_still_known_as_tls() {
         std::thread::sleep(Duration::from_millis(200));
     });
     let server = Server { host: "127.0.0.1".into(), port, security: Security::None };
-    let answer = crate::transport::answer_to_hello(&server, crate::transport::Service::ManageSieve, Duration::from_secs(5), Duration::from_secs(5), None);
+    let answer =
+        crate::transport::answer_to_hello(&server, crate::transport::Service::ManageSieve, Duration::from_secs(5), Duration::from_secs(5), None);
     peer.join().unwrap();
     assert!(crate::transport::is_tls_record(&answer), "{answer:?}");
     assert_eq!(LooksLike::of(&answer), Some(LooksLike::Tls));
