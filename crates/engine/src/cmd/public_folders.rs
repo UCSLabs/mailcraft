@@ -14,6 +14,7 @@
 //! [`EwsDirectoryRequest::browse_public`]: mailcraft_model::sync::EwsDirectoryRequest::browse_public
 //! [`Account::opened_public`]: mailcraft_model::Account::opened_public
 
+use mailcraft_model::contact_sync::FolderOwner;
 use mailcraft_model::{Account, AccountKind, Calendar, Id, MAX_PUBLIC_FOLDERS, PublicFolder, PublicFolderKind};
 use serde_json::{Value, json};
 
@@ -165,14 +166,16 @@ fn forget(s: &mut Session, account: Id, id: &str) -> Result<(usize, usize, Strin
     owner.opened_public.retain(|o| o.id != id);
     let here: Vec<Id> = s.mailbox.calendars.iter().filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id).map(|c| c.id).collect();
     let events = super::remote::forget_calendars(&mut s.mailbox, &here);
-    let gone: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.account == account && c.book_id == id).map(|c| c.id).collect();
+    let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, id);
+    let gone: Vec<Id> =
+        s.mailbox.contacts.values().filter(|c| c.origin.account == account && book.is_some_and(|book| c.folder == book)).map(|c| c.id).collect();
     let mut contacts = 0usize;
     for contact in gone {
         if s.mailbox.remove_contact(contact).is_ok() {
             contacts = contacts.saturating_add(1);
         }
     }
-    s.mailbox.contact_books.retain(|book| !(book.account == account && book.id == id));
+    s.mailbox.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
     Ok((events, contacts, name))
 }
 

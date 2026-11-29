@@ -192,12 +192,16 @@ fn a_public_calendar_and_address_book_picked_are_read_beside_the_accounts_own_an
     let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
     assert_eq!(events.account, 1);
     assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
-    let contacts = result.contacts.unwrap();
-    let book = contacts.books.iter().find(|b| b.id == "pf-phones").unwrap();
-    assert_eq!((book.name.as_str(), book.rights), ("Phone list", Rights::Read));
-    let desk = contacts.contacts.iter().find(|c| c.book_id == "pf-phones").unwrap();
-    assert_eq!((desk.display_name.as_str(), desk.book.as_str()), ("Front desk", "Phone list"));
-    assert!(contacts.complete);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-phones")).unwrap();
+    let folder = book.folder.as_ref().unwrap();
+    assert_eq!((folder.name.as_str(), &folder.owner, folder.writable), ("Phone list", &FolderOwner::Public, false), "read-only, and told as public");
+    let desk = book.contacts.iter().find(|c| c.display_name == "Front desk").unwrap();
+    assert_eq!(desk.display_name, "Front desk");
+    assert!(book.complete);
+    assert!(
+        result.contacts.iter().any(|d| !d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public)),
+        "the account's own contacts come beside it"
+    );
     nothing_written(&server);
 }
 
@@ -211,7 +215,8 @@ fn a_public_folder_that_cant_be_read_says_so_and_takes_nothing_away() {
     // events are); the contacts are no longer all there are (so none are removed).
     assert!(result.calendars.unwrap().calendars.iter().any(|c| c.id == "pf-gone"));
     assert!(!result.events.iter().any(|d| d.calendar == "pf-gone"));
-    assert!(!result.contacts.unwrap().complete);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-gone")).expect("the book that couldn't be read is told");
+    assert!(!book.complete && book.contacts.is_empty(), "an empty list that isn't complete takes nothing away");
 }
 
 #[test]

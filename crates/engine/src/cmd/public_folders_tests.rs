@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Picking calendars and address books of the public folders (#1263).
 
-use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteAddressBook, RemoteCalendar, RemoteContact, RemoteEvent};
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent};
 use mailcraft_model::sync::EwsDirectoryResult;
 use mailcraft_model::{Account, PublicFolder, PublicFolderKind, Rights};
 use serde_json::json;
@@ -32,8 +33,8 @@ fn listing() -> Vec<PublicFolder> {
 fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> EwsDirectoryResult {
     let mut calendars = vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }];
     let mut events = Vec::new();
-    let mut books = vec![RemoteAddressBook { id: "own-contacts".into(), name: "Contacts".into(), rights: Rights::Edit }];
-    let mut contacts = Vec::new();
+    // The account's own contacts, of its main folder; the public book comes beside it.
+    let mut contacts = vec![ContactsDownload { account, email: "ada@example.org".into(), complete: true, ..Default::default() }];
     if public {
         calendars.push(RemoteCalendar {
             id: "pf-holidays".into(),
@@ -58,12 +59,18 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
             }],
             ..Default::default()
         });
-        books.push(RemoteAddressBook { id: "pf-phones".into(), name: "Phone list".into(), rights: Rights::Read });
-        contacts.push(RemoteContact {
-            id: "c-1".into(),
-            display_name: "Front desk".into(),
-            book: "Phone list".into(),
-            book_id: "pf-phones".into(),
+        contacts.push(ContactsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            contacts: vec![RemoteContact { id: "c-1".into(), display_name: "Front desk".into(), ..Default::default() }],
+            folder: Some(RemoteContactFolder {
+                id: "pf-phones".into(),
+                name: "Phone list".into(),
+                owner: FolderOwner::Public,
+                writable: false,
+                ..Default::default()
+            }),
             ..Default::default()
         });
     }
@@ -72,7 +79,7 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
         email: "ada@example.org".into(),
         calendars: Some(CalendarsDownload { account, email: "ada@example.org".into(), complete: true, calendars, ..Default::default() }),
         events,
-        contacts: Some(ContactsDownload { account, email: "ada@example.org".into(), complete: true, books, contacts }),
+        contacts,
         public_browsed: browsed.is_some(),
         public_listing: browsed,
         ..Default::default()
@@ -138,8 +145,9 @@ fn a_public_calendar_and_book_picked_are_read_shown_read_only_and_removed_whole(
     assert_eq!((calendar.rights, calendar.group.as_str()), (Rights::Read, "Public Folders"));
     let calendar = calendar.id;
     assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == calendar).count(), 1);
-    assert!(s.mailbox.contacts.values().any(|c| c.book_id == "pf-phones"));
-    assert!(s.mailbox.contact_books.iter().any(|b| b.id == "pf-phones" && b.rights == Rights::Read));
+    let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").expect("the public book is kept as a contacts folder");
+    assert!(!s.mailbox.contact_folder(book).unwrap().writable, "read-only");
+    assert!(s.mailbox.contacts.values().any(|c| c.folder == book));
     // Hidden by the owner, it stays hidden at the next run.
     s.mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap().visible = false;
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
@@ -150,11 +158,12 @@ fn a_public_calendar_and_book_picked_are_read_shown_read_only_and_removed_whole(
     assert!(s.mailbox.calendar(calendar).is_none());
     let closed = s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
     assert_eq!(closed["contacts"], 1);
-    assert!(!s.mailbox.contacts.values().any(|c| c.book_id == "pf-phones"));
-    assert!(!s.mailbox.contact_books.iter().any(|b| b.id == "pf-phones"));
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_none());
+    assert_eq!(s.mailbox.contacts.values().filter(|c| c.folder == book).count(), 0);
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     // The account's own calendar and book stay.
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.is_empty()));
+    assert!(s.mailbox.main_contact_folder(account).is_some());
     assert!(s.run("publicFolders.close", &json!({"id": "pf-phones"})).is_err());
 }
 

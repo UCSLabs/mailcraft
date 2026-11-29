@@ -22,7 +22,8 @@
 
 use std::collections::VecDeque;
 
-use mailcraft_model::remote::{EventsDownload, RemoteAddressBook, RemoteCalendar};
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{ContactsDownload, EventsDownload, RemoteCalendar};
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
@@ -156,6 +157,11 @@ impl<E: HttpExchange> Run<'_, E> {
             match picked.kind {
                 PublicFolderKind::Calendar => {
                     let Some(list) = out.calendars.as_mut() else { continue };
+                    // (One account's lists of folders are capped; a public calendar past the
+                    // last place in them waits for the next run, as the account's own would.)
+                    if out.events.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
+                        continue;
+                    }
                     list.calendars.push(RemoteCalendar {
                         id: picked.id.clone(),
                         name,
@@ -187,27 +193,41 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 PublicFolderKind::Contacts => {
-                    if out.contacts.is_none() {
+                    if !request.contacts {
                         continue;
                     }
-                    let read = self.read_public_contacts(&folder, &name).await;
-                    let Some(all) = out.contacts.as_mut() else { continue };
-                    all.books.push(RemoteAddressBook { id: picked.id.clone(), name, rights: Rights::Read });
-                    match read {
-                        Ok((contacts, complete)) => {
-                            let room = MAX_CONTACTS.saturating_sub(all.contacts.len());
-                            all.complete &= complete && contacts.len() <= room;
-                            all.contacts.extend(contacts.into_iter().take(room));
-                        }
+                    // (One account's lists of folders are capped; a public book past the last
+                    // place in them waits for the next run, as the account's own would.)
+                    if out.contacts.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
+                        continue;
+                    }
+                    // (Even when its contacts can't be read, the book itself is told: the
+                    // folder keeps its name, and an empty list that isn't complete takes
+                    // nothing away.)
+                    let (contacts, complete) = match self.read_public_contacts(&folder).await {
+                        Ok(read) => read,
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         Err(_) => {
-                            // (What is here of it stays: the list is no longer all there is.)
-                            all.complete = false;
                             out.errors.push(
                                 "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
                             );
+                            (Vec::new(), false)
                         }
-                    }
+                    };
+                    out.contacts.push(ContactsDownload {
+                        account: request.account,
+                        email: request.email.clone(),
+                        complete,
+                        contacts,
+                        folder: Some(RemoteContactFolder {
+                            id: picked.id.clone(),
+                            name,
+                            owner: FolderOwner::Public,
+                            writable: false,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    });
                 }
             }
         }
@@ -215,7 +235,7 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// The contacts of one public address book, and whether they are all of them.
-    async fn read_public_contacts(&mut self, folder: &FolderInfo, book: &str) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
+    async fn read_public_contacts(&mut self, folder: &FolderInfo) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
         let mut contacts = Vec::new();
         let mut offset = 0u32;
         for _ in 0..MAX_PAGES {
@@ -224,9 +244,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let before = page.items.len();
             let last = page.last;
             for item in page.items {
-                if let Item::Contact(mut contact) = item {
-                    book.clone_into(&mut contact.book);
-                    folder.id.as_str().clone_into(&mut contact.book_id);
+                if let Item::Contact(contact) = item {
                     contacts.push(*contact);
                     if contacts.len() >= MAX_CONTACTS {
                         return Ok((contacts, false));

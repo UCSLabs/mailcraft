@@ -908,6 +908,8 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
         FolderOwner::Person(address) if f.is_main() => {
             return crate::i18n::fmt(tl!("{person}'s shared contacts"), &[("person", &who(mailbox, address))]);
         }
+        // (A public folder's name already carries the folders it lies in.)
+        FolderOwner::Public => return one_line(&f.name, 80).to_string(),
         FolderOwner::Own => widgets::place_name(mailbox, f.account),
         FolderOwner::Mailbox(address) | FolderOwner::Person(address) => who(mailbox, address),
     };
