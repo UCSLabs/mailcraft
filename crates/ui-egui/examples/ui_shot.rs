@@ -298,6 +298,7 @@ impl Host {
                 not_before: 1_767_225_600,
                 not_after: 1_893_456_000,
                 changed,
+                cloud_archive: false,
             })
         };
         let mut words = self.ews.split_whitespace();
@@ -309,7 +310,7 @@ impl Host {
                     reason: EwsConsentReason::Redirect,
                 });
             }
-            "works" => EwsSetupEvent::Finished(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into() }),
+            "works" => EwsSetupEvent::Finished(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: false }),
             "online" => EwsSetupEvent::Finished(EwsSetupEnd::ExchangeOnline),
             "certificate" => EwsSetupEvent::Finished(certificate(false)),
             "changed" => EwsSetupEvent::Finished(certificate(true)),
@@ -703,6 +704,7 @@ fn main() {
     // Remove MailCraft's data (#177): offered, and removes nothing here.
     services.data_wipe = Some(Box::new(StandInWipe));
     // Open MailCraft's data folder (#460): offered, and opens nothing here.
+    services.spelling = Some(Box::new(mailcraft_ui_egui::spelling::BundledChecker));
     services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder {
         path: std::path::PathBuf::from("/home/you/.config/mailcraft"),
         open: Box::new(|_| Ok(())),

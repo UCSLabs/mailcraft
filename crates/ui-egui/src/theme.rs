@@ -738,7 +738,7 @@ pub const GEORGIAN_FACES: &[&str] = &["sylfaen.ttf", "segoeui.ttf"];
 pub const FALLBACK_FACES: &[&[&str]] = &[
     &["Hiragino Sans GB.ttc", "STHeiti Light.ttc", "STHeiti Medium.ttc", "Arial Unicode.ttf", "PingFang.ttc"],
     &["AppleSDGothicNeo.ttc", "AppleGothic.ttf", "Arial Unicode.ttf"],
-    &["ArialHB.ttc", "Arial Unicode.ttf"],
+    &["SFHebrew.ttf", "ArialHB.ttc", "Arial Unicode.ttf"],
     &["GeezaPro.ttc", "Arial Unicode.ttf"],
     &["Thonburi.ttc", "Arial Unicode.ttf"],
     &["Kohinoor.ttc", "DevanagariMT.ttc", "Arial Unicode.ttf"],
@@ -771,7 +771,7 @@ pub const FALLBACK_FACES: &[&[&str]] = &[
         "DroidSansFallback.ttf",
     ],
     &["NotoSansCJK-Regular.ttc", "NotoSansCJKkr-Regular.otf", "NotoSansKR-Regular.otf", "NanumGothic.ttf", "UnDotum.ttf"],
-    &["NotoSansHebrew-Regular.ttf"],
+    &["NotoSansHebrew-Regular.ttf", "NotoSansHebrew[wdth,wght].ttf"],
     &["NotoSansArabic-Regular.ttf", "NotoNaskhArabic-Regular.ttf"],
     &["NotoSansThai-Regular.ttf"],
     &["NotoSansDevanagari-Regular.ttf"],
@@ -1857,7 +1857,7 @@ mod tests {
     /// space French puts before a colon) has a glyph in every weight of the bundled fonts.
     #[test]
     fn the_catalogues_are_drawn_with_the_bundled_fonts() {
-        // Chinese needs a system CJK fallback; the bundled fonts do not cover its characters.
+        // Chinese and Japanese need a system CJK fallback; the bundled fonts do not cover their characters.
         let catalogues = [
             ("fr", include_str!("../../i18n/po/fr.po")),
             ("de", include_str!("../../i18n/po/de.po")),
@@ -1866,7 +1866,10 @@ mod tests {
             ("nl", include_str!("../../i18n/po/nl.po")),
             ("ro", include_str!("../../i18n/po/ro.po")),
             ("pl", include_str!("../../i18n/po/pl.po")),
+            ("sl", include_str!("../../i18n/po/sl.po")),
             ("cs", include_str!("../../i18n/po/cs.po")),
+            ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
+            ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face
             // (`GEORGIAN_FACES`) or, in the browser, the face the page fetches (theme_font_tests.rs).
         ];

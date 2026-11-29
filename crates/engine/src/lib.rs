@@ -68,6 +68,7 @@ pub mod sample;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
+pub mod spelling;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
@@ -437,6 +438,8 @@ mod category_rows_tests;
 #[cfg(test)]
 mod composing_tests;
 #[cfg(test)]
+mod conversations_tests;
+#[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
 mod draft_in_thread_tests;
@@ -480,6 +483,8 @@ mod send_warnings_tests;
 mod sender_trust_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod spelling_tests;
 #[cfg(test)]
 mod strict_ids_all_tests;
 #[cfg(test)]
