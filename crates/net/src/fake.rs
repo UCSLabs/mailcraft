@@ -986,8 +986,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                                         reply.extend(format!("* OK {code}moved\r\n").bytes());
                                     }
                                     // Gmail: a label is added, and the message stays in all mail.
-                                    // A server that keeps the original (the 1510 one does) only
-                                    // copies it, so the client has to mark it deleted itself.
+                                    // A server that says MOVE but only copies the message keeps
+                                    // the original, so the client has to mark it deleted itself.
                                     if (!from_all || to_trash) && !move_keeps_source {
                                         world.mailboxes[at].remove(|m| in_set(set, m.uid));
                                         reply.extend("* 1 EXPUNGE\r\n".repeat(from_uids.len()).bytes());

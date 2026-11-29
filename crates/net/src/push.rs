@@ -305,11 +305,7 @@ impl<'a> Push<'a> {
     ) -> Result<(), bool> {
         // Gmail's All Mail keeps a message moved out of it by design; marking it deleted
         // there would take it from the account, not just from the source label.
-        let source_all = self
-            .mailboxes
-            .iter()
-            .find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote)
-            .is_some_and(|m| m.has_flag("\\All"));
+        let source_all = self.mailboxes.iter().find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote).is_some_and(|m| m.has_flag("\\All"));
         // By destination, in the order they are first spoken of.
         let mut batches: Vec<(Id, Vec<&RemoteOp>)> = Vec::new();
         for op in ops {
@@ -347,7 +343,9 @@ impl<'a> Push<'a> {
                 // They are in their new mailbox, whatever comes next.
                 self.note_moved(&by_uid, &uids, &copied, &destination, result);
                 if self.can_move {
-                    if source_all {
+                    // Gmail's MOVE removes the source label and keeps the message in All Mail;
+                    // its expunge semantics are label-based, so the source check is skipped.
+                    if source_all || self.gmail {
                         continue;
                     }
                     // Some IMAP servers say MOVE and keep the original in the source
@@ -357,9 +355,7 @@ impl<'a> Push<'a> {
                     for (check_set, _) in uid_sets(&uids) {
                         match imap.uid_fetch_flags(&check_set) {
                             Ok(listed) => {
-                                still_there.extend(
-                                    listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| m.uid),
-                                );
+                                still_there.extend(listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| m.uid));
                             }
                             Err(ProtoError::Rejected(_)) => {}
                             Err(e) => {
@@ -384,11 +380,7 @@ impl<'a> Push<'a> {
                     continue;
                 }
                 // Copied: now the originals go, as far as this server lets a single message go.
-                let what = said!(
-                    "Messages moved from \"{name}\" to \"{to}\" are still in \"{name}\" as well",
-                    name,
-                    to = shown(&destination.remote)
-                );
+                let what = said!("Messages moved from \"{name}\" to \"{to}\" are still in \"{name}\" as well", name, to = shown(&destination.remote));
                 let (_, fatal) = self.remove_or_report(imap, &set, name, what, result);
                 if fatal {
                     return Err(false);
@@ -401,14 +393,7 @@ impl<'a> Push<'a> {
     /// Mark the messages of `set` as deleted and remove them where the server can; report a
     /// refusal with `what`. Answers whether they were left marked and whether the connection
     /// is gone.
-    fn remove_or_report(
-        &mut self,
-        imap: &mut Imap<Stream<'_>>,
-        set: &str,
-        name: &str,
-        what: Text,
-        result: &mut SyncResult,
-    ) -> (bool, bool) {
+    fn remove_or_report(&mut self, imap: &mut Imap<Stream<'_>>, set: &str, name: &str, what: Text, result: &mut SyncResult) -> (bool, bool) {
         match self.remove(imap, set) {
             Ok(()) => (false, false),
             Err(Removal::Unmarked(e)) => {
