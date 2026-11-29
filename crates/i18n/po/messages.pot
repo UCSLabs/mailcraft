@@ -21964,14 +21964,14 @@ msgstr ""
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
 msgstr ""
 
-#. name
-#: crates/engine/src/cmd/rules.rs
-msgid "the account has no address to look for"
-msgstr ""
-
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
 msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the account has no address to look for"
 msgstr ""
 
 #. why a mail server couldn't be used
