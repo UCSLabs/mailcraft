@@ -578,6 +578,11 @@ fn a_rule_repeats_on_the_day_the_start_is_told_by() {
     let xml = calendar_item(&event_of("", Freq::Monthly), "UTC", None).write();
     assert!(xml.contains("<t:DayOfMonth>29</t:DayOfMonth>"), "{xml}");
     assert!(xml.contains("<t:StartDate>2026-11-29</t:StartDate>"), "{xml}");
+    // And when no clock is named at all — neither the event's nor the mailbox's — the
+    // start instant's UTC day decides, same reading as the UTC fallback.
+    let xml = calendar_item(&event_of("", Freq::Monthly), "", None).write();
+    assert!(xml.contains("<t:DayOfMonth>29</t:DayOfMonth>"), "{xml}");
+    assert!(xml.contains("<t:StartDate>2026-11-29</t:StartDate>"), "{xml}");
     // The default weekday of a weekly rule comes from the same clock: the 29th is Sunday in
     // UTC, the 30th Monday in the zone.
     let xml = calendar_item(&event_of("W. Europe Standard Time", Freq::Weekly), "UTC", None).write();
