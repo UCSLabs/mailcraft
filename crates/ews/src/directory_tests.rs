@@ -557,3 +557,44 @@ fn rights_come_only_from_rights_that_write() {
     // Nothing said at all: the folder came from the account's own mailbox; get the benefit.
     assert_eq!(rights_of(""), mailcraft_model::Rights::Edit);
 }
+
+/// A rule repeats by the event's own clock: 00:30 on the 30th in `W. Europe Standard Time` is
+/// the 29th evening in UTC, and the server is to keep the series on the day the owner sees.
+#[test]
+fn a_rule_repeats_on_the_day_the_start_is_told_by() {
+    let start = mailcraft_time::iso_to_timestamp("2026-11-29T23:30:00Z", 0).unwrap();
+    let event_of = |zone: &str, freq: Freq| RemoteEvent {
+        start,
+        end: start + 1800,
+        start_zone: zone.into(),
+        recurrence: Some(Recurrence { freq, interval: 1, ..Default::default() }),
+        ..Default::default()
+    };
+    let xml = calendar_item(&event_of("W. Europe Standard Time", Freq::Monthly), "UTC", None).write();
+    assert!(xml.contains("<t:DayOfMonth>30</t:DayOfMonth>"), "{xml}");
+    assert!(xml.contains("<t:StartDate>2026-11-30</t:StartDate>"), "{xml}");
+    // Without a zone of its own the mailbox's clock decides; for a UTC mailbox that is the UTC
+    // day, same as ever.
+    let xml = calendar_item(&event_of("", Freq::Monthly), "UTC", None).write();
+    assert!(xml.contains("<t:DayOfMonth>29</t:DayOfMonth>"), "{xml}");
+    assert!(xml.contains("<t:StartDate>2026-11-29</t:StartDate>"), "{xml}");
+    // The default weekday of a weekly rule comes from the same clock: the 29th is Sunday in
+    // UTC, the 30th Monday in the zone.
+    let xml = calendar_item(&event_of("W. Europe Standard Time", Freq::Weekly), "UTC", None).write();
+    assert!(xml.contains("<t:DaysOfWeek>Monday</t:DaysOfWeek>"), "{xml}");
+    let xml = calendar_item(&event_of("", Freq::Weekly), "UTC", None).write();
+    assert!(xml.contains("<t:DaysOfWeek>Sunday</t:DaysOfWeek>"), "{xml}");
+    // A change sends the rule by the zone its fields give, not by UTC.
+    let fields = EventFields {
+        time: Some(mailcraft_model::remote::EventTime { start, end: start + 1800, all_day: false }),
+        zones: Some(mailcraft_model::remote::EventZones { start: "W. Europe Standard Time".into(), end: "W. Europe Standard Time".into() }),
+        repeat: Some(mailcraft_model::remote::EventRepeat {
+            rule: Some(Recurrence { freq: Freq::Monthly, interval: 1, ..Default::default() }),
+            first: mailcraft_time::Date::new(2026, 11, 30).unwrap(),
+        }),
+        ..Default::default()
+    };
+    let xml = update_event(&fields, "event-9", "", false, "UTC").write();
+    assert!(xml.contains("<t:DayOfMonth>30</t:DayOfMonth>"), "{xml}");
+    assert!(xml.contains("<t:StartDate>2026-11-30</t:StartDate>"), "{xml}");
+}

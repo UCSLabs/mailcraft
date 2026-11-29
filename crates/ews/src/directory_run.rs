@@ -117,27 +117,53 @@ impl<E: HttpExchange> Run<'_, E> {
     ) -> Result<(), Asked> {
         let mailbox = request.mailbox.trim();
         let mailbox = (!mailbox.is_empty()).then_some(mailbox);
-        // What was changed here goes first, as mail does.
+        // What was changed here goes first, as mail does. A stop that ends the run — a refused
+        // sign-in, a busy server past its retries, the line gone — keeps the outcomes made so far
+        // and ends the directory: the next upload must not start with fresh retry counters, and
+        // the reads that follow would only meet the same stop. `sync_directory` says it.
+        let mut halted: Option<Stop> = None;
         if let Some(upload) = &request.changes {
             let mut uploaded = EventsUploaded { account: request.account, email: request.email.clone(), ..Default::default() };
             for op in upload.ops.iter().take(MAX_CHANGES) {
-                uploaded.outcomes.push(self.push_event(op, &upload.zone, &request.email).await);
+                let (outcome, stop) = self.push_event(op, &upload.zone, &request.email).await;
+                uploaded.outcomes.push(outcome);
+                if let Some(stop) = stop {
+                    halted = Some(stop);
+                    break;
+                }
             }
             out.uploaded = Some(uploaded);
         }
-        if let Some(upload) = &request.contact_changes {
+        if halted.is_none()
+            && let Some(upload) = &request.contact_changes
+        {
             let mut uploaded = ContactsUploaded { account: request.account, email: request.email.clone(), ..Default::default() };
             for op in upload.ops.iter().take(MAX_CHANGES) {
-                uploaded.outcomes.push(self.push_contact(op, mailbox).await);
+                let (outcome, stop) = self.push_contact(op, mailbox).await;
+                uploaded.outcomes.push(outcome);
+                if let Some(stop) = stop {
+                    halted = Some(stop);
+                    break;
+                }
             }
             out.contacts_uploaded = Some(uploaded);
         }
-        if let Some(upload) = &request.task_changes {
+        if halted.is_none()
+            && let Some(upload) = &request.task_changes
+        {
             let mut uploaded = TasksUploaded { account: request.account, email: request.email.clone(), ..Default::default() };
             for op in upload.ops.iter().take(MAX_CHANGES) {
-                uploaded.outcomes.push(self.push_task(op).await);
+                let (outcome, stop) = self.push_task(op).await;
+                uploaded.outcomes.push(outcome);
+                if let Some(stop) = stop {
+                    halted = Some(stop);
+                    break;
+                }
             }
             out.tasks_uploaded = Some(uploaded);
+        }
+        if let Some(stop) = halted {
+            return Err(Asked::Stop(stop));
         }
         // The account's own calendars, books and to-dos.
         if request.calendars {
@@ -342,11 +368,20 @@ impl<E: HttpExchange> Run<'_, E> {
                 if let Item::Event(event) = item
                     && event.kind == RemoteEventKind::SeriesMaster
                 {
+                    if masters.len() >= MAX_ITEMS {
+                        // More series than this device keeps: take what came so far and ask for
+                        // no further page — a list over the bound would be thrown away whole
+                        // rather than kept cut. The download stays marked not whole.
+                        break;
+                    }
                     if !event.uid.is_empty() {
                         by_uid.insert(event.uid.clone(), event.id.clone());
                     }
                     masters.push(*event);
                 }
+            }
+            if masters.len() >= MAX_ITEMS {
+                break;
             }
             if last || before == 0 {
                 // an unreadable master would look like a series the server dropped
@@ -406,12 +441,13 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                     if event.kind != RemoteEventKind::SeriesMaster {
+                        if download.events.len() >= MAX_ITEMS {
+                            // cut, and said so: a list over the bound would be thrown away whole
+                            download.complete = false;
+                            return Ok((download, false));
+                        }
                         download.events.push(*event);
                     }
-                }
-                if download.events.len() >= MAX_ITEMS {
-                    download.complete = false;
-                    return Ok((download, false));
                 }
             }
         }
@@ -531,20 +567,23 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(download)
     }
 
-    async fn push_event(&mut self, op: &mailcraft_model::remote::EventOp, zone: &str, email: &str) -> EventOutcome {
+    /// One event change to the server. Alongside the outcome it says whether the server stopped
+    /// the run for good (a refused sign-in, a busy server past its retries, the line gone): the
+    /// next upload must not start with fresh retry counters then.
+    async fn push_event(&mut self, op: &mailcraft_model::remote::EventOp, zone: &str, email: &str) -> (EventOutcome, Option<Stop>) {
         let zone = op.fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(zone);
         let mut outcome = EventOutcome { op: op.clone(), ..Default::default() };
         if op.remote.is_empty() && op.kind != mailcraft_model::remote::EventChangeKind::Create {
             outcome.result = EventResult::Refused;
             outcome.error = "the server's copy of this event is not known here".to_owned();
-            return outcome;
+            return (outcome, None);
         }
         if matches!(op.kind, mailcraft_model::remote::EventChangeKind::Create | mailcraft_model::remote::EventChangeKind::Update)
             && let Some(why) = yearly_cadence_refused(op)
         {
             outcome.result = EventResult::Refused;
             outcome.error = why;
-            return outcome;
+            return (outcome, None);
         }
         let result = match op.kind {
             mailcraft_model::remote::EventChangeKind::Respond => {
@@ -611,6 +650,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         };
+        let mut stopped = None;
         match result {
             Ok((id, key)) => {
                 outcome.result = EventResult::Done;
@@ -626,17 +666,16 @@ impl<E: HttpExchange> Run<'_, E> {
             Err(Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound)) => outcome.result = EventResult::Gone,
             Err(Asked::Code(ResponseCode::AccessDenied)) => outcome.result = EventResult::Denied,
             Err(Asked::Code(ResponseCode::ServerBusy)) => outcome.result = EventResult::Failed,
-            Err(Asked::Stop(Stop::Busy(seconds))) => {
+            Err(Asked::Stop(stop)) => {
                 outcome.result = EventResult::Failed;
-                outcome.retry_after = Some(seconds.max(1));
-            }
-            Err(Asked::Stop(Stop::Auth)) => {
-                outcome.result = EventResult::Failed;
-                outcome.error = "the server turned the sign-in down".to_owned();
-            }
-            Err(Asked::Stop(Stop::Unreachable | Stop::Tls)) => {
-                outcome.result = EventResult::Failed;
-                outcome.error = "the server couldn't be reached".to_owned();
+                match stop {
+                    Stop::Busy(seconds) => outcome.retry_after = Some(seconds.max(1)),
+                    Stop::Auth => outcome.error = "the server turned the sign-in down".to_owned(),
+                    Stop::Unreachable | Stop::Tls => outcome.error = "the server couldn't be reached".to_owned(),
+                    Stop::Cancelled => outcome.error = "the run was stopped".to_owned(),
+                    Stop::Line(text) => outcome.error = text.to_owned(),
+                }
+                stopped = Some(stop);
             }
             Err(Asked::Code(_)) => {
                 outcome.result = EventResult::Refused;
@@ -647,7 +686,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 outcome.error = "the server's answer couldn't be used".to_owned();
             }
         }
-        outcome
+        (outcome, stopped)
     }
 
     /// Tell the server about one contact change. A change writes only the fields the note names
@@ -655,7 +694,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// id the server made it under. The run's `mailbox` is the mailbox opened under this account,
     /// if any: its main contacts folder is the account's own for everything else, and the one
     /// asked for here.
-    async fn push_contact(&mut self, op: &ContactOp, mailbox: Option<&str>) -> ContactOutcome {
+    async fn push_contact(&mut self, op: &ContactOp, mailbox: Option<&str>) -> (ContactOutcome, Option<Stop>) {
         let mut outcome = ContactOutcome { op: op.clone(), ..Default::default() };
         let result = match op.kind {
             ContactChangeKind::Create => {
@@ -674,6 +713,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.ask(&element, &|reply| directory::deleted(reply)).await.map(|()| (String::new(), String::new()))
             }
         };
+        let mut stopped = None;
         match result {
             Ok((id, key)) => {
                 outcome.result = ContactResult::Done;
@@ -694,17 +734,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 outcome.error = "the server wants a newer copy of this contact".to_owned();
             }
             Err(Asked::Code(ResponseCode::ServerBusy)) => outcome.result = ContactResult::Failed,
-            Err(Asked::Stop(Stop::Busy(seconds))) => {
+            Err(Asked::Stop(stop)) => {
                 outcome.result = ContactResult::Failed;
-                outcome.retry_after = Some(seconds.max(1));
-            }
-            Err(Asked::Stop(Stop::Auth)) => {
-                outcome.result = ContactResult::Failed;
-                outcome.error = "the server turned the sign-in down".to_owned();
-            }
-            Err(Asked::Stop(Stop::Unreachable | Stop::Tls)) => {
-                outcome.result = ContactResult::Failed;
-                outcome.error = "the server couldn't be reached".to_owned();
+                match stop {
+                    Stop::Busy(seconds) => outcome.retry_after = Some(seconds.max(1)),
+                    Stop::Auth => outcome.error = "the server turned the sign-in down".to_owned(),
+                    Stop::Unreachable | Stop::Tls => outcome.error = "the server couldn't be reached".to_owned(),
+                    Stop::Cancelled => outcome.error = "the run was stopped".to_owned(),
+                    Stop::Line(text) => outcome.error = text.to_owned(),
+                }
+                stopped = Some(stop);
             }
             Err(Asked::Code(_)) => {
                 outcome.result = ContactResult::Refused;
@@ -715,15 +754,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 outcome.error = "the server's answer couldn't be used".to_owned();
             }
         }
-        outcome
+        (outcome, stopped)
     }
 
-    async fn push_task(&mut self, op: &mailcraft_model::remote_tasks::TaskOp) -> TaskOutcome {
+    async fn push_task(&mut self, op: &mailcraft_model::remote_tasks::TaskOp) -> (TaskOutcome, Option<Stop>) {
         let mut outcome = TaskOutcome { kind: op.kind, task: op.task, patch: op.patch.clone(), ..Default::default() };
         if op.id.is_empty() && op.kind != TaskOpKind::Create {
             outcome.result = TaskResult::Refused;
             outcome.error = "the server's copy of this to-do is not known here".to_owned();
-            return outcome;
+            return (outcome, None);
         }
         let task = task_from_patch(op);
         let result = match op.kind {
@@ -741,6 +780,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.ask(&element, &|reply| directory::acknowledged(reply, "UpdateItem")).await.map(|()| (String::new(), String::new()))
             }
         };
+        let mut stopped = None;
         match result {
             Ok((id, key)) => {
                 outcome.result = TaskResult::Done;
@@ -757,7 +797,18 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound)) => outcome.result = TaskResult::Gone,
             Err(Asked::Code(ResponseCode::AccessDenied)) => outcome.result = TaskResult::Denied,
-            Err(Asked::Stop(Stop::Busy(_))) => outcome.result = TaskResult::Failed,
+            Err(Asked::Stop(stop)) => {
+                outcome.result = TaskResult::Failed;
+                match stop {
+                    // (A to-do outcome carries no wait of its own; the run says how long.)
+                    Stop::Busy(_) => {}
+                    Stop::Auth => outcome.error = "the server turned the sign-in down".to_owned(),
+                    Stop::Unreachable | Stop::Tls => outcome.error = "the server couldn't be reached".to_owned(),
+                    Stop::Cancelled => outcome.error = "the run was stopped".to_owned(),
+                    Stop::Line(text) => outcome.error = text.to_owned(),
+                }
+                stopped = Some(stop);
+            }
             Err(Asked::Code(_)) => {
                 outcome.result = TaskResult::Refused;
                 outcome.error = "the server won't do it".to_owned();
@@ -767,7 +818,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 outcome.error = "the server's answer couldn't be used".to_owned();
             }
         }
-        outcome
+        (outcome, stopped)
     }
 }
 

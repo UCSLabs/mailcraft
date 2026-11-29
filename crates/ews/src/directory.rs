@@ -780,12 +780,12 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
             item = item.child(list.into_iter().fold(Element::new(name), |list, attendee| list.child(attendee)));
         }
     }
-    if let Some(rule) = &event.recurrence {
-        item = item.child(recurrence_element(rule, event));
-    }
     // An event may end in another zone than it starts in; the mailbox's own zone is the last
-    // word only when the event names none of its own.
+    // word only when the event names none of its own. A rule repeats by the start's clock.
     let start_zone = if event.start_zone.trim().is_empty() { zone.trim() } else { event.start_zone.trim() };
+    if let Some(rule) = &event.recurrence {
+        item = item.child(recurrence_element(rule, event, start_zone));
+    }
     let end_zone = if event.end_zone.trim().is_empty() { start_zone } else { event.end_zone.trim() };
     if !start_zone.is_empty() {
         item = item.child(Element::new("t:StartTimeZone").attr("Id", start_zone)).child(Element::new("t:EndTimeZone").attr("Id", end_zone));
@@ -896,61 +896,75 @@ fn appointment_state_flags() -> Element {
         .child(Element::new("t:Value").text("0"))
 }
 
-/// The `t:Recurrence` element of a rule, when the mailbox can say it.
-fn recurrence_element(rule: &Recurrence, event: &RemoteEvent) -> Element {
+/// The `t:Recurrence` element of a rule, when the mailbox can say it. `zone` is the zone the
+/// event's clock runs by: a rule repeats on the days that clock names, so its day, month and
+/// weekday come from there — a monthly series that starts 00:30 on the 30th in `W. Europe
+/// Standard Time` is on the 30th there and on the 29th in UTC, and the server is to keep it on
+/// the day the owner sees.
+fn recurrence_element(rule: &Recurrence, event: &RemoteEvent, zone: &str) -> Element {
     let start = if event.all_day {
         day_of(&mailcraft_time::format_iso_utc(event.start)).map(|day| DateTime::at_midnight(day).to_timestamp(0)).unwrap_or(event.start)
     } else {
         event.start
+    };
+    // The day `start` falls on where that clock runs. An all-day event's start is the day's own
+    // midnight already taken at UTC midnight, and converting it would move the day; without a
+    // named zone there is no clock but UTC's.
+    let day = if event.all_day || zone.trim().is_empty() {
+        day_of(&mailcraft_time::format_iso_utc(start))
+    } else {
+        match mailcraft_time::Zone::named(zone) {
+            Some(named) => Some(named.wall(start).date),
+            None => day_of(&mailcraft_time::format_iso_utc(start)),
+        }
     };
     let interval = rule.interval.clamp(1, 999).to_string();
     let mut pattern = match rule.freq {
         Freq::Daily => Element::new("t:DailyRecurrence").child(Element::new("t:Interval").text(&interval)),
         Freq::Weekly => Element::new("t:WeeklyRecurrence")
             .child(Element::new("t:Interval").text(&interval))
-            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, event))),
+            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, day))),
         Freq::Monthly if rule.nth.is_some() => Element::new("t:RelativeMonthlyRecurrence")
             .child(Element::new("t:Interval").text(&interval))
-            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, event)))
+            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, day)))
             .child(Element::new("t:DayOfWeekIndex").text(nth_name(rule.nth.unwrap_or(1)))),
         Freq::Yearly if rule.nth.is_some() => Element::new("t:RelativeYearlyRecurrence")
-            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, event)))
+            .child(Element::new("t:DaysOfWeek").text(&weekdays(rule, day)))
             .child(Element::new("t:DayOfWeekIndex").text(nth_name(rule.nth.unwrap_or(1))))
-            .child(Element::new("t:Month").text(month_name(day_of(&mailcraft_time::format_iso_utc(event.start))))),
+            .child(Element::new("t:Month").text(month_name(day))),
         Freq::Monthly => Element::new("t:AbsoluteMonthlyRecurrence")
             .child(Element::new("t:Interval").text(&interval))
-            .child(Element::new("t:DayOfMonth").text(&day_of(&mailcraft_time::format_iso_utc(event.start)).map_or(1, |d| d.day).to_string())),
+            .child(Element::new("t:DayOfMonth").text(&day.map_or(1, |d| d.day).to_string())),
         // Neither of the yearly patterns has an `Interval` in the schema, and the relative one no
         // cadence at all: a caller must refuse a rule that repeats every other year before it
         // gets here (`directory_run::yearly_cadence_refused`) — silently sending an annual rule
         // would change what repeats.
         Freq::Yearly => Element::new("t:AbsoluteYearlyRecurrence")
-            .child(Element::new("t:DayOfMonth").text(&day_of(&mailcraft_time::format_iso_utc(event.start)).map_or(1, |d| d.day).to_string()))
-            .child(Element::new("t:Month").text(month_name(day_of(&mailcraft_time::format_iso_utc(event.start))))),
+            .child(Element::new("t:DayOfMonth").text(&day.map_or(1, |d| d.day).to_string()))
+            .child(Element::new("t:Month").text(month_name(day))),
     };
     if pattern.name().is_empty() {
         pattern = Element::new("t:DailyRecurrence").child(Element::new("t:Interval").text(&interval));
     }
     // `StartDate` and `EndDate` are `xs:date`: the day alone, none of the clock.
     let day_text = |when: Timestamp| mailcraft_time::format_iso_utc(when).chars().take(10).collect::<String>();
+    let start_day = day.map(|d| d.iso()).unwrap_or_else(|| day_text(start));
     let range = if let Some(count) = rule.count {
         Element::new("t:NumberedRecurrence")
-            .child(Element::new("t:StartDate").text(&day_text(start)))
+            .child(Element::new("t:StartDate").text(&start_day))
             .child(Element::new("t:NumberOfOccurrences").text(&count.to_string()))
     } else if let Some(until) = rule.until {
-        Element::new("t:EndDateRecurrence")
-            .child(Element::new("t:StartDate").text(&day_text(start)))
-            .child(Element::new("t:EndDate").text(&until.iso()))
+        Element::new("t:EndDateRecurrence").child(Element::new("t:StartDate").text(&start_day)).child(Element::new("t:EndDate").text(&until.iso()))
     } else {
-        Element::new("t:NoEndRecurrence").child(Element::new("t:StartDate").text(&day_text(start)))
+        Element::new("t:NoEndRecurrence").child(Element::new("t:StartDate").text(&start_day))
     };
     Element::new("t:Recurrence").child(pattern).child(range)
 }
 
-fn weekdays(rule: &Recurrence, event: &RemoteEvent) -> String {
+fn weekdays(rule: &Recurrence, day: Option<Date>) -> String {
     let mut days = rule.by_day.clone();
     if days.is_empty()
-        && let Some(day) = day_of(&mailcraft_time::format_iso_utc(event.start))
+        && let Some(day) = day
     {
         days.push(day.weekday());
     }
@@ -1368,7 +1382,9 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
             Some(rule) => {
                 let (start, end, all_day) = fields.time.map_or((0, 0, false), |time| (time.start, time.end, time.all_day));
                 let event = RemoteEvent { start, end, all_day, ..RemoteEvent::default() };
-                put(set_field("t:CalendarItem", "calendar:Recurrence", recurrence_element(rule, &event)));
+                // The rule repeats by the clock of the zone the new start is told by.
+                let start_zone = fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(zone);
+                put(set_field("t:CalendarItem", "calendar:Recurrence", recurrence_element(rule, &event, start_zone)));
             }
             None => put(delete_field("calendar:Recurrence")),
         }
