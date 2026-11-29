@@ -17664,10 +17664,10 @@ msgstr[1] "De agendaserver heeft {n} nieuwe afspraken niet aangenomen: ze blijve
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server kept \"{title}\": it was changed there, or can't be deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be deleted from here. They are shown again."
-msgstr[0] "De agendaserver heeft \"{title}\" behouden: het is daar gewijzigd, of kan hier niet worden verwijderd. Het wordt weer getoond."
-msgstr[1] "De agendaserver heeft {n} afspraken behouden: ze zijn daar gewijzigd, of kunnen hier niet worden verwijderd. Ze worden weer getoond."
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "De agendaserver heeft \"{title}\" behouden: het is daar gewijzigd, of kan hier niet worden gewijzigd of verwijderd. Het wordt weer getoond."
+msgstr[1] "De agendaserver heeft {n} afspraken behouden: ze zijn daar gewijzigd, of kunnen hier niet worden gewijzigd of verwijderd. Ze worden weer getoond."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs

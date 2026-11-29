@@ -18284,11 +18284,11 @@ msgstr[2] "Kalendářový server nepřijal {n} nových událostí: zůstávají 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server kept \"{title}\": it was changed there, or can't be deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be deleted from here. They are shown again."
-msgstr[0] "Kalendářový server ponechal \"{title}\": byla tam změněna, nebo ji odsud nelze smazat. Znovu se zobrazuje."
-msgstr[1] "Kalendářový server ponechal {n} události: byly tam změněny, nebo je odsud nelze smazat. Znovu se zobrazují."
-msgstr[2] "Kalendářový server ponechal {n} událostí: byly tam změněny, nebo je odsud nelze smazat. Znovu se zobrazují."
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "Kalendářový server ponechal \"{title}\": byla tam změněna, nebo ji odsud nelze změnit ani smazat. Znovu se zobrazuje."
+msgstr[1] "Kalendářový server ponechal {n} události: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
+msgstr[2] "Kalendářový server ponechal {n} událostí: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs

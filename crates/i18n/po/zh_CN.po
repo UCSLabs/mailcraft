@@ -18223,9 +18223,9 @@ msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上�
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server kept \"{title}\": it was changed there, or can't be deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be deleted from here. They are shown again."
-msgstr[0] "日历服务器保留了“{title}”：它已在服务器上被更改，或无法从这里删除。它会重新显示。"
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "日历服务器保留了“{title}”：它已在服务器上被更改，或无法从这里更改或删除。它会重新显示。"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs

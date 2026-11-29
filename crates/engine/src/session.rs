@@ -1427,8 +1427,8 @@ pub struct Session {
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
     pub dav_generation: std::collections::HashMap<Id, u64>,
-    /// Each event a calendar server was last asked to make or change, as it was sent (#209 D6):
-    /// one changed again while the request was out goes up again once the answer comes. Never
+    /// Each event a calendar server was last asked to make, change or delete, as it was sent (#209
+    /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
     /// saved: a request out when the program ends brings no answer.
     pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
     /// The width and theme each message was last read at in each place (the reading pane, a window

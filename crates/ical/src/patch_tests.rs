@@ -14,7 +14,7 @@ const FRESH: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MailCraft//Mail
 
 #[test]
 fn only_what_changed_is_replaced_and_everything_else_stays_as_it_came() {
-    let out = patch_event(RAW, FRESH, &[]).unwrap();
+    let out = patch_event(RAW, FRESH, &["SUMMARY", "LOCATION", "DESCRIPTION", "DTSTART", "DTEND", "DURATION"]).unwrap();
     for kept in [
         "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC",
         "ATTACH;FMTTYPE=application/pdf:https://example.org/a-very-long-address-that-is-folded-over\r\n -two-lines.pdf",
@@ -42,7 +42,7 @@ fn only_what_changed_is_replaced_and_everything_else_stays_as_it_came() {
 }
 
 #[test]
-fn what_else_changed_is_taken_too_and_new_alarms_replace_the_old() {
+fn what_else_changed_is_taken_too_and_the_reminder_is_set_anew() {
     let fresh = FRESH.replace(
         "END:VEVENT",
         "CATEGORIES:Arbeit\r\nCLASS:PRIVATE\r\nRRULE:FREQ=WEEKLY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT",
@@ -73,6 +73,52 @@ fn a_document_of_more_than_one_event_or_out_of_order_is_not_changed() {
     assert!(patch_event("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VCALENDAR\r\n", FRESH, &[]).is_none());
     assert!(patch_event(" folded first\r\n", FRESH, &[]).is_none());
     assert!(patch_event(RAW, "", &[]).is_none());
+    // An event inside another component, which nothing would be written into.
+    let inside = RAW.replace("BEGIN:VEVENT", "BEGIN:X-FOO\r\nBEGIN:VEVENT").replace("END:VEVENT", "END:VEVENT\r\nEND:X-FOO");
+    assert!(patch_event(&inside, FRESH, &["SUMMARY"]).is_none());
+}
+
+#[test]
+fn what_did_not_change_is_not_written_anew() {
+    // A title with a joiner, a place and a description with parameters: only the time changed.
+    let raw = RAW.replace("SUMMARY:Alt\r\n", "SUMMARY;LANGUAGE=fa:می\u{200c}خواهم 👩\u{200d}🚀\r\nDESCRIPTION;ALTREP=\"cid:x\":Lang\r\n");
+    let out = patch_event(&raw, FRESH, &TIMES).unwrap();
+    for kept in ["SUMMARY;LANGUAGE=fa:می\u{200c}خواهم 👩\u{200d}🚀", "DESCRIPTION;ALTREP=\"cid:x\":Lang", "LOCATION:Raum 1"] {
+        assert!(out.contains(kept), "{kept} kept:\n{out}");
+    }
+    assert!(out.contains("20261202T090000") && !out.contains("20261201T100000") && !out.contains("SUMMARY:Neu"));
+    // Only the title: the times stay as the server wrote them, and no zone is added.
+    let out = patch_event(RAW, FRESH, &["SUMMARY"]).unwrap();
+    assert!(out.contains("SUMMARY:Neu") && out.contains("DTSTART;TZID=Europe/Berlin:20261201T100000") && !out.contains("Bangkok"), "{out}");
+}
+
+#[test]
+fn a_changed_reminder_leaves_the_other_alarms() {
+    let alarm = |action: &str, rest: &str| format!("BEGIN:VALARM\r\nACTION:{action}\r\n{rest}END:VALARM\r\n");
+    // A placeholder and one after the start (the reader takes neither), the reminder, an e-mail.
+    let none = alarm("NONE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z\r\n");
+    let late = alarm("DISPLAY", "TRIGGER:PT5M\r\n");
+    let mail = alarm("EMAIL", "TRIGGER:-P1D\r\nATTENDEE:mailto:ada@example.org\r\n");
+    let own = alarm("AUDIO", "ACKNOWLEDGED:20261101T080000Z\r\nTRIGGER:-PT15M\r\nX-OWN:kept\r\n");
+    let start = RAW.find("BEGIN:VALARM").unwrap();
+    let end = RAW.find("END:VEVENT").unwrap();
+    let with = |alarms: &str| format!("{}{alarms}{}", &RAW[..start], &RAW[end..]);
+    let raw = with(&format!("{none}{late}{own}{mail}"));
+    let minutes = |doc: &str| crate::parse(doc, &|_| 0).events[0].reminder_minutes;
+    assert_eq!(minutes(&raw), Some(15));
+    let fresh = FRESH.replace("END:VEVENT", "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\nEND:VEVENT");
+    let out = patch_event(&raw, &fresh, &["VALARM"]).unwrap();
+    assert!(out.contains(&format!("{none}{late}")) && out.contains(&mail), "{out}");
+    assert!(out.contains("BEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER:-PT30M\r\nX-OWN:kept\r\nEND:VALARM\r\n"), "{out}");
+    assert_eq!((out.matches("BEGIN:VALARM").count(), minutes(&out)), (4, Some(30)));
+    // Taken away: that one alone goes.
+    let out = patch_event(&raw, FRESH, &["VALARM"]).unwrap();
+    assert!(out.contains(&format!("{none}{late}{mail}")) && !out.contains("X-OWN"), "{out}");
+    // None to change: a new one is added, and is what is read.
+    let out = patch_event(&with(&format!("{none}{late}")), &fresh, &["VALARM"]).unwrap();
+    assert!(out.contains(&format!("{none}{late}")), "{out}");
+    assert_eq!(minutes(&out), Some(30));
+    assert_eq!(minutes(&patch_event(&with(""), &fresh, &["VALARM"]).unwrap()), Some(30));
 }
 
 proptest! {
@@ -80,6 +126,7 @@ proptest! {
     fn any_text_never_panics(raw in ".{0,400}", fresh in ".{0,400}") {
         let _ = patch_event(&raw, &fresh, &[]);
         let _ = patch_event(&raw, FRESH, &[]);
-        let _ = patch_event(RAW, &fresh, &[]);
+        let _ = patch_event(RAW, &fresh, &["VALARM"]);
+        let _ = patch_event(&RAW.replace("TRIGGER:-PT15M", &raw), FRESH, &["VALARM", "DTSTART"]);
     }
 }

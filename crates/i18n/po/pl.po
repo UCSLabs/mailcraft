@@ -18286,11 +18286,11 @@ msgstr[2] "Serwer kalendarzy nie przyjął {n} nowych wydarzeń: pozostają w ka
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server kept \"{title}\": it was changed there, or can't be deleted from here. It is shown again."
-msgid_plural "The calendar server kept {n} events: they were changed there, or can't be deleted from here. They are shown again."
-msgstr[0] "Serwer kalendarzy zachował \"{title}\": zostało tam zmienione albo nie można go stąd usunąć. Jest znowu widoczne."
-msgstr[1] "Serwer kalendarzy zachował {n} wydarzenia: zostały tam zmienione albo nie można ich stąd usunąć. Są znowu widoczne."
-msgstr[2] "Serwer kalendarzy zachował {n} wydarzeń: zostały tam zmienione albo nie można ich stąd usunąć. Są znowu widoczne."
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "Serwer kalendarzy zachował \"{title}\": zostało tam zmienione albo nie można go stąd zmienić ani usunąć. Jest znowu widoczne."
+msgstr[1] "Serwer kalendarzy zachował {n} wydarzenia: zostały tam zmienione albo nie można ich stąd zmienić ani usunąć. Są znowu widoczne."
+msgstr[2] "Serwer kalendarzy zachował {n} wydarzeń: zostały tam zmienione albo nie można ich stąd zmienić ani usunąć. Są znowu widoczne."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs

@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An event changed here, written into the document a calendar server sent (#209 D6):
-//! only the properties MailCraft changes are replaced; every other line of the document (alarms,
+//! only the properties that changed here are replaced; every other line of the document (alarms,
 //! attachments, another program's own properties, the zones it names) is kept as it came, folded
 //! as it came (RFC 5545 section 3.1).
 
-/// The properties of the event that are written anew: what the owner can change from here, and
-/// the stamps of a change.
-const REPLACED: [&str; 8] = ["SUMMARY", "LOCATION", "DESCRIPTION", "DTSTART", "DTEND", "DURATION", "DTSTAMP", "LAST-MODIFIED"];
+/// The properties of the event that are always written anew: the stamps of a change.
+const STAMPS: [&str; 2] = ["DTSTAMP", "LAST-MODIFIED"];
+
+/// Most alarms looked at for the one the reminder is (as many as the reader keeps).
+const MAX_ALARMS: usize = 16;
 
 /// Most lines a document may have to be changed here (a document is at most a megabyte).
 const MAX_LINES: usize = 100_000;
@@ -112,26 +114,70 @@ fn zones(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(String, std::ops::
     out
 }
 
-/// `raw` (the server's document of one event) with the event's [`REPLACED`] properties taken from
-/// `fresh` (a document [`crate::write_in`] made of the event as it is now), its `SEQUENCE` one
-/// higher, and the zones `fresh` names that `raw` lacks added; everything else as it came. `also`
-/// names more of the event's properties to take from `fresh` (what else changed: `CATEGORIES`,
-/// `RRULE`…); `VALARM` takes its alarms, the old ones all dropped. `None` when either is not a
-/// whole calendar of exactly one event (a series with changed occurrences is not changed this way).
-pub fn patch_event(raw: &str, fresh: &str, also: &[&str]) -> Option<String> {
+/// The groups of the alarm of `groups` that MailCraft shows as the event's reminder: the first
+/// the reader takes one from. Each is read by itself, with the event's times and the zones.
+fn reminder_alarm(groups: &[Group<'_>], paths: &[Vec<String>]) -> Option<std::ops::Range<usize>> {
+    let mut alarms: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut start = None;
+    for (at, (g, p)) in groups.iter().zip(paths).enumerate() {
+        if !is_event(p) || !in_alarm(g, p) {
+            continue;
+        }
+        if g.name == "BEGIN" {
+            start = Some(at);
+        } else if let Some(from) = start.take() {
+            alarms.push(from..at + 1);
+            if alarms.len() >= MAX_ALARMS {
+                break;
+            }
+        }
+    }
+    let lines = |range: std::ops::Range<usize>| groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().copied());
+    let times = groups.iter().zip(paths).filter(|(g, p)| is_event(p) && TIMES.contains(&g.name.as_str())).flat_map(|(g, _)| g.lines.iter().copied());
+    let mut head: Vec<&str> = vec!["BEGIN:VCALENDAR"];
+    head.extend(zones(groups, paths).into_iter().flat_map(|(_, range)| lines(range)));
+    head.push("BEGIN:VEVENT");
+    head.extend(times);
+    alarms.into_iter().find(|alarm| {
+        let mut doc = head.clone();
+        doc.extend(lines(alarm.clone()));
+        doc.extend(["END:VEVENT", "END:VCALENDAR", ""]);
+        crate::parse(&doc.join("\r\n"), &|_| 0).events.first().is_some_and(|e| e.reminder_minutes.is_some())
+    })
+}
+
+/// The properties that say when the event is: named together in what changed, or not at all.
+pub const TIMES: [&str; 3] = ["DTSTART", "DTEND", "DURATION"];
+
+/// `raw` (the server's document of one event) with the event's `changed` properties (`SUMMARY`,
+/// [`TIMES`], `CATEGORIES`…) taken from `fresh` (a document [`crate::write_in`] made of the event
+/// as it is now), its stamps new, its `SEQUENCE` one higher, and, with the times, the zones `fresh`
+/// names that `raw` lacks added; everything else as it came. `VALARM` gives the alarm that is the
+/// reminder the trigger of `fresh`'s (added when there is none, dropped when `fresh` has none);
+/// every other alarm stays. `None` when either is not a whole calendar of exactly one event (a
+/// series with changed occurrences is not changed this way).
+pub fn patch_event(raw: &str, fresh: &str, changed: &[&str]) -> Option<String> {
     let (old, new) = (groups(raw)?, groups(fresh)?);
     let (old_paths, new_paths) = (paths(&old)?, paths(&new)?);
-    if events(&old) != 1 || events(&new) != 1 {
+    let top = |p: &Vec<String>| is_event(p);
+    if events(&old) != 1 || events(&new) != 1 || !old_paths.iter().any(top) || !new_paths.iter().any(top) {
         return None;
     }
-    let alarms = also.contains(&"VALARM");
-    let wanted = |g: &Group<'_>, p: &[String]| {
-        (alarms && in_alarm(g, p)) || (is_event(p) && (REPLACED.contains(&g.name.as_str()) || also.contains(&g.name.as_str())))
-    };
+    let wanted = |g: &Group<'_>, p: &[String]| is_event(p) && (STAMPS.contains(&g.name.as_str()) || changed.contains(&g.name.as_str()));
+    let alarms = changed.contains(&"VALARM");
+    let new_alarm: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| alarms && in_alarm(g, p)).map(|(g, _)| g).collect();
+    let mut trigger = new_alarm.iter().find(|g| g.name == "TRIGGER");
+    let stays = trigger.is_some();
+    let reminder = if alarms { reminder_alarm(&old, &old_paths) } else { None };
+    // (A new one goes before the others: the reader takes the first as the reminder.)
+    let mut adding = if reminder.is_none() { new_alarm.as_slice() } else { &[] };
     let taken: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| wanted(g, p)).map(|(g, _)| g).collect();
     let have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
-    let missing: Vec<std::ops::Range<usize>> =
-        zones(&new, &new_paths).into_iter().filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid)).map(|(_, r)| r).collect();
+    let missing: Vec<std::ops::Range<usize>> = if changed.contains(&"DTSTART") { zones(&new, &new_paths) } else { Vec::new() }
+        .into_iter()
+        .filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid))
+        .map(|(_, r)| r)
+        .collect();
     let sequence = old
         .iter()
         .zip(&old_paths)
@@ -143,7 +189,7 @@ pub fn patch_event(raw: &str, fresh: &str, also: &[&str]) -> Option<String> {
         out.push_str(line);
         out.push_str("\r\n");
     };
-    for (g, path) in old.iter().zip(&old_paths) {
+    for (at, (g, path)) in old.iter().zip(&old_paths).enumerate() {
         let opens_event = g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT");
         if opens_event {
             for range in &missing {
@@ -154,11 +200,28 @@ pub fn patch_event(raw: &str, fresh: &str, also: &[&str]) -> Option<String> {
         }
         // (The END of the event is the event's own line: its path is the calendar's.)
         let closes_event = g.name == "END" && value(g).eq_ignore_ascii_case("VEVENT") && path.len() == 1;
+        if closes_event || (g.name == "BEGIN" && in_alarm(g, path) && is_event(path)) {
+            for line in std::mem::take(&mut adding).iter().flat_map(|g| g.lines.iter()) {
+                push(line);
+            }
+        }
         if closes_event {
             for line in taken.iter().flat_map(|g| g.lines.iter()) {
                 push(line);
             }
             push(&format!("SEQUENCE:{sequence}"));
+        }
+        if reminder.as_ref().is_some_and(|r| r.contains(&at)) {
+            // The reminder: all of it stays but when it goes off, and that it was seen.
+            if !stays || (path.len() == 3 && g.name == "ACKNOWLEDGED") {
+                continue;
+            }
+            if path.len() == 3 && g.name == "TRIGGER" {
+                for line in trigger.take().into_iter().flat_map(|t| t.lines.iter()) {
+                    push(line);
+                }
+                continue;
+            }
         }
         let replaced = wanted(g, path) || (is_event(path) && g.name == "SEQUENCE");
         if !replaced {

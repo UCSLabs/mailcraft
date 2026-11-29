@@ -140,7 +140,8 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
 fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     let id = target(s, v)?;
     let Some(e) = s.mailbox.event(id).filter(|e| remote::dav_addable(&s.mailbox, e.calendar)).cloned() else { return Ok(None) };
-    if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() {
+    // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
+    if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() || part(s, &e, v)? != Part::Series {
         return Err(fail(
             "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.",
         ));
