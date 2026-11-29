@@ -10275,8 +10275,9 @@ msgstr "Feladat kezelése"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "a ManageSieve STARTTLS-sel válik biztonságossá, nem az első bájttól titkosított"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -26434,8 +26435,15 @@ msgstr "A OpenPGP kulcs nagyobb, mint egy nyilvános kulcs."
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "a Sieve-szkript nem UTF-8 szöveg, ezért a MailCraft nem tudja úgy módosítani, hogy ne torzítsa el"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "a Sieve-kiszolgáló utolsó válasza nem lett végig beolvasva, ezért ezen a kapcsolaton több nem kerül elküldésre"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27291,8 +27299,9 @@ msgstr "a szerver nem fogadta el: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "a szerveren több Sieve-szkript van, mint amennyit a MailCraft beolvas ({n})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27314,8 +27323,9 @@ msgstr "a kiszolgáló megtartja ezt a mappát: nem lehet átnevezni, áthelyezn
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "a szerver olyan Sieve-szkriptet listázott, amelynek a nevét a MailCraft nem tudja használni"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -27527,8 +27537,9 @@ msgstr "a szerver Sieve-szkriptjei nem tudnak felismerni a értekezlet-meghívá
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "a szerver válasza egy parancsra túl hosszú"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

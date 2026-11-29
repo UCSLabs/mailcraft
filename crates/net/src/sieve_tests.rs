@@ -364,6 +364,7 @@ fn a_server_that_says_nothing_is_said_to_say_nothing() {
         // A TLS hello was the one thing sent, on a connection of its own; nothing went on the first.
         assert_eq!(fake.world().connections, 2);
         assert!(fake.world().log.is_empty());
+        hello_reached_the_second_connection(&fake);
     }
 }
 
@@ -376,6 +377,22 @@ fn a_port_that_expects_encryption_from_the_start_is_named() {
     let SieveError::Reach(reach) = &err else { panic!("{err:?}") };
     assert!(reach.advice().to_string().contains("ssl = no"));
     assert_eq!(fake.world().connections, 2);
+    hello_reached_the_second_connection(&fake);
+}
+
+/// The second connection to a silent server got a TLS hello: waited for (the fake keeps what it
+/// received on its own thread), not taken for granted.
+fn hello_reached_the_second_connection(fake: &FakeSieve) {
+    let started = Instant::now();
+    loop {
+        let sent: Vec<u8> = fake.world().unheard.iter().filter(|(n, _)| *n == 2).flat_map(|(_, b)| b.clone()).collect();
+        if sent.len() >= 2 {
+            assert!(matches!(sent.as_slice(), [0x16, 0x03, ..]), "{sent:?}");
+            return;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "no hello reached the second connection: {sent:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -645,14 +662,21 @@ fn a_stop_while_waiting_for_a_greeting_makes_no_second_connection() {
     let fake = Fake::sieve(SieveWorld { opening: Opening::Silent, ..world() });
     let (account, server) = account(&fake);
     let stop = std::sync::atomic::AtomicBool::new(false);
-    let patience = Patience { io: Duration::from_millis(600), ..Patience::default() };
+    // A wait far longer than the test: the stop, not the wait running out, ends it.
+    let patience = Patience { io: Duration::from_secs(30), ..Patience::default() };
+    let started = Instant::now();
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(100));
+            // Once the fake has the connection, the client is waiting for its greeting.
+            while fake.world().connections == 0 && started.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
         });
-        assert!(read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).is_err());
+        let err = read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).unwrap_err();
+        assert!(err.to_string().contains(crate::transport::STOPPED), "{err}");
     });
+    assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     assert_eq!(fake.world().connections, 1);
 }
 
@@ -711,9 +735,14 @@ fn the_fake_refuses_a_literal_larger_than_any_script_before_making_room_for_it()
     let (mut reader, mut tcp) = raw(&fake);
     reply(&mut reader);
     tcp.write_all(b"PUTSCRIPT \"a\" {18446744073709551615+}\r\n").unwrap();
-    // The connection is closed: nothing was allocated or read for it.
+    // The connection is closed: nothing was allocated or read for it. Closed, not merely quiet: a
+    // read that times out fails the test.
     let mut rest = Vec::new();
-    let _ = reader.read_to_end(&mut rest);
+    match reader.read_to_end(&mut rest) {
+        Ok(_) => {}
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted) => {}
+        Err(e) => panic!("the connection wasn't closed: {e}"),
+    }
     assert!(rest.is_empty());
     assert!(fake.world().scripts.is_empty());
 }
@@ -737,8 +766,19 @@ fn a_tls_alert_that_comes_a_byte_at_a_time_is_still_known_as_tls() {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
     let peer = std::thread::spawn(move || {
-        let (mut tcp, _) = listener.accept().unwrap();
+        // Bounded waits: should the probe give up early, the peer doesn't wait for ever.
+        let started = Instant::now();
+        let mut tcp = loop {
+            match listener.accept() {
+                Ok((tcp, _)) => break tcp,
+                Err(_) if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(5)),
+                Err(e) => panic!("no connection came: {e}"),
+            }
+        };
+        tcp.set_nonblocking(false).unwrap();
+        tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let mut hello = [0u8; 64];
         let _ = tcp.read(&mut hello).unwrap();
         tcp.write_all(&[0x15]).unwrap();
@@ -748,8 +788,123 @@ fn a_tls_alert_that_comes_a_byte_at_a_time_is_still_known_as_tls() {
         std::thread::sleep(Duration::from_millis(200));
     });
     let server = Server { host: "127.0.0.1".into(), port, security: Security::None };
-    let answer = crate::transport::answer_to_hello(&server, crate::transport::Service::ManageSieve, Duration::from_secs(5), Duration::from_secs(5));
+    let answer = crate::transport::answer_to_hello(&server, crate::transport::Service::ManageSieve, Duration::from_secs(5), Duration::from_secs(5), None);
     peer.join().unwrap();
     assert!(crate::transport::is_tls_record(&answer), "{answer:?}");
     assert_eq!(LooksLike::of(&answer), Some(LooksLike::Tls));
+}
+
+/// The same without a socket, so the first read surely brings the alert's first byte alone.
+#[test]
+fn an_answer_whose_first_read_brings_one_byte_of_a_tls_record_is_read_on() {
+    let mut pieces = vec![vec![0x15u8], vec![0x03, 0x03, 0x00, 0x02], vec![0x02, 0x28]].into_iter();
+    let mut read = |buf: &mut [u8]| -> std::io::Result<usize> {
+        let piece = pieces.next().unwrap_or_default();
+        buf[..piece.len()].copy_from_slice(&piece);
+        Ok(piece.len())
+    };
+    let answer = crate::transport::first_bytes(&mut read);
+    assert_eq!(answer, [0x15, 0x03, 0x03, 0x00, 0x02]);
+    // A first byte that can't begin a record isn't read on from.
+    let mut pieces = vec![vec![b'*'], vec![b' ', b'O', b'K']].into_iter();
+    let mut read = |buf: &mut [u8]| -> std::io::Result<usize> {
+        let piece = pieces.next().unwrap_or_default();
+        buf[..piece.len()].copy_from_slice(&piece);
+        Ok(piece.len())
+    };
+    assert_eq!(crate::transport::first_bytes(&mut read), b"*");
+}
+
+/// Stopped while the TLS hello to a silent server is answered: the stop is seen during that wait,
+/// and no reason is made of it.
+#[test]
+fn a_stop_while_the_tls_hello_is_answered_is_seen_at_once() {
+    let fake = Fake::sieve(SieveWorld { opening: Opening::Silent, ..world() });
+    let (account, server) = account(&fake);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    // The greeting is waited for briefly; the hello's answer (as long again) is cut short.
+    let patience = Patience { io: Duration::from_secs(4), ..Patience::default() };
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while fake.world().connections < 2 && started.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let err = read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).unwrap_err();
+        assert!(!matches!(err, SieveError::Reach(_)), "{err:?}");
+        assert!(err.to_string().contains(crate::transport::STOPPED), "{err}");
+    });
+    // The greeting's wait (4 s) and a moment, not the hello's 4 s on top.
+    assert!(started.elapsed() < Duration::from_secs(7), "{:?}", started.elapsed());
+    assert_eq!(fake.world().connections, 2);
+}
+
+/// A banner that comes in pieces is still known by its first words, not by its first piece.
+#[test]
+fn a_banner_that_comes_in_pieces_is_still_known() {
+    let fake = Fake::sieve(SieveWorld { opening: Opening::Trickles(b"* OK [CAPABILITY IMAP4rev1] ready\r\n".to_vec()), ..world() });
+    let (account, mut server) = account(&fake);
+    server.security = Security::StartTls;
+    let patience = Patience { io: Duration::from_secs(5), ..Patience::default() };
+    let err = read_with(&account, &server, PASSWORD, "mailcraft", &patience, None).unwrap_err();
+    assert!(matches!(&err, SieveError::Reach(Reach::NotManageSieve { looks_like: Some(LooksLike::Imap), .. })), "{err:?}");
+}
+
+/// The capabilities are the ones the server says once signed in: they may change then (RFC 5804
+/// §1.7).
+#[test]
+fn the_extensions_are_the_ones_said_after_signing_in() {
+    let fake = Fake::sieve(SieveWorld { extensions: "fileinto".into(), extensions_signed_in: Some("fileinto vacation".into()), ..world() });
+    let (account, server) = account(&fake);
+    let state = read(&account, &server, PASSWORD, "mailcraft").unwrap();
+    assert!(state.has_extension("vacation"), "{state:?}");
+}
+
+/// Another program makes its own script active while MailCraft's is written: the listing read
+/// again before SETACTIVE sees it, and it stays active.
+#[test]
+fn a_script_made_active_elsewhere_during_a_write_stays_active() {
+    let fake = Fake::sieve(SieveWorld {
+        scripts: vec![("theirs".into(), "keep;".into())],
+        meanwhile: Some(("PUTSCRIPT", Some("theirs".into()))),
+        ..world()
+    });
+    let (account, server) = account(&fake);
+    let written = write(&account, &server, PASSWORD, &change(OURS, None)).unwrap();
+    assert!(matches!(&written, Written::AnotherActive { active, .. } if active == "theirs"), "{written:?}");
+    let world = fake.world();
+    assert!(!world.heard("SETACTIVE"));
+    assert_eq!((world.active.as_deref(), world.script("mailcraft")), (Some("theirs"), Some(OURS)));
+}
+
+/// The owner's script made inactive elsewhere while its text was read: the listing, read after the
+/// text, sees it, and nothing is written.
+#[test]
+fn the_owners_script_switched_off_while_it_was_read_is_not_written() {
+    let fake = Fake::sieve(SieveWorld { meanwhile: Some(("GETSCRIPT", Some("spare".into()))), ..theirs_world() });
+    let (account, server) = account(&fake);
+    let read_digest = digest(THEIRS);
+    let change = OwnChange { name: "roundcube", text: "keep;\r\n", read: &read_digest };
+    assert!(matches!(write_own(&account, &server, PASSWORD, &change).unwrap(), OwnWritten::Changed { .. }));
+    let world = fake.world();
+    assert!(!world.heard("PUTSCRIPT"));
+    assert_eq!(world.script("roundcube"), Some(THEIRS));
+}
+
+/// The fake refuses to delete a script it doesn't have, as RFC 5804 §2.10 says.
+#[test]
+fn the_fake_refuses_to_delete_a_script_it_doesnt_have() {
+    let fake = Fake::sieve(SieveWorld { scripts: vec![("old".into(), "keep;".into())], ..world() });
+    let (mut reader, mut tcp) = raw(&fake);
+    reply(&mut reader);
+    let sign_in = mailcraft_charset::base64::STANDARD.encode(format!("\0ada\0{PASSWORD}"));
+    std::io::Write::write_all(&mut tcp, format!("AUTHENTICATE \"PLAIN\" \"{sign_in}\"\r\n").as_bytes()).unwrap();
+    assert!(reply(&mut reader).last().unwrap().starts_with("OK"));
+    std::io::Write::write_all(&mut tcp, b"DELETESCRIPT \"gone\"\r\n").unwrap();
+    assert!(reply(&mut reader).last().unwrap().starts_with("NO (NONEXISTENT)"));
+    std::io::Write::write_all(&mut tcp, b"DELETESCRIPT \"old\"\r\n").unwrap();
+    assert_eq!(reply(&mut reader).last().map(String::as_str), Some("OK"));
+    assert!(fake.world().scripts.is_empty());
 }

@@ -10311,8 +10311,9 @@ msgstr "Správa úkolu"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "ManageSieve se zabezpečuje pomocí STARTTLS, nešifruje se od prvního bajtu"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -26524,8 +26525,15 @@ msgstr "klíč OpenPGP je větší, než jaký se uchovává jako veřejný klí
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "skript Sieve není text v UTF-8, takže ho MailCraft nemůže změnit, aniž by ho poškodil"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "poslední odpověď serveru Sieve nebyla přečtena až do konce, takže se tímto spojením už nic dalšího neposílá"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27381,8 +27389,9 @@ msgstr "server pozdravil odmítnutím: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "server má více skriptů Sieve, než MailCraft načte ({n})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27404,8 +27413,9 @@ msgstr "tuto složku uchovává server: nelze ji přejmenovat, přesunout ani od
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "server uvedl skript Sieve, jehož název MailCraft nemůže použít"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -27617,8 +27627,9 @@ msgstr "skripty Sieve na serveru neumějí rozpoznat pozvánky na schůzky"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "odpověď serveru na jeden příkaz je příliš dlouhá"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

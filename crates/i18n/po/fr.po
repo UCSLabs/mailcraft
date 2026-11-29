@@ -10240,8 +10240,9 @@ msgstr "Gérer la tâche"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "ManageSieve est sécurisé par STARTTLS, et non chiffré dès le premier octet"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -26341,8 +26342,15 @@ msgstr "la clé OpenPGP est plus volumineuse que ce qu'une clé publique peut ê
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "le script Sieve n'est pas du texte UTF-8, et MailCraft ne peut pas le modifier sans l'altérer"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "la dernière réponse du serveur Sieve n'a pas été lue jusqu'au bout, donc plus rien n'est envoyé sur cette connexion"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27198,8 +27206,9 @@ msgstr "le serveur a salué par un refus : {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "le serveur a plus de scripts Sieve que MailCraft n'en lit ({n})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27221,8 +27230,9 @@ msgstr "le serveur conserve ce dossier : il ne peut être ni renommé, ni dép
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "le serveur a listé un script Sieve dont MailCraft ne peut pas utiliser le nom"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -27434,8 +27444,9 @@ msgstr "les scripts Sieve du serveur ne peuvent pas reconnaître les invitations
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "la réponse du serveur à une commande est trop longue"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

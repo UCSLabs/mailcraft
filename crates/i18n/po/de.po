@@ -9716,8 +9716,9 @@ msgstr "Aufgabe verwalten"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "ManageSieve wird mit STARTTLS abgesichert, nicht ab dem ersten Byte verschlüsselt"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -25059,8 +25060,15 @@ msgstr "der OpenPGP-Schlüssel ist größer als ein gespeicherter öffentlicher 
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "das Sieve-Skript ist kein UTF-8-Text, und MailCraft kann es nicht ändern, ohne es zu verfälschen"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "die letzte Antwort des Sieve-Servers wurde nicht bis zum Ende gelesen, daher wird über diese Verbindung nichts mehr gesendet"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -25881,8 +25889,9 @@ msgstr "Der Server hat mit einer Ablehnung gegrüßt: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "der Server hat mehr Sieve-Skripte, als MailCraft liest ({n})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -25903,8 +25912,9 @@ msgstr "der Server behält diesen Ordner: Er kann nicht umbenannt, verschoben od
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "der Server hat ein Sieve-Skript aufgeführt, dessen Namen MailCraft nicht verwenden kann"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -26113,8 +26123,9 @@ msgstr "die Sieve-Skripte des Servers können Besprechungseinladungen nicht erke
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "die Antwort des Servers auf einen Befehl ist zu lang"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

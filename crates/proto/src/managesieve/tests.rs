@@ -351,3 +351,106 @@ fn capabilities_can_be_asked_for_again() {
     });
     assert_eq!(s.sent(), "CAPABILITY\r\n");
 }
+
+/// LOGOUT is answered `OK` (RFC 5804 §2.3): a refusal or an answer that isn't one is an error,
+/// and so is a LOGOUT that couldn't be sent; `BYE` or a hang-up after it is a goodbye.
+#[test]
+fn a_refused_or_garbled_logout_is_an_error() {
+    let mut s = Script::new(format!("{GREETING}NO \"Not now\"\r\n"));
+    assert_eq!(rejected(ManageSieve::connect(&mut s).unwrap().logout()), "Not now");
+    let mut s = Script::new(format!("{GREETING}WHAT\r\n"));
+    assert!(matches!(ManageSieve::connect(&mut s).unwrap().logout(), Err(ProtoError::Protocol(_))));
+    // A session an error before left broken sends nothing, LOGOUT included.
+    let mut rows = "\"x\"\r\n".repeat(MAX_DATA_LINES + 1);
+    rows.push_str("OK\r\n");
+    let mut s = Script::whole(format!("{GREETING}{rows}"));
+    let mut sieve = ManageSieve::connect(&mut s).unwrap();
+    assert!(sieve.list_scripts().is_err());
+    assert!(sieve.logout().is_err());
+    assert_eq!(s.sent(), "LISTSCRIPTS\r\n");
+}
+
+/// Only QUOTA and its kinds say there is no room; another code that begins with the same letters
+/// is a refusal like any other.
+#[test]
+fn havespace_takes_quota_and_its_kinds_only() {
+    session("NO (QUOTA) \"Over\"\r\nNO (QUOTA/MAXSCRIPTS) \"Too many\"\r\nNO (QUOTAX) \"Something else\"\r\n", |sieve| {
+        assert!(!sieve.have_space("a", 1).unwrap());
+        assert!(!sieve.have_space("a", 1).unwrap());
+        assert_eq!(rejected(sieve.have_space("a", 1)), "Something else");
+    });
+}
+
+/// A response code not known here is passed over whole, lists nested in it and all (RFC 5804 §4):
+/// a script the server stored is stored.
+#[test]
+fn an_unknown_response_code_with_nested_arguments_is_passed_over() {
+    session("OK (EXAMPLE (DETAIL (MORE) 3) \"x\") \"Stored.\"\r\nOK (WARNINGS (LINE 2)) \"line 2: odd\"\r\n", |sieve| {
+        assert_eq!(sieve.put_script("mailcraft", "keep;").unwrap(), None);
+        assert_eq!(sieve.put_script("mailcraft", "keep;").unwrap().as_deref(), Some("line 2: odd"));
+    });
+}
+
+/// ARABIC LETTER MARK turns the direction of text too: it goes, Arabic letters stay.
+#[test]
+fn the_arabic_letter_mark_is_taken_out_of_a_servers_words() {
+    assert_eq!(kept_text("line\u{061c} 2: \u{0639}\u{0631}\u{0628}\u{064a}"), "line 2: \u{0639}\u{0631}\u{0628}\u{064a}");
+}
+
+/// RFC 5804 has at most one active script: a listing with two is refused whole, as which of them
+/// runs isn't known.
+#[test]
+fn a_listing_with_two_active_scripts_is_refused() {
+    session("\"a\" ACTIVE\r\n\"b\" ACTIVE\r\nOK\r\n", |sieve| {
+        assert!(matches!(sieve.list_scripts(), Err(ProtoError::Protocol(_))));
+    });
+    session("\"a\"\r\n\"b\" ACTIVE\r\n\"c\"\r\nOK\r\n", |sieve| {
+        assert_eq!(sieve.list_scripts().unwrap().iter().filter(|s| s.active).count(), 1);
+    });
+}
+
+/// After an answer that wasn't read to its end, nothing more is sent: the rest of it would be
+/// taken for the next command's answer (its `OK` for a SETACTIVE the server refused). After a
+/// whole `NO`, or a command refused before it was sent, the session goes on.
+#[test]
+fn a_session_with_an_answer_left_unread_sends_nothing_more() {
+    let mut rows = "\"x\"\r\n".repeat(MAX_DATA_LINES + 1);
+    rows.push_str("OK\r\nNO \"refused\"\r\n");
+    let mut s = Script::whole(format!("{GREETING}{rows}"));
+    let mut sieve = ManageSieve::connect(&mut s).unwrap();
+    assert!(sieve.list_scripts().is_err());
+    let err = sieve.set_active("mailcraft").unwrap_err();
+    assert!(matches!(&err, ProtoError::Protocol(why) if why.to_string().contains("wasn't read to its end")), "{err:?}");
+    assert!(format!("{sieve:?}").contains("broken: true"));
+    drop(sieve);
+    assert_eq!(s.sent(), "LISTSCRIPTS\r\n");
+
+    let s = session("NO \"Huh\"\r\nOK\r\n", |sieve| {
+        assert!(sieve.set_active("bad\nname").is_err());
+        assert_eq!(rejected(sieve.set_active("a")), "Huh");
+        sieve.set_active("b").unwrap();
+    });
+    assert_eq!(s.sent(), "SETACTIVE \"a\"\r\nSETACTIVE \"b\"\r\n");
+}
+
+/// The server's own words (its IMPLEMENTATION, which a careless one could fill with what it was
+/// sent) stay out of the session's debug output.
+#[test]
+fn the_servers_words_stay_out_of_the_sessions_debug_output() {
+    let server = "\"IMPLEMENTATION\" \"Sieve for ada hunter2\"\r\n\"SASL\" \"PLAIN\"\r\n\"SIEVE\" \"fileinto\"\r\nOK\r\n";
+    let sieve = ManageSieve::connect(Script::new(server)).unwrap();
+    assert_eq!(sieve.capabilities().implementation, "Sieve for ada hunter2");
+    let shown = format!("{sieve:?}");
+    assert!(!shown.contains("hunter2") && !shown.contains("fileinto"), "{shown}");
+    assert!(shown.contains("extensions: 1"), "{shown}");
+}
+
+/// A string whose escapes would take it past 1024 octets between the quotes goes as a literal.
+#[test]
+fn escapes_count_towards_the_quoted_limit() {
+    let quotes = vec![b'"'; 513];
+    assert!(string(&quotes).starts_with(b"{513+}\r\n"));
+    let fits = vec![b'"'; 512];
+    let sent = string(&fits);
+    assert_eq!((sent.first(), sent.len()), (Some(&b'"'), 1024 + 2));
+}
