@@ -10,19 +10,24 @@ use mailcraft_engine::Session;
 use mailcraft_engine::cmd::contacts_remote::{default_contact_folder, home, not_sent, read_only};
 use mailcraft_engine::cmd::people::contact_accounts;
 use mailcraft_engine::cmd::tasks_remote::{local_task_count, task_accounts};
-use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAIN_FOLDER_NAME};
+use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAIN_FOLDER_NAME, local_only};
 use mailcraft_model::{Id, Labeled, LocalTasks, Mailbox};
 
 use crate::queries::{account_kind, bad, task_record};
-use crate::records::{AccountRecord, ContactFolderRecord, ContactFolders, LabeledRecord, PersonDetail, TaskDetail, TaskSetup};
+use crate::records::{AccountRecord, AlreadyThere, ContactFolderRecord, ContactFolders, LabeledRecord, PersonDetail, TaskDetail, TaskSetup};
 use crate::text::{self, MAX_ADDRESS, MAX_LISTED, MAX_NAME, MAX_PEOPLE_IN_ITEM};
 use crate::{Core, CoreError};
 
 /// The longest note of a task that is handed over.
 const MAX_NOTES: usize = 8_000;
 
-fn labeled(items: &[Labeled], max: usize) -> Vec<LabeledRecord> {
-    text::first(items, MAX_PEOPLE_IN_ITEM, |l| LabeledRecord { label: text::clip(&l.label, MAX_NAME), value: text::clip(&l.value, max) })
+/// The entries, each marked when it is at one of the positions `local` names.
+fn labeled(items: &[Labeled], max: usize, local: &[usize]) -> Vec<LabeledRecord> {
+    text::first(items.iter().enumerate(), MAX_PEOPLE_IN_ITEM, |(at, l)| LabeledRecord {
+        label: text::clip(&l.label, MAX_NAME),
+        value: text::clip(&l.value, max),
+        local_only: local.binary_search(&at).is_ok(),
+    })
 }
 
 fn folder_kind(owner: &FolderOwner) -> &'static str {
@@ -116,6 +121,7 @@ impl Core {
     pub async fn person(&self, id: u64) -> Result<PersonDetail, CoreError> {
         self.call(move |s| {
             let c = s.mailbox.contacts.get(&id).ok_or_else(|| bad("there is no such person"))?;
+            let local = local_only(&s.mailbox, c);
             Ok(PersonDetail {
                 rev: s.rev(),
                 id: c.id,
@@ -123,11 +129,12 @@ impl Core {
                 company: text::clip(&c.company, MAX_NAME),
                 title: text::clip(&c.title, MAX_NAME),
                 department: text::clip(&c.department, MAX_NAME),
-                emails: labeled(&c.emails, MAX_ADDRESS),
-                phones: labeled(&c.phones, MAX_NAME),
-                addresses: text::first(&c.addresses, MAX_PEOPLE_IN_ITEM, |a| LabeledRecord {
+                emails: labeled(&c.emails, MAX_ADDRESS, &local.emails),
+                phones: labeled(&c.phones, MAX_NAME, &local.phones),
+                addresses: text::first(c.addresses.iter().enumerate(), MAX_PEOPLE_IN_ITEM, |(at, a)| LabeledRecord {
                     label: text::clip(&a.label, MAX_NAME),
                     value: text::clip(&a.one_line(), MAX_ADDRESS),
+                    local_only: local.addresses.binary_search(&at).is_ok(),
                 }),
                 favorite: c.favorite,
                 folder: c.folder,
@@ -144,6 +151,17 @@ impl Core {
     /// where `people.new` puts one when it isn't told (C8).
     pub async fn contact_folders(&self) -> Result<ContactFolders, CoreError> {
         self.call(|s| Ok(contact_folders(s))).await
+    }
+
+    /// Before Move to contacts folder (`people.moveToFolder`, #1144): somebody in `folder` (0:
+    /// this phone) with an e-mail address of one of the people `ids`, for the picker to ask
+    /// about; `None` when there is nobody. The move itself never asks.
+    pub async fn already_in(&self, ids: Vec<u64>, folder: u64) -> Result<Option<AlreadyThere>, CoreError> {
+        self.call(move |s| {
+            let there = mailcraft_engine::cmd::contacts_move::already_in(&s.mailbox, &ids, folder).and_then(|(_, there)| s.mailbox.contact(there));
+            Ok(there.map(|c| AlreadyThere { id: c.id, name: text::clip(&c.name(), MAX_NAME) }))
+        })
+        .await
     }
 
     /// One task with its notes and reminder, for the editor. No such task is a `BadRequest`.

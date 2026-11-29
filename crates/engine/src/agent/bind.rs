@@ -104,7 +104,7 @@ pub fn object(id: &str) -> Option<Object> {
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
-        "people.delete" | "people.merge" | "people.categorize" => Contact,
+        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
@@ -120,6 +120,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.davOff"
         | "account.graphSwitch"
         | "account.addSharedMailbox"
+        | "account.archive.hide"
+        | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
         // Another person's address book, opened by address (#252): it reaches that person's
@@ -160,6 +162,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sync.offline"
         | "sync.waitBeforeSending"
         | "ui.downloadPicturesAutomatically"
+        | "ui.downloadPicturesFromContacts"
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
@@ -176,7 +179,11 @@ pub fn object(id: &str) -> Option<Object> {
         | "view.timeZone"
         // The Public keys kept (File › Options › Security, #30): the question names the key.
         | "keys.import"
-        | "keys.remove" => Options,
+        | "keys.remove"
+        // The custom dictionary (File › Options › Spelling).
+        | "ui.dictionary.add"
+        | "ui.dictionary.remove"
+        | "ui.dictionary.list" => Options,
         _ => return None,
     })
 }

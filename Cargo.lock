@@ -3123,6 +3123,7 @@ dependencies = [
  "mailcraft-names",
  "mailcraft-net",
  "mailcraft-proto",
+ "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-ui-egui",
  "muda",
@@ -3204,6 +3205,7 @@ dependencies = [
  "mailcraft-ical",
  "mailcraft-link",
  "mailcraft-model",
+ "mailcraft-names",
  "mailcraft-time",
  "mailcraft-vcard",
  "proptest",
@@ -3229,6 +3231,7 @@ dependencies = [
  "mailcraft-openpgp",
  "mailcraft-pst",
  "mailcraft-smime",
+ "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-vcard",
  "proptest",
@@ -3237,6 +3240,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "thiserror 2.0.21",
+ "unicode-general-category",
  "unicode-segmentation",
 ]
 
@@ -3246,11 +3250,12 @@ version = "0.15.0"
 dependencies = [
  "hmac 0.13.0",
  "log",
- "mailcraft-mime",
+ "mailcraft-charset",
  "mailcraft-mime-model",
  "mailcraft-model",
+ "mailcraft-oab",
+ "mailcraft-smime",
  "mailcraft-time",
- "mailcraft-vcard",
  "md-5 0.11.0",
  "md4",
  "proptest",
@@ -3421,6 +3426,7 @@ dependencies = [
  "flate2",
  "log",
  "mailcraft-charset",
+ "mailcraft-dav",
  "mailcraft-i18n",
  "mailcraft-mime",
  "mailcraft-mime-model",
@@ -3436,6 +3442,13 @@ dependencies = [
  "schannel",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "mailcraft-oab"
+version = "0.15.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
@@ -3504,6 +3517,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mailcraft-spell"
+version = "0.15.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "mailcraft-time"
 version = "0.15.0"
 dependencies = [
@@ -3542,9 +3562,11 @@ dependencies = [
  "mailcraft-names",
  "mailcraft-net",
  "mailcraft-pst",
+ "mailcraft-spell",
  "mailcraft-time",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "skrifa 0.50.0",
  "tempfile",
  "toml",
@@ -3575,6 +3597,7 @@ dependencies = [
  "mailcraft-jmap",
  "mailcraft-link",
  "mailcraft-model",
+ "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-ui-egui",
  "rfd",
