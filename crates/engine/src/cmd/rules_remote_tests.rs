@@ -1608,6 +1608,9 @@ fn a_rule_made_with_an_online_archive_in_view_is_its_owners() {
     let mut named = rule.clone();
     named["account"] = json!(archive);
     assert!(s.run("rules.add", &named).is_err());
+    // An archive whose owner is gone (a file may say so) is no account's: refused, not its own.
+    s.mailbox.account_mut(archive).unwrap().archive_of = Some(owner + 1000);
+    assert!(s.run("rules.add", &rule).is_err());
     assert!(s.mailbox.rules.iter().all(|r| r.account != archive));
 }
 
