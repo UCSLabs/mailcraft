@@ -26182,6 +26182,18 @@ msgstr "この連絡先フォルダーは読み取り専用です"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "データは{name}がもうつかっていない サーバーバからのものです"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "データは{name}のものではなく、べっのアカウントのリストをせんばしています"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "Kono Address Book Wa Hoka No Account No Mono De {name} No Mono De Wa Arimasen / this address book belonged to another account"
 

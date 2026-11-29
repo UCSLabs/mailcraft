@@ -26283,6 +26283,18 @@ msgstr "acest dosar de contacte poate fi doar citit"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "acest registru provine de la un server pe care {name} nu-l folosește acum"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "acest registru conține lista altui cont, nu a lui {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "acest director era pentru alt cont, nu pentru {name}"
 

@@ -25573,6 +25573,18 @@ msgstr "deze contactpersonenmap is alleen-lezen"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "deze map kwam van een server die {name} nu niet gebruikt"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "deze map bevat een lijst van een andere account, niet van {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "deze map hoorde bij een andere account, niet bij {name}"
 

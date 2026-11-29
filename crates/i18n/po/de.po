@@ -24772,6 +24772,18 @@ msgstr "dieser Kontaktordner ist schreibgeschützt"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "dieses Verzeichnis kam von einem Server, den {name} jetzt nicht mehr nutzt"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "dieses Verzeichnis trägt eine Liste eines anderen Kontos, nicht von {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "dieses Verzeichnis war für ein anderes Konto, nicht für {name}"
 

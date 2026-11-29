@@ -26290,6 +26290,18 @@ msgstr "ten folder kontaktów jest tylko do odczytu"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "ten katalog pochodzi z serwera, którego {name} obecnie nie używa"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "ten katalog zawiera listę innego konta, a nie {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "ten katalog dotyczył innego konta, nie {name}"
 

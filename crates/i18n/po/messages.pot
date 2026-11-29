@@ -21753,6 +21753,16 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
+msgid "this directory came from a server {name} doesn't use now"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+msgid "this directory carries a list of another account, not of {name}"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
 msgid "this directory was for another account, not for {name}"
 msgstr ""
 

@@ -26177,6 +26177,18 @@ msgstr "此联系人文件夹只能读取"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "这个目录来自 {name} 不再使用的服务器"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "这个目录携带的是另一个帐户的列表，不是 {name} 的"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "Ci Tongxunlu Shuyu Ling Yi Ge Zhang Hao Er Fei {name} / this directory was for another account not {name}"
 

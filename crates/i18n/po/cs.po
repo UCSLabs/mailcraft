@@ -26288,6 +26288,18 @@ msgstr "tuto složku kontaktů lze jen číst"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "Tento adresář pochází ze serveru, který {name} nyní nepoužívá"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "Tento adresář obsahuje seznam jiného účtu, ne {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "tento adresář patřil jinému účtu, ne {name}"
 

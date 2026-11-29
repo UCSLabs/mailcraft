@@ -26238,6 +26238,18 @@ msgstr "תיקיית אנשי קשר זו ניתנת לקריאה בלבד"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "ספר הכתובותים הזה מגיע משרת ש־{name} אינו משתמש בו כעת"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "ספר הכתובותים הזה נושא רשימה של חשבון אחר, לא של {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "ספר כתובות זה היה עבור חשבון אחר, לא עבור {name}"
 

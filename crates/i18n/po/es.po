@@ -26203,6 +26203,18 @@ msgstr "esta carpeta de contactos es de solo lectura"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "este directorio viene de un servidor que {name} ya no usa"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "este directorio incluye una lista de otra cuenta, no de {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "este directorio era de otra cuenta, no de {name}"
 

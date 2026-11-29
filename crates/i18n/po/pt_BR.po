@@ -26235,6 +26235,18 @@ msgstr "esta pasta de contatos só pode ser lida"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "este diretório veio de um servidor que {name} não usa agora"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "este diretório traz a lista de outra conta, não de {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "este diretório era de outra conta, não de {name}"
 

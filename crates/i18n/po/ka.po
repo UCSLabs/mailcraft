@@ -26239,6 +26239,18 @@ msgstr "კონტაქტების ეს საქაღალდე მ
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "ეს directory მოდის სერვერიდან, რომელსაც {name} ახლა არ იყენებს"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "ეს directory შეიცავს სხვა ანგარიშის სიას და არა {name}-ის"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "ეს სია სხვა ანგარიშს ეკუთვნოდა, არა {name}-ს"
 

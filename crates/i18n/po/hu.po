@@ -26198,6 +26198,18 @@ msgstr "ez a névjegymappa csak olvasható"
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "Ez a könyvtár olyan szerverről származik, amelyet a(z) {name} most nem használ"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "Ez a könyvtár egy másik fiók listáját tartalmazza, nem {name}ét"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "ez a névjegyzék másik fiókhoz tartozott, nem {name} fiókjához"
 
