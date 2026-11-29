@@ -557,6 +557,12 @@ pub(crate) async fn sync_store<E: HttpExchange>(
         if let Some(seconds) = result.busy_for {
             out.busy_for = Some(seconds);
         }
+        // A stop pressed while the directory was being read was answered there — the directory
+        // run just ends early. Say it here too, or the terminal result would report a run that
+        // was stopped as one that finished.
+        if cancel.load(Ordering::Relaxed) {
+            out.stop(Stop::Cancelled);
+        }
         log::info!(
             "ews directory: {} calendars, {} event lists, {} contacts, {} to-dos, {} calendar changes, {} contact changes, {} to-do changes",
             result.calendars.as_ref().map_or(0, |list| list.calendars.len()),

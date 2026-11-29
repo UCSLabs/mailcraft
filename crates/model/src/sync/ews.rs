@@ -267,24 +267,24 @@ impl EwsDirectoryResult {
         // account's own folders and the ones opened to it, and two accounts in one mailbox each
         // bring their own — a combined count over all of them would turn away what every single
         // account is within.
-        let mut calendars = Vec::<(Id, usize)>::new();
+        let mut calendars = std::collections::HashMap::<Id, usize>::new();
         for download in &self.events {
             if download.events.len() > crate::remote::MAX_EVENTS {
                 return Err(TOO_MANY);
             }
             bump(&mut calendars, download.account);
         }
-        if calendars.iter().any(|(_, n)| *n > crate::remote::MAX_REMOTE_CALENDARS) {
+        if calendars.values().any(|n| *n > crate::remote::MAX_REMOTE_CALENDARS) {
             return Err(TOO_MANY);
         }
-        let mut folders = Vec::<(Id, usize)>::new();
+        let mut folders = std::collections::HashMap::<Id, usize>::new();
         for download in &self.contacts {
             if download.contacts.len() > crate::remote::MAX_CONTACTS {
                 return Err(TOO_MANY);
             }
             bump(&mut folders, download.account);
         }
-        if folders.iter().any(|(_, n)| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
+        if folders.values().any(|n| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
             return Err(TOO_MANY);
         }
         if self.tasks.as_ref().is_some_and(|t| t.tasks.len() > crate::remote_tasks::MAX_TASKS) {
@@ -299,13 +299,12 @@ impl EwsDirectoryResult {
     }
 }
 
-/// One more folder of `account` in a running count.
-fn bump(list: &mut Vec<(Id, usize)>, account: Id) {
-    if let Some((_, n)) = list.iter_mut().find(|(a, _)| *a == account) {
-        *n = n.saturating_add(1);
-    } else {
-        list.push((account, 1));
-    }
+/// One more folder of `account` in a running count. A map rather than a scanned list: the count
+/// runs over every list of an answer, and a hostile answer may spread its lists over many
+/// accounts — scanning the accounts for each one would cost the square of their number.
+fn bump(counts: &mut std::collections::HashMap<Id, usize>, account: Id) {
+    let n = counts.entry(account).or_default();
+    *n = n.saturating_add(1);
 }
 
 impl std::fmt::Debug for EwsDirectoryRequest {

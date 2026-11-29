@@ -86,6 +86,13 @@ impl Version {
         self >= Self::Exchange2013
     }
 
+    /// Whether a server answering in this version has an item's body among its properties
+    /// (`item:Body`, `item:TextBody`): the schema gained both with Exchange 2013 (the element
+    /// remarks say so), and older ones refuse a request naming them.
+    pub fn has_body(self) -> bool {
+        self >= Self::Exchange2013
+    }
+
     /// Its place in [`Version::ALL`].
     pub(crate) fn index(self) -> u8 {
         match self {

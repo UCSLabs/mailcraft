@@ -453,3 +453,107 @@ fn a_page_hands_on_the_servers_next_offset() {
     let bare = FindItems::new(Kind::Calendar, "folder", 0, 2).answer(&bare).unwrap();
     assert_eq!(bare.next, None, "a server that says nothing leaves the count to us");
 }
+
+/// The body properties came with Exchange 2013's schema; a read that names them against an
+/// older server fails whole, so they may only be asked for when the version has them.
+#[test]
+fn the_body_properties_come_only_with_a_schema_that_has_them() {
+    let with = FindItems::new(Kind::Tasks, "folder", 0, 100).body(true).element().write();
+    assert!(with.contains("FieldURI=\"item:Body\"") && with.contains("FieldURI=\"item:TextBody\""), "{with}");
+    let without = FindItems::new(Kind::Tasks, "folder", 0, 100).body(false).element().write();
+    assert!(!without.contains("item:Body"), "no body property for a 2010 schema: {without}");
+    assert!(without.contains("item:ReminderIsSet") && without.contains("task:CompleteDate"), "the rest is still asked for: {without}");
+    let calendar = FindItems::new(Kind::Calendar, "folder", 0, 100).body(false).element().write();
+    assert!(!calendar.contains("item:Body"), "{calendar}");
+    assert!(calendar.contains("calendar:Recurrence"), "{calendar}");
+}
+
+/// The schema's `AbsoluteYearlyRecurrence` has only the day and the month — an `Interval` in it
+/// is a fault, and a yearly rule is annual by definition here.
+#[test]
+fn an_annual_yearly_rule_needs_no_interval() {
+    let event = RemoteEvent {
+        start: 1_795_010_400,
+        end: 1_795_014_000,
+        recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Yearly, interval: 1, ..Default::default() }),
+        ..Default::default()
+    };
+    let xml = calendar_item(&event, "", None).write();
+    let pattern = &xml[xml.find("<t:AbsoluteYearlyRecurrence>").unwrap()..xml.find("</t:AbsoluteYearlyRecurrence>").unwrap()];
+    assert!(!pattern.contains("Interval"), "the yearly pattern carries no interval in the schema: {pattern}");
+    assert!(pattern.contains("<t:DayOfMonth>") && pattern.contains("<t:Month>"), "{pattern}");
+}
+
+/// The schema's address entry: the country stands before the postal code.
+#[test]
+fn an_address_entry_keeps_the_schema_order() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        addresses: vec![mailcraft_model::PostalAddress {
+            label: "work".into(),
+            street: "1 Navy Way".into(),
+            city: "Arlington".into(),
+            region: "VA".into(),
+            postal_code: "22201".into(),
+            country: "USA".into(),
+        }],
+        ..Default::default()
+    };
+    let xml = contact_item(&contact).write();
+    in_order(&xml, &["PhysicalAddresses", "Entry", "Street", "City", "State", "CountryOrRegion", "PostalCode"]);
+    assert!(xml.contains("<t:CountryOrRegion>USA</t:CountryOrRegion>"), "{xml}");
+}
+
+/// An event that starts in one zone and ends in another keeps both: writing the start's zone
+/// into both elements quietly moves the end.
+#[test]
+fn an_event_that_ends_in_another_zone_keeps_both() {
+    let event = RemoteEvent {
+        start: 1_795_010_400,
+        end: 1_795_014_000,
+        start_zone: "Hawaiian Standard Time".into(),
+        end_zone: "Eastern Standard Time".into(),
+        ..Default::default()
+    };
+    let xml = calendar_item(&event, "Pacific Standard Time", None).write();
+    assert!(xml.contains(r#"<t:StartTimeZone Id="Hawaiian Standard Time""#), "{xml}");
+    assert!(xml.contains(r#"<t:EndTimeZone Id="Eastern Standard Time""#), "{xml}");
+    // Without zones of its own the event is read by the mailbox's clock, both ends.
+    let plain = RemoteEvent { start: 1_795_010_400, end: 1_795_014_000, ..Default::default() };
+    let xml = calendar_item(&plain, "Pacific Standard Time", None).write();
+    assert!(xml.contains(r#"<t:StartTimeZone Id="Pacific Standard Time""#), "{xml}");
+    assert!(xml.contains(r#"<t:EndTimeZone Id="Pacific Standard Time""#), "{xml}");
+    let fields = EventFields {
+        time: Some(mailcraft_model::remote::EventTime { start: 1_795_010_400, end: 1_795_014_000, all_day: false }),
+        zones: Some(mailcraft_model::remote::EventZones { start: "Hawaiian Standard Time".into(), end: "Eastern Standard Time".into() }),
+        ..Default::default()
+    };
+    let xml = update_event(&fields, "event-3", "", false, "Pacific Standard Time").write();
+    assert!(xml.contains(r#"<t:StartTimeZone Id="Hawaiian Standard Time""#), "{xml}");
+    assert!(xml.contains(r#"<t:EndTimeZone Id="Eastern Standard Time""#), "{xml}");
+}
+
+/// A folder the server says nothing about gets the benefit of the doubt; one that names rights
+/// and none of them a write is not editable — even when adding, not changing, would be allowed.
+#[test]
+fn rights_come_only_from_rights_that_write() {
+    let rights_of = |inside: &str| {
+        let reply = answer(
+            "FindFolder",
+            &format!(
+                "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Folders><t:ContactsFolder><t:FolderId Id=\"c\"/><t:DisplayName>B</t:DisplayName>\
+                 <t:FolderClass>IPF.Contact</t:FolderClass>{inside}</t:ContactsFolder></t:Folders></m:RootFolder>"
+            ),
+        );
+        crate::folder::FindFolder::new(crate::folder::DistinguishedFolder::MessageRoot, false, 0, 100).answer(&reply).unwrap().folders[0].rights
+    };
+    // A write of any kind — changing, adding, deleting — is what `Edit` holds the engine to.
+    assert_eq!(
+        rights_of("<t:EffectiveRights><t:Read>true</t:Read><t:CreateContents>true</t:CreateContents></t:EffectiveRights>"),
+        mailcraft_model::Rights::Edit
+    );
+    // Rights said, none of them a write: nothing may change here.
+    assert_eq!(rights_of("<t:EffectiveRights><t:Read>true</t:Read><t:Modify>false</t:Modify></t:EffectiveRights>"), mailcraft_model::Rights::Read);
+    // Nothing said at all: the folder came from the account's own mailbox; get the benefit.
+    assert_eq!(rights_of(""), mailcraft_model::Rights::Edit);
+}

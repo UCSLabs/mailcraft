@@ -452,9 +452,45 @@ impl Check {
     }
 }
 
+/// A distinguished folder id may say which mailbox it means (`t:Mailbox`). This stand-in is one
+/// mailbox whatever address a request names: the qualifier is taken at its word and resolved
+/// against the fixture, so a shared-folder request can come as it truly goes.
+fn mailbox_qualifier(one: &Node) -> Result<(), Refusal> {
+    if one.children.is_empty() {
+        return Check::empty(one);
+    }
+    if !one.text.trim().is_empty() {
+        return Err(invalid("a distinguished folder id carries nothing but a mailbox"));
+    }
+    let [only] = one.children.as_slice() else { return Err(invalid("a distinguished folder id carries at most a mailbox")) };
+    Check::is(only, TYPES, "Mailbox", &["MailboxType"])?;
+    let inside = Check::children(only, TYPES, &["EmailAddress", "Name", "RoutingType", "ItemId"])?;
+    let address = inside.first().copied().flatten().ok_or_else(|| invalid("the mailbox qualifier names an address"))?;
+    Check::no_children(address)?;
+    if address.text.trim().is_empty() {
+        return Err(invalid("the mailbox qualifier names an address"));
+    }
+    Ok(())
+}
+
 impl State {
     pub(crate) fn folder(&self, key: &str, by_name: bool) -> Option<&Folder> {
         self.folders.iter().find(|folder| if by_name { folder.distinguished == key } else { folder.id == key })
+    }
+
+    /// Whether `folder` hangs under `ancestor`, directly or deeper, following the fixture's
+    /// parent links. The walk is bounded: a malformed fixture can't loop it.
+    fn under<'a>(&'a self, mut folder: &'a Folder, ancestor: &str) -> bool {
+        for _ in 0..64 {
+            if folder.parent == ancestor {
+                return true;
+            }
+            match self.folder(&folder.parent, false) {
+                Some(next) => folder = next,
+                None => return false,
+            }
+        }
+        false
     }
 
     /// The `FolderIds` of a request: the folder asked for, or none the mailbox has.
@@ -468,7 +504,7 @@ impl State {
         for one in &node.children {
             if one.is(TYPES, "DistinguishedFolderId") {
                 Check::is(one, TYPES, "DistinguishedFolderId", &["Id", "ChangeKey"])?;
-                Check::empty(one)?;
+                mailbox_qualifier(one)?;
                 let id = Check::attribute(one, "Id")?;
                 if !DISTINGUISHED.contains(&id) || self.unknown_names.iter().any(|name| name == id) {
                     return Err(invalid(format!("{id} is no distinguished folder")));
@@ -591,23 +627,30 @@ impl State {
         let base = Check::required(shape, inside.first().copied().flatten(), "BaseShape")?;
         Check::is(base, TYPES, "BaseShape", &[])?;
         Check::no_children(base)?;
-        if !["IdOnly", "Default", "AllProperties"].contains(&base.text.trim()) {
+        let base_name = base.text.trim();
+        if !["IdOnly", "Default", "AllProperties"].contains(&base_name) {
             return Err(invalid("BaseShape is IdOnly, Default or AllProperties"));
         }
+        let mut added: Vec<&str> = Vec::new();
         if let Some(additional) = inside.get(1).copied().flatten() {
             Check::is(additional, TYPES, "AdditionalProperties", &[])?;
             Check::no_text(additional)?;
             for field in &additional.children {
                 Check::is(field, TYPES, "FieldURI", &["FieldURI"])?;
                 Check::no_children(field)?;
-                if !matches!(Check::attribute(field, "FieldURI")?, "folder:FolderClass" | "folder:EffectiveRights") {
+                let uri = Check::attribute(field, "FieldURI")?;
+                if !matches!(uri, "folder:FolderClass" | "folder:EffectiveRights") {
                     return Err(Refusal {
                         code: "ErrorInvalidPropertyRequest",
                         why: "this stand-in answers the folder class and rights only".into(),
                     });
                 }
+                added.push(uri);
             }
         }
+        // An additional property is asked for on its own merits: `IdOnly` leaves out the shape's
+        // own properties, not the ones named by hand.
+        let wants = |name: &str| base_name != "IdOnly" || added.contains(&name);
         let page = parts.get(1).copied().flatten();
         let offset = page.and_then(|page| page.attribute("Offset")).and_then(|offset| offset.parse::<usize>().ok()).unwrap_or(0);
         let max = page.and_then(|page| page.attribute("MaxEntriesReturned")).and_then(|max| max.parse::<usize>().ok()).unwrap_or(512).clamp(1, 1000);
@@ -618,7 +661,7 @@ impl State {
         for one in &parents.children {
             if one.is(TYPES, "DistinguishedFolderId") {
                 Check::is(one, TYPES, "DistinguishedFolderId", &["Id", "ChangeKey"])?;
-                Check::empty(one)?;
+                mailbox_qualifier(one)?;
                 parent = self.folder(Check::attribute(one, "Id")?, true).map(|folder| folder.id.clone());
             } else if one.is(TYPES, "FolderId") {
                 Check::is(one, TYPES, "FolderId", &["Id", "ChangeKey"])?;
@@ -628,14 +671,17 @@ impl State {
                 return Err(invalid(format!("ParentFolderIds has no place for {}", one.name)));
             }
         }
-        if parent.is_none() {
+        let Some(parent) = parent else {
             return Err(invalid("FindFolder names a folder this mailbox has not"));
-        }
+        };
         let view: Vec<&Folder> = self
             .folders
             .iter()
             .filter(|folder| folder.distinguished != "root" && folder.distinguished != "msgfolderroot")
-            .filter(|folder| traversal == "Deep" || parent.as_deref() == Some(folder.parent.as_str()))
+            // A deep search stays in the named parent's subtree: a sibling's folders are no part
+            // of what was asked for.
+            .filter(|folder| traversal != "Deep" || self.under(folder, &parent))
+            .filter(|folder| traversal == "Deep" || folder.parent == parent)
             .collect();
         let total = view.len();
         let mut folders: Vec<&Folder> = view.into_iter().skip(offset).take(max).collect();
@@ -643,14 +689,21 @@ impl State {
         let last = next >= total;
         let mut xml = String::new();
         for folder in folders.drain(..) {
-            xml.push_str(&format!(
-                "<t:Folder><t:FolderId Id=\"{}\" ChangeKey=\"AQAAAA==\"/><t:ParentFolderId Id=\"{}\"/><t:DisplayName>{}</t:DisplayName>\
-                 <t:FolderClass>{}</t:FolderClass><t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights></t:Folder>",
-                escape(&folder.id),
-                escape(&folder.parent),
-                escape(&folder.name),
-                escape(&folder.class)
-            ));
+            xml.push_str(&format!("<t:Folder><t:FolderId Id=\"{}\" ChangeKey=\"AQAAAA==\"/>", escape(&folder.id)));
+            if base_name != "IdOnly" {
+                xml.push_str(&format!(
+                    "<t:ParentFolderId Id=\"{}\"/><t:DisplayName>{}</t:DisplayName>",
+                    escape(&folder.parent),
+                    escape(&folder.name)
+                ));
+            }
+            if wants("folder:FolderClass") {
+                xml.push_str(&format!("<t:FolderClass>{}</t:FolderClass>", escape(&folder.class)));
+            }
+            if wants("folder:EffectiveRights") {
+                xml.push_str("<t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights>");
+            }
+            xml.push_str("</t:Folder>");
         }
         let message = format!(
             "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
@@ -692,6 +745,18 @@ impl State {
             &["BaseShape", "IncludeMimeContent", "BodyType", "FilterHtmlContent", "ConvertHtmlCodePageToUTF8", "AdditionalProperties"],
         )?;
         Check::required(shape, inside.first().copied().flatten(), "BaseShape")?;
+        // An Exchange 2010 schema knows neither `item:Body` nor `item:TextBody`: a request that
+        // names them is a fault there, not something to answer with an empty page. (The
+        // directory read asks for them only when the version has them — see `Run::takes_body`.)
+        if self.exchange2010
+            && inside
+                .get(5)
+                .copied()
+                .flatten()
+                .is_some_and(|extra| extra.children.iter().any(|f| matches!(f.attribute("FieldURI"), Some("item:Body" | "item:TextBody"))))
+        {
+            return Err(invalid("the schema has no such property"));
+        }
         if parts.get(3).copied().flatten().is_some() {
             let view = parts.get(3).copied().flatten().unwrap_or(shape);
             Check::is(view, MESSAGES, "CalendarView", &["StartDate", "EndDate", "MaxEntriesReturned"])?;
@@ -731,21 +796,26 @@ impl State {
         if !["IdOnly", "Default", "AllProperties"].contains(&base) {
             return Err(invalid("BaseShape is IdOnly, Default or AllProperties"));
         }
-        let added = inside.get(1).copied().flatten();
-        if let Some(additional) = added {
+        let mut added: Vec<&str> = Vec::new();
+        if let Some(additional) = inside.get(1).copied().flatten() {
             Check::is(additional, TYPES, "AdditionalProperties", &[])?;
             Check::no_text(additional)?;
             for field in &additional.children {
                 Check::is(field, TYPES, "FieldURI", &["FieldURI"])?;
                 Check::no_children(field)?;
-                if !matches!(Check::attribute(field, "FieldURI")?, "folder:FolderClass" | "folder:EffectiveRights") {
+                let uri = Check::attribute(field, "FieldURI")?;
+                if !matches!(uri, "folder:FolderClass" | "folder:EffectiveRights") {
                     return Err(Refusal {
                         code: "ErrorInvalidPropertyRequest",
                         why: "this stand-in answers the folder class and rights only".into(),
                     });
                 }
+                added.push(uri);
             }
         }
+        // An additional property is asked for on its own merits: `IdOnly` leaves out the shape's
+        // own properties, not the ones named by hand.
+        let wants = |name: &str| base != "IdOnly" || added.contains(&name);
         let ids = self.folder_ids(Check::required(operation, parts.get(1).copied().flatten(), "FolderIds")?)?;
         let skip = usize::from(self.hostile == Some(Hostile::TooFew));
         let (mut messages, mut first) = (String::new(), String::new());
@@ -756,13 +826,17 @@ impl State {
                     let mut xml = format!("<t:Folder><t:FolderId Id=\"{}\" ChangeKey=\"AQAAAA==\"/>", escape(&id));
                     if base != "IdOnly" {
                         xml.push_str(&format!(
-                            "<t:DisplayName>{}</t:DisplayName><t:TotalCount>{}</t:TotalCount><t:ChildFolderCount>0</t:ChildFolderCount><t:UnreadCount>{}</t:UnreadCount>\
-                             <t:FolderClass>{}</t:FolderClass><t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights>",
+                            "<t:DisplayName>{}</t:DisplayName><t:TotalCount>{}</t:TotalCount><t:ChildFolderCount>0</t:ChildFolderCount><t:UnreadCount>{}</t:UnreadCount>",
                             escape(&folder.name),
                             folder.total,
-                            folder.unread,
-                            escape(&folder.class)
+                            folder.unread
                         ));
+                    }
+                    if wants("folder:FolderClass") {
+                        xml.push_str(&format!("<t:FolderClass>{}</t:FolderClass>", escape(&folder.class)));
+                    }
+                    if wants("folder:EffectiveRights") {
+                        xml.push_str("<t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights>");
                     }
                     xml.push_str("</t:Folder>");
                     messages.push_str(&format!(

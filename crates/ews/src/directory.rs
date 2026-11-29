@@ -116,6 +116,9 @@ pub struct FindItems {
     /// another mailbox's folder with nothing when it is asked for added properties (Grommunio
     /// does) still gives the items.
     plain: bool,
+    /// Leave the body properties out: a server answering in a schema older than Exchange 2013
+    /// refuses a request naming `item:Body` or `item:TextBody` (see [`crate::Version::has_body`]).
+    no_body: bool,
 }
 
 impl std::fmt::Debug for FindItems {
@@ -127,7 +130,17 @@ impl std::fmt::Debug for FindItems {
 impl FindItems {
     /// Reads `max` items of `folder` (its server id) from `offset`.
     pub fn new(kind: Kind, folder: &str, offset: u32, max: u32) -> Self {
-        Self { kind, folder: folder.to_owned(), view: None, offset, max: max.clamp(1, MAX_PAGE), plain: false }
+        Self { kind, folder: folder.to_owned(), view: None, offset, max: max.clamp(1, MAX_PAGE), plain: false, no_body: false }
+    }
+
+    /// Whether to ask for the body properties (`item:Body`, `item:TextBody`): only when the
+    /// server answers in a schema that has them ([`crate::Version::has_body`]) — a server below
+    /// Exchange 2013 refuses the whole read that names them. Their notes and bodies stay empty
+    /// there; everything else comes through.
+    #[must_use]
+    pub fn body(mut self, wants: bool) -> Self {
+        self.no_body = !wants;
+        self
     }
 
     /// Asks for nothing beyond `BaseShape` (for a folder of another mailbox, where a server may
@@ -152,7 +165,7 @@ impl FindItems {
         let mut shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("AllProperties"));
         // `AllProperties` does not bring everything the mailbox keeps (Grommunio's answer leaves
         // out the body, the people invited and a contact's places): ask for them by name.
-        let fields: &[&str] = match self.kind {
+        let chosen: &[&str] = match self.kind {
             Kind::Calendar => &[
                 "item:Body",
                 "item:TextBody",
@@ -195,10 +208,10 @@ impl FindItems {
                 "task:CompleteDate",
             ],
         };
-        if !fields.is_empty() && !self.plain {
-            shape = shape.child(
-                fields.iter().fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri))),
-            );
+        let fields = chosen.iter().copied().filter(|uri| !(self.no_body && matches!(*uri, "item:Body" | "item:TextBody")));
+        if !chosen.is_empty() && !self.plain {
+            shape = shape
+                .child(fields.fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri))));
         }
         let page = match self.view {
             Some((from, to)) => Element::new("m:CalendarView")
@@ -770,8 +783,12 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
     if let Some(rule) = &event.recurrence {
         item = item.child(recurrence_element(rule, event));
     }
-    if !zone.trim().is_empty() {
-        item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
+    // An event may end in another zone than it starts in; the mailbox's own zone is the last
+    // word only when the event names none of its own.
+    let start_zone = if event.start_zone.trim().is_empty() { zone.trim() } else { event.start_zone.trim() };
+    let end_zone = if event.end_zone.trim().is_empty() { start_zone } else { event.end_zone.trim() };
+    if !start_zone.is_empty() {
+        item = item.child(Element::new("t:StartTimeZone").attr("Id", start_zone)).child(Element::new("t:EndTimeZone").attr("Id", end_zone));
     }
     item = item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" }));
     item
@@ -903,8 +920,11 @@ fn recurrence_element(rule: &Recurrence, event: &RemoteEvent) -> Element {
         Freq::Monthly => Element::new("t:AbsoluteMonthlyRecurrence")
             .child(Element::new("t:Interval").text(&interval))
             .child(Element::new("t:DayOfMonth").text(&day_of(&mailcraft_time::format_iso_utc(event.start)).map_or(1, |d| d.day).to_string())),
+        // Neither of the yearly patterns has an `Interval` in the schema, and the relative one no
+        // cadence at all: a caller must refuse a rule that repeats every other year before it
+        // gets here (`directory_run::yearly_cadence_refused`) — silently sending an annual rule
+        // would change what repeats.
         Freq::Yearly => Element::new("t:AbsoluteYearlyRecurrence")
-            .child(Element::new("t:Interval").text(&interval))
             .child(Element::new("t:DayOfMonth").text(&day_of(&mailcraft_time::format_iso_utc(event.start)).map_or(1, |d| d.day).to_string()))
             .child(Element::new("t:Month").text(month_name(day_of(&mailcraft_time::format_iso_utc(event.start))))),
     };
@@ -1038,8 +1058,9 @@ fn address_entry(key: &str, address: &mailcraft_model::PostalAddress) -> Element
         .child(Element::new("t:Street").text(&text(&address.street, MAX_LINE)))
         .child(Element::new("t:City").text(&line(&address.city, MAX_LINE)))
         .child(Element::new("t:State").text(&line(&address.region, MAX_LINE)))
-        .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
+        // The schema's order in an address entry: the country stands before the postal code.
         .child(Element::new("t:CountryOrRegion").text(&line(&address.country, MAX_LINE)))
+        .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
 }
 /// The `t:Task` element of a to-do.
 pub fn task_item(task: &RemoteTask) -> Element {
@@ -1307,10 +1328,13 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
         put(set_field("t:CalendarItem", "calendar:Start", Element::new("t:Start").text(&mailcraft_time::format_iso_utc(time.start))));
         put(set_field("t:CalendarItem", "calendar:End", Element::new("t:End").text(&mailcraft_time::format_iso_utc(time.end.max(time.start)))));
         put(set_field("t:CalendarItem", "calendar:IsAllDayEvent", Element::new("t:IsAllDayEvent").text(if time.all_day { "true" } else { "false" })));
-        let zone = fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(zone);
-        if !zone.trim().is_empty() {
-            put(set_field("t:CalendarItem", "calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", zone.trim())));
-            put(set_field("t:CalendarItem", "calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", zone.trim())));
+        // The event's own zones first, the mailbox's as the fallback; an event may end in
+        // another zone than it starts in, and that one must not be lost.
+        let start_zone = fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(zone);
+        let end_zone = fields.zones.as_ref().map(|zones| zones.end.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(start_zone);
+        if !start_zone.trim().is_empty() {
+            put(set_field("t:CalendarItem", "calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", start_zone.trim())));
+            put(set_field("t:CalendarItem", "calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", end_zone.trim())));
         }
     }
     if let Some(show_as) = fields.show_as {

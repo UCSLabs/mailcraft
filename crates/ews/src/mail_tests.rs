@@ -728,3 +728,36 @@ fn a_failed_directory_read_leaves_the_mail_read_whole() {
     assert!(last.errors.is_empty(), "none of the directory's errors reach the mail result: {:?}", last.errors);
     assert!(last.whole, "a failed directory read must not hold back the mail sweep");
 }
+
+/// The stand-in, pressing the stop button the moment the directory's first folder read arrives.
+struct CancelDuringDirectory {
+    standin: StandIn,
+    cancel: std::sync::Arc<AtomicBool>,
+}
+
+impl crate::http::HttpExchange for CancelDuringDirectory {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        // Mail reads folders by id; only the directory asks for the contacts folder by name.
+        if String::from_utf8_lossy(request.body()).contains("Id=\"contacts\"") {
+            self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.standin.exchange(request).await
+    }
+}
+
+/// A stop pressed while the directory was being read: the directory run just ends there, and the
+/// terminal result must say the run was stopped — not that it finished.
+#[test]
+fn a_stop_pressed_during_the_directory_part_stops_the_run() {
+    let request = EwsMailRequest {
+        directory: Some(Box::new(mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() })),
+        ..request()
+    };
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let server = CancelDuringDirectory { standin: StandIn::new(), cancel: cancel.clone() };
+    let mut pieces = Vec::new();
+    block_on(sync_mail(&client(), &server, &request, &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    let last = pieces.last().unwrap();
+    assert!(!last.partial, "the terminal result still comes");
+    assert!(last.stopped, "a run called off during its directory part says so: {last:?}");
+}

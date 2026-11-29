@@ -262,14 +262,25 @@ pub(crate) fn mailbox(address: &str) -> Element {
 
 /// The rights `EffectiveRights` says.
 fn rights(folder: &Node) -> Rights {
+    // A server that says nothing about rights gets the benefit of the doubt — the mailbox
+    // offered the folder, and the engine still asks the owner before any write.
     let Some(rights) = folder.child_in(TYPES, "EffectiveRights") else { return Rights::Edit };
     let yes = |name: &str| rights.child_in(TYPES, name).is_some_and(|n| n.text.trim().eq_ignore_ascii_case("true"));
-    if yes("Modify") || yes("CreateContents") || yes("Delete") {
+    // One word for "may change what is in here": modifying, adding and deleting are each a
+    // write, and `Rights::Edit` is what holds the engine back from all of them. A server that
+    // answered with rights and named none of these says it plainly: nothing may change here.
+    if yes("Modify")
+        || yes("EditOwner")
+        || yes("EditAll")
+        || yes("CreateContents")
+        || yes("CreateSubfolders")
+        || yes("Delete")
+        || yes("DeleteOwned")
+        || yes("DeleteNonOwner")
+    {
         Rights::Edit
-    } else if yes("Read") {
-        Rights::Read
     } else {
-        Rights::Edit
+        Rights::Read
     }
 }
 

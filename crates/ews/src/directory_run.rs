@@ -103,6 +103,13 @@ fn stop_line(stop: Stop, out: &mut mailcraft_model::sync::EwsDirectoryResult) {
 }
 
 impl<E: HttpExchange> Run<'_, E> {
+    /// Whether this run may ask for the body properties. Whatever the first request of a run is,
+    /// the client steps the version down when the server doesn't know it, so by the time any
+    /// listing is built the version asked for now is the one the server answers in.
+    fn takes_body(&self) -> bool {
+        self.client.version().has_body()
+    }
+
     async fn directory(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
@@ -223,6 +230,9 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut all: Vec<FolderInfo> = Vec::new();
         let mut complete = false;
         let mut offset = 0u32;
+        // Whether any page so far left a folder out unreadable: one dropped folder on an early
+        // page must not be forgotten by a last page that read everything.
+        let mut dropped = false;
         for _ in 0..MAX_PAGES {
             let mut find = FindFolder::new(DistinguishedFolder::MessageRoot, true, offset, 512);
             if let Some(address) = mailbox {
@@ -242,10 +252,11 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             let before = page.folders.len();
             let next = page.next;
+            dropped |= page.dropped;
             all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(kind.class())));
             if page.last || before == 0 {
                 // an unreadable folder would look like one the account no longer has
-                complete = page.last && !page.dropped;
+                complete = page.last && !dropped;
                 break;
             }
             // The server's own offset: it counts what it sent, not just what could be read.
@@ -320,7 +331,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut masters_complete = false;
         let mut unreadable = false;
         for _ in 0..MAX_PAGES {
-            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), offset, 512);
+            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), offset, 512).body(self.takes_body());
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let before = page.items.len();
@@ -363,7 +374,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut seen = std::collections::HashSet::new();
         for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
-            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), 0, 512).view(start, end);
+            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), 0, 512).view(start, end).body(self.takes_body());
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             if page.dropped {
@@ -444,7 +455,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut finished = false;
             let mut unreadable = false;
             for _ in 0..MAX_PAGES {
-                let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512);
+                let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512).body(self.takes_body());
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();
@@ -488,7 +499,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut finished = false;
             let mut unreadable = false;
             for _ in 0..MAX_PAGES {
-                let find = directory::FindItems::new(Kind::Tasks, folder.id.as_str(), offset, 512);
+                let find = directory::FindItems::new(Kind::Tasks, folder.id.as_str(), offset, 512).body(self.takes_body());
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();
@@ -526,6 +537,13 @@ impl<E: HttpExchange> Run<'_, E> {
         if op.remote.is_empty() && op.kind != mailcraft_model::remote::EventChangeKind::Create {
             outcome.result = EventResult::Refused;
             outcome.error = "the server's copy of this event is not known here".to_owned();
+            return outcome;
+        }
+        if matches!(op.kind, mailcraft_model::remote::EventChangeKind::Create | mailcraft_model::remote::EventChangeKind::Update)
+            && let Some(why) = yearly_cadence_refused(op)
+        {
+            outcome.result = EventResult::Refused;
+            outcome.error = why;
             return outcome;
         }
         let result = match op.kind {
@@ -765,6 +783,16 @@ fn clean_name(name: &str, owner: Option<&str>) -> String {
 }
 
 /// An event from the fields an upload says.
+/// Why this event's repeat rule has no shape an Exchange server knows, if it has none: neither
+/// yearly pattern in the schema carries an `Interval` — a rule every two years sent as a yearly
+/// one would quietly repeat too often. Such a rule is refused; an annual one (`interval` 0 or 1)
+/// goes through.
+fn yearly_cadence_refused(op: &mailcraft_model::remote::EventOp) -> Option<String> {
+    let rule = op.fields.repeat.as_ref().and_then(|repeat| repeat.rule.as_ref())?;
+    (matches!(rule.freq, mailcraft_model::Freq::Yearly) && rule.interval > 1)
+        .then(|| format!("a rule that repeats every {} years is not one an Exchange server can keep", rule.interval))
+}
+
 fn event_from_fields(op: &mailcraft_model::remote::EventOp, _zone: &str) -> RemoteEvent {
     let fields = &op.fields;
     let (start, end, all_day) = fields.time.map_or((0, 0, false), |time| (time.start, time.end.max(time.start), time.all_day));
@@ -790,6 +818,10 @@ fn event_from_fields(op: &mailcraft_model::remote::EventOp, _zone: &str) -> Remo
             request_responses: fields.request_responses.unwrap_or(true),
             allow_proposals: fields.allow_proposals.unwrap_or(true),
         },
+        // The event's own zones go with it (the end's only when it names one of its own); the
+        // mailbox's zone is the fallback in `calendar_item`.
+        start_zone: fields.zones.as_ref().map(|zones| zones.start.clone()).unwrap_or_default(),
+        end_zone: fields.zones.as_ref().filter(|zones| zones.end != zones.start).map(|zones| zones.end.clone()).unwrap_or_default(),
         ..RemoteEvent::default()
     }
 }

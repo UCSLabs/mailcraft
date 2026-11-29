@@ -355,24 +355,13 @@ fn an_overlapping_long_event_does_not_hide_the_next_appointment() {
     assert!(main.events.iter().any(|e| e.id == "short"));
 }
 
-/// Route the named mailbox to a stand-in of its own. Its single-mailbox requests
-/// have the same folder IDs and shapes without the mailbox qualifier.
-struct SharedDirectory(crate::standin::StandIn);
-
-impl crate::http::HttpExchange for SharedDirectory {
-    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
-        let body = String::from_utf8_lossy(request.body()).replace("<t:Mailbox><t:EmailAddress>shared@example.org</t:EmailAddress></t:Mailbox>", "");
-        let request = crate::http::HttpRequest::soap(request.url(), &crate::Secret::new(crate::standin::AUTHORIZATION), body).unwrap();
-        self.0.exchange(&request).await
-    }
-}
-
 /// Shared folders alone still can't describe the account's own calendars — but every contacts
-/// folder read there comes as a list of its own, said to be the shared person's.
+/// folder read there comes as a list of its own, said to be the shared person's. The stand-in
+/// takes the `t:Mailbox` qualifier as it comes: the shared requests reach it in their true shape.
 #[test]
 fn shared_folders_alone_cannot_replace_the_account_directory() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
-    let server = SharedDirectory(crate::standin::StandIn::new());
+    let server = crate::standin::StandIn::new();
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         shared: vec![mailcraft_model::sync::EwsSharedMailbox {
             address: "shared@example.org".into(),
@@ -395,12 +384,6 @@ fn shared_folders_alone_cannot_replace_the_account_directory() {
 struct DroppingContacts {
     standin: crate::standin::StandIn,
     offsets: Mutex<Vec<String>>,
-}
-
-impl DroppingContacts {
-    fn asked(&self, offset: &str) -> bool {
-        self.offsets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().any(|o| o == offset)
-    }
 }
 
 impl crate::http::HttpExchange for DroppingContacts {
@@ -448,7 +431,9 @@ fn a_dropped_card_neither_hides_the_rest_nor_looks_complete() {
     let request = mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() };
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
-    assert!(server.asked("0") && server.asked("3"), "asked for {} pages: {:?}", server.offsets.lock().unwrap().len(), server.offsets.lock().unwrap());
+    // One snapshot: a failure message that locks the log twice would deadlock before telling.
+    let asked = server.offsets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    assert!(asked.iter().any(|offset| offset == "0") && asked.iter().any(|offset| offset == "3"), "asked for {} pages: {asked:?}", asked.len());
     assert_eq!(result.contacts.len(), 1, "the one contacts folder");
     let download = &result.contacts[0];
     assert!(!download.complete, "a card was left out — what follows must not look like all there is");
@@ -475,4 +460,115 @@ fn a_forward_carries_the_note_as_its_new_body() {
     assert!(!held.contains("NewBodyContent"), "no note, no body: {held}");
     let nobody = forward_item("item-7", &[], "hi", true).write();
     assert!(!nobody.contains("<t:ToRecipients>"), "a recipient list needs at least one mailbox: {nobody}");
+}
+
+/// The stand-in's folder pages, with one folder that can't be read in the first. The second
+/// page is clean and last: completeness must be decided over all pages, not the last one alone.
+struct DroppingFolders {
+    standin: crate::standin::StandIn,
+    offsets: Mutex<Vec<String>>,
+}
+
+impl crate::http::HttpExchange for DroppingFolders {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if !body.contains("<m:FindFolder") {
+            return self.standin.exchange(request).await;
+        }
+        let offset = body.find("Offset=\"").map(|at| body[at + 8..].chars().take_while(|c| *c != '"').collect::<String>()).unwrap_or_default();
+        self.offsets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(offset.clone());
+        let folder = |id: &str| {
+            format!(
+                r#"<t:Folder><t:FolderId Id="{id}" ChangeKey="f" /><t:DisplayName>{id}</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass><t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights></t:Folder>"#
+            )
+        };
+        let reply = match offset.as_str() {
+            // two folders, the second unreadable: the server counted two.
+            "0" => crate::standin::response(
+                "FindFolder",
+                &format!(
+                    r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false" IndexedPagingOffset="2"><t:Folders>{}<t:Folder><t:DisplayName>unreadable</t:DisplayName></t:Folder></t:Folders></m:RootFolder></m:FindFolderResponseMessage>"#,
+                    folder("books")
+                ),
+            ),
+            "2" => crate::standin::response(
+                "FindFolder",
+                &format!(
+                    r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"><t:Folders>{}</t:Folders></m:RootFolder></m:FindFolderResponseMessage>"#,
+                    folder("more")
+                ),
+            ),
+            other => panic!("asked for folder offset {other}: the page's own offset was not carried over"),
+        };
+        Ok(crate::http::HttpResponse::new(200, reply.into_bytes()))
+    }
+}
+
+#[test]
+fn a_dropped_folder_on_an_early_page_is_not_forgotten_by_a_clean_last_page() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = DroppingFolders { standin: crate::standin::StandIn::new(), offsets: Mutex::new(Vec::new()) };
+    let request = mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(!result.contacts.is_empty(), "the readable folders still came in");
+    assert!(
+        result.contacts.iter().all(|list| !list.complete),
+        "one folder was left out unreadable — no list of this run may claim to be all there is"
+    );
+}
+
+/// A rule that repeats every other year: neither yearly pattern in the EWS schema has an
+/// interval, and sending it as a yearly one would quietly repeat too often. It is refused
+/// without the server ever seeing the change.
+#[test]
+fn a_rule_every_other_year_is_refused_rather_than_sent_annual() {
+    struct NoWrites;
+    impl crate::http::HttpExchange for NoWrites {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            panic!("the server must not see a change it can't keep: {}", String::from_utf8_lossy(request.body()));
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        changes: Some(mailcraft_model::remote::EventsUpload {
+            account: 1,
+            email: "ada@example.org".into(),
+            ops: vec![EventOp {
+                kind: EventChangeKind::Update,
+                remote: "event-9".into(),
+                fields: EventFields {
+                    repeat: Some(mailcraft_model::remote::EventRepeat {
+                        rule: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Yearly, interval: 2, ..Default::default() }),
+                        first: mailcraft_time::Date::new(2026, 11, 30).unwrap(),
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &NoWrites, &request, &cancel, &mut |_| true)).unwrap();
+    let outcome = &result.uploaded.unwrap().outcomes[0];
+    assert_eq!(outcome.result, mailcraft_model::remote::EventResult::Refused, "an every-two-years rule has no EWS shape");
+    assert!(outcome.error.contains("every 2 years"), "the refusal says what can't be kept: {}", outcome.error);
+}
+
+/// A server that only knows the Exchange 2010 schema: the client steps its version down and the
+/// directory read must then leave `item:Body` and `item:TextBody` out — that schema has neither,
+/// and a read naming them fails whole.
+#[test]
+fn a_2010_server_reads_the_directory_without_the_body_properties() {
+    let standin = crate::standin::StandIn::new();
+    standin.state().exchange2010 = true;
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request =
+        mailcraft_model::sync::EwsDirectoryRequest { calendars: true, contacts: true, tasks: true, from: 1, to: 2_000_000_000, ..Default::default() };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &standin, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.is_empty(), "the 2010 server answers the directory read: {:?}", result.errors);
+    assert!(result.calendars.unwrap().complete, "the calendar listing is whole");
 }
