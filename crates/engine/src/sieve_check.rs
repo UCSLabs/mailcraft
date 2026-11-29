@@ -1085,10 +1085,11 @@ impl Ctx<'_> {
         }
         // A flag command or `hasflag` given its variable as well as its flags uses `variables`
         // (RFC 5232 §3): with the flags alone, `imap4flags` is enough.
-        if matches!(spec.name, "setflag" | "addflag" | "removeflag" | "hasflag") && positional.len() == most {
-            if let Some(first) = positional.first() {
-                self.use_ext(spec.name, "variables", &first.at);
-            }
+        if matches!(spec.name, "setflag" | "addflag" | "removeflag" | "hasflag")
+            && positional.len() == most
+            && let Some(first) = positional.first()
+        {
+            self.use_ext(spec.name, "variables", &first.at);
         }
         // Left out: the first ones it may lack, else the last.
         let skip = if spec.lead > 0 { most.saturating_sub(positional.len()) } else { 0 };
@@ -1182,7 +1183,7 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         cx.lenient = !unknown.is_empty();
         for (ext, at) in unknown {
             // A server that has it knows what it adds; else MailCraft can't check that.
-            let on_server = cx.server.is_some_and(|s| s.iter().any(|e| *e == ext));
+            let on_server = cx.server.is_some_and(|s| s.contains(&ext));
             if !on_server {
                 cx.problem(Fault::UnknownExtension(short(&ext)), at, true);
             }
