@@ -115,7 +115,16 @@ pub fn problems(a: &Account, text: &str) -> Vec<Problem> {
         Ok(checked) => checked.warnings,
         Err(problems) => problems,
     };
-    found.into_iter().map(|p| if matches!(p.fault, Fault::ServerLacks(_)) { Problem { warning: false, ..p } } else { p }).collect()
+    // One MailCraft doesn't know stays a warning, also when the server doesn't say it has it: what
+    // it adds isn't checked here, and the server's own check has the last word (#2058).
+    let unknown: Vec<String> = found.iter().filter_map(|p| if let Fault::UnknownExtension(e) = &p.fault { Some(e.clone()) } else { None }).collect();
+    found
+        .into_iter()
+        .map(|p| match &p.fault {
+            Fault::ServerLacks(e) if !unknown.contains(e) => Problem { warning: false, ..p },
+            _ => p,
+        })
+        .collect()
 }
 
 /// The first control character of `text` other than a tab or a line break, as a problem.
