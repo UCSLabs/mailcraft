@@ -10272,8 +10272,9 @@ msgstr "管理任务"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "ManageSieve 通过 STARTTLS 实现安全连接，而不是从第一个字节起就加密"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -26419,8 +26420,15 @@ msgstr "OpenPGP 密钥超过公钥可保存的大小上限"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "该 Sieve 脚本不是 UTF-8 文本，MailCraft 无法在不改动其内容的情况下修改它"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "Sieve 服务器的上一个回答没有读完，因此不会再通过此连接发送任何内容"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27276,8 +27284,9 @@ msgstr "服务器在问候响应中拒绝连接：{reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "服务器上的 Sieve 脚本多于 MailCraft 读取的数量（{n}）"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27299,8 +27308,9 @@ msgstr "此文件夹由服务器保留：无法重命名、移动或删除"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "服务器列出了一个 MailCraft 无法使用其名称的 Sieve 脚本"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -27512,8 +27522,9 @@ msgstr "服务器的 Sieve 脚本无法识别会议邀请"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "服务器对某条命令的响应过长"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

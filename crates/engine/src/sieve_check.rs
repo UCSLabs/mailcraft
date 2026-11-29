@@ -32,6 +32,7 @@
 //! command). What isn't in the table counts as sending, and so does a text that can't be read:
 //! an agent's approval asks the most it could need ([`crate::agent`]).
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use mailcraft_i18n::Text;
@@ -860,6 +861,8 @@ struct Ctx<'a> {
     server: Option<&'a [String]>,
     /// The `require`s, and where each is.
     requires: Vec<(String, Range<usize>)>,
+    /// The same names, to look up (a list may hold thousands).
+    required: HashSet<String>,
     /// Extensions an enclosing `if ihave` names (RFC 5463 §4).
     ihave: Vec<String>,
     /// A `require`d extension isn't known here, so what isn't known is only a warning.
@@ -887,15 +890,20 @@ impl Ctx<'_> {
     /// An unknown thing: an error, or a warning while a required extension (or one an enclosing
     /// `ihave` names) is unknown; always an error in a block.
     fn unknown(&mut self, fault: Fault, at: Range<usize>) {
-        // Inside `if ihave` naming an extension not known here, what isn't known may be its.
-        let guarded = self.ihave.iter().any(|e| !known(e));
-        let warning = (self.lenient || guarded) && !self.block_mode;
+        let warning = self.unknown_allowed();
         self.problem(fault, at, warning);
+    }
+
+    /// Whether what isn't known here may be an extension's (so is a warning, and what follows from
+    /// it isn't guessed at): a whole script that requires an extension not known here, or inside
+    /// `if ihave` naming one. Never in a block.
+    fn unknown_allowed(&self) -> bool {
+        (self.lenient || self.ihave.iter().any(|e| !known(e))) && !self.block_mode
     }
 
     /// Whether `ext` is named by a `require` (or an enclosing `ihave`).
     fn declared(&self, ext: &str) -> bool {
-        self.requires.iter().any(|(r, _)| gives(r, ext)) || self.ihave.iter().any(|r| gives(r, ext))
+        givers(ext).any(|g| self.required.contains(g)) || self.ihave.iter().any(|r| gives(r, ext))
     }
 
     /// `name` (at `at`) uses `exts`.
@@ -1014,9 +1022,16 @@ impl Ctx<'_> {
             (Takes::One, _, _) => self.error(Fault::OneTest(name), node.name_at.clone()),
             (Takes::List, _, false) => self.error(Fault::NeedsTestList(name), node.name_at.clone()),
         }
+        // In an `allof`, what an `ihave` names may be used by the tests after it: they are tried
+        // left to right, and only once it held (RFC 5463 §3). Not in an `anyof`.
+        let before = self.ihave.len();
         for t in &node.tests {
             self.test(t);
+            if spec.name == "allof" {
+                ihave_guards(t, &mut self.ihave, 0);
+            }
         }
+        self.ihave.truncate(before);
     }
 
     /// Whether `node`'s arguments are the ones `spec` takes: its tags first, each known, once,
@@ -1032,7 +1047,8 @@ impl Ctx<'_> {
                 positional.push(arg);
                 continue;
             };
-            if !positional.is_empty() {
+            // After a tag not known here, what follows may be its value: no order is told from it.
+            if !positional.is_empty() && !(unknown_tag && self.unknown_allowed()) {
                 self.error(Fault::TagAfterPositional(short(t)), arg.at.clone());
             }
             let Some(ts) = spec.tags.iter().flat_map(|g| g.iter()).find(|x| x.name == t) else {
@@ -1058,8 +1074,11 @@ impl Ctx<'_> {
                 self.tag_value(ts.name, v, at);
             }
         }
-        // `:last` counts from the end with `:index`, and means nothing without it (RFC 5260 §6).
-        if given.iter().any(|g| g.name == "last") && !given.iter().any(|g| g.name == "index") {
+        // `:last` counts from the end with `:index`, and means nothing without it (RFC 5260 §6,
+        // `deleteheader` RFC 5293 §5), where the command has an `:index`; `addheader :last` and
+        // `duplicate :last` stand on their own (RFC 5293 §4, RFC 7352 §3).
+        let has_index = spec.tags.iter().flat_map(|g| g.iter()).any(|t| t.name == "index");
+        if has_index && given.iter().any(|g| g.name == "last") && !given.iter().any(|g| g.name == "index") {
             self.error(Fault::NeedsTag { name: ":last".into(), tags: ":index".into() }, node.name_at.clone());
         }
         if spec.needs_group != 0 && !given.iter().any(|g| g.group == spec.needs_group) {
@@ -1070,7 +1089,7 @@ impl Ctx<'_> {
         // Its positional arguments would be counted on a guess of the unknown tag's: in a whole
         // script that requires what MailCraft doesn't know (the warning already said so), the
         // server's check has the last word. A block is always checked whole.
-        if unknown_tag && self.lenient && !self.block_mode {
+        if unknown_tag && self.unknown_allowed() {
             return;
         }
         let most = spec.pos.len();
@@ -1150,6 +1169,16 @@ fn gives(have: &str, ext: &str) -> bool {
     have == ext || (ext == "spamtest" && have == "spamtestplus") || (ext == "vacation" && have == "vacation-seconds")
 }
 
+/// The capabilities that give `ext` ([`gives`]): itself, and the one that includes it, if any.
+fn givers(ext: &str) -> impl Iterator<Item = &str> {
+    let wider = match ext {
+        "spamtest" => Some("spamtestplus"),
+        "vacation" => Some("vacation-seconds"),
+        _ => None,
+    };
+    std::iter::once(ext).chain(wider)
+}
+
 /// Whether a value is of the kind wanted (a string is a list of one).
 fn fits(val: &Val, wants: Wants) -> bool {
     matches!((val, wants), (Val::Str(_), Wants::Str | Wants::List) | (Val::List(_), Wants::List) | (Val::Num, Wants::Num))
@@ -1169,7 +1198,7 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         Ok(n) => n,
         Err(e) => return Err(positioned(script, vec![(e.fault, e.at, false)])),
     };
-    let mut cx = Ctx { block_mode, server, requires: Vec::new(), ihave: Vec::new(), lenient: false, needs: Vec::new(), problems: Vec::new() };
+    let mut cx = Ctx { block_mode, server, requires: Vec::new(), required: HashSet::new(), ihave: Vec::new(), lenient: false, needs: Vec::new(), problems: Vec::new() };
     if !block_mode {
         for node in nodes.iter().filter(|n| n.name == "require") {
             for arg in &node.args {
@@ -1180,6 +1209,7 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
                 }
             }
         }
+        cx.required = cx.requires.iter().map(|(r, _)| r.clone()).collect();
         let unknown: Vec<(String, Range<usize>)> = cx.requires.iter().filter(|(r, _)| !known(r)).cloned().collect();
         cx.lenient = !unknown.is_empty();
         for (ext, at) in unknown {
@@ -1194,13 +1224,12 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
     // What the server lacks: each extension required, or (in a block) needed, once.
     if let Some(server) = cx.server {
         let wanted: Vec<(String, Range<usize>)> = if block_mode { cx.needs.clone() } else { cx.requires.clone() };
-        let mut said: Vec<&str> = Vec::new();
+        let mut said: HashSet<&str> = HashSet::new();
         let mut lacks = Vec::new();
         for (ext, at) in &wanted {
-            if said.contains(&ext.as_str()) {
+            if !said.insert(ext.as_str()) {
                 continue;
             }
-            said.push(ext);
             // Every extension, known to MailCraft or not, is looked for on the server by its exact name.
             if !server.iter().any(|s| gives(s, ext)) {
                 lacks.push((Fault::ServerLacks(short(ext)), at.clone(), true));

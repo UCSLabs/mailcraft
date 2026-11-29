@@ -117,7 +117,7 @@ pub fn kept_text(text: &str) -> String {
             .chars()
             .map(|c| if c == '\t' { ' ' } else { c })
             .filter(|c| {
-                !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
             })
             .collect();
         let line = line.trim_end();
@@ -173,12 +173,22 @@ pub struct ManageSieve<S> {
     capabilities: Capabilities,
     secrets: Secrets,
     authenticated: bool,
+    /// An answer wasn't read to its end (or a command not sent whole): where the next answer
+    /// begins isn't known, so no other command is sent on this session.
+    broken: bool,
 }
 
-/// Neither the stream nor anything secret is shown.
+/// Neither the stream nor anything secret is shown, nor any of the server's own words (its
+/// IMPLEMENTATION could repeat what it was sent): only how many mechanisms and extensions it has.
 impl<S> std::fmt::Debug for ManageSieve<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ManageSieve").field("capabilities", &self.capabilities).field("authenticated", &self.authenticated).finish_non_exhaustive()
+        f.debug_struct("ManageSieve")
+            .field("sasl", &self.capabilities.sasl.len())
+            .field("extensions", &self.capabilities.extensions.len())
+            .field("starttls", &self.capabilities.starttls)
+            .field("authenticated", &self.authenticated)
+            .field("broken", &self.broken)
+            .finish_non_exhaustive()
     }
 }
 
@@ -186,7 +196,7 @@ impl<S: Read + Write> ManageSieve<S> {
     /// Read the greeting: the server's capabilities, then `OK`.
     pub fn connect(stream: S) -> Result<Self, ProtoError> {
         let mut session =
-            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false };
+            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false, broken: false };
         session.read_capabilities(true)?;
         Ok(session)
     }
@@ -196,7 +206,7 @@ impl<S: Read + Write> ManageSieve<S> {
     /// 5804 §2.2).
     pub fn after_starttls(stream: S) -> Result<Self, ProtoError> {
         let mut session =
-            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false };
+            ManageSieve { wire: Wire::new(stream), capabilities: Capabilities::default(), secrets: Secrets::default(), authenticated: false, broken: false };
         session.read_capabilities(false)?;
         Ok(session)
     }
@@ -303,9 +313,7 @@ impl<S: Read + Write> ManageSieve<S> {
         self.send(&line, &format!("AUTHENTICATE \"{mechanism}\" ***"))?;
         let mut answered = false;
         for _ in 0..MAX_SASL_ROUNDS {
-            let tokens = read_response(&mut self.wire)?;
-            self.trace(&tokens);
-            match classify(tokens)? {
+            match self.next()? {
                 Response::Done(done) => {
                     // An `OK (SASL "…")` carries the server's last word of the exchange, which
                     // none of these mechanisms has a use for.
@@ -339,6 +347,7 @@ impl<S: Read + Write> ManageSieve<S> {
                 }
             }
         }
+        self.broken = true;
         Err(ProtoError::Protocol(said!("the server sent too many responses to one command")))
     }
 
@@ -346,7 +355,8 @@ impl<S: Read + Write> ManageSieve<S> {
     /// listing MailCraft can't keep whole (more than [`MAX_LISTED`] scripts, or a name it couldn't
     /// send back: not UTF-8, a control character) is refused rather than shortened, as what is
     /// left out could be the active script or MailCraft's own, and a caller deciding what to write
-    /// or make active would take the listing for the whole of it.
+    /// or make active would take the listing for the whole of it. So is a listing with more than
+    /// one active script (RFC 5804 §1.4 has at most one): which one runs isn't known.
     pub fn list_scripts(&mut self) -> Result<Vec<ScriptEntry>, ProtoError> {
         let (data, done) = self.command(b"LISTSCRIPTS\r\n", "LISTSCRIPTS")?;
         if done.status != Status::Ok {
@@ -355,7 +365,7 @@ impl<S: Read + Write> ManageSieve<S> {
         if data.len() > MAX_LISTED {
             return Err(ProtoError::Protocol(said!("the server has more Sieve scripts than MailCraft reads ({n})", n = MAX_LISTED)));
         }
-        let mut scripts = Vec::new();
+        let mut scripts: Vec<ScriptEntry> = Vec::new();
         for line in data {
             let mut parts = line.iter();
             let name = parts.next().and_then(Token::utf8).ok_or_else(not_managesieve)?.map_err(|()| unusable_name())?;
@@ -369,6 +379,9 @@ impl<S: Read + Write> ManageSieve<S> {
             }
             if !valid_name(&name) {
                 return Err(unusable_name());
+            }
+            if active && scripts.iter().any(|s| s.active) {
+                return Err(not_managesieve());
             }
             scripts.push(ScriptEntry { name, active });
         }
@@ -409,7 +422,9 @@ impl<S: Read + Write> ManageSieve<S> {
         let (_, done) = self.command(&line, &format!("HAVESPACE … {size}"))?;
         match done.status {
             Status::Ok => Ok(true),
-            Status::No if done.code.as_deref().is_some_and(|c| c.starts_with("QUOTA")) => Ok(false),
+            // QUOTA, or one of its kinds (QUOTA/MAXSIZE, QUOTA/MAXSCRIPTS), not a code that only
+            // begins with the same letters.
+            Status::No if done.code.as_deref().is_some_and(|c| c == "QUOTA" || c.starts_with("QUOTA/")) => Ok(false),
             _ => Err(self.refused(&done)),
         }
     }
@@ -469,12 +484,16 @@ impl<S: Read + Write> ManageSieve<S> {
         self.simple(&line, "DELETESCRIPT …")
     }
 
-    /// LOGOUT. A server that hangs up without answering has logged out all the same.
+    /// LOGOUT. The answer is `OK` (RFC 5804 §2.3); a server that says `BYE` or hangs up once it
+    /// has the command has logged out all the same. LOGOUT that couldn't be sent, a refusal and an
+    /// answer that isn't one are errors.
     pub fn logout(mut self) -> Result<(), ProtoError> {
-        match self.command(b"LOGOUT\r\n", "LOGOUT") {
-            Ok(_) | Err(ProtoError::Io(_)) => Ok(()),
-            // The answer to LOGOUT is BYE, or OK and then BYE: either is a goodbye.
-            Err(ProtoError::Protocol(_)) => Ok(()),
+        self.send(b"LOGOUT\r\n", "LOGOUT")?;
+        match self.answer() {
+            Ok((_, done)) if done.status == Status::Ok => Ok(()),
+            Ok((_, done)) => Err(self.refused(&done)),
+            // BYE (the session ended), or the connection closed: either is a goodbye.
+            Err(ProtoError::Io(_)) => Ok(()),
             Err(e) => Err(e),
         }
     }
@@ -498,9 +517,9 @@ impl<S: Read + Write> ManageSieve<S> {
         let mut capabilities = Capabilities::default();
         let mut rows = 0usize;
         loop {
-            let tokens = read_response(&mut self.wire)?;
+            let tokens = read_response(&mut self.wire).inspect_err(|_| self.broken = true)?;
             self.trace(&tokens);
-            let line = match classify(tokens) {
+            let line = match classify(tokens).inspect_err(|_| self.broken = true) {
                 Ok(Response::Data(line)) => line,
                 Ok(Response::Done(done)) => {
                     return match done.status {
@@ -521,6 +540,7 @@ impl<S: Read + Write> ManageSieve<S> {
             // (Each pass reads a line of data or ends: the count bounds the loop.)
             rows = rows.saturating_add(1);
             if rows > MAX_DATA_LINES {
+                self.broken = true;
                 return Err(ProtoError::Protocol(said!("the server sent too many responses to one command")));
             }
             let mut parts = line.iter();
@@ -545,46 +565,74 @@ impl<S: Read + Write> ManageSieve<S> {
     /// error; so is a referral, which is never followed.
     fn command(&mut self, line: &[u8], shown: &str) -> Result<(Vec<Vec<Token>>, Done), ProtoError> {
         self.send(line, shown)?;
+        self.answer()
+    }
+
+    /// A command's answer, up to its `OK` or `NO`. After an error the answer may not have been
+    /// read to its end (data left over, or the session over): the session is broken.
+    fn answer(&mut self) -> Result<(Vec<Vec<Token>>, Done), ProtoError> {
         let mut data = Vec::new();
         let mut kept = 0usize;
-        loop {
-            let tokens = read_response(&mut self.wire)?;
-            self.trace(&tokens);
-            match classify(tokens)? {
-                Response::Done(done) if done.status == Status::Bye => return Err(self.ended(&done)),
-                Response::Done(done) if done.code.as_deref() == Some("REFERRAL") => return Err(referral()),
-                Response::Done(done) => return Ok((data, done)),
-                Response::Data(line) => {
-                    if data.len() >= MAX_DATA_LINES {
-                        return Err(ProtoError::Protocol(said!("the server sent too many responses to one command")));
-                    }
-                    kept = kept.saturating_add(line.iter().map(Token::size).fold(0usize, usize::saturating_add));
-                    if kept > MAX_COMMAND_DATA {
-                        return Err(ProtoError::Protocol(said!("the server's answer to one command is too long")));
-                    }
-                    data.push(line);
-                }
+        let answer = loop {
+            let line = match self.next() {
+                Ok(Response::Done(done)) if done.status == Status::Bye => break Err(self.ended(&done)),
+                Ok(Response::Done(done)) if done.code.as_deref() == Some("REFERRAL") => break Err(referral()),
+                Ok(Response::Done(done)) => break Ok((data, done)),
+                Ok(Response::Data(line)) => line,
+                Err(e) => break Err(e),
+            };
+            if data.len() >= MAX_DATA_LINES {
+                break Err(ProtoError::Protocol(said!("the server sent too many responses to one command")));
             }
+            kept = kept.saturating_add(line.iter().map(Token::size).fold(0usize, usize::saturating_add));
+            if kept > MAX_COMMAND_DATA {
+                break Err(ProtoError::Protocol(said!("the server's answer to one command is too long")));
+            }
+            data.push(line);
+        };
+        if answer.is_err() {
+            self.broken = true;
         }
+        answer
     }
 
     /// Read to the end of a command's answer (after a cancelled sign-in).
     fn finish(&mut self) -> Result<Done, ProtoError> {
         for _ in 0..MAX_DATA_LINES {
-            let tokens = read_response(&mut self.wire)?;
-            self.trace(&tokens);
-            if let Response::Done(done) = classify(tokens)? {
+            if let Response::Done(done) = self.next()? {
                 return Ok(done);
             }
         }
+        self.broken = true;
         Err(ProtoError::Protocol(said!("the server sent too many responses to one command")))
     }
 
-    /// Write `line`; the log gets `shown` instead (never a script, a name or a secret).
+    /// The next response, read and logged. One that can't be read, or isn't a response, leaves
+    /// the session broken.
+    fn next(&mut self) -> Result<Response, ProtoError> {
+        let response = read_response(&mut self.wire).and_then(|tokens| {
+            self.trace(&tokens);
+            classify(tokens)
+        });
+        if response.is_err() {
+            self.broken = true;
+        }
+        response
+    }
+
+    /// Write `line`; the log gets `shown` instead (never a script, a name or a secret). Nothing is
+    /// sent on a broken session: an answer before this one is still on its way, and would be taken
+    /// for this command's.
     fn send(&mut self, line: &[u8], shown: &str) -> Result<(), ProtoError> {
+        if self.broken {
+            return Err(ProtoError::Protocol(said!("the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection")));
+        }
         log::trace!("C: {}", for_trace(&self.secrets.hide(shown)));
-        self.wire.write(line)?;
-        self.wire.flush()
+        let sent = self.wire.write(line).and_then(|()| self.wire.flush());
+        if sent.is_err() {
+            self.broken = true;
+        }
+        sent
     }
 
     /// What the log is told of a response: its status and code when they are ones of RFC 5804, or
@@ -669,11 +717,15 @@ fn classify(tokens: Vec<Token>) -> Result<Response, ProtoError> {
     if rest.next_if_eq(&Token::Open).is_some() {
         code = Some(rest.next().and_then(|t| t.keyword()).ok_or_else(not_managesieve)?);
         // The code's own arguments (a referral's address, a tag, SASL's last data) are of no
-        // use here; nothing may be nested in them.
+        // use here, and a code not known here is passed over whole, lists in it and all (RFC 5804
+        // §4, `extension-data`). (The response's parts are bounded, so is the depth.)
+        let mut depth = 0usize;
         loop {
             match rest.next() {
-                Some(Token::Close) => break,
-                Some(Token::Open) | None => return Err(not_managesieve()),
+                Some(Token::Close) if depth == 0 => break,
+                Some(Token::Close) => depth = depth.saturating_sub(1),
+                Some(Token::Open) => depth = depth.saturating_add(1),
+                None => return Err(not_managesieve()),
                 Some(_) => {}
             }
         }
@@ -746,10 +798,13 @@ fn script_literal(script: &str) -> Result<Vec<u8>, ProtoError> {
     Ok(literal(script.as_bytes()))
 }
 
-/// A string as the client sends it: in quotes (with `"` and `\` escaped) when it is short and has
-/// no line break or NUL, else as a literal of the bytes as they are.
+/// A string as the client sends it: in quotes (with `"` and `\` escaped) when it is short (at
+/// most [`MAX_QUOTED`] octets between the quotes, escapes counted) and has no line break or NUL,
+/// else as a literal of the bytes as they are.
 pub(crate) fn string(bytes: &[u8]) -> Vec<u8> {
-    if bytes.len() <= MAX_QUOTED && !bytes.iter().any(|b| matches!(b, b'\r' | b'\n' | 0)) {
+    // The limit is on what goes between the quotes, escapes and all.
+    let escapes = bytes.iter().filter(|b| matches!(b, b'"' | b'\\')).count();
+    if bytes.len().saturating_add(escapes) <= MAX_QUOTED && !bytes.iter().any(|b| matches!(b, b'\r' | b'\n' | 0)) {
         let mut out = Vec::with_capacity(bytes.len().saturating_add(8));
         out.push(b'"');
         for &b in bytes {
