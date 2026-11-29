@@ -573,12 +573,14 @@ fn a_2010_server_reads_the_directory_without_the_body_properties() {
     assert!(result.calendars.unwrap().complete, "the calendar listing is whole");
 }
 
-/// `FindItem` without a view answers with more series masters than this device keeps, paged as
+/// `FindItem` without a view answers with the mailbox's series masters, paged as
 /// a server pages them; a `CalendarView` stays empty; everything else the stand-in answers.
 struct TooManyMasters {
     standin: crate::standin::StandIn,
     /// How many masters this stub has handed out so far, in pages of 512.
     handed: std::sync::Mutex<usize>,
+    /// How many masters the mailbox has in all.
+    total: usize,
 }
 
 impl crate::http::HttpExchange for TooManyMasters {
@@ -593,9 +595,12 @@ impl crate::http::HttpExchange for TooManyMasters {
         }
         if body.contains("<m:FindItem") {
             let mut handed = self.handed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            // A page is only handed out against the offset last advertised: a reader stuck at
+            // its first offset would otherwise reach the bound and pass on a broken loop.
+            let asked = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).and_then(|text| text.parse::<usize>().ok());
+            assert_eq!(asked, Some(*handed), "the masters reader asks for the offset it was sent");
             let offset = *handed;
-            // A few pages more than the bound, 512 to a page.
-            let total = MAX_ITEMS + 512;
+            let total = self.total;
             let end = (offset + 512).min(total);
             *handed = end;
             let master = |n: usize| {
@@ -628,7 +633,8 @@ impl crate::http::HttpExchange for TooManyMasters {
 #[test]
 fn more_series_than_the_bound_are_kept_cut_rather_than_refused_whole() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
-    let server = TooManyMasters { standin: crate::standin::StandIn::new(), handed: std::sync::Mutex::new(0) };
+    // A few pages more than the bound, 512 to a page.
+    let server = TooManyMasters { standin: crate::standin::StandIn::new(), handed: std::sync::Mutex::new(0), total: MAX_ITEMS + 512 };
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         email: "ada@example.org".into(),
@@ -644,6 +650,29 @@ fn more_series_than_the_bound_are_kept_cut_rather_than_refused_whole() {
     assert_eq!(big.events.len(), MAX_ITEMS, "the list stops at the bound");
     assert!(!big.complete, "a cut list says it is not whole");
     assert!(result.check().is_ok(), "the cut list is one the apply side can take: {:?}", result.check());
+}
+
+/// A mailbox whose last page fills the bound to the last place: nothing was left out, so the
+/// list may call itself whole — the bound was met, not crossed.
+#[test]
+fn a_last_page_exactly_at_the_series_bound_stays_whole() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = TooManyMasters { standin: crate::standin::StandIn::new(), handed: std::sync::Mutex::new(0), total: MAX_ITEMS };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let full = result.events.iter().find(|d| d.events.len() >= MAX_ITEMS).expect("the folder that ran to the bound");
+    assert_eq!(full.events.len(), MAX_ITEMS, "the list ends at the bound");
+    assert!(full.complete, "the last page was read whole and nothing was skipped, so the list is whole");
+    assert!(result.check().is_ok(), "a list at the bound is one the apply side can take: {:?}", result.check());
 }
 
 /// A sign-in the server turns down during the upload ends the whole directory run: the
@@ -739,12 +768,19 @@ fn a_busy_server_past_its_retries_stops_the_next_upload_from_banging_on() {
 
 /// The appointment is made, the organizer's follow-up meets a busy server: the create's `Done`
 /// stands with the server's id, yet the run reports the wait and sends no further change into it.
-struct MadeThenBusy;
+#[derive(Default)]
+struct MadeThenBusy {
+    /// How many creates this stub has answered — a second one is a bug, not a retry.
+    creates: std::sync::atomic::AtomicUsize,
+}
 
 impl crate::http::HttpExchange for MadeThenBusy {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
         let body = String::from_utf8_lossy(request.body());
         if body.contains("<m:CreateItem") {
+            // The panic below can't see a second create: the success branch would answer it.
+            let made = self.creates.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(made, 0, "the appointment is not made a second time: {body}");
             let reply = crate::standin::response(
                 "CreateItem",
                 r#"<m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="made-event" ChangeKey="key-1"/></t:CalendarItem></m:Items></m:CreateItemResponseMessage>"#,
@@ -783,10 +819,122 @@ fn a_busy_server_at_the_sender_follow_up_keeps_the_create_and_stops_the_run() {
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    let result = crate::standin::block_on(sync_directory(&client, &MadeThenBusy, &request, &cancel, &mut |_| true)).unwrap();
+    let result = crate::standin::block_on(sync_directory(&client, &MadeThenBusy::default(), &request, &cancel, &mut |_| true)).unwrap();
     let uploaded = result.uploaded.expect("the made appointment stays reported");
     assert_eq!(uploaded.outcomes[0].result, mailcraft_model::remote::EventResult::Done);
     assert_eq!(uploaded.outcomes[0].remote, "made-event", "the create's id survives the follow-up's stop");
+    assert_eq!(uploaded.outcomes[0].change_key, "key-1", "the create's key stands when the follow-up confirmed nothing");
     assert_eq!(uploaded.outcomes.len(), 1, "the second change waits for the backoff, it isn't sent into it");
     assert!(result.busy_for.is_some(), "the run says how long the server asked to wait");
+}
+
+/// The organizer's follow-up is confirmed with a new version of the item: that version is the
+/// one kept, so the next change doesn't start from a key the server already turned.
+struct MadeThenUpdated;
+
+impl crate::http::HttpExchange for MadeThenUpdated {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:CreateItem") {
+            let reply = crate::standin::response(
+                "CreateItem",
+                r#"<m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="made-event" ChangeKey="key-1"/></t:CalendarItem></m:Items></m:CreateItemResponseMessage>"#,
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        if body.contains("<m:UpdateItem") {
+            let reply = crate::standin::response(
+                "UpdateItem",
+                r#"<m:UpdateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="made-event" ChangeKey="key-2"/></t:CalendarItem></m:Items></m:UpdateItemResponseMessage>"#,
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        panic!("only the create and its sender follow-up are sent: {body}");
+    }
+}
+
+#[test]
+fn a_confirmed_sender_follow_up_leaves_its_own_key_behind() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let op = EventOp {
+        kind: EventChangeKind::Create,
+        fields: EventFields { time: Some(EventTime { start: 1_795_010_400, end: 1_795_014_000, all_day: false }), ..Default::default() },
+        ..Default::default()
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        changes: Some(mailcraft_model::remote::EventsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op], ..Default::default() }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &MadeThenUpdated, &request, &cancel, &mut |_| true)).unwrap();
+    let uploaded = result.uploaded.expect("the made appointment is reported");
+    assert_eq!(uploaded.outcomes.len(), 1);
+    assert_eq!(uploaded.outcomes[0].result, mailcraft_model::remote::EventResult::Done);
+    assert_eq!(uploaded.outcomes[0].remote, "made-event");
+    assert_eq!(uploaded.outcomes[0].change_key, "key-2", "the version the follow-up confirmed is the one kept");
+    assert!(result.busy_for.is_none(), "nothing stopped the run");
+}
+
+/// Both the account's own mailbox and one opened to it hold more calendar folders than one
+/// account may bring: the two reads share the account's one bound, so the answer stays within
+/// what the apply side takes — and the list says it isn't whole.
+struct WideDirectory {
+    standin: crate::standin::StandIn,
+}
+
+impl crate::http::HttpExchange for WideDirectory {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:FindFolder") {
+            // Sixty calendars a mailbox; the stand-in's own default folder is counted on top
+            // of the own mailbox's sixty.
+            let base = if body.contains("<t:Mailbox") { "shared-cal" } else { "own-cal" };
+            let folders: String = (0..60)
+                .map(|n| {
+                    format!(
+                        concat!(
+                            r#"<t:Folder><t:FolderId Id="{base}-{n}" ChangeKey="AQAAAA=="/><t:ParentFolderId Id="root"/>"#,
+                            r#"<t:DisplayName>Calendar {n}</t:DisplayName><t:FolderClass>IPF.Appointment</t:FolderClass>"#,
+                            r#"<t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights></t:Folder>"#
+                        ),
+                        base = base,
+                        n = n
+                    )
+                })
+                .collect();
+            let message = format!(
+                r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IndexedPagingOffset="60" TotalItemsInView="60" IncludesLastItemInRange="true"><t:Folders>{folders}</t:Folders></m:RootFolder></m:FindFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", &message).into_bytes()));
+        }
+        self.standin.exchange(request).await
+    }
+}
+
+#[test]
+fn calendars_across_mailboxes_stay_within_the_accounts_one_bound() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = WideDirectory { standin: crate::standin::StandIn::new() };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        shared: vec![mailcraft_model::sync::EwsSharedMailbox { address: "shared@example.org".into(), calendar: true, ..Default::default() }],
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.is_empty(), "both mailboxes were read: {:?}", result.errors);
+    assert!(result.events.len() > 60, "the account keeps what comes from both mailboxes: {}", result.events.len());
+    assert!(result.events.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS, "and stays within the account's one bound");
+    assert!(result.check().is_ok(), "the combined answer is one the apply side can take: {:?}", result.check());
+    let list = result.calendars.expect("the calendar list came back");
+    assert_eq!(list.calendars.len(), result.events.len(), "the list names each folder whose events were read");
+    assert!(!list.complete, "the folders the budget left out make the list not whole");
 }

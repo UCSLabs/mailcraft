@@ -165,9 +165,14 @@ impl<E: HttpExchange> Run<'_, E> {
         if let Some(stop) = halted {
             return Err(Asked::Stop(stop));
         }
+        // One budget per kind over all the mailboxes this run reads: the apply side counts the
+        // lists of one account together, and two reads each within their own bound would turn
+        // the whole answer away. What a mailbox leaves in the budget, the next may take.
+        let mut calendar_room = mailcraft_model::remote::MAX_REMOTE_CALENDARS;
+        let mut book_room = MAX_CONTACT_FOLDERS;
         // The account's own calendars, books and to-dos.
         if request.calendars {
-            match self.read_calendars(request, mailbox, None, false).await {
+            match self.read_calendars(request, mailbox, None, false, &mut calendar_room).await {
                 Ok((list, events)) => {
                     out.calendars = Some(list);
                     out.events.extend(events);
@@ -177,7 +182,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         if request.contacts {
-            match self.read_contacts(request.account, &request.email, mailbox, FolderOwner::Own, request.read_at).await {
+            match self.read_contacts(request.account, &request.email, mailbox, FolderOwner::Own, request.read_at, &mut book_room).await {
                 Ok(downloads) => out.contacts.extend(downloads),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
@@ -197,7 +202,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             if shared.calendar {
-                match self.read_calendars(request, Some(address), Some(address), true).await {
+                match self.read_calendars(request, Some(address), Some(address), true, &mut calendar_room).await {
                     Ok((mut list, events)) => {
                         if let Some(own) = out.calendars.as_mut() {
                             own.complete &= list.complete;
@@ -220,7 +225,14 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             if shared.contacts {
                 match self
-                    .read_contacts(request.account, &request.email, Some(address), FolderOwner::Person(address.to_owned()), request.read_at)
+                    .read_contacts(
+                        request.account,
+                        &request.email,
+                        Some(address),
+                        FolderOwner::Person(address.to_owned()),
+                        request.read_at,
+                        &mut book_room,
+                    )
                     .await
                 {
                     Ok(downloads) => out.contacts.extend(downloads),
@@ -296,22 +308,25 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((default, all, complete))
     }
 
+    /// The calendars of one mailbox, taking at most `room` of the account's remaining bound —
+    /// own and shared mailboxes read into one account, and the apply side counts them together.
     async fn read_calendars(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         owner_address: Option<&str>,
         shared: bool,
+        room: &mut usize,
     ) -> Result<(CalendarsDownload, Vec<EventsDownload>), Asked> {
         let (default, folders, complete) = self.directory_folders(Kind::Calendar, mailbox).await?;
         let mut list = CalendarsDownload {
             account: request.account,
             email: request.email.clone(),
-            complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
+            complete: complete && folders.len() <= *room,
             ..Default::default()
         };
         let mut events = Vec::new();
-        for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        for folder in folders.iter().take(*room) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             let remote_id = match (owner_address, main) {
                 (Some(address), true) => mailcraft_model::remote::opened_id(address),
@@ -345,6 +360,8 @@ impl<E: HttpExchange> Run<'_, E> {
             download.has_options = true;
             events.push(download);
         }
+        // Each calendar read costs one place of the account's budget.
+        *room = room.saturating_sub(events.len());
         Ok((list, events))
     }
 
@@ -364,14 +381,15 @@ impl<E: HttpExchange> Run<'_, E> {
             let last = page.last;
             let next = page.next;
             unreadable |= page.dropped;
+            // Whether this page held a master that had to be left out: a list that ends exactly
+            // at the bound on the last page left nothing out and may still call itself whole.
+            let mut skipped = false;
             for item in page.items {
                 if let Item::Event(event) = item
                     && event.kind == RemoteEventKind::SeriesMaster
                 {
                     if masters.len() >= MAX_ITEMS {
-                        // More series than this device keeps: take what came so far and ask for
-                        // no further page — a list over the bound would be thrown away whole
-                        // rather than kept cut. The download stays marked not whole.
+                        skipped = true;
                         break;
                     }
                     if !event.uid.is_empty() {
@@ -380,12 +398,16 @@ impl<E: HttpExchange> Run<'_, E> {
                     masters.push(*event);
                 }
             }
-            if masters.len() >= MAX_ITEMS {
+            if last || before == 0 {
+                // an unreadable master would look like a series the server dropped, and so would
+                // one the bound left out
+                masters_complete = last && !unreadable && !skipped;
                 break;
             }
-            if last || before == 0 {
-                // an unreadable master would look like a series the server dropped
-                masters_complete = last && !unreadable;
+            if skipped || masters.len() >= MAX_ITEMS {
+                // More series than this device keeps: take what came so far and ask for
+                // no further page — a list over the bound would be thrown away whole
+                // rather than kept cut. The download stays marked not whole.
                 break;
             }
             offset = next.unwrap_or_else(|| offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX)));
@@ -458,7 +480,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// Every contacts folder of one mailbox, each as a list of its own. `read_at` is when the
     /// run started: a whole list read after a new contact was sent can say the server didn't
-    /// make it ([`ContactsDownload::read_at`]).
+    /// make it ([`ContactsDownload::read_at`]). At most `room` of the account's remaining bound
+    /// of folders is taken — own and shared mailboxes read into one account.
     async fn read_contacts(
         &mut self,
         account: mailcraft_model::Id,
@@ -466,16 +489,17 @@ impl<E: HttpExchange> Run<'_, E> {
         mailbox: Option<&str>,
         owner: FolderOwner,
         read_at: i64,
+        room: &mut usize,
     ) -> Result<Vec<ContactsDownload>, Asked> {
         let (default, folders, listed) = self.directory_folders(Kind::Contacts, mailbox).await?;
         let mut out = Vec::new();
-        for folder in folders.iter().take(MAX_CONTACT_FOLDERS) {
+        for folder in folders.iter().take(*room) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             let name = if main && mailbox.is_none() { MAIN_FOLDER_NAME.to_owned() } else { clean_name(&folder.display_name, mailbox) };
             let mut download = ContactsDownload {
                 account,
                 email: email.to_owned(),
-                complete: listed && folders.len() <= MAX_CONTACT_FOLDERS,
+                complete: listed && folders.len() <= *room,
                 contacts: Vec::new(),
                 folder: Some(RemoteContactFolder {
                     id: if main { String::new() } else { folder.id.as_str().to_owned() },
@@ -517,6 +541,8 @@ impl<E: HttpExchange> Run<'_, E> {
             download.complete &= finished;
             out.push(download);
         }
+        // Each book read costs one place of the account's budget.
+        *room = room.saturating_sub(out.len());
         Ok(out)
     }
 
@@ -642,10 +668,18 @@ impl<E: HttpExchange> Run<'_, E> {
                         // a terminal stop is kept for the run, which must not go on into it.
                         Ok((id, key)) if !id.is_empty() => {
                             let change = directory::sender_change(&id, &key, &sender);
-                            if let Err(Asked::Stop(stop)) = self.ask_once(&change, &|reply| directory::saved(reply, "UpdateItem")).await {
-                                follow_stop = Some(stop);
+                            match self.ask_once(&change, &|reply| directory::saved(reply, "UpdateItem")).await {
+                                // A confirmed follow-up moved the item: the version kept is the
+                                // one it confirmed, so the next change doesn't start from a key
+                                // the server has already turned.
+                                Ok((_, fresh)) if !fresh.is_empty() => Ok((id, fresh)),
+                                Ok(_) => Ok((id, key)),
+                                Err(Asked::Stop(stop)) => {
+                                    follow_stop = Some(stop);
+                                    Ok((id, key))
+                                }
+                                Err(_) => Ok((id, key)),
                             }
-                            Ok((id, key))
                         }
                         other => other,
                     }
