@@ -418,3 +418,67 @@ fn a_rule_kept_here_by_choice_stays_here_when_it_could_go_to_the_server() {
     assert_eq!(run(&mut s, "rules.edit", there)["keep"], "server");
     assert!(!s.mailbox.rules.iter().find(|r| r.id == chosen).unwrap().here_by_choice);
 }
+
+/// Two rules kept on the server that could move one message to different folders aren't kept
+/// there together (#2058): the server would file it into both, MailCraft into the second. Both
+/// run here, each saying which other rule and which folders; asked for the server, they are
+/// refused saying so. The first one stopping, or one folder for both, keeps them there.
+#[test]
+fn two_rules_moving_one_message_to_different_folders_both_run_here_and_say_which() {
+    let (mut s, account, lists) = session(&ALL);
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let other = run(&mut s, "folder.new", json!({"name": "Reports", "parent": inbox}))["id"].as_u64().unwrap();
+    s.mailbox.folder_mut(other).unwrap().remote = "INBOX/Reports".into();
+    run(&mut s, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
+    let new = |name: &str, word: &str, folder: Id| json!({"name": name, "account": account, "conditions": [{"type": "subjectContains", "value": word}], "actions": [{"type": "moveTo", "value": folder}]});
+    let first = run(&mut s, "rules.add", new("Lists", "list", lists))["id"].as_u64().unwrap();
+    assert!(script_due(&s, account, false).unwrap()["text"].as_str().unwrap().contains(&format!("# rule {first}")));
+    // The second is meant for the server as any other, and neither goes there.
+    let made = run(&mut s, "rules.add", new("Weekly", "report", other));
+    assert_eq!(made["keep"], "server");
+    let second = made["id"].as_u64().unwrap();
+    let text = script_due(&s, account, false).map(|d| d["text"].as_str().unwrap().to_string()).unwrap_or_default();
+    assert!(!text.contains("# rule"), "{text}");
+    let rule_of = |s: &Session, id: Id| s.mailbox.rules.iter().find(|r| r.id == id).unwrap().clone();
+    for (id, theirs, mine, other_folder) in [(first, "Weekly", "Ünïcode", "Reports"), (second, "Lists", "Reports", "Ünïcode")] {
+        assert_eq!(server_cannot(&s.mailbox, &rule_of(&s, id), account), Some(NotOnServer::FolderClash));
+        let (place, why) = kept(&s.mailbox, &rule_of(&s, id));
+        let why = why.unwrap();
+        assert_eq!(place, "waiting");
+        assert_eq!(
+            why,
+            format!(
+                "it and the rule \"{theirs}\" can both match one message and move it to different folders (\"{mine}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
+            )
+        );
+        // An agent reads the same in `rules.list`.
+        let listed = run(&mut s, "rules.list", json!({"account": account}));
+        let entry = listed["rules"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
+        assert_eq!(entry["why"], json!(why), "{entry}");
+    }
+    // Asked for the server, each is refused, naming the other rule and the folders.
+    let mut asked = new("Monthly", "monthly", other);
+    asked["server"] = json!(true);
+    let said = s.run("rules.add", &asked).unwrap_err().to_string();
+    assert!(said.starts_with("This rule can't be kept on the server: it and the rule \"Lists\" can both match one message"), "{said}");
+    assert!(said.contains("(\"Reports\" and \"Ünïcode\")") && said.ends_with("It runs on this computer."), "{said}");
+    let edit = json!({"id": second, "name": "Weekly", "conditions": [{"type": "subjectContains", "value": "report"}], "actions": [{"type": "moveTo", "value": other}], "server": true});
+    let said = s.run("rules.edit", &edit).unwrap_err().to_string();
+    assert!(said.contains("the rule \"Lists\"") && said.contains("\"Reports\""), "{said}");
+    let said = s.run("rules.keepOnServer", &json!({"id": second})).unwrap_err().to_string();
+    assert!(said.contains("the rule \"Lists\"") && said.contains("\"Ünïcode\""), "{said}");
+    // The first one stopping the rules after it: no message reaches both, and both go there.
+    let mut stops = new("Lists", "list", lists);
+    stops["id"] = json!(first);
+    stops.as_object_mut().unwrap().remove("account");
+    stops["stop"] = json!(true);
+    run(&mut s, "rules.edit", stops);
+    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    assert!(text.contains(&format!("# rule {first}")) && text.contains(&format!("# rule {second}")), "{text}");
+    assert_eq!(server_cannot(&s.mailbox, &rule_of(&s, second), account), None);
+    // Into one folder, both run there too.
+    run(&mut s, "rules.remove", json!({"id": first}));
+    run(&mut s, "rules.add", new("More reports", "summary", other));
+    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    assert_eq!(text.matches("fileinto \"INBOX/Reports\";").count(), 2, "{text}");
+}

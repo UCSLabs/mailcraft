@@ -4567,7 +4567,9 @@ mod task_place_tests;
 pub(crate) mod rules {
     use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
     use mailcraft_engine::Session;
-    use mailcraft_engine::cmd::rules::{NotEditable, NotOnServer, by_address, cannot_edit, server_cannot, server_cannot_draft};
+    use mailcraft_engine::cmd::rules::{
+        NotEditable, NotOnServer, by_address, cannot_edit, not_on_server_said, server_cannot, server_cannot_draft, server_cannot_draft_said,
+    };
     use mailcraft_model::time::Date;
     use mailcraft_model::{Action, Condition, FlagDue, FolderKind, Id, Importance, Keep, MAX_WORD, MAX_WORDS_EACH, Mailbox, Rule, Sensitivity};
     use serde_json::{Value, json};
@@ -5389,7 +5391,11 @@ pub(crate) mod rules {
     /// Where a rule is kept, and why, as the dialog says it under the rule (#566).
     pub(crate) fn mark(app: &MailApp, r: &Rule, account: Id) -> String {
         let mb = &app.session.mailbox;
-        let why = |n: NotOnServer| tl!(n.said()).to_string();
+        // Two rules that would file one message into two folders: both named, and the folders (#2058).
+        let why = |n: NotOnServer| match n {
+            NotOnServer::FolderClash => not_on_server_said(mb, r, account, n).in_lang(crate::i18n::current()),
+            n => tl!(n.said()).to_string(),
+        };
         let only_here = |why: &str| crate::i18n::fmt(tl!("Only on this computer: {why}"), &[("why", why)]);
         if r.account == 0 {
             return tl!("On this computer, for the mail of every account").to_string();
@@ -5605,6 +5611,9 @@ pub(crate) mod rules {
         /// Keep on the server: ticked when the builder starts, the owner's to untick; while the
         /// server can't do the rule it is greyed and the rule stays here.
         server: bool,
+        /// Why the rule being made can't be kept on the server, in full, when it clashes with
+        /// another rule kept there (#2058): both rules and both folders.
+        clash: Option<String>,
         /// Opened by Always Move Messages From This Sender: the folder the message is in, and its
         /// path. Once the rule is added, the rules are run over that folder while this is ticked.
         run_in: Option<(Id, String)>,
@@ -6051,6 +6060,11 @@ pub(crate) mod rules {
                 .account(self.editing.map_or(account, |(_, a)| a))
                 .filter(|a| self.open && a.kind != mailcraft_model::AccountKind::Local)
                 .map(|a| (a.email.clone(), server_cannot_draft(&app.session, &self.command().1)));
+            self.clash = place
+                .as_ref()
+                .filter(|(_, n)| *n == Some(NotOnServer::FolderClash))
+                .and_then(|_| server_cannot_draft_said(&app.session, &self.command().1))
+                .map(|t| t.in_lang(crate::i18n::current()));
             // The Sieve rule editor: the server's answer, and the check here once typing pauses.
             if let Some(editor) = self.sieve.as_mut() {
                 editor.tick(app, ui.ctx());
@@ -6550,7 +6564,7 @@ pub(crate) mod rules {
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),
-                            &[("why", tl!(why.said()))],
+                            &[("why", self.clash.as_deref().filter(|_| *why == NotOnServer::FolderClash).unwrap_or_else(|| tl!(why.said())))],
                         ),
                         true,
                     ),
@@ -6605,6 +6619,8 @@ pub(crate) mod rules {
     #[cfg(test)]
     mod webmail_tests;
 
+    #[cfg(test)]
+    mod clash_tests;
     #[cfg(test)]
     mod tests;
 }
