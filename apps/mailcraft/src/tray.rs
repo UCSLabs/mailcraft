@@ -192,6 +192,9 @@ impl Tray {
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
+        if self.hidden && !self.available() {
+            log::warn!("start hidden in system tray was skipped: no system tray is available, showing the window instead");
+        }
         if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || !self.available() || !app.ui.close_to_tray) {
             self.show(ctx);
         }
