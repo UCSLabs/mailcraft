@@ -16,7 +16,7 @@
 //! is none but there is a picture, sends an empty paste, which a message being written answers by
 //! asking the clipboard for the picture (`RichClipboard::image`). Nothing else changes.
 
-use egui::{Event, Key};
+use egui::{Event, Key, OutputCommand};
 
 use crate::RichClipboard;
 
@@ -44,7 +44,8 @@ fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
     }
 }
 
-/// Replace the key presses that are clipboard shortcuts by their events.
+/// Replace the key presses that are clipboard shortcuts by their events. Read only through
+/// the host's bounded, timed reader; never request egui-winit's unbounded native paste.
 pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
     if !events.iter().any(|e| matches!(e, Event::Key { pressed: true, key, modifiers, .. } if shortcut(*key, *modifiers).is_some())) {
         return;
@@ -59,7 +60,8 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
             Some(Shortcut::Cut) => out.push(Event::Cut),
             Some(Shortcut::Copy) => out.push(Event::Copy),
             Some(Shortcut::Paste) => {
-                let text = board.and_then(|b| b.text()).map(|t| t.replace("\r\n", "\n")).unwrap_or_default();
+                let Ok(text) = board.map_or(Ok(None), |b| b.paste_text()) else { continue };
+                let text = text.unwrap_or_default().replace("\r\n", "\n");
                 if !text.is_empty() {
                     out.push(Event::Paste(text));
                 } else if board.is_some_and(|b| b.has_image()) {
@@ -70,6 +72,27 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
         }
     }
     *events = out;
+}
+
+/// Route the frame's latest text copy through the Wayland host clipboard. Leave a failed
+/// text copy or an image copy for the window's clipboard to try.
+pub(crate) fn copy_output(ctx: &egui::Context, board: Option<&dyn RichClipboard>) {
+    let Some(board) = board else { return };
+    ctx.output_mut(|output| {
+        let is_copy = |command: &OutputCommand| matches!(command, OutputCommand::CopyText(_) | OutputCommand::CopyImage(_));
+        let Some(latest) = output.commands.iter().rposition(is_copy) else { return };
+        if let Some(OutputCommand::CopyText(text)) = output.commands.get(latest) {
+            match board.put_text(text) {
+                Ok(()) => {
+                    output.commands.remove(latest);
+                }
+                Err(e) => log::debug!("passing the failed copy to the window's clipboard: {e}"),
+            }
+        }
+        // The platform processes this queue after the host write. An older copy would
+        // overwrite the latest one. PRIMARY selection and other commands keep their order.
+        output.commands.extract_if(..latest, |command| is_copy(command)).for_each(drop);
+    });
 }
 
 #[cfg(test)]
