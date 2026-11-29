@@ -135,7 +135,7 @@ fn a_download_is_taken_in_exactly_as_a_microsoft_accounts_is() {
         email: ME.into(),
         calendars: Some(calendars),
         events: vec![events],
-        contacts: Some(contacts),
+        contacts: vec![contacts],
         tasks: Some(tasks),
         ..Default::default()
     };

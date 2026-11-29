@@ -11,7 +11,7 @@ use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec
 use mailcraft_engine::PeopleSort;
 use mailcraft_engine::cmd::people;
 use mailcraft_model::contact_sync::LocalOnly;
-use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox, Rights};
+use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox};
 use mailcraft_time::Date;
 use serde_json::json;
 
@@ -867,33 +867,15 @@ pub(crate) fn chips(app: &MailApp, ui: &mut Ui, account: Id, categories: &[Strin
     });
 }
 
-/// Whether the contact's address book lets this account change it. A contact kept here, or one
-/// from a server that did not name its book, is left to the command (and then the server) to
-/// decide.
+/// Whether the contact's contacts folder lets this account change it. A contact kept here is
+/// left to the command (and then the server) to decide.
 pub(crate) fn contact_writable(app: &MailApp, c: &Contact) -> bool {
     if c.origin.account == 0 {
         return true;
     }
-    if c.book_id.is_empty() {
-        // A contact in one of the account's contacts folders: the folder says whether it may be
-        // changed here (#1917).
-        return !mailcraft_engine::cmd::contacts_remote::read_only(&app.session.mailbox, c);
-    }
-    // A book the server no longer lists is not one to write into: the contact would not reach
-    // the server, and the next read would take the change away. The card says so.
-    app.session
-        .mailbox
-        .contact_books
-        .iter()
-        .find(|book| book.account == c.origin.account && book.id == c.book_id)
-        .is_some_and(|book| book.rights == Rights::Edit)
-}
-
-/// Whether the address book a contact came from is no longer in the account's list.
-fn book_unavailable(app: &MailApp, c: &Contact) -> bool {
-    c.origin.account != 0
-        && !c.book_id.is_empty()
-        && !app.session.mailbox.contact_books.iter().any(|book| book.account == c.origin.account && book.id == c.book_id)
+    // A contact in one of the account's contacts folders: the folder says whether it may be
+    // changed here (#1917).
+    !mailcraft_engine::cmd::contacts_remote::read_only(&app.session.mailbox, c)
 }
 
 fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
@@ -1004,7 +986,7 @@ fn who(mailbox: &Mailbox, address: &str) -> String {
 /// Whether the contact is in a folder its account may only read (`contacts_remote::changeable`):
 /// the card says so beside whose it is, before Edit or Delete is tried.
 fn read_only_here(app: &MailApp, c: &Contact) -> bool {
-    !contact_writable(app, c) && !book_unavailable(app, c)
+    !contact_writable(app, c)
 }
 
 /// Kept in: the contact's contacts folder, whether it can only be read, and whether a change to
@@ -1013,18 +995,10 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
     let Some(place) = kept_in(app, c) else { return };
     ui.add_space(10.0);
     let line = crate::i18n::fmt(tl!("Kept in: {folder}"), &[("folder", &place)]);
-    if book_unavailable(app, c) {
-        field(ui, "account", &line, tl!("Unavailable"), false).on_hover_text(tl!(
-            "The address book this contact came from is no longer in the account's list, so changes here could not reach the server. Send/Receive may bring it back."
+    if read_only_here(app, c) {
+        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(tl!(
+            "This contacts folder can only be read, so this contact can't be edited or deleted here. Favorite is kept on this computer."
         ));
-    } else if read_only_here(app, c) {
-        let why = if c.book_id.is_empty() {
-            tl!("This contacts folder can only be read, so this contact can't be edited or deleted here. Favorite is kept on this computer.")
-                .to_string()
-        } else {
-            tl!("The address book this contact came from can only be read: the server hasn't given this account permission to change its contacts.").to_string()
-        };
-        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(why);
     } else {
         field(ui, "account", &line, "", false);
     }

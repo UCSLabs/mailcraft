@@ -1,79 +1,91 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contact an Exchange server keeps: its address book is writable, so it is changed here and
-//! sent back; one in a read-only book is refused before anything is changed.
+//! Contacts an Exchange server keeps (#962): a change is written down as the fields the owner
+//! changed, with the server's mark of the version it changed; a folder that can only be read is
+//! refused before anything changes here.
 
-use serde_json::json;
-
-use mailcraft_model::remote::{ContactsDownload, RemoteAddressBook, RemoteContact};
-use mailcraft_model::{Labeled, Rights};
+use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{ContactsDownload, RemoteContact};
+use mailcraft_model::{Id, Labeled};
+use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::remote::apply_book_contacts;
-use crate::sample;
 
-fn session() -> (Session, u64) {
-    let now = 1_800_000_000;
-    let mut s = Session::at(sample::mailbox(now, 0), now, 0);
-    let account = s
-        .run("account.add", &json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}}))
-        .unwrap()["id"]
-        .as_u64()
-        .unwrap();
-    (s, account)
+const NOW: i64 = 1_790_000_000;
+const EMAIL: &str = "ada@example.org";
+
+fn run(s: &mut Session, id: &str, params: Value) -> Value {
+    s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
-fn download(account: u64, rights: Rights) -> ContactsDownload {
-    ContactsDownload {
-        account,
-        email: "ada@example.org".into(),
-        complete: true,
-        books: vec![RemoteAddressBook { id: "book-1".into(), name: "Contacts".into(), rights }],
-        contacts: vec![RemoteContact {
-            id: "remote-1".into(),
-            book: "Contacts".into(),
-            book_id: "book-1".into(),
-            display_name: "Remote Ada".into(),
-            emails: vec![Labeled::new("", "ada@example.org")],
-            ..Default::default()
-        }],
+fn add_account(s: &mut Session) -> Id {
+    run(s, "account.add", json!({"email": EMAIL, "kind": "exchange", "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}}))["id"]
+        .as_u64()
+        .unwrap()
+}
+
+fn person(id: &str, first: &str) -> RemoteContact {
+    RemoteContact {
+        id: id.into(),
+        change_key: format!("ck-{id}-1"),
+        first: first.into(),
+        emails: vec![Labeled::new("work", format!("{}@example.org", first.to_lowercase()))],
         ..Default::default()
     }
 }
 
-#[test]
-fn a_contact_in_a_writable_exchange_book_is_edited_and_sent_back() {
-    let (mut s, account) = session();
-    apply_book_contacts(&mut s, &download(account, Rights::Edit)).unwrap();
-    let id = s.mailbox.contacts.values().find(|c| c.display_name == "Remote Ada").map(|c| c.id).unwrap();
-    assert_eq!(s.mailbox.contact_books.first().map(|b| b.rights), Some(Rights::Edit));
-    s.run("people.edit", &json!({"id": id, "company": "Analytical Engines"})).unwrap_or_else(|e| panic!("{e:?}"));
-    let change = s.mailbox.book_contact_changes.iter().find(|c| c.contact == id);
-    assert!(change.is_some(), "the edit waits to go to the server");
-    assert_eq!(s.mailbox.contact(id).unwrap().company, "Analytical Engines");
+fn folder(id: &str, owner: FolderOwner, writable: bool) -> RemoteContactFolder {
+    RemoteContactFolder { id: id.into(), name: "Contacts".into(), owner, writable, ..Default::default() }
+}
+
+fn apply(s: &mut Session, account: Id, contacts: Vec<RemoteContact>, folder: RemoteContactFolder) {
+    let download =
+        ContactsDownload { account, email: EMAIL.into(), complete: true, contacts, folder: Some(folder), read_at: NOW, ..Default::default() };
+    run(s, "sync.applyContacts", json!({"download": download}));
+}
+
+fn called(s: &Session, first: &str) -> Id {
+    s.mailbox.contacts.values().find(|c| c.first == first).map(|c| c.id).unwrap_or_else(|| panic!("no {first}"))
 }
 
 #[test]
-fn a_contact_in_a_read_only_book_is_refused_and_nothing_changes() {
-    let (mut s, account) = session();
-    apply_book_contacts(&mut s, &download(account, Rights::Read)).unwrap();
-    let id = s.mailbox.contacts.values().find(|c| c.display_name == "Remote Ada").map(|c| c.id).unwrap();
-    assert_eq!(s.mailbox.contact(id).unwrap().book_id, "book-1");
-    assert_eq!(s.mailbox.contact_books.first().map(|b| b.rights), Some(Rights::Read));
-    assert!(s.run("people.edit", &json!({"id": id, "company": "Analytical Engines"})).is_err());
-    assert_eq!(s.mailbox.contact(id).unwrap().company, "");
-    assert!(s.mailbox.book_contact_changes.is_empty());
-    // And a new contact cannot be put in it.
-    assert!(s.run("people.new", &json!({"displayName": "Bo", "addressBook": "book-1"})).is_err());
+fn an_edit_of_an_exchange_contact_waits_as_the_fields_the_owner_changed() {
+    let mut s = crate::Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let account = add_account(&mut s);
+    apply(&mut s, account, vec![person("c-bo", "Bo")], folder("", FolderOwner::Own, true));
+    let bo = called(&s, "Bo");
+    run(&mut s, "people.edit", json!({"id": bo, "last": "Marsh"}));
+    let notes: Vec<_> = s.mailbox.contact_changes.iter().map(|c| (c.kind, c.fields.iter().copied().collect::<Vec<_>>())).collect();
+    assert_eq!(notes, [(ContactChangeKind::Change, vec![ContactField::Last])]);
+    let sent = run(&mut s, "sync.contactChanges", json!({"account": account}));
+    // the op carries the mark the server handed with the contact, and names the main folder
+    assert_eq!(sent["ops"][0]["kind"], "change");
+    assert_eq!(sent["ops"][0]["fields"], json!(["last"]));
+    assert_eq!(sent["ops"][0]["values"]["changeKey"], "ck-c-bo-1");
+    assert!(sent["ops"][0].get("folder").is_none_or(Value::is_null), "{}", sent["ops"][0]);
 }
 
 #[test]
-fn a_new_contact_goes_in_a_writable_book_and_is_sent_back() {
-    let (mut s, account) = session();
-    apply_book_contacts(&mut s, &download(account, Rights::Edit)).unwrap();
-    let made = s.run("people.new", &json!({"displayName": "Bo", "addressBook": "book-1"})).unwrap();
-    let _id = made["id"].as_u64().unwrap();
-    let request = s.run("sync.ewsDirectoryRequest", &json!({"account": account})).unwrap();
-    let ops = request["contactChanges"]["ops"].as_array().cloned().unwrap_or_default();
-    assert!(ops.iter().any(|op| op["kind"] == json!("create")), "the new contact is in the request: {request}");
+fn a_contact_of_a_read_only_exchange_folder_is_refused_before_anything_changes() {
+    let mut s = crate::Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let account = add_account(&mut s);
+    apply(&mut s, account, vec![person("c-bo", "Bo")], folder("", FolderOwner::Own, false));
+    let bo = called(&s, "Bo");
+    assert!(s.run("people.edit", &json!({"id": bo, "first": "Changed"})).is_err());
+    assert!(s.run("people.delete", &json!({"id": bo})).is_err());
+    assert_eq!(s.mailbox.contact(bo).unwrap().first, "Bo");
+    assert!(s.mailbox.contact_changes.is_empty(), "a refused contact leaves no note");
+}
+
+#[test]
+fn a_change_to_a_shared_book_names_the_person_and_the_folder() {
+    let mut s = crate::Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let account = add_account(&mut s);
+    let owner = FolderOwner::Person("bo@example.org".into());
+    apply(&mut s, account, vec![person("c-cy", "Cy")], folder("sub-1", owner.clone(), true));
+    let cy = called(&s, "Cy");
+    run(&mut s, "people.edit", json!({"id": cy, "company": "Example Ltd"}));
+    let sent = run(&mut s, "sync.contactChanges", json!({"account": account}));
+    assert_eq!(sent["ops"][0]["folder"], "sub-1");
+    assert_eq!(sent["ops"][0]["owner"], json!({"person": "bo@example.org"}));
 }

@@ -101,14 +101,16 @@ sends.
 | Archive | Extra, empty | MailCraft also shows an empty Archive, which the server does not list; being looked at |
 | Non-mail folders | Left out | "20 folders that are not mail folders are left out" |
 | A message in full (`mail.get`) | Works | Body, HTML and attachments present |
-| Calendar, contacts | Not there | As this page says (#720) |
+| Calendar, contacts | Works | A later trial (#962, 2026-11-29): the account's calendar and its address book came down (one calendar, an event list, 145 contacts). One test contact of MailCraft's own was made (it came back with the server's id and arrived exactly once), then changed in its company alone — its mobile number, e-mail address and job title stayed as they were — and deleted again; the address book was 145 contacts after that, as before |
 | Crashes | None | 8 log lines |
 
 Two small things were seen and are tracked apart from this page: the folder pane showed Outbox
 twice for the account, and `sync.progress` gave empty `timings` for it.
 
-**Not tried:** NTLM, Autodiscover from an address, any change sent up (read, flag, move, draft, send),
-the Windows installer, and the window used by hand.
+**Not tried:** NTLM, Autodiscover from an address, any change of mail sent up (flag, move, draft,
+send), changes of calendar items or to-dos sent up, the Windows installer, and the window used by
+hand. (The address book was tried both ways on 2026-11-29 with one test contact of its own, as the
+table says; nothing of the mailbox was touched.)
 
 ## Exchange Server 2010
 
@@ -130,9 +132,11 @@ flag isn't read from the server.
 
 ## Not yet tried
 
-Exchange Server Subscription Edition, SmarterMail, changes sent up and sending against Exchange Server
-itself (calendars, address books and to-dos have been tried only on Grommunio), NTLM against a real
-server, Kerberos and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
+Exchange Server Subscription Edition, SmarterMail, calendar and to-do changes sent up and sending
+against Exchange Server itself (their reading has been tried on Grommunio and on Exchange Server
+2019; an address book has been made, partly changed and deleted against Exchange Server 2019, #962),
+NTLM against a real server, Kerberos and modern sign-in (not built), a shared mailbox, and
+Autodiscover from an address.
 
 ## Revision history
 

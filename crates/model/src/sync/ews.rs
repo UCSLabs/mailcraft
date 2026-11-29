@@ -52,7 +52,8 @@ use super::{
     MessageChangeDone, PlaceDone, PlaceUp, ReadState, SendDone, SendUp, ThreadOf, Timings, is_false,
 };
 use crate::Id;
-use crate::remote::{CalendarsDownload, ContactsDownload, ContactsUpload, ContactsUploaded, EventsUpload, EventsUploaded};
+use crate::contact_sync::{ContactsUpload, ContactsUploaded};
+use crate::remote::{CalendarsDownload, ContactsDownload, EventsUpload, EventsUploaded};
 use crate::remote_tasks::{TasksDownload, TasksUpload, TasksUploaded};
 
 /// Longest server id of a folder or an item, in bytes ([`crate::AccountKind::Exchange`]'s ids hold
@@ -187,6 +188,11 @@ pub struct EwsDirectoryRequest {
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
+    /// When the run started here (Unix seconds, this computer's clock): every contacts list it
+    /// reads says so ([`crate::remote::ContactsDownload::read_at`]), which is how a lost answer
+    /// to a new contact is found again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub read_at: i64,
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -208,9 +214,10 @@ pub struct EwsDirectoryResult {
     /// The events of each calendar read: the main one (no calendar name), then the others.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<crate::remote::EventsDownload>,
-    /// The contacts and the address books, when read.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub contacts: Option<ContactsDownload>,
+    /// The contacts of each contacts folder read: one list per folder, each saying what it is
+    /// and whose it is ([`crate::remote::ContactsDownload::folder`]); empty when not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<ContactsDownload>,
     /// The to-dos, when read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TasksDownload>,
@@ -264,8 +271,13 @@ impl EwsDirectoryResult {
                 return Err(TOO_MANY);
             }
         }
-        if self.contacts.as_ref().is_some_and(|c| c.contacts.len() > crate::remote::MAX_CONTACTS) {
+        if self.contacts.len() > crate::contact_sync::MAX_CONTACT_FOLDERS {
             return Err(TOO_MANY);
+        }
+        for download in &self.contacts {
+            if download.contacts.len() > crate::remote::MAX_CONTACTS {
+                return Err(TOO_MANY);
+            }
         }
         if self.tasks.as_ref().is_some_and(|t| t.tasks.len() > crate::remote_tasks::MAX_TASKS) {
             return Err(TOO_MANY);
@@ -301,7 +313,7 @@ impl std::fmt::Debug for EwsDirectoryResult {
             .field("account", &self.account)
             .field("calendars", &self.calendars.as_ref().map(|list| list.calendars.len()))
             .field("events", &self.events.len())
-            .field("contacts", &self.contacts.as_ref().map(|list| list.contacts.len()))
+            .field("contacts", &self.contacts.iter().map(|list| list.contacts.len()).sum::<usize>())
             .field("tasks", &self.tasks.as_ref().map(|list| list.tasks.len()))
             .field("uploaded", &self.uploaded.as_ref().map(|upload| upload.outcomes.len()))
             .field("contacts_uploaded", &self.contacts_uploaded.as_ref().map(|upload| upload.outcomes.len()))

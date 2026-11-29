@@ -235,8 +235,9 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
         .collect();
     // The calendar, contacts and to-dos after the mail: a full run only (not an Inbox pass or a
     // light look), so that the lists on screen stay current without holding mail up. The calendar
-    // a month back and a year ahead (#1274).
-    if !light && !request.inbox_pass {
+    // a month back and a year ahead (#1274). An online archive has no directory of its own — its
+    // owner's run reads the one the archive lives in — so an archive account is left out here.
+    if !light && !request.inbox_pass && !mb.account(account).is_some_and(|a| a.is_archive()) {
         use super::ews_directory::{Part, ews_directory_request, send_receive_stretch};
         let (from, to) = send_receive_stretch(s);
         request.directory = Some(Box::new(ews_directory_request(s, account, Some(from), Some(to), Part::Whole, false)?));

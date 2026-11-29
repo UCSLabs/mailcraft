@@ -1978,6 +1978,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "ჩამოტვირთული დავალებების გამოყენება"
 
 #. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Apply Read Exchange Calendar, Contacts and To-dos"
+msgstr "წაკითხული Exchange-ის კალენდრების, კონტაქტებისა და დავალებების გამოყენება"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -2328,6 +2334,12 @@ msgstr "თითოეულ სიაში მაქსიმუმ 20 ჩა
 #, fuzzy
 msgid "At most {max} contacts can be merged at once."
 msgstr "ერთდროულად მაქსიმუმ {max} კონტაქტის შერწყმა შეიძლება."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "At most {n} address books can be opened by address: remove one first."
+msgstr "მისამართით მაქსიმუმ {n} მისამართების წიგნის გახსნაა შესაძლებელი: ჯერ ამოიღეთ ერთ-ერთი."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -6020,6 +6032,12 @@ msgstr "ინტერფეისის ყველა მოქმედე�
 #, fuzzy
 msgid "Except if"
 msgstr "გარდა იმ შემთხვევისა, თუ"
+
+#. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Exchange Calendar, Contacts and To-dos to Read"
+msgstr "წასაკითხი Exchange-ის კალენდრები, კონტაქტები და დავალებები"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -12501,6 +12519,22 @@ msgstr "პასუხებისა და გადაგზავნებ�
 msgid "Open Result from the Server"
 msgstr "შედეგის სერვერიდან გახსნა"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Open Shared\n"
+"Address Book"
+msgstr ""
+"გაზიარებული\n"
+"წიგნი"
+
+#. command label, interface
+#: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Open Shared Address Book"
+msgstr "გაზიარებული მისამართების წიგნის გახსნა"
+
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -12656,6 +12690,12 @@ msgstr "ამ კალენდრის გახსნა"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "გაიხსნას {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
+msgstr "{address}-ის მისამართების წიგნი გაიხსნა. შემდეგ გაგზავნა/მიღებისას წამიკითხება და მხოლოდ ამ კომპიუტერში დარჩება."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13078,7 +13118,7 @@ msgid "Pending development"
 msgstr "დამუშავების მოლოდინში"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "ადამიანები"
@@ -13688,6 +13728,18 @@ msgstr "რჩეულების Outlook-იდან ახლავე ხ�
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "იკითხება {owner}-ის შესვლით, სანამ შენახავთ: პირმა თქვენ უნდა გაგიზიაროთ საკუთარი მისამართების წიგნი. მხოლოდ ამ კომპიუტერში ინახება და შემდეგ გაგზავნა/მიღებისას იკითხება."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "იკითხება {owner}-ის შესვლით, სანამ შენახავთ: პირმა თქვენ უნდა გაგიზიაროთ საკუთარი კალენდარი. მხოლოდ ამ კომპიუტერში ინახება და შემდეგ გაგზავნა/მიღებისას იკითხება."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "იკითხება ანგარიშით {owner}, სანამ შეინახავთ: ამ ადამიანს თავისი კალენდარი თქვენთვის უნდა ჰქონდეს გაზიარებული. ის მხოლოდ ამ კომპიუტერზე ინახება: არ გამოჩნდება Outlook-ში ან თქვენს სხვა მოწყობილობებზე. Microsoft ერთხელ გკითხავთ, მისცეთ თუ არა MailCraft-ს სხვა ადამიანების კალენდრების წაკითხვის უფლება."
 
@@ -14088,6 +14140,12 @@ msgstr "გამეორების მოხსნა"
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "შეხსენების მოხსნა"
+
+#. command label
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "Remove Shared Address Book"
+msgstr "გაზიარებული მისამართების წიგნის ამოღება"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -15418,7 +15476,7 @@ msgid "Send & Receive"
 msgstr "გაგზავნა და მიღება"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "გაგზავნა / მიღება"
@@ -17806,6 +17864,12 @@ msgid "That is not a sender's address"
 msgstr "ეს გამგზავნის მისამართი არ არის"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "That is this account's own address: its own address book is there already."
+msgstr "ეს ამ ანგარიშის საკუთარი მისამართია: საკუთარი მისამართების წიგნი უკვე იქ არის."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
 msgid "That is this account's own address: its own calendar is there already."
@@ -18008,6 +18072,12 @@ msgstr "ანგარიშის სერვერს ამ შეხვე
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "ანგარიშის სერვერი მას შეხვედრის გაგზავნისას ქმნის; შესაერთებელი ბმული მასთან ერთად ბრუნდება."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "The address book of {address} is open already."
+msgstr "{address}-ის მისამართების წიგნი უკვე გახსნილია."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18456,6 +18526,12 @@ msgstr "ჩამოტვირთვა გაუქმდა."
 #, fuzzy
 msgid "The draft isn't open any more"
 msgstr "დრაფტი აღარ არის გახსნილი"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The e-mail address of the person whose address book you want to open"
+msgstr "იმ პირის ელფოსტის მისამართი, whose მისამართების წიგნის გახსნა გსურთ"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23159,6 +23235,12 @@ msgstr "ჯერ დაამატეთ ანგარიში (ფაი�
 msgid "add at least one recipient"
 msgstr "დაამატეთ ერთი მიმღები მაინც"
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "address books open under an Exchange server account"
+msgstr "მისამართების წიგნები Exchange-ის სერვერის ანგარიშის ქვეშ იხსნება"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -24015,7 +24097,7 @@ msgid "no account here keeps its rules on its server"
 msgstr "აქ არცერთი ანგარიში თავის წესებს სერვერზე არ ინახავს"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "no account is an Exchange server account"
 msgstr "არცერთი ანგარიში არ არის Exchange სერვერის ანგარიში"
@@ -24051,10 +24133,22 @@ msgid "no account with id {account}"
 msgstr "ანგარიში id-ით {account} არ არსებობს"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ანგარიში id-ით {id} არ არსებობს"
+
+#. why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book was opened by address"
+msgstr "მისამართების წიგნი მისამართით არ გახსნილა"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book {address} is open"
+msgstr "{address}-ის მისამართების წიგნი გახსნილი არ არის"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -24721,6 +24815,12 @@ msgid "subject or body contains {words}"
 msgstr "თემა ან ტექსტი შეიცავს {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "that account can't open an address book by address"
+msgstr "ამ ანგარიშს მისამართების წიგნის მისამართით გახსნა არ შეუძლია"
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "that account isn't an online archive"
@@ -24907,7 +25007,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "ანგარიშს შესასვლელად მომხმარებლის სახელი ან ელფოსტის მისამართი არ აქვს"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
@@ -25405,7 +25505,7 @@ msgid "the result would make this account keep more sync state than is taken in"
 msgstr "შედეგის გამო ეს ანგარიში იმაზე მეტ სინქრონიზაციის მდგომარეობას შეინახავდა, ვიდრე მიიღება"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result {why}"
 msgstr "შედეგი {why}"
@@ -26135,6 +26235,12 @@ msgstr "ამ კონტაქტს ელფოსტის მისამ
 #, fuzzy
 msgid "this contacts folder can only be read"
 msgstr "კონტაქტების ეს საქაღალდე მხოლოდ წასაკითხია"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory was for another account, not for {name}"
+msgstr "ეს სია სხვა ანგარიშს ეკუთვნოდა, არა {name}-ს"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26921,7 +27027,13 @@ msgid "{name} has declined this meeting."
 msgstr "{name} არ დაეთანხმა ამ შეხვედრას."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "{name} has no Exchange server account it is opened through"
+msgstr "{name}-ს არ აქვს Exchange-ის სერვერის ანგარიში, რომლის საშუალებითაც ის იხსნება"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} has no Exchange server address that can be used"
 msgstr "{name}: Exchange სერვერის გამოსადეგი მისამართი არ არის"
@@ -27053,7 +27165,7 @@ msgid "{name} isn't among the Favorites"
 msgstr "{name} რჩეულებში არ არის"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} isn't an Exchange server account"
 msgstr "{name} არ არის Exchange სერვერის ანგარიში"

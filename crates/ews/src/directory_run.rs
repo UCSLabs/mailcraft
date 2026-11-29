@@ -20,14 +20,17 @@
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::CalendarOwner;
+use mailcraft_model::contact_sync::{
+    ContactChangeKind, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME, MAX_CONTACT_FOLDERS,
+    RemoteContactFolder,
+};
 use mailcraft_model::remote::{
-    CalendarsDownload, ContactOutcome, ContactsDownload, ContactsUploaded, EventOutcome, EventResult, EventsDownload, EventsUploaded,
-    RemoteAddressBook, RemoteCalendar, RemoteContact, RemoteEvent, RemoteEventKind,
+    CalendarsDownload, ContactsDownload, EventOutcome, EventResult, EventsDownload, EventsUploaded, RemoteCalendar, RemoteEvent, RemoteEventKind,
 };
 use mailcraft_model::remote_tasks::{RemoteTask, RemoteTaskList, TaskOpKind, TaskOutcome, TaskResult, TasksDownload, TasksUploaded};
 
 use crate::client::Client;
-use crate::directory::{self, Answer, Item, ItemUp, Kind};
+use crate::directory::{self, Answer, Item, Kind};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderInfo, GetFolder};
 use crate::http::HttpExchange;
@@ -73,8 +76,8 @@ pub async fn sync_directory<E: HttpExchange>(
         if let Some(list) = out.calendars.as_mut() {
             list.complete = false;
         }
-        if let Some(contacts) = out.contacts.as_mut() {
-            contacts.complete = false;
+        for list in &mut out.contacts {
+            list.complete = false;
         }
         match stop {
             Asked::Stop(why) => stop_line(why, &mut out),
@@ -118,7 +121,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if let Some(upload) = &request.contact_changes {
             let mut uploaded = ContactsUploaded { account: request.account, email: request.email.clone(), ..Default::default() };
             for op in upload.ops.iter().take(MAX_CHANGES) {
-                uploaded.outcomes.push(self.push_contact(op).await);
+                uploaded.outcomes.push(self.push_contact(op, mailbox).await);
             }
             out.contacts_uploaded = Some(uploaded);
         }
@@ -141,8 +144,8 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         if request.contacts {
-            match self.read_contacts(request.account, &request.email, mailbox, None).await {
-                Ok(download) => out.contacts = Some(download),
+            match self.read_contacts(request.account, &request.email, mailbox, FolderOwner::Own, request.read_at).await {
+                Ok(downloads) => out.contacts.extend(downloads),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
@@ -183,25 +186,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             if shared.contacts {
-                match self.read_contacts(request.account, &request.email, Some(address), Some(address)).await {
-                    Ok(mut download) => match out.contacts.as_mut() {
-                        Some(all) => {
-                            all.complete &= download.complete;
-                            all.books.extend(download.books);
-                            all.contacts.extend(download.contacts);
-                        }
-                        None => {
-                            download.complete = false;
-                            out.contacts = Some(download);
-                        }
-                    },
+                match self
+                    .read_contacts(request.account, &request.email, Some(address), FolderOwner::Person(address.to_owned()), request.read_at)
+                    .await
+                {
+                    Ok(downloads) => out.contacts.extend(downloads),
                     Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                    Err(_) => {
-                        if let Some(all) = out.contacts.as_mut() {
-                            all.complete = false;
-                        }
-                        out.errors.push("Couldn't read an address book that was shared with the account".to_owned());
-                    }
+                    Err(_) => out.errors.push("Couldn't read an address book that was shared with the account".to_owned()),
                 }
             }
         }
@@ -407,25 +398,37 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((download, complete))
     }
 
+    /// Every contacts folder of one mailbox, each as a list of its own. `read_at` is when the
+    /// run started: a whole list read after a new contact was sent can say the server didn't
+    /// make it ([`ContactsDownload::read_at`]).
     async fn read_contacts(
         &mut self,
         account: mailcraft_model::Id,
         email: &str,
         mailbox: Option<&str>,
-        owner_address: Option<&str>,
-    ) -> Result<ContactsDownload, Asked> {
-        let (_, folders, complete) = self.directory_folders(Kind::Contacts, mailbox).await?;
-        let mut download = ContactsDownload {
-            account,
-            email: email.to_owned(),
-            complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
-            books: Vec::new(),
-            contacts: Vec::new(),
-            ..Default::default()
-        };
-        for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
-            let book = clean_name(&folder.display_name, owner_address);
-            download.books.push(RemoteAddressBook { id: folder.id.as_str().to_owned(), name: book.clone(), rights: folder.rights });
+        owner: FolderOwner,
+        read_at: i64,
+    ) -> Result<Vec<ContactsDownload>, Asked> {
+        let (default, folders, listed) = self.directory_folders(Kind::Contacts, mailbox).await?;
+        let mut out = Vec::new();
+        for folder in folders.iter().take(MAX_CONTACT_FOLDERS) {
+            let main = default.as_ref().is_some_and(|default| default.id == folder.id);
+            let name = if main && mailbox.is_none() { MAIN_FOLDER_NAME.to_owned() } else { clean_name(&folder.display_name, mailbox) };
+            let mut download = ContactsDownload {
+                account,
+                email: email.to_owned(),
+                complete: listed && folders.len() <= MAX_CONTACT_FOLDERS,
+                contacts: Vec::new(),
+                folder: Some(RemoteContactFolder {
+                    id: if main { String::new() } else { folder.id.as_str().to_owned() },
+                    name,
+                    parent: String::new(),
+                    owner: owner.clone(),
+                    writable: folder.rights.can_edit(),
+                }),
+                read_at,
+                ..Default::default()
+            };
             let mut offset = 0u32;
             let mut finished = false;
             for _ in 0..MAX_PAGES {
@@ -435,25 +438,24 @@ impl<E: HttpExchange> Run<'_, E> {
                 let before = page.items.len();
                 let last = page.last;
                 for item in page.items {
-                    if let Item::Contact(mut contact) = item {
-                        contact.book = book.clone();
-                        contact.book_id = folder.id.as_str().to_owned();
+                    if let Item::Contact(contact) = item {
                         download.contacts.push(*contact);
-                        if download.contacts.len() >= MAX_ITEMS {
+                        if download.contacts.len() >= mailcraft_model::remote::MAX_CONTACTS {
                             download.complete = false;
-                            return Ok(download);
+                            break;
                         }
                     }
                 }
-                if last || before == 0 {
-                    finished = last;
+                if last || before == 0 || download.contacts.len() >= mailcraft_model::remote::MAX_CONTACTS {
+                    finished = last && download.contacts.len() < mailcraft_model::remote::MAX_CONTACTS;
                     break;
                 }
                 offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
             }
             download.complete &= finished;
+            out.push(download);
         }
-        Ok(download)
+        Ok(out)
     }
 
     async fn read_tasks(&mut self, account: mailcraft_model::Id, email: &str, mailbox: Option<&str>) -> Result<TasksDownload, Asked> {
@@ -541,7 +543,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     // The appointment is the account's own: its organizer is its owner, which a
                     // server doesn't always fill in by itself (see `calendar_item`).
                     let sender = mailcraft_model::Address::new(email, email);
-                    let element = directory::create_item(Kind::Calendar, folder, directory::calendar_item(&event, zone, Some(&sender)), op.send);
+                    let element =
+                        directory::create_item(Kind::Calendar, folder, None, directory::calendar_item(&event, zone, Some(&sender)), op.send);
                     let made = self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await;
                     let made = match made {
                         // A server that doesn't take those properties still takes the appointment.
@@ -549,7 +552,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation,
                         )) => {
                             log::info!("ews calendar: the server refused an appointment's sender properties; it is made without them");
-                            let element = directory::create_item(Kind::Calendar, folder, directory::calendar_item(&event, zone, None), op.send);
+                            let element = directory::create_item(Kind::Calendar, folder, None, directory::calendar_item(&event, zone, None), op.send);
                             self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await
                         }
                         other => other,
@@ -610,67 +613,68 @@ impl<E: HttpExchange> Run<'_, E> {
         outcome
     }
 
-    async fn push_contact(&mut self, op: &mailcraft_model::remote::ContactOp) -> ContactOutcome {
+    /// Tell the server about one contact change. A change writes only the fields the note names
+    /// (see [`directory::update_contact`]); a new contact is sent whole, and its answer names the
+    /// id the server made it under. The run's `mailbox` is the mailbox opened under this account,
+    /// if any: its main contacts folder is the account's own for everything else, and the one
+    /// asked for here.
+    async fn push_contact(&mut self, op: &ContactOp, mailbox: Option<&str>) -> ContactOutcome {
         let mut outcome = ContactOutcome { op: op.clone(), ..Default::default() };
-        // (A deletion carries no card: it names the server's copy by its id alone.)
-        let contact = if op.kind == mailcraft_model::remote::ContactChangeKind::Delete {
-            RemoteContact::default()
-        } else {
-            match contact_from_card(&op.card) {
-                Some(contact) => contact,
-                None => {
-                    outcome.result = EventResult::Refused;
-                    outcome.error = "the contact couldn't be read".to_owned();
-                    return outcome;
-                }
-            }
-        };
         let result = match op.kind {
-            mailcraft_model::remote::ContactChangeKind::Delete => {
-                if op.remote.is_empty() {
-                    Err(Asked::Bad)
-                } else {
-                    let element = directory::delete_item(Kind::Contacts, &op.remote, "", false, false);
-                    self.ask(&element, &|reply| directory::deleted(reply)).await.map(|()| (String::new(), String::new()))
-                }
-            }
-            mailcraft_model::remote::ContactChangeKind::Create => {
-                let folder = (!op.book.is_empty()).then_some(op.book.as_str());
-                let element = directory::create_item(Kind::Contacts, folder, directory::contact_item(&contact), false);
+            ContactChangeKind::Create => {
+                let folder = (!op.folder.is_empty()).then_some(op.folder.as_str());
+                let in_mailbox = op.owner.address().or(mailbox);
+                let element = directory::create_item(Kind::Contacts, folder, in_mailbox, directory::contact_item(&op.values), false);
                 self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await
             }
-            mailcraft_model::remote::ContactChangeKind::Update => {
-                if op.remote.is_empty() {
-                    Err(Asked::Bad)
-                } else {
-                    let element = directory::update_item(Kind::Contacts, &ItemUp::Contact(Box::new(contact)), &op.remote, "", false, "");
-                    self.ask(&element, &|reply| directory::acknowledged(reply, "UpdateItem")).await.map(|()| (op.remote.clone(), String::new()))
-                }
+            ContactChangeKind::Change | ContactChangeKind::Delete if op.remote.is_empty() => Err(Asked::Bad),
+            ContactChangeKind::Change => {
+                let element = directory::update_contact(&op.fields, &op.values, &op.remote, &op.values.change_key);
+                self.ask(&element, &|reply| directory::saved(reply, "UpdateItem")).await
+            }
+            ContactChangeKind::Delete => {
+                let element = directory::delete_item(Kind::Contacts, &op.remote, &op.values.change_key, false, false);
+                self.ask(&element, &|reply| directory::deleted(reply)).await.map(|()| (String::new(), String::new()))
             }
         };
         match result {
             Ok((id, key)) => {
-                outcome.result = EventResult::Done;
-                if !id.is_empty() {
-                    outcome.remote = id;
-                } else if op.kind == mailcraft_model::remote::ContactChangeKind::Create {
-                    outcome.result = EventResult::Failed;
-                    outcome.error = "the server didn't say which contact it made".to_owned();
-                }
-                let _ = key;
+                outcome.result = ContactResult::Done;
+                outcome.remote = id;
+                outcome.change_key = key;
             }
-            Err(Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound)) => outcome.result = EventResult::Gone,
-            Err(Asked::Code(ResponseCode::AccessDenied)) => outcome.result = EventResult::Denied,
+            Err(Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound | ResponseCode::NonExistentMailbox)) => {
+                outcome.result = ContactResult::Gone
+            }
+            Err(Asked::Code(ResponseCode::AccessDenied)) => outcome.result = ContactResult::Denied,
+            // the server has a newer copy, or can't reconcile this one: put its own back here
+            Err(Asked::Code(ResponseCode::StaleObject | ResponseCode::IrresolvableConflict)) => {
+                outcome.result = ContactResult::Refused;
+                outcome.error = "the server's copy changed since it was read here".to_owned();
+            }
+            Err(Asked::Code(ResponseCode::ChangeKeyRequired | ResponseCode::InvalidChangeKey)) => {
+                outcome.result = ContactResult::Failed;
+                outcome.error = "the server wants a newer copy of this contact".to_owned();
+            }
+            Err(Asked::Code(ResponseCode::ServerBusy)) => outcome.result = ContactResult::Failed,
             Err(Asked::Stop(Stop::Busy(seconds))) => {
-                outcome.result = EventResult::Failed;
-                outcome.error = format!("the server is busy for {seconds} s");
+                outcome.result = ContactResult::Failed;
+                outcome.retry_after = Some(seconds.max(1));
+            }
+            Err(Asked::Stop(Stop::Auth)) => {
+                outcome.result = ContactResult::Failed;
+                outcome.error = "the server turned the sign-in down".to_owned();
+            }
+            Err(Asked::Stop(Stop::Unreachable | Stop::Tls)) => {
+                outcome.result = ContactResult::Failed;
+                outcome.error = "the server couldn't be reached".to_owned();
             }
             Err(Asked::Code(_)) => {
-                outcome.result = EventResult::Refused;
+                outcome.result = ContactResult::Refused;
                 outcome.error = "the server won't do it".to_owned();
             }
             Err(_) => {
-                outcome.result = EventResult::Failed;
+                outcome.result = ContactResult::Failed;
                 outcome.error = "the server's answer couldn't be used".to_owned();
             }
         }
@@ -692,7 +696,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             TaskOpKind::Create => {
                 let folder = (!op.list.is_empty()).then_some(op.list.as_str());
-                let element = directory::create_item(Kind::Tasks, folder, directory::task_item(&task), false);
+                let element = directory::create_item(Kind::Tasks, folder, None, directory::task_item(&task), false);
                 self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await
             }
             TaskOpKind::Update => {
@@ -769,29 +773,6 @@ fn event_from_fields(op: &mailcraft_model::remote::EventOp, _zone: &str) -> Remo
         },
         ..RemoteEvent::default()
     }
-}
-
-/// A contact from the vCard the engine wrote for it.
-fn contact_from_card(card: &str) -> Option<RemoteContact> {
-    let contacts = mailcraft_vcard::parse(card);
-    let contact = contacts.first()?;
-    Some(RemoteContact {
-        display_name: contact.display_name.clone(),
-        first: contact.first.clone(),
-        middle: contact.middle.clone(),
-        last: contact.last.clone(),
-        nickname: contact.nickname.clone(),
-        company: contact.company.clone(),
-        title: contact.title.clone(),
-        department: contact.department.clone(),
-        emails: contact.emails.clone(),
-        phones: contact.phones.clone(),
-        addresses: contact.addresses.clone(),
-        websites: contact.websites.clone(),
-        birthday: contact.birthday,
-        notes: contact.notes.clone(),
-        ..RemoteContact::default()
-    })
 }
 
 /// A to-do from the patch an upload says.

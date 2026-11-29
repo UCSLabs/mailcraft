@@ -1319,15 +1319,6 @@ pub struct Mailbox {
     /// until they have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_place: Option<Id>,
-    /// The address books the accounts' servers list, each with the id a contact is sent to
-    /// ([`crate::ContactBook`]). Empty for accounts whose contacts are one list and for a
-    /// mailbox from before there were any.
-    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::load_limit::capped_vec")]
-    pub contact_books: Vec<crate::ContactBook>,
-    /// Changes to contacts that an account's server is yet to receive, oldest first, kept apart
-    /// from the folder-based [`Mailbox::contact_changes`] ([`crate::remote::ContactChange`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::load_limit::capped_vec")]
-    pub book_contact_changes: Vec<crate::remote::ContactChange>,
     pub calendars: Vec<Calendar>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
     pub events: BTreeMap<Id, Arc<Event>>,
@@ -1511,8 +1502,6 @@ impl Default for Mailbox {
             contact_folders: Vec::new(),
             contact_changes: Vec::new(),
             contact_place: None,
-            contact_books: Vec::new(),
-            book_contact_changes: Vec::new(),
             calendars: Vec::new(),
             events: BTreeMap::new(),
             tasks: BTreeMap::new(),
@@ -1776,8 +1765,6 @@ impl Mailbox {
         // Its contacts folders and what waited for them; a contact still in one is kept on this
         // computer.
         self.contact_changes.retain(|change| !going.contains(&change.account));
-        self.book_contact_changes.retain(|change| !going.contains(&change.account));
-        self.contact_books.retain(|book| !going.contains(&book.account));
         let folders: HashSet<Id> = self.contact_folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.contact_folders.retain(|f| !going.contains(&f.account));
         for c in self.contacts.values_mut().filter(|c| folders.contains(&c.folder)) {

@@ -1978,6 +1978,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Aplicar Tarefas Transferidas"
 
 #. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Apply Read Exchange Calendar, Contacts and To-dos"
+msgstr "Aplicar Calendários do Exchange, Contactos e Tarefas Lidos"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -2328,6 +2334,12 @@ msgstr "No máximo 20 itens em cada lista."
 #, fuzzy
 msgid "At most {max} contacts can be merged at once."
 msgstr "No máximo {max} contactos podem ser fundidos de uma vez."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "At most {n} address books can be opened by address: remove one first."
+msgstr "No máximo {n} catálogos de endereços podem ser abertos por endereço: remova primeiro um."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -6020,6 +6032,12 @@ msgstr "Tudo que a interface faz é um comando: {commands} deles, cobrindo {perc
 #, fuzzy
 msgid "Except if"
 msgstr "Exceto se"
+
+#. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Exchange Calendar, Contacts and To-dos to Read"
+msgstr "Calendários do Exchange, Contactos e Tarefas a Ler"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -12499,6 +12517,22 @@ msgstr "Abrir Respostas e Encaminhamentos em Nova Janela"
 msgid "Open Result from the Server"
 msgstr "Abrir Resultado do Servidor"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Open Shared\n"
+"Address Book"
+msgstr ""
+"Endereços\n"
+"partilhados"
+
+#. command label, interface
+#: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Open Shared Address Book"
+msgstr "Abrir Catálogo de Endereços Partilhado"
+
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -12654,6 +12688,12 @@ msgstr "Abrir este calendário"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Abrir {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
+msgstr "O catálogo de endereços de {address} foi aberto. Será lido no próximo Enviar/Receber e mantido apenas neste computador."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13076,7 +13116,7 @@ msgid "Pending development"
 msgstr "Desenvolvimento pendente"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Pessoas"
@@ -13686,6 +13726,18 @@ msgstr "Ler os Favoritos do Outlook de novo agora"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "É lido com o início de sessão de {owner}, enquanto o mantiver: a pessoa tem de ter partilhado o catálogo de endereços consigo. É mantido apenas neste computador e lido no próximo Enviar/Receber."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "É lido com o início de sessão de {owner}, enquanto o mantiver: a pessoa tem de ter partilhado o calendário consigo. É mantido apenas neste computador e lido no próximo Enviar/Receber."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Lido com a entrada de {owner}, enquanto mantiver: a pessoa precisa ter partilhado o calendário consigo. Só neste computador: não aparecerá no Outlook nem nos outros dispositivos. A Microsoft pede uma vez para o MailCraft ler calendários de outras pessoas."
 
@@ -14086,6 +14138,12 @@ msgstr "Remover Recorrência"
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "Remover Lembrete"
+
+#. command label
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "Remove Shared Address Book"
+msgstr "Remover Catálogo de Endereços Partilhado"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -15416,7 +15474,7 @@ msgid "Send & Receive"
 msgstr "Enviar e Receber"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Enviar / Receber"
@@ -17804,6 +17862,12 @@ msgid "That is not a sender's address"
 msgstr "Isso não é o endereço de um remetente"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "That is this account's own address: its own address book is there already."
+msgstr "Este é o próprio endereço desta conta: o próprio catálogo de endereços já lá está."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
 msgid "That is this account's own address: its own calendar is there already."
@@ -18006,6 +18070,12 @@ msgstr "O servidor da conta ainda não deu a esta reunião um link para entrar."
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "O servidor da conta a cria quando a reunião é enviada; o link para entrar volta com ela."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "The address book of {address} is open already."
+msgstr "O catálogo de endereços de {address} já está aberto."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18454,6 +18524,12 @@ msgstr "A transferência foi cancelada."
 #, fuzzy
 msgid "The draft isn't open any more"
 msgstr "O rascunho não está mais aberto"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The e-mail address of the person whose address book you want to open"
+msgstr "O endereço de e-mail da pessoa cujo catálogo de endereços quer abrir"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23155,6 +23231,12 @@ msgstr "adicione uma conta primeiro (Ficheiro › Adicionar Conta)"
 msgid "add at least one recipient"
 msgstr "adicione pelo menos um destinatário"
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "address books open under an Exchange server account"
+msgstr "os catálogos de endereços abrem-se sob uma conta do servidor Exchange"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -24011,7 +24093,7 @@ msgid "no account here keeps its rules on its server"
 msgstr "nenhuma conta aqui guarda regras no servidor"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "no account is an Exchange server account"
 msgstr "nenhuma conta é uma conta de servidor Exchange"
@@ -24047,10 +24129,22 @@ msgid "no account with id {account}"
 msgstr "nenhuma conta com id {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nenhuma conta com id {id}"
+
+#. why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book was opened by address"
+msgstr "nenhum catálogo de endereços foi aberto por endereço"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book {address} is open"
+msgstr "nenhum catálogo de endereços de {address} está aberto"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -24717,6 +24811,12 @@ msgid "subject or body contains {words}"
 msgstr "o assunto ou o corpo contém {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "that account can't open an address book by address"
+msgstr "essa conta não pode abrir um catálogo de endereços por endereço"
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "that account isn't an online archive"
@@ -24903,7 +25003,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "a conta não tem nome de utilizador ou e-mail para entrar"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "a conta não existe mais"
@@ -25401,7 +25501,7 @@ msgid "the result would make this account keep more sync state than is taken in"
 msgstr "o resultado faria esta conta guardar mais estado de sincronização do que se recebe"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result {why}"
 msgstr "o resultado {why}"
@@ -26131,6 +26231,12 @@ msgstr "este contacto não tem endereço de e-mail"
 #, fuzzy
 msgid "this contacts folder can only be read"
 msgstr "esta pasta de contactos só pode ser lida"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory was for another account, not for {name}"
+msgstr "este directório era de outra conta, não de {name}"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26917,7 +27023,13 @@ msgid "{name} has declined this meeting."
 msgstr "{name} recusou esta reunião."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "{name} has no Exchange server account it is opened through"
+msgstr "{name} não tem uma conta do servidor Exchange pela qual é aberto"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} has no Exchange server address that can be used"
 msgstr "{name} não tem endereço de servidor Exchange utilizável"
@@ -27049,7 +27161,7 @@ msgid "{name} isn't among the Favorites"
 msgstr "{name} não está entre os Favoritos"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} isn't an Exchange server account"
 msgstr "{name} não é uma conta de servidor Exchange"

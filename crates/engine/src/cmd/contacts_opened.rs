@@ -8,6 +8,9 @@
 //! kept here only, as calendars opened by address are; nothing on the server changes. The next
 //! directory run reads the books and the contacts in them.
 
+use std::collections::HashSet;
+
+use mailcraft_model::contact_sync::ContactChangeKind;
 use mailcraft_model::{Account, AccountKind, Id, MAX_OPENED_ADDRESS_BOOKS, OpenedAddressBook};
 use serde_json::{Value, json};
 
@@ -91,14 +94,32 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     };
     let owner = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
     owner.opened_address_books.retain(|opened| !opened.address.eq_ignore_ascii_case(&address));
-    let before = s.mailbox.contacts.len();
-    s.mailbox.contacts.retain(|_, contact| {
-        !(contact.origin.account == account
-            && (contact.book_id == address || contact.book.to_ascii_lowercase().contains(&address.to_ascii_lowercase())))
-    });
-    s.mailbox.contact_books.retain(|book| !(book.account == account && book.name.eq_ignore_ascii_case(&address)));
-    let contacts = before.saturating_sub(s.mailbox.contacts.len());
-    if contacts > 0 {
+    // The folders that came down under that address: what waited for the server goes with them;
+    // a contact with a change not yet told stays on this computer, as a contact of a folder the
+    // account lost does ([`super::contacts_remote::drop_gone_folders`]).
+    let gone: Vec<Id> = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .filter(|f| f.account == account && f.owner.address().is_some_and(|a| a.eq_ignore_ascii_case(&address)))
+        .map(|f| f.id)
+        .collect();
+    let mut contacts = 0usize;
+    if !gone.is_empty() {
+        let pending: HashSet<Id> =
+            s.mailbox.contact_changes.iter().filter(|c| gone.contains(&c.folder) && c.kind != ContactChangeKind::Delete).map(|c| c.contact).collect();
+        s.mailbox.contact_changes.retain(|c| !gone.contains(&c.folder));
+        let ids: Vec<Id> = s.mailbox.contacts.values().filter(|c| gone.contains(&c.folder)).map(|c| c.id).collect();
+        for id in ids {
+            if pending.contains(&id) {
+                if let Ok(c) = s.mailbox.contact_mut(id) {
+                    (c.folder, c.origin) = (0, mailcraft_model::Origin::default());
+                }
+            } else if s.mailbox.remove_contact(id).is_ok() {
+                contacts += 1;
+            }
+        }
+        s.mailbox.contact_folders.retain(|f| !gone.contains(&f.id));
         s.mailbox_changed();
     }
     Ok(json!({"removed": address, "contacts": contacts}))

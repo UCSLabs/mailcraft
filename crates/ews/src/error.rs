@@ -71,6 +71,13 @@ pub enum ResponseCode {
     /// `ErrorChangeKeyRequiredForWriteOperations`: the server changes an item only when it is
     /// named with its change key (Exchange 2010, #1349).
     ChangeKeyRequired,
+    /// `ErrorStaleObject`: the change key names a version the server no longer has (#962). What
+    /// the server has now is to be read before it is changed again.
+    StaleObject,
+    /// `ErrorIrresolvableConflict`: the change and the server's copy can't be reconciled (#962).
+    IrresolvableConflict,
+    /// `ErrorInvalidChangeKey`: the change key isn't one the server can read (#962).
+    InvalidChangeKey,
     /// `ErrorSchemaValidation`: the request did not fit the schema (a bug here, or a property an
     /// older server's schema hasn't, #1349).
     SchemaValidation,
@@ -104,6 +111,9 @@ impl ResponseCode {
             "ErrorInvalidPropertyRequest" => Self::InvalidPropertyRequest,
             "ErrorInvalidPropertyForOperation" => Self::InvalidPropertyForOperation,
             "ErrorChangeKeyRequiredForWriteOperations" => Self::ChangeKeyRequired,
+            "ErrorStaleObject" => Self::StaleObject,
+            "ErrorIrresolvableConflict" => Self::IrresolvableConflict,
+            "ErrorInvalidChangeKey" => Self::InvalidChangeKey,
             "ErrorSchemaValidation" => Self::SchemaValidation,
             "ErrorInvalidServerVersion" => Self::InvalidServerVersion,
             "ErrorInvalidRequest" => Self::InvalidRequest,
@@ -131,6 +141,9 @@ impl fmt::Display for ResponseCode {
             Self::InvalidPropertyRequest => f.write_str("ErrorInvalidPropertyRequest"),
             Self::InvalidPropertyForOperation => f.write_str("ErrorInvalidPropertyForOperation"),
             Self::ChangeKeyRequired => f.write_str("ErrorChangeKeyRequiredForWriteOperations"),
+            Self::StaleObject => f.write_str("ErrorStaleObject"),
+            Self::IrresolvableConflict => f.write_str("ErrorIrresolvableConflict"),
+            Self::InvalidChangeKey => f.write_str("ErrorInvalidChangeKey"),
             Self::SchemaValidation => f.write_str("ErrorSchemaValidation"),
             Self::InvalidServerVersion => f.write_str("ErrorInvalidServerVersion"),
             Self::InvalidRequest => f.write_str("ErrorInvalidRequest"),

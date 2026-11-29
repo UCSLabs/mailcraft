@@ -1976,6 +1976,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "ダウンロードした To Do の適用"
 
 #. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Apply Read Exchange Calendar, Contacts and To-dos"
+msgstr "Read Exchange Calendar, Contacts, To Do No Tekiyou / Exchange's calendar, contacts, To Do reading application"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -2326,6 +2332,12 @@ msgstr "各一覧に入力できるのは 20 件までです。"
 #, fuzzy
 msgid "At most {max} contacts can be merged at once."
 msgstr "一度に統合できる連絡先は最大 {max} 件です。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "At most {n} address books can be opened by address: remove one first."
+msgstr "Adress Wo Moji De Hireru Address Book Wa {n} Made Desu: Hajime Ni Hitotsu Sakujou Shite Kudasai / by-address openable to {n}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -6008,6 +6020,12 @@ msgstr "インターフェイスの操作はすべてコマンドです。コマ
 #, fuzzy
 msgid "Except if"
 msgstr "次の場合を除く"
+
+#. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Exchange Calendar, Contacts and To-dos to Read"
+msgstr "Yomu Beki Exchange Rili Lianxiren To Do / to-be-read Exchange calendar contacts to-do"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -12480,6 +12498,22 @@ msgstr "返信と転送を新しいウィンドウで開く"
 msgid "Open Result from the Server"
 msgstr "サーバーからの結果を開く"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Open Shared\n"
+"Address Book"
+msgstr ""
+"Kyouyu\n"
+"Address Book"
+
+#. command label, interface
+#: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Open Shared Address Book"
+msgstr "Kyouyu Address Book Wo Hiraku / shared address book open"
+
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -12635,6 +12669,12 @@ msgstr "この予定表を開く"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "{name}を開きますか? {why}"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
+msgstr "{address} No Address Book Wo Hirakimashita. Tsugi No Send/Receive De Yomare Kono Computer Dake Ni Tamotsu / opened will be read at next Send/Receive"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13057,7 +13097,7 @@ msgid "Pending development"
 msgstr "開発予定"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "連絡先"
@@ -13667,6 +13707,18 @@ msgstr "Outlook からお気に入りを今すぐ再取得する"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "{owner} No Login De Read Saremasu Wa Shiru Made Kyouyuu Shite Ireba Address Book Ga Kyouyu Sa rete Iru Beki Desu / read with {owner}'s sign-in as long as shared address book"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "{owner} No Login De Read Saremasu Wa Shiru Made Kyouyuu Shite Ireba Calendar Ga Kyouyu Sa rete Iru Beki Desu / read with {owner}'s sign-in as long as shared calendar"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "{owner}のサインインで、保持している間は読み取ります。相手から予定表が共有されている必要があります。このコンピューター上のみに保存され、Outlook や他のデバイスには表示されません。他の人の予定表の読み取りを MailCraft に許可するよう、Microsoft から 1 回確認があります。"
 
@@ -14067,6 +14119,12 @@ msgstr "定期的な設定の削除"
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "アラームの削除"
+
+#. command label
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "Remove Shared Address Book"
+msgstr "Kyouyu Address Book Wo Sakujou / shared address book remove"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -15395,7 +15453,7 @@ msgid "Send & Receive"
 msgstr "送受信"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "送受信"
@@ -17781,6 +17839,12 @@ msgid "That is not a sender's address"
 msgstr "差出人のアドレスではありません"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "That is this account's own address: its own address book is there already."
+msgstr "Kore Wa Kono Account No Jiko No Address Desu: Jico No Address Book Wa Sumimasen Ni Arimasu / this is the account's own address"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
 msgid "That is this account's own address: its own calendar is there already."
@@ -17983,6 +18047,12 @@ msgstr "アカウントのサーバーから、この会議の参加用リンク
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "会議の送信時にアカウントのサーバーが作成し、参加用のリンクも一緒に返されます。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "The address book of {address} is open already."
+msgstr "{address} No Address Book Wa Sumimasen Ni Hirakarete Imasu / {address}'s address book is already open"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18429,6 +18499,12 @@ msgstr "ダウンロードが中止されました。"
 #, fuzzy
 msgid "The draft isn't open any more"
 msgstr "下書きはもう開かれていません"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The e-mail address of the person whose address book you want to open"
+msgstr "Hirakitai Address Book No Shuyuu Sha No E-Mail Address / email address of the person whose address book you want to open"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23105,6 +23181,12 @@ msgstr "先にアカウントを追加してください (ファイル › ア�
 msgid "add at least one recipient"
 msgstr "受信者を 1 人以上追加してください"
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "address books open under an Exchange server account"
+msgstr "Address Book Wa Exchange Server Account No Moto De Hirakaremasu / address books open under an Exchange server account"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -23958,7 +24040,7 @@ msgid "no account here keeps its rules on its server"
 msgstr "ルールをサーバーに保存しているアカウントはありません"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "no account is an Exchange server account"
 msgstr "Exchange サーバー アカウントはありません"
@@ -23994,10 +24076,22 @@ msgid "no account with id {account}"
 msgstr "ID {account}のアカウントはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ID {id}のアカウントはありません"
+
+#. why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book was opened by address"
+msgstr "Address Wo Moji De Hirakareta Address Book Wa Arimasen / no address book was opened by address"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book {address} is open"
+msgstr "{address} No Address Book Wa Hirakarete Imasen / {address}'s address book is not open"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -24664,6 +24758,12 @@ msgid "subject or body contains {words}"
 msgstr "件名または本文に{words}を含む"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "that account can't open an address book by address"
+msgstr "Kono Account Wa Address Wo Moji De Address Book Wo Hira Remasen / this account cannot open an address book by address"
+
+#. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
 msgid "that account isn't an online archive"
@@ -24850,7 +24950,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "アカウントにサインインに使えるユーザー名またはメール アドレスがありません"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "アカウントは存在しません"
@@ -25348,7 +25448,7 @@ msgid "the result would make this account keep more sync state than is taken in"
 msgstr "この結果ではアカウントが保持する同期状態が受け入れ可能な量を超えます"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result {why}"
 msgstr "結果 {why}"
@@ -26078,6 +26178,12 @@ msgstr "この連絡先にはメール アドレスがありません"
 #, fuzzy
 msgid "this contacts folder can only be read"
 msgstr "この連絡先フォルダーは読み取り専用です"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory was for another account, not for {name}"
+msgstr "Kono Address Book Wa Hoka No Account No Mono De {name} No Mono De Wa Arimasen / this address book belonged to another account"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26861,7 +26967,13 @@ msgid "{name} has declined this meeting."
 msgstr "{name}がこの会議を辞退しました。"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "{name} has no Exchange server account it is opened through"
+msgstr "{name} Ni Wa Hirakareru Moto To Naru Exchange Server Account Ga Arimasen / {name} has no Exchange server account to open through"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} has no Exchange server address that can be used"
 msgstr "{name}には使える Exchange サーバーのアドレスがありません"
@@ -26993,7 +27105,7 @@ msgid "{name} isn't among the Favorites"
 msgstr "{name}はお気に入りに含まれていません"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} isn't an Exchange server account"
 msgstr "{name}は Exchange サーバーのアカウントではありません"

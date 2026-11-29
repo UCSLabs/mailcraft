@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a directory run makes of an upload and of a vCard.
+//! What a directory run makes of a calendar, contact and to-do upload, and of a read.
 
 use std::future::{Future, ready};
 use std::sync::Mutex;
 
-use mailcraft_model::remote::{ContactChangeKind, ContactOp, ContactsUpload, EventChangeKind, EventFields, EventOp, EventTime};
+use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+use mailcraft_model::remote::{EventChangeKind, EventFields, EventOp, EventTime, RemoteContact};
 use mailcraft_model::remote_tasks::{TaskOp, TaskOpKind};
 use mailcraft_model::{Importance, TaskFields, TaskPatch};
 
@@ -44,7 +45,7 @@ fn a_contact_deletion_goes_as_a_delete_item_and_needs_no_card() {
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let result = crate::standin::block_on(sync_directory(&client, &recording, &request, &cancel, &mut |_| true)).unwrap();
-    assert_eq!(result.contacts_uploaded.as_ref().unwrap().outcomes[0].result, mailcraft_model::remote::EventResult::Done);
+    assert_eq!(result.contacts_uploaded.as_ref().unwrap().outcomes[0].result, ContactResult::Done);
     let body = recording.body.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     assert!(body.contains("<m:DeleteItem") && body.contains("contact-id"), "{body}");
 }
@@ -101,14 +102,134 @@ fn an_event_to_make_has_the_fields_it_was_sent_with() {
     assert!(!event.all_day);
 }
 
+/// A change writes only the fields it names, sends every dictionary entry through its indexed
+/// URI, clears the entries the contact leaves empty, and names the item by its change key.
 #[test]
-fn a_contact_from_a_vcard_keeps_its_people_and_places() {
-    let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Grace Hopper\r\nN:Hopper;Grace;;;\r\nEMAIL;TYPE=WORK:grace@example.org\r\nTEL;TYPE=CELL:+1 555 0100\r\nEND:VCARD\r\n";
-    let contact = contact_from_card(card).unwrap();
-    assert_eq!(contact.display_name, "Grace Hopper");
-    assert_eq!(contact.last, "Hopper");
-    assert_eq!(contact.emails[0].value, "grace@example.org");
-    assert_eq!(contact.phones[0].value, "+1 555 0100");
+fn a_contact_update_writes_only_the_fields_it_names() {
+    let values = RemoteContact {
+        id: "contact-id".into(),
+        display_name: "Grace Hopper".into(),
+        notes: "a note".into(),
+        emails: vec![mailcraft_model::Labeled::new("work", "grace@example.org")],
+        phones: vec![mailcraft_model::Labeled::new("mobile", "+1 555 0100"), mailcraft_model::Labeled::new("home", "+1 555 0200")],
+        change_key: "key-1".into(),
+        ..Default::default()
+    };
+    let fields = [ContactField::DisplayName, ContactField::Emails, ContactField::Phones].into_iter().collect();
+    let body = directory::update_contact(&fields, &values, "contact-id", "key-1").write();
+    assert!(body.contains(r#"<t:ItemId Id="contact-id" ChangeKey="key-1"/>"#), "{body}");
+    assert!(body.contains(r#"<t:FieldURI FieldURI="contacts:DisplayName"/>"#), "{body}");
+    // the note was not named: the server's copy of it is left alone
+    assert!(!body.contains("item:Body"), "{body}");
+    assert!(!body.contains("contacts:Nickname"), "{body}");
+    assert!(body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:EmailAddress" FieldIndex="EmailAddress1"/>"#), "{body}");
+    // the second address slot is named too: it is cleared, not left standing
+    assert!(body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:EmailAddress" FieldIndex="EmailAddress2"/>"#), "{body}");
+    assert!(body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="MobilePhone"/>"#), "{body}");
+    assert!(body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="HomePhone"/>"#), "{body}");
+    assert!(body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="Pager"/>"#), "{body}");
+    // no business number here: the server's BusinessPhone is set empty, not left standing
+    assert!(
+        body.contains(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="BusinessPhone"/><t:Contact><t:PhoneNumbers><t:Entry Key="BusinessPhone"/></t:PhoneNumbers></t:Contact>"#),
+        "{body}"
+    );
+}
+
+/// A field the owner emptied is cleared on the server, not skipped: the notes with a delete, the
+/// categories the server once listed with one, and the birthday.
+#[test]
+fn emptied_contact_fields_are_cleared_not_skipped() {
+    let values = RemoteContact { id: "contact-id".into(), categories: Some(Vec::new()), ..Default::default() };
+    let fields = [ContactField::Notes, ContactField::Categories, ContactField::Birthday, ContactField::Websites].into_iter().collect();
+    let body = directory::update_contact(&fields, &values, "contact-id", "").write();
+    assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="item:Body"/>"#), "{body}");
+    assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="item:Categories"/>"#), "{body}");
+    assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="contacts:Birthday"/>"#), "{body}");
+    assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="contacts:BusinessHomePage"/>"#), "{body}");
+    // without a change key the item is named by its id alone
+    assert!(body.contains(r#"<t:ItemId Id="contact-id"/>"#), "{body}");
+    // categories the server never listed stay as they are
+    let values = RemoteContact { id: "contact-id".into(), categories: None, ..Default::default() };
+    let body = directory::update_contact(&fields, &values, "contact-id", "").write();
+    assert!(!body.contains("item:Categories"), "{body}");
+}
+
+/// An exchange that answers one request with a made contact.
+struct Made;
+
+impl crate::http::HttpExchange for Made {
+    fn exchange(&self, request: &crate::http::HttpRequest) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+        assert!(String::from_utf8_lossy(request.body()).contains("<m:CreateItem"));
+        let body = crate::standin::response(
+            "CreateItem",
+            r#"<m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="made-id" ChangeKey="key-2"/></t:Contact></m:Items></m:CreateItemResponseMessage>"#,
+        );
+        ready(Ok(crate::http::HttpResponse::new(200, body.into_bytes())))
+    }
+}
+
+/// A new contact comes back with the id and the mark the server made it under — the answer that
+/// says "made" without saying "which" is what makes duplicates.
+#[test]
+fn a_new_contact_comes_back_with_the_id_the_server_gave_it() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        contact_changes: Some(ContactsUpload {
+            account: 1,
+            email: "ada@example.org".into(),
+            ops: vec![ContactOp {
+                kind: ContactChangeKind::Create,
+                contact: 9,
+                values: RemoteContact { display_name: "Grace Hopper".into(), ..Default::default() },
+                ..Default::default()
+            }],
+        }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &Made, &request, &cancel, &mut |_| true)).unwrap();
+    let outcome = &result.contacts_uploaded.unwrap().outcomes[0];
+    assert_eq!(outcome.result, ContactResult::Done);
+    assert_eq!(outcome.remote, "made-id");
+    assert_eq!(outcome.change_key, "key-2");
+}
+
+/// The server's copy changed since it was read here: the change comes back refused, so the
+/// engine puts the server's version back instead of writing over it.
+struct Stale;
+
+impl crate::http::HttpExchange for Stale {
+    fn exchange(&self, request: &crate::http::HttpRequest) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+        assert!(String::from_utf8_lossy(request.body()).contains("<m:UpdateItem"));
+        let body = crate::standin::response(
+            "UpdateItem",
+            r#"<m:UpdateItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorStaleObject</m:ResponseCode></m:UpdateItemResponseMessage>"#,
+        );
+        ready(Ok(crate::http::HttpResponse::new(200, body.into_bytes())))
+    }
+}
+
+#[test]
+fn a_stale_contact_change_comes_back_refused() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        contact_changes: Some(ContactsUpload {
+            account: 1,
+            email: "ada@example.org".into(),
+            ops: vec![ContactOp {
+                kind: ContactChangeKind::Change,
+                contact: 9,
+                remote: "contact-id".into(),
+                fields: [ContactField::Last].into_iter().collect(),
+                values: RemoteContact { change_key: "old-key".into(), ..Default::default() },
+                ..Default::default()
+            }],
+        }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &Stale, &request, &cancel, &mut |_| true)).unwrap();
+    assert_eq!(result.contacts_uploaded.unwrap().outcomes[0].result, ContactResult::Refused);
 }
 
 #[test]
@@ -145,7 +266,7 @@ impl crate::http::HttpExchange for Logged {
     }
 }
 
-/// A read of the calendar alone (#1274) asks for the calendars and nothing else: no address book,
+/// A read of the calendar alone (#1274) asks for the calendars and nothing else: no contacts,
 /// no to-do list.
 #[test]
 fn a_calendar_read_asks_for_the_calendars_alone() {
@@ -164,7 +285,7 @@ fn a_calendar_read_asks_for_the_calendars_alone() {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let result = crate::standin::block_on(sync_directory(&client, &logged, &request, &cancel, &mut |_| true)).unwrap();
     assert!(result.errors.is_empty(), "{}", result.errors.join("; "));
-    assert!(result.calendars.is_some() && result.contacts.is_none() && result.tasks.is_none());
+    assert!(result.calendars.is_some() && result.contacts.is_empty() && result.tasks.is_none());
     assert!(result.events.iter().all(|download| (download.from, download.to) == (request.from, request.to)));
     let bodies = logged.bodies.lock().unwrap().clone();
     assert!(bodies.iter().any(|body| body.contains("\"calendar\"")), "{bodies:?}");
@@ -243,6 +364,8 @@ impl crate::http::HttpExchange for SharedDirectory {
     }
 }
 
+/// Shared folders alone still can't describe the account's own calendars — but every contacts
+/// folder read there comes as a list of its own, said to be the shared person's.
 #[test]
 fn shared_folders_alone_cannot_replace_the_account_directory() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -259,5 +382,6 @@ fn shared_folders_alone_cannot_replace_the_account_directory() {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
     assert!(!result.calendars.unwrap().complete);
-    assert!(!result.contacts.unwrap().complete);
+    assert!(!result.contacts.is_empty());
+    assert!(result.contacts.iter().all(|list| list.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Person("shared@example.org".into()))));
 }

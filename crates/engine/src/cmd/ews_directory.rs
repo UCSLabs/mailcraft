@@ -143,7 +143,7 @@ pub fn ews_directory_request(
         }
     }
     let changes = super::remote::event_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
-    let contact_changes = super::remote::book_contact_upload(s, account).filter(|upload| whole && !upload.ops.is_empty());
+    let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     let task_changes = super::tasks_remote::task_upload(&s.mailbox, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,
@@ -162,6 +162,7 @@ pub fn ews_directory_request(
         contact_changes,
         task_changes,
         background,
+        read_at: s.now(),
     })
 }
 
@@ -204,8 +205,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     if let Some(outcomes) = &result.contacts_uploaded {
         uploaded |= !outcomes.outcomes.is_empty();
-        let applied = super::remote::apply_book_contact_outcomes(s, outcomes)?;
-        counts["contacts"] = applied.get("saved").cloned().unwrap_or_else(|| json!(0));
+        let applied = super::contacts_remote::apply_contact_outcomes(s, outcomes)?;
+        counts["contacts"] = json!(applied.done);
+        said.extend(applied.messages.iter().cloned());
     }
     if let Some(outcomes) = &result.tasks_uploaded {
         uploaded |= !outcomes.outcomes.is_empty();
@@ -230,11 +232,16 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         }
     }
     counts["events"] = json!(events);
-    if let Some(contacts) = &result.contacts {
-        match super::remote::apply_contacts(s, contacts) {
+    let mut read_contacts = false;
+    for download in &result.contacts {
+        read_contacts = true;
+        match super::remote::apply_contacts(s, download) {
             Ok(applied) => {
-                counts["contacts"] =
-                    json!(applied.get("added").and_then(Value::as_u64).unwrap_or(0) + applied.get("updated").and_then(Value::as_u64).unwrap_or(0));
+                counts["contacts"] = json!(
+                    counts["contacts"].as_u64().unwrap_or(0)
+                        + applied.get("added").and_then(Value::as_u64).unwrap_or(0)
+                        + applied.get("updated").and_then(Value::as_u64).unwrap_or(0)
+                );
             }
             Err(e) => said.push(e.to_string()),
         }
@@ -248,7 +255,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             Err(e) => said.push(e.to_string()),
         }
     }
-    if uploaded || result.calendars.is_some() || !result.events.is_empty() || result.contacts.is_some() || result.tasks.is_some() {
+    if uploaded || result.calendars.is_some() || !result.events.is_empty() || read_contacts || result.tasks.is_some() {
         s.mailbox_changed();
     }
     said.truncate(20);

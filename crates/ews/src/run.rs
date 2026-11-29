@@ -559,7 +559,7 @@ pub(crate) async fn sync_store<E: HttpExchange>(
             "ews directory: {} calendars, {} event lists, {} contacts, {} to-dos, {} calendar changes, {} contact changes, {} to-do changes",
             result.calendars.as_ref().map_or(0, |list| list.calendars.len()),
             result.events.len(),
-            result.contacts.as_ref().map_or(0, |list| list.contacts.len()),
+            result.contacts.iter().map(|list| list.contacts.len()).sum::<usize>(),
             result.tasks.as_ref().map_or(0, |list| list.tasks.len()),
             result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
             result.contacts_uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),

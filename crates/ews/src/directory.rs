@@ -17,6 +17,7 @@
 //! owner, or a shared mailbox's address book): `t:DistinguishedFolderId` carries a `t:Mailbox`
 //! and every item is then read in that mailbox with the owner's own sign-in.
 
+use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::remote::{RemoteContact, RemoteEvent, RemoteEventKind};
 use mailcraft_model::remote_tasks::{RemoteTask, RemoteTaskList};
 use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
@@ -598,6 +599,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
             "Pager" => "pager",
             "AssistantPhone" => "assistant",
             "CompanyMainPhone" => "company",
+            "CarPhone" => "car",
             _ => "other",
         }
         .to_string()
@@ -646,7 +648,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
         birthday: child_day(node, "Birthday"),
         notes: body_text(node),
         modified: child_time(node, "LastModifiedTime").unwrap_or(0),
-        ..RemoteContact::default()
+        categories: Some(categories(node)),
     })
 }
 
@@ -684,27 +686,6 @@ pub fn task_lists(folders: &[FolderInfo]) -> Vec<RemoteTaskList> {
 }
 
 // ---- what goes up ----
-
-/// What is sent as one item.
-#[derive(Clone, PartialEq, Eq)]
-pub enum ItemUp {
-    /// A calendar item.
-    Event(Box<RemoteEvent>),
-    /// A contact.
-    Contact(Box<RemoteContact>),
-    /// A to-do.
-    Task(Box<RemoteTask>),
-}
-
-impl std::fmt::Debug for ItemUp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Event(_) => "ItemUp::Event(..)",
-            Self::Contact(_) => "ItemUp::Contact(..)",
-            Self::Task(_) => "ItemUp::Task(..)",
-        })
-    }
-}
 
 /// The `t:CalendarItem` element of an event: the whole of it, for a new one or a change.
 pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) -> Element {
@@ -977,6 +958,7 @@ fn month_name(day: Option<Date>) -> &'static str {
 
 /// The `t:Contact` element of a contact.
 pub fn contact_item(contact: &RemoteContact) -> Element {
+    let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
     let mut item = Element::new("t:Contact")
         .child(Element::new("t:DisplayName").text(&line(&contact.display_name, MAX_LINE)))
         .child(Element::new("t:GivenName").text(&line(&contact.first, MAX_LINE)))
@@ -989,52 +971,32 @@ pub fn contact_item(contact: &RemoteContact) -> Element {
     if !contact.notes.trim().is_empty() {
         item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&contact.notes, MAX_TEXT)));
     }
-    if !contact.emails.is_empty() {
-        item = item.child(contact.emails.iter().take(3).enumerate().fold(Element::new("t:EmailAddresses"), |list, (n, entry)| {
-            let key = match n {
-                0 => "EmailAddress1",
-                1 => "EmailAddress2",
-                _ => "EmailAddress3",
-            };
-            list.child(Element::new("t:Entry").attr("Key", key).text(&line(&entry.value, MAX_LINE)))
+    if let Some(list) = contact.categories.as_ref().filter(|list| !list.is_empty()) {
+        item = item.child(
+            list.iter()
+                .take(MAX_CATEGORIES)
+                .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
+        );
+    }
+    if !places.emails.is_empty() {
+        item = item.child(places.emails.iter().enumerate().fold(Element::new("t:EmailAddresses"), |list, (n, at)| match contact.emails.get(*at) {
+            Some(email) => list.child(Element::new("t:Entry").attr("Key", email_key(n)).text(&line(&email.value, MAX_LINE))),
+            None => list,
         }));
     }
-    if !contact.phones.is_empty() {
-        item = item.child(contact.phones.iter().take(MAX_ENTRIES).fold(Element::new("t:PhoneNumbers"), |list, entry| {
-            let key = match entry.label.to_ascii_lowercase().as_str() {
-                "business" | "work" => "BusinessPhone",
-                "home" => "HomePhone",
-                "mobile" | "cell" => "MobilePhone",
-                "business fax" => "BusinessFax",
-                "home fax" => "HomeFax",
-                "pager" => "Pager",
-                "assistant" => "AssistantPhone",
-                "company" => "CompanyMainPhone",
-                _ => "OtherTelephone",
-            };
-            list.child(Element::new("t:Entry").attr("Key", key).text(&line(&entry.value, MAX_LINE)))
+    if !places.phones.is_empty() {
+        item = item.child(places.phones.iter().fold(Element::new("t:PhoneNumbers"), |list, (at, key)| match contact.phones.get(*at) {
+            Some(phone) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&phone.value, MAX_LINE))),
+            None => list,
         }));
     }
-    let with_addresses: Vec<_> = contact.addresses.iter().take(MAX_ENTRIES).collect();
-    if !with_addresses.is_empty() {
-        item = item.child(with_addresses.into_iter().fold(Element::new("t:PhysicalAddresses"), |list, address| {
-            let key = match address.label.to_ascii_lowercase().as_str() {
-                "business" | "work" => "Business",
-                "home" => "Home",
-                _ => "Other",
-            };
-            list.child(
-                Element::new("t:Entry")
-                    .attr("Key", key)
-                    .child(Element::new("t:Street").text(&text(&address.street, MAX_LINE)))
-                    .child(Element::new("t:City").text(&line(&address.city, MAX_LINE)))
-                    .child(Element::new("t:State").text(&line(&address.region, MAX_LINE)))
-                    .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
-                    .child(Element::new("t:CountryOrRegion").text(&line(&address.country, MAX_LINE))),
-            )
+    if !places.addresses.is_empty() {
+        item = item.child(places.addresses.iter().fold(Element::new("t:PhysicalAddresses"), |list, (at, key)| match contact.addresses.get(*at) {
+            Some(address) => list.child(address_entry(key, address)),
+            None => list,
         }));
     }
-    if let Some(site) = contact.websites.first().filter(|site| !site.trim().is_empty()) {
+    if let Some(site) = places.website.and_then(|at| contact.websites.get(at)) {
         item = item.child(Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)));
     }
     if let Some(day) = contact.birthday {
@@ -1043,6 +1005,25 @@ pub fn contact_item(contact: &RemoteContact) -> Element {
     item
 }
 
+/// The e-mail address key of the `n`th address the server can hold.
+fn email_key(n: usize) -> &'static str {
+    match n {
+        0 => "EmailAddress1",
+        1 => "EmailAddress2",
+        _ => "EmailAddress3",
+    }
+}
+
+/// One postal address of the dictionary, under its server key.
+fn address_entry(key: &str, address: &mailcraft_model::PostalAddress) -> Element {
+    Element::new("t:Entry")
+        .attr("Key", key)
+        .child(Element::new("t:Street").text(&text(&address.street, MAX_LINE)))
+        .child(Element::new("t:City").text(&line(&address.city, MAX_LINE)))
+        .child(Element::new("t:State").text(&line(&address.region, MAX_LINE)))
+        .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
+        .child(Element::new("t:CountryOrRegion").text(&line(&address.country, MAX_LINE)))
+}
 /// The `t:Task` element of a to-do.
 pub fn task_item(task: &RemoteTask) -> Element {
     let mut item = Element::new("t:Task")
@@ -1088,123 +1069,26 @@ pub fn task_item(task: &RemoteTask) -> Element {
     item
 }
 
-/// `CreateItem` with one item in `folder` (`None`: the server's default folder for its kind).
-pub fn create_item(kind: Kind, folder: Option<&str>, item: Element, send: bool) -> Element {
+/// `CreateItem` with one item in `folder` (`None`: the server's default folder for its kind),
+/// in another mailbox when `mailbox` names one ([MS-OXWSFOLD]: the default folder of a mailbox
+/// the owner was let into is named by a `t:Mailbox`; an id found by reading that mailbox needs
+/// none).
+pub fn create_item(kind: Kind, folder: Option<&str>, mailbox: Option<&str>, item: Element, send: bool) -> Element {
     let mut operation = Element::new("m:CreateItem");
     if kind == Kind::Calendar {
         operation = operation.attr("SendMeetingInvitations", if send { "SendToAllAndSaveCopy" } else { "SendToNone" });
     }
-    let folder = folder.map_or_else(
-        || Element::new("m:SavedItemFolderId").child(Element::new("t:DistinguishedFolderId").attr("Id", default_folder(kind))),
-        |id| Element::new("m:SavedItemFolderId").child(Element::new("t:FolderId").attr("Id", id)),
-    );
-    operation.child(folder).child(Element::new("m:Items").child(item))
-}
-
-/// The field URI a child element of an item is set through.
-fn field_uri(kind: Kind, name: &str) -> Option<&'static str> {
-    let uri = match (kind, name) {
-        (_, "Subject") => "item:Subject",
-        (_, "Body") => "item:Body",
-        (_, "Importance") => "item:Importance",
-        (_, "Categories") => "item:Categories",
-        (_, "ReminderIsSet") => "item:ReminderIsSet",
-        (Kind::Calendar, "Start") => "calendar:Start",
-        (Kind::Calendar, "End") => "calendar:End",
-        (Kind::Calendar, "IsAllDayEvent") => "calendar:IsAllDayEvent",
-        (Kind::Calendar, "Location") => "calendar:Location",
-        (Kind::Calendar, "LegacyFreeBusyStatus") => "calendar:LegacyFreeBusyStatus",
-        (Kind::Calendar, "Sensitivity") => "item:Sensitivity",
-        (Kind::Calendar, "ReminderMinutesBeforeStart") => "item:ReminderMinutesBeforeStart",
-        (Kind::Calendar, "IsResponseRequested") => "calendar:IsResponseRequested",
-        (Kind::Calendar, "AllowNewTimeProposal") => "calendar:AllowNewTimeProposal",
-        (Kind::Calendar, "RequiredAttendees") => "calendar:RequiredAttendees",
-        (Kind::Calendar, "OptionalAttendees") => "calendar:OptionalAttendees",
-        (Kind::Calendar, "StartTimeZone") => "calendar:StartTimeZone",
-        (Kind::Calendar, "EndTimeZone") => "calendar:EndTimeZone",
-        (Kind::Calendar, "Recurrence") => "calendar:Recurrence",
-        (Kind::Contacts, "DisplayName") => "contacts:DisplayName",
-        (Kind::Contacts, "GivenName") => "contacts:GivenName",
-        (Kind::Contacts, "MiddleName") => "contacts:MiddleName",
-        (Kind::Contacts, "Surname") => "contacts:Surname",
-        (Kind::Contacts, "Nickname") => "contacts:Nickname",
-        (Kind::Contacts, "CompanyName") => "contacts:CompanyName",
-        (Kind::Contacts, "JobTitle") => "contacts:JobTitle",
-        (Kind::Contacts, "Department") => "contacts:Department",
-        (Kind::Contacts, "EmailAddresses") => "contacts:EmailAddresses",
-        (Kind::Contacts, "PhoneNumbers") => "contacts:PhoneNumbers",
-        (Kind::Contacts, "PhysicalAddresses") => "contacts:PhysicalAddresses",
-        (Kind::Contacts, "BusinessHomePage") => "contacts:BusinessHomePage",
-        (Kind::Contacts, "Birthday") => "contacts:Birthday",
-        (Kind::Tasks, "StartDate") => "task:StartDate",
-        (Kind::Tasks, "DueDate") => "task:DueDate",
-        (Kind::Tasks, "Status") => "task:Status",
-        (Kind::Tasks, "PercentComplete") => "task:PercentComplete",
-        (Kind::Tasks, "IsComplete") => "task:IsComplete",
-        (Kind::Tasks, "CompleteDate") => "task:CompleteDate",
-        (Kind::Tasks, "ReminderDueBy") => "item:ReminderDueBy",
-        _ => return None,
-    };
-    Some(uri)
-}
-
-/// The fields that are cleared when an item's whole state doesn't name them.
-fn clearable(kind: Kind) -> &'static [&'static str] {
-    match kind {
-        Kind::Calendar => &[
-            "Sensitivity",
-            "ReminderIsSet",
-            "ReminderMinutesBeforeStart",
-            "RequiredAttendees",
-            "OptionalAttendees",
-            "Recurrence",
-            "StartTimeZone",
-            "EndTimeZone",
-        ],
-        Kind::Contacts => &["EmailAddresses", "PhoneNumbers", "PhysicalAddresses", "BusinessHomePage", "Birthday"],
-        Kind::Tasks => &["StartDate", "DueDate", "CompleteDate", "Categories", "ReminderIsSet", "ReminderDueBy"],
-    }
-}
-
-/// `UpdateItem` of an item, with the whole of what the item is now set.
-pub fn update_item(kind: Kind, item: &ItemUp, id: &str, change_key: &str, send: bool, zone: &str) -> Element {
-    let mut operation = Element::new("m:UpdateItem");
-    if kind == Kind::Calendar {
-        operation = operation.attr("SendMeetingInvitationsOrCancellations", if send { "SendToAllAndSaveCopy" } else { "SendToNone" });
-    }
-    let item_id = match change_key.trim().is_empty() {
-        true => Element::new("t:ItemId").attr("Id", id),
-        false => Element::new("t:ItemId").attr("Id", id).attr("ChangeKey", change_key),
-    };
-    let holder = match kind {
-        Kind::Calendar => "t:CalendarItem",
-        Kind::Contacts => "t:Contact",
-        Kind::Tasks => "t:Task",
-    };
-    let full = match item {
-        ItemUp::Event(event) => calendar_item(event, zone, None),
-        ItemUp::Contact(contact) => contact_item(contact),
-        ItemUp::Task(task) => task_item(task),
-    };
-    let mut updates = Element::new("t:Updates");
-    let mut named: Vec<&str> = Vec::new();
-    for part in full.parts() {
-        let Some(uri) = field_uri(kind, part.name().trim_start_matches("t:")) else { continue };
-        named.push(part.name().trim_start_matches("t:"));
-        updates = updates.child(
-            Element::new("t:SetItemField").child(Element::new("t:FieldURI").attr("FieldURI", uri)).child(Element::new(holder).child(part.clone())),
-        );
-    }
-    for name in clearable(kind) {
-        if named.contains(name) {
-            continue;
+    let target = match folder {
+        Some(id) => Element::new("t:FolderId").attr("Id", id),
+        None => {
+            let mut distinguished = Element::new("t:DistinguishedFolderId").attr("Id", default_folder(kind));
+            if let Some(address) = mailbox {
+                distinguished = distinguished.child(crate::folder::mailbox(address));
+            }
+            distinguished
         }
-        if let Some(uri) = field_uri(kind, name) {
-            updates = updates.child(Element::new("t:DeleteItemField").child(Element::new("t:FieldURI").attr("FieldURI", uri)));
-        }
-    }
-    let change = Element::new("t:ItemChange").child(item_id).child(updates);
-    operation.attr("ConflictResolution", "AlwaysOverwrite").child(Element::new("m:ItemChanges").child(change))
+    };
+    operation.child(Element::new("m:SavedItemFolderId").child(target)).child(Element::new("m:Items").child(item))
 }
 
 fn default_folder(kind: Kind) -> &'static str {
@@ -1223,6 +1107,164 @@ fn set_field(holder: &str, uri: &str, field: Element) -> Element {
 /// A `DeleteItemField`.
 fn delete_field(uri: &str) -> Element {
     Element::new("t:DeleteItemField").child(Element::new("t:FieldURI").attr("FieldURI", uri))
+}
+
+/// The keys an Exchange server has for one contact's phone numbers.
+const PHONE_KEYS: &[&str] = &[
+    "BusinessPhone",
+    "BusinessPhone2",
+    "HomePhone",
+    "HomePhone2",
+    "MobilePhone",
+    "OtherTelephone",
+    "BusinessFax",
+    "HomeFax",
+    "OtherFax",
+    "Pager",
+    "AssistantPhone",
+    "CompanyMainPhone",
+    "CarPhone",
+];
+/// The keys an Exchange server has for one contact's e-mail addresses.
+const EMAIL_KEYS: &[&str] = &["EmailAddress1", "EmailAddress2", "EmailAddress3"];
+/// The keys an Exchange server has for one contact's postal addresses.
+const ADDRESS_KEYS: &[&str] = &["Business", "Home", "Other"];
+
+/// A `SetItemField` of one dictionary member, written through its indexed field URI. An empty
+/// value clears the member; an entry all of whose parts are empty doesn't stay on the server.
+fn set_indexed(uri: &str, index: &str, holder: Element) -> Element {
+    Element::new("t:SetItemField")
+        .child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
+        .child(Element::new("t:Contact").child(holder))
+}
+
+/// The five parts of a postal address: the dictionary URI the server writes each under, and the
+/// element it is named in the entry.
+const ADDRESS_PARTS: [(&str, &str); 5] = [
+    ("contacts:PhysicalAddress:Street", "t:Street"),
+    ("contacts:PhysicalAddress:City", "t:City"),
+    ("contacts:PhysicalAddress:State", "t:State"),
+    ("contacts:PhysicalAddress:PostalCode", "t:PostalCode"),
+    ("contacts:PhysicalAddress:Country", "t:CountryOrRegion"),
+];
+
+/// `UpdateItem` of a contact, with only the fields the change names: a field it doesn't name is
+/// never written, so a value MailCraft never read stays as the server has it. The phone numbers,
+/// e-mail addresses and postal addresses go through their indexed field URIs entry by entry, and
+/// a named dictionary clears the keys its contact leaves empty — so writing one number never
+/// touches the others. The item is named with its change key when MailCraft has one, and a stale
+/// key is refused by the server (`ErrorStaleObject`) rather than written over.
+pub fn update_contact(
+    fields: &std::collections::BTreeSet<mailcraft_model::contact_sync::ContactField>,
+    contact: &RemoteContact,
+    id: &str,
+    change_key: &str,
+) -> Element {
+    let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
+    let mut updates = Element::new("t:Updates");
+    let mut put = |field: Element| updates = std::mem::take(&mut updates).child(field);
+    let named = |field: mailcraft_model::contact_sync::ContactField| fields.contains(&field);
+    let mut simple = |field: mailcraft_model::contact_sync::ContactField, uri: &str, name: &str, value: &str| {
+        if named(field) {
+            match value.trim().is_empty() {
+                true => put(delete_field(uri)),
+                false => put(set_field("t:Contact", uri, Element::new(name).text(&line(value, MAX_LINE)))),
+            }
+        }
+    };
+    simple(ContactField::DisplayName, "contacts:DisplayName", "t:DisplayName", &contact.display_name);
+    simple(ContactField::First, "contacts:GivenName", "t:GivenName", &contact.first);
+    simple(ContactField::Middle, "contacts:MiddleName", "t:MiddleName", &contact.middle);
+    simple(ContactField::Last, "contacts:Surname", "t:Surname", &contact.last);
+    simple(ContactField::Nickname, "contacts:Nickname", "t:Nickname", &contact.nickname);
+    simple(ContactField::Company, "contacts:CompanyName", "t:CompanyName", &contact.company);
+    simple(ContactField::Title, "contacts:JobTitle", "t:JobTitle", &contact.title);
+    simple(ContactField::Department, "contacts:Department", "t:Department", &contact.department);
+    if named(ContactField::Notes) {
+        match contact.notes.trim().is_empty() {
+            true => put(delete_field("item:Body")),
+            false => put(set_field("t:Contact", "item:Body", Element::new("t:Body").attr("BodyType", "Text").text(&text(&contact.notes, MAX_TEXT)))),
+        }
+    }
+    if named(ContactField::Categories) {
+        match &contact.categories {
+            // the server never said what its categories are: leave them as they are
+            None => {}
+            Some(list) if list.is_empty() => put(delete_field("item:Categories")),
+            Some(list) => put(set_field(
+                "t:Contact",
+                "item:Categories",
+                list.iter()
+                    .take(MAX_CATEGORIES)
+                    .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
+            )),
+        }
+    }
+    if named(ContactField::Birthday) {
+        match contact.birthday {
+            Some(day) => put(set_field("t:Contact", "contacts:Birthday", Element::new("t:Birthday").text(&format!("{}T00:00:00Z", day.iso())))),
+            None => put(delete_field("contacts:Birthday")),
+        }
+    }
+    if named(ContactField::Websites) {
+        match places.website.and_then(|at| contact.websites.get(at)).filter(|site| !site.trim().is_empty()) {
+            Some(site) => put(set_field("t:Contact", "contacts:BusinessHomePage", Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)))),
+            None => put(delete_field("contacts:BusinessHomePage")),
+        }
+    }
+    let email_holder =
+        |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    let phone_holder =
+        |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    if named(ContactField::Emails) {
+        for (n, at) in places.emails.iter().enumerate() {
+            if let (Some(key), Some(email)) = (EMAIL_KEYS.get(n).copied(), contact.emails.get(*at)) {
+                put(set_indexed("contacts:EmailAddress", key, email_holder(key, &email.value)));
+            }
+        }
+        for key in EMAIL_KEYS.iter().skip(places.emails.len()) {
+            put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+        }
+    }
+    if named(ContactField::Phones) {
+        for (at, key) in &places.phones {
+            if let Some(phone) = contact.phones.get(*at) {
+                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &phone.value)));
+            }
+        }
+        for key in PHONE_KEYS {
+            if !places.phones.iter().any(|(_, place)| place == key) {
+                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, "")));
+            }
+        }
+    }
+    if named(ContactField::Addresses) {
+        for (at, key) in &places.addresses {
+            let Some(address) = contact.addresses.get(*at) else { continue };
+            let parts =
+                [address.street.as_str(), address.city.as_str(), address.region.as_str(), address.postal_code.as_str(), address.country.as_str()];
+            for ((uri, element), value) in ADDRESS_PARTS.into_iter().zip(parts) {
+                let holder = Element::new("t:PhysicalAddresses")
+                    .child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&text(value, MAX_LINE))));
+                put(set_indexed(uri, key, holder));
+            }
+        }
+        for key in ADDRESS_KEYS {
+            if !places.addresses.iter().any(|(_, place)| place == key) {
+                for (uri, element) in ADDRESS_PARTS {
+                    let holder = Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element)));
+                    put(set_indexed(uri, key, holder));
+                }
+            }
+        }
+    }
+    let item_id = match change_key.trim().is_empty() {
+        true => Element::new("t:ItemId").attr("Id", id),
+        false => Element::new("t:ItemId").attr("Id", id).attr("ChangeKey", change_key),
+    };
+    Element::new("m:UpdateItem")
+        .attr("ConflictResolution", "AlwaysOverwrite")
+        .child(Element::new("m:ItemChanges").child(Element::new("t:ItemChange").child(item_id).child(updates)))
 }
 
 /// `UpdateItem` of an event, with only the fields the upload says (`None` leaves a field as the
