@@ -1198,7 +1198,16 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         Ok(n) => n,
         Err(e) => return Err(positioned(script, vec![(e.fault, e.at, false)])),
     };
-    let mut cx = Ctx { block_mode, server, requires: Vec::new(), required: HashSet::new(), ihave: Vec::new(), lenient: false, needs: Vec::new(), problems: Vec::new() };
+    let mut cx = Ctx {
+        block_mode,
+        server,
+        requires: Vec::new(),
+        required: HashSet::new(),
+        ihave: Vec::new(),
+        lenient: false,
+        needs: Vec::new(),
+        problems: Vec::new(),
+    };
     if !block_mode {
         for node in nodes.iter().filter(|n| n.name == "require") {
             for arg in &node.args {
