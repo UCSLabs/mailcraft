@@ -172,6 +172,17 @@ pub fn is_google_host(host: &str) -> bool {
     GOOGLE.iter().any(|google| is_within(&host, google))
 }
 
+/// Whether `host` is a major provider's own mail server — Google's or Microsoft's — whose
+/// certificate the system always trusts (#1413). An owner is never offered to trust a different
+/// certificate for one, and a pinned certificate is never used to reach one: a connection to
+/// `imap.gmail.com` or `outlook.office365.com` that the system's check refuses is an impostor, not
+/// the provider, and trusting it would hand over the password or the token. These are the two
+/// providers whose accounts can sign in on the provider's page; an app-password account of one
+/// reaches the very same hosts, so the guard is by the host, not by how the account signs in.
+pub fn is_major_provider_host(host: &str) -> bool {
+    is_google_host(host) || is_exchange_online(host)
+}
+
 /// Whether `host` is `domain` or a name under it (`mail.example.org` is within `example.org`;
 /// `evil-example.org` is not).
 pub fn is_within(host: &str, domain: &str) -> bool {

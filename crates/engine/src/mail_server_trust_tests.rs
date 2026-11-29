@@ -127,3 +127,26 @@ fn an_account_that_signs_in_on_its_providers_page_trusts_no_certificate() {
     assert!(said(s.run("account.edit", &edit)).contains("signs in on its provider's page"));
     assert_eq!(s.mailbox.account(id).unwrap().incoming.as_ref().map(|i| i.trusted.as_str()), Some(""));
 }
+
+#[test]
+fn a_major_providers_own_server_is_never_pinned_even_with_an_app_password() {
+    // Google's and Microsoft's own servers always present a system-trusted certificate, so a pin
+    // there would be a pin to an impostor — refused for an app-password account too, not only an
+    // OAuth one (#1413).
+    let mut s = Session::empty();
+    for host in ["imap.gmail.com", "outlook.office365.com"] {
+        let add = json!({
+            "email": "ada@example.org",
+            "incoming": {"host": host, "port": 993, "security": "tls", "trusted": fingerprint()},
+            "outgoing": {"host": "127.0.0.1", "port": 1025, "security": "starttls"},
+        });
+        let why = said(s.run("account.add", &add));
+        assert!(why.contains("Google's or Microsoft's own mail servers"), "{host}: {why}");
+    }
+    // The same host with no pin is fine; adding the pin by a later edit is refused.
+    let ok = json!({"email": "ada@example.org", "incoming": {"host": "imap.gmail.com", "port": 993, "security": "tls"}});
+    let id = s.run("account.add", &ok).unwrap()["id"].as_u64().unwrap();
+    let edit = json!({"id": id, "incoming": {"host": "imap.gmail.com", "port": 993, "security": "tls", "trusted": fingerprint()}});
+    assert!(said(s.run("account.edit", &edit)).contains("Google's or Microsoft's own mail servers"));
+    assert_eq!(s.mailbox.account(id).unwrap().incoming.as_ref().map(|i| i.trusted.as_str()), Some(""));
+}

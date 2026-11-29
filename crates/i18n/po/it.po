@@ -11192,8 +11192,9 @@ msgstr "Viene considerato attendibile solo questo certificato, e solo per questo
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Solo questo certificato è attendibile, e solo per questo server di questo account. Se in seguito il server ne mostra un altro, MailCraft non vi si connette e Invia/Ricevi lo segnala."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17638,8 +17639,9 @@ msgstr "Il certificato del server"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "Impossibile leggere il certificato del server"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21178,8 +21180,9 @@ msgstr "un'attività richiede un titolo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Per i server di posta di Google o Microsoft, o per un account che accede dalla pagina del proprio provider, non si usa un certificato attendibile: solo un certificato di cui il sistema si fida"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23346,8 +23349,9 @@ msgstr "livello superiore"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "l'impronta del certificato attendibile non è un'impronta SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

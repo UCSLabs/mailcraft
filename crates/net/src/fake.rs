@@ -303,6 +303,9 @@ pub(crate) struct ImapWorld {
     pub(crate) login_disabled: bool,
     /// A real TLS server for STARTTLS tests; none keeps the existing broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
+    /// A real TLS server that wraps the connection from its first byte (an implicit-TLS port);
+    /// none keeps the connection plain.
+    pub(crate) implicit_tls: Option<StartTls>,
     pub(crate) mailboxes: Vec<FakeMailbox>,
     /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
     pub(crate) offer_starttls: bool,
@@ -418,8 +421,13 @@ pub(crate) struct SmtpWorld {
     pub(crate) auth_optional: bool,
     /// The access token that signs `user` in (XOAUTH2, insisted on likewise); empty for a server that takes none.
     pub(crate) token: String,
-    /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
+    /// Say STARTTLS is on offer. Without `starttls_upgrade` what follows the go-ahead is no
+    /// handshake (the existing broken-peer behaviour); with it, a real TLS server takes over.
     pub(crate) offer_starttls: bool,
+    /// A real TLS server for STARTTLS tests; none keeps the existing broken-handshake peer.
+    pub(crate) starttls_upgrade: Option<StartTls>,
+    /// A real TLS server that wraps the connection from its first byte (an implicit-TLS port).
+    pub(crate) implicit_tls: Option<StartTls>,
     /// Recipients to answer 550 for.
     pub(crate) refuse: Vec<String>,
     /// With `auth` and `auth_optional`: take MAIL FROM, then refuse every recipient of a connection that hasn't
@@ -494,13 +502,6 @@ fn read_line<S: Read>(reader: &mut BufReader<S>) -> Option<String> {
     }
 }
 
-/// Agree to STARTTLS, then answer the client's handshake with something that isn't one.
-fn pretend_tls(out: &mut TcpStream, reader: &mut BufReader<TcpStream>, go_ahead: &str) {
-    let _ = out.write_all(go_ahead.as_bytes());
-    let _ = reader.fill_buf();
-    let _ = out.write_all(b"this is no handshake\r\n");
-}
-
 /// What a server writes in place of its reasons for refusing a token: `{"status":"401"}`.
 const REASONS: &str = "eyJzdGF0dXMiOiI0MDEifQ==";
 
@@ -573,13 +574,19 @@ pub(crate) const GMAIL_IDS: u64 = 1_500_000_000_000_000_000;
 
 fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
     let socket = stream.try_clone().ok();
-    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::new(Box::new(stream));
-    let mut secured = false;
+    // An implicit-TLS port is TLS from the first byte; the greeting then goes over TLS.
+    let implicit = shared.lock().unwrap().implicit_tls.clone();
+    let base: Box<dyn MailIo> = match &implicit {
+        Some(wrap) => wrap(Box::new(stream)),
+        None => Box::new(stream),
+    };
+    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::new(base);
+    let mut secured = implicit.is_some();
     let greeting = {
         let mut world = shared.lock().unwrap();
         world.connections += 1;
-        // STARTTLS is only told to those who ask.
-        format!("* OK [CAPABILITY {}] fake ready\r\n", world.capabilities(false).replace(" STARTTLS", ""))
+        // STARTTLS is told only to those who ask, and never on a connection already secured.
+        format!("* OK [CAPABILITY {}] fake ready\r\n", world.capabilities(secured).replace(" STARTTLS", ""))
     };
     let _ = reader.get_mut().write_all(greeting.as_bytes());
     let mut signed_in = false;
@@ -1071,7 +1078,7 @@ fn path(line: &str) -> String {
 }
 
 /// The lines of a message up to the closing dot, with the dot-stuffing undone; `None` when the client hung up.
-fn read_data(reader: &mut BufReader<TcpStream>) -> Option<String> {
+fn read_data<S: Read>(reader: &mut BufReader<S>) -> Option<String> {
     let mut data = String::new();
     loop {
         let line = read_line(reader)?;
@@ -1084,10 +1091,15 @@ fn read_data(reader: &mut BufReader<TcpStream>) -> Option<String> {
 }
 
 fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
-    let mut out = stream.try_clone().unwrap();
-    let mut reader = BufReader::new(stream);
+    // An implicit-TLS port is TLS from the first byte; one handle, so TLS works (no try_clone).
+    let implicit = shared.lock().unwrap().implicit_tls.clone();
+    let base: Box<dyn MailIo> = match &implicit {
+        Some(wrap) => wrap(Box::new(stream)),
+        None => Box::new(stream),
+    };
+    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::new(base);
     shared.lock().unwrap().connections += 1;
-    let _ = out.write_all(b"220 fake.example.org ESMTP\r\n");
+    let _ = reader.get_mut().write_all(b"220 fake.example.org ESMTP\r\n");
     let mut signed_in = false;
     let (mut from, mut recipients) = (String::new(), Vec::new());
     while let Some(line) = read_line(&mut reader) {
@@ -1104,9 +1116,21 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             let starttls = if world.offer_starttls { "250-STARTTLS\r\n" } else { "" };
             format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}250 HELP")
         } else if upper == "STARTTLS" && world.offer_starttls {
+            let upgrade = world.starttls_upgrade.clone();
             drop(world);
-            pretend_tls(&mut out, &mut reader, "220 go ahead\r\n");
-            return;
+            let _ = reader.get_mut().write_all(b"220 go ahead\r\n");
+            match upgrade {
+                Some(wrap) => {
+                    reader = BufReader::new(wrap(reader.into_inner()));
+                    continue;
+                }
+                None => {
+                    // The existing broken-peer behaviour: what follows the go-ahead is no handshake.
+                    let _ = reader.fill_buf();
+                    let _ = reader.get_mut().write_all(b"this is no handshake\r\n");
+                    return;
+                }
+            }
         } else if let Some(payload) = line.strip_prefix("AUTH PLAIN ") {
             let decoded = mailcraft_charset::base64::STANDARD.decode(payload).unwrap_or_default();
             let decoded = String::from_utf8_lossy(&decoded).into_owned();
@@ -1128,7 +1152,7 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 drop(world);
                 let with_command = line.get("AUTH XOAUTH2 ".len()..).unwrap_or("");
                 let payload = if with_command.is_empty() {
-                    let _ = out.write_all(b"334 \r\n");
+                    let _ = reader.get_mut().write_all(b"334 \r\n");
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line.clone());
                     line
@@ -1139,14 +1163,14 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 if (given_user, &given_token) == (user, &token) {
                     signed_in = true;
                     shared.lock().unwrap().sign_ins += 1;
-                    let _ = out.write_all(b"235 2.7.0 welcome\r\n");
+                    let _ = reader.get_mut().write_all(b"235 2.7.0 welcome\r\n");
                 } else {
                     // The reasons, and after the client's empty line the verdict. A careless
                     // server: it repeats the token it was sent.
-                    let _ = out.write_all(format!("334 {REASONS}\r\n").as_bytes());
+                    let _ = reader.get_mut().write_all(format!("334 {REASONS}\r\n").as_bytes());
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line);
-                    let _ = out.write_all(format!("535 5.7.3 no user with the token {given_token}\r\n").as_bytes());
+                    let _ = reader.get_mut().write_all(format!("535 5.7.3 no user with the token {given_token}\r\n").as_bytes());
                 }
                 continue;
             }
@@ -1173,24 +1197,24 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
         } else if upper == "DATA" {
             // The message is read without holding the state.
             drop(world);
-            let _ = out.write_all(b"354 go ahead\r\n");
+            let _ = reader.get_mut().write_all(b"354 go ahead\r\n");
             let Some(data) = read_data(&mut reader) else { return };
             let delivery = Delivery { from: std::mem::take(&mut from), recipients: std::mem::take(&mut recipients), data };
             shared.lock().unwrap().delivered.push(delivery);
-            let _ = out.write_all(b"250 2.0.0 queued\r\n");
+            let _ = reader.get_mut().write_all(b"250 2.0.0 queued\r\n");
             continue;
         } else if upper == "RSET" {
             from.clear();
             recipients.clear();
             "250 ok".to_string()
         } else if upper == "QUIT" {
-            let _ = out.write_all(b"221 bye\r\n");
+            let _ = reader.get_mut().write_all(b"221 bye\r\n");
             return;
         } else {
             "500 what".to_string()
         };
         drop(world);
-        if out.write_all(format!("{reply}\r\n").as_bytes()).is_err() {
+        if reader.get_mut().write_all(format!("{reply}\r\n").as_bytes()).is_err() {
             return;
         }
     }

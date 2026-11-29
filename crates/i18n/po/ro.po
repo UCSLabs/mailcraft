@@ -11230,8 +11230,9 @@ msgstr "Este de încredere doar acest certificat și doar pentru acest cont. Dac
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Doar acest certificat este de încredere și doar pentru acest server al acestui cont. Dacă serverul prezintă altul mai târziu, MailCraft nu se va conecta la el, iar Trimitere/Primire o semnalează."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17708,8 +17709,9 @@ msgstr "Certificatul serverului"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "Certificatul serverului nu a putut fi citit"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21269,8 +21271,9 @@ msgstr "o sarcină are nevoie de un titlu"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Pentru serverele de e-mail ale Google sau Microsoft, ori pentru un cont care se conectează pe pagina furnizorului său, nu se folosește un certificat de încredere: doar unul în care sistemul are încredere"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23440,8 +23443,9 @@ msgstr "nivelul superior"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "amprenta certificatului de încredere nu este o amprentă SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

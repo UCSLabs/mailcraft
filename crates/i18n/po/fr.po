@@ -11152,8 +11152,9 @@ msgstr "Seul ce certificat est approuvé, et seulement pour ce compte. Si le ser
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Seul ce certificat est approuvé, et seulement pour ce serveur de ce compte. Si le serveur en présente un autre par la suite, MailCraft ne s'y connectera pas, et Envoyer/Recevoir le signale."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17576,8 +17577,9 @@ msgstr "Le certificat du serveur"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "Le certificat du serveur n'a pas pu être lu"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21106,8 +21108,9 @@ msgstr "une tâche doit avoir un titre"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Aucun certificat approuvé n'est utilisé pour les serveurs de messagerie de Google ou de Microsoft, ni pour un compte qui se connecte sur la page de son fournisseur : seul un certificat auquel le système fait confiance l'est"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23274,8 +23277,9 @@ msgstr "le niveau supérieur"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "l'empreinte du certificat approuvé n'est pas une empreinte SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

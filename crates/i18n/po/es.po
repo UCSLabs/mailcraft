@@ -11200,8 +11200,9 @@ msgstr "Solo se confía en este certificado, y solo para esta cuenta. Si el serv
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Solo se confía en este certificado, y solo para este servidor de esta cuenta. Si el servidor muestra otro más adelante, MailCraft no se conectará a él y Enviar y recibir lo indicará."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17659,8 +17660,9 @@ msgstr "El certificado del servidor"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "No se pudo leer el certificado del servidor"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21203,8 +21205,9 @@ msgstr "una tarea necesita un título"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "No se usa un certificado de confianza para los servidores de correo de Google o Microsoft, ni para una cuenta que inicia sesión en la página de su proveedor: solo un certificado en el que confía el sistema"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23371,8 +23374,9 @@ msgstr "el nivel superior"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "la huella del certificado de confianza no es una huella SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

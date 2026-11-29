@@ -17590,7 +17590,7 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
 msgstr ""
 
 #. what a command says, why a command can't run

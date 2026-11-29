@@ -180,3 +180,105 @@ fn an_account_that_signs_in_on_its_providers_page_never_connects_by_a_fingerprin
     }
     assert_eq!(smtp_peer.world().connections, 0);
 }
+
+#[test]
+fn a_pin_for_a_major_providers_own_server_never_connects() {
+    // `mail_tls` runs before any socket is opened: a pin for Google's or Microsoft's own server is
+    // refused outright, with no connection and no password sent, app-password account or not (#1413).
+    for host in ["imap.gmail.com", "outlook.office365.com"] {
+        let account = Account {
+            email: USER.into(),
+            incoming: Some(Server { host: host.into(), port: 993, security: Security::Tls, trusted: "ab".repeat(32) }),
+            ..Default::default()
+        };
+        let error = crate::sync::open_imap(&account, PASSWORD).err();
+        assert!(matches!(error, Some(NetError::Config(_))), "{host}: {error:?}");
+    }
+}
+
+// --- #1413 blocking 3: every connection site, both securities ------------------------------------
+
+/// A TLS server that takes over a connection, from `cfg`: for implicit TLS (from the first byte)
+/// and after STARTTLS alike.
+fn tls_server(cfg: Arc<ServerConfig>) -> Arc<dyn Fn(Box<dyn MailIo>) -> Box<dyn MailIo> + Send + Sync> {
+    Arc::new(move |stream| Box::new(rustls::StreamOwned::new(rustls::ServerConnection::new(cfg.clone()).unwrap(), stream)))
+}
+
+/// A fake IMAP server that presents `cfg`, over STARTTLS or from the first byte (`implicit`).
+fn imap_tls(cfg: Arc<ServerConfig>, implicit: bool) -> Fake<ImapWorld> {
+    let wrap = tls_server(cfg);
+    Fake::imap(ImapWorld {
+        user: USER.into(),
+        password: PASSWORD.into(),
+        offer_starttls: !implicit,
+        starttls_upgrade: (!implicit).then(|| wrap.clone()),
+        implicit_tls: implicit.then_some(wrap),
+        ..Default::default()
+    })
+}
+
+/// A fake SMTP server that presents `cfg`, over STARTTLS or from the first byte (`implicit`).
+fn smtp_tls(cfg: Arc<ServerConfig>, implicit: bool) -> Fake<crate::fake::SmtpWorld> {
+    let wrap = tls_server(cfg);
+    Fake::smtp(crate::fake::SmtpWorld {
+        user: USER.into(),
+        password: PASSWORD.into(),
+        auth: true,
+        offer_starttls: !implicit,
+        starttls_upgrade: (!implicit).then(|| wrap.clone()),
+        implicit_tls: implicit.then_some(wrap),
+        ..Default::default()
+    })
+}
+
+fn account_for(service: &str, port: u16, security: Security, trusted: &str) -> Account {
+    let server = Some(Server { host: "127.0.0.1".into(), port, security, trusted: trusted.into() });
+    match service {
+        "imap" => Account { email: USER.into(), incoming: server, ..Default::default() },
+        _ => Account { email: USER.into(), outgoing: server, ..Default::default() },
+    }
+}
+
+#[test]
+fn the_certificate_is_checked_at_every_connection_site_and_both_securities() {
+    // The maintainer's blocking 3: IMAP and SMTP, implicit TLS and STARTTLS. An untrusted
+    // certificate stops before any LOGIN/AUTH; the same certificate, pinned, connects and signs in.
+    for implicit in [true, false] {
+        let security = if implicit { Security::Tls } else { Security::StartTls };
+        for service in ["imap", "smtp"] {
+            let (cfg, der) = bridge_certificate(year() - 1, year() + 10);
+            // Untrusted: the check stops the connection, and nothing is signed in.
+            let (port, log) = spin_up(service, cfg.clone(), implicit);
+            let error = connect(service, &account_for(service, port, security, ""));
+            assert!(matches!(error.as_ref(), Some(NetError::Certificate(_))), "{service} implicit={implicit}: {error:?}");
+            assert!(!authenticated(&log()), "{service} implicit={implicit}: a sign-in went to an untrusted server");
+
+            // Pinned by its fingerprint: the connection is made and the sign-in goes through.
+            let (port2, log2) = spin_up(service, cfg, implicit);
+            let ok = connect(service, &account_for(service, port2, security, &cert::fingerprint(&der)));
+            assert!(ok.is_none(), "{service} implicit={implicit}: {ok:?}");
+            assert!(authenticated(&log2()), "{service} implicit={implicit}: the pinned connection didn't sign in");
+        }
+    }
+}
+
+/// Start the right fake, and return its port and a reader of its line log.
+fn spin_up(service: &str, cfg: Arc<ServerConfig>, implicit: bool) -> (u16, Box<dyn Fn() -> Vec<String>>) {
+    if service == "imap" {
+        let peer = imap_tls(cfg, implicit);
+        (peer.port, Box::new(move || peer.world().log.clone()))
+    } else {
+        let peer = smtp_tls(cfg, implicit);
+        (peer.port, Box::new(move || peer.world().log.clone()))
+    }
+}
+
+/// Open the account's one server and return the error, if any; `None` on success.
+fn connect(service: &str, account: &Account) -> Option<NetError> {
+    if service == "imap" { crate::sync::open_imap(account, PASSWORD).err() } else { crate::send::open_smtp(account, PASSWORD).err() }
+}
+
+/// Whether the server's log shows a sign-in was attempted.
+fn authenticated(log: &[String]) -> bool {
+    log.iter().any(|l| l.contains(" LOGIN ") || l.contains("AUTHENTICATE") || l.starts_with("AUTH "))
+}

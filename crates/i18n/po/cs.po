@@ -11214,8 +11214,9 @@ msgstr "Důvěryhodný je jen tento certifikát a jen pro tento účet. Pokud se
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Důvěřuje se jen tomuto certifikátu a jen pro tento server tohoto účtu. Pokud server později ukáže jiný, MailCraft se k němu nepřipojí a Odeslat/Přijmout to oznámí."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17684,8 +17685,9 @@ msgstr "Certifikát serveru"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "Certifikát serveru se nepodařilo přečíst"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21244,8 +21246,9 @@ msgstr "úkol potřebuje název"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Pro vlastní poštovní servery Googlu nebo Microsoftu ani pro účet, který se přihlašuje na stránce svého poskytovatele, se nepoužívá důvěryhodný certifikát: pouze certifikát, kterému důvěřuje systém"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23415,8 +23418,9 @@ msgstr "nejvyšší úroveň"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "otisk důvěryhodného certifikátu není otisk SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

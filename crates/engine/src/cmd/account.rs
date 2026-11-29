@@ -473,9 +473,20 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
 /// whose certificates the system trusts, and one it doesn't is somebody in between, who would be
 /// given the sign-in's token.
 fn check_trust(a: &Account) -> Result<(), CmdError> {
-    let pinned = [&a.incoming, &a.outgoing].into_iter().flatten().any(|server| !server.trusted.is_empty());
-    if a.oauth.is_some() && pinned {
-        return Err(bad("a trusted certificate isn't taken for an account that signs in on its provider's page"));
+    for server in [&a.incoming, &a.outgoing].into_iter().flatten() {
+        if server.trusted.is_empty() {
+            continue;
+        }
+        if a.oauth.is_some() {
+            return Err(bad("a trusted certificate isn't taken for an account that signs in on its provider's page"));
+        }
+        // Google's and Microsoft's own servers always present a certificate the system trusts, so
+        // one it doesn't is an impostor and the password must not be pinned to it (#1413).
+        if mailcraft_model::is_major_provider_host(&server.host) {
+            return Err(bad(
+                "a trusted certificate isn't taken for one of Google's or Microsoft's own mail servers, whose certificate the system always trusts",
+            ));
+        }
     }
     Ok(())
 }

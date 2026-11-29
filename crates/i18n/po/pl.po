@@ -11234,8 +11234,9 @@ msgstr "Zaufany jest tylko ten certyfikat i tylko dla tego konta. Jeśli serwer 
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr ""
+msgstr "Zaufany jest tylko ten certyfikat i tylko dla tego serwera tego konta. Jeśli serwer pokaże później inny, MailCraft nie połączy się z nim, a Wyślij/Odbierz to zgłosi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -17712,8 +17713,9 @@ msgstr "Certyfikat serwera"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr ""
+msgstr "Nie można odczytać certyfikatu serwera"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21275,8 +21277,9 @@ msgstr "zadanie wymaga tytułu"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-msgid "a trusted certificate isn't used for an account that signs in on its provider's page: only one the system trusts is"
-msgstr ""
+#, fuzzy
+msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Dla własnych serwerów pocztowych Google lub Microsoftu ani dla konta logującego się na stronie swojego dostawcy nie używa się zaufanego certyfikatu: tylko certyfikatu, któremu ufa system"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -23447,8 +23450,9 @@ msgstr "najwyższy poziom"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
+#, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr ""
+msgstr "odcisk zaufanego certyfikatu nie jest odciskiem SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

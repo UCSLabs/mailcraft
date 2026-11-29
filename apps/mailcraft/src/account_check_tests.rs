@@ -66,3 +66,19 @@ fn an_account_that_signs_in_on_its_providers_page_is_never_offered_a_certificate
         assert!(matches!(said, AccountCheckRefusal::Said(_)), "{said:?}");
     }
 }
+
+#[test]
+fn a_major_providers_own_server_is_never_offered_a_certificate() {
+    // An app-password account to Google's or Microsoft's own server: a certificate the system
+    // doesn't trust there is said, never offered for trust (#1413).
+    for host in ["imap.gmail.com", "outlook.office365.com"] {
+        let account = Account {
+            email: "ada@example.org".into(),
+            incoming: Some(Server { host: host.into(), port: 993, security: Security::Tls, ..Default::default() }),
+            ..Default::default()
+        };
+        let said =
+            account_check_refusal(&account, Some(MailServer::Incoming), NetError::Certificate(Box::new(CertificateProblem::NotTrusted(info()))));
+        assert!(matches!(said, AccountCheckRefusal::Said(_)), "{host}: {said:?}");
+    }
+}
