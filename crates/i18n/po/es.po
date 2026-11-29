@@ -20066,8 +20066,9 @@ msgstr "Esta compilación no puede conectarse a servidores de correo. Usa la apl
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Esta compilación no puede copiar una imagen"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

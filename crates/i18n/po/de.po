@@ -18912,8 +18912,9 @@ msgstr "Dieser Build kann sich nicht mit Mailservern verbinden. Verwenden Sie di
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Dieser Build kann kein Bild kopieren"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

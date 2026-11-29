@@ -20048,8 +20048,9 @@ msgstr "此版本无法连接到邮件服务器。请使用桌面应用,或通�
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "此版本无法复制图片"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

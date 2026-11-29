@@ -19981,8 +19981,9 @@ msgstr "Cette version ne peut pas se connecter aux serveurs de messagerie. Utili
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Cette version ne peut pas copier une image"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

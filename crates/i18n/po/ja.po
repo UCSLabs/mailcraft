@@ -4202,6 +4202,11 @@ msgstr "リンク アドレスのコピー"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Copy Picture"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Selected Text"
 msgstr "選択したテキストのコピー"
@@ -6432,7 +6437,7 @@ msgstr ""
 "プロパティ"
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Folder Pane"
 msgstr "フォルダー ウィンドウ"
@@ -7380,6 +7385,11 @@ msgstr "詳細を非表示"
 #, fuzzy
 msgid "Hide MailCraft"
 msgstr "MailCraft を非表示"
+
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+msgid "Hide Online Archive"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -8967,8 +8977,8 @@ msgstr "タスクの一覧表示"
 msgid "List {n}"
 msgstr "リスト {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "読み込み中…"
@@ -9165,17 +9175,32 @@ msgstr "メール フォルダー: アカウントの{folder}"
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "別のメールボックスのメールを送信トレイに入れることはできません。次回の送受信で送信されてしまいます"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "Mail goes into an online archive only from its own mailbox: move it into that mailbox first"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Mail in Junk E-mail still asks first. File › Options turns this off again."
 msgstr "迷惑メール内のメールは、引き続き先に確認します。ファイル › オプション で再び無効にできます。"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "Mail in an online archive is copied within the archive: move it out instead"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
 msgstr "この共有メールボックスの送信トレイにあるメールは待機中です。共有メールボックスからの送信には、権限が必要です。送受信を使用してください。"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "Mail isn't copied into an online archive from elsewhere: move it there from its own mailbox"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -9810,7 +9835,7 @@ msgid "Merged PRs"
 msgstr "マージされた PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "メッセージ"
@@ -12177,6 +12202,11 @@ msgid "Online"
 msgstr "オンライン"
 
 #. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Online Archive – {address}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Online meeting"
@@ -13841,7 +13871,7 @@ msgid "Redo {what}"
 msgstr "{what}のやり直し"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Refresh"
 msgstr "再読み込み"
@@ -14869,6 +14899,11 @@ msgid "Save Message File As"
 msgstr "メッセージ ファイルに名前を付けて保存"
 
 #. command label
+#: crates/engine/src/cmd/save_picture.rs crates/ui-egui/src/lib.rs
+msgid "Save Picture As…"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "Save Signature"
@@ -15667,6 +15702,11 @@ msgstr "送受信が Microsoft にサインインすると、サーバーを検�
 msgid "Send/Receive stopped unexpectedly"
 msgstr "送受信が予期せず停止しました"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "Send/Receive the mailbox to sign in and read its online archive"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -16085,6 +16125,11 @@ msgstr "MailCraft の表示"
 #, fuzzy
 msgid "Show Message"
 msgstr "メッセージの表示"
+
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+msgid "Show Online Archive"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_settings.rs crates/ui-egui/src/calendar_view.rs
@@ -17774,6 +17819,11 @@ msgstr "その鍵はすでにカードにあります"
 msgid "That paste was just made, so nothing was pasted again"
 msgstr "貼り付けたばかりのため、もう一度は貼り付けませんでした"
 
+#. interface
+#: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+msgid "That picture can't be copied"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -18834,6 +18884,16 @@ msgid "The one this build came with"
 msgstr "このビルドに付属のもの"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The online archive couldn't be read: Refresh to try again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "The online archive needs a connection to the server"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -19186,6 +19246,11 @@ msgstr "サーバーには {total} 個のフォルダーがあります。1 回�
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "サーバーがビジー状態です。数分後にもう一度お試しください。"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19980,6 +20045,12 @@ msgid "This build can't connect to mail servers. Use the desktop app, or bring m
 msgstr "このビルドはメール サーバーに接続できません。デスクトップ アプリを使うか、ファイル › インポートでメールを取り込んでください。"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This build can't copy a picture"
+msgstr "このビルドは画像をコピーできません"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "This build can't download pictures"
@@ -20393,6 +20464,11 @@ msgstr "このメールボックスはファイルから開かれました。ア
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "このメールボックスはファイルから開かれました。先にサーバーを確認してください"
+
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "This mailbox's online archive is kept in Microsoft 365, which needs a Microsoft sign-in, so it isn't shown"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -23093,6 +23169,11 @@ msgstr "1 つのアカウントに設定できる差出人アドレスは最大 
 msgid "an event needs a title"
 msgstr "イベントにはタイトルが必要です"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an online archive stays under its mailbox: move that account"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -24264,6 +24345,11 @@ msgid "only a message you sent can be sent again"
 msgstr "再送信できるのは、自分が送信したメッセージのみです"
 
 #. what a command says
+#: crates/model/src/archive.rs
+msgid "only an Exchange server account has an online archive here"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
@@ -24438,7 +24524,7 @@ msgid "select a conversation in conversation view first"
 msgstr "先にスレッド表示でスレッドを選択してください"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "先にメッセージを選択してください"
@@ -24586,13 +24672,18 @@ msgid "subject or body contains {words}"
 msgstr "件名または本文に{words}を含む"
 
 #. what a command says
+#: crates/model/src/archive.rs
+msgid "that account isn't an online archive"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "そのイベントは繰り返されません"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/save_picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "that is not a picture that can be shown"
 msgstr "表示できる画像ではありません"
@@ -24770,6 +24861,11 @@ msgstr "アカウントにサインインに使えるユーザー名またはメ
 #, fuzzy
 msgid "the account is gone"
 msgstr "アカウントは存在しません"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "the account {name} is the online archive of is gone"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25149,6 +25245,11 @@ msgstr "メッセージに保存できる添付ファイルがありません"
 msgid "the message has no recipients"
 msgstr "メッセージに受信者がいません"
 
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+msgid "the message has no such picture"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
 #, fuzzy
@@ -25186,6 +25287,16 @@ msgid "the occurrence was not changed; nothing was moved"
 msgstr "この回は変更されず、何も移動されませんでした"
 
 #. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then hide it"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
+msgstr ""
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "the parent folder belongs to another account"
@@ -25204,10 +25315,15 @@ msgid "the picture could not be read"
 msgstr "画像を読み取れませんでした"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/save_picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "the picture is too large"
 msgstr "画像が大きすぎます"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+msgid "the picture isn't kept here, and nothing is downloaded"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/rich/find.rs
@@ -25400,6 +25516,11 @@ msgstr "サーバーでは個々のメッセージを削除できません (UIDP
 #, fuzzy
 msgid "the server can't show a desktop alert"
 msgstr "サーバーではデスクトップ通知を表示できません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+msgid "the server changed its password authentication methods; try again later"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs crates/proto/src/line.rs

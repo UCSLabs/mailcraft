@@ -20060,8 +20060,9 @@ msgstr "Ez a build nem tud levelezőkiszolgálókhoz csatlakozni. Használja az 
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Ez a felépítés nem tud képet másolni"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

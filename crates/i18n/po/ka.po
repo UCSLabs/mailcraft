@@ -20093,8 +20093,9 @@ msgstr "ამ ანაწყობს ფოსტის სერვერე
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "ამ ანაწყობს სურათის კოპირება არ შეუძლია"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

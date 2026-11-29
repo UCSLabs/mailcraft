@@ -19489,8 +19489,9 @@ msgstr "Deze build kan geen verbinding maken met mailservers. Gebruik de desktop
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Deze build kan geen afbeelding kopiëren"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

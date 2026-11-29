@@ -20043,8 +20043,9 @@ msgstr "Questa versione non può connettersi ai server di posta. Usa l'app deskt
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Questa build non può copiare un'immagine"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

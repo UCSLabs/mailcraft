@@ -20125,8 +20125,9 @@ msgstr "Toto sestavení se nemůže připojit k poštovním serverům. Použijte
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
 msgid "This build can't copy a picture"
-msgstr ""
+msgstr "Toto sestavení nemůže kopírovat obrázek"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
