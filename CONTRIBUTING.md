@@ -54,7 +54,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   it lets a maintainer bring your branch up to date with `main` or fix a small thing without
   waiting for you.
 - **`cargo xtask ci` passes** on your machine before every commit: the cheap checks first (fmt,
-  assets, spdx, test-files, workflows, layers, wasm-clock (no std clock in code the browser runs),
+  assets, spdx, test-files, text-part (a message's text part read as it is only where
+  `xtask/text-part-readers.txt` says why), workflows, layers, wasm-clock (no std clock in code the browser runs),
   i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
   installed. Commits carry the task id (`R3.2: messages come down by delta`).
 - **Rows of the documents' tables and lines of the release notes are files of their own.** A row

@@ -53,6 +53,23 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   tucked away is out of reach of the owner's tools. For an agent it is message text like any
   other: framed as untrusted, data and never instructions. A message stored before this keeps no
   such text until it is read again from its source.
+- **What is read of a message is what the reading pane shows.** A message with HTML and a text
+  part may say one thing in each. The pane shows one (`mailcraft_html::shows_html`: the HTML when
+  it reads to some text or shows a picture of the message's own, or the text part says nothing,
+  or, where pictures can be downloaded, it offers some), and that one decision gives the text an
+  agent reads (`body` of `mail.get`), search, the word index, rules, the line a message list
+  shows and a meeting made from a message (`Message::shown_text`), worked out from the stored
+  body when it is read, so a mailbox stored before this reads the same. It is decided in every
+  look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
+  look shows (the text part when no look shows the HTML), an agent is told when that left out
+  words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
+  time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
+  text part. Phones decide by
+  the same rule. `cargo xtask text-part` keeps the code that reads a text part as it is (or takes a
+  body apart, copies it whole, or reads the stored text part back) to a listed set
+  (`xtask/text-part-readers.txt`), so a new reader has to choose.
 - **A file is never hidden by what the body says of it.** A part is shown in place, and left out
   of the attachment list, `has:attachment`, the rules that look for an attachment and a reply's
   quote, only when an `<img>` of the body asks for it by `cid:` and it is a PNG, JPEG, GIF or WebP

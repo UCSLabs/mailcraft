@@ -1,0 +1,1 @@
+| 2026-11-29 | The browser version leaves a mailbox kept in its storage that it couldn't read as it is until the owner chooses to replace it (asked first, with a download of what is there offered); one tab at a time keeps the mailbox, and a tab that is behind another's save saves nothing more and says so; leaving the page with changes not kept asks first |

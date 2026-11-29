@@ -9,10 +9,11 @@ shape — layers, "everything is a command", the swappable egui front end, the c
 ## Layers
 
 30 crates, 4 apps (the Android app is a Gradle project, not a Cargo member) and `xtask` (`cargo xtask stats` prints lines and tests per crate). Layering is
-enforced by `cargo xtask layers`: a crate may only depend on crates in lower layers (four exceptions:
+enforced by `cargo xtask layers`: a crate may only depend on crates in lower layers (five exceptions:
 inside L3, `net` drives `proto`; inside L0, `link` uses `names`; inside L2, `mime-model` reads and
 writes through `mime`, and `mime` opens TNEF streams with `tnef`, which reads code pages and rich
-text with `pst`), and nothing below L6 depends on
+text with `pst`; inside L1, `model` asks `html` which of a message's bodies the reading pane
+shows), and nothing below L6 depends on
 egui, eframe, winit or rfd.
 `dispatch2`, which the desktop app uses to quit the macOS way, is for the apps alone.
 
@@ -27,8 +28,8 @@ egui, eframe, winit or rfd.
 | L0 | `spell` | US English spelling, offline: the bundled SCOWL `en_US` word list and a clean-room reader of its affix file, words checked and suggestions made (a replacement table, one edit away, then a shortlist by shared letter groups ranked by edit distance), every size and search bounded; no workspace crate, builds for wasm. `engine` checks a message with it (`review.spelling`) and the window as the owner types (#1797) |
 | L0 | `i18n` | Interface text in other languages: the languages (`Lang`), a reader of gettext `.po` catalogues (hostile input: sizes capped, never a panic) with plural rules, the catalogues compiled in from `crates/i18n/po/`, named `{placeholders}` (`fmt`), a text with values (`Text`, made with `said!`: English for the CLI, MCP and logs, the interface language in the window), and the pseudo language that shows text not yet marked for translation. `cargo xtask i18n` writes `po/messages.pot` from every `tl!`/`tln!`, the engine's labels and what `proto` and `net` say with `said!` (why a mail server couldn't be used) |
 | L0 | `jmap-types` | Serde types for JMAP Core (RFC 8620) and Mail (RFC 8621): the session, requests and responses, the standard methods' arguments and answers, errors at each level, Mailbox, Thread, Email, Identity, EmailSubmission and push's StateChange. No I/O and no workspace crate (standalone), so it is reusable outside the client; `jmap` writes its requests with it (#1236) |
-| L1 | `model` | The mailbox: accounts, folders, messages, contacts, calendars, events with recurrence, tasks, categories, rules, signatures; edit primitives (`move_message`, `delete_folder`…), conversations, the search query language, `repair()` for whatever a file held, and the sync data types |
-| L1 | `html` | Hostile HTML mail → display blocks (`parse`), plain text (`to_text`) and the line a message list shows (`preview`, `text_preview`); plain text → blocks and HTML; entities; the safe-URL rule |
+| L1 | `model` | The mailbox: accounts, folders, messages, contacts, calendars, events with recurrence, tasks, categories, rules, signatures; edit primitives (`move_message`, `delete_folder`…), conversations, the search query language, `repair()` for whatever a file held, and the sync data types; a message's text as the reading pane shows it (`Message::shown_text`, decided by `html`), which search, rules and agents read, remembered for the bodies read lately and worked out within a budget where many are read at once (`Message::shown_within`: a search, the word index) |
+| L1 | `html` | Hostile HTML mail → display blocks (`parse`), plain text (`to_text`) and the line a message list shows (`preview`, `text_preview`); plain text → blocks and HTML; entities; the safe-URL rule; which of a message's HTML and text part the reading pane shows (`shows_html`, `shown_text`), one decision for the pane and every reader |
 | L2 | `mime` | RFC 5322 / MIME reader and writer (`.eml`), encoded words, RFC 2231 parameters, charsets, mbox, on its own message types: it knows nothing of the mailbox (`model`), does no I/O and is reusable outside the client (#1235) |
 | L2 | `mime-model` | The mailbox's messages as Internet messages: `mime`'s reader and writer through a conversion to and from `model`'s `Message`, and rich text (`model::rich`) to HTML and back; uses `mime`, never the other way |
 | L2 | `ical` | iCalendar reader and writer: events, to-dos, recurrence rules, alarms, attendees |
