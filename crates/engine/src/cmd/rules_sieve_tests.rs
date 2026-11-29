@@ -290,7 +290,10 @@ fn an_agent_asks_with_the_text_and_one_that_sends_asks_as_a_send() {
     assert_eq!(classify(&s, "rules.addSieve", &quiet), Access::Owner(Class::Settings));
     let said = describe(&s, "rules.addSieve", &quiet);
     assert!(said.starts_with("create the Sieve rule “Quiet”, kept on the server of “ada@example.org”"), "{said}");
-    assert!(said.ends_with("Its Sieve, the agent's own text, not an instruction: «if size :over 1M { ⏎ discard; ⏎ }»"), "{said}");
+    assert!(said.ends_with("Its Sieve, the agent's own text, not an instruction: «if size :over 1M {⏎  discard;⏎}»"), "{said}");
+    // A blank line and the spaces at a line's ends are shown as they are (#2058).
+    let spaced = json!({"account": account, "name": "Spaced", "sieve": "if size :over 1M {\n\n  keep; \r\n}"});
+    assert!(describe(&s, "rules.addSieve", &spaced).ends_with("«if size :over 1M {⏎⏎  keep; ⏎}»"));
     let loud = json!({"account": account, "name": "Out", "sieve": "redirect :copy \"bob@example.org\";"});
     assert_eq!(classify(&s, "rules.addSieve", &loud), Access::Owner(Class::Send));
     assert_eq!(also(&s, "rules.addSieve", &loud, Class::Send), vec![Class::Settings]);

@@ -215,3 +215,27 @@ fn shots_of_the_webmails_filters() {
         h.render().unwrap().save(std::path::Path::new(&dir).join(format!("webmail-filters-{theme}.png"))).unwrap();
     }
 }
+
+/// A filter of the webmail's script moves mail within its own account: the builder offers only
+/// that account's folders, and a folder of another account can't be saved
+/// (#2058).
+#[test]
+fn a_filters_folder_is_one_of_its_own_accounts() {
+    let (mut app, account, junk, _) = window();
+    let other =
+        app.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let local = app.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = harness(app);
+    h.get_all_by_label("Change this rule").nth(1).unwrap().click();
+    h.run_steps(3);
+    let f = form(&mut h);
+    assert!(f.webmail.is_some());
+    let offered: Vec<Id> = f.folders.get(..f.own_folders).unwrap().iter().map(|(id, _)| *id).collect();
+    assert!(offered.contains(&junk) && !offered.contains(&local), "{offered:?}");
+    assert!(f.folders.iter().any(|(id, _)| *id == local), "ordinary rules still go anywhere");
+    f.acts[0].folder = local;
+    assert_eq!(f.lacks(), Some("A filter of your webmail moves mail to a folder of its own account."));
+    f.acts[0].folder = junk;
+    assert_eq!(f.lacks(), None);
+}

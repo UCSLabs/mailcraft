@@ -5621,8 +5621,11 @@ pub(crate) mod rules {
         /// Opened so: the sender the name was made of, and that name, so that the name follows
         /// the move's folder while the owner hasn't changed it.
         named_for: Option<(String, String)>,
-        /// The folders a move can go to: id and path.
+        /// The folders a move can go to: id and path, the account's own first.
         folders: Vec<(Id, String)>,
+        /// How many of `folders` are the account's own: all a filter of a webmail's script can
+        /// move mail to (#2058).
+        own_folders: usize,
         /// The folder and category a fresh action starts with.
         first_folder: Id,
         first_category: String,
@@ -5740,6 +5743,7 @@ pub(crate) mod rules {
             let before = self.account;
             self.account = account;
             self.folders = move_choices(mb, account);
+            self.own_folders = folder_choices(mb, account).len().min(self.folders.len());
             self.first_folder = mb.folder_of_kind(account, FolderKind::Archive).or(self.folders.first().map(|f| f.0)).unwrap_or(0);
             let (folders, first) = (&self.folders, self.first_folder);
             for a in &mut self.acts {
@@ -5978,6 +5982,10 @@ pub(crate) mod rules {
             });
             if self.name.trim().is_empty() || self.conds.is_empty() {
                 return Some(tl!("A rule needs a name, and something to look for."));
+            }
+            let own = self.folders.get(..self.own_folders).unwrap_or_default();
+            if self.webmail.is_some() && self.acts.iter().any(|a| a.kind.takes_folder() && !own.iter().any(|(id, _)| *id == a.folder)) {
+                return Some(tl!("A filter of your webmail moves mail to a folder of its own account."));
             }
             (!acts).then_some(tl!("Move to folder and Copy to folder need a folder; Categorize needs a category."))
         }
@@ -6363,15 +6371,16 @@ pub(crate) mod rules {
                     }
                     Err(e) => self.error = app.refusal_said(&e),
                 }
-                // The rule being changed was deleted: nothing is left to change. (A filter of a
-                // webmail's script goes when the server is read again.)
-                if let Some((editing, _)) = self.editing
-                    && self.webmail.is_none()
-                    && self.own.is_none()
-                    && !app.session.mailbox.rules.iter().any(|r| r.id == editing)
-                {
-                    self.reset();
-                }
+            }
+            // The rule being changed was deleted, here or by another command (an agent's, say):
+            // nothing is left to change. (A filter of a webmail's script goes when the server is
+            // read again.)
+            if let Some((editing, _)) = self.editing
+                && self.webmail.is_none()
+                && self.own.is_none()
+                && !app.session.mailbox.rules.iter().any(|r| r.id == editing)
+            {
+                self.reset();
             }
             error(ui, &self.error);
             close_button(ui)
@@ -6473,7 +6482,8 @@ pub(crate) mod rules {
             let mut drop_act = None;
             // The last action can go when the alert is all the rule does.
             let many = self.acts.len() > 1 || self.alert;
-            let folders = &self.folders;
+            // A filter of a webmail's script moves mail within its own account (#2058).
+            let folders = if webmail { self.folders.get(..self.own_folders).unwrap_or_default() } else { self.folders.as_slice() };
             let doings: &[Do] = if webmail { &[Do::Move] } else { &Do::ALL };
             for (i, a) in self.acts.iter_mut().enumerate() {
                 row(ui, if i == 0 { tl!("Do") } else { tl!("and") }, |ui| {
@@ -6611,6 +6621,8 @@ pub(crate) mod rules {
     }
 
     #[cfg(test)]
+    mod clash_tests;
+    #[cfg(test)]
     mod edit_tests;
     #[cfg(test)]
     mod keep_tests;
@@ -6619,8 +6631,6 @@ pub(crate) mod rules {
     #[cfg(test)]
     mod webmail_tests;
 
-    #[cfg(test)]
-    mod clash_tests;
     #[cfg(test)]
     mod tests;
 }

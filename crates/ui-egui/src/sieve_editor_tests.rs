@@ -122,6 +122,11 @@ fn a_new_sieve_rule_is_written_checked_here_and_on_the_server_and_saved() {
     h.query_all_by_label_contains("Line 2, column 3").next().expect("the problem is listed").click();
     h.run_steps(3);
     assert!(editor(&mut h).goto.is_none(), "the cursor was put there");
+    // The text has the keyboard, its cursor at line 2, column 3 (#2058).
+    let focused = h.ctx.memory(|m| m.focused()).expect("something has the keyboard");
+    let cursor = egui::TextEdit::load_state(&h.ctx, focused).and_then(|s| s.cursor.char_range()).expect("the text has a cursor");
+    let line_one = "if address :is \"from\" \"news@example.org\" {".chars().count();
+    assert_eq!(cursor.primary.index, egui::text::CCursor::new(line_one + 1 + 2).index);
 
     // Corrected, then refused by the server: its line is the rule's own.
     editor(&mut h).text = "if address :is \"from\" \"news@example.org\" {\n  redirect \"not-an-address\";\n}\n".into();

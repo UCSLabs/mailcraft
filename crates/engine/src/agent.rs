@@ -4159,11 +4159,13 @@ fn line_changes(before: &str, after: &str) -> String {
     }
 }
 
-/// Sieve text in a question, where line breaks don't show: each line, without the spaces it
-/// starts and ends with, after a `⏎`; nothing left out.
+/// Sieve text in a question, where line breaks don't show: each line as it is, its spaces at the
+/// start and the end too, a blank one as nothing, joined by `⏎` alone, so that what a multi-line
+/// string holds shows as it is (#2058); a control character is a space. Nothing left out.
 fn sieve_lines(text: &str) -> String {
-    let lines: Vec<String> = text.lines().map(plain).filter(|l| !l.is_empty()).collect();
-    format!("\u{ab}{}\u{bb}", lines.join(" \u{23ce} "))
+    let lines: Vec<String> =
+        text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).chars().map(|c| if c.is_control() { ' ' } else { c }).collect()).collect();
+    format!("\u{ab}{}\u{bb}", lines.join("\u{23ce}"))
 }
 
 fn rule_text(s: &Session, params: &Value) -> String {
