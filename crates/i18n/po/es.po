@@ -9791,8 +9791,9 @@ msgstr "Administrar tarea"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
+#, fuzzy
 msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
-msgstr ""
+msgstr "ManageSieve se protege con STARTTLS, no se cifra desde el primer byte"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs
@@ -25177,8 +25178,15 @@ msgstr "la clave OpenPGP es mayor de lo que se guarda una clave pública"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
-msgstr ""
+msgstr "el script Sieve no es texto UTF-8, y MailCraft no puede cambiarlo sin alterarlo"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "la última respuesta del servidor Sieve no se leyó hasta el final, así que no se envía nada más por esta conexión"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sieve.rs crates/net/src/sync.rs
@@ -25980,8 +25988,9 @@ msgstr "el servidor saludó con un rechazo: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server has more Sieve scripts than MailCraft reads ({n})"
-msgstr ""
+msgstr "el servidor tiene más scripts Sieve de los que MailCraft lee ({n})"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -25997,8 +26006,9 @@ msgstr "el servidor conserva esta carpeta: no se puede cambiar de nombre, mover 
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server listed a Sieve script whose name MailCraft can't use"
-msgstr ""
+msgstr "el servidor listó un script Sieve cuyo nombre MailCraft no puede usar"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
@@ -26134,8 +26144,9 @@ msgstr "el servidor no quiso enviar «{subject}» completo, así que no se puede
 
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
+#, fuzzy
 msgid "the server's answer to one command is too long"
-msgstr ""
+msgstr "la respuesta del servidor a un comando es demasiado larga"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
