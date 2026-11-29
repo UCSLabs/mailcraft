@@ -1446,7 +1446,13 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
             calendar,
             cancel,
             response: if change.kind == EventChangeKind::Respond { change.response } else { Response::None },
-            send: (change.kind == EventChangeKind::Respond || forwards) && change.send,
+            // The owner said to tell people: with an answer, a forwarded meeting, and with any
+            // change to a meeting that has people invited — a new one gets its invitations, an
+            // update its updates, when the owner wants them sent (as Graph does by its own rules).
+            send: change.send
+                && (change.kind == EventChangeKind::Respond
+                    || forwards
+                    || (matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update) && meeting)),
             comment: if said { change.comment.clone() } else { String::new() },
             proposed: change.proposed.filter(|_| proposes),
             to: if forwards && change.send { change.to.clone() } else { Vec::new() },

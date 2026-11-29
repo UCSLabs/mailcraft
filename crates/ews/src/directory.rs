@@ -89,11 +89,17 @@ pub struct ItemsPage {
     pub items: Vec<Item>,
     /// This page reaches the end (`IncludesLastItemInRange`).
     pub last: bool,
+    /// An item of this page couldn't be read and was left out: the page says the end is reached,
+    /// yet something is missing — a reader must not take what it lacks for a deletion.
+    pub dropped: bool,
+    /// Where the server says the next page starts (`IndexedPagingOffset`): its own count, which
+    /// knows of everything it sent, not just of what could be read here.
+    pub next: Option<u32>,
 }
 
 impl std::fmt::Debug for ItemsPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ItemsPage").field("items", &self.items.len()).field("last", &self.last).finish()
+        f.debug_struct("ItemsPage").field("items", &self.items.len()).field("last", &self.last).field("dropped", &self.dropped).finish()
     }
 }
 
@@ -149,6 +155,7 @@ impl FindItems {
         let fields: &[&str] = match self.kind {
             Kind::Calendar => &[
                 "item:Body",
+                "item:TextBody",
                 "item:Categories",
                 "item:ReminderIsSet",
                 "item:ReminderMinutesBeforeStart",
@@ -168,6 +175,7 @@ impl FindItems {
             ],
             Kind::Contacts => &[
                 "item:Body",
+                "item:TextBody",
                 "item:Categories",
                 "item:LastModifiedTime",
                 "contacts:PhysicalAddresses",
@@ -178,6 +186,7 @@ impl FindItems {
             ],
             Kind::Tasks => &[
                 "item:Body",
+                "item:TextBody",
                 "item:Categories",
                 "item:ReminderIsSet",
                 "item:ReminderDueBy",
@@ -222,12 +231,15 @@ impl FindItems {
                     Kind::Contacts => read_contact(item).map(|contact| Item::Contact(Box::new(contact))),
                     Kind::Tasks => read_task(item).map(|task| Item::Task(Box::new(task))),
                 };
-                if let Some(read) = read {
-                    page.items.push(read);
+                match read {
+                    Some(read) => page.items.push(read),
+                    // an item of the right kind that couldn't be read: the page is not whole
+                    None => page.dropped = true,
                 }
             }
         }
         page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        page.next = root.attribute("IndexedPagingOffset").and_then(|next| next.trim().parse::<u32>().ok());
         Ok(page)
     }
 }
@@ -506,10 +518,15 @@ fn read_recurrence(node: &Node) -> Option<Recurrence> {
         }
         "WeeklyRecurrence" => {
             rule.freq = Freq::Weekly;
+            rule.by_day = days_of_week(child_text(pattern, "DaysOfWeek"));
             named = true;
         }
         "AbsoluteMonthlyRecurrence" => {
             rule.freq = Freq::Monthly;
+            named = true;
+        }
+        "AbsoluteYearlyRecurrence" => {
+            rule.freq = Freq::Yearly;
             named = true;
         }
         "RelativeMonthlyRecurrence" | "RelativeYearlyRecurrence" => {
@@ -689,11 +706,35 @@ pub fn task_lists(folders: &[FolderInfo]) -> Vec<RemoteTaskList> {
 
 /// The `t:CalendarItem` element of an event: the whole of it, for a new one or a change.
 pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) -> Element {
-    let mut item = Element::new("t:CalendarItem")
-        .child(Element::new("t:Subject").text(&line(&event.title, MAX_LINE)))
-        .child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&event.description, MAX_TEXT)));
-    // The sender's properties belong to the item's own part of the schema, before the calendar's
-    // (`Start`, `End`, …): a server that validates the order refuses them at the end.
+    // The parts come in the order the schema has them: what an item inherits (subject, body,
+    // categories, importance, reminder, extended properties) before what a calendar adds (start,
+    // attendees, recurrence, zones) — a server that validates says so in its answer.
+    let mut item = Element::new("t:CalendarItem").child(Element::new("t:Subject").text(&line(&event.title, MAX_LINE)));
+    if event.private {
+        item = item.child(Element::new("t:Sensitivity").text("Private"));
+    }
+    item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&event.description, MAX_TEXT)));
+    if !event.categories.is_empty() {
+        item = item.child(
+            event
+                .categories
+                .iter()
+                .take(MAX_CATEGORIES)
+                .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
+        );
+    }
+    let importance = match event.importance {
+        Importance::Low => "Low",
+        Importance::Normal => "Normal",
+        Importance::High => "High",
+    };
+    item = item.child(Element::new("t:Importance").text(importance));
+    if let Some(minutes) = event.reminder_minutes {
+        item =
+            item.child(Element::new("t:ReminderIsSet").text("true")).child(Element::new("t:ReminderMinutesBeforeStart").text(&minutes.to_string()));
+    }
+    // The sender's properties are extended properties, which the schema puts among the item's own,
+    // before the calendar's (`Start`, `End`, …).
     if let Some(sender) = sender {
         for property in sender_properties(sender) {
             item = item.child(property);
@@ -708,8 +749,7 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
     item = item
         .child(Element::new("t:Start").text(&mailcraft_time::format_iso_utc(event.start)))
         .child(Element::new("t:End").text(&mailcraft_time::format_iso_utc(event.end.max(event.start))))
-        .child(Element::new("t:IsAllDayEvent").text(if event.all_day { "true" } else { "false" }))
-        .child(Element::new("t:Location").text(&line(&event.location, MAX_LINE)));
+        .child(Element::new("t:IsAllDayEvent").text(if event.all_day { "true" } else { "false" }));
     let show = match event.show_as {
         ShowAs::Free => "Free",
         ShowAs::Tentative => "Tentative",
@@ -717,31 +757,8 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
         ShowAs::WorkingElsewhere => "WorkingElsewhere",
         ShowAs::Busy => "Busy",
     };
-    item = item.child(Element::new("t:LegacyFreeBusyStatus").text(show));
-    if event.private {
-        item = item.child(Element::new("t:Sensitivity").text("Private"));
-    }
-    let importance = match event.importance {
-        Importance::Low => "Low",
-        Importance::Normal => "Normal",
-        Importance::High => "High",
-    };
-    item = item.child(Element::new("t:Importance").text(importance));
-    if let Some(minutes) = event.reminder_minutes {
-        item =
-            item.child(Element::new("t:ReminderIsSet").text("true")).child(Element::new("t:ReminderMinutesBeforeStart").text(&minutes.to_string()));
-    }
-    if !event.categories.is_empty() {
-        item = item.child(
-            event
-                .categories
-                .iter()
-                .take(MAX_CATEGORIES)
-                .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
-        );
-    }
+    item = item.child(Element::new("t:LegacyFreeBusyStatus").text(show)).child(Element::new("t:Location").text(&line(&event.location, MAX_LINE)));
     item = item.child(Element::new("t:IsResponseRequested").text(if event.options.request_responses { "true" } else { "false" }));
-    item = item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" }));
     let required: Vec<&Attendee> = event.attendees.iter().filter(|a| !a.optional).collect();
     let optional: Vec<&Attendee> = event.attendees.iter().filter(|a| a.optional).collect();
     for (name, people) in [("t:RequiredAttendees", required), ("t:OptionalAttendees", optional)] {
@@ -750,12 +767,13 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
             item = item.child(list.into_iter().fold(Element::new(name), |list, attendee| list.child(attendee)));
         }
     }
-    if !zone.trim().is_empty() {
-        item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
-    }
     if let Some(rule) = &event.recurrence {
         item = item.child(recurrence_element(rule, event));
     }
+    if !zone.trim().is_empty() {
+        item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
+    }
+    item = item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" }));
     item
 }
 
@@ -893,16 +911,18 @@ fn recurrence_element(rule: &Recurrence, event: &RemoteEvent) -> Element {
     if pattern.name().is_empty() {
         pattern = Element::new("t:DailyRecurrence").child(Element::new("t:Interval").text(&interval));
     }
+    // `StartDate` and `EndDate` are `xs:date`: the day alone, none of the clock.
+    let day_text = |when: Timestamp| mailcraft_time::format_iso_utc(when).chars().take(10).collect::<String>();
     let range = if let Some(count) = rule.count {
         Element::new("t:NumberedRecurrence")
-            .child(Element::new("t:StartDate").text(&mailcraft_time::format_iso_utc(start)))
+            .child(Element::new("t:StartDate").text(&day_text(start)))
             .child(Element::new("t:NumberOfOccurrences").text(&count.to_string()))
     } else if let Some(until) = rule.until {
         Element::new("t:EndDateRecurrence")
-            .child(Element::new("t:StartDate").text(&mailcraft_time::format_iso_utc(start)))
-            .child(Element::new("t:EndDate").text(&mailcraft_time::format_iso_utc(DateTime::at_midnight(until).to_timestamp(0))))
+            .child(Element::new("t:StartDate").text(&day_text(start)))
+            .child(Element::new("t:EndDate").text(&until.iso()))
     } else {
-        Element::new("t:NoEndRecurrence").child(Element::new("t:StartDate").text(&mailcraft_time::format_iso_utc(start)))
+        Element::new("t:NoEndRecurrence").child(Element::new("t:StartDate").text(&day_text(start)))
     };
     Element::new("t:Recurrence").child(pattern).child(range)
 }
@@ -959,15 +979,9 @@ fn month_name(day: Option<Date>) -> &'static str {
 /// The `t:Contact` element of a contact.
 pub fn contact_item(contact: &RemoteContact) -> Element {
     let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
-    let mut item = Element::new("t:Contact")
-        .child(Element::new("t:DisplayName").text(&line(&contact.display_name, MAX_LINE)))
-        .child(Element::new("t:GivenName").text(&line(&contact.first, MAX_LINE)))
-        .child(Element::new("t:MiddleName").text(&line(&contact.middle, MAX_LINE)))
-        .child(Element::new("t:Surname").text(&line(&contact.last, MAX_LINE)))
-        .child(Element::new("t:Nickname").text(&line(&contact.nickname, MAX_LINE)))
-        .child(Element::new("t:CompanyName").text(&line(&contact.company, MAX_LINE)))
-        .child(Element::new("t:JobTitle").text(&line(&contact.title, MAX_LINE)))
-        .child(Element::new("t:Department").text(&line(&contact.department, MAX_LINE)));
+    // `Body` and `Categories` are inherited item fields: a server that validates the schema wants
+    // them before the contact's own.
+    let mut item = Element::new("t:Contact");
     if !contact.notes.trim().is_empty() {
         item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&contact.notes, MAX_TEXT)));
     }
@@ -978,15 +992,17 @@ pub fn contact_item(contact: &RemoteContact) -> Element {
                 .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
         );
     }
+    // The contact's own fields in the order the schema has them: the names, the ways to reach
+    // them, birthday and web page, then the rest of the labels.
+    item = item
+        .child(Element::new("t:DisplayName").text(&line(&contact.display_name, MAX_LINE)))
+        .child(Element::new("t:GivenName").text(&line(&contact.first, MAX_LINE)))
+        .child(Element::new("t:MiddleName").text(&line(&contact.middle, MAX_LINE)))
+        .child(Element::new("t:Nickname").text(&line(&contact.nickname, MAX_LINE)))
+        .child(Element::new("t:CompanyName").text(&line(&contact.company, MAX_LINE)));
     if !places.emails.is_empty() {
-        item = item.child(places.emails.iter().enumerate().fold(Element::new("t:EmailAddresses"), |list, (n, at)| match contact.emails.get(*at) {
-            Some(email) => list.child(Element::new("t:Entry").attr("Key", email_key(n)).text(&line(&email.value, MAX_LINE))),
-            None => list,
-        }));
-    }
-    if !places.phones.is_empty() {
-        item = item.child(places.phones.iter().fold(Element::new("t:PhoneNumbers"), |list, (at, key)| match contact.phones.get(*at) {
-            Some(phone) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&phone.value, MAX_LINE))),
+        item = item.child(places.emails.iter().fold(Element::new("t:EmailAddresses"), |list, (at, key)| match contact.emails.get(*at) {
+            Some(email) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&email.value, MAX_LINE))),
             None => list,
         }));
     }
@@ -996,22 +1012,23 @@ pub fn contact_item(contact: &RemoteContact) -> Element {
             None => list,
         }));
     }
-    if let Some(site) = places.website.and_then(|at| contact.websites.get(at)) {
-        item = item.child(Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)));
+    if !places.phones.is_empty() {
+        item = item.child(places.phones.iter().fold(Element::new("t:PhoneNumbers"), |list, (at, key)| match contact.phones.get(*at) {
+            Some(phone) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&phone.value, MAX_LINE))),
+            None => list,
+        }));
     }
     if let Some(day) = contact.birthday {
         item = item.child(Element::new("t:Birthday").text(&format!("{}T00:00:00Z", day.iso())));
     }
-    item
-}
-
-/// The e-mail address key of the `n`th address the server can hold.
-fn email_key(n: usize) -> &'static str {
-    match n {
-        0 => "EmailAddress1",
-        1 => "EmailAddress2",
-        _ => "EmailAddress3",
+    if let Some(site) = places.website.and_then(|at| contact.websites.get(at)) {
+        item = item.child(Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)));
     }
+    item = item
+        .child(Element::new("t:Department").text(&line(&contact.department, MAX_LINE)))
+        .child(Element::new("t:JobTitle").text(&line(&contact.title, MAX_LINE)))
+        .child(Element::new("t:Surname").text(&line(&contact.last, MAX_LINE)));
+    item
 }
 
 /// One postal address of the dictionary, under its server key.
@@ -1026,33 +1043,13 @@ fn address_entry(key: &str, address: &mailcraft_model::PostalAddress) -> Element
 }
 /// The `t:Task` element of a to-do.
 pub fn task_item(task: &RemoteTask) -> Element {
+    // Inherited item fields first (importance, categories, reminder), then the task's own — the
+    // order the schema has them in.
+    // The schema's order: what an item inherits (body, categories, importance, reminder) before
+    // the task's own (complete, due, percent, start, status).
     let mut item = Element::new("t:Task")
         .child(Element::new("t:Subject").text(&line(&task.title, MAX_LINE)))
         .child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&task.notes, MAX_TEXT)));
-    if let Some(start) = task.start {
-        item = item.child(Element::new("t:StartDate").text(&format!("{}T00:00:00Z", start.iso())));
-    }
-    if let Some(due) = task.due {
-        item = item.child(Element::new("t:DueDate").text(&format!("{}T00:00:00Z", due.iso())));
-    }
-    match task.completed {
-        Some(when) => {
-            item = item
-                .child(Element::new("t:Status").text("Completed"))
-                .child(Element::new("t:PercentComplete").text("100"))
-                .child(Element::new("t:IsComplete").text("true"))
-                .child(Element::new("t:CompleteDate").text(&mailcraft_time::format_iso_utc(when)));
-        }
-        None => {
-            item = item.child(Element::new("t:Status").text("NotStarted")).child(Element::new("t:PercentComplete").text("0"));
-        }
-    }
-    let importance = match task.importance {
-        Importance::Low => "Low",
-        Importance::Normal => "Normal",
-        Importance::High => "High",
-    };
-    item = item.child(Element::new("t:Importance").text(importance));
     if !task.categories.is_empty() {
         item = item.child(
             task.categories
@@ -1061,11 +1058,29 @@ pub fn task_item(task: &RemoteTask) -> Element {
                 .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
         );
     }
+    let importance = match task.importance {
+        Importance::Low => "Low",
+        Importance::Normal => "Normal",
+        Importance::High => "High",
+    };
+    item = item.child(Element::new("t:Importance").text(importance));
     if let Some(when) = task.reminder {
         item = item
-            .child(Element::new("t:ReminderIsSet").text("true"))
-            .child(Element::new("t:ReminderDueBy").text(&mailcraft_time::format_iso_utc(when)));
+            .child(Element::new("t:ReminderDueBy").text(&mailcraft_time::format_iso_utc(when)))
+            .child(Element::new("t:ReminderIsSet").text("true"));
     }
+    // `IsComplete` is read-only: the server derives it from `Status` and `CompleteDate`.
+    if let Some(when) = task.completed {
+        item = item.child(Element::new("t:CompleteDate").text(&mailcraft_time::format_iso_utc(when)));
+    }
+    if let Some(due) = task.due {
+        item = item.child(Element::new("t:DueDate").text(&format!("{}T00:00:00Z", due.iso())));
+    }
+    item = item.child(Element::new("t:PercentComplete").text(if task.completed.is_some() { "100" } else { "0" }));
+    if let Some(start) = task.start {
+        item = item.child(Element::new("t:StartDate").text(&format!("{}T00:00:00Z", start.iso())));
+    }
+    item = item.child(Element::new("t:Status").text(if task.completed.is_some() { "Completed" } else { "NotStarted" }));
     item
 }
 
@@ -1217,13 +1232,15 @@ pub fn update_contact(
     let phone_holder =
         |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
     if named(ContactField::Emails) {
-        for (n, at) in places.emails.iter().enumerate() {
-            if let (Some(key), Some(email)) = (EMAIL_KEYS.get(n).copied(), contact.emails.get(*at)) {
+        for (at, key) in &places.emails {
+            if let Some(email) = contact.emails.get(*at) {
                 put(set_indexed("contacts:EmailAddress", key, email_holder(key, &email.value)));
             }
         }
-        for key in EMAIL_KEYS.iter().skip(places.emails.len()) {
-            put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+        for key in EMAIL_KEYS {
+            if !places.emails.iter().any(|(_, place)| place == key) {
+                put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+            }
         }
     }
     if named(ContactField::Phones) {
@@ -1258,12 +1275,17 @@ pub fn update_contact(
             }
         }
     }
-    let item_id = match change_key.trim().is_empty() {
-        true => Element::new("t:ItemId").attr("Id", id),
-        false => Element::new("t:ItemId").attr("Id", id).attr("ChangeKey", change_key),
+    let keyed = !change_key.trim().is_empty();
+    let item_id = match keyed {
+        true => Element::new("t:ItemId").attr("Id", id).attr("ChangeKey", change_key),
+        false => Element::new("t:ItemId").attr("Id", id),
     };
+    // `NeverOverwrite`: the change key we carry is the promise that nobody else wrote in between.
+    // A conflict reaches the run's `IrresolvableConflict` handler, which puts the server's copy
+    // back here instead of silently burying the other client's change. Without a key there is
+    // nothing to hold the write to — the server then asks for one instead of writing.
     Element::new("m:UpdateItem")
-        .attr("ConflictResolution", "AlwaysOverwrite")
+        .attr("ConflictResolution", if keyed { "NeverOverwrite" } else { "AlwaysOverwrite" })
         .child(Element::new("m:ItemChanges").child(Element::new("t:ItemChange").child(item_id).child(updates)))
 }
 
@@ -1406,16 +1428,15 @@ pub fn update_task(patch: &mailcraft_model::TaskPatch, id: &str, change_key: &st
     }
     if let Some(completed) = patch.completed {
         match completed {
+            // `IsComplete` is read-only: the server derives it from `Status` and `CompleteDate`.
             Some(when) => {
                 put(set_field("t:Task", "task:Status", Element::new("t:Status").text("Completed")));
                 put(set_field("t:Task", "task:PercentComplete", Element::new("t:PercentComplete").text("100")));
-                put(set_field("t:Task", "task:IsComplete", Element::new("t:IsComplete").text("true")));
                 put(set_field("t:Task", "task:CompleteDate", Element::new("t:CompleteDate").text(&mailcraft_time::format_iso_utc(when))));
             }
             None => {
                 put(set_field("t:Task", "task:Status", Element::new("t:Status").text("NotStarted")));
                 put(set_field("t:Task", "task:PercentComplete", Element::new("t:PercentComplete").text("0")));
-                put(set_field("t:Task", "task:IsComplete", Element::new("t:IsComplete").text("false")));
                 put(delete_field("task:CompleteDate"));
             }
         }
@@ -1510,19 +1531,31 @@ pub enum Answer {
     Decline,
 }
 
-/// `CreateItem` with an `AcceptItem`/`TentativeItem`/`DeclineItem` for a meeting the owner was
-/// invited to, with the note that goes to its organizer.
-pub fn meeting_answer(answer: Answer, id: &str, comment: &str) -> Element {
+/// `CreateItem` with an `AcceptItem`/`TentativelyAcceptItem`/`DeclineItem` for a meeting the
+/// owner was invited to, with the note that goes to its organizer.
+pub fn meeting_answer(answer: Answer, id: &str, comment: &str, send: bool, proposed: Option<mailcraft_model::remote::EventTime>) -> Element {
     let name = match answer {
         Answer::Accept => "AcceptItem",
-        Answer::Tentative => "TentativeItem",
+        Answer::Tentative => "TentativelyAcceptItem",
         Answer::Decline => "DeclineItem",
     };
-    let mut item = Element::new(&format!("t:{name}")).child(Element::new("t:ReferenceItemId").attr("Id", id));
+    // The parts in the schema's order: what is said (the note), the item answered, the proposal.
+    let mut item = Element::new(&format!("t:{name}"));
     if !comment.trim().is_empty() {
         item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(&text(comment, 2_000)));
     }
-    Element::new("m:CreateItem").child(Element::new("m:Items").child(item))
+    item = item.child(Element::new("t:ReferenceItemId").attr("Id", id));
+    // Only an answer that is sent proposes, and only a maybe or a no — like Graph's `proposedNewTime`.
+    if let Some(time) = proposed.filter(|_| send && matches!(answer, Answer::Tentative | Answer::Decline)) {
+        item = item
+            .child(Element::new("t:ProposedStart").text(&mailcraft_time::format_iso_utc(time.start)))
+            .child(Element::new("t:ProposedEnd").text(&mailcraft_time::format_iso_utc(time.end.max(time.start))));
+    }
+    // Without a disposition a `CreateItem` is saved and never sent: the answer would sit in the
+    // mailbox unseen by the organizer.
+    Element::new("m:CreateItem")
+        .attr("MessageDisposition", if send { "SendAndSaveCopy" } else { "SaveOnly" })
+        .child(Element::new("m:Items").child(item))
 }
 
 /// The id a response to an invitation was saved under (some servers answer with none).

@@ -209,3 +209,247 @@ fn a_plain_appointment_says_it_is_not_a_meeting() {
     let written = calendar_item(&meeting, "", None).write();
     assert!(!written.contains("33303"), "the server sets the flags of a meeting: {written}");
 }
+
+/// That the named tags come in `xml` in the order given, each opening before the next. The
+/// schema is a sequence: a server that validates turns a different order away.
+fn in_order(xml: &str, order: &[&str]) {
+    let mut at = 0usize;
+    for tag in order {
+        let open = format!("<t:{tag}");
+        let found = xml[at..].find(&open).unwrap_or_else(|| panic!("`{tag}` missing after byte {at} of:\n{xml}"));
+        at += found + open.len();
+    }
+}
+
+/// The whole of a calendar item, in the order the schema has: the item's inherited parts first —
+/// where the sender's properties and the appointment flags belong too — then the calendar's.
+#[test]
+fn the_parts_of_a_full_calendar_item_follow_the_schema() {
+    let event = RemoteEvent {
+        title: "Review".into(),
+        description: "Numbers".into(),
+        private: true,
+        start: 1_795_000_000,
+        end: 1_795_001_800,
+        location: "Room 1".into(),
+        categories: vec!["Work".into()],
+        reminder_minutes: Some(15),
+        recurrence: Some(Recurrence { freq: Freq::Weekly, interval: 1, by_day: vec![mailcraft_time::Weekday::Mon], ..Default::default() }),
+        attendees: vec![
+            Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None },
+            Attendee { address: Address::new("Cy", "cy@example.org"), optional: true, response: Response::None },
+        ],
+        ..Default::default()
+    };
+    let written = calendar_item(&event, "W. Europe Standard Time", Some(&Address::new("", "ada@example.org"))).write();
+    in_order(
+        &written,
+        &[
+            "Subject",
+            "Sensitivity",
+            "Body",
+            "Categories",
+            "Importance",
+            "ReminderIsSet",
+            "ExtendedProperty",
+            "Start",
+            "End",
+            "IsAllDayEvent",
+            "LegacyFreeBusyStatus",
+            "Location",
+            "IsResponseRequested",
+            "RequiredAttendees",
+            "OptionalAttendees",
+            "Recurrence",
+            "StartTimeZone",
+            "EndTimeZone",
+            "AllowNewTimeProposal",
+        ],
+    );
+    // The days of a weekly rule travel with it — and the pattern's start is a day, not a clock.
+    assert!(written.contains("<t:DaysOfWeek>Monday</t:DaysOfWeek>"), "the week says which days: {written}");
+    assert!(written.contains("<t:StartDate>2026-11-18</t:StartDate>"), "xs:date, none of the clock: {written}");
+}
+
+/// A contact in the order the schema has: body and categories (inherited), the names, the ways
+/// to reach them, birthday and web page, then the rest of the labels.
+#[test]
+fn the_parts_of_a_full_contact_follow_the_schema() {
+    let contact = RemoteContact {
+        id: "c-1".into(),
+        change_key: "k".into(),
+        display_name: "Grace Hopper".into(),
+        first: "Grace".into(),
+        middle: "Brewster".into(),
+        last: "Hopper".into(),
+        nickname: "Amazing Grace".into(),
+        company: "Navy".into(),
+        title: "Rear Admiral".into(),
+        department: "Computer Land".into(),
+        notes: "Compiler pioneer".into(),
+        emails: vec![Labeled { label: "work".into(), value: "grace@example.org".into() }],
+        phones: vec![Labeled { label: "mobile".into(), value: "+1 555 0100".into() }],
+        addresses: vec![PostalAddress { label: "work".into(), street: "1 Navy Way".into(), ..Default::default() }],
+        websites: vec!["https://example.org/grace".into()],
+        birthday: Some(mailcraft_time::Date { year: 1906, month: 12, day: 9 }),
+        categories: Some(vec!["Pioneer".into()]),
+        ..Default::default()
+    };
+    let written = contact_item(&contact).write();
+    in_order(
+        &written,
+        &[
+            "Body",
+            "Categories",
+            "DisplayName",
+            "GivenName",
+            "MiddleName",
+            "Nickname",
+            "CompanyName",
+            "EmailAddresses",
+            "PhysicalAddresses",
+            "PhoneNumbers",
+            "Birthday",
+            "BusinessHomePage",
+            "Department",
+            "JobTitle",
+            "Surname",
+        ],
+    );
+}
+
+/// A to-do in the order the schema has, and never a word about `IsComplete`: the server derives
+/// it from `Status` and `CompleteDate`.
+#[test]
+fn the_parts_of_a_full_task_follow_the_schema() {
+    let task = RemoteTask {
+        id: "t-1".into(),
+        change_key: "k".into(),
+        title: "Send it".into(),
+        notes: "Before noon".into(),
+        start: Some(mailcraft_time::Date { year: 2026, month: 11, day: 20 }),
+        due: Some(mailcraft_time::Date { year: 2026, month: 11, day: 24 }),
+        completed: Some(1_795_000_000),
+        importance: Importance::High,
+        categories: vec!["Post".into()],
+        reminder: Some(1_795_000_000),
+        list: String::new(),
+    };
+    let written = task_item(&task).write();
+    in_order(
+        &written,
+        &[
+            "Subject",
+            "Body",
+            "Categories",
+            "Importance",
+            "ReminderDueBy",
+            "ReminderIsSet",
+            "CompleteDate",
+            "DueDate",
+            "PercentComplete",
+            "StartDate",
+            "Status",
+        ],
+    );
+    assert!(!written.contains("IsComplete"), "the server derives it: {written}");
+}
+
+/// An answer to an invitation reaches the organizer only with a disposition to send — and the
+/// tentative one is named as the schema names it.
+#[test]
+fn answers_are_sent_and_named_as_the_schema_has_them() {
+    let accept = meeting_answer(Answer::Accept, "item-1", "Gladly.", true, None).write();
+    assert!(accept.contains(r#"m:CreateItem MessageDisposition="SendAndSaveCopy""#), "sent: {accept}");
+    assert!(accept.contains("<t:AcceptItem>"), "the yes: {accept}");
+    let note = accept.find("<t:Body").unwrap_or(usize::MAX);
+    let reference = accept.find("<t:ReferenceItemId").unwrap_or(0);
+    assert!(note < reference, "what is said before the item answered: {accept}");
+
+    let held = meeting_answer(Answer::Tentative, "item-1", "", true, None).write();
+    assert!(held.contains("<t:TentativelyAcceptItem>"), "the schema's name, not `TentativeItem`: {held}");
+
+    let saved = meeting_answer(Answer::Accept, "item-1", "Gladly.", false, None).write();
+    assert!(saved.contains(r#"m:CreateItem MessageDisposition="SaveOnly""#), "kept here, not sent: {saved}");
+
+    let proposed = meeting_answer(
+        Answer::Decline,
+        "item-1",
+        "Busy.",
+        true,
+        Some(mailcraft_model::remote::EventTime { start: 1_795_010_400, end: 1_795_014_000, all_day: false }),
+    )
+    .write();
+    assert!(proposed.contains("<t:DeclineItem>"), "the no: {proposed}");
+    let reference = proposed.find("<t:ReferenceItemId").unwrap_or(usize::MAX);
+    let start = proposed.find("<t:ProposedStart>2026-11-18T14:00:00Z</t:ProposedStart>").unwrap_or(0);
+    let end = proposed.find("<t:ProposedEnd>2026-11-18T15:00:00Z</t:ProposedEnd>").unwrap_or(0);
+    assert!(reference < start && start < end, "the proposal follows the item answered: {proposed}");
+
+    // A yes proposes nothing, and nothing at all goes out when nothing is sent.
+    let kept_proposal = meeting_answer(
+        Answer::Accept,
+        "item-1",
+        "",
+        true,
+        Some(mailcraft_model::remote::EventTime { start: 1_795_010_400, end: 1_795_014_000, all_day: false }),
+    )
+    .write();
+    assert!(!kept_proposal.contains("ProposedStart"), "a yes proposes nothing: {kept_proposal}");
+    let unsent = meeting_answer(
+        Answer::Tentative,
+        "item-1",
+        "",
+        false,
+        Some(mailcraft_model::remote::EventTime { start: 1_795_010_400, end: 1_795_014_000, all_day: false }),
+    )
+    .write();
+    assert!(!unsent.contains("ProposedStart"), "nothing proposed that nobody would read: {unsent}");
+}
+
+/// The days of a weekly rule come back with it, and a server's yearly rule reads as yearly —
+/// not as nothing at all, which is what an unknown pattern read as.
+#[test]
+fn weekly_days_and_yearly_patterns_are_read() {
+    let page = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items><t:CalendarItem><t:ItemId Id=\"r-1\" ChangeKey=\"k\"/>\
+         <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Start>2026-11-23T09:00:00Z</t:Start><t:End>2026-11-23T10:00:00Z</t:End>\
+         <t:Recurrence><t:WeeklyRecurrence><t:Interval>2</t:Interval><t:DaysOfWeek>Tuesday Thursday</t:DaysOfWeek></t:WeeklyRecurrence>\
+         <t:NoEndRecurrence><t:StartDate>2026-11-23</t:StartDate></t:NoEndRecurrence></t:Recurrence>\
+         </t:CalendarItem></t:Items></m:RootFolder>",
+    );
+    let page = FindItems::new(Kind::Calendar, "folder", 0, 10).answer(&page).unwrap();
+    let Item::Event(event) = &page.items[0] else { panic!("an event") };
+    let rule = event.recurrence.clone().unwrap_or_else(|| panic!("the weekly rule comes back"));
+    assert_eq!((rule.freq, rule.interval), (Freq::Weekly, 2));
+    assert_eq!(rule.by_day, vec![mailcraft_time::Weekday::Tue, mailcraft_time::Weekday::Thu], "the days it names");
+
+    let page = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items><t:CalendarItem><t:ItemId Id=\"r-2\" ChangeKey=\"k\"/>\
+         <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Start>2026-12-06T09:00:00Z</t:Start><t:End>2026-12-06T10:00:00Z</t:End>\
+         <t:Recurrence><t:AbsoluteYearlyRecurrence><t:Interval>1</t:Interval><t:DayOfMonth>6</t:DayOfMonth><t:Month>December</t:Month></t:AbsoluteYearlyRecurrence>\
+         <t:NumberedRecurrence><t:StartDate>2026-12-06</t:StartDate><t:NumberOfOccurrences>10</t:NumberOfOccurrences></t:NumberedRecurrence></t:Recurrence>\
+         </t:CalendarItem></t:Items></m:RootFolder>",
+    );
+    let Item::Event(event) = &FindItems::new(Kind::Calendar, "folder", 0, 10).answer(&page).unwrap().items[0] else { panic!("an event") };
+    let rule = event.recurrence.clone().unwrap_or_else(|| panic!("the yearly rule reads as yearly, not as nothing"));
+    assert_eq!((rule.freq, rule.count), (Freq::Yearly, Some(10)));
+}
+
+/// A page hands on the server's own next offset: it counts everything it sent, while this side
+/// counts only what it could read.
+#[test]
+fn a_page_hands_on_the_servers_next_offset() {
+    let page = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"false\" IndexedPagingOffset=\"7\" TotalItemsInView=\"9\"><t:Items/></m:RootFolder>",
+    );
+    let page = FindItems::new(Kind::Calendar, "folder", 0, 2).answer(&page).unwrap();
+    assert_eq!(page.next, Some(7));
+    assert!(!page.last);
+    let bare = answer("FindItem", "<m:RootFolder><t:Items/></m:RootFolder>");
+    let bare = FindItems::new(Kind::Calendar, "folder", 0, 2).answer(&bare).unwrap();
+    assert_eq!(bare.next, None, "a server that says nothing leaves the count to us");
+}

@@ -198,3 +198,29 @@ fn debug_output_is_counts_only() {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
 }
+
+/// The caps for calendars and contacts folders hold for one account: a run brings the account's
+/// own folders and those of every mailbox opened to it, and a count over all accounts together
+/// would turn away what every single account is within.
+#[test]
+fn the_directory_caps_hold_for_one_account_not_for_all_together() {
+    let calendars = |account: Id, n: usize| {
+        (0..n).map(|n| crate::remote::EventsDownload { account, calendar: format!("cal-{account}-{n}"), ..Default::default() }).collect::<Vec<_>>()
+    };
+    let within = EwsDirectoryResult {
+        events: [calendars(1, crate::remote::MAX_REMOTE_CALENDARS), calendars(2, crate::remote::MAX_REMOTE_CALENDARS)].concat(),
+        ..Default::default()
+    };
+    assert_eq!(within.check(), Ok(()), "two accounts, each within the cap");
+    let over = EwsDirectoryResult { events: calendars(1, crate::remote::MAX_REMOTE_CALENDARS + 1), ..Default::default() };
+    assert!(over.check().is_err(), "one account over its own cap");
+
+    let folders = |account: Id, n: usize| (0..n).map(|_| crate::remote::ContactsDownload { account, ..Default::default() }).collect::<Vec<_>>();
+    let within = EwsDirectoryResult {
+        contacts: [folders(1, crate::contact_sync::MAX_CONTACT_FOLDERS), folders(2, crate::contact_sync::MAX_CONTACT_FOLDERS)].concat(),
+        ..Default::default()
+    };
+    assert_eq!(within.check(), Ok(()), "two accounts, each within the cap");
+    let over = EwsDirectoryResult { contacts: folders(1, crate::contact_sync::MAX_CONTACT_FOLDERS + 1), ..Default::default() };
+    assert!(over.check().is_err(), "one account over its own cap");
+}

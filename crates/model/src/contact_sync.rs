@@ -516,8 +516,10 @@ impl GraphPlaces {
 /// What has no place stays on this computer ([`keep_ews_overflow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EwsPlaces {
-    /// The e-mail addresses that fit, in their order: the server's `EmailAddress1` to `3`.
-    pub emails: Vec<usize>,
+    /// Each e-mail address that fits, and the key the server holds it under: `EmailAddress1` for
+    /// a work address, `EmailAddress2` for a home one, `EmailAddress3` for the rest — a read
+    /// labels the keys the same way, so an address keeps its label across a round trip.
+    pub emails: Vec<(usize, &'static str)>,
     /// Each phone number that fits, and the key the server holds it under.
     pub phones: Vec<(usize, &'static str)>,
     /// Each postal address that fits, and its key: "Business", "Home" or "Other".
@@ -550,7 +552,7 @@ impl EwsPlaces {
     /// The entries that fit, by their position in the contact's own lists.
     fn positions(&self) -> Places {
         Places {
-            emails: self.emails.clone(),
+            emails: self.emails.iter().map(|(at, _)| *at).collect(),
             phones: self.phones.iter().map(|(at, _)| *at).collect(),
             addresses: self.addresses.iter().map(|(at, _)| *at).collect(),
             websites: self.website.into_iter().collect(),
@@ -583,8 +585,9 @@ fn ews_phone_key(label: &str) -> Option<&'static str> {
     }
 }
 
-/// Exchange's places for `emails`, `phones`, `addresses` and `websites`, in their order: the
-/// first three addresses; each number whose label names a kind the server has a key for — twice
+/// Exchange's places for `emails`, `phones`, `addresses` and `websites`: each address under the
+/// key its label names (work, home, other — the keys a read labels back the same way), the rest
+/// into the free keys in order; each number whose label names a kind the server has a key for — twice
 /// labelled, the first such number takes the key —, then the first two home numbers, the first
 /// other one, and the first two of the rest as business numbers; the first work (or business)
 /// address, the first home one, and the first of the others; the first web page.
@@ -624,8 +627,23 @@ pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAdd
     let home_address = addresses.iter().position(|a| is(&a.label, &["home"]));
     let other_address = (0..addresses.len()).find(|at| Some(*at) != business_address && Some(*at) != home_address);
     let address = |at: Option<usize>, key: &'static str| at.map(|at| (at, key)).into_iter().collect::<Vec<_>>();
+    // E-mail keys carry labels of their own (`EmailAddress1` reads back as "work"): a labelled
+    // address takes its key, so an unchanged address keeps the label it was read with.
+    let mut left_email = filled(emails);
+    let mut emails_taken: Vec<(usize, &'static str)> = Vec::new();
+    for (label, key) in [("work", "EmailAddress1"), ("business", "EmailAddress1"), ("home", "EmailAddress2"), ("other", "EmailAddress3")] {
+        if let Some(at) = left_email.iter().position(|(_, l)| is(l, &[label])).map(|at| left_email[at].0) {
+            claim(at, key, &mut left_email, &mut emails_taken);
+        }
+    }
+    for key in ["EmailAddress1", "EmailAddress2", "EmailAddress3"] {
+        if let Some((at, _)) = left_email.first() {
+            claim(*at, key, &mut left_email, &mut emails_taken);
+        }
+    }
+    emails_taken.sort_by_key(|(at, _)| *at);
     EwsPlaces {
-        emails: filled(emails).into_iter().take(3).map(|(at, _)| at).collect(),
+        emails: emails_taken,
         phones: taken,
         addresses: [address(business_address, "Business"), address(home_address, "Home"), address(other_address, "Other")].concat(),
         website: websites.iter().position(|w| !w.trim().is_empty()),

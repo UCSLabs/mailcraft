@@ -631,15 +631,16 @@ impl State {
         if parent.is_none() {
             return Err(invalid("FindFolder names a folder this mailbox has not"));
         }
-        let mut folders: Vec<&Folder> = self
+        let view: Vec<&Folder> = self
             .folders
             .iter()
             .filter(|folder| folder.distinguished != "root" && folder.distinguished != "msgfolderroot")
             .filter(|folder| traversal == "Deep" || parent.as_deref() == Some(folder.parent.as_str()))
-            .skip(offset)
-            .take(max)
             .collect();
-        let total = folders.len();
+        let total = view.len();
+        let mut folders: Vec<&Folder> = view.into_iter().skip(offset).take(max).collect();
+        let next = offset.saturating_add(folders.len());
+        let last = next >= total;
         let mut xml = String::new();
         for folder in folders.drain(..) {
             xml.push_str(&format!(
@@ -653,7 +654,7 @@ impl State {
         }
         let message = format!(
             "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
-             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"true\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+             <m:RootFolder IndexedPagingOffset=\"{next}\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
              </m:FindFolderResponseMessage>"
         );
         Ok((200, "NoError".into(), response("FindFolder", &message)))
@@ -702,17 +703,19 @@ impl State {
                 Check::is(page, MESSAGES, "IndexedPageItemView", &["MaxEntriesReturned", "Offset", "BasePoint"])?;
             }
         }
-        let parents = parts
-            .get(9)
-            .copied()
-            .flatten()
-            .or_else(|| parts.iter().skip(1).find_map(|part| *part))
-            .ok_or_else(|| invalid("FindItem needs a ParentFolderIds"))?;
+        // (Slot 9 is `ParentFolderIds`; no other part may stand in for it — a `FindItem` without
+        // one asks nothing of a folder and is a client bug.)
+        let parents = parts.get(9).copied().flatten().ok_or_else(|| invalid("FindItem needs a ParentFolderIds"))?;
         let _ = parents;
-        let message = "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
-                       <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"0\" IncludesLastItemInRange=\"true\"><t:Items/></m:RootFolder>\
-                       </m:FindItemResponseMessage>";
-        Ok((200, "NoError".into(), response("FindItem", message)))
+        // The empty view still answers the paging honestly: where it leaves the reader. (Only
+        // the page view carries an `Offset` attribute, so any part may be asked for it.)
+        let offset = parts.iter().flatten().find_map(|part| part.attribute("Offset")).and_then(|offset| offset.parse::<u32>().ok()).unwrap_or(0);
+        let message = format!(
+            "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:RootFolder IndexedPagingOffset=\"{offset}\" TotalItemsInView=\"0\" IncludesLastItemInRange=\"true\"><t:Items/></m:RootFolder>\
+             </m:FindItemResponseMessage>"
+        );
+        Ok((200, "NoError".into(), response("FindItem", &message)))
     }
 
     fn get_folder(&self, operation: &Node) -> Result<(u16, String, String), Refusal> {

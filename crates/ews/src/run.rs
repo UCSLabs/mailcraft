@@ -543,18 +543,20 @@ pub(crate) async fn sync_store<E: HttpExchange>(
     }
     // The calendar, contacts and to-dos, in a run of their own after the mail: a part that fails
     // does not make the mail fail, and the next run asks again.
-    if let Some(directory) = request.directory.as_deref().filter(|_| !out.auth_refused && !out.stopped) {
-        let mut result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
-        if !result.whole() {
-            out.incomplete = true;
-            if result.auth_refused {
-                out.auth_refused = true;
-            }
-            if let Some(seconds) = result.busy_for {
-                out.busy_for = Some(seconds);
-            }
+    // A server that told the mail to wait gets no directory requests either — it just said so.
+    if let Some(directory) = request.directory.as_deref().filter(|_| !out.auth_refused && !out.stopped && out.busy_for.is_none()) {
+        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        // What a failed directory read left out is said with the directory itself, which was
+        // just handed over with its own errors: it must not reach the mail's `whole` — that
+        // decides whether the server's gone mail may be removed here — nor its errors, which
+        // would make a complete mail read look like a failed one. Only what concerns the whole
+        // server travels on: a sign-in turned down, a server asking to be left alone.
+        if result.auth_refused {
+            out.auth_refused = true;
         }
-        out.errors.append(&mut result.errors);
+        if let Some(seconds) = result.busy_for {
+            out.busy_for = Some(seconds);
+        }
         log::info!(
             "ews directory: {} calendars, {} event lists, {} contacts, {} to-dos, {} calendar changes, {} contact changes, {} to-do changes",
             result.calendars.as_ref().map_or(0, |list| list.calendars.len()),

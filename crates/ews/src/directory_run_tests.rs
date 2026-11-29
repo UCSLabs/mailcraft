@@ -118,6 +118,7 @@ fn a_contact_update_writes_only_the_fields_it_names() {
     let fields = [ContactField::DisplayName, ContactField::Emails, ContactField::Phones].into_iter().collect();
     let body = directory::update_contact(&fields, &values, "contact-id", "key-1").write();
     assert!(body.contains(r#"<t:ItemId Id="contact-id" ChangeKey="key-1"/>"#), "{body}");
+    assert!(body.contains(r#"ConflictResolution="NeverOverwrite""#), "a stale key is refused, not written over: {body}");
     assert!(body.contains(r#"<t:FieldURI FieldURI="contacts:DisplayName"/>"#), "{body}");
     // the note was not named: the server's copy of it is left alone
     assert!(!body.contains("item:Body"), "{body}");
@@ -146,8 +147,10 @@ fn emptied_contact_fields_are_cleared_not_skipped() {
     assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="item:Categories"/>"#), "{body}");
     assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="contacts:Birthday"/>"#), "{body}");
     assert!(body.contains(r#"<t:DeleteItemField><t:FieldURI FieldURI="contacts:BusinessHomePage"/>"#), "{body}");
-    // without a change key the item is named by its id alone
+    // without a change key the item is named by its id alone — and nothing can be held to it,
+    // so the server isn't asked to refuse on a key it was never given
     assert!(body.contains(r#"<t:ItemId Id="contact-id"/>"#), "{body}");
+    assert!(body.contains(r#"ConflictResolution="AlwaysOverwrite""#), "no key, no never-overwrite: {body}");
     // categories the server never listed stay as they are
     let values = RemoteContact { id: "contact-id".into(), categories: None, ..Default::default() };
     let body = directory::update_contact(&fields, &values, "contact-id", "").write();
@@ -384,4 +387,92 @@ fn shared_folders_alone_cannot_replace_the_account_directory() {
     assert!(!result.calendars.unwrap().complete);
     assert!(!result.contacts.is_empty());
     assert!(result.contacts.iter().all(|list| list.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Person("shared@example.org".into()))));
+}
+
+/// The stand-in's contacts page, with one card that can't be read in it. The page's own
+/// `IndexedPagingOffset` counts every entry the server sent, so it — not the count of what
+/// could be read — must carry the next request.
+struct DroppingContacts {
+    standin: crate::standin::StandIn,
+    offsets: Mutex<Vec<String>>,
+}
+
+impl DroppingContacts {
+    fn asked(&self, offset: &str) -> bool {
+        self.offsets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().any(|o| o == offset)
+    }
+}
+
+impl crate::http::HttpExchange for DroppingContacts {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if !body.contains("<m:FindItem") {
+            return self.pass_through(request).await;
+        }
+        let offset = body.find("Offset=\"").map(|at| body[at + 8..].chars().take_while(|c| *c != '"').collect::<String>()).unwrap_or_default();
+        self.offsets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(offset.clone());
+        let card = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="c" /><t:DisplayName>{id}</t:DisplayName></t:Contact>"#);
+        let reply = match offset.as_str() {
+            // one page of three cards, the middle one unreadable: the server counted three.
+            "0" => crate::standin::response(
+                "FindItem",
+                &format!(
+                    r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false" IndexedPagingOffset="3"><t:Items>{}<t:Contact><t:DisplayName>unreadable</t:DisplayName></t:Contact>{}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#,
+                    card("one"),
+                    card("two"),
+                ),
+            ),
+            "3" => crate::standin::response(
+                "FindItem",
+                &format!(
+                    r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"><t:Items>{}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#,
+                    card("four"),
+                ),
+            ),
+            other => panic!("asked for offset {other}: the page's own offset was not carried over"),
+        };
+        Ok(crate::http::HttpResponse::new(200, reply.into_bytes()))
+    }
+}
+
+impl DroppingContacts {
+    async fn pass_through(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        self.standin.exchange(request).await
+    }
+}
+
+#[test]
+fn a_dropped_card_neither_hides_the_rest_nor_looks_complete() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = DroppingContacts { standin: crate::standin::StandIn::new(), offsets: Mutex::new(Vec::new()) };
+    let request = mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(server.asked("0") && server.asked("3"), "asked for {} pages: {:?}", server.offsets.lock().unwrap().len(), server.offsets.lock().unwrap());
+    assert_eq!(result.contacts.len(), 1, "the one contacts folder");
+    let download = &result.contacts[0];
+    assert!(!download.complete, "a card was left out — what follows must not look like all there is");
+    for id in ["one", "two", "four"] {
+        assert_eq!(download.contacts.iter().filter(|c| c.id == id).count(), 1, "{id} exactly once");
+    }
+    assert_eq!(download.contacts.iter().filter(|c| c.display_name == "unreadable").count(), 0);
+}
+
+/// A meeting sent on: the note goes in as the new body (the forwarded item keeps its own), the
+/// parts follow the schema's order, and an empty recipient list is never sent empty.
+#[test]
+fn a_forward_carries_the_note_as_its_new_body() {
+    let to = [mailcraft_model::Address::new("Cy", "cy@example.org")];
+    let sent = forward_item("item-7", &to, "Look at this", true).write();
+    assert!(sent.contains("MessageDisposition=\"SendAndSaveCopy\""), "a sent forward goes out: {sent}");
+    let to_at = sent.find("<t:ToRecipients>").unwrap();
+    let item_at = sent.find("Id=\"item-7\"").unwrap();
+    let body_at = sent.find("<t:NewBodyContent").unwrap();
+    assert!(to_at < item_at && item_at < body_at, "ToRecipients, ReferenceItemId, NewBodyContent: {sent}");
+    assert!(!sent.contains("<t:Body>"), "the note is the new body, not a replacement: {sent}");
+    let held = forward_item("item-7", &to, "  ", false).write();
+    assert!(held.contains("MessageDisposition=\"SaveOnly\""), "not sent, so saved: {held}");
+    assert!(!held.contains("NewBodyContent"), "no note, no body: {held}");
+    let nobody = forward_item("item-7", &[], "hi", true).write();
+    assert!(!nobody.contains("<t:ToRecipients>"), "a recipient list needs at least one mailbox: {nobody}");
 }

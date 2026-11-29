@@ -322,11 +322,17 @@ pub struct FoldersPage {
     pub folders: Vec<FolderInfo>,
     /// There are no more folders after this page.
     pub last: bool,
+    /// A folder of this page couldn't be read and was left out: what follows it in the listing
+    /// must not be taken for all there is.
+    pub dropped: bool,
+    /// Where the server says the next page starts (`IndexedPagingOffset`): its own count, which
+    /// knows of everything it sent, not just of what could be read here.
+    pub next: Option<u32>,
 }
 
 impl std::fmt::Debug for FoldersPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FoldersPage").field("folders", &self.folders.len()).field("last", &self.last).finish()
+        f.debug_struct("FoldersPage").field("folders", &self.folders.len()).field("last", &self.last).field("dropped", &self.dropped).finish()
     }
 }
 
@@ -379,13 +385,15 @@ impl FindFolder {
                     continue;
                 }
                 // (A folder that can't be read as one is left out: it is no folder of this account's
-                // calendars, books or to-dos either way.)
-                if let Ok(folder) = read_folder_node(folder) {
-                    page.folders.push(folder);
+                // calendars, books or to-dos either way — but the listing is not whole then.)
+                match read_folder_node(folder) {
+                    Ok(folder) => page.folders.push(folder),
+                    Err(_) => page.dropped = true,
                 }
             }
         }
         page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        page.next = root.attribute("IndexedPagingOffset").and_then(|next| next.trim().parse::<u32>().ok());
         Ok(page)
     }
 }

@@ -185,11 +185,33 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
 /// the events, the contacts and the to-dos. Answers counts and the lines worth showing.
 pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
-    let (a, _, _) = ews_account(&s.mailbox, result.account)?;
+    let (a, _, server) = ews_account(&s.mailbox, result.account)?;
     if !result.email.is_empty() && !a.email.trim().eq_ignore_ascii_case(result.email.trim()) {
         return Err(failed!("this directory was for another account, not for {name}", name = a.name));
     }
+    // The account may have been moved to another server since the run started: what came from
+    // the old one is no answer of this account's, as in the mail path (`receiving`).
+    if !result.url.is_empty() && server.url.trim() != result.url.trim() {
+        return Err(failed!("this directory came from a server {name} doesn't use now", name = a.name));
+    }
     let account = result.account;
+    // Every list inside carries the account the run was asked for: one that names another was
+    // not made by this account's run, and its complete lists could take away that other
+    // account's calendars and books.
+    let foreign = result
+        .calendars
+        .iter()
+        .map(|list| list.account)
+        .chain(result.events.iter().map(|download| download.account))
+        .chain(result.contacts.iter().map(|download| download.account))
+        .chain(result.tasks.iter().map(|download| download.account))
+        .chain(result.uploaded.iter().map(|upload| upload.account))
+        .chain(result.contacts_uploaded.iter().map(|upload| upload.account))
+        .chain(result.tasks_uploaded.iter().map(|upload| upload.account))
+        .find(|other| *other != account);
+    if foreign.is_some() {
+        return Err(failed!("this directory carries a list of another account, not of {name}", name = a.name));
+    }
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"added": 0, "updated": 0, "removed": 0, "contacts": 0, "tasks": 0, "calendars": 0, "events": 0});
     let mut uploaded = false;

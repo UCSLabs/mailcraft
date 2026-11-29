@@ -182,3 +182,24 @@ fn a_result_for_another_account_is_refused_whole() {
     let result = EwsDirectoryResult { account, email: "eve@example.org".into(), ..Default::default() };
     assert!(apply_ews_directory(&mut s, &result).is_err());
 }
+
+/// What came from another endpoint is no answer for an account that has moved on — the same
+/// guard the mail path holds its results to.
+#[test]
+fn a_directory_from_another_server_is_refused() {
+    let (mut s, account) = session();
+    let stale = EwsDirectoryResult { account, email: ME.into(), url: "https://old.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    assert!(apply_ews_directory(&mut s, &stale).is_err(), "the account doesn't live there now");
+    let current = EwsDirectoryResult { url: URL.into(), ..stale };
+    apply_ews_directory(&mut s, &current).unwrap();
+}
+
+/// A list stamped for another account wasn't made by this account's run — and a complete one
+/// of it would take away that other account's calendars and books.
+#[test]
+fn a_directory_carrying_another_accounts_list_is_refused() {
+    let (mut s, account) = session();
+    let foreign = EventsDownload { account: account + 1, email: ME.into(), complete: true, ..Default::default() };
+    let result = EwsDirectoryResult { account, email: ME.into(), url: URL.into(), events: vec![foreign], ..Default::default() };
+    assert!(apply_ews_directory(&mut s, &result).is_err(), "the list names another account");
+}

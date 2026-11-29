@@ -573,3 +573,30 @@ fn ews_places_fill_the_servers_fixed_keys() {
     assert_eq!((base.phones[8].value.as_str(), base.phones[9].value.as_str()), ("4", "8"));
     assert_eq!(&base.phones[..8], &fresh.phones[..8], "what the server sent is its own, unchanged");
 }
+
+/// E-mail keys carry labels of their own: a work address goes under `EmailAddress1`, which a read
+/// labels back as "work", so an unchanged address keeps its label across a round trip. A second
+/// one of a kind and what has no fitting label take the free keys in order; what has none left
+/// stays on this computer.
+#[test]
+fn ews_email_keys_follow_their_labels() {
+    use crate::contact_sync::ews_places;
+    let places = ews_places(
+        &[Labeled::new("other", "o@example.org"), Labeled::new("home", "h@example.org"), Labeled::new("work", "w@example.org")],
+        &[],
+        &[],
+        &[],
+    );
+    assert_eq!(places.emails, [(0, "EmailAddress3"), (1, "EmailAddress2"), (2, "EmailAddress1")]);
+
+    let crowded = [
+        Labeled::new("work", "a@example.org"),
+        Labeled::new("work", "b@example.org"),
+        Labeled::new("school", "c@example.org"),
+        Labeled::new("school", "d@example.org"),
+    ];
+    let places = ews_places(&crowded, &[], &[], &[]);
+    assert_eq!(places.emails, [(0, "EmailAddress1"), (1, "EmailAddress2"), (2, "EmailAddress3")]);
+    // the second work address takes the home key, the first unlabelled one the other key, and the
+    // fourth has no key left — the (usize, key) pairs are what the writer and the clear pass use
+}

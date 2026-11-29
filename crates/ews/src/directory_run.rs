@@ -241,12 +241,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(other) => return Err(other),
             };
             let before = page.folders.len();
+            let next = page.next;
             all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(kind.class())));
             if page.last || before == 0 {
-                complete = page.last;
+                // an unreadable folder would look like one the account no longer has
+                complete = page.last && !page.dropped;
                 break;
             }
-            offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+            // The server's own offset: it counts what it sent, not just what could be read.
+            offset = next.unwrap_or_else(|| offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX)));
         }
         if let Some(default) = &default
             && !all.iter().any(|folder| folder.id == default.id)
@@ -315,12 +318,15 @@ impl<E: HttpExchange> Run<'_, E> {
         // are the `CalendarView` below.
         let mut offset = 0u32;
         let mut masters_complete = false;
+        let mut unreadable = false;
         for _ in 0..MAX_PAGES {
             let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), offset, 512);
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let before = page.items.len();
             let last = page.last;
+            let next = page.next;
+            unreadable |= page.dropped;
             for item in page.items {
                 if let Item::Event(event) = item
                     && event.kind == RemoteEventKind::SeriesMaster
@@ -332,10 +338,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             if last || before == 0 {
-                masters_complete = last;
+                // an unreadable master would look like a series the server dropped
+                masters_complete = last && !unreadable;
                 break;
             }
-            offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+            offset = next.unwrap_or_else(|| offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX)));
         }
         let mut download = EventsDownload {
             account: 0,
@@ -359,6 +366,10 @@ impl<E: HttpExchange> Run<'_, E> {
             let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), 0, 512).view(start, end);
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            if page.dropped {
+                // an occurrence that couldn't be read must not read as one the server removed
+                download.complete = false;
+            }
             if !page.last {
                 let middle = start.midpoint(end);
                 if middle > start && middle < end {
@@ -431,12 +442,15 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             let mut offset = 0u32;
             let mut finished = false;
+            let mut unreadable = false;
             for _ in 0..MAX_PAGES {
                 let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512);
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();
                 let last = page.last;
+                let next = page.next;
+                unreadable |= page.dropped;
                 for item in page.items {
                     if let Item::Contact(contact) = item {
                         download.contacts.push(*contact);
@@ -447,10 +461,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 if last || before == 0 || download.contacts.len() >= mailcraft_model::remote::MAX_CONTACTS {
-                    finished = last && download.contacts.len() < mailcraft_model::remote::MAX_CONTACTS;
+                    // an unreadable cached contact would look like one the server deleted
+                    finished = last && !unreadable && download.contacts.len() < mailcraft_model::remote::MAX_CONTACTS;
                     break;
                 }
-                offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+                offset = next.unwrap_or_else(|| offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX)));
             }
             download.complete &= finished;
             out.push(download);
@@ -471,12 +486,15 @@ impl<E: HttpExchange> Run<'_, E> {
             download.lists.push(RemoteTaskList { id: folder.id.as_str().to_owned(), complete: false, shared: false });
             let mut offset = 0u32;
             let mut finished = false;
+            let mut unreadable = false;
             for _ in 0..MAX_PAGES {
                 let find = directory::FindItems::new(Kind::Tasks, folder.id.as_str(), offset, 512);
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();
                 let last = page.last;
+                let next = page.next;
+                unreadable |= page.dropped;
                 for item in page.items {
                     if let Item::Task(mut task) = item {
                         task.list = folder.id.as_str().to_owned();
@@ -488,10 +506,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 if last || before == 0 {
-                    finished = last;
+                    // an unreadable task would look like one the server deleted
+                    finished = last && !unreadable;
                     break;
                 }
-                offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+                offset = next.unwrap_or_else(|| offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX)));
             }
             if let Some(list) = download.lists.last_mut() {
                 list.complete = finished;
@@ -520,7 +539,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         mailcraft_model::Response::Declined => Answer::Decline,
                         mailcraft_model::Response::None => Answer::Tentative,
                     };
-                    let element = directory::meeting_answer(answer, &op.remote, &op.comment);
+                    let element = directory::meeting_answer(answer, &op.remote, &op.comment, op.send, op.proposed);
                     self.ask_once(&element, &|reply| directory::answered(reply)).await.map(|()| (op.remote.clone(), String::new()))
                 }
             }
@@ -528,7 +547,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 if op.remote.is_empty() || op.to.is_empty() {
                     Err(Asked::Bad)
                 } else {
-                    let element = forward_item(&op.remote, &op.to, &op.comment);
+                    let element = forward_item(&op.remote, &op.to, &op.comment, op.send);
                     self.ask_once(&element, &|reply| directory::answered(reply)).await.map(|()| (op.remote.clone(), String::new()))
                 }
             }
@@ -793,21 +812,30 @@ fn task_from_patch(op: &mailcraft_model::remote_tasks::TaskOp) -> RemoteTask {
     }
 }
 
-/// `CreateItem` with a `ForwardItem` for a meeting sent on to other people.
-fn forward_item(id: &str, to: &[mailcraft_model::Address], comment: &str) -> Element {
-    let mut item = Element::new("t:ForwardItem").child(Element::new("t:ReferenceItemId").attr("Id", id));
-    let recipients = to.iter().filter(|address| !address.email.trim().is_empty()).fold(Element::new("t:ToRecipients"), |list, address| {
-        let mut mailbox = Element::new("t:Mailbox");
-        if !address.name.trim().is_empty() {
-            mailbox = mailbox.child(Element::new("t:Name").text(address.name.trim()));
-        }
-        list.child(mailbox.child(Element::new("t:EmailAddress").text(address.email.trim())))
-    });
-    item = item.child(recipients);
-    if !comment.trim().is_empty() {
-        item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(comment));
+/// `CreateItem` with a `ForwardItem` for a meeting sent on to other people: it goes out when
+/// `send` says so — a `CreateItem` without a disposition is saved and never sent. The parts come
+/// in the schema's order: who to, the item forwarded, the note as the new body.
+fn forward_item(id: &str, to: &[mailcraft_model::Address], comment: &str, send: bool) -> Element {
+    let mut item = Element::new("t:ForwardItem");
+    let people: Vec<&mailcraft_model::Address> = to.iter().filter(|address| !address.email.trim().is_empty()).collect();
+    if !people.is_empty() {
+        let recipients = people.into_iter().fold(Element::new("t:ToRecipients"), |list, address| {
+            let mut mailbox = Element::new("t:Mailbox");
+            if !address.name.trim().is_empty() {
+                mailbox = mailbox.child(Element::new("t:Name").text(address.name.trim()));
+            }
+            list.child(mailbox.child(Element::new("t:EmailAddress").text(address.email.trim())))
+        });
+        item = item.child(recipients);
     }
-    Element::new("m:CreateItem").child(Element::new("m:Items").child(item))
+    item = item.child(Element::new("t:ReferenceItemId").attr("Id", id));
+    if !comment.trim().is_empty() {
+        // (`NewBodyContent`, not `Body`: the note is new, the forwarded item's own body stays.)
+        item = item.child(Element::new("t:NewBodyContent").attr("BodyType", "Text").text(comment.trim()));
+    }
+    Element::new("m:CreateItem")
+        .attr("MessageDisposition", if send { "SendAndSaveCopy" } else { "SaveOnly" })
+        .child(Element::new("m:Items").child(item))
 }
 
 #[cfg(test)]

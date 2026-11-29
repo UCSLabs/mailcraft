@@ -263,21 +263,29 @@ impl EwsDirectoryResult {
         if !matches!(self.signed_in_with.as_str(), "" | "basic" | "ntlm") {
             return Err("has a way of signing in that MailCraft doesn't speak");
         }
-        if self.events.len() > crate::remote::MAX_REMOTE_CALENDARS {
-            return Err(TOO_MANY);
-        }
+        // The caps for calendars and contacts folders hold for one account: a run reads the
+        // account's own folders and the ones opened to it, and two accounts in one mailbox each
+        // bring their own — a combined count over all of them would turn away what every single
+        // account is within.
+        let mut calendars = Vec::<(Id, usize)>::new();
         for download in &self.events {
             if download.events.len() > crate::remote::MAX_EVENTS {
                 return Err(TOO_MANY);
             }
+            bump(&mut calendars, download.account);
         }
-        if self.contacts.len() > crate::contact_sync::MAX_CONTACT_FOLDERS {
+        if calendars.iter().any(|(_, n)| *n > crate::remote::MAX_REMOTE_CALENDARS) {
             return Err(TOO_MANY);
         }
+        let mut folders = Vec::<(Id, usize)>::new();
         for download in &self.contacts {
             if download.contacts.len() > crate::remote::MAX_CONTACTS {
                 return Err(TOO_MANY);
             }
+            bump(&mut folders, download.account);
+        }
+        if folders.iter().any(|(_, n)| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
+            return Err(TOO_MANY);
         }
         if self.tasks.as_ref().is_some_and(|t| t.tasks.len() > crate::remote_tasks::MAX_TASKS) {
             return Err(TOO_MANY);
@@ -288,6 +296,15 @@ impl EwsDirectoryResult {
     /// Nothing went wrong in this part of the run.
     pub fn whole(&self) -> bool {
         self.errors.is_empty() && !self.auth_refused && self.busy_for.is_none() && self.untrusted.is_empty()
+    }
+}
+
+/// One more folder of `account` in a running count.
+fn bump(list: &mut Vec<(Id, usize)>, account: Id) {
+    if let Some((_, n)) = list.iter_mut().find(|(a, _)| *a == account) {
+        *n = n.saturating_add(1);
+    } else {
+        list.push((account, 1));
     }
 }
 
