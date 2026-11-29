@@ -47,6 +47,8 @@ mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
 #[cfg(test)]
+mod ews_archive_flow;
+#[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
 mod ews_resolve_flow;
@@ -105,7 +107,6 @@ mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
 mod single_instance;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
 mod spelling;
 mod system_locale;
 mod system_motion;
@@ -174,7 +175,16 @@ impl HostUpdates {
     }
 }
 
+/// What a window's frame is cleared to before it is drawn: eframe's own dark grey, opaque. eframe's
+/// has some transparency, which an opaque window never showed; on Windows the frames go to the
+/// desktop with premultiplied alpha (`graphics::premultiplied_backbuffer`), and a see-through
+/// clear colour would let what is behind the window show where nothing is drawn.
+const CLEAR_COLOR: egui::Color32 = egui::Color32::from_rgb(12, 12, 12);
+
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        CLEAR_COLOR.to_normalized_gamma_f32()
+    }
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.7, &mut self.0, ctx);
@@ -1203,8 +1213,7 @@ fn services(
     Services {
         platform_calls,
         file_dialog: Some(file_dialog),
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        spelling: Some(Box::new(spelling::NativeChecker::default())),
+        spelling: Some(spelling::host()),
         #[cfg(windows)]
         recent_attachments: Some(Box::new(|ctx| background(ctx, "recent attachments", recent_attachments::list))),
         // Mail arrives in pieces as the run goes (what was sent, then folder by folder), through a
@@ -1215,7 +1224,7 @@ fn services(
             let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
             cancel.store(false, Ordering::Relaxed);
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
-                mailcraft_net::sync_with(&request, &cancel, &mut |piece| {
+                mailcraft_net::sync_with_password_retry(&request, &cancel, &mut |piece| {
                     // Nobody is listening any more (the window closed): stop.
                     if tx.send(piece).is_err() {
                         cancel.store(true, Ordering::Relaxed);
@@ -1727,9 +1736,11 @@ fn main() -> eframe::Result {
         options.clipboard_shortcuts = false;
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
-    // DirectX 12 has no GPU driver (see graphics.rs).
+    // DirectX 12 has no GPU driver, and present DirectX 12 through DirectComposition with
+    // premultiplied alpha, so that NVIDIA's overlay doesn't take a maximized window for a game
+    // (see graphics.rs).
     #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env());
+    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
@@ -1744,6 +1755,14 @@ fn main() -> eframe::Result {
     let apple_events = &apple_events;
     // For the window, to take the lock of another mailbox file before it opens it (#517).
     let claimer = guard.as_ref().map(single_instance::Guard::claimer);
+    // The bundled spelling list is large. Parse it off the frame thread so the first check
+    // does not wait on it. A thread the system will not start is ignored: the list still loads
+    // on first use, and this never panics.
+    if let Err(e) = std::thread::Builder::new().name("spelling".into()).spawn(|| {
+        let _ = mailcraft_spell::en_us();
+    }) {
+        log::debug!("the spelling list was not parsed ahead of the window: {e}");
+    }
     run_window(
         options,
         Box::new(move |cc| {
