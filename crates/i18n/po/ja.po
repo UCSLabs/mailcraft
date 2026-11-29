@@ -7388,8 +7388,9 @@ msgstr "MailCraft を非表示"
 
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
 msgid "Hide Online Archive"
-msgstr ""
+msgstr "オンライン アーカイブを非表示"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -9177,8 +9178,9 @@ msgstr "別のメールボックスのメールを送信トレイに入れるこ
 
 #. what a command says
 #: crates/model/src/mailbox.rs
+#, fuzzy
 msgid "Mail goes into an online archive only from its own mailbox: move it into that mailbox first"
-msgstr ""
+msgstr "オンライン アーカイブには、そのメールボックスのメールだけを移動できます。先にそのメールボックスへ移動してください"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9188,8 +9190,9 @@ msgstr "迷惑メール内のメールは、引き続き先に確認します。
 
 #. what a command says
 #: crates/model/src/mailbox.rs
+#, fuzzy
 msgid "Mail in an online archive is copied within the archive: move it out instead"
-msgstr ""
+msgstr "オンライン アーカイブ内のメールはアーカイブ内でのみコピーされます。代わりに外へ移動してください"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -9199,8 +9202,9 @@ msgstr "この共有メールボックスの送信トレイにあるメールは
 
 #. what a command says
 #: crates/model/src/mailbox.rs
+#, fuzzy
 msgid "Mail isn't copied into an online archive from elsewhere: move it there from its own mailbox"
-msgstr ""
+msgstr "ほかの場所からオンライン アーカイブへはコピーできません。そのメールボックスから移動してください"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -12203,8 +12207,9 @@ msgstr "オンライン"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
+#, fuzzy
 msgid "Online Archive – {address}"
-msgstr ""
+msgstr "オンライン アーカイブ – {address}"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -15704,8 +15709,9 @@ msgstr "送受信が予期せず停止しました"
 
 #. interface
 #: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
 msgid "Send/Receive the mailbox to sign in and read its online archive"
-msgstr ""
+msgstr "サインインしてオンライン アーカイブを読むには、このメールボックスを送受信してください"
 
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
@@ -16128,8 +16134,9 @@ msgstr "メッセージの表示"
 
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
 msgid "Show Online Archive"
-msgstr ""
+msgstr "オンライン アーカイブを表示"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_settings.rs crates/ui-egui/src/calendar_view.rs
@@ -18885,13 +18892,15 @@ msgstr "このビルドに付属のもの"
 
 #. interface
 #: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
 msgid "The online archive couldn't be read: Refresh to try again"
-msgstr ""
+msgstr "オンライン アーカイブを読み取れませんでした。[最新の情報に更新] でもう一度お試しください"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
+#, fuzzy
 msgid "The online archive needs a connection to the server"
-msgstr ""
+msgstr "オンライン アーカイブにはサーバーへの接続が必要です"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -19249,8 +19258,9 @@ msgstr "サーバーがビジー状態です。数分後にもう一度お試し
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
-msgstr ""
+msgstr "サーバーにオンライン アーカイブがなくなりました。サーバーに届いていなかった変更は失われました"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20467,8 +20477,9 @@ msgstr "このメールボックスはファイルから開かれました。先
 
 #. interface
 #: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
 msgid "This mailbox's online archive is kept in Microsoft 365, which needs a Microsoft sign-in, so it isn't shown"
-msgstr ""
+msgstr "このメールボックスのオンライン アーカイブは Microsoft 365 にあり、Microsoft へのサインインが必要なため表示されません"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -23171,8 +23182,9 @@ msgstr "イベントにはタイトルが必要です"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
+#, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
-msgstr ""
+msgstr "オンライン アーカイブはそのメールボックスの下に置かれます。そのアカウントを移動してください"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24346,8 +24358,9 @@ msgstr "再送信できるのは、自分が送信したメッセージのみで
 
 #. what a command says
 #: crates/model/src/archive.rs
+#, fuzzy
 msgid "only an Exchange server account has an online archive here"
-msgstr ""
+msgstr "ここでオンライン アーカイブがあるのは Exchange サーバー アカウントだけです"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
@@ -24673,8 +24686,9 @@ msgstr "件名または本文に{words}を含む"
 
 #. what a command says
 #: crates/model/src/archive.rs
+#, fuzzy
 msgid "that account isn't an online archive"
-msgstr ""
+msgstr "そのアカウントはオンライン アーカイブではありません"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -24864,8 +24878,9 @@ msgstr "アカウントは存在しません"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
 msgid "the account {name} is the online archive of is gone"
-msgstr ""
+msgstr "{name} がオンライン アーカイブとして属していたアカウントはなくなりました"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25288,13 +25303,15 @@ msgstr "この回は変更されず、何も移動されませんでした"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
 msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then hide it"
-msgstr ""
+msgstr "オンライン アーカイブにまだサーバーに届いていない変更があります。先に送受信してから非表示にしてください"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
-msgstr ""
+msgstr "オンライン アーカイブにまだサーバーに届いていない変更があります。先に送受信してから、Exchange Online にあると指定してください"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -25519,8 +25536,9 @@ msgstr "サーバーではデスクトップ通知を表示できません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "the server changed its password authentication methods; try again later"
-msgstr ""
+msgstr "サーバーがパスワード認証方式を変更しました。後でもう一度お試しください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs crates/proto/src/line.rs

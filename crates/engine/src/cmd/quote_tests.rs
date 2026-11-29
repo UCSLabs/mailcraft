@@ -315,6 +315,8 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         (Lang::Georgian, "-----თავდაპირველი წერილი-----", "ვისგან: "),
         (Lang::Japanese, "-----元のメッセージ-----", "差出人: "),
         (Lang::Hebrew, "-----הודעה מקורית-----", "מאת: "),
+        (Lang::PortugueseBrazil, "-----Mensagem original-----", "De: "),
+        (Lang::PortuguesePortugal, "-----Mensagem original-----", "De: "),
     ];
     for (lang, marker, from) in markers {
         let mut s = session();
