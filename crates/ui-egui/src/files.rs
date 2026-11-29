@@ -10,6 +10,7 @@
 //! [`Services::file_dialog`]: crate::Services::file_dialog
 //! [`Services::inbox`]: crate::Services::inbox
 
+use std::borrow::Cow;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use base64_lite::encode;
@@ -164,13 +165,30 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     if params.get("path").is_some() || !app.enabled(id) {
         return None;
     }
-    let name = export_name(app, id, params)?;
+    // A picture named by nothing is the message focused when the dialog opens. The save keeps
+    // that id, so answering later cannot take a picture from a message selected in between.
+    let params = picture_message(app, id, params);
+    let name = export_name(app, id, &params)?;
     if app.services.download.is_some() {
-        return Some(download(app, id, params.clone()));
+        return Some(download(app, id, params.into_owned()));
     }
     // No way to ask: let the command answer with its bytes (scripts, tests).
     app.services.file_dialog.as_ref()?;
-    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params: params.clone() }))
+    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params: params.into_owned() }))
+}
+
+/// `mail.savePicture` with no `id` is pinned to the focused message. One that already names a
+/// message, and one asked while nothing is focused, is left as it came: the latter opens no
+/// dialog, and the command says to select a message.
+fn picture_message<'a>(app: &MailApp, id: &str, params: &'a Value) -> Cow<'a, Value> {
+    if id != "mail.savePicture" || params.get("id").is_some() {
+        return Cow::Borrowed(params);
+    }
+    let Some(message) = app.session.sel.focus() else { return Cow::Borrowed(params) };
+    let Value::Object(map) = params else { return Cow::Borrowed(params) };
+    let mut map = map.clone();
+    map.insert("id".into(), json!(message));
+    Cow::Owned(Value::Object(map))
 }
 
 /// Run an export without a path and hand its bytes to the browser.
@@ -943,6 +961,9 @@ mod attach_many_tests;
 
 #[cfg(test)]
 mod export_name_tests;
+
+#[cfg(test)]
+mod save_picture_dialog_tests;
 
 #[cfg(test)]
 mod system_tests;
