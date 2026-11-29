@@ -574,6 +574,16 @@ pub struct ServerRule {
     /// The server says it is in error (Graph's `hasError`).
     #[serde(skip_serializing_if = "is_false")]
     pub error: bool,
+    /// Its name, conditions, exceptions or actions were changed here since the server last had
+    /// them (an Exchange server's rule, #2110): which change, counted from 1, so that an answer
+    /// for an earlier one doesn't take a later one for told; 0 when there is none. The whole rule
+    /// goes to the server then, written on the server's own copy of it.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edited: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A rule deleted here that its server is yet to be told about (#566).
@@ -835,8 +845,18 @@ impl Rule {
         self.server.as_ref().is_some_and(|s| s.read_only)
     }
 
-    /// Whether it was switched on or off, or moved, here since the server last had it.
+    /// Whether it was switched on or off, moved or changed here since the server last had it.
     pub fn changed_here(&self) -> bool {
-        self.server.as_ref().is_some_and(|s| !s.id.is_empty() && (self.enabled != s.synced_enabled || s.sequence != s.synced_sequence))
+        self.server
+            .as_ref()
+            .is_some_and(|s| !s.id.is_empty() && (self.enabled != s.synced_enabled || s.sequence != s.synced_sequence || s.edited != 0))
+    }
+
+    /// Mark it as changed here (its name, conditions, exceptions, actions or whether the rules
+    /// after it run), for its server to be told: a rule the server has, only (#2110).
+    pub fn mark_edited(&mut self) {
+        if let Some(server) = self.server.as_mut().filter(|s| !s.id.is_empty()) {
+            server.edited = server.edited.checked_add(1).unwrap_or(1);
+        }
     }
 }

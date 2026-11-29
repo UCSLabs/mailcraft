@@ -175,7 +175,8 @@ pub enum RuleOpKind {
     /// Make it, whole ([`RuleOp::body`]).
     #[default]
     Create,
-    /// Switch it on or off, or move it ([`RuleOp::enabled`], [`RuleOp::sequence`]).
+    /// Switch it on or off, or move it ([`RuleOp::enabled`], [`RuleOp::sequence`]), or change
+    /// it whole ([`RuleOp::body`], an Exchange server's rule, #2110).
     Update,
     Delete,
 }
@@ -194,9 +195,17 @@ pub struct RuleOp {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i32>,
-    /// For a creation: the rule, with what the server calls the folder it moves mail to.
+    /// For a creation, or a change of an Exchange server's rule (#2110): the rule, with what the
+    /// server calls the folder it moves mail to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<RemoteRule>,
+    /// For a change with a `body`: which change of the rule it is ([`crate::ServerRule::edited`]).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edit: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// What a host is to tell an account's server.
@@ -239,6 +248,9 @@ pub struct RuleOutcome {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i32>,
+    /// Which change of the rule it was, for one sent whole ([`RuleOp::edit`]); 0 for none.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub edit: u32,
     /// The status of the answer; 0 when there was none.
     pub status: u16,
     /// Why not, in a few words (never what was sent).

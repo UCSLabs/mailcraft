@@ -56,13 +56,16 @@ fn job(standin: &StandIn, ops: Vec<RuleOp>, remove: bool) -> RulesRun {
 /// Every reader of a rules answer, for the proptests of `hostile_tests`.
 pub(crate) fn read_rules(reply: &Reply) {
     let Some(get) = GetInboxRules::new(OWNER) else { return };
-    if let Ok(read) = get.answer(reply) {
+    if let Ok(mut read) = get.answer(reply) {
         let _ = read.download();
+        let names: Vec<(String, String)> = read.directory_names().into_iter().map(|dn| (dn, "ada@example.org".to_string())).collect();
+        read.resolved(&names);
         for rule in &read.rules {
             if let Some(e) = read.patched(&rule.id, Some(false), Some(3)) {
                 let _ = e.write();
             }
             let _ = crate::rules::rule_element(rule).map(|e| e.write());
+            let _ = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
         }
     }
     if let Some(update) = UpdateInboxRules::delete(OWNER, "x") {
@@ -208,6 +211,200 @@ fn a_rule_the_server_won_t_let_be_changed_is_read_only_and_never_written() {
     assert!(run.download.as_ref().unwrap().rules[0].read_only);
     assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
     assert!(standin.state().writes.is_empty());
+}
+
+/// The known rule (`dCsAAABjzvB=`) changed whole: a new name, a sender's word as well as its
+/// address, a move into a folder in place of the category, the same exception.
+fn known_rule_changed() -> RemoteRule {
+    RemoteRule {
+        name: "Newsletters, filed".into(),
+        sequence: 2,
+        conditions: vec![Condition::From(vec!["news@example.org".into()]), Condition::SubjectContains(vec!["weekly".into()])],
+        exceptions: vec![Condition::BodyContains(vec!["urgent".into()])],
+        actions: vec![Action::MarkRead],
+        move_to: INBOX_CHILD.into(),
+        stop: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_rule_changed_whole_goes_back_and_reads_as_it_was_changed() {
+    let standin = mailbox();
+    let body = known_rule_changed();
+    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(body.clone()), edit: 4, ..Default::default() }];
+    let run = job(&standin, ops, false);
+    let [done] = run.uploaded.outcomes.as_slice() else { panic!("{:?}", run.uploaded.outcomes) };
+    assert_eq!((done.result, done.edit, done.id.as_str()), (RuleResult::Done, 4, "dCsAAABjzvB="));
+    // Read again, it is as it was changed, under its own id, still switched off and second.
+    let download = run.download.unwrap();
+    let back = download.rules.iter().find(|r| r.id == "dCsAAABjzvB=").unwrap();
+    assert_eq!(back.name, body.name);
+    // (In the schema's order.)
+    assert_eq!(back.conditions, vec![Condition::SubjectContains(vec!["weekly".into()]), Condition::From(vec!["news@example.org".into()])]);
+    assert_eq!(back.exceptions, body.exceptions);
+    assert_eq!((back.actions.clone(), back.move_to.as_str(), back.stop), (vec![Action::MarkRead], INBOX_CHILD, true));
+    assert!(!back.enabled && back.sequence == 2 && back.unknown.is_empty());
+    // Written on the server's copy: the sender's address it had goes back as the server gave it.
+    let inner = standin.state().rules.rules[1].inner.clone();
+    assert!(inner.contains("<t:EmailAddress>news@example.org</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType>"), "{inner}");
+    assert!(!inner.contains("AssignCategories"), "{inner}");
+    // One operation, by id: a SetRuleOperation.
+    let state = standin.state();
+    assert_eq!(state.writes.iter().filter(|w| *w == "UpdateInboxRules").count(), 1);
+    assert!(state.requests.iter().any(|r| r.body.contains("<t:SetRuleOperation><t:Rule><t:RuleId>dCsAAABjzvB=</t:RuleId>")));
+}
+
+#[test]
+fn a_change_of_one_rule_leaves_an_outlook_rule_byte_for_byte_as_it_was() {
+    let standin = mailbox();
+    let ops = vec![RuleOp {
+        kind: RuleOpKind::Update,
+        rule: 11,
+        id: "dCsAAABjzvB=".into(),
+        body: Some(known_rule_changed()),
+        edit: 1,
+        ..Default::default()
+    }];
+    let run = job(&standin, ops, false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
+    let state = standin.state();
+    assert_eq!(state.rules.rules[0], StoredRule { id: "dCsAAABjzvA=".into(), inner: OUTLOOK_RULE.into() });
+    assert!(!state.requests.iter().any(|r| r.body.contains("dCsAAABjzvA=")));
+}
+
+#[test]
+fn a_rule_with_parts_not_known_here_or_that_can_t_be_changed_is_never_changed_whole() {
+    // The Outlook rule, with parts MailCraft has no name for: what it would lose is said.
+    let standin = mailbox();
+    let mut body = known_rule_changed();
+    body.name = "Board papers, changed".into();
+    let edit = |id: &str, body: &RemoteRule| {
+        vec![RuleOp { kind: RuleOpKind::Update, rule: 10, id: id.into(), body: Some(body.clone()), edit: 1, ..Default::default() }]
+    };
+    let run = job(&standin, edit("dCsAAABjzvA=", &body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
+    assert!(run.uploaded.outcomes[0].error.contains("doesn't know"), "{:?}", run.uploaded.outcomes[0]);
+    assert!(standin.state().writes.is_empty());
+    // One the server won't let be changed through the service.
+    let standin = mailbox();
+    standin.state().rules.rules[1].inner =
+        KNOWN_RULE.replace("<t:IsEnabled>false</t:IsEnabled>", "<t:IsEnabled>false</t:IsEnabled><t:IsNotSupported>true</t:IsNotSupported>");
+    let run = job(&standin, edit("dCsAAABjzvB=", &body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
+    assert!(standin.state().writes.is_empty());
+    // One too long to read whole.
+    let standin = mailbox();
+    standin.state().rules.rules[1].inner = KNOWN_RULE.replace("urgent", &"w".repeat(9_000));
+    let run = job(&standin, edit("dCsAAABjzvB=", &body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
+    assert!(standin.state().writes.is_empty());
+    // And a change the server's rules can't hold (a flag) is refused before anything is sent.
+    let standin = mailbox();
+    let flagging = RemoteRule { actions: vec![Action::Flag], ..known_rule_changed() };
+    let run = job(&standin, edit("dCsAAABjzvB=", &flagging), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
+    assert!(standin.state().writes.is_empty());
+    // Without the owner's yes, Outlook's copy keeps a change whole from going too.
+    let standin = mailbox();
+    standin.state().rules.outlook_copy = true;
+    let run = job(&standin, edit("dCsAAABjzvB=", &known_rule_changed()), false);
+    assert!(run.outlook_copy && run.uploaded.outcomes.is_empty());
+    assert!(standin.state().writes.is_empty());
+}
+
+/// A rule an on-premises server keeps of a person of its own organisation: named by directory
+/// name, routed `EX`, with the name the directory shows.
+const DN: &str = "/o=Example/ou=Exchange Administrative Group (FYDIBOHF23SPDLT)/cn=Recipients/cn=ada";
+fn ex_rule() -> String {
+    format!(
+        "<t:DisplayName>From Ada</t:DisplayName><t:Priority>3</t:Priority><t:IsEnabled>true</t:IsEnabled>\
+         <t:Conditions><t:FromAddresses><t:Address><t:Name>Ada Lovelace</t:Name><t:EmailAddress>{DN}</t:EmailAddress><t:RoutingType>EX</t:RoutingType>\
+         <t:MailboxType>Mailbox</t:MailboxType></t:Address></t:FromAddresses></t:Conditions>\
+         <t:Actions><t:MoveToFolder><t:FolderId Id=\"{INBOX_CHILD}\" ChangeKey=\"AQAAAA==\"/></t:MoveToFolder></t:Actions>"
+    )
+}
+
+/// The two rules of [`mailbox`] and the rule of an `EX` person; with `known`, the address list
+/// knows Ada by her directory name.
+fn ex_mailbox(known: bool) -> StandIn {
+    let standin = mailbox();
+    {
+        let mut state = standin.state();
+        state.rules.rules.push(StoredRule { id: "dCsAAABjzvD=".into(), inner: ex_rule() });
+        if known {
+            state.directory.push(crate::standin_directory::Person::new("Ada Lovelace", "ada@example.org"));
+            state.directory_names.push((DN.into(), "ada@example.org".into()));
+        }
+    }
+    standin
+}
+
+#[test]
+fn a_person_of_the_organisation_named_by_directory_name_is_read() {
+    // Resolved through the address list: the rule is on her SMTP address, every part known.
+    let standin = ex_mailbox(true);
+    let run = job(&standin, Vec::new(), false);
+    let download = run.download.unwrap();
+    let ada = download.rules.iter().find(|r| r.id == "dCsAAABjzvD=").unwrap();
+    assert_eq!(ada.conditions, vec![Condition::From(vec!["ada@example.org".into()])]);
+    assert!(ada.unknown.is_empty() && ada.move_to == INBOX_CHILD, "{:?}", ada.unknown);
+    // Not in the address list: the rule is on her directory name, as the server wrote it.
+    let standin = ex_mailbox(false);
+    let download = job(&standin, Vec::new(), false).download.unwrap();
+    let ada = download.rules.iter().find(|r| r.id == "dCsAAABjzvD=").unwrap();
+    assert_eq!(ada.conditions, vec![Condition::From(vec![DN.into()])]);
+    assert!(ada.unknown.is_empty());
+    // Nothing was written by reading.
+    assert!(standin.state().writes.is_empty());
+}
+
+#[test]
+fn a_person_named_by_directory_name_goes_back_as_the_server_gave_it() {
+    for known in [true, false] {
+        // A change of the rule's name and actions leaves its sender as the server wrote it.
+        let standin = ex_mailbox(known);
+        let read = job(&standin, Vec::new(), false).download.unwrap();
+        let mut body = read.rules.iter().find(|r| r.id == "dCsAAABjzvD=").cloned().unwrap();
+        body.name = "From Ada, read".into();
+        body.actions = vec![Action::MarkRead];
+        let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 12, id: "dCsAAABjzvD=".into(), body: Some(body), edit: 1, ..Default::default() }];
+        let run = job(&standin, ops, false);
+        assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
+        let inner = standin.state().rules.rules[2].inner.clone();
+        let sender = crate::standin_rules::canonical(&ex_rule());
+        let from = &sender[sender.find("<t:Conditions>").unwrap()..sender.find("</t:Conditions>").unwrap()];
+        assert!(inner.contains(from), "{known}: {inner}");
+        assert!(inner.contains("<t:DisplayName>From Ada, read</t:DisplayName>") && inner.contains("<t:MarkAsRead>true</t:MarkAsRead>"), "{inner}");
+        // The move to the folder it had goes back with its change key.
+        assert!(inner.contains("ChangeKey=\"AQAAAA==\""), "{inner}");
+        // A change of another rule leaves it byte for byte as it is.
+        let before = standin.state().rules.rules[2].clone();
+        let ops = vec![RuleOp {
+            kind: RuleOpKind::Update,
+            rule: 11,
+            id: "dCsAAABjzvB=".into(),
+            body: Some(known_rule_changed()),
+            edit: 1,
+            ..Default::default()
+        }];
+        assert_eq!(job(&standin, ops, false).uploaded.outcomes[0].result, RuleResult::Done);
+        assert_eq!(standin.state().rules.rules[2], before);
+        assert_eq!(standin.state().rules.rules[0], StoredRule { id: "dCsAAABjzvA=".into(), inner: OUTLOOK_RULE.into() });
+    }
+    // Changed to another person, the list is written anew, a directory name routed as one.
+    let standin = ex_mailbox(false);
+    let body = RemoteRule {
+        name: "From Ada or Bea".into(),
+        conditions: vec![Condition::From(vec![DN.into(), "bea@example.org".into()])],
+        move_to: INBOX_CHILD.into(),
+        ..Default::default()
+    };
+    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 12, id: "dCsAAABjzvD=".into(), body: Some(body), edit: 1, ..Default::default() }];
+    assert_eq!(job(&standin, ops, false).uploaded.outcomes[0].result, RuleResult::Done);
+    let inner = standin.state().rules.rules[2].inner.clone();
+    assert!(inner.contains(&format!("<t:EmailAddress>{DN}</t:EmailAddress><t:RoutingType>EX</t:RoutingType>")), "{inner}");
+    assert!(inner.contains("<t:EmailAddress>bea@example.org</t:EmailAddress></t:Address>"), "{inner}");
 }
 
 #[test]

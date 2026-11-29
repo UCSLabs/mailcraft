@@ -44,10 +44,13 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
                 }
             }
             if let Some(get) = GetInboxRules::new("owner@example.org")
-                && let Ok(read) = get.answer(&reply)
+                && let Ok(mut read) = get.answer(&reply)
             {
                 let _ = read.download();
+                let names: Vec<(String, String)> = read.directory_names().into_iter().map(|dn| (dn, "ada@example.org".to_string())).collect();
+                read.resolved(&names);
                 for rule in &read.rules {
+                    let _ = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
                     if let Some(element) = read.patched(&rule.id, Some(false), Some(2)) {
                         let _ = element.write();
                     }

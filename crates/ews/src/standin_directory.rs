@@ -60,10 +60,15 @@ impl State {
         let full = operation.attribute("ReturnFullContactData") == Some("true");
         // (Only the address list is searched with `ActiveDirectory`: this stand-in's mailbox has no
         // contacts that another scope would add.)
+        // (A directory name, whole, is the person it names.)
+        let named = self.directory_names.iter().find(|(dn, _)| dn.to_lowercase() == text).map(|(_, email)| email.to_lowercase());
         let found: Vec<&Person> = self
             .directory
             .iter()
-            .filter(|p| p.name.to_lowercase().split_whitespace().any(|word| word.starts_with(&text)) || p.email.to_lowercase().starts_with(&text))
+            .filter(|p| match &named {
+                Some(email) => p.email.to_lowercase() == *email,
+                None => p.name.to_lowercase().split_whitespace().any(|word| word.starts_with(&text)) || p.email.to_lowercase().starts_with(&text),
+            })
             .collect();
         if found.is_empty() {
             let message = "<m:ResolveNamesResponseMessage ResponseClass=\"Error\"><m:MessageText>No results were found.</m:MessageText>\

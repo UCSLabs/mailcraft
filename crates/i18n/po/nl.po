@@ -17336,7 +17336,10 @@ msgid ""
 "The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
 "\n"
 "Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
-msgstr "De Exchange-server heeft de Outlook-kopie van de regels van {address}, en wijzigt regels pas zodra die Outlook-kopie van de regels is verwijderd. De regels zelf blijven op de server en blijven werken, en MailCraft toont ze; wat alleen in de Outlook-kopie van de regels stond, zoals regels die op één computer worden uitgevoerd, gaat verloren.\n\nTot u het toestaat, blijven nieuwe regels en wijzigingen op deze computer en worden ze hier uitgevoerd, en de Outlook-kopie van de regels blijft zoals ze is."
+msgstr ""
+"De Exchange-server heeft de Outlook-kopie van de regels van {address}, en wijzigt regels pas zodra die Outlook-kopie van de regels is verwijderd. De regels zelf blijven op de server en blijven werken, en MailCraft toont ze; wat alleen in de Outlook-kopie van de regels stond, zoals regels die op één computer worden uitgevoerd, gaat verloren.\n"
+"\n"
+"Tot u het toestaat, blijven nieuwe regels en wijzigingen op deze computer en worden ze hier uitgevoerd, en de Outlook-kopie van de regels blijft zoals ze is."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

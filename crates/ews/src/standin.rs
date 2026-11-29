@@ -249,6 +249,9 @@ pub struct State {
     /// The organisation's address list, for `ResolveNames` (#1262) and its Offline Address Book
     /// (#1393).
     pub directory: Vec<crate::standin_directory::Person>,
+    /// The directory names (`/o=…/cn=…`) of people of [`State::directory`], by their address:
+    /// `ResolveNames` finds the person of a whole one (#2110, the rules' `EX` people).
+    pub directory_names: Vec<(String, String)>,
     /// How the Offline Address Book is published ([`crate::standin_oab`]).
     pub oab: crate::standin_oab::Publishing,
     /// The mailbox's automatic replies (#2110), for `GetUserOofSettings` and `SetUserOofSettings`
@@ -335,6 +338,7 @@ impl Default for State {
             omits_recipients: false,
             versions: Vec::new(),
             directory: Vec::new(),
+            directory_names: Vec::new(),
             oab: crate::standin_oab::Publishing::default(),
             oof: crate::standin_oof::Oof::default(),
             rules: crate::standin_rules::Rules::default(),

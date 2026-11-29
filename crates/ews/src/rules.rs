@@ -13,11 +13,14 @@
 //!
 //! **Writing** goes by `RuleId`, one operation a request, so that what the server made of each is
 //! known: a rule made here (`CreateRuleOperation`, whole, from what MailCraft knows), deleted
-//! (`DeleteRuleOperation`), or switched on or off or moved (`SetRuleOperation`). The schema's
-//! `SetRuleOperation` replaces the whole rule, so a switch or a move is made on the server's own
-//! copy of the rule, read just before, with only `IsEnabled` or `Priority` changed and everything
-//! else written back as the server gave it ([`ServerRules::patched`]): a rule made in Outlook keeps
-//! its parts, known here or not. One that couldn't be read whole is never written back.
+//! (`DeleteRuleOperation`), or switched on or off, moved or changed (`SetRuleOperation`). The
+//! schema's `SetRuleOperation` replaces the whole rule, so a switch or a move is made on the
+//! server's own copy of the rule, read just before, with only `IsEnabled` or `Priority` changed
+//! and everything else written back as the server gave it ([`ServerRules::patched`]): a rule made
+//! in Outlook keeps its parts, known here or not. A change of the rule's name, conditions,
+//! exceptions or actions is made on that copy too ([`ServerRules::edited`]), only of a rule every
+//! part of which is known here and that the service may change; what the change leaves as it was
+//! goes back as the server gave it. One that couldn't be read whole is never written back.
 //!
 //! **Outlook's own copy.** A mailbox Outlook has kept rules in may hold them a second time, in a
 //! form of Outlook's own (`OutlookRuleBlobExists`). The service changes rules only if that copy is
@@ -67,6 +70,9 @@ pub struct ServerRules {
     pub outlook_copy: bool,
     /// Each rule's element as the server wrote it, by id.
     raw: Vec<(String, Node)>,
+    /// The Exchange directory names (`EX`, `/o=…/cn=…`) of people the rules name, with the SMTP
+    /// address the directory gave for each ([`ServerRules::resolved`]).
+    names: Vec<(String, String)>,
 }
 
 impl std::fmt::Debug for ServerRules {
@@ -109,10 +115,121 @@ impl ServerRules {
         Some(element)
     }
 
+    /// The rule `id` as the server has it, changed whole into `body` (its name, conditions,
+    /// exceptions, actions and whether the rules after it run), with `enabled` and `priority`
+    /// changed where given: the element for a `SetRuleOperation` (#2110). It is written on the
+    /// server's own copy: the rule's id, and each condition, exception and move or copy that the
+    /// change leaves as it was, go back as the server gave them (a person's name beside an address,
+    /// a folder's change key). Refused, with why, for a rule the server doesn't have, one with a
+    /// part this version doesn't know or that the service may not change (writing it whole would
+    /// lose what isn't known here), one that couldn't be read whole, and a change that is no rule
+    /// the server could have.
+    pub fn edited(&self, id: &str, body: &RemoteRule, enabled: Option<bool>, priority: Option<i32>) -> Result<Element, &'static str> {
+        let (_, node) = self.raw.iter().find(|(had, _)| had == id).ok_or(NOT_WHOLE)?;
+        let rule = self.rules.iter().find(|r| r.id == id).ok_or(NOT_WHOLE)?;
+        if rule.read_only || node.child_in(TYPES, "IsNotSupported").is_some_and(|n| is_true(&n.text)) {
+            return Err("the server doesn't let this rule be changed");
+        }
+        if !rule.unknown.is_empty() {
+            return Err("the server's copy of this rule has parts MailCraft doesn't know, which writing it whole would lose");
+        }
+        whole(body)?;
+        let conditions = predicate_list(&body.conditions, false)?;
+        let exceptions = predicate_list(&body.exceptions, true)?;
+        let part = |name: &str| node.child_in(TYPES, name);
+        let actions = actions_element(body, part("Actions"))?;
+        // Every part of the server's copy has its place in what is written back.
+        if node.children.iter().any(|c| *c.namespace != *TYPES || !RULE_PARTS.contains(&c.name.as_str())) {
+            return Err(NOT_WHOLE);
+        }
+        let back = |name: &str| part(name).and_then(|n| written_back(n, 0)).ok_or(NOT_WHOLE);
+        let priority = match priority {
+            Some(p) => Element::new("t:Priority").text(&p.max(1).to_string()),
+            None => back("Priority")?,
+        };
+        let enabled = match enabled {
+            Some(on) => Element::new("t:IsEnabled").text(if on { "true" } else { "false" }),
+            None => back("IsEnabled")?,
+        };
+        let mut element = Element::new("t:Rule")
+            .child(back("RuleId")?)
+            .child(Element::new("t:DisplayName").text(&body.name))
+            .child(priority)
+            .child(enabled)
+            .child(kept_predicates("t:Conditions", part("Conditions"), &conditions, &self.names)?);
+        if !exceptions.is_empty() {
+            element = element.child(kept_predicates("t:Exceptions", part("Exceptions"), &exceptions, &self.names)?);
+        }
+        Ok(element.child(actions))
+    }
+
+    /// The Exchange directory names (`EX`, `/o=…/cn=…`) of the people the rules' conditions and
+    /// exceptions name, each once, that aren't resolved yet: for `ResolveNames`.
+    pub fn directory_names(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (_, node) in &self.raw {
+            for part in ["Conditions", "Exceptions"].iter().filter_map(|name| node.child_in(TYPES, name)) {
+                for list in part.children.iter().filter(|c| c.is(TYPES, "FromAddresses") || c.is(TYPES, "SentToAddresses")) {
+                    for address in list.children.iter().filter(|c| c.is(TYPES, "Address")) {
+                        if let Some(Person::Directory(dn)) = person_of(address)
+                            && !out.iter().any(|had| had.eq_ignore_ascii_case(&dn))
+                            && !self.names.iter().any(|(had, _)| had.eq_ignore_ascii_case(&dn))
+                        {
+                            out.push(dn);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The rules read again with the SMTP address the directory gave for each of `names` (a
+    /// directory name and its address): a condition on such a person is on that address. What is
+    /// written back of a condition left as it was is still what the server gave
+    /// ([`ServerRules::edited`]).
+    pub fn resolved(&mut self, names: &Names) {
+        for (dn, email) in names {
+            if !self.names.iter().any(|(had, _)| had.eq_ignore_ascii_case(dn)) && self.names.len() < MAX_NAMES {
+                self.names.push((dn.clone(), email.clone()));
+            }
+        }
+        self.rules = self.raw.iter().filter_map(|(_, node)| rule_of(node, &self.names)).collect();
+    }
+
+    /// The directory names resolved so far, for the next read of the same job.
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+
     /// As the engine takes it in (`sync.applyRules`).
     pub fn download(&self) -> RulesDownload {
         RulesDownload { complete: self.complete, rules: self.rules.clone(), ..Default::default() }
     }
+}
+
+/// Why a rule isn't written back: something of the server's copy wasn't read whole.
+const NOT_WHOLE: &str = "the server's copy of this rule couldn't be read whole, so it isn't written back";
+
+/// The children of a `Rule`, in the schema's order ([MS-OXWSRULES] `RuleType`).
+const RULE_PARTS: [&str; 9] =
+    ["RuleId", "DisplayName", "Priority", "IsEnabled", "IsNotSupported", "IsInError", "Conditions", "Exceptions", "Actions"];
+
+/// `Conditions` or `Exceptions` of a rule changed whole: each of `list` as the server's copy
+/// (`had`) has it when it is the same there, read whole; else as MailCraft writes it.
+fn kept_predicates(name: &str, had: Option<&Node>, list: &[(&'static str, Condition)], names: &Names) -> Result<Element, &'static str> {
+    let mut e = Element::new(name);
+    for (kind, condition) in list {
+        let same = had
+            .and_then(|h| h.children.iter().find(|c| c.is(TYPES, kind)))
+            .filter(|c| condition_of(c, names).as_ref() == Some(condition))
+            .and_then(|c| written_back(c, 0));
+        e = e.child(match same {
+            Some(element) => element,
+            None => predicate(condition)?.1,
+        });
+    }
+    Ok(e)
 }
 
 /// `node` as it was read, for writing back; None when anything of it wasn't read whole.
@@ -177,7 +294,7 @@ impl GetInboxRules {
                 out.complete = false;
                 break;
             }
-            match rule_of(node) {
+            match rule_of(node, &[]) {
                 Some(rule) if !out.rules.iter().any(|had| had.id == rule.id) => {
                     out.raw.push((rule.id.clone(), node.clone()));
                     out.rules.push(rule);
@@ -210,29 +327,58 @@ fn words_of(node: &Node) -> Option<Vec<String>> {
     (!words.is_empty()).then_some(words)
 }
 
-/// The addresses of an `ArrayOfEmailAddressesType`, each by its address alone; none when one has
-/// none, or one that isn't an Internet address (an Exchange organisation's own, `/o=…/cn=…`).
-fn addresses_of(node: &Node) -> Option<Vec<String>> {
+/// The directory names resolved to SMTP addresses: each a directory name (`/o=…/cn=…`) and its
+/// address.
+pub type Names = [(String, String)];
+
+/// Most directory names one job resolves (each is a request of its own).
+pub const MAX_NAMES: usize = 50;
+/// The longest Exchange directory name taken.
+const MAX_DN: usize = 1024;
+
+/// Who an `EmailAddressType` names ([MS-OXWSCDATA]): an Internet address (routed `SMTP`, or with
+/// no routing given), or a person of the Exchange organisation by its directory name (routed
+/// `EX`, an X500 `/o=…/cn=…`), as on-premises servers write their own people.
+#[derive(Debug, PartialEq, Eq)]
+enum Person {
+    Smtp(String),
+    Directory(String),
+}
+
+fn person_of(address: &Node) -> Option<Person> {
+    let routing = address.child_in(TYPES, "RoutingType").map(|n| n.text.trim()).filter(|r| !r.is_empty()).unwrap_or("SMTP");
+    let email = address.child_in(TYPES, "EmailAddress").filter(|n| !n.text_cut).map(|n| n.text.trim())?;
+    if routing.eq_ignore_ascii_case("SMTP") {
+        let fine = email.chars().count() <= mailcraft_model::MAX_ADDRESS && mailcraft_model::search::is_address(email);
+        return fine.then(|| Person::Smtp(email.to_string()));
+    }
+    let directory = routing.eq_ignore_ascii_case("EX")
+        && email.starts_with('/')
+        && email.len() <= MAX_DN
+        && email.chars().all(|c| !c.is_control() && c != '\u{fffd}');
+    directory.then(|| Person::Directory(email.to_string()))
+}
+
+/// The addresses of an `ArrayOfEmailAddressesType`, each by its address alone: an Internet
+/// address as given, a person of the organisation by the SMTP address the directory gave for its
+/// directory name (`names`), else by that name as the server wrote it. None when it holds none, or
+/// an entry that names nobody this way.
+fn addresses_of(node: &Node, names: &Names) -> Option<Vec<String>> {
     let mut addresses = Vec::new();
     for child in &node.children {
         if !child.is(TYPES, "Address") {
             return None;
         }
-        let routing = child.child_in(TYPES, "RoutingType").map_or("SMTP", |n| n.text.trim());
-        let address = child.child_in(TYPES, "EmailAddress").map(|n| n.text.trim().to_string())?;
-        if !routing.eq_ignore_ascii_case("SMTP")
-            || address.chars().count() > mailcraft_model::MAX_ADDRESS
-            || !mailcraft_model::search::is_address(&address)
-        {
-            return None;
-        }
-        addresses.push(address);
+        addresses.push(match person_of(child)? {
+            Person::Smtp(address) => address,
+            Person::Directory(dn) => names.iter().find(|(had, _)| had.eq_ignore_ascii_case(&dn)).map_or(dn, |(_, email)| email.clone()),
+        });
     }
     (!addresses.is_empty()).then_some(addresses)
 }
 
 /// A condition of the schema's name, when this version knows it whole.
-fn condition_of(node: &Node) -> Option<Condition> {
+fn condition_of(node: &Node, names: &Names) -> Option<Condition> {
     let yes = node.children.is_empty() && is_true(&node.text);
     match node.name.as_str() {
         "ContainsSenderStrings" => words_of(node).map(Condition::FromContains),
@@ -242,8 +388,8 @@ fn condition_of(node: &Node) -> Option<Condition> {
         "ContainsSubjectOrBodyStrings" => words_of(node).map(Condition::SubjectOrBodyContains),
         "ContainsHeaderStrings" => words_of(node).map(Condition::HeaderContains),
         "Categories" => words_of(node).map(Condition::Category),
-        "FromAddresses" => addresses_of(node).map(Condition::From),
-        "SentToAddresses" => addresses_of(node).map(Condition::SentTo),
+        "FromAddresses" => addresses_of(node, names).map(Condition::From),
+        "SentToAddresses" => addresses_of(node, names).map(Condition::SentTo),
         "HasAttachments" if yes => Some(Condition::HasAttachment),
         "Importance" => Importance::parse(&node.text).map(Condition::Importance),
         "Sensitivity" => Sensitivity::parse(&node.text).map(Condition::Sensitivity),
@@ -277,10 +423,10 @@ fn said(node: &Node) -> bool {
 
 /// The conditions of `Conditions` or `Exceptions`, with the names of those this version doesn't
 /// know, each after `prefix`.
-fn conditions_of(node: Option<&Node>, prefix: &str, unknown: &mut Vec<String>) -> Vec<Condition> {
+fn conditions_of(node: Option<&Node>, prefix: &str, unknown: &mut Vec<String>, names: &Names) -> Vec<Condition> {
     let mut conditions = Vec::new();
     for part in node.map_or(&[][..], |n| n.children.as_slice()).iter().filter(|n| said(n)) {
-        match condition_of(part).filter(|_| *part.namespace == *TYPES) {
+        match condition_of(part, names).filter(|_| *part.namespace == *TYPES) {
             Some(c) => conditions.push(c),
             None => unknown.push(format!("{prefix}{}", part.name)),
         }
@@ -297,7 +443,7 @@ fn folder_of(node: &Node) -> Option<String> {
     one.attribute("Id").map(str::trim).filter(|id| valid_id(id)).map(str::to_string)
 }
 
-fn rule_of(node: &Node) -> Option<RemoteRule> {
+fn rule_of(node: &Node, names: &Names) -> Option<RemoteRule> {
     let id = node.child_in(TYPES, "RuleId").map(|n| n.text.trim().to_string()).filter(|id| valid_id(id))?;
     let flag = |name: &str| node.child_in(TYPES, name).is_some_and(|n| is_true(&n.text));
     let mut rule = RemoteRule {
@@ -309,12 +455,12 @@ fn rule_of(node: &Node) -> Option<RemoteRule> {
         error: flag("IsInError"),
         ..Default::default()
     };
-    rule.conditions = conditions_of(node.child_in(TYPES, "Conditions"), "", &mut rule.unknown);
+    rule.conditions = conditions_of(node.child_in(TYPES, "Conditions"), "", &mut rule.unknown, names);
     // A rule of the server without conditions acts on every message: not one a rule here is.
     if rule.conditions.is_empty() && rule.unknown.is_empty() {
         rule.unknown.push("Conditions".into());
     }
-    rule.exceptions = conditions_of(node.child_in(TYPES, "Exceptions"), "Exceptions.", &mut rule.unknown);
+    rule.exceptions = conditions_of(node.child_in(TYPES, "Exceptions"), "Exceptions.", &mut rule.unknown, names);
     let actions = node.child_in(TYPES, "Actions").map_or(&[][..], |n| n.children.as_slice());
     for part in actions.iter().filter(|n| said(n)) {
         let yes = part.children.is_empty() && is_true(&part.text);
@@ -365,7 +511,13 @@ fn predicate(condition: &Condition) -> Result<(&'static str, Element), &'static 
     fn people(name: &'static str, list: &[String]) -> (&'static str, Element) {
         let mut e = Element::new(&format!("t:{name}"));
         for a in list {
-            e = e.child(Element::new("t:Address").child(Element::new("t:EmailAddress").text(a)));
+            // (A person of the organisation known only by its directory name goes as the server
+            // names it.)
+            let mut address = Element::new("t:Address").child(Element::new("t:EmailAddress").text(a));
+            if a.starts_with('/') {
+                address = address.child(Element::new("t:RoutingType").text("EX"));
+            }
+            e = e.child(address);
         }
         (name, e)
     }
@@ -460,6 +612,15 @@ const PREDICATES: &[&str] = &[
 /// (exceptions, any of which leaves a message alone), two of a kind that list words or people
 /// are one list of them; two the same are one.
 fn predicates(name: &str, parts: &[Condition], merge: bool) -> Result<Element, &'static str> {
+    let mut e = Element::new(name);
+    for (_, condition) in &predicate_list(parts, merge)? {
+        e = e.child(predicate(condition)?.1);
+    }
+    Ok(e)
+}
+
+/// The conditions [`predicates`] writes, each with its schema's name, in the schema's order.
+fn predicate_list(parts: &[Condition], merge: bool) -> Result<Vec<(&'static str, Condition)>, &'static str> {
     let mut kept: Vec<(&'static str, Condition)> = Vec::new();
     for part in parts {
         let (kind, _) = predicate(part)?;
@@ -485,15 +646,29 @@ fn predicates(name: &str, parts: &[Condition], merge: bool) -> Result<Element, &
         }
     }
     kept.sort_by_key(|(kind, _)| PREDICATES.iter().position(|p| p == kind).unwrap_or(usize::MAX));
-    let mut e = Element::new(name);
-    for (_, condition) in &kept {
-        e = e.child(predicate(condition)?.1);
-    }
-    Ok(e)
+    Ok(kept)
 }
 
 /// The `t:Rule` of a rule to be made on the server, or why it can't be.
 pub fn rule_element(rule: &RemoteRule) -> Result<Element, &'static str> {
+    whole(rule)?;
+    let conditions = predicates("t:Conditions", &rule.conditions, false)?;
+    let exceptions = predicates("t:Exceptions", &rule.exceptions, true)?;
+    let actions = actions_element(rule, None)?;
+    let mut element = Element::new("t:Rule")
+        .child(Element::new("t:DisplayName").text(&rule.name))
+        .child(Element::new("t:Priority").text(&rule.sequence.max(1).to_string()))
+        .child(Element::new("t:IsEnabled").text(if rule.enabled { "true" } else { "false" }))
+        .child(conditions);
+    if !rule.exceptions.is_empty() {
+        element = element.child(exceptions);
+    }
+    Ok(element.child(actions))
+}
+
+/// Why `rule` is no rule to write on the server (a part not known here, no condition, nothing
+/// done), or Ok.
+fn whole(rule: &RemoteRule) -> Result<(), &'static str> {
     if !rule.unknown.is_empty() {
         return Err("a rule with parts this version doesn't know isn't made again");
     }
@@ -503,8 +678,12 @@ pub fn rule_element(rule: &RemoteRule) -> Result<Element, &'static str> {
     if rule.actions.is_empty() && rule.move_to.is_empty() && rule.copy_to.is_empty() {
         return Err("a rule that does nothing isn't made on the server");
     }
-    let conditions = predicates("t:Conditions", &rule.conditions, false)?;
-    let exceptions = predicates("t:Exceptions", &rule.exceptions, true)?;
+    Ok(())
+}
+
+/// The `t:Actions` of a rule to be written on the server, or why it can't be. A move or a copy to
+/// the folder the server's copy (`had`, its `Actions`) already names goes back as it was there.
+fn actions_element(rule: &RemoteRule, had: Option<&Node>) -> Result<Element, &'static str> {
     let mut categories: Vec<&str> = Vec::new();
     let mut mark_read = false;
     let mut delete = false;
@@ -543,7 +722,13 @@ pub fn rule_element(rule: &RemoteRule) -> Result<Element, &'static str> {
         }
         actions = actions.child(e);
     }
-    let folder = |name: &str, id: &str| Element::new(name).child(Element::new("t:FolderId").attr("Id", id));
+    let folder = |name: &str, id: &str| {
+        let local = name.trim_start_matches("t:");
+        had.and_then(|h| h.children.iter().find(|c| c.is(TYPES, local)))
+            .filter(|c| folder_of(c).as_deref() == Some(id))
+            .and_then(|c| written_back(c, 0))
+            .unwrap_or_else(|| Element::new(name).child(Element::new("t:FolderId").attr("Id", id)))
+    };
     if !rule.copy_to.is_empty() {
         actions = actions.child(folder("t:CopyToFolder", &rule.copy_to));
     }
@@ -562,15 +747,7 @@ pub fn rule_element(rule: &RemoteRule) -> Result<Element, &'static str> {
     if rule.stop {
         actions = actions.child(Element::new("t:StopProcessingRules").text("true"));
     }
-    let mut element = Element::new("t:Rule")
-        .child(Element::new("t:DisplayName").text(&rule.name))
-        .child(Element::new("t:Priority").text(&rule.sequence.max(1).to_string()))
-        .child(Element::new("t:IsEnabled").text(if rule.enabled { "true" } else { "false" }))
-        .child(conditions);
-    if !rule.exceptions.is_empty() {
-        element = element.child(exceptions);
-    }
-    Ok(element.child(actions))
+    Ok(actions)
 }
 
 /// One `UpdateInboxRules` request: one operation, for the mailbox of one address.
@@ -691,6 +868,9 @@ pub async fn rules<E: HttpExchange>(
             return run;
         }
     };
+    // The people of the organisation the rules name by directory name, by their SMTP address.
+    let names = directory_addresses(client, exchange, &server, cancel, wait).await;
+    server.resolved(&names);
     let ops: Vec<&RuleOp> = upload.ops.iter().take(MAX_RULE_OPS).collect();
     if !ops.is_empty() && server.outlook_copy && !remove_outlook_copy {
         run.outlook_copy = true;
@@ -703,6 +883,7 @@ pub async fn rules<E: HttpExchange>(
                 result,
                 enabled: op.enabled,
                 sequence: op.sequence,
+                edit: op.edit,
                 error: error.into(),
                 ..Default::default()
             };
@@ -712,6 +893,22 @@ pub async fn rules<E: HttpExchange>(
                     rule.tidy();
                     match rule_element(&rule) {
                         Ok(element) => UpdateInboxRules::create(address, element),
+                        Err(why) => {
+                            run.uploaded.outcomes.push(outcome(RuleResult::Refused, why));
+                            continue;
+                        }
+                    }
+                }
+                // A change whole, written on the server's own copy (#2110).
+                RuleOpKind::Update if let Some(body) = op.body.as_ref() => {
+                    if !server.rules.iter().any(|r| r.id == op.id) {
+                        run.uploaded.outcomes.push(gone_or_unread(&server, &outcome));
+                        continue;
+                    }
+                    let mut body = body.clone();
+                    body.tidy();
+                    match server.edited(&op.id, &body, op.enabled, op.sequence) {
+                        Ok(element) => UpdateInboxRules::set(address, element),
                         Err(why) => {
                             run.uploaded.outcomes.push(outcome(RuleResult::Refused, why));
                             continue;
@@ -730,10 +927,7 @@ pub async fn rules<E: HttpExchange>(
                     match server.patched(&op.id, op.enabled, op.sequence) {
                         Some(element) => UpdateInboxRules::set(address, element),
                         None => {
-                            run.uploaded.outcomes.push(outcome(
-                                RuleResult::Refused,
-                                "the server's copy of this rule couldn't be read whole, so it isn't written back",
-                            ));
+                            run.uploaded.outcomes.push(outcome(RuleResult::Refused, NOT_WHOLE));
                             continue;
                         }
                     }
@@ -761,7 +955,8 @@ pub async fn rules<E: HttpExchange>(
                         // The answer says nothing of the new rule's id: the one the server has now
                         // that it didn't before, of that name.
                         match ask(client, exchange, &get.element(), &|r| get.answer(r), cancel, wait).await {
-                            Ok(after) => {
+                            Ok(mut after) => {
+                                after.resolved(&names);
                                 let name = op.body.as_ref().map(|r| r.name.trim().to_string()).unwrap_or_default();
                                 let new = after.rules.iter().find(|r| !server.rules.iter().any(|had| had.id == r.id) && r.name.trim() == name);
                                 match new {
@@ -839,12 +1034,41 @@ pub async fn rules<E: HttpExchange>(
         return run;
     }
     match ask(client, exchange, &get.element(), &|r| get.answer(r), cancel, wait).await {
-        Ok(after) => run.download = Some(after.download()),
+        Ok(mut after) => {
+            after.resolved(&names);
+            run.download = Some(after.download());
+        }
         Err(e) => {
             run.error.get_or_insert(e);
         }
     }
     run
+}
+
+/// The SMTP address of each person `server`'s rules name by directory name (`EX`), as the
+/// organisation's address list gives it (`ResolveNames`), at most [`MAX_NAMES`] of them: a name
+/// the list gives no single address for, or that couldn't be looked up, is left as it is.
+async fn directory_addresses<E: HttpExchange>(
+    client: &Client,
+    exchange: &E,
+    server: &ServerRules,
+    cancel: &AtomicBool,
+    wait: &mut dyn FnMut(u32) -> bool,
+) -> Vec<(String, String)> {
+    let mut names = Vec::new();
+    for dn in server.directory_names().into_iter().take(MAX_NAMES) {
+        // (One too long to look up whole isn't looked up by a part of it.)
+        if dn.chars().count() > crate::resolve::MAX_LOOKUP {
+            continue;
+        }
+        let Some(lookup) = crate::resolve::ResolveNames::new(&dn) else { continue };
+        if let Ok(found) = ask(client, exchange, &lookup.element(), &|r| lookup.answer(r), cancel, wait).await
+            && let [one] = found.candidates.as_slice()
+        {
+            names.push((dn, one.email.clone()));
+        }
+    }
+    names
 }
 
 /// What became of a change of a rule the server's list doesn't have: gone, when the list was read

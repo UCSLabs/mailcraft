@@ -17896,7 +17896,10 @@ msgid ""
 "The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
 "\n"
 "Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
-msgstr "Exchange 服务器保存着 {address} 规则的 Outlook 副本，只有删除规则的 Outlook 副本后，服务器才会更改规则。规则本身会保留在服务器上并继续运行，MailCraft 会显示它们；只存在于规则的 Outlook 副本中的内容（例如只在一台计算机上运行的规则）将会丢失。\n\n在您允许之前，新规则和更改会保留在这台计算机上并在此运行，规则的 Outlook 副本保持不变。"
+msgstr ""
+"Exchange 服务器保存着 {address} 规则的 Outlook 副本，只有删除规则的 Outlook 副本后，服务器才会更改规则。规则本身会保留在服务器上并继续运行，MailCraft 会显示它们；只存在于规则的 Outlook 副本中的内容（例如只在一台计算机上运行的规则）将会丢失。\n"
+"\n"
+"在您允许之前，新规则和更改会保留在这台计算机上并在此运行，规则的 Outlook 副本保持不变。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

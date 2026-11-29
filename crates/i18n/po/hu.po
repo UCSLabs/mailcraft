@@ -17899,7 +17899,10 @@ msgid ""
 "The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
 "\n"
 "Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
-msgstr "Az Exchange-kiszolgáló tárolja {address} szabályainak Outlook-másolatát, és csak akkor módosítja a szabályokat, ha a szabályok Outlook-másolatát eltávolítják. Maguk a szabályok a kiszolgálón maradnak és tovább működnek, a MailCraft pedig megjeleníti őket; ami csak a szabályok Outlook-másolatában volt meg, például az egyetlen számítógépen futó szabályok, elvész.\n\nAmíg nem engedélyezi, az új szabályok és módosítások ezen a számítógépen maradnak és itt futnak, a szabályok Outlook-másolata pedig érintetlen marad."
+msgstr ""
+"Az Exchange-kiszolgáló tárolja {address} szabályainak Outlook-másolatát, és csak akkor módosítja a szabályokat, ha a szabályok Outlook-másolatát eltávolítják. Maguk a szabályok a kiszolgálón maradnak és tovább működnek, a MailCraft pedig megjeleníti őket; ami csak a szabályok Outlook-másolatában volt meg, például az egyetlen számítógépen futó szabályok, elvész.\n"
+"\n"
+"Amíg nem engedélyezi, az új szabályok és módosítások ezen a számítógépen maradnak és itt futnak, a szabályok Outlook-másolata pedig érintetlen marad."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

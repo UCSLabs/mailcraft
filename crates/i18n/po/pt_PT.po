@@ -17930,7 +17930,10 @@ msgid ""
 "The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
 "\n"
 "Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
-msgstr "O servidor Exchange guarda a cópia do Outlook das regras de {address} e só altera regras depois de a cópia do Outlook das regras ser removida. As regras em si continuam no servidor e a funcionar, e o MailCraft mostra-as; o que só a cópia do Outlook das regras tinha, como regras que correm num único computador, perde-se.\n\nAté o permitir, as regras novas e as alterações ficam neste computador e funcionam aqui, e a cópia do Outlook das regras fica como está."
+msgstr ""
+"O servidor Exchange guarda a cópia do Outlook das regras de {address} e só altera regras depois de a cópia do Outlook das regras ser removida. As regras em si continuam no servidor e a funcionar, e o MailCraft mostra-as; o que só a cópia do Outlook das regras tinha, como regras que correm num único computador, perde-se.\n"
+"\n"
+"Até o permitir, as regras novas e as alterações ficam neste computador e funcionam aqui, e a cópia do Outlook das regras fica como está."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
