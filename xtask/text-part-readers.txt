@@ -51,7 +51,7 @@ apps/mailcraft/src/graph_mail_flow.rs 5  # #[cfg(test)] module
 apps/mailcraft/src/jmap_mail_flow.rs 2  # #[cfg(test)] module
 crates/engine/examples/mailbox_bench.rs 1  # a benchmark
 crates/engine/src/cmd/calendar/invitation.rs 6  # inline tests
-crates/net/src/sync.rs 7  # inline tests (a too-large note) and the note; fetched bytes
+crates/net/src/sync.rs 8  # inline tests (a too-large note) and the note; fetched bytes (the start of a message kept as its preview, #653)
 crates/ui-egui/src/keep_offline.rs 3  # inline test; test messages made
 
 
@@ -73,7 +73,7 @@ crates/net/src/graph/rules.rs 4  # a Graph rule's request body; a request's body
 crates/net/src/graph/standin.rs 3  # the Graph stand-in server (a test server); the fake Graph server's bodies; its events' bodies
 crates/net/src/graph/standin/messages.rs 1  # the Graph stand-in server (a test server)
 crates/openpgp/src/armour.rs 5  # an armour reader's own Body type (and an Option of it)
-crates/proto/src/imap/mod.rs 6  # IMAP command parts (Part::Text of a command line); a fetched message's bytes
+crates/proto/src/imap/mod.rs 7  # IMAP command parts (Part::Text of a command line); a fetched message's bytes (whole, header or its first bytes)
 crates/proto/src/imap/status.rs 1  # IMAP command parts
 crates/ui-egui/src/mail_view.rs 8  # inline tests making bodies; test messages made
 crates/ui-egui/src/platform.rs 1  # a notification's body (not a message's)

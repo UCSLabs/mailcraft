@@ -2024,6 +2024,11 @@ msgid "Apply Downloaded To-dos"
 msgstr "ダウンロードした To Do の適用"
 
 #. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "Apply IMAP Fetch"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -3075,6 +3080,11 @@ msgstr "読み取り専用"
 #, fuzzy
 msgid "Can't be opened here. Save it to keep it."
 msgstr "ここでは開けません。保存して保管してください。"
+
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -4381,7 +4391,7 @@ msgid "Couldn't delete messages from \"{name}\""
 msgstr "「{name}」からメッセージを削除できませんでした"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\""
 msgstr "「{name}」からメッセージをダウンロードできませんでした"
@@ -4391,6 +4401,11 @@ msgstr "「{name}」からメッセージをダウンロードできませんで
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\" again"
 msgstr "「{name}」からメッセージを再ダウンロードできませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+msgid "Couldn't download the message"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4447,7 +4462,7 @@ msgid "Couldn't move messages to \"{name}\": the folder is no longer on the serv
 msgstr "「{name}」にメッセージを移動できませんでした: フォルダーがサーバー上に存在しなくなりました"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't open \"{name}\""
 msgstr "「{name}」を開けませんでした"
@@ -4501,10 +4516,15 @@ msgid "Couldn't read Gmail's categories of \"{name}\""
 msgstr "「{name}」の Gmail のカテゴリを読み取れませんでした"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't read the list of folders"
 msgstr "フォルダーの一覧を読み取れませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+msgid "Couldn't read the sizes of the messages in \"{name}\""
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4523,6 +4543,11 @@ msgstr "サーバーに下書き「{subject}」を保存できませんでした
 #, fuzzy
 msgid "Couldn't save the mailbox: {error}"
 msgstr "メールボックスを保存できませんでした: {error}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -7686,6 +7711,11 @@ msgstr "管理者です: 組織に対して MailCraft を承認"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "管理者です: 組織に対して承認する"
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "IMAP Fetch Request"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15779,7 +15809,7 @@ msgid "Send & Receive"
 msgstr "送受信"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "送受信"
@@ -19516,6 +19546,12 @@ msgstr "レポート サービスは現在動作していません。しばら�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "レポート サービスの応答を MailCraft が解釈できなかったため、レポートが届いている可能性があります。しばらくしてからもう一度お試しいただくか、GitHub で開いてください。"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
+msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
+msgstr[0] ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -24534,17 +24570,16 @@ msgstr "メールボックスが 2 つ以上必要です (共有メールボッ�
 msgid "never"
 msgstr "なし"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "no IMAP account with id {id}"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
 msgid "no Microsoft account is kept in step by IMAP"
 msgstr "IMAP で同期している Microsoft アカウントはありません"
-
-#. why a command can't run
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "no Microsoft or Exchange server account keeps mail offline"
-msgstr "オフラインでメールを保持している Microsoft または Exchange サーバーのアカウントはありません"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs crates/engine/src/digital_signature.rs
@@ -24594,6 +24629,11 @@ msgstr "メール サーバーに接続されているアカウントはあり�
 msgid "no account is connected to a mail server (File › Add Account)"
 msgstr "メール サーバーに接続しているアカウントがありません (ファイル › アカウントの追加)"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "no account is connected to an IMAP server"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
@@ -24606,6 +24646,11 @@ msgstr "JMAP で同期されているアカウントはありません"
 msgid "no account is kept in step through Microsoft Graph"
 msgstr "Microsoft Graph で同期されているアカウントはありません"
 
+#. why a command can't run
+#: crates/engine/src/cmd/offline.rs
+msgid "no account keeps a window of mail on this computer"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
@@ -24613,7 +24658,7 @@ msgid "no account with id {account}"
 msgstr "ID {account}のアカウントはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ID {id}のアカウントはありません"
@@ -24721,7 +24766,7 @@ msgid "no message with id {id}"
 msgstr "ID {id}のメッセージはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "{name}に ID {id}のメッセージはありません"
@@ -26573,7 +26618,7 @@ msgid "there is nothing to take in"
 msgstr "取り込むものがありません"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "these messages were for another account, not for {name}"
 msgstr "これらのメッセージは{name}ではなく別のアカウント宛てでした"
@@ -26799,6 +26844,11 @@ msgstr "このメッセージには検索できる件名がありません"
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
 msgstr "このメッセージはすでに再通知フォルダーにあります"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27594,12 +27644,6 @@ msgid "{name} isn't a Microsoft account kept in step by IMAP"
 msgstr "{name}は IMAP で同期されている Microsoft アカウントではありません"
 
 #. what a command says
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "{name} isn't a Microsoft or Exchange server account"
-msgstr "{name}は Microsoft または Exchange サーバーのアカウントではありません"
-
-#. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
 msgid "{name} isn't a mailbox; bring it in with File › Import"
@@ -27642,6 +27686,11 @@ msgid "{name} isn't connected to a mail server"
 msgstr "{name}はメール サーバーに接続されていません"
 
 #. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "{name} isn't connected to an IMAP server"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "{name} isn't kept in step over JMAP"
@@ -27658,6 +27707,11 @@ msgstr "{name}は Microsoft Graph 経由で同期されていません"
 #, fuzzy
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name}は送受信で順番待ちになっていません"
+
+#. what a command says
+#: crates/engine/src/cmd/offline.rs
+msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -28955,6 +29009,11 @@ msgid "“{subject}” isn't downloaded yet: open it once you're online, then sa
 msgstr "「{subject}」はまだダウンロードされていません。オンラインのときに一度開いてから、保存してください"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "“{subject}” isn't downloaded yet: open it, then send it again"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” was too large to download: only its header is here, so it can't be forwarded as an attachment"
@@ -28996,6 +29055,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "no Microsoft or Exchange server account keeps mail offline"
+#~ msgstr "オフラインでメールを保持している Microsoft または Exchange サーバーのアカウントはありません"
+
+#, fuzzy
+#~ msgid "{name} isn't a Microsoft or Exchange server account"
+#~ msgstr "{name}は Microsoft または Exchange サーバーのアカウントではありません"
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

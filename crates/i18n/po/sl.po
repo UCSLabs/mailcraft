@@ -2030,6 +2030,11 @@ msgid "Apply Downloaded To-dos"
 msgstr "Uporabi prenesena opravila"
 
 #. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "Apply IMAP Fetch"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -3084,6 +3089,11 @@ msgstr "Samo za branje"
 #, fuzzy
 msgid "Can't be opened here. Save it to keep it."
 msgstr "Tukaj je ni mogoče odpreti. Shranite jo, da jo obdržite."
+
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -4390,7 +4400,7 @@ msgid "Couldn't delete messages from \"{name}\""
 msgstr "Sporočil iz „{name}“ ni bilo mogoče izbrisati"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\""
 msgstr "Sporočila iz „{name}“ ni bilo mogoče prenesti"
@@ -4400,6 +4410,11 @@ msgstr "Sporočila iz „{name}“ ni bilo mogoče prenesti"
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\" again"
 msgstr "Sporočila iz „{name}“ ni bilo mogoče znova prenesti"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+msgid "Couldn't download the message"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4456,7 +4471,7 @@ msgid "Couldn't move messages to \"{name}\": the folder is no longer on the serv
 msgstr "Sporočil v „{name}“ ni bilo mogoče premakniti: mape ni več na strežniku"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't open \"{name}\""
 msgstr "„{name}“ ni bilo mogoče odpreti"
@@ -4510,10 +4525,15 @@ msgid "Couldn't read Gmail's categories of \"{name}\""
 msgstr "Kategorij Gmail za „{name}“ ni bilo mogoče prebrati"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't read the list of folders"
 msgstr "Seznama map ni bilo mogoče prebrati"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+msgid "Couldn't read the sizes of the messages in \"{name}\""
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4532,6 +4552,11 @@ msgstr "Osnutka „{subject}“ ni bilo mogoče shraniti na strežniku: strežni
 #, fuzzy
 msgid "Couldn't save the mailbox: {error}"
 msgstr "Poštnega predala ni bilo mogoče shraniti: {error}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -7734,6 +7759,11 @@ msgstr "Sem skrbnik: odobri MailCraft za mojo organizacijo"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "Sem skrbnik: odobri ga za mojo organizacijo"
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "IMAP Fetch Request"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15848,7 +15878,7 @@ msgid "Send & Receive"
 msgstr "Pošlji/&prejmi"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Pošlji/prejmi"
@@ -19600,6 +19630,15 @@ msgstr "Storitev za poročila trenutno ne deluje. Pozneje poskusite znova ali jo
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Odgovor storitve za poročila ni bil tak, da bi ga MailCraft razumel, zato je poročilo morda prispelo. Pozneje poskusite znova ali ga odprite na GitHubu."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
+msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -24696,17 +24735,16 @@ msgstr "potrebuje vsaj dva nabiralnika (skupni nabiralnik šteje)"
 msgid "never"
 msgstr "nikoli"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "no IMAP account with id {id}"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
 msgid "no Microsoft account is kept in step by IMAP"
 msgstr "noben račun Microsoft ni sinhroniziran prek IMAP"
-
-#. why a command can't run
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "no Microsoft or Exchange server account keeps mail offline"
-msgstr "noben račun Microsoft in noben račun strežnika Exchange ne hrani pošte brez povezave"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs crates/engine/src/digital_signature.rs
@@ -24756,6 +24794,11 @@ msgstr "noben račun ni povezan s poštnim strežnikom"
 msgid "no account is connected to a mail server (File › Add Account)"
 msgstr "noben račun ni povezan s poštnim strežnikom (Datoteka › Dodaj račun)"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "no account is connected to an IMAP server"
+msgstr ""
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
@@ -24768,6 +24811,11 @@ msgstr "noben račun ni sinhroniziran prek JMAP"
 msgid "no account is kept in step through Microsoft Graph"
 msgstr "noben račun ni sinhroniziran prek Microsoft Graph"
 
+#. why a command can't run
+#: crates/engine/src/cmd/offline.rs
+msgid "no account keeps a window of mail on this computer"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
@@ -24775,7 +24823,7 @@ msgid "no account with id {account}"
 msgstr "ni računa z identifikatorjem {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ni računa z identifikatorjem {id}"
@@ -24883,7 +24931,7 @@ msgid "no message with id {id}"
 msgstr "ni sporočila z identifikatorjem {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "ni sporočila z identifikatorjem {id} v {name}"
@@ -26735,7 +26783,7 @@ msgid "there is nothing to take in"
 msgstr "ni ničesar za sprejeti"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "these messages were for another account, not for {name}"
 msgstr "ta sporočila so bila za drug račun, ne za {name}"
@@ -26961,6 +27009,11 @@ msgstr "to sporočilo nima zadeve za iskanje"
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
 msgstr "to sporočilo je že v mapi Odloženo"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27765,12 +27818,6 @@ msgid "{name} isn't a Microsoft account kept in step by IMAP"
 msgstr "{name} ni račun Microsoft, usklajen prek IMAP"
 
 #. what a command says
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "{name} isn't a Microsoft or Exchange server account"
-msgstr "{name} ni račun Microsoft ali račun strežnika Exchange"
-
-#. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
 msgid "{name} isn't a mailbox; bring it in with File › Import"
@@ -27813,6 +27860,11 @@ msgid "{name} isn't connected to a mail server"
 msgstr "{name} ni povezan s poštnim strežnikom"
 
 #. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+msgid "{name} isn't connected to an IMAP server"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "{name} isn't kept in step over JMAP"
@@ -27829,6 +27881,11 @@ msgstr "{name} se ne usklajuje prek Microsoft Graph"
 #, fuzzy
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name} ne čaka na vrsto pri Pošlji/prejmi"
+
+#. what a command says
+#: crates/engine/src/cmd/offline.rs
+msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -29519,6 +29576,11 @@ msgid "“{subject}” isn't downloaded yet: open it once you're online, then sa
 msgstr "„{subject}“ še ni preneseno: odprite ga, ko ste povezani, in ga nato shranite"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "“{subject}” isn't downloaded yet: open it, then send it again"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” was too large to download: only its header is here, so it can't be forwarded as an attachment"
@@ -29563,6 +29625,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "no Microsoft or Exchange server account keeps mail offline"
+#~ msgstr "noben račun Microsoft in noben račun strežnika Exchange ne hrani pošte brez povezave"
+
+#, fuzzy
+#~ msgid "{name} isn't a Microsoft or Exchange server account"
+#~ msgstr "{name} ni račun Microsoft ali račun strežnika Exchange"
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
