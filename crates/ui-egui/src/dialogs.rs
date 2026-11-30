@@ -2328,11 +2328,59 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_with(ctx, title, true, width, add)
+}
+
+/// [`window`], with its title drawn in the card look only when `titled` (a dialog whose page
+/// heads itself has only the button that closes it on its first line).
+pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
     let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    let t = Tokens::get(ctx);
+    if t.cards {
+        // In the card look a dialog is one card: its title and the button that closes it on its
+        // first line, with no band of another colour behind them. Never wider than the window.
+        let width = width.min(ctx.content_rect().width() - 40.0).max(160.0);
+        egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+            .id(id)
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+            .default_width(width)
+            .min_width(width)
+            .max_width(width)
+            .frame(egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 }))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                ui.horizontal(|ui| {
+                    if titled {
+                        ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                r,
+                                f32::from(t.control_radius),
+                                if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                            );
+                        }
+                        crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+                        if resp.on_hover_text(tl!("Close")).clicked() {
+                            open = false;
+                        }
+                    });
+                });
+                ui.set_max_width(width);
+                add(ui);
+            });
+        return open;
+    }
     egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
         .open(&mut open)
@@ -3154,7 +3202,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::Form(form) => {
             let title = form.title();
             let mut done = false;
-            let open = window(ctx, &title, form.width(), |ui| done = form.show(app, ui));
+            let open = window_with(ctx, &title, !form.own_heading(), form.width(), |ui| done = form.show(app, ui));
             if !open {
                 form.closed(app);
             }

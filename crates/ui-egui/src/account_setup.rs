@@ -770,6 +770,12 @@ impl AccountSetup {
     }
 
     /// The dialog's title, in the interface language.
+    /// Whether the page in view heads itself ("Add an account", under MailCraft's mark): the card
+    /// look then draws no title over it.
+    pub fn own_heading(&self) -> bool {
+        self.page == Page::Address && self.exchange.review == 0 && self.edit.is_none() && self.existing == 0
+    }
+
     pub fn title(&self) -> String {
         if self.exchange.review != 0 {
             tl!("Server Certificate")

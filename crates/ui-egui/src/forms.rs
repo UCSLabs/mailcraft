@@ -67,6 +67,11 @@ impl Form {
         }
     }
 
+    /// Whether what the dialog shows heads itself, so the card look draws no title over it.
+    pub fn own_heading(&self) -> bool {
+        matches!(self, Form::Account(f) if f.own_heading())
+    }
+
     /// The dialog's title, in the interface language.
     pub fn title(&self) -> String {
         match self {
