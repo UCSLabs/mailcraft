@@ -284,7 +284,8 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     crate::widgets::mi(ui, app, "Check Spelling…", "review.spelling", json!({}));
     if ui.add(egui::Button::new(tl!("Custom Dictionary…")).min_size(egui::vec2(190.0, 0.0))).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("backstage-show-spelling"), true));
-        let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+        // (Spelling is on Options' Language page.)
+        let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": "language"}));
         ui.close();
     }
     ui.separator();

@@ -943,17 +943,16 @@ msgstr "Aproximativ {size} de e-mail mai vechi de {window} vor fi eliminate de p
 msgid "Above the status bar"
 msgstr "Deasupra barei de stare"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "Accent"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Culoare de accent"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2727,6 +2726,11 @@ msgid "Back online"
 msgstr "Din nou online"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2859,7 +2863,7 @@ msgid "Bookmark"
 msgstr "Marcaj"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Jos"
@@ -3423,6 +3427,11 @@ msgstr "Modificat după ce a fost semnat"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Modificat: se salvează când alegeți altă semnătură sau părăsiți această pagină."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4680,9 +4689,8 @@ msgstr "Pagină închisă în tema închisă"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "Temă întunecată"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6988,7 +6996,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "Mesaje integrale: {done} din {total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "General"
@@ -7692,6 +7700,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "Câte mesaje are fiecare dosar și cât spațiu ocupă"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8299,12 +8312,6 @@ msgstr "Tema interfeței"
 #, fuzzy
 msgid "Interface size"
 msgstr "Dimensiunea interfeței"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "Tema interfeței"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9372,7 +9379,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Creat în alt program sau pe web, cu părți pe care MailCraft nu le poate afișa"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "E-mail"
@@ -10166,6 +10173,11 @@ msgstr "Mesajele șterse din „{name}” sunt încă în „{trash}”"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Mesaje de la expeditor"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14079,6 +14091,11 @@ msgid "Reading Pane"
 msgstr "Panou de citire"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15028,7 +15045,7 @@ msgid "Rich text"
 msgstr "Text formatat"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "În dreapta"
@@ -15541,6 +15558,11 @@ msgstr "Spuneți da doar dacă i-ați cerut agentului asta. Textul dintr-un mesa
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Arată ce puteți face dvs. și administratorul organizației și îi permite unui administrator să aprobe MailCraft de aici, pe pagina Microsoft."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15693,8 +15715,8 @@ msgstr "Se caută…"
 msgid "Second time zone"
 msgstr "Al doilea fus orar"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Securitate"
@@ -17867,6 +17889,11 @@ msgstr "Sistem"
 msgid "System default"
 msgstr "Implicit sistem"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19021,12 +19048,6 @@ msgstr "Redirecționarea mai multor mesaje care aștepta a fost anulată: altă 
 #, fuzzy
 msgid "The full report is in:"
 msgstr "Raportul complet este în:"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20270,8 +20291,8 @@ msgstr "Cele {n} cutii poștale partajate deschise prin el sunt eliminate și de
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "Detaliile lor sunt aceleași; contactul păstrat nu pierde nimic."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Temă"
@@ -29387,6 +29408,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "Accent"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "Temă întunecată"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "Tema interfeței"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

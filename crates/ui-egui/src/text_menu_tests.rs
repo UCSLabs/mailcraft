@@ -785,7 +785,7 @@ fn a_choice_in_a_window_of_its_own_lands_there() {
 fn a_field_in_a_drop_down_keeps_it_open_through_its_menu() {
     let board = Board::holding("Tokyo");
     let mut a = app(Some(&board));
-    a.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     let shown = crate::zones::short(a.session.zone(), a.session.now());
     let mut h = window(a);
     h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
@@ -1133,7 +1133,7 @@ fn an_attendee_line_is_not_resolved_under_its_menu() {
 fn escape_closes_a_drop_downs_text_menu_first_and_the_drop_down_next() {
     let board = Board::holding("Tokyo");
     let mut a = app(Some(&board));
-    a.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     let shown = crate::zones::short(a.session.zone(), a.session.now());
     let mut h = window(a);
     h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
@@ -1169,7 +1169,7 @@ fn a_drop_down_opened_low_in_a_small_window_shows_its_fields_menu_where_it_can_b
     // pointer still there.
     let board = Board::holding("Tokyo");
     let mut a = app(Some(&board));
-    a.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     let shown = crate::zones::short(a.session.zone(), a.session.now());
     let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(1000.0, 600.0)).build_ui_state(
         |ui, app: &mut MailApp| {

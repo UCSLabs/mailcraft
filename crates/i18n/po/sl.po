@@ -943,17 +943,16 @@ msgstr "S tega računalnika bo odstranjeno približno {size} pošte, starejše o
 msgid "Above the status bar"
 msgstr "Nad vrstico stanja"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "Poudarek"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Barva poudarka"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2732,6 +2731,11 @@ msgid "Back online"
 msgstr "Spet povezano"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2864,7 +2868,7 @@ msgid "Bookmark"
 msgstr "Zaznamek"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Spodaj"
@@ -3428,6 +3432,11 @@ msgstr "Spremenjeno po podpisu"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Spremenjeno: shrani se, ko izberete drug podpis ali zapustite to stran."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4685,9 +4694,8 @@ msgstr "Temna stran v temni temi"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "Temna tema"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -7006,7 +7014,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "Celotna sporočila: {done} od {total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Splošno"
@@ -7712,6 +7720,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "Koliko sporočil ima posamezna mapa in koliko prostora zavzamejo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8320,12 +8333,6 @@ msgstr "Tema vmesnika"
 #, fuzzy
 msgid "Interface size"
 msgstr "Velikost vmesnika"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "Tema vmesnika"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9394,7 +9401,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Narejeno v drugem programu ali na spletu, z deli, ki jih MailCraft ne more pokazati"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Pošta"
@@ -10190,6 +10197,11 @@ msgstr "Sporočila, izbrisana iz „{name}“, so še vedno v „{trash}“"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Sporočila pošiljatelja"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14104,6 +14116,11 @@ msgid "Reading Pane"
 msgstr "Podokno za branje"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15053,7 +15070,7 @@ msgid "Rich text"
 msgstr "Obogateno besedilo"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Desno"
@@ -15568,6 +15585,11 @@ msgstr "Potrdite samo, če je bila ta zahteva za agenta vaša. Besedilo v sporo�
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Pove, kaj lahko storite vi in skrbnik vaše organizacije, ter od tu omogoči skrbniku, da na Microsoftovi strani odobri MailCraft."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15720,8 +15742,8 @@ msgstr "Iskanje…"
 msgid "Second time zone"
 msgstr "Drugi časovni pas"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Varnost"
@@ -17896,6 +17918,11 @@ msgstr "Sistem"
 msgid "System default"
 msgstr "Sistemsko privzeto"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19053,12 +19080,6 @@ msgstr "Čakajoče posredovanje več sporočil je bilo preklicano: nadomestil ga
 #, fuzzy
 msgid "The full report is in:"
 msgstr "Celotno poročilo je v:"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "Sivine, v katerih je narisana temna tema: nevtralne ali z modrim odtenkom. Svetla tema ostane, kot je."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20308,8 +20329,8 @@ msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "Njihovi podatki so enaki; ohranjeni stik ne izgubi ničesar."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
@@ -29582,6 +29603,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "Poudarek"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "Temna tema"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "Tema vmesnika"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "Sivine, v katerih je narisana temna tema: nevtralne ali z modrim odtenkom. Svetla tema ostane, kot je."
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

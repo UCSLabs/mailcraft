@@ -943,17 +943,16 @@ msgstr "早于 {window} 的邮件中约有 {size} 将从此计算机中删除；
 msgid "Above the status bar"
 msgstr "状态栏上方"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "强调色"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "强调色"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2721,6 +2720,11 @@ msgid "Back online"
 msgstr "重新联机"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2853,7 +2857,7 @@ msgid "Bookmark"
 msgstr "书签"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "底部"
@@ -3417,6 +3421,11 @@ msgstr "签名后已更改"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "已更改：选择其他签名或离开此页面时会自动保存。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4674,9 +4683,8 @@ msgstr "深色主题下使用深色页面"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "深色主题"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6961,7 +6969,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "完整邮件：{done}/{total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "常规"
@@ -7661,6 +7669,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "每个文件夹包含的邮件数量及其占用空间"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8266,12 +8279,6 @@ msgstr "界面主题"
 #, fuzzy
 msgid "Interface size"
 msgstr "界面大小"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "界面主题"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9337,7 +9344,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "在其他程序或网页中创建，其中部分内容 MailCraft 无法显示"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "邮件"
@@ -10127,6 +10134,11 @@ msgstr "从“{name}”中删除的邮件仍在“{trash}”中"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "来自此发件人的邮件"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14034,6 +14046,11 @@ msgid "Reading Pane"
 msgstr "阅读窗格"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -14983,7 +15000,7 @@ msgid "Rich text"
 msgstr "富文本"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "右侧"
@@ -15492,6 +15509,11 @@ msgstr "只有在您确实要求智能体执行此操作时才选择“是”。
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "说明您和您组织的管理员可以执行的操作，并让管理员从此处在 Microsoft 页面上批准 MailCraft。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15644,8 +15666,8 @@ msgstr "正在搜索…"
 msgid "Second time zone"
 msgstr "第二时区"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "安全性"
@@ -17810,6 +17832,11 @@ msgstr "系统"
 msgid "System default"
 msgstr "系统默认"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18958,12 +18985,6 @@ msgstr "等待中的多封邮件转发操作已取消：另一个下载任务取
 #, fuzzy
 msgid "The full report is in:"
 msgstr "完整报告位于："
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20195,8 +20216,8 @@ msgstr "通过该账户打开的 {n} 个共享邮箱也会从此设备移除。"
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "两者的详细信息相同；保留的联系人不会丢失任何信息。"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "主题"
@@ -29007,6 +29028,22 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "强调色"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "深色主题"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "界面主题"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

@@ -942,17 +942,16 @@ msgstr "כ־{size} של דואר שגילו עולה על {window} יוסר מה
 msgid "Above the status bar"
 msgstr "מעל שורת המצב"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "צבע הדגשה"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "צבע הדגשה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2725,6 +2724,11 @@ msgid "Back online"
 msgstr "החיבור חודש"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2857,7 +2861,7 @@ msgid "Bookmark"
 msgstr "סימנייה"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "למטה"
@@ -3421,6 +3425,11 @@ msgstr "שונה לאחר החתימה"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "בוצעו שינויים. הם יישמרו בעת בחירת חתימה אחרת או ביציאה מהעמוד."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4678,9 +4687,8 @@ msgstr "דף כהה בערכת הנושא הכהה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "ערכת נושא כהה"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6977,7 +6985,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "הודעות מלאות: {done} מתוך {total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "כללי"
@@ -7679,6 +7687,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "מספר ההודעות בכל תיקייה והשטח שהן תופסות"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8285,12 +8298,6 @@ msgstr "ערכת נושא לממשק"
 #, fuzzy
 msgid "Interface size"
 msgstr "גודל הממשק"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "ערכת הנושא של הממשק"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9357,7 +9364,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "נוצר בתוכנה אחרת או באינטרנט, וכולל חלקים ש־MailCraft אינו יכול להציג"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "דואר"
@@ -10149,6 +10156,11 @@ msgstr "הודעות שנמחקו מתוך ״{name}״ עדיין נמצאות ב
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "הודעות מאת השולח"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14061,6 +14073,11 @@ msgid "Reading Pane"
 msgstr "חלונית קריאה"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15010,7 +15027,7 @@ msgid "Rich text"
 msgstr "טקסט עשיר"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "ימין"
@@ -15521,6 +15538,11 @@ msgstr "יש לאשר רק אם פעולה זו התבקשה מהסוכן. טק�
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "מסביר מה אתה ומנהל המערכת של הארגון שלך יכולים לעשות, ומאפשר למנהל מערכת לאשר את MailCraft בדף של Microsoft מכאן."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15673,8 +15695,8 @@ msgstr "מחפש…"
 msgid "Second time zone"
 msgstr "אזור זמן שני"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "אבטחה"
@@ -17845,6 +17867,11 @@ msgstr "מערכת"
 msgid "System default"
 msgstr "ברירת מחדל של המערכת"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18996,12 +19023,6 @@ msgstr "העברת מספר הודעות שהמתינה בוטלה: הורדה �
 #, fuzzy
 msgid "The full report is in:"
 msgstr "הדוח המלא נמצא כאן:"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20239,8 +20260,8 @@ msgstr "{n} תיבות הדואר המשותפות שנפתחו דרכו מוס�
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "הפרטים שלהם זהים; לא יאבד מידע באיש הקשר שיישמר."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "ערכת נושא"
@@ -29205,6 +29226,22 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "צבע הדגשה"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "ערכת נושא כהה"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "ערכת הנושא של הממשק"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

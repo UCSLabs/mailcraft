@@ -945,17 +945,16 @@ msgstr "約{size}の、{window}より古いメールがこのコンピュータ�
 msgid "Above the status bar"
 msgstr "ステータス バーの上"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "アクセント"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "アクセント カラー"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2723,6 +2722,11 @@ msgid "Back online"
 msgstr "オンラインに復帰"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2855,7 +2859,7 @@ msgid "Bookmark"
 msgstr "ブックマーク"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "下"
@@ -3419,6 +3423,11 @@ msgstr "署名後に変更されています"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "変更済み: 別の署名を選ぶか、このページを離れると保存されます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4676,9 +4685,8 @@ msgstr "ダーク テーマではメッセージも暗い背景"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "ダーク テーマ"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6964,7 +6972,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "完全なメッセージ: {done}/{total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "全般"
@@ -7664,6 +7672,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "各フォルダーのメッセージ数と使用容量"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8269,12 +8282,6 @@ msgstr "インターフェイスのテーマ"
 #, fuzzy
 msgid "Interface size"
 msgstr "インターフェイスのサイズ"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "インターフェイスのテーマ"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9340,7 +9347,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "別のプログラムまたは Web で作成されたもので、MailCraft で表示できない部分があります"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "メール"
@@ -10130,6 +10137,11 @@ msgstr "「{name}」から削除されたメッセージは、まだ「{trash}�
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "差出人のメッセージ"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14041,6 +14053,11 @@ msgid "Reading Pane"
 msgstr "閲覧ウィンドウ"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -14990,7 +15007,7 @@ msgid "Rich text"
 msgstr "リッチ テキスト"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "右"
@@ -15499,6 +15516,11 @@ msgstr "エージェントに依頼した内容である場合にのみ「はい
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "ユーザーと組織の管理者にできることを表示します。管理者はここから Microsoft のページで MailCraft を承認できます。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15651,8 +15673,8 @@ msgstr "検索しています…"
 msgid "Second time zone"
 msgstr "第 2 タイム ゾーン"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "セキュリティ"
@@ -17821,6 +17843,11 @@ msgstr "システム"
 msgid "System default"
 msgstr "システムの既定"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18969,12 +18996,6 @@ msgstr "待機していた複数メッセージの転送は中止されました
 #, fuzzy
 msgid "The full report is in:"
 msgstr "完全なレポートの場所:"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "ダーク テーマで使うグレーを、ニュートラルまたは青みがかったものから選びます。ライト テーマは変わりません。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20206,8 +20227,8 @@ msgstr "これを通じて開いた {n} 個の共有メールボックスも、�
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "詳細は同じため、残す連絡先で失われるものはありません。"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "テーマ"
@@ -29012,6 +29033,22 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "アクセント"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "ダーク テーマ"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "インターフェイスのテーマ"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "ダーク テーマで使うグレーを、ニュートラルまたは青みがかったものから選びます。ライト テーマは変わりません。"
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

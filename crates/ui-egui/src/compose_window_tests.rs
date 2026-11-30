@@ -580,7 +580,7 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     assert_eq!((pane(&h), h.state().ui.tab.as_str()), (Some(reply), "Message"));
     script(&mut h, "compose.close", json!({"discard": true}));
     // File › Options › Mail.
-    script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
+    script(&mut h, "ui.backstage", json!({"value": true, "page": "options", "section": "mail"}));
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);

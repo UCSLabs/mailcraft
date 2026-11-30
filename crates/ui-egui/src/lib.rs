@@ -959,6 +959,9 @@ pub struct UiState {
     pub tab: String,
     pub backstage: bool,
     pub backstage_page: String,
+    /// The page of File › Options in view in the card look (`general`, `mail`, `appearance`…:
+    /// [`backstage::OPTION_PAGES`]).
+    pub options_page: String,
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
@@ -1136,6 +1139,7 @@ impl Default for UiState {
             tab: "Home".into(),
             backstage: false,
             backstage_page: "info".into(),
+            options_page: "general".into(),
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
             theme: theme::Appearance::default(),
@@ -1246,7 +1250,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
-    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
+    (
+        "ui.backstage",
+        "File",
+        "Ribbon",
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced"} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all). Answers {"value", "page", "section"}"#,
+    ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
@@ -3150,7 +3159,16 @@ impl MailApp {
                     }
                     self.ui.backstage_page = page.to_string();
                 }
-                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
+                // Options' own page: it opens there.
+                if let Some(section) = s("section") {
+                    if !backstage::OPTION_PAGES.iter().any(|(code, _, _)| *code == section) {
+                        return Some(Err(format!("no Options page \"{section}\"")));
+                    }
+                    self.ui.options_page = section.to_string();
+                    self.ui.backstage_page = "options".into();
+                }
+                let section = backstage::options_page(self);
+                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page, "section": section}))
             }
             "ui.swipeAction" => {
                 let Some(action) = s("action").and_then(swipe::Action::from_code) else {

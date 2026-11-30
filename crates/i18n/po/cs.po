@@ -943,17 +943,16 @@ msgstr "Z tohoto počítače bude odstraněno asi {size} pošty starší než {w
 msgid "Above the status bar"
 msgstr "Nad stavovým řádkem"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent"
-msgstr "Zvýraznění"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Barva zvýraznění"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Accent color"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -2727,6 +2726,11 @@ msgid "Back online"
 msgstr "Opět online"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Back to File"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -2859,7 +2863,7 @@ msgid "Bookmark"
 msgstr "Záložka"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Dole"
@@ -3423,6 +3427,11 @@ msgstr "Změněno po podepsání"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Změněno: uloží se, když zvolíte jiný podpis nebo opustíte tuto stránku."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Changes apply right away."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -4680,9 +4689,8 @@ msgstr "Tmavá stránka v tmavém motivu"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Dark theme"
-msgstr "Tmavý motiv"
+msgid "Dark theme greys"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6990,7 +6998,7 @@ msgid "Full messages: {done} of {total}"
 msgstr "Celé zprávy: {done} z {total}"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Obecné"
@@ -7694,6 +7702,11 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "Kolik zpráv obsahuje každá složka a kolik místa zabírají"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "How the dark theme is drawn."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -8301,12 +8314,6 @@ msgstr "Motiv rozhraní"
 #, fuzzy
 msgid "Interface size"
 msgstr "Velikost rozhraní"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Interface theme"
-msgstr "Motiv rozhraní"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9374,7 +9381,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Vytvořeno v jiném programu nebo na webu, s částmi, které MailCraft nemůže zobrazit"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Pošta"
@@ -10168,6 +10175,11 @@ msgstr "Zprávy odstraněné ze složky „{name}“ jsou stále ve složce „{
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Zprávy od odesílatele"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Messages in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14081,6 +14093,11 @@ msgid "Reading Pane"
 msgstr "Podokno čtení"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reading pane"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15030,7 +15047,7 @@ msgid "Rich text"
 msgstr "Formátovaný text"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Vpravo"
@@ -15543,6 +15560,11 @@ msgstr "Souhlaste, jen pokud jste o to agenta požádali. Text ve zprávě můž
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Říká, co můžete udělat vy a správce vaší organizace, a umožňuje správci odsud schválit MailCraft na stránce Microsoftu."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15695,8 +15717,8 @@ msgstr "Hledání…"
 msgid "Second time zone"
 msgstr "Druhé časové pásmo"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Zabezpečení"
@@ -17869,6 +17891,11 @@ msgstr "Systém"
 msgid "System default"
 msgstr "Výchozí nastavení systému"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "System follows your computer's light or dark setting."
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19023,12 +19050,6 @@ msgstr "Čekající přeposlání více zpráv bylo zrušeno: jeho místo zaujal
 #, fuzzy
 msgid "The full report is in:"
 msgstr "Úplná zpráva je v:"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "Odstíny šedé, kterými se kreslí tmavý motiv: neutrální, nebo do modra. Světlý motiv zůstává beze změny."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20272,8 +20293,8 @@ msgstr "Z tohoto zařízení se odeberou i sdílené poštovní schránky otevř
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "Jejich údaje jsou stejné; ponechaný kontakt nic neztratí."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Motiv"
@@ -29392,6 +29413,22 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Accent"
+#~ msgstr "Zvýraznění"
+
+#, fuzzy
+#~ msgid "Dark theme"
+#~ msgstr "Tmavý motiv"
+
+#, fuzzy
+#~ msgid "Interface theme"
+#~ msgstr "Motiv rozhraní"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "Odstíny šedé, kterými se kreslí tmavý motiv: neutrální, nebo do modra. Světlý motiv zůstává beze změny."
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."

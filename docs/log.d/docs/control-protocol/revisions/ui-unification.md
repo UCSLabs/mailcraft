@@ -1,0 +1,1 @@
+| 2026-11-30 | minor | `ui.backstage` takes `section`: File › Options opens on one of its pages (General, Mail, Calendar, Accounts, Appearance, Language, Security, Privacy, Advanced), each a page of its own in the light and dark themes; its answer says which |

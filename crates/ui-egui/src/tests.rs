@@ -2259,7 +2259,7 @@ fn signatures_are_in_file_once() {
     use egui_kittest::kittest::Queryable as _;
     let mut harness = window(app());
     harness.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     harness.run_steps(3);
     assert!(harness.query_by_label_contains("Show week numbers").is_some());
     // Neither the button nor the section's heading: in the card look only File's own page in its
