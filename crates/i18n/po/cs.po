@@ -743,8 +743,9 @@ msgstr "Dialog souborů je už otevřený."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A filter of your webmail moves mail to a folder of its own account."
-msgstr ""
+msgstr "Filtr vaší webové pošty přesouvá poštu do složky svého vlastního účtu."
 
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -754,8 +755,9 @@ msgstr "Filtr vaší webové pošty tu má jednu podmínku, na příjemce nebo z
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "A filter of your webmail's has too much text to look for."
-msgstr ""
+msgstr "Filtr vaší webové pošty má příliš mnoho textu k hledání."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -10270,8 +10272,9 @@ msgstr "Registrace desktopové aplikace Google pro MailCraft zatím není pro to
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "Skript Sieve MailCraftu na serveru se znovu změnil od chvíle, kdy jste se ho rozhodli nahradit: podívejte se na něj znovu, než ho nahradíte."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -21250,8 +21253,9 @@ msgstr "Oblíbené tohoto účtu pocházejí z Outlooku a mění se tam (Soubor 
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
-msgstr ""
+msgstr "Server Sieve tohoto účtu byl mezitím změněn v Nastavení účtu: otevřete svůj skript znovu."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -22143,8 +22147,9 @@ msgstr "Toto pravidlo nelze uchovávat na serveru: {why}. Běží v tomto počí
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer."
-msgstr ""
+msgstr "Toto pravidlo nelze uložit na serveru: {why}. Běží v tomto počítači."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
@@ -23592,8 +23597,9 @@ msgstr "Kde se liší, má ponechaný kontakt:"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
 msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
-msgstr ""
+msgstr "Kde toto pravidlo ve vašem skriptu Sieve končí, není jasné (filtr vaší webové pošty bez svého END:FILTER nebo pravidlo, které přesahuje značky filtru), proto ho MailCraft nemění: změňte ho ve své webové poště nebo v celém skriptu."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24377,8 +24383,9 @@ msgstr "Vaše webová pošta (RainLoop nebo SnappyMail) si uchovává vlastní k
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
-msgstr ""
+msgstr "Skript Sieve vaší webové pošty má vlastní příkazy a žádný filtr, za který by šel vložit nový: přidejte filtr ve své webové poště, nebo změňte celý skript."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -25402,13 +25409,15 @@ msgstr "vystavil {issuer}"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "it and another rule kept on the server can move one message to different folders"
-msgstr ""
+msgstr "ono a jiné pravidlo uložené na serveru mohou přesunout jednu zprávu do různých složek"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
-msgstr ""
+msgstr "ono a pravidlo \"{other}\" mohou obě odpovídat jedné zprávě a přesunout ji do různých složek (\"{folder}\" a \"{other_folder}\"): server by ji založil do obou, MailCraft do jedné"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -25472,8 +25481,9 @@ msgstr "má část, kterou MailCraft neumí zapsat v Sieve"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
 msgid "it has comments inside it, which the rule builder would leave out"
-msgstr ""
+msgstr "obsahuje komentáře, které by návrhář pravidel vynechal"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
@@ -27785,8 +27795,9 @@ msgstr "server odmítl poslat „{subject}“ celou, takže ji nelze přeposlat 
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't be reached"
-msgstr ""
+msgstr "skripty Sieve na serveru nejsou dostupné"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27796,8 +27807,9 @@ msgstr "skripty Sieve na serveru neumějí provést jednu z jejích akcí nebo p
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't file mail into folders"
-msgstr ""
+msgstr "skripty Sieve na serveru neumějí zakládat poštu do složek"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
