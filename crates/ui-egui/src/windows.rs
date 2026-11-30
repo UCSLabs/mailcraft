@@ -1409,12 +1409,16 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
     let step = (window.id % 8) as f32 * 26.0;
     let mut shown = true;
     let frame_of = egui::Frame::window(&ctx.global_style()).inner_margin(0.0).fill(t.surface);
+    // In the card look a window is one card: its title and its close button on its first line,
+    // with no band of another colour behind them (dragged by what isn't a control).
+    let cards = t.cards;
+    let mut closed_by_hand = false;
     let mut inner = egui::Window::new(egui::RichText::new(window.title.as_str()).font(semibold(13.0)))
         .id(area(window.id))
-        .open(&mut shown)
         .collapsible(false)
         .frame(frame_of)
         .default_pos(screen.min + vec2(90.0 + step, 70.0 + step));
+    inner = if cards { inner.title_bar(false).movable(true) } else { inner.open(&mut shown) };
     inner = match window.what.form() {
         None => {
             let wanted = if window.what.compose().is_some() { compose_window::SIZE } else { MESSAGE_SIZE };
@@ -1436,9 +1440,16 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
     }
     let id = window.id;
     let mut close = false;
+    let title = window.title.clone();
     let response = inner.show(ctx, |ui| {
+        if cards && card_window_head(ui, &t, &title) {
+            closed_by_hand = true;
+        }
         close = frame(app, ui, window, wish, false, false);
     });
+    if closed_by_hand {
+        shown = false;
+    }
     if let Some(response) = response {
         app.hit.add("window", id, response.response.rect);
     }
@@ -1452,6 +1463,21 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
         }
     }
     close
+}
+
+/// The first line of a window inside the main one in the card look: its title, and the button
+/// that closes it. Whether that was clicked.
+fn card_window_head(ui: &mut Ui, t: &Tokens, title: &str) -> bool {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), egui::Sense::hover());
+    crate::theme::paint_clipped(ui.painter(), egui::pos2(r.min.x + 16.0, r.center().y), r.width() - 60.0, title, semibold(14.0), t.text);
+    let button = egui::Rect::from_center_size(egui::pos2(r.max.x - 22.0, r.center().y), vec2(26.0, 26.0));
+    let resp = ui.interact(button, ui.scope_id().with("window_close"), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+    if resp.hovered() {
+        ui.painter().rect_filled(button, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    crate::icons::paint(ui.painter(), egui::Rect::from_center_size(button.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+    resp.on_hover_text(tl!("Close")).clicked()
 }
 
 /// What is in a window. `own_keys`: the window has the keyboard to itself (it is a window of the
