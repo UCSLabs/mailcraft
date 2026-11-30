@@ -93,11 +93,12 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
     // A box in the ribbon's colour on the window's, with an edge that shows on both: a bright one
-    // on the near-black of the dark window, a quiet one on the light.
-    let edge = t.field_edge;
+    // on the near-black of the dark window, a quiet one on the light. In the card look, a card's
+    // edge and corners.
+    let edge = if t.cards { t.border_strong } else { t.field_edge };
     ui.painter().rect(
         rect,
-        4.0,
+        if t.cards { 10.0 } else { 4.0 },
         if focused { t.input } else { t.ribbon },
         Stroke::new(1.0, if focused { t.accent } else { edge }),
         egui::StrokeKind::Inside,

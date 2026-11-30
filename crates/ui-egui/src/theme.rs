@@ -1504,9 +1504,10 @@ fn visuals(t: &Tokens) -> Visuals {
     v.window_fill = t.menu;
     v.extreme_bg_color = t.input;
     v.faint_bg_color = t.panel;
-    v.window_stroke = Stroke::new(1.0, t.border_strong);
+    // In the card look a dialog is a card raised over the window: rounder, with the cards' edge.
+    v.window_stroke = Stroke::new(1.0, if t.cards { t.border } else { t.border_strong });
     let control = CornerRadius::same(t.control_radius);
-    v.window_corner_radius = CornerRadius::same(8);
+    v.window_corner_radius = CornerRadius::same(if t.cards { CARD_RADIUS + 2 } else { 8 });
     v.menu_corner_radius = control;
     v.selection.bg_fill = t.text_selection;
     v.selection.stroke = Stroke::new(1.0, t.accent);
@@ -1532,7 +1533,11 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.open.weak_bg_fill = t.hover;
     v.widgets.open.corner_radius = control;
     v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup };
-    v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window };
+    v.window_shadow = if t.cards {
+        egui::Shadow { offset: [0, 16], blur: 48, spread: 0, color: t.shadow_window }
+    } else {
+        egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window }
+    };
     v
 }
 
