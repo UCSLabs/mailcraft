@@ -580,10 +580,10 @@ fn list(app: &mut MailApp, ui: &mut Ui, layout: &PeopleList) {
     } else {
         total.to_string()
     };
-    let header = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 34.0));
-    crate::chrome::pane_title(ui, tl!("People"), &count);
-    // New Contact, at the right of the heading.
-    let button = Rect::from_center_size(pos2(header.max.x - 20.0, header.center().y), vec2(26.0, 24.0));
+    let header = crate::chrome::pane_title(ui, tl!("People"), &count);
+    // New Contact, at the right of the heading (on its line in the card look).
+    let mid = if t.cards { header.min.y + 24.0 } else { header.center().y };
+    let button = Rect::from_center_size(pos2(header.max.x - 20.0, mid), vec2(26.0, 24.0));
     let resp = ui.interact(button, ui.scope_id().with("people_new"), Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(button, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
@@ -663,12 +663,17 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         choose_copy(ui.ctx(), PEOPLE_ROW, id, copy);
     }
     let p = ui.painter();
+    // In the card look a row is a rounded fill a little in from the list's edges, with no line
+    // under it (the design parts contacts by their own air).
+    let (fill_rect, corner) = if t.cards { (rect.shrink2(vec2(6.0, 1.0)), f32::from(t.control_radius)) } else { (rect, 0.0) };
     if selected {
-        p.rect_filled(rect, 0.0, t.selection);
+        p.rect_filled(fill_rect, corner, t.selection);
     } else if resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
+        p.rect_filled(fill_rect, corner, t.hover_subtle);
     }
-    p.line_segment([pos2(rect.min.x + 54.0, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
+    if !t.cards {
+        p.line_segment([pos2(rect.min.x + 54.0, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
+    }
     crate::sender_images::contact_avatar(app, ui, pos2(rect.min.x + 28.0, rect.center().y), 16.0, &avatar_address(&c));
     let left = rect.min.x + 54.0;
     let mut right = rect.max.x - 12.0;
@@ -901,13 +906,15 @@ fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     });
 }
 
-/// A section's heading: a small accent title over a hairline.
+/// A section's heading: a small accent title over a hairline; in the card look a title in the
+/// text's colour over a fainter line, as the design has it.
 pub(crate) fn section(ui: &mut Ui, title: &str) {
     let t = Tokens::get(ui.ctx());
     ui.add_space(14.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-    paint_clipped(ui.painter(), pos2(r.min.x, r.center().y - 1.0), r.width(), title, semibold(11.5), t.accent_text);
-    ui.painter().line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], Stroke::new(1.0, t.border));
+    let (font, ink, line) = if t.cards { (semibold(13.0), t.text, t.border_faint) } else { (semibold(11.5), t.accent_text, t.border) };
+    paint_clipped(ui.painter(), pos2(r.min.x, r.center().y - 1.0), r.width(), title, font, ink);
+    ui.painter().line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], Stroke::new(1.0, line));
     ui.add_space(4.0);
 }
 

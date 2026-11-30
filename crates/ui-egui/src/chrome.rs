@@ -929,21 +929,25 @@ pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
     }
 }
 
-/// A heading with a count beside it, for the tops of panes.
-pub fn pane_title(ui: &mut Ui, title: &str, detail: &str) {
+/// A heading with a count beside it, for the tops of panes: in the card look as the message
+/// list's (17 points, the count at 12). Where it was put.
+pub fn pane_title(ui: &mut Ui, title: &str, detail: &str) -> Rect {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-    let w = crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 12.0, r.center().y), r.width() - 24.0, title, semibold(15.0), t.text);
+    let (h, left, size, small) = if t.cards { (46.0, 18.0, 17.0, 12.0) } else { (34.0, 12.0, 15.0, 11.5) };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    let y = if t.cards { r.min.y + 24.0 } else { r.center().y };
+    let w = crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + left, y), r.width() - 2.0 * left, title, semibold(size), t.text);
     if !detail.is_empty() {
         crate::theme::paint_clipped(
             ui.painter(),
-            pos2(r.min.x + 20.0 + w, r.center().y + 1.0),
-            (r.width() - 32.0 - w).max(0.0),
+            pos2(r.min.x + left + 8.0 + w, y + 1.0),
+            (r.width() - 2.0 * left - 8.0 - w).max(0.0),
             detail,
-            regular(11.5),
+            regular(small),
             t.text_dim,
         );
     }
+    r
 }
 
 /// MailCraft's mark, for the card look's module bar ([`title_icon`]).

@@ -503,8 +503,10 @@ pub fn account_choice(
 /// the folder pane's own headings.
 pub fn pane_heading(ui: &mut Ui, text: &str) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 10.0, r.center().y), r.width() - 16.0, text, regular(14.667), t.text);
+    // (The card look's: a row of 30, 14 points in the medium weight, as its folder pane has them.)
+    let (h, left, font) = if t.cards { (30.0, 14.0, crate::theme::medium(14.0)) } else { (24.0, 10.0, regular(14.667)) };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + left, r.center().y), r.width() - left - 6.0, text, font, t.text);
 }
 
 /// A colour swatch `size` square that opens the palette (`mailcraft_model::PALETTE`), with a

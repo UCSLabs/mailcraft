@@ -311,37 +311,62 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
                 }
                 ui.add_space(6.0);
             }
+            // In the card look the rows are the folder pane's: taller, the one in view on the
+            // accent's wash, the counts in pills.
+            let cards = t.cards;
             for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if cards { 30.0 } else { 28.0 }), Sense::click());
                 let current = app.session.view.task_filter == filter;
-                let row = r.shrink2(vec2(4.0, 1.0));
+                let row = if cards { r.shrink2(vec2(8.0, 1.0)) } else { r.shrink2(vec2(4.0, 1.0)) };
+                let radius = if cards { f32::from(t.control_radius) } else { 4.0 };
                 if current {
-                    ui.painter().rect_filled(row, 4.0, t.selection);
+                    ui.painter().rect_filled(row, radius, if cards { t.accent_soft } else { t.selection });
                 } else if resp.hovered() {
-                    ui.painter().rect_filled(row, 4.0, t.hover);
+                    ui.painter().rect_filled(row, radius, t.hover);
                 }
+                let ink = if cards && current { t.accent_soft_text } else { t.text };
+                let (icon_x, name_x) = if cards { (r.min.x + 24.0, r.min.x + 40.0) } else { (r.min.x + 22.0, r.min.x + 38.0) };
                 icons::paint(
                     ui.painter(),
-                    Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(16.0, 16.0)),
+                    Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)),
                     filter_icon(filter),
-                    t.icon,
-                    t.accent,
+                    if cards && current { ink } else { t.icon },
+                    if cards && current { ink } else { t.accent },
                 );
                 // What is late is worth a second look.
                 let warn = filter == TaskFilter::Overdue && count > 0;
                 let number = if count > 0 { count.to_string() } else { String::new() };
-                let number_w = ui
-                    .painter()
-                    .text(pos2(r.max.x - 14.0, r.center().y), Align2::RIGHT_CENTER, &number, semibold(11.5), if warn { t.red } else { t.text_dim })
-                    .width();
-                let x = r.min.x + 38.0;
+                let number_w = if cards && count > 0 {
+                    let galley = ui.painter().layout_no_wrap(number, semibold(11.5), if warn { t.red } else { t.text_dim });
+                    let w = (galley.size().x + 12.0).max(20.0);
+                    let pill = Rect::from_center_size(pos2(r.max.x - 16.0 - w / 2.0, r.center().y), vec2(w, 20.0));
+                    ui.painter().rect_filled(pill, 10.0, t.pill_quiet);
+                    ui.painter().galley(pill.center() - galley.size() / 2.0, galley, t.text_dim);
+                    w
+                } else {
+                    ui.painter()
+                        .text(
+                            pos2(r.max.x - 14.0, r.center().y),
+                            Align2::RIGHT_CENTER,
+                            &number,
+                            semibold(11.5),
+                            if warn { t.red } else { t.text_dim },
+                        )
+                        .width()
+                };
+                let font = match (cards, current) {
+                    (true, true) => semibold(13.5),
+                    (true, false) => regular(13.5),
+                    (false, true) => semibold(12.5),
+                    (false, false) => regular(12.5),
+                };
                 paint_clipped(
                     ui.painter(),
-                    pos2(x, r.center().y),
-                    (r.max.x - 22.0 - number_w - x).max(0.0),
+                    pos2(name_x, r.center().y),
+                    (r.max.x - 22.0 - number_w - name_x).max(0.0),
                     tl!(filter.label()),
-                    if current { semibold(12.5) } else { regular(12.5) },
-                    t.text,
+                    font,
+                    ink,
                 );
                 if resp.clicked() {
                     let _ = app.run("view.taskFilter", json!({"value": filter}));
@@ -534,12 +559,21 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     }
     let done = task.is_complete();
     let p = ui.painter();
+    // In the card look a row is a rounded fill a little in from the list's edges, and the line
+    // under it is the faint one.
+    let (fill_rect, corner) = if t.cards { (rect.shrink2(vec2(6.0, 1.0)), f32::from(t.control_radius)) } else { (rect, 0.0) };
     if selected {
-        p.rect_filled(rect, 0.0, t.selection);
+        p.rect_filled(fill_rect, corner, t.selection);
     } else if resp.hovered() || check_resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
+        p.rect_filled(fill_rect, corner, t.hover_subtle);
     }
-    p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
+    if !(t.cards && selected) {
+        let line = if t.cards { t.border_faint } else { t.border.linear_multiply(0.7) };
+        p.line_segment(
+            [pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x - if t.cards { 8.0 } else { 0.0 }, rect.max.y)],
+            Stroke::new(1.0, line),
+        );
+    }
     paint_check(p, check.center(), done, check_resp.hovered(), &t);
 
     // From the right: when it is due, then the markers, then where it is.
