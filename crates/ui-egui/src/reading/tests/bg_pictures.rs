@@ -62,7 +62,8 @@ fn an_attached_picture_is_behind_its_cell_under_the_text() {
             let (rect, item) = behind[0];
             // It covers the cell (which is as tall as what it holds: a picture behind a box gives
             // it no height, as in CSS), is painted before the text in it, and once.
-            assert!((rect.width() - 600.0).abs() < 1.0 && rect.height() >= 20.0, "{rect:?}");
+            let text = laid.items.get(text_at(&laid, "Autumn sale")).map_or(0.0, |i| i.rect.height());
+            assert!((rect.width() - 600.0).abs() < 1.0 && text > 0.0 && rect.height() >= text, "{rect:?} {text}");
             let at = laid.items.iter().position(|i| matches!(i.kind, ItemKind::Backdrop(_))).unwrap();
             assert!(at < text_at(&laid, "Autumn sale"));
             assert_eq!((item.tile, item.repeat), (egui::vec2(300.0, 100.0), [false, false]));
@@ -219,6 +220,12 @@ fn ink_of(laid: &Laid, start: &str) -> Color32 {
     text.job.sections[0].format.color
 }
 
+/// The edge round the letters of the first text that starts with `start`.
+fn halo_of(laid: &Laid, start: &str) -> Option<Color32> {
+    let ItemKind::Text(text) = &laid.items[text_at(laid, start)].kind else { panic!("no text") };
+    text.halo
+}
+
 fn attached(m: &mut mailcraft_model::Message) {
     m.attachments =
         vec![Attachment { content_id: "hero@example.org".into(), inline: true, ..Attachment::new("hero.png", "image/png", png(300, 100)) }];
@@ -242,6 +249,12 @@ fn text_over_a_picture_shown_as_it_is_keeps_its_colour() {
             let laid = laid(ctx, message, false);
             assert_eq!(behind(&laid).len(), 1);
             assert_eq!(ink_of(&laid, "Autumn sale"), Color32::WHITE);
+            // With a dark edge round each letter, so that no picture (a white one) hides it
+            // (GHSA-xh67-66vf-wmp6); text that isn't over the picture has none.
+            assert_eq!(halo_of(&laid, "Autumn sale"), Some(Color32::BLACK));
+            if message.body.html.as_deref().is_some_and(|h| h.contains("Everything else")) {
+                assert_eq!(halo_of(&laid, "Everything else"), None);
+            }
         }
     });
     // In the dark theme the cream is turned dark and the picture dimmed with it: white stays.
@@ -277,5 +290,22 @@ fn text_with_only_a_colour_behind_it_is_adjusted_as_before() {
         let laid = laid(ctx, &black, false);
         assert_eq!(behind(&laid)[0].1.tint, DARK_TINT);
         assert!(crate::reading::colors::luminance(ink_of(&laid, "Autumn sale")) > 0.5);
+    });
+}
+
+/// Over a picture, every letter of a text has the one edge, whatever colours its runs ask for,
+/// and a list's numbers have it too (GHSA-xh67-66vf-wmp6).
+#[test]
+fn every_letter_over_a_picture_is_edged() {
+    let html = "<table width=600><tr><td background=\"cid:hero@example.org\" bgcolor=\"#f4efe6\">\
+        <p style=\"color:#ffffff\">Autumn <span style=\"color:#000000\">sale</span></p><ol><li style=\"color:#ffffff\">Wool</li></ol></td></tr></table>";
+    let mut m = html_message(0, ("Rowan Ash", "rowan@example.org"), "Autumn", html);
+    attached(&mut m);
+    in_frame(false, |ctx| {
+        let laid = laid(ctx, &m, false);
+        let ItemKind::Text(text) = &laid.items[text_at(&laid, "Autumn")].kind else { panic!("no text") };
+        assert_eq!(text.halo, Some(Color32::BLACK));
+        assert!(text.job.sections.iter().all(|s| s.format.color == Color32::WHITE), "{:?}", text.job.sections);
+        assert_eq!(halo_of(&laid, "1."), Some(Color32::BLACK));
     });
 }

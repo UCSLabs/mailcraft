@@ -14,6 +14,9 @@ use crate::records::{CategoryList, CategoryRecord, InboxSplit, ListQuery, Messag
 use crate::text;
 use crate::{Core, CoreError};
 
+/// The commands a new-mail notification's button may run ([`Core::notice_command`]).
+pub const NOTICE_COMMANDS: [&str; 5] = ["mail.delete", "mail.archive", "mail.junk", "mail.markRead", "mail.flag"];
+
 /// The longest search text read; more is cut.
 const MAX_SEARCH: usize = 256;
 /// The longest filter or Inbox split code kept while a query waits: every known one is shorter, so
@@ -38,8 +41,16 @@ fn bad(message: &str) -> CoreError {
 }
 
 /// The rows of the list `q` asks for; `conversations` is whether it folds conversations (`None`:
-/// as the session's own view does). The session's view and selection are as they were after.
-fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Result<Vec<mailcraft_engine::list::Row>, CoreError> {
+/// as the session's own view does). The session's view and selection are as they were after. A
+/// search brings in the bodies kept on this phone and works out what they show within the
+/// session's time and work for it, newest first, as the desktop's list does (`Session::rows`):
+/// the second number is how many messages it couldn't say of, which aren't among the rows. The
+/// rows are kept while nothing changes, so the same call pages through the same list.
+fn rows_of(
+    s: &mut Session,
+    q: &ListQuery,
+    conversations: Option<bool>,
+) -> Result<(std::sync::Arc<Vec<mailcraft_engine::list::Row>>, usize), CoreError> {
     let filter: Filter = serde_json::from_value(Value::String(q.filter.clone())).map_err(|_| bad("that filter is not known"))?;
     if s.mailbox.folder(q.folder).is_none() {
         return Err(bad("there is no such folder"));
@@ -53,10 +64,9 @@ fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Resul
         }
         Some((q.folder, category))
     };
-    // The list is built by the engine's non-mutating path over a view made for this query alone
-    // (`Session::rows` would also move the selection's stays and the list cache of the folder in
-    // view), and the view is put back after. The selection's stays are set aside too: a message a
-    // selection keeps in the list it was made in would show though it fails the filter.
+    // The list is built over a view made for this query alone, and the view is put back after.
+    // The selection's stays are set aside, and put back, too: a message a selection keeps in the
+    // list it was made in would show though it fails the filter.
     let saved = s.view.clone();
     let stays = s.sel.stays.take();
     s.view.folder = q.folder;
@@ -68,18 +78,26 @@ fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Resul
         s.view.conversations = on;
     }
     s.view.open.clear();
-    let rows = mailcraft_engine::list::rows(s);
+    let rows = s.rows();
+    let unsearched = s.unsearched;
     s.view = saved;
     s.sel.stays = stays;
-    Ok(rows)
+    Ok((rows, unsearched))
 }
 
 /// The window of `count` rows from `offset` of the list `q` asks for; `conversations` as for [`rows_of`].
 pub(crate) fn window(s: &mut Session, q: &ListQuery, conversations: Option<bool>, offset: u32, count: usize) -> Result<MessageWindow, CoreError> {
-    let rows = rows_of(s, q, conversations)?;
+    let (rows, unsearched) = rows_of(s, q, conversations)?;
     let start = usize::try_from(offset).unwrap_or(usize::MAX);
     let window = rows.iter().skip(start).take(count).filter_map(|r| s.mailbox.message(r.id).map(|m| row(s, m, r))).collect();
-    Ok(MessageWindow { rev: s.rev(), folder: q.folder, total: text::count_of(rows.len()), offset, rows: window })
+    Ok(MessageWindow {
+        rev: s.rev(),
+        folder: q.folder,
+        total: text::count_of(rows.len()),
+        offset,
+        rows: window,
+        unsearched: text::count_of(unsearched),
+    })
 }
 
 #[uniffi::export]
@@ -87,7 +105,8 @@ impl Core {
     /// A window of the message list `query` asks for: `count` rows (1 to 200) from row `offset`,
     /// stamped with the revision it was read at. A search reads what is on this phone: the
     /// sender, the subject and the preview of each message (what is not fetched yet has its
-    /// headers and preview only).
+    /// headers and preview only), and the text of bodies as far as its time allows, newest first
+    /// (`unsearched` says how many it didn't get to).
     pub async fn message_list(&self, query: ListQuery, offset: u32, count: u32) -> Result<MessageWindow, CoreError> {
         let count = text::window(count);
         let (query, bytes) = held(query);
@@ -101,8 +120,28 @@ impl Core {
     pub async fn row_members(&self, query: ListQuery, id: u64) -> Result<Vec<u64>, CoreError> {
         let (query, bytes) = held(query);
         self.call_holding(bytes, move |s| {
-            let rows = rows_of(s, &query, Some(query.conversations))?;
-            Ok(rows.into_iter().find(|r| r.id == id).map(|r| r.members.into_iter().take(mailcraft_engine::p::MAX_IDS).collect()).unwrap_or_default())
+            let (rows, _) = rows_of(s, &query, Some(query.conversations))?;
+            Ok(rows.iter().find(|r| r.id == id).map(|r| r.members.iter().copied().take(mailcraft_engine::p::MAX_IDS).collect()).unwrap_or_default())
+        })
+        .await
+    }
+
+    /// A new-mail notification's button: `command` (one of [`NOTICE_COMMANDS`], the list's own) on
+    /// message `id` alone, only while it is still in `folder`, where the notification found it. The
+    /// look and the command are one step on the session's thread, so nothing (a list command, a
+    /// synchronisation) moves the message in between, and a second Delete never finds it still
+    /// there and deletes it for good. `false` when it is gone or elsewhere and nothing was done; an
+    /// error when the command failed, the mailbox as it was.
+    pub async fn notice_command(&self, id: u64, folder: u64, command: String) -> Result<bool, CoreError> {
+        if !NOTICE_COMMANDS.contains(&command.as_str()) {
+            return Err(CoreError::BadRequest { reason: "not a command a notification's button runs".to_string() });
+        }
+        self.call(move |s| {
+            if s.mailbox.message(id).map(|m| m.folder) != Some(folder) {
+                return Ok(false);
+            }
+            s.run(&command, &serde_json::json!({ "ids": [id] }))?;
+            Ok(true)
         })
         .await
     }

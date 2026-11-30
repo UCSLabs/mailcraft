@@ -53,7 +53,7 @@ impl MailApp {
             free_busy: self.free_busy.busy(),
             graph: self.graph_rx.is_some(),
             mail_run: self.sync_rx.is_some(),
-            signing_in: self.signing_in.is_some(),
+            signing_in: self.signing_in.as_ref().map(|s| s.account),
             queued: !self.session.driver.round.queue.is_empty(),
             inbox_queued: !self.session.driver.round.inbox_queue.is_empty(),
             approving: self.approving(),
@@ -126,6 +126,11 @@ impl MailApp {
         // What came of unsubscribing (#1207) is the old mailbox's: its message ids may name
         // others here, and a request on its way is let go (its answer is no longer read).
         self.unsubscribing = Default::default();
+        // And which messages the owner chose to have opened, how long each has been on screen,
+        // and what the host is opening (#30 part 6): an id here may name another message there.
+        self.owner_chose.clear();
+        self.decrypt_dwell.clear();
+        self.decrypting.clear();
     }
 
     /// Call off every Send/Receive (IMAP, Graph, Exchange, JMAP, Inbox passes, shared mailboxes)
