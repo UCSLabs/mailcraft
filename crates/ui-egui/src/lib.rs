@@ -4365,6 +4365,11 @@ impl MailApp {
             // called off (`graph_fetch`), and a switch to Graph (its copy, its backup) is
             // forgotten.
             self.clear_jobs_on_replace();
+            // Reading an Exchange server account's calendar is the old mailbox's too: its read
+            // cache is keyed by account id, which another mailbox may reuse (#503), and a read
+            // in flight was asked under the old one.
+            self.ews_calendar_stop();
+            self.ews_calendar = Default::default();
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();

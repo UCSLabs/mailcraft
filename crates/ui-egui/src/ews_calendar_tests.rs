@@ -205,3 +205,57 @@ fn an_answer_for_a_mailbox_no_longer_open_is_dropped() {
     a.poll_ews_calendar(1.0);
     assert!(titles(&a).is_empty());
 }
+
+/// One occurrence the server couldn't give whole: what came is still taken in, but the stretch is
+/// not taken as read — the days come back at the failed-read pace, not once the five fresh
+/// minutes have passed over a window that is missing something.
+#[test]
+fn an_incomplete_read_is_applied_but_not_taken_as_read() {
+    let (mut a, account, asked) = app(|request| {
+        let mut result = found(request);
+        if let Some(download) = result.events.first_mut() {
+            download.complete = false;
+        }
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert_eq!(titles(&a).len(), 1, "what came is still taken in");
+    assert!(a.ews_calendar.read.is_empty(), "the stretch is not taken as read");
+    assert!(a.ews_calendar.failures.contains_key(&account), "and it waits at the failed-read pace");
+    // Past the first patience, well inside the five minutes a whole read would have kept.
+    assert!(a.ews_calendar_tick_at(2.0 * MINUTE));
+    assert_eq!(asked.borrow().len(), 2);
+}
+
+/// The calendar part of a Send/Receive that came cut — one occurrence unreadable, a list over
+/// the bound — is not taken as read either: the days stay for the calendar's own read.
+#[test]
+fn a_cut_send_receive_read_is_not_recorded_as_read() {
+    let (mut a, account, asked) = app(found);
+    let window = a.session.calendar_window();
+    let mut result = found(&EwsDirectoryRequest { account, email: ME.into(), from: window.0 - 1, to: window.1 + 1, ..Default::default() });
+    if let Some(download) = result.events.first_mut() {
+        download.complete = false;
+    }
+    a.ews_calendar_send_receive_read(&result);
+    assert!(a.ews_calendar.read.is_empty(), "a cut read says nothing about its stretch");
+    assert!(a.ews_calendar_tick_at(0.0), "so the calendar reads for itself");
+    assert_eq!(asked.borrow().len(), 1);
+}
+
+/// Another mailbox takes the place of the open one: the read cache is keyed by account id, which
+/// the new mailbox may hand out again (#503), so the calendar's read state goes with the old one
+/// and its read in flight is called off.
+#[test]
+fn the_calendar_read_state_goes_with_the_replaced_mailbox() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 0.0);
+    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    a.drop_secrets_if_replaced();
+    assert!(a.ews_calendar.read.is_empty());
+    assert!(a.ews_calendar.failures.is_empty());
+    assert!(!a.ews_calendar_reading(), "the read in flight is called off");
+}

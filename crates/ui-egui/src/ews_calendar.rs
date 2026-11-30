@@ -176,6 +176,12 @@ impl MailApp {
         if !result.errors.is_empty() || result.auth_refused || !result.untrusted.is_empty() || result.busy_for.is_some() {
             return;
         }
+        // A download the server couldn't give whole — one occurrence unreadable, a list cut at
+        // the cap — says nothing about the rest of its stretch: not recorded, so the days are
+        // asked for again. It leaves no error line of its own.
+        if !result.events.iter().all(|download| download.complete) {
+            return;
+        }
         let from = result.events.iter().map(|download| download.from).min();
         let to = result.events.iter().map(|download| download.to).max();
         if let (Some(from), Some(to)) = (from, to) {
@@ -225,7 +231,9 @@ impl MailApp {
         if !result.signed_in_with.is_empty() {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
-        let came_whole = result.errors.is_empty() && result.busy_for.is_none();
+        // (A download the server couldn't give whole leaves the stretch unread too: the next
+        // read comes at the failed-read pace, not every few seconds.)
+        let came_whole = result.errors.is_empty() && result.busy_for.is_none() && result.events.iter().all(|download| download.complete);
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 let first = said["errors"].as_array().and_then(|all| all.iter().find_map(serde_json::Value::as_str)).map(str::to_string);
