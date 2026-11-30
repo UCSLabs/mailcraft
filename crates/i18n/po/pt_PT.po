@@ -2099,8 +2099,9 @@ msgstr "Aplicar Regras Transferidas"
 
 #. command label
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "Apply Downloaded Sieve Scripts"
-msgstr ""
+msgstr "Aplicar Scripts Sieve Transferidos"
 
 #. command label
 #: crates/engine/src/cmd/tasks_remote.rs
@@ -2396,8 +2397,9 @@ msgstr "Peça à lista para parar de enviar e-mail. O MailCraft pergunta primeir
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask the server for your automatic replies again."
-msgstr ""
+msgstr "Pedir de novo ao servidor as suas respostas automáticas."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2671,8 +2673,9 @@ msgstr "Respostas automáticas estão a ser enviadas para {address}"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
 msgid "Automatic replies are kept on the mail server: MailCraft sets them for accounts that sign in with Microsoft, and for IMAP accounts whose server keeps Sieve scripts (ManageSieve)"
-msgstr ""
+msgstr "As respostas automáticas são guardadas no servidor de e-mail: o MailCraft define-as para contas que entram com a Microsoft e para contas IMAP cujo servidor guarda scripts Sieve (ManageSieve)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
@@ -2706,8 +2709,9 @@ msgstr "Respostas automáticas: o MailCraft precisa que entre de novo para lê-l
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Automatic replies: MailCraft's Sieve script was changed elsewhere, and is left as it is"
-msgstr ""
+msgstr "Respostas automáticas: o script Sieve do MailCraft foi alterado noutro lado e fica como está"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2753,18 +2757,21 @@ msgstr "Respostas automáticas: de {start} a {end}"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Automatic replies: not available ({why})"
-msgstr ""
+msgstr "Respostas automáticas: não disponíveis ({why})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Automatic replies: not available, this server doesn't offer Sieve scripts (ManageSieve)"
-msgstr ""
+msgstr "Respostas automáticas: não disponíveis, este servidor não oferece scripts Sieve (ManageSieve)"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Automatic replies: not available, this server's Sieve scripts can't send them"
-msgstr ""
+msgstr "Respostas automáticas: não disponíveis, os scripts Sieve deste servidor não as podem enviar"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
@@ -2792,8 +2799,9 @@ msgstr "Respostas automáticas: lendo…"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Automatic replies: the server didn't take your sign-in"
-msgstr ""
+msgstr "Respostas automáticas: o servidor não aceitou a sua entrada"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -9517,8 +9525,9 @@ msgstr "O MailCraft agora pode manter {account} em sincronia com a Microsoft pel
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "MailCraft can't keep automatic replies on this account's server: {why}. {advice}"
-msgstr ""
+msgstr "O MailCraft não consegue guardar respostas automáticas no servidor desta conta: {why}. {advice}"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -9836,23 +9845,27 @@ msgstr "O registo Desktop do Google do MailCraft ainda não está configurado ne
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "O script Sieve do MailCraft no servidor voltou a ser alterado desde que escolheu substituí-lo: veja-o de novo antes de o substituir."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
-msgstr ""
+msgstr "O script Sieve do MailCraft no servidor foi alterado noutro lado desde que o MailCraft o escreveu, por isso o MailCraft deixa-o como está. Para definir aqui as suas respostas automáticas, substitua-o pelo do MailCraft: o que foi alterado nele noutro lado perde-se."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere."
-msgstr ""
+msgstr "O script Sieve do MailCraft no servidor foi alterado noutro lado."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server was changed or removed elsewhere since MailCraft wrote it, and is left as it is"
-msgstr ""
+msgstr "O script Sieve do MailCraft no servidor foi alterado ou removido noutro lado desde que o MailCraft o escreveu, e fica como está"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -14744,8 +14757,9 @@ msgstr "Substituir por"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "Replace with MailCraft's"
-msgstr ""
+msgstr "Substituir pelo do MailCraft"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -16885,8 +16899,9 @@ msgstr "Os scripts Sieve só são lidos e escritos no próprio servidor de e-mai
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Sieve server (Automatic Replies)"
-msgstr ""
+msgstr "Servidor Sieve (Respostas Automáticas)"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -18318,8 +18333,9 @@ msgstr "Toda a Série"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The Sieve server is a host name, with a port after a colon if it isn't 4190"
-msgstr ""
+msgstr "O servidor Sieve é um nome de anfitrião, com uma porta depois de dois pontos se não for 4190"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19013,8 +19029,9 @@ msgstr "O servidor de e-mail de entrada não é um nome de host (letras, dígito
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The incoming server, port 4190"
-msgstr ""
+msgstr "O servidor de entrada, porta 4190"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19708,8 +19725,9 @@ msgstr "O servidor não aceitou a alteração de {name}{why}: ficou como o servi
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
-msgstr ""
+msgstr "O servidor não aceitou a sua entrada. Verifique a palavra-passe da conta em Definições da Conta."
 
 #. what a command says
 #: crates/engine/src/sieve_check.rs
@@ -20505,13 +20523,15 @@ msgstr "O calendário desta conta ainda não pode ser consultado: Enviar/Receber
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
-msgstr ""
+msgstr "O servidor desta conta não oferece scripts Sieve (ManageSieve), por isso o MailCraft não consegue guardar lá respostas automáticas."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
-msgstr ""
+msgstr "O servidor desta conta não aceita respostas automáticas do MailCraft: não oferece scripts Sieve com respostas de férias (ManageSieve)"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -21345,13 +21365,15 @@ msgstr "Esta série ainda está a caminho do servidor da conta. Altere um dos di
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "This server can't send them only during a time range."
-msgstr ""
+msgstr "Este servidor não as consegue enviar só durante um intervalo de tempo."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
-msgstr ""
+msgstr "Este servidor guarda scripts Sieve, mas estes não podem enviar respostas automáticas (não tem a extensão vacation)."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -22643,8 +22665,9 @@ msgstr "Ao abrir"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "When you press OK, MailCraft's Sieve script on the server is replaced with these automatic replies."
-msgstr ""
+msgstr "Ao premir OK, o script Sieve do MailCraft no servidor é substituído por estas respostas automáticas."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22684,8 +22707,9 @@ msgstr "Onde diferem, o contacto mantido tem:"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Where your server keeps Sieve scripts (ManageSieve), if not on the incoming server at port 4190. Your sign-in is sent there."
-msgstr ""
+msgstr "Onde o seu servidor guarda scripts Sieve (ManageSieve), se não for no servidor de entrada na porta 4190. A sua entrada é enviada para lá."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -23085,8 +23109,9 @@ msgstr "Está a trabalhar offline. Desligue Trabalhar Offline (Enviar / Receber)
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
-msgstr ""
+msgstr "O seu script Sieve \"{name}\" corre no servidor em vez do do MailCraft: estas respostas ficam lá guardadas, mas não são enviadas enquanto ele corre. O MailCraft nunca desliga o seu script."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -23096,8 +23121,9 @@ msgstr "Suas respostas automáticas não puderam ser lidas: {error}"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "Your automatic replies were saved on the server, but another Sieve script of yours runs there, so they aren't sent"
-msgstr ""
+msgstr "As suas respostas automáticas foram guardadas no servidor, mas lá corre outro script Sieve seu, por isso não são enviadas"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
@@ -25934,8 +25960,9 @@ msgstr "a lista mostra a pasta de todas as contas: abra a pasta de uma conta ou 
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "the mail server doesn't know your contacts: replies outside the organisation go to nobody or to everybody"
-msgstr ""
+msgstr "o servidor de e-mail não conhece os seus contactos: as respostas para fora da organização não vão para ninguém ou vão para todos"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -26329,8 +26356,9 @@ msgstr "o servidor não aceitou ({why})"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server didn't take your sign-in."
-msgstr ""
+msgstr "o servidor não aceitou a sua entrada."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -26352,8 +26380,9 @@ msgstr "o servidor não oferece STARTTLS"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server doesn't offer Sieve scripts (ManageSieve)."
-msgstr ""
+msgstr "o servidor não oferece scripts Sieve (ManageSieve)."
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26921,8 +26950,9 @@ msgstr "isto não é um ficheiro .pst"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "this mail server can't send automatic replies only during a time range (its Sieve scripts have no date tests)"
-msgstr ""
+msgstr "este servidor de e-mail não consegue enviar respostas automáticas só durante um intervalo de tempo (os seus scripts Sieve não têm testes de data)"
 
 #. name
 #: crates/model/src/sync.rs
@@ -27584,8 +27614,9 @@ msgstr "{line} · o certificado do servidor precisa da sua decisão"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "{line} · your Sieve script \"{name}\" runs instead"
-msgstr ""
+msgstr "{line} · o seu script Sieve \"{name}\" corre em vez dele"
 
 #. date and time
 #: crates/i18n/src/date.rs

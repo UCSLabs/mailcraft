@@ -9866,8 +9866,9 @@ msgstr "Rejestracja MailCraft w Google Desktop nie jest jeszcze skonfigurowana d
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "Skrypt Sieve MailCrafta na serwerze znowu się zmienił, odkąd postanowiono go zastąpić: przejrzyj go ponownie, zanim go zastąpisz."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

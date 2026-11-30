@@ -9847,8 +9847,9 @@ msgstr "MailCraft-ის Google Desktop რეგისტრაცია ამ
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "MailCraft-ის Sieve სკრიპტი სერვერზე კვლავ შეიცვალა მას შემდეგ, რაც მისი ჩანაცვლება აირჩიეთ: ჩანაცვლებამდე ხელახლა გადახედეთ მას."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

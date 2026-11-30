@@ -9825,8 +9825,9 @@ msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "自您选择替换以来，服务器上 MailCraft 的 Sieve 脚本又发生了更改：请在替换前再查看一遍。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

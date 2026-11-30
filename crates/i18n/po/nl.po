@@ -9513,8 +9513,9 @@ msgstr "De registratie van MailCraft als Google-bureaubladtoepassing is nog niet
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "Het Sieve-script van MailCraft op de server is opnieuw gewijzigd sinds u ervoor koos het te vervangen: bekijk het opnieuw voordat u het vervangt."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

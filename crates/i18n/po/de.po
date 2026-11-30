@@ -9272,8 +9272,9 @@ msgstr "Die Google-Desktop-Registrierung von MailCraft ist für diesen Build noc
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "Das Sieve-Skript von MailCraft auf dem Server hat sich erneut geändert, seit Sie es ersetzen wollten: Sehen Sie es sich noch einmal an, bevor Sie es ersetzen."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
