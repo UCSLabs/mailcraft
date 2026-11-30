@@ -20,4 +20,7 @@
     <locale android:name="cs" />
     <locale android:name="ru" />
     <locale android:name="ka" />
+    <locale android:name="he" />
+    <locale android:name="pt-BR" />
+    <locale android:name="pt-PT" />
 </locale-config>

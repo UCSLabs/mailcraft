@@ -12,7 +12,7 @@ pub enum Rule {
     /// Singular for 1 only (`plural=(n != 1)`): English, German, Spanish…
     #[default]
     NotOne,
-    /// Singular for 0 and 1 (`plural=(n > 1)`): French.
+    /// Singular for 0 and 1 (`plural=(n > 1)`): French and Brazilian Portuguese.
     AboveOne,
     /// Three forms (`plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)`):
     /// 1, 21, 101… / 2–4, 22–24… / the rest, 11–14 among them. Russian.
