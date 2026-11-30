@@ -454,3 +454,55 @@ fn escapes_count_towards_the_quoted_limit() {
     let sent = string(&fits);
     assert_eq!((sent.first(), sent.len()), (Some(&b'"'), 1024 + 2));
 }
+
+/// A cancelled sign-in is answered `NO` (RFC 5804 §2.1). One the server accepts all the same is an
+/// error, and the session sends nothing more: the server may take it for signed in. After `NO` it
+/// goes on.
+#[test]
+fn a_cancelled_sign_in_the_server_accepts_ends_the_session() {
+    let mut s = Script::new(format!("{GREETING}\"cXVlc3Rpb24=\"\r\nOK\r\n"));
+    let mut sieve = ManageSieve::connect(&mut s).unwrap();
+    assert!(matches!(sieve.authenticate_plain("ada@example.org", "hunter2"), Err(ProtoError::Protocol(_))));
+    let err = sieve.list_scripts().unwrap_err();
+    assert!(matches!(&err, ProtoError::Protocol(why) if why.to_string().contains("wasn't read to its end")), "{err:?}");
+    drop(sieve);
+    assert!(!s.sent().contains("LISTSCRIPTS"), "{}", s.sent());
+
+    let mut s = Script::new(format!("{GREETING}\"cXVlc3Rpb24=\"\r\nNO \"cancelled\"\r\n\"a\"\r\nOK\r\n"));
+    let mut sieve = ManageSieve::connect(&mut s).unwrap();
+    assert!(matches!(sieve.authenticate_plain("ada@example.org", "hunter2"), Err(ProtoError::Auth(_))));
+    assert_eq!(sieve.list_scripts().unwrap().len(), 1);
+}
+
+/// `BYE` ends the session wherever it comes, at sign-in and in a capability listing too: nothing
+/// more is sent on it.
+#[test]
+fn bye_at_sign_in_or_in_the_capabilities_sends_nothing_more() {
+    let s = session("BYE \"Shutting down\"\r\n", |sieve| {
+        assert!(matches!(sieve.authenticate_plain("ada@example.org", "hunter2"), Err(ProtoError::Io(_))));
+        assert!(matches!(sieve.list_scripts(), Err(ProtoError::Protocol(_))));
+    });
+    assert!(!s.sent().contains("LISTSCRIPTS"), "{}", s.sent());
+    let s = session("\"SIEVE\" \"fileinto\"\r\nBYE \"Shutting down\"\r\n", |sieve| {
+        assert!(matches!(sieve.refresh_capabilities(), Err(ProtoError::Io(_))));
+        assert!(matches!(sieve.list_scripts(), Err(ProtoError::Protocol(_))));
+    });
+    assert_eq!(s.sent(), "CAPABILITY\r\n");
+}
+
+/// The capabilities are bounded in bytes all told, not only in lines: many long ones end the
+/// session (in a greeting and when asked for again); short ones are read as before.
+#[test]
+fn capabilities_too_long_all_told_are_refused() {
+    let big = "x".repeat(512 * 1024);
+    let rows = format!("\"X-BIG\" {{{n}}}\r\n{big}\r\n", n = big.len()).repeat(3);
+    let s = session(&format!("{rows}OK\r\n"), |sieve| {
+        let err = sieve.refresh_capabilities().unwrap_err();
+        assert!(matches!(&err, ProtoError::Protocol(why) if why.to_string().contains("too long")), "{err:?}");
+        assert!(matches!(sieve.list_scripts(), Err(ProtoError::Protocol(_))));
+    });
+    assert_eq!(s.sent(), "CAPABILITY\r\n");
+    assert!(ManageSieve::connect(Script::whole(format!("{rows}OK\r\n"))).is_err());
+    let one = format!("\"X-BIG\" {{{n}}}\r\n{big}\r\n\"SASL\" \"PLAIN\"\r\nOK\r\n", n = big.len());
+    assert!(ManageSieve::connect(Script::whole(one)).unwrap().capabilities().offers("PLAIN"));
+}
