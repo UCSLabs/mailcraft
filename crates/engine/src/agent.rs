@@ -738,6 +738,9 @@ const NEVER: &[&str] = &[
     // Another program (the file manager) started on the owner's screen, as for an attachment
     // (#460): only ever the owner's own click.
     "ui.openDataFolder",
+    // The mailbox kept in the browser's storage, replaced or downloaded: only the owner's click.
+    "ui.replaceStoredMailbox",
+    "ui.downloadStoredMailbox",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its
