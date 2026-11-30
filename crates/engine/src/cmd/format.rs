@@ -8,14 +8,14 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, safe_color};
+use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_compose};
 use crate::Doc;
 use crate::session::{enum_code, parse_enum};
-use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, Session, p};
+use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, Session, p};
 
 const RANGE: &str = r#"{"from"?: number, "to"?: number} (default: the selection)"#;
 
@@ -34,16 +34,8 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"from"?: number, "to"?: number, "forward"?: bool} (default: the selection, else the character before the caret, or after it with forward)"#)
             .when_writing(needs_doc),
-        CommandSpec::new("compose.undo", "Undo Typing", "Message", undo).pure().when_writing(|s| match s.doc() {
-            None => Some("no message is being written"),
-            Some((b, _)) if !b.can_undo() => Some("nothing to undo in the message"),
-            Some(_) => None,
-        }),
-        CommandSpec::new("compose.redo", "Redo Typing", "Message", redo).pure().when_writing(|s| match s.doc() {
-            None => Some("no message is being written"),
-            Some((b, _)) if !b.can_redo() => Some("nothing to redo in the message"),
-            Some(_) => None,
-        }),
+        CommandSpec::new("compose.undo", "Undo Typing", "Message", undo).pure().when_writing(undo_enabled),
+        CommandSpec::new("compose.redo", "Redo Typing", "Message", redo).pure().when_writing(redo_enabled),
         CommandSpec::new("format.bold", "Bold", "Message › Basic Text", bold).pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.italic", "Italic", "Message › Basic Text", italic).pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.underline", "Underline", "Message › Basic Text", underline).pure().params(RANGE).when_writing(needs_html),
@@ -96,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
             .pure()
-            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing"#)
+            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something, and the HTML's text otherwise. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
         CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),
@@ -137,14 +129,48 @@ pub(super) fn position(v: &Value, key: &str) -> Result<Option<usize>, CmdError> 
     }
 }
 
-/// Where the text the owner edits ends in the message being written (or the signature open): its
-/// end. Find, Replace and the formats keep within it.
-pub(super) fn reach(s: &Session) -> usize {
-    s.doc().map_or(0, |(b, _)| b.text().len())
+/// Where the spelling check stops, in characters of the message being written (or the signature
+/// open). A signature block is inside that text. In a reply or forward, or a draft continuing
+/// one, a plain-text quoted original is not, and neither is anything written below it. A new
+/// message is checked in full, even when the owner pastes the opening line. An HTML original is
+/// kept beside the body and is not in this length. Find and Replace search the whole body; a
+/// `spans` replacement still refuses a place past here. The formats and a selection are not
+/// limited by it.
+pub(crate) fn spelling_stop(s: &Session) -> usize {
+    let Some((body, _)) = s.doc() else { return 0 };
+    let len = body.text().len();
+    if s.signature_edit.is_some() || !spelling_cuts_at_plain_quote(s) {
+        return len;
+    }
+    match super::compose::plain_quote_start(&body.plain()) {
+        Some(at) => at.min(len),
+        None => len,
+    }
 }
 
-/// Select what `from` and `to` name, when the params name something, within `reach`.
-fn select_range(body: &mut RichBody, v: &Value, reach: usize) -> Result<(), CmdError> {
+/// A reply or forward MailCraft wrote, so the plain-text opening line in the body is its quoted
+/// original. A new message is not one. An HTML original is not in the body.
+fn spelling_cuts_at_plain_quote(s: &Session) -> bool {
+    let Some(c) = &s.compose else { return false };
+    if c.quote.is_some() {
+        return false;
+    }
+    match c.mode {
+        ComposeMode::Reply | ComposeMode::ReplyAll | ComposeMode::Forward => true,
+        ComposeMode::Draft => draft_continues_reply_or_forward(s, c),
+        ComposeMode::New => false,
+    }
+}
+
+/// A draft reopened from one MailCraft saved of a reply or forward. Reopening drops `source`.
+/// A reply still carries `In-Reply-To`; a forward does not, and the saved draft records what it
+/// answers or forwards.
+fn draft_continues_reply_or_forward(s: &Session, c: &Compose) -> bool {
+    c.source.is_some() || !c.in_reply_to.is_empty() || c.draft.is_some_and(|id| s.mailbox.message(id).is_some_and(|m| m.answers.is_some()))
+}
+
+/// Select what `from` and `to` name, when the params name something.
+fn select_range(body: &mut RichBody, v: &Value) -> Result<(), CmdError> {
     let (from, to) = (position(v, "from")?, position(v, "to")?);
     if from.is_none() && to.is_none() {
         return Ok(());
@@ -153,22 +179,31 @@ fn select_range(body: &mut RichBody, v: &Value, reach: usize) -> Result<(), CmdE
     let from = from.unwrap_or(sel.start());
     let to = to.unwrap_or(from);
     let len = body.text().len();
-    // Past the end is an error as ever; past the owner's text, only as far as it goes.
     if from > len || to > len {
         return Err(model(ModelError::Invalid(format!("the text has {len} characters"))));
     }
-    body.select(from.min(reach), to.min(reach)).map_err(model)
+    body.select(from, to).map_err(model)
 }
 
 /// Run an edit of the text; the message (or signature) is changed when its text is.
 pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) -> Result<T, ModelError>) -> Result<T, CmdError> {
-    let reach = reach(s);
-    let d = doc_mut(s)?;
-    select_range(d.body, v, reach)?;
-    let before = d.body.text().clone();
-    let out = f(d.body).map_err(model)?;
-    if *d.body.text() != before {
-        *d.dirty = true;
+    let (out, changed) = {
+        let d = doc_mut(s)?;
+        select_range(d.body, v)?;
+        let before = d.body.text().clone();
+        let out = f(d.body).map_err(model)?;
+        let changed = *d.body.text() != before;
+        if changed {
+            *d.dirty = true;
+        }
+        (out, changed)
+    };
+    // A new step of the message clears Redo of a Subject replacement undone just before it.
+    if changed
+        && s.signature_edit.is_none()
+        && let Some(c) = s.compose.as_mut()
+    {
+        c.note_body_edit();
     }
     Ok(out)
 }
@@ -226,36 +261,73 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     Ok(state(s))
 }
 
-fn undo(s: &mut Session, _: &Value) -> CmdResult {
-    if !step(s, false)? {
-        return Err(fail("nothing to undo in the message"));
+fn undo_enabled(s: &Session) -> Option<&'static str> {
+    if s.signature_edit.is_some() {
+        return match s.doc() {
+            None => Some("no message is being written"),
+            Some((body, _)) if !body.can_undo() => Some("nothing to undo in the message"),
+            Some(_) => None,
+        };
     }
-    Ok(state(s))
+    if s.compose.is_none() {
+        return Some("no message is being written");
+    }
+    if super::compose::writing_can_undo(s) { None } else { Some("nothing to undo in the message") }
+}
+
+fn redo_enabled(s: &Session) -> Option<&'static str> {
+    if s.signature_edit.is_some() {
+        return match s.doc() {
+            None => Some("no message is being written"),
+            Some((body, _)) if !body.can_redo() => Some("nothing to redo in the message"),
+            Some(_) => None,
+        };
+    }
+    if s.compose.is_none() {
+        return Some("no message is being written");
+    }
+    if super::compose::writing_can_redo(s) { None } else { Some("nothing to redo in the message") }
+}
+
+fn undo(s: &mut Session, _: &Value) -> CmdResult {
+    // A signature open in File › Signatures has its own text, and its own undo.
+    // The open message interleaves body steps with Subject replacements (`undo_writing`);
+    // a body step still puts a picture's width back.
+    if s.signature_edit.is_some() {
+        if !step_signature(s, false)? {
+            return Err(fail("nothing to undo in the message"));
+        }
+        return Ok(state(s));
+    }
+    super::compose::undo_writing(s)
 }
 
 fn redo(s: &mut Session, _: &Value) -> CmdResult {
-    if !step(s, true)? {
-        return Err(fail("nothing to redo in the message"));
+    if s.signature_edit.is_some() {
+        if !step_signature(s, true)? {
+            return Err(fail("nothing to redo in the message"));
+        }
+        return Ok(state(s));
     }
-    Ok(state(s))
+    super::compose::redo_writing(s)
 }
 
-/// One step back (or forward, `redo`) in the open text; a step of the message's can put a
-/// picture's width back (`compose.picture.set`). Whether there was one.
-fn step(s: &mut Session, redo: bool) -> Result<bool, CmdError> {
-    if s.signature_edit.is_none()
-        && let Some(c) = s.compose.as_mut()
-    {
-        let pictures = &mut c.pictures;
-        let swap = |mark| super::picture::swap_width(pictures, mark);
-        let done = if redo { c.body.redo_with(swap) } else { c.body.undo_with(swap) };
-        c.dirty |= done;
-        return Ok(done);
-    }
+/// One step back (or forward, `redo`) in a signature open in File › Signatures.
+fn step_signature(s: &mut Session, redo: bool) -> Result<bool, CmdError> {
     let d = doc_mut(s)?;
     let done = if redo { d.body.redo() } else { d.body.undo() };
     *d.dirty |= done;
     Ok(done)
+}
+
+/// One step of the message being written. A step can put a picture's width back
+/// (`compose.picture.set`). Whether there was one.
+pub(super) fn step_compose_body(c: &mut Compose, redo: bool) -> bool {
+    let pictures = &mut c.pictures;
+    let swap = |mark| super::picture::swap_width(pictures, mark);
+    let done = if redo { c.body.redo_with(swap) } else { c.body.undo_with(swap) };
+    c.dirty |= done;
+    done
 }
 
 fn bold(s: &mut Session, v: &Value) -> CmdResult {
@@ -434,9 +506,8 @@ fn outdent(s: &mut Session, v: &Value) -> CmdResult {
 /// The selection (after the params' range, when they name one) as the clipboard takes it: HTML
 /// of the set, written as the message's own HTML part is, and its plain text.
 fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
-    let reach = reach(s);
     let d = doc_mut(s)?;
-    select_range(d.body, v, reach)?;
+    select_range(d.body, v)?;
     let sel = d.body.selection();
     if sel.is_empty() {
         return Err(fail("nothing is selected in the message"));
@@ -462,6 +533,66 @@ fn cut(s: &mut Session, v: &Value) -> CmdResult {
 /// Most HTML or text one paste takes, in bytes.
 pub(crate) const MAX_PASTE: usize = 4 << 20;
 
+/// Web and mail addresses in pasted rich text become links, keeping each run's formatting.
+///
+/// A run that is already a link, a picture, or a table is left as it is, and an address never
+/// reaches across one. The unlinked text between them is read as one with
+/// [`mailcraft_html::autolink`], so an address whose formatting changes part way is one link, and
+/// each run it covers keeps its own formatting. [`RichText::from_paragraphs`] then cleans styles
+/// and keeps the document within its caps.
+fn autolink_rich(text: RichText) -> RichText {
+    let linkable = |run: &Run| run.picture.is_none() && run.table.is_none() && run.style.link.is_none();
+    let mut paragraphs = Vec::new();
+    for p in text.paragraphs() {
+        let mut runs = Vec::new();
+        for stretch in p.runs.chunk_by(|a, b| linkable(a) == linkable(b)) {
+            if stretch.first().is_some_and(linkable) {
+                autolink_runs(stretch, &mut runs);
+            } else {
+                runs.extend_from_slice(stretch);
+            }
+        }
+        paragraphs.push(Paragraph { runs, list: p.list, level: p.level, align: p.align, signature: p.signature });
+    }
+    RichText::from_paragraphs(paragraphs)
+}
+
+/// `runs`, unlinked text side by side, onto `out` with the addresses their joined text spells
+/// made into links: a run an address starts, ends or falls in is cut where the address does.
+fn autolink_runs(runs: &[Run], out: &mut Vec<Run>) {
+    let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+    let mut links = Vec::new();
+    let mut at = 0;
+    for span in mailcraft_html::autolink(&text) {
+        let end = at + span.text.len();
+        if let Some(url) = span.link {
+            links.push((at, end, url.to_string()));
+        }
+        at = end;
+    }
+    let mut piece = |run: &Run, from: usize, to: usize, link: Option<&String>| {
+        if let Some(words) = text.get(from..to).filter(|words| !words.is_empty()) {
+            out.push(Run::new(words, Style { link: link.cloned(), ..run.style.clone() }));
+        }
+    };
+    let (mut start, mut next) = (0, 0);
+    for run in runs {
+        let end = start + run.text.len();
+        let mut cut = start;
+        for (from, to, url) in links.get(next..).unwrap_or(&[]).iter().take_while(|(from, ..)| *from < end) {
+            let (from, to) = ((*from).max(cut), (*to).min(end));
+            piece(run, cut, from, None);
+            piece(run, from, to, Some(url));
+            cut = to;
+        }
+        piece(run, cut, end, None);
+        while links.get(next).is_some_and(|(_, to, _)| *to <= end) {
+            next += 1;
+        }
+        start = end;
+    }
+}
+
 fn paste(s: &mut Session, v: &Value) -> CmdResult {
     let plain = s.doc().is_some_and(|(_, plain)| plain);
     let (html, text) = (p::str(v, "html"), p::str(v, "text"));
@@ -469,11 +600,20 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         return Err(bad("`html` or `text` (string) is required"));
     }
     let too_much = || fail("that is too much to paste into one message");
-    // The HTML when there is some, reduced to the set; when it comes to nothing at all (a picture
-    // alone, which a text can't hold), the text beside it, weighed only then; and nothing at all
-    // changes nothing, the selection included. Lines left blank on purpose are something. (What
-    // is looked at is what would be pasted, once cleaned of what a text never keeps.)
+    // Into a plain-text message, the text when it comes to something: the HTML's text can differ
+    // from it (a link's words, where the text is its address).
+    let own = match text {
+        Some(text) if plain && text.len() > MAX_PASTE => return Err(too_much()),
+        Some(text) if plain => Some(RichText::from_plain(text)).filter(|rich| !rich.is_empty()),
+        _ => None,
+    };
+    // Otherwise the HTML when there is some, reduced to the set; when it comes to nothing at all
+    // (a picture alone, which a text can't hold), the text beside it, weighed only then; and
+    // nothing at all changes nothing, the selection included. Lines left blank on purpose are
+    // something. (What is looked at is what would be pasted, once cleaned of what a text never
+    // keeps.)
     let from_html = match html {
+        _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
             let rich = if !plain && s.signature_edit.is_none() {
@@ -485,7 +625,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => None,
     };
-    let fragment = match (from_html, text) {
+    let fragment = match (own.or(from_html), text) {
         (Some(rich), _) => rich,
         (None, Some(text)) if text.len() > MAX_PASTE => return Err(too_much()),
         (None, Some(text)) => RichText::from_plain(text),
@@ -494,15 +634,13 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     if fragment.is_empty() {
         return Ok(state(s));
     }
+    let fragment = if plain { fragment } else { autolink_rich(fragment) };
     edit(s, &json!({}), |b| b.paste(&fragment))?;
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.
-    let pictures = p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().contains("<img"));
-    if pictures
-        && s.signature_edit.is_some()
-        && let Some(o) = out.as_object_mut()
-    {
+    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().contains("<img"));
+    if pictures && let Some(o) = out.as_object_mut() {
         o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
     }
     Ok(out)
@@ -528,3 +666,6 @@ fn format_plain(s: &mut Session, _: &Value) -> CmdResult {
 #[cfg(test)]
 #[path = "highlight_tests.rs"]
 mod highlight_tests;
+#[cfg(test)]
+#[path = "paste_link_tests.rs"]
+mod paste_link_tests;

@@ -565,6 +565,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(6.0, 11.0), (13.5, 11.0)], a);
             pen.head(13.5, 11.0, 0.0, 2.75, a);
         }
+        "cut" => {
+            pen.circle(5.5, 14.5, 2.5, c);
+            pen.circle(14.5, 14.5, 2.5, c);
+            pen.line(&[(7.0, 12.5), (15.5, 3.0)]);
+            pen.line(&[(13.0, 12.5), (4.5, 3.0)]);
+        }
         "copy" => {
             pen.rounded(&[(5.5, 13.5), (2.5, 13.5), (2.5, 2.5), (12.5, 2.5), (12.5, 4.5)], false, 1.0, c);
             pen.rect(7.5, 6.5, 17.5, 17.5, c);
@@ -711,6 +717,16 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                     pen.line_c(&[(12.25, 5.75), (7.75, 10.25)], mark);
                 }
                 _ => pen.line_c(&[(7.5, 8.0), (12.5, 8.0)], mark),
+            }
+        }
+        // Sign (#30): the seal of a Digital signature, empty, with a stroke of a pen across it:
+        // the message is to be signed, not yet checked.
+        "digitalSign" => {
+            pen.circle(10.0, 8.0, 5.75, c);
+            pen.line_c(&[(6.5, 12.5), (5.0, 18.0), (7.5, 16.5), (9.0, 18.0), (9.5, 14.0)], c);
+            pen.line_c(&[(13.5, 12.5), (15.0, 18.0), (12.5, 16.5), (11.0, 18.0), (10.5, 14.0)], c);
+            if !tiny {
+                pen.path().m(&pen, 7.0, 9.0).c(&pen, (8.0, 6.0), (9.0, 6.0), 9.5, 8.5).c(&pen, (10.0, 10.5), (11.5, 10.0), 13.0, 7.0).draw(&pen, a);
             }
         }
         // A sender warning: a triangle with an exclamation mark in it.
@@ -1329,6 +1345,7 @@ pub const NAMES: &[&str] = &[
     "notJunk",
     "move",
     "copy",
+    "cut",
     "flag",
     "toggleFlag",
     "followUp",
@@ -1414,6 +1431,7 @@ pub const NAMES: &[&str] = &[
     "sealNotVerified",
     "sealChanged",
     "sealUnchecked",
+    "digitalSign",
     "recurrence",
     "repeat",
     "scheduling",

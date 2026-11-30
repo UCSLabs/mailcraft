@@ -32,6 +32,9 @@ mod backdrop_tests;
 pub(crate) mod colors;
 #[cfg(test)]
 mod colors_strong_tests;
+mod encrypted;
+#[cfg(test)]
+mod encrypted_tests;
 #[cfg(test)]
 mod header_tests;
 pub(crate) mod images;
@@ -227,6 +230,9 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     if place != Place::Quote && app.session.needs_load_for_display(m.id) {
         let _ = app.session.load_for_display(m.id);
     }
+    // An Encrypted message is read as what it opens to, held in memory only (#30 part 6).
+    let opened = if place == Place::Quote { None } else { encrypted::view(app, &ctx, m.id) };
+    let m = opened.as_ref().unwrap_or(m);
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
     let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
@@ -245,10 +251,16 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
         remote::line(app, ui, m, &doc, access, progress, place, t);
         unreadable_line(ui, m, doc.from_text, t, app.windows.len());
     });
-    // A meeting that came with the message: what it is, and the ways to answer it.
-    invitation::bar(app, ui, m, place);
-    // A calendar that was shared with the owner, and the way to open it (#70).
-    sharing::bar(app, ui, m);
+    // An Encrypted message: whether it was opened, and what to do if it wasn't (#30 part 6).
+    encrypted::bar(app, ui, m, place);
+    // A meeting that came with the message: what it is, and the ways to answer it. (Not in what
+    // an Encrypted message opened to: its parts are numbered as the stored message's are.)
+    let stored = !app.session.is_decrypted_view(m);
+    if stored {
+        invitation::bar(app, ui, m, place);
+        // A calendar that was shared with the owner, and the way to open it (#70).
+        sharing::bar(app, ui, m);
+    }
     // Only its headers and a preview are here yet (R3.2): say so, and why.
     if m.unfetched {
         let t = Tokens::get(ui.ctx());
@@ -481,6 +493,13 @@ pub(crate) fn show_plain_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, 
 pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let_go_of_quotes(app, ctx);
     remote::tick(app, ctx);
+    encrypted::tick(app, ctx);
+    app.forget_unopened_layouts(ctx);
+}
+
+/// What the layout cache kept of the messages `gone` says are gone is let go of.
+pub(crate) fn forget_layouts(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    view::forget(ctx, gone);
 }
 
 /// The message's display blocks, from its HTML when it has some, else from its text.
@@ -768,20 +787,23 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     // Which of them are shown as pictures, when the owner has them so (#834).
     let sizes = attachment_pictures::looks(app, ui.ctx(), m, place, &files);
     ui.add_space(2.0);
+    // The files an opened message had beside its encrypted part come first: they were not encrypted.
+    let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         for ((index, a), look) in files.iter().zip(&sizes) {
             match look {
                 Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                None => chip(app, ui, m, *index, a, t),
+                None => chip(app, ui, m, *index, a, t, *index < clear),
             }
         }
     });
     crate::attachment_preview::finish_click(app, ui.ctx(), m.id);
 }
 
-/// An attachment as a chip: its icon, its name and its size.
-fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens) {
+/// An attachment as a chip: its icon, its name and its size, marked when it came beside the
+/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted).
+fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens, clear: bool) {
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
     // override can make `fdp.exe` read as `exe.pdf`.
     let shown = mailcraft_engine::opening::file_name(&a.name);
@@ -793,7 +815,11 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
             Align2::LEFT_CENTER,
-            mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64),
+            if clear {
+                crate::i18n::fmt(tl!("{size} · not encrypted"), &[("size", &mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64))])
+            } else {
+                mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64)
+            },
             regular(10.5),
             t.text_dim,
         );
@@ -817,7 +843,9 @@ fn file_item(
     let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     let drop_rect = Rect::from_min_max(pos2(r.max.x - crate::ribbon::DROP_W, r.min.y), r.max);
     let main_rect = Rect::from_min_max(r.min, pos2(drop_rect.min.x, r.max.y));
-    let filed = m.id != 0;
+    // (Files of an opened Encrypted message are in memory only: nothing opens or saves them yet.)
+    let opened = app.session.is_decrypted_view(m);
+    let filed = m.id != 0 && !opened;
     let resp = ui.interact(main_rect, ui.make_persistent_id(("attachment", m.id, index)), Sense::click());
     let drop_sense = if filed { Sense::click() } else { Sense::hover() };
     let drop = ui.interact(drop_rect, ui.make_persistent_id(("attachmentMenu", m.id, index)), drop_sense);
@@ -849,7 +877,11 @@ fn file_item(
     // (A message that is not in the mailbox has no number to name it by: attachments are
     // opened and saved once it is filed, and its `▾` is greyed and opens nothing.)
     if !filed {
-        let why = tl!("Move the message to a folder to open or save its attachments");
+        let why = if opened {
+            tl!("Files in an Encrypted message can't be opened or saved yet")
+        } else {
+            tl!("Move the message to a folder to open or save its attachments")
+        };
         resp.on_hover_text(why);
         drop.on_hover_text(why);
         return;
