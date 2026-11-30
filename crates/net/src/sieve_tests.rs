@@ -11,7 +11,7 @@ use crate::fake::Fake;
 use crate::fake_sieve::{FakeSieve, Opening, SieveWorld};
 use crate::sieve::{Checked, LooksLike, Reach, check, check_with, read_with};
 use crate::sieve::{OwnChange, OwnWritten, write_own};
-use crate::sieve::{PORT, ScriptChange, SieveError, Written, deactivate, digest, read, server_for, write};
+use crate::sieve::{PORT, ScriptChange, SieveError, SieveState, Written, deactivate, digest, read, server_for, write};
 use crate::transport::Patience;
 
 const PASSWORD: &str = "correct horse";
@@ -828,9 +828,8 @@ fn a_stop_while_the_tls_hello_is_answered_is_seen_at_once() {
     let started = Instant::now();
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            while fake.world().connections < 2 && started.elapsed() < Duration::from_secs(20) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            // Once the hello is there, so the stop comes while its answer is waited for.
+            hello_reached_the_second_connection(&fake);
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         let err = read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).unwrap_err();
@@ -908,4 +907,80 @@ fn the_fake_refuses_to_delete_a_script_it_doesnt_have() {
     std::io::Write::write_all(&mut tcp, b"DELETESCRIPT \"old\"\r\n").unwrap();
     assert_eq!(reply(&mut reader).last().map(String::as_str), Some("OK"));
     assert!(fake.world().scripts.is_empty());
+}
+
+/// A greeting that came only in part when Send/Receive is stopped: the stop is said, not taken for
+/// something else answering.
+#[test]
+fn a_stop_while_a_greeting_comes_in_pieces_is_said_as_a_stop() {
+    let fake = Fake::sieve(SieveWorld { opening: Opening::Says(b"* ".to_vec()), ..world() });
+    let (account, server) = account(&fake);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let patience = Patience { io: Duration::from_secs(4), ..Patience::default() };
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while fake.world().connections < 1 && started.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            // While the rest of the greeting is waited for.
+            std::thread::sleep(Duration::from_millis(300));
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let err = read_with(&account, &server, PASSWORD, "mailcraft", &patience, Some(&stop)).unwrap_err();
+        assert!(!matches!(err, SieveError::Reach(_)), "{err:?}");
+        assert!(err.to_string().contains(crate::transport::STOPPED), "{err}");
+    });
+    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    assert_eq!(fake.world().connections, 1);
+}
+
+/// A probe already stopped makes no connection at all.
+#[test]
+fn a_probe_already_stopped_connects_nowhere() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let server = Server { host: "127.0.0.1".into(), port, security: Security::None };
+    let stop = std::sync::atomic::AtomicBool::new(true);
+    let answer = crate::transport::answer_to_hello(
+        &server,
+        crate::transport::Service::ManageSieve,
+        Duration::from_secs(5),
+        Duration::from_secs(5),
+        Some(&stop),
+    );
+    assert!(answer.is_empty());
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
+}
+
+/// MailCraft's script active, and another program makes its own active while it is written: the
+/// listing read after the write sees it, and it stays active.
+#[test]
+fn a_script_made_active_elsewhere_while_ours_was_active_stays_active() {
+    let old = "keep;\r\n";
+    let fake = Fake::sieve(SieveWorld {
+        scripts: vec![("mailcraft".into(), old.into()), ("theirs".into(), "keep;".into())],
+        active: Some("mailcraft".into()),
+        meanwhile: Some(("PUTSCRIPT", Some("theirs".into()))),
+        ..world()
+    });
+    let (account, server) = account(&fake);
+    let last = digest(old);
+    let written = write(&account, &server, PASSWORD, &change(OURS, Some(&last))).unwrap();
+    assert!(matches!(&written, Written::AnotherActive { active, .. } if active == "theirs"), "{written:?}");
+    let world = fake.world();
+    assert!(!world.heard("SETACTIVE"));
+    assert_eq!((world.active.as_deref(), world.script("mailcraft")), (Some("theirs"), Some(OURS)));
+}
+
+/// The server's extension words, which it could fill with anything, stay out of debug output.
+#[test]
+fn the_servers_extensions_stay_out_of_the_states_debug_output() {
+    let state = SieveState { extensions: vec!["fileinto".into(), "hunter2".into()], ..SieveState::default() };
+    let shown = format!("{state:?}");
+    assert!(!shown.contains("hunter2") && !shown.contains("fileinto"), "{shown}");
+    assert!(shown.contains("extensions: 2"), "{shown}");
+    assert!(state.has_extension("FILEINTO"));
 }
