@@ -743,8 +743,9 @@ msgstr "ფაილის დიალოგი უკვე გახსნი
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A filter of your webmail moves mail to a folder of its own account."
-msgstr ""
+msgstr "თქვენი ვებფოსტის ფილტრი ფოსტას გადაიტანს თავისივე ანგარიშის საქაღალდეში."
 
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -754,8 +755,9 @@ msgstr "თქვენი ვებფოსტის ფილტრს აქ
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "A filter of your webmail's has too much text to look for."
-msgstr ""
+msgstr "თქვენი ვებფოსტის ფილტრს საძიებლად ზედმეტად ბევრი ტექსტი აქვს."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -10253,8 +10255,9 @@ msgstr "MailCraft-ის Google Desktop რეგისტრაცია ამ
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "MailCraft-ის Sieve სკრიპტი სერვერზე კვლავ შეიცვალა მას შემდეგ, რაც მისი ჩანაცვლება აირჩიეთ: ჩანაცვლებამდე ხელახლა გადახედეთ მას."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -21212,8 +21215,9 @@ msgstr "ამ ანგარიშის რჩეულები Outlook-ი�
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
-msgstr ""
+msgstr "ამასობაში ამ ანგარიშის Sieve სერვერი შეიცვალა ანგარიშის პარამეტრებში: ხელახლა გახსენით თქვენი სკრიპტი."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -22095,8 +22099,9 @@ msgstr "ამ წესის სერვერზე შენახვა �
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer."
-msgstr ""
+msgstr "ამ წესის სერვერზე შენახვა შეუძლებელია: {why}. ის ამ კომპიუტერზე მუშაობს."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
@@ -23540,8 +23545,9 @@ msgstr "სადაც ისინი განსხვავდება, �
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
 msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
-msgstr ""
+msgstr "გაურკვეველია, სად მთავრდება ეს წესი თქვენს Sieve სკრიპტში (თქვენი ვებფოსტის ფილტრი თავისი END:FILTER-ის გარეშე, ან წესი, რომელიც ფილტრის ნიშნულებს სცდება), ამიტომ MailCraft მას არ ცვლის: შეცვალეთ ის თქვენს ვებფოსტაში ან მთელ სკრიპტში."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24325,8 +24331,9 @@ msgstr "თქვენი ვებფოსტა (RainLoop ან SnappyMail)
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
-msgstr ""
+msgstr "თქვენი ვებფოსტის Sieve სკრიპტს საკუთარი ბრძანებები აქვს და არ აქვს ფილტრი, რომლის შემდეგაც ახლის ჩასმა შეიძლება: დაამატეთ ფილტრი თქვენს ვებფოსტაში ან შეცვალეთ მთელი სკრიპტი."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -25347,13 +25354,15 @@ msgstr "გამცემი: {issuer}"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "it and another rule kept on the server can move one message to different folders"
-msgstr ""
+msgstr "მას და სერვერზე შენახულ სხვა წესს შეუძლიათ ერთი შეტყობინების სხვადასხვა საქაღალდეში გადატანა"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
-msgstr ""
+msgstr "ის და წესი \"{other}\" შეიძლება ორივე ერთ შეტყობინებას დაემთხვეს და სხვადასხვა საქაღალდეში გადაიტანოს (\"{folder}\" და \"{other_folder}\"): სერვერი მას ორივეში ჩადებდა, MailCraft კი ერთში"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -25417,8 +25426,9 @@ msgstr "მას აქვს ნაწილი, რომლის Sieve-ა�
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
 msgid "it has comments inside it, which the rule builder would leave out"
-msgstr ""
+msgstr "მასში კომენტარებია, რომლებსაც წესების რედაქტორი გამოტოვებდა"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
@@ -27730,8 +27740,9 @@ msgstr "სერვერმა „{subject}“ მთლიანად არ
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't be reached"
-msgstr ""
+msgstr "სერვერის Sieve სკრიპტები მიუწვდომელია"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27741,8 +27752,9 @@ msgstr "სერვერის Sieve-ის სკრიპტებს არ
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't file mail into folders"
-msgstr ""
+msgstr "სერვერის Sieve სკრიპტებს არ შეუძლიათ ფოსტის საქაღალდეებში გადანაწილება"
 
 #. name
 #: crates/engine/src/cmd/rules.rs

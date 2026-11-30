@@ -746,8 +746,9 @@ msgstr "Már van fájlablak."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A filter of your webmail moves mail to a folder of its own account."
-msgstr ""
+msgstr "A webes levelezője egyik szűrője a saját fiókja egy mappájába helyezi a leveleket."
 
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -757,8 +758,9 @@ msgstr "A webes levelezője szűrőjének itt egy feltétele van, címzettre vag
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "A filter of your webmail's has too much text to look for."
-msgstr ""
+msgstr "A webes levelezője egyik szűrőjében túl sok a keresendő szöveg."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -10234,8 +10236,9 @@ msgstr "A MailCraft Google Desktop regisztrációja még nincs beállítva ehhez
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "A MailCraft kiszolgálón lévő Sieve-szkriptje ismét megváltozott, mióta a cseréje mellett döntött: nézze meg újra, mielőtt lecseréli."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -21179,8 +21182,9 @@ msgstr "A fiók kedvencei az Outlookból származnak, és ott módosíthatók. A
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
-msgstr ""
+msgstr "A fiók Sieve-kiszolgálóját időközben módosították a fiókbeállításokban: nyissa meg újra a szkriptjét."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -22062,8 +22066,9 @@ msgstr "Ez a szabály nem tartható a szerveren: {why}. Ezen a számítógépen 
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer."
-msgstr ""
+msgstr "Ez a szabály nem tárolható a kiszolgálón: {why}. Ezen a számítógépen fut."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
@@ -23503,8 +23508,9 @@ msgstr "Amennyiben ezek különböznek, a fenntartott kapcsolat:"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
 msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
-msgstr ""
+msgstr "Nem egyértelmű, hol ér véget ez a szabály a Sieve-szkriptjében (a webes levelezője egy szűrője END:FILTER nélkül, vagy egy szabály, amely átnyúlik egy szűrő jelölésein), ezért a MailCraft nem módosítja: módosítsa a webes levelezőjében vagy a teljes szkriptben."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24284,8 +24290,9 @@ msgstr "A webmail (RainLoop vagy SnappyMail) saját másolatot tart a szűrő be
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
-msgstr ""
+msgstr "A webes levelezője Sieve-szkriptjében saját parancsok vannak, és nincs szűrő, amely után újat lehetne tenni: adja hozzá a szűrőt a webes levelezőjében, vagy módosítsa a teljes szkriptet."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -25306,13 +25313,15 @@ msgstr "Kibocsátó: {issuer}"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "it and another rule kept on the server can move one message to different folders"
-msgstr ""
+msgstr "ez és egy másik, a kiszolgálón tárolt szabály egy üzenetet különböző mappákba helyezhet"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
-msgstr ""
+msgstr "ez és a(z) \"{other}\" szabály is illeszkedhet egy üzenetre, és különböző mappákba helyezheti (\"{folder}\" és \"{other_folder}\"): a kiszolgáló mindkettőbe besorolná, a MailCraft csak az egyikbe"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -25376,8 +25385,9 @@ msgstr "van egy része, amelyet a MailCraft nem tud Sieve-ben megírni"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
 msgid "it has comments inside it, which the rule builder would leave out"
-msgstr ""
+msgstr "megjegyzések vannak benne, amelyeket a szabályszerkesztő kihagyna"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
@@ -27689,8 +27699,9 @@ msgstr "a kiszolgáló nem adta át a teljes „{subject}” üzenetet, ezért a
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't be reached"
-msgstr ""
+msgstr "a kiszolgáló Sieve-szkriptjei nem érhetők el"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27700,8 +27711,9 @@ msgstr "a szerver Sieve-szkriptjei nem tudnak végrehajtani egyik műveletét va
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't file mail into folders"
-msgstr ""
+msgstr "a kiszolgáló Sieve-szkriptjei nem tudnak leveleket mappákba sorolni"
 
 #. name
 #: crates/engine/src/cmd/rules.rs

@@ -743,8 +743,9 @@ msgstr "Ya hay un cuadro de diálogo de archivos abierto."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A filter of your webmail moves mail to a folder of its own account."
-msgstr ""
+msgstr "Un filtro de su webmail mueve el correo a una carpeta de su propia cuenta."
 
 #. name
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -754,8 +755,9 @@ msgstr "Un filtro de su webmail tiene aquí una condición, sobre un destinatari
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "A filter of your webmail's has too much text to look for."
-msgstr ""
+msgstr "Un filtro de su webmail tiene demasiado texto que buscar."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -10239,8 +10241,9 @@ msgstr "El registro de Google Desktop de MailCraft aún no está configurado par
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
-msgstr ""
+msgstr "El script Sieve de MailCraft en el servidor ha vuelto a cambiar desde que eligió reemplazarlo: revíselo de nuevo antes de reemplazarlo."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -21185,8 +21188,9 @@ msgstr "Los Favoritos de esta cuenta proceden de Outlook y se cambian allí (en 
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
-msgstr ""
+msgstr "Mientras tanto, el servidor Sieve de esta cuenta se cambió en la configuración de la cuenta: vuelva a abrir su script."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -22068,8 +22072,9 @@ msgstr "Esta regla no se puede guardar en el servidor: {why}. Se ejecuta en este
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer."
-msgstr ""
+msgstr "Esta regla no se puede guardar en el servidor: {why}. Se ejecuta en este equipo."
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
@@ -23506,8 +23511,9 @@ msgstr "Donde difieren, el contacto conservado tiene:"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
 msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
-msgstr ""
+msgstr "No está claro dónde termina esta regla en su script Sieve (un filtro de su webmail sin su END:FILTER, o una regla que cruza las marcas de un filtro), así que MailCraft no la cambia: cámbiela en su webmail o en el script completo."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24291,8 +24297,9 @@ msgstr "Su correo web (RainLoop o SnappyMail) guarda su propia copia de los ajus
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
 msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
-msgstr ""
+msgstr "El script Sieve de su webmail tiene comandos propios y ningún filtro tras el que poner uno nuevo: añada el filtro en su webmail o cambie todo el script."
 
 #. what a command says
 #: crates/engine/src/cmd/rules_webmail.rs
@@ -25311,13 +25318,15 @@ msgstr "emitido por {issuer}"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "it and another rule kept on the server can move one message to different folders"
-msgstr ""
+msgstr "esta y otra regla guardada en el servidor pueden mover un mismo mensaje a carpetas distintas"
 
 #. what a command says
 #: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
-msgstr ""
+msgstr "esta y la regla \"{other}\" pueden coincidir con un mismo mensaje y moverlo a carpetas distintas (\"{folder}\" y \"{other_folder}\"): el servidor lo archivaría en ambas, y MailCraft en una"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -25381,8 +25390,9 @@ msgstr "tiene una parte que MailCraft no puede escribir en Sieve"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
 msgid "it has comments inside it, which the rule builder would leave out"
-msgstr ""
+msgstr "contiene comentarios, que el editor de reglas omitiría"
 
 #. name
 #: crates/engine/src/cmd/sieve_elsewhere.rs
@@ -27694,8 +27704,9 @@ msgstr "el servidor no quiso enviar «{subject}» completo, así que no se puede
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't be reached"
-msgstr ""
+msgstr "no se puede acceder a los scripts Sieve del servidor"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27705,8 +27716,9 @@ msgstr "los scripts Sieve del servidor no pueden realizar una de sus acciones o 
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "the server's Sieve scripts can't file mail into folders"
-msgstr ""
+msgstr "los scripts Sieve del servidor no pueden archivar el correo en carpetas"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
