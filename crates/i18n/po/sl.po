@@ -5999,8 +5999,8 @@ msgstr "Vnesite datum in uro."
 msgid "Equation"
 msgstr "Enačba"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Event"
 msgstr "Dogodek"
@@ -8381,6 +8381,11 @@ msgstr "Povabi udeležence"
 #, fuzzy
 msgid "Invite attendees"
 msgstr "Povabi udeležence"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Invite people"
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -13173,6 +13178,11 @@ msgstr ""
 msgid "Optional"
 msgstr "Neobvezno"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Optional attendees"
+msgstr ""
+
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15640,6 +15650,11 @@ msgstr "Pove, kaj lahko storite vi in skrbnik vaše organizacije, ter od tu omog
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Scales the ribbon, panes and dialogs."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Scheduling"
 msgstr ""
 
 #. ribbon
