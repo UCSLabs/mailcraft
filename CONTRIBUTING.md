@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-11-20 · **Change:** minor
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-11-23 · **Change:** patch
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -10,7 +10,7 @@ much as the work.
 1. **Read [AGENTS.md](AGENTS.md).** It is for people as much as for agents: never crash, mail is
    private and hostile, no vendor assets, clean room. None of it is negotiable.
 2. **Read the plan.** Work to beta follows the roadmap reset, tracked in
-   [#2](https://github.com/UCS-Care-Group/mailcraft/issues/2). Work that goes against an accepted
+   [#2](https://github.com/UCSLabs/mailcraft/issues/2). Work that goes against an accepted
    decision won't be merged, however good it is; propose a change to the decision first.
 3. **Claim an issue by commenting on it.** Comment "I'm taking this" on an open issue that nobody
    has claimed in its comments, and start: you don't wait for anyone to assign it to you (a maintainer may add the `claimed`
@@ -27,7 +27,7 @@ much as the work.
    never from that pull request's code. The pull request can still be updated and merged if nobody
    has built the feature meanwhile.
 5. **Found a bug and have the fix? Send both at once.** Open the
-   [problem report](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=problem.yml)
+   [problem report](https://github.com/UCSLabs/mailcraft/issues/new?template=problem.yml)
    and the pull request that fixes it together, with `Closes #<issue>` in the pull request: no
    claim and no wait. A report without a fix is just as welcome. If the fix needs one of the
    [owners' decisions](#decisions-that-are-the-owners-not-a-contributors) below, ask in the issue
@@ -54,7 +54,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   it lets a maintainer bring your branch up to date with `main` or fix a small thing without
   waiting for you.
 - **`cargo xtask ci` passes** on your machine before every commit: the cheap checks first (fmt,
-  assets, spdx, test-files, workflows, layers, wasm-clock (no std clock in code the browser runs),
+  assets, spdx, test-files, text-part (a message's text part read as it is only where
+  `xtask/text-part-readers.txt` says why), workflows, layers, wasm-clock (no std clock in code the browser runs),
   i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
   installed. Commits carry the task id (`R3.2: messages come down by delta`).
 - **Rows of the documents' tables and lines of the release notes are files of their own.** A row
@@ -114,7 +115,7 @@ label.
 
 ## A first contribution
 
-Issues labelled [`good first issue`](https://github.com/UCS-Care-Group/mailcraft/labels/good%20first%20issue)
+Issues labelled [`good first issue`](https://github.com/UCSLabs/mailcraft/labels/good%20first%20issue)
 are small and self-contained, with the files to look at named in the issue. Comment on one to
 claim it.
 
@@ -137,9 +138,9 @@ Ask in an issue first, and don't put any of these into a pull request until the 
 ## Testing MailCraft
 
 Want to use it rather than build it? Sign up with the
-[tester form](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=tester-signup.yml).
+[tester form](https://github.com/UCSLabs/mailcraft/issues/new?template=tester-signup.yml).
 Found something wrong? Use the
-[problem report](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=problem.yml).
+[problem report](https://github.com/UCSLabs/mailcraft/issues/new?template=problem.yml).
 
 A build from this repository sends Help › Report a Problem › Send report to the project's real
 report relay (`MAILCRAFT_REPORT_URL` in `.cargo/config.toml`), where every report becomes an
@@ -151,6 +152,7 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
 | 2026-11-20 | minor | New interface texts in a pull request are translated in every catalogue and marked `#, fuzzy`; left empty, they don't block a review |
 | 2026-11-17 | patch | The merge queue runs the whole suite on Linux alone; the push to `main` runs every system |
 | 2026-11-16 | minor | Continuous integration: the tiers, the cheap checks first in `quick`, a pull request's tests chosen from the packages it changes, and the `full-ci` label that runs the whole suite |

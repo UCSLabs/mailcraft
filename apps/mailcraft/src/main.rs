@@ -39,6 +39,9 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+mod decrypting;
+#[cfg(test)]
+mod decrypting_tests;
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 mod desktop_icons;
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -46,6 +49,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(test)]
+mod ews_archive_flow;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
@@ -104,8 +109,12 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+mod signing;
+#[cfg(test)]
+mod signing_interop_tests;
+#[cfg(test)]
+mod signing_tests;
 mod single_instance;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
 mod spelling;
 mod system_locale;
 mod system_motion;
@@ -174,7 +183,16 @@ impl HostUpdates {
     }
 }
 
+/// What a window's frame is cleared to before it is drawn: eframe's own dark grey, opaque. eframe's
+/// has some transparency, which an opaque window never showed; on Windows the frames go to the
+/// desktop with premultiplied alpha (`graphics::premultiplied_backbuffer`), and a see-through
+/// clear colour would let what is behind the window show where nothing is drawn.
+const CLEAR_COLOR: egui::Color32 = egui::Color32::from_rgb(12, 12, 12);
+
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        CLEAR_COLOR.to_normalized_gamma_f32()
+    }
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.7, &mut self.0, ctx);
@@ -202,6 +220,7 @@ impl eframe::App for App {
         {
             guard.follow(self.0.session.path.as_deref());
         }
+        save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
         let prev = self.0.ui.window;
         self.0.ui.window = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
@@ -454,6 +473,60 @@ fn write_prefs(path: &std::path::Path, ui: &UiState) -> std::io::Result<()> {
     mailcraft_engine::store::write_atomic(path, &serde_json::to_vec_pretty(ui).map_err(std::io::Error::other)?)
 }
 
+/// What the settings said when they were last looked at, and when.
+struct PrefsSeen {
+    at: std::time::Instant,
+    text: Vec<u8>,
+}
+
+/// The settings are also written while the window is in use, not only when it is closed: a
+/// choice made in a window that then stops without closing properly (killed, crashed, the
+/// computer switched off) is not lost. At most every two seconds, and only when they changed.
+fn save_prefs_when_changed(app: &MailApp, ctx: &egui::Context) {
+    const EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+    static SEEN: std::sync::Mutex<Option<PrefsSeen>> = std::sync::Mutex::new(None);
+    if let (Some(path), Ok(mut seen)) = (prefs_path(), SEEN.lock())
+        && let Look::Wait(left) = save_prefs_when_changed_at(app, &path, &mut seen, EVERY)
+    {
+        // A change made in the wait is looked at when it is over, even if the window is idle.
+        ctx.request_repaint_after(left);
+    }
+}
+
+/// What [`save_prefs_when_changed_at`] did.
+#[derive(Debug, PartialEq)]
+enum Look {
+    /// Looked at too lately: the time left before the next look.
+    Wait(std::time::Duration),
+    /// Looked at, nothing to write (or the first look, or nothing may be written).
+    Same,
+    /// The settings changed and were written.
+    Saved,
+    /// The settings changed and could not be written: the next look tries again.
+    Failed,
+}
+
+/// [`save_prefs_when_changed`] to `path`, looking again after `every`.
+fn save_prefs_when_changed_at(app: &MailApp, path: &std::path::Path, seen: &mut Option<PrefsSeen>, every: std::time::Duration) -> Look {
+    if app.is_opening() {
+        return Look::Same;
+    }
+    if let Some(left) = seen.as_ref().and_then(|s| every.checked_sub(s.at.elapsed())).filter(|left| !left.is_zero()) {
+        return Look::Wait(left);
+    }
+    let Ok(text) = serde_json::to_vec(&app.prefs()) else { return Look::Same };
+    // The first look only notes what the settings are: they were just read.
+    if seen.as_ref().is_none_or(|s| s.text == text) {
+        *seen = Some(PrefsSeen { at: std::time::Instant::now(), text });
+        return Look::Same;
+    }
+    let written = try_save_prefs_at(app, path);
+    // What could not be written stays what was last written: it is tried again at the next look.
+    let kept = if written.is_ok() { text } else { seen.take().map(|s| s.text).unwrap_or_default() };
+    *seen = Some(PrefsSeen { at: std::time::Instant::now(), text: kept });
+    if written.is_ok() { Look::Saved } else { Look::Failed }
+}
+
 fn save_prefs(app: &MailApp) {
     if let Some(p) = prefs_path() {
         save_prefs_at(app, &p);
@@ -462,12 +535,17 @@ fn save_prefs(app: &MailApp) {
 
 /// [`save_prefs`] to `path`.
 fn save_prefs_at(app: &MailApp, path: &std::path::Path) {
+    let _ = try_save_prefs_at(app, path);
+}
+
+/// [`save_prefs_at`], saying whether the file could not be written (nothing to write is no failure).
+fn try_save_prefs_at(app: &MailApp, path: &std::path::Path) -> std::io::Result<()> {
     // Its data was removed from this computer (File › Info): nothing is written back. Nor is
     // anything of a window closed while its mailbox was still opening (#519).
     if !prefs_enabled() || app.data_removed || app.is_opening() || PREFS_LEFT_IN_PLACE.load(std::sync::atomic::Ordering::Relaxed) {
-        return;
+        return Ok(());
     }
-    let _ = write_prefs(path, &app.prefs());
+    write_prefs(path, &app.prefs())
 }
 
 /// Run `work` on a background thread of its own; the answer comes back through the channel and
@@ -874,6 +952,17 @@ fn favorites_refusal(refusal: mailcraft_net::oauth::FavoritesRefusal) -> String 
     }
 }
 
+/// Microsoft Graph's run, with what is to go Digitally signed signed first (#30): what can't be
+/// is held and never sent unsigned.
+fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
+    let mut unsigned = signing::sign_outbox(&mut request.outbox);
+    // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
+    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &|| false)).unwrap_or_default());
+    let mut out = mailcraft_host::graph::graph(request);
+    out.unsigned.extend(unsigned);
+    out
+}
+
 /// Keep an account's list of categories in step with its server (#661): a token that may change
 /// it (a sign-in that doesn't cover it gets none: the answer says so, and nothing is sent), what
 /// waits told to the server, then the list read back. Nothing of a category is logged.
@@ -1097,6 +1186,7 @@ fn services(
     let pictures_ctx = ctx.clone();
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
+    let dav_ctx = ctx.clone();
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
@@ -1142,8 +1232,7 @@ fn services(
     Services {
         platform_calls,
         file_dialog: Some(file_dialog),
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        spelling: Some(Box::new(spelling::NativeChecker::default())),
+        spelling: Some(spelling::host()),
         #[cfg(windows)]
         recent_attachments: Some(Box::new(|ctx| background(ctx, "recent attachments", recent_attachments::list))),
         // Mail arrives in pieces as the run goes (what was sent, then folder by folder), through a
@@ -1154,13 +1243,23 @@ fn services(
             let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
             cancel.store(false, Ordering::Relaxed);
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
-                mailcraft_net::sync_with(&request, &cancel, &mut |piece| {
+                // What is to go Digitally signed is signed first; what can't be is held (#30).
+                let mut deliver = |piece| {
                     // Nobody is listening any more (the window closed): stop.
-                    if tx.send(piece).is_err() {
+                    let listening = tx.send(piece).is_ok();
+                    if !listening {
                         cancel.store(true, Ordering::Relaxed);
                     }
                     wake.request_repaint();
-                });
+                    listening
+                };
+                signing::signed_run(
+                    request,
+                    &signing::sign_now,
+                    &|| cancel.load(Ordering::Relaxed),
+                    |request, deliver| mailcraft_net::sync_with_password_retry(request, &cancel, deliver),
+                    &mut deliver,
+                );
             });
             // A dropped sender reads as "stopped unexpectedly" in the app.
             if let Err(e) = spawned {
@@ -1201,7 +1300,7 @@ fn services(
         })),
         graph: Some(Box::new({
             let host = host.clone();
-            move |request: GraphRequest| host_job(host.as_ref(), &graph_ctx, "microsoft graph", move || mailcraft_host::graph::graph(request))
+            move |request: GraphRequest| host_job(host.as_ref(), &graph_ctx, "microsoft graph", move || signed_graph(request))
         })),
         // Messages of a Microsoft account fetched whole, a few at a time (R3.2).
         graph_fetch: Some(Box::new({
@@ -1214,6 +1313,10 @@ fn services(
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
+        // Digital signatures (#30): the owner's keys, and a smartcard's PIN.
+        signing: Some(signing::host()),
+        // Encrypted messages opened with the same keys (#30 part 6).
+        decrypting: Some(signing::host()),
         // Names looked up in its address list, on the owner's Check Names (#1262).
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
@@ -1305,6 +1408,19 @@ fn services(
             background(&subscription_ctx, "subscribed calendar", move || mailcraft_ui_egui::SubscriptionDone {
                 calendar: job.calendar,
                 outcome: mailcraft_net::subscription::look(&job.address, &job.etag, &job.last_modified),
+            })
+        })),
+        // An account's calendars from its CalDAV server (#209, behind `MAILCRAFT_DAV=1`): the host
+        // sends a password only in answer to that origin's own challenge, over TLS, to the one
+        // certificate the owner trusted when there is one. Nothing here is logged but counts.
+        dav: Some(Box::new(move |job: mailcraft_ui_egui::DavJob| {
+            background(&dav_ctx, "calendar server", move || {
+                let passwords = job.passwords;
+                let (download, certificate) = mailcraft_net::dav::look(&job.ask, &|origin: &str| passwords.get(origin).cloned());
+                if certificate.is_some() {
+                    log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
+                }
+                mailcraft_ui_egui::DavDone { download }
             })
         })),
         // A sender's picture for the message list, once the owner turned that on: from
@@ -1653,9 +1769,11 @@ fn main() -> eframe::Result {
         options.clipboard_shortcuts = false;
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
-    // DirectX 12 has no GPU driver (see graphics.rs).
+    // DirectX 12 has no GPU driver, and present DirectX 12 through DirectComposition with
+    // premultiplied alpha, so that NVIDIA's overlay doesn't take a maximized window for a game
+    // (see graphics.rs).
     #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env());
+    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
@@ -1670,6 +1788,14 @@ fn main() -> eframe::Result {
     let apple_events = &apple_events;
     // For the window, to take the lock of another mailbox file before it opens it (#517).
     let claimer = guard.as_ref().map(single_instance::Guard::claimer);
+    // The bundled spelling list is large. Parse it off the frame thread so the first check
+    // does not wait on it. A thread the system will not start is ignored: the list still loads
+    // on first use, and this never panics.
+    if let Err(e) = std::thread::Builder::new().name("spelling".into()).spawn(|| {
+        let _ = mailcraft_spell::en_us();
+    }) {
+        log::debug!("the spelling list was not parsed ahead of the window: {e}");
+    }
     run_window(
         options,
         Box::new(move |cc| {

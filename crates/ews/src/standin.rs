@@ -60,6 +60,7 @@ const DISTINGUISHED: &[&str] = &[
     "recoverableitemsroot",
     "archiveroot",
     "archivemsgfolderroot",
+    "archivedeleteditems",
     "archiveinbox",
     "syncissues",
     "conflicts",
@@ -84,6 +85,15 @@ const WRITES: &[&str] = &[
     "DeleteAttachment",
     "MarkAllItemsAsRead",
 ];
+
+/// What a request for a folder by its name meets instead of an answer (#1834 review).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameTrouble {
+    /// An answer that isn't XML, with a status that says all is well.
+    Garbage,
+    /// The connection is dropped: no answer at all.
+    Dropped,
+}
 
 /// A way of answering that no service should have, for a client that has to take anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +217,9 @@ pub struct State {
     /// status and nothing else (403: a server that won't let them be seen; 401, 429), to see what
     /// a client does when only that request is refused.
     pub refuse_names: Option<(Vec<String>, u16)>,
+    /// Every `GetFolder` that names one of these distinguished names gets this trouble instead of
+    /// an answer: one that isn't XML, or a connection dropped (#1834 review).
+    pub trouble_names: Option<(Vec<String>, NameTrouble)>,
     /// The server behaves as an organisation's own Exchange 2010 SP3 does (#1349): it knows no
     /// version after `Exchange2010_SP2` (`ErrorInvalidServerVersion`, a fault, HTTP 500); its
     /// schema has neither `item:Preview` nor `item:Flag` (a schema fault, HTTP 500, when
@@ -231,8 +244,11 @@ pub struct State {
     pub omits_recipients: bool,
     /// The versions every request asked for, in order.
     pub versions: Vec<String>,
-    /// The organisation's address list, for `ResolveNames` (#1262).
+    /// The organisation's address list, for `ResolveNames` (#1262) and its Offline Address Book
+    /// (#1393).
     pub directory: Vec<crate::standin_directory::Person>,
+    /// How the Offline Address Book is published ([`crate::standin_oab`]).
+    pub oab: crate::standin_oab::Publishing,
 }
 
 impl Default for State {
@@ -302,6 +318,7 @@ impl Default for State {
             class_only_when_asked: false,
             unknown_names: Vec::new(),
             refuse_names: None,
+            trouble_names: None,
             exchange2010: false,
             takes_any_version: false,
             lists_no_recipients: false,
@@ -310,6 +327,7 @@ impl Default for State {
             omits_recipients: false,
             versions: Vec::new(),
             directory: Vec::new(),
+            oab: crate::standin_oab::Publishing::default(),
         }
     }
 }
@@ -334,7 +352,12 @@ impl StandIn {
 
 impl HttpExchange for StandIn {
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
-        ready(Ok(self.state().respond(request)))
+        let mut state = self.state();
+        ready(match state.name_trouble(request) {
+            Some(NameTrouble::Dropped) => Err(TransportError::Other),
+            Some(NameTrouble::Garbage) => Ok(HttpResponse::new(200, b"<html><body>Not a service</body></html>".to_vec())),
+            None => Ok(state.respond(request)),
+        })
     }
 }
 
@@ -575,6 +598,13 @@ impl State {
         Ok((200, first, response("GetFolder", &messages)))
     }
 
+    /// The trouble [`State::trouble_names`] meets `request` with, when it names one of them.
+    fn name_trouble(&self, request: &HttpRequest) -> Option<NameTrouble> {
+        let (names, trouble) = self.trouble_names.as_ref()?;
+        let body = String::from_utf8_lossy(request.body());
+        (body.contains("GetFolder") && names.iter().any(|name| body.contains(&format!("Id=\"{name}\"")))).then_some(*trouble)
+    }
+
     /// The status [`State::refuse_names`] answers `request` with, when it names one of them.
     fn refused_name(&self, request: &HttpRequest) -> Option<u16> {
         let (names, status) = self.refuse_names.as_ref()?;
@@ -591,6 +621,9 @@ impl State {
         } else if !authorized {
             asked.status = 401;
             HttpResponse::new(401, Vec::new())
+        } else if let Some((operation, response)) = self.offline_address_book(request) {
+            (asked.operation, asked.status) = (operation.to_owned(), response.status());
+            response
         } else if let Some(status) = self.refused_name(request) {
             asked.status = status;
             HttpResponse::new(status, Vec::new())
