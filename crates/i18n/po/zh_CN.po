@@ -142,6 +142,12 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "“{title}”已取消，因此无法添加到所选内容。"
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
+msgstr "“{subject}”无法进行数字签名，因此未发送：{why}。它保留在发件箱中。"
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -196,7 +202,7 @@ msgid "(no recipients)"
 msgstr "（无收件人）"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "（无主题）"
@@ -483,6 +489,12 @@ msgstr "@{login}：{prs} 个已合并 PR，{commits} 次提交，+{added} / −{
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "正在导入 .pst 文件：完成后重试"
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
+msgstr "数字签名表明来自 {account} 的邮件确实由您发出，且在传输途中未被更改。"
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
@@ -512,6 +524,12 @@ msgstr "只显示他人忙闲状态的日历中没有可复制的约会：请打
 #, fuzzy
 msgid "A calendar that only shows when people are busy has nothing that can be deleted."
 msgstr "只显示他人忙闲状态的日历中没有可以删除的内容。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A certificate or key to sign with is chosen"
+msgstr "已选择用于签名的证书或密钥"
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -1642,6 +1660,12 @@ msgid "Always Move Messages From This Sender"
 msgstr "始终移动来自该发件人的邮件"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Always add a Digital signature to messages from this account"
+msgstr "始终为此账户的邮件添加数字签名"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Always download pictures from everybody whose address ends this way. Remembered in the settings; File › Options lists the domains and takes them off again."
@@ -1999,9 +2023,8 @@ msgstr "应用下载的待办事项"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "Apply Read Exchange Calendar, Contacts and To-dos"
-msgstr "Yingyong Yidu De Exchange Rili, Lianxiren He Daiban Shixiang / apply read Exchange calendars contacts to-dos"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/search_server.rs
@@ -2357,9 +2380,8 @@ msgstr "一次最多可合并 {max} 个联系人。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "At most {n} address books can be opened by address: remove one first."
-msgstr "Zhi Neng An Di Zhi Da Kai Zui Duo {n} Ge Tongxunbu: Qing Xian Yi Chu Yi Ge / by address at most {n}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -3735,6 +3757,12 @@ msgid "Choose…"
 msgstr "选择…"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Chosen now: {key}"
+msgstr "当前选择：{key}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "City"
@@ -3835,6 +3863,12 @@ msgstr "清除搜索 (Esc)"
 #, fuzzy
 msgid "Clear the flag"
 msgstr "清除标记"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Click here to choose the certificate or key to sign with, or turn Sign off"
+msgstr "点击此处选择用于签名的证书或密钥，或关闭“签名”"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -5066,6 +5100,18 @@ msgstr "图解"
 msgid "Digital Signature"
 msgstr "数字签名"
 
+#. command label, interface
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Digital Signatures"
+msgstr "数字签名"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Digital Signatures…"
+msgstr "数字签名…"
+
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
@@ -5085,10 +5131,22 @@ msgid "Digital signatures are checked with these. They are collected from Digita
 msgstr "使用这些证书检查数字签名。它们从您收到的数字签名邮件中收集，或在此处导入。"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Digital signatures are made by the desktop program."
+msgstr "数字签名由桌面程序生成。"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digitally signed and verified"
 msgstr "已数字签名且验证通过"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Digitally signed at Send with {key} (clear-signed)"
+msgstr "发送时已使用 {key} 进行数字签名（明文签名）"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5827,6 +5885,12 @@ msgstr "清空邮箱"
 msgid "Enable Rule"
 msgstr "启用规则"
 
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Encrypt"
+msgstr "加密"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6070,9 +6134,8 @@ msgstr "除非"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "Exchange Calendar, Contacts and To-dos to Read"
-msgstr "Dai Du Qu De Exchange Rili Lianxiren He Daiban Shixiang / to-read Exchange calendars contacts to-dos"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -6245,7 +6308,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "这些联系人中剩余的不足两人，无需合并。"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "文件"
@@ -7077,6 +7140,12 @@ msgstr "已安装 GnuPG，但未响应（{why}）：OpenPGP 签名将只能使�
 #, fuzzy
 msgid "GnuPG isn't installed: OpenPGP signing will work only with a key imported here."
 msgstr "未安装 GnuPG：OpenPGP 签名仅适用于此处导入的密钥。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "GnuPG, on a smartcard"
+msgstr "GnuPG（在智能卡上）"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8100,7 +8169,7 @@ msgid "Indexing mail: {percent}%"
 msgstr "正在索引邮件：{percent}%"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Info"
 msgstr "信息"
@@ -8267,6 +8336,12 @@ msgstr "颁发者："
 msgid "Issued to"
 msgstr "发给"
 
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."
+msgstr "无法进行数字签名：{why}。邮件未发送；“再次发送”会重试。"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -8296,6 +8371,12 @@ msgstr "这是标识符，不是秘密。MailCraft 将其保存在设置中（�
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
 msgstr "它仅在本次导入期间保留在内存中，绝不会写入磁盘。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+msgstr "它保存在内存中，直到 MailCraft 关闭，且不会被保存。“再次发送”会发出等待它的邮件。"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8344,6 +8425,12 @@ msgstr "它也会从邮件服务器中删除，此操作无法撤销。"
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "安装版和便携版均是如此。随后 MailCraft 将退出。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It isn't for this account's address: recipients will see the signer as not verified."
+msgstr "它不是此账户地址的证书或密钥：收件人会看到签名者未经验证。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9131,6 +9218,12 @@ msgstr "在您的日历上查找此会议…"
 #, fuzzy
 msgid "Looking for your Exchange server…"
 msgstr "正在查找您的 Exchange 服务器…"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Looking for your certificates and keys…"
+msgstr "正在查找您的证书和密钥…"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -10272,8 +10365,8 @@ msgstr "月份"
 msgid "More"
 msgstr "更多"
 
-#. ribbon location
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "More Options"
 msgstr "更多选项"
@@ -11236,6 +11329,24 @@ msgid "No category"
 msgstr "没有类别"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or OpenPGP key that can sign was found on this computer: an S/MIME certificate with its private key in the system's certificate store (or on a smartcard), or an OpenPGP key in GnuPG."
+msgstr "在此计算机上未找到可用于签名的证书或 OpenPGP 密钥：可以是系统证书存储（或智能卡）中带私钥的 S/MIME 证书，或 GnuPG 中的 OpenPGP 密钥。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or key"
+msgstr "没有证书或密钥"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "No certificate or key to sign with is chosen"
+msgstr "未选择用于签名的证书或密钥"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "No certificates or keys of yours were found on this computer."
@@ -12154,7 +12265,7 @@ msgid "Numbering"
 msgstr "编号"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "确定"
@@ -12531,6 +12642,12 @@ msgstr "仅在我要求时"
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Only you choose how this account signs, in the window"
+msgstr "只有您可以在窗口中选择此账户如何签名"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -12639,19 +12756,15 @@ msgstr "从服务器打开结果"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid ""
 "Open Shared\n"
 "Address Book"
 msgstr ""
-"Gongxiang\n"
-"Tongxunbu"
 
 #. command label, interface
 #: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Open Shared Address Book"
-msgstr "Dakai Gongxiang Tongxunbu / open shared address book"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -12810,10 +12923,15 @@ msgid "Open {name}? {why}"
 msgstr "打开 {name}？{why}"
 
 #. interface
-#: crates/ui-egui/src/open_shared.rs
+#: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
+msgid "OpenPGP key"
+msgstr "OpenPGP 密钥"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
 msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
-msgstr "Yi Da Kai {address} De Tongxunbu Ta Jiang Zai Xia Ci Shou Fa Shi Du Qu Bing Jin Bao Liu Zai Ben Ji / opened will be read next send/receive"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -12888,7 +13006,7 @@ msgid "Optional"
 msgstr "可选"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "选项"
@@ -13843,15 +13961,13 @@ msgstr "立即从 Outlook 重新读取收藏夹"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
-msgstr "Shi Yong {owner} De Deng Lu Yi Du Zhi Dao Ni Bao Liu Ta Wei Zhi: Dui Fang Bi Xu Yi Yu Ni Gongxiang Qita De Tongxunbu Ta Jin Bao Liu Zai Ben Ji Bing Qie Zai Xia Ci Shou Fa Shi Du Qu / read with {owner}'s sign-in shared address book"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
-msgstr "Shi Yong {owner} De Deng Lu Yi Du Zhi Dao Ni Bao Liu Ta Wei Zhi: Dui Fang Bi Xu Yi Yu Ni Gongxiang Qita De Rili Ta Jin Bao Liu Zai Ben Ji Bing Qie Zai Xia Ci Shou Fa Shi Du Qu / read with {owner}'s sign-in shared calendar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14259,9 +14375,8 @@ msgstr "删除提醒"
 
 #. command label
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "Remove Shared Address Book"
-msgstr "Yichu Gongxiang Tongxunbu / remove shared address book"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -14621,6 +14736,12 @@ msgstr "报告问题"
 msgid "Request Responses"
 msgstr "请求回复"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Request a Delivery Receipt"
+msgstr "请求送达回执"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14956,6 +15077,12 @@ msgid "Run this rule on mail as it arrives"
 msgstr "在邮件到达时运行此规则"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "S/MIME certificate"
+msgstr "S/MIME 证书"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -15105,6 +15232,12 @@ msgstr "邮件另存为…"
 msgid "Save Message File As"
 msgstr "邮件文件另存为"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save Sent Item To"
+msgstr "将已发送邮件保存到"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -15122,6 +15255,12 @@ msgstr "另存为 iCalendar…"
 #, fuzzy
 msgid "Save draft"
 msgstr "保存草稿"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Save or discard changes here before choosing how this account signs."
+msgstr "请先在此保存或放弃更改，再选择此账户如何签名。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16133,8 +16272,8 @@ msgstr "手动设置"
 msgid "Setting up the account stopped unexpectedly"
 msgstr "账户设置意外中断"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/signing.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Settings"
 msgstr "设置"
@@ -16657,6 +16796,12 @@ msgstr "并排"
 msgid "Side-by-Side"
 msgstr "并排"
 
+#. command label, ribbon
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Sign"
+msgstr "签名"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -16814,6 +16959,12 @@ msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "使用“发送/接收”登录，以查看其他人的忙闲状态。"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Sign with"
+msgstr "签名方式"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign-in cancelled"
@@ -16945,6 +17096,12 @@ msgstr "使用 {provider} 登录"
 msgid "Signs in with: {how}"
 msgstr "登录方式：{how}"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Signs with {key}"
+msgstr "使用 {key} 签名"
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17010,6 +17167,12 @@ msgstr "Skype 商务版"
 #, fuzzy
 msgid "Smallest on top"
 msgstr "按从小到大排序"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Smartcard PIN"
+msgstr "智能卡 PIN"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -17991,9 +18154,8 @@ msgstr "这不是发件人地址"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "That is this account's own address: its own address book is there already."
-msgstr "Zhe Shi Gai Zhang Hao Ben Shen De Di Zhi Qita Shen De Tongxunbu Yi Jing Zai Na Li / this is the account's own address"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -18201,9 +18363,8 @@ msgstr "发送会议时，账户服务器会创建会议，并返回加入链接
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "The address book of {address} is open already."
-msgstr "{address} De Tongxunbu Yi Jing Da Kai / {address}'s address book is already open"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18508,6 +18669,24 @@ msgid "The certificate wasn't issued by a certification authority this computer 
 msgstr "该证书不是由该计算机信任的证书颁发机构颁发的。"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The certificates and keys couldn't be looked for."
+msgstr "无法查找证书和密钥。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
+msgstr "所选密钥用于 {addresses}，而非 {account}：收件人会看到签名者未经验证。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key names no e-mail address, so it isn't for {account}: recipients will see the signer as not verified."
+msgstr "所选密钥未指明任何电子邮件地址，因此不适用于 {account}：收件人会看到签名者未经验证。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -18653,9 +18832,8 @@ msgstr "草稿已不再打开"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "The e-mail address of the person whose address book you want to open"
-msgstr "Ni Xiang Yao Da Kai De Tongxunbu Suoshu Ren De Youjian Di Zhi / email address of the person whose address book to open"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19827,6 +20005,12 @@ msgstr "签名者的密钥尚未标记为已验证。"
 #, fuzzy
 msgid "The signer's key was revoked by its owner."
 msgstr "签名者的密钥已被其所有者撤销。"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The smartcard {token} needs its PIN to add a Digital signature."
+msgstr "智能卡 {token} 需要输入 PIN 才能添加数字签名。"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -21852,6 +22036,12 @@ msgstr "使用“发送/接收”登录 {address}"
 msgid "Use This Address"
 msgstr "使用此地址"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Use Voting Buttons"
+msgstr "使用投票按钮"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23406,9 +23596,8 @@ msgstr "请至少添加一位收件人"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "address books open under an Exchange server account"
-msgstr "Tongxunbu Xu Yao Zai Exchange Fuwuqi Zhang Hao Xia Da Kai / address books open under an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23557,6 +23746,18 @@ msgstr "类别为 {words}"
 #, fuzzy
 msgid "choose a time within a year"
 msgstr "请选择一年以内的时间"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with before turning Always on"
+msgstr "打开“始终”之前，请先选择用于签名的证书或密钥"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
+msgstr "请先选择用于签名的证书或密钥（文件 › 信息 › 设置 › 数字签名），或关闭“签名”"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24076,6 +24277,12 @@ msgstr "它会让窗口离开用户正在撰写的邮件"
 msgid "it took too long"
 msgstr "操作超时"
 
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
+msgstr "它本应进行数字签名但未成功，因此未发送"
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24299,22 +24506,20 @@ msgid "no account with id {account}"
 msgstr "没有 ID 为 {account} 的账户"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "没有 ID 为 {id} 的账户"
 
 #. why a command can't run
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "no address book was opened by address"
-msgstr "Mei You An Di Zhi Da Kai De Tongxunbu / no address book opened by address"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "no address book {address} is open"
-msgstr "Mei You Da Kai De {address} De Tongxunbu / no address book of {address} is open"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -24407,7 +24612,7 @@ msgid "no message being written has the id {id}"
 msgstr "没有 ID 为 {id} 的正在撰写的邮件"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "没有正在撰写的邮件"
@@ -24982,9 +25187,8 @@ msgstr "主题或正文包含 {words}"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "that account can't open an address book by address"
-msgstr "Gai Zhang Hao Wu Fa An Di Zhi Da Kai Tongxunbu / this account cannot open address book by address"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -26319,6 +26523,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "此次发送/接收针对的是之前指定的服务器 {name}"
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+msgstr "此账户不从此处发送邮件，因此其邮件无法进行数字签名：请关闭“签名”"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -26404,21 +26614,18 @@ msgstr "此联系人文件夹只能读取"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory came from a server {name} doesn't use now"
-msgstr "这个目录来自 {name} 不再使用的服务器"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory carries a list of another account, not of {name}"
-msgstr "这个目录携带的是另一个帐户的列表，不是 {name} 的"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory was for another account, not for {name}"
-msgstr "Ci Tongxunlu Shuyu Ling Yi Ge Zhang Hao Er Fei {name} / this directory was for another account not {name}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26591,7 +26798,7 @@ msgid "unexpected server response: {reason}"
 msgstr "意外的服务器响应：{reason}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "valid until {date}"
 msgstr "有效期至 {date}"
@@ -27203,9 +27410,8 @@ msgstr "{name} 已拒绝本次会议。"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
-msgstr "{name} Mei You Ji Yu Qi Da Kai De Exchange Fuwuqi Zhang Hao / {name} has no Exchange server account to open it through"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
@@ -29028,4 +29234,12 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "The draft stays in Drafts. {why}"
 #~ msgstr "草稿保留在“草稿”中。{why}"
+
+#, fuzzy
+#~ msgid "Click to preview {name}; double-click to open it"
+#~ msgstr "单击可预览 {name}；双击可打开"
+
+#, fuzzy
+#~ msgid "Double-click to open {name}; right-click to save it"
+#~ msgstr "双击打开 {name}；右键单击可保存"
 

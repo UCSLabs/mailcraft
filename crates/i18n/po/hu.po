@@ -145,6 +145,12 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "„{title}” le van mondva, ezért nem adható hozzá a kijelöléshez."
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
+msgstr "A(z) „{subject}” üzenetet nem sikerült digitálisan aláírni, ezért nem lett elküldve: {why}. Az üzenet a Postázandó üzenetek mappában marad."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -199,7 +205,7 @@ msgid "(no recipients)"
 msgstr "(nincs címzett)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(nincs tárgy)"
@@ -486,6 +492,12 @@ msgstr "@{login}: {prs} beolvasztott PR, {commits} véglegesítés, +{added} / �
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "A .pst fájlt importálják: próbálja újra, ha kész"
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
+msgstr "A digitális aláírás igazolja, hogy a(z) {account} fiókból érkező üzenetet Ön küldte, és útközben nem változott meg."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
@@ -515,6 +527,12 @@ msgstr "Egy naptárban, amely csak azt mutatja, mikor foglaltak az emberek, ninc
 #, fuzzy
 msgid "A calendar that only shows when people are busy has nothing that can be deleted."
 msgstr "Egy naptárban, amely csak azt mutatja, mikor foglaltak az emberek, nincs semmi, ami törölhető."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A certificate or key to sign with is chosen"
+msgstr "Ki van választva az aláíráshoz használt tanúsítvány vagy kulcs"
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -1645,6 +1663,12 @@ msgid "Always Move Messages From This Sender"
 msgstr "A feladó üzeneteinek automatikus áthelyezése"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Always add a Digital signature to messages from this account"
+msgstr "Mindig legyen digitális aláírás az ebből a fiókból küldött üzeneteken"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Always download pictures from everybody whose address ends this way. Remembered in the settings; File › Options lists the domains and takes them off again."
@@ -1786,7 +1810,7 @@ msgstr "Egy megbízható személyhez vezető út nem teszi lehetővé, hogy a ta
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
-msgstr "Egy https:// vagy webcal:// cím. Semmi nem töltődik le, amíg nem nyomja meg az Előfizetés gombot. A naptár az Egyéb naptárak között jelenik meg, csak olvasható, és óránként, illetve a Küldés/fogadás megnyomásakor frissül a webről; más időt a Fájl › Információ alatt választhat. A címet titkosított kapcsolaton kérjük le, semmivel, ami elárulná, kicsoda Ön. A privát cím titkot tartalmaz: jelszóként kezeljük, a rendszer hitelesítőadat-tárában, ha engedi, hogy a MailCraft megjegyezze a bejelentkezéseket, különben kilépésig."
+msgstr "Egy https:// vagy webcal:// cím. Semmi nem töltődik le, amíg nem nyomja meg az Előfizetés gombot. A naptár az Egyéb naptárak között jelenik meg, csak olvasható, és óránként, illetve a Küldés/fogadás megnyomásakor frissül a webről; más időt a Fájl › Info alatt választhat. A címet titkosított kapcsolaton kérjük le, semmivel, ami elárulná, kicsoda Ön. A privát cím titkot tartalmaz: jelszóként kezeljük, a rendszer hitelesítőadat-tárában, ha engedi, hogy a MailCraft megjegyezze a bejelentkezéseket, különben kilépésig."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -2004,9 +2028,8 @@ msgstr "Letöltött feladatok alkalmazása"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "Apply Read Exchange Calendar, Contacts and To-dos"
-msgstr "Beolvasott Exchange-naptárak, névjegyek és feladatok alkalmazása"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/search_server.rs
@@ -2360,9 +2383,8 @@ msgstr "A {max}-kapcsolatok legfeljebb egyszerre egyesíthetők."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "At most {n} address books can be opened by address: remove one first."
-msgstr "Cím szerint legfeljebb {n} címjegyzék nyitható meg: először távolítson el egyet."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -3737,6 +3759,12 @@ msgid "Choose…"
 msgstr "Kiválasztás…"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Chosen now: {key}"
+msgstr "Jelenleg kiválasztva: {key}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "City"
@@ -3837,6 +3865,12 @@ msgstr "Keresés törlése (Esc)"
 #, fuzzy
 msgid "Clear the flag"
 msgstr "Jelölő törlése"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Click here to choose the certificate or key to sign with, or turn Sign off"
+msgstr "Kattintson ide az aláíráshoz használt tanúsítvány vagy kulcs kiválasztásához, vagy kapcsolja ki az aláírást"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -5062,6 +5096,18 @@ msgstr "Ábra"
 msgid "Digital Signature"
 msgstr "Digitális aláírás"
 
+#. command label, interface
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Digital Signatures"
+msgstr "Digitális aláírások"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Digital Signatures…"
+msgstr "Digitális aláírások…"
+
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
@@ -5081,10 +5127,22 @@ msgid "Digital signatures are checked with these. They are collected from Digita
 msgstr "A digitális aláírásokat ezekkel ellenőrizzük, és a digitálisan aláírt levelekből gyűjtjük, amelyeket itt kapsz vagy importálsz."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Digital signatures are made by the desktop program."
+msgstr "A digitális aláírásokat az asztali program készíti."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digitally signed and verified"
 msgstr "Digitális aláírás és ellenőrzés"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Digitally signed at Send with {key} (clear-signed)"
+msgstr "Küldéskor digitálisan aláírva a következővel: {key} (olvasható aláírás)"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5822,6 +5880,12 @@ msgstr "Postafiók ürítése"
 msgid "Enable Rule"
 msgstr "Szabályok engedélyezése"
 
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Encrypt"
+msgstr "Titkosítás"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6072,9 +6136,8 @@ msgstr "Kivéve, ha"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "Exchange Calendar, Contacts and To-dos to Read"
-msgstr "Exchange-naptárak, névjegyek és feladatok beolvasásra"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -6245,7 +6308,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Ketten még mindig itt vannak, szóval nincs mit összehozni."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fájl"
@@ -7077,6 +7140,12 @@ msgstr "A GnuPG telepítve van, de nem válaszolt ({why}): OpenPGP dedikálás c
 #, fuzzy
 msgid "GnuPG isn't installed: OpenPGP signing will work only with a key imported here."
 msgstr "A GnuPG nincs telepítve: a OpenPGP dedikálás csak egy ide behozott kulccsal működik."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "GnuPG, on a smartcard"
+msgstr "GnuPG, intelligens kártyán"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8101,7 +8170,7 @@ msgid "Indexing mail: {percent}%"
 msgstr "Indexáló levél: {percent}%"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Info"
 msgstr "Információ"
@@ -8268,6 +8337,12 @@ msgstr "Kibocsátó:"
 msgid "Issued to"
 msgstr "Kibocsátva"
 
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."
+msgstr "Nem sikerült digitálisan aláírni: {why}. Nem lett elküldve; az Újraküldés újra megpróbálja."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -8297,6 +8372,12 @@ msgstr "Ez egy azonosító, nem egy titok. MailCraft tartja a beállításokat (
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
 msgstr "Csak erre az importra emlékeznek, és soha nem írják le."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+msgstr "A MailCraft bezárásáig a memóriában marad, és soha nem kerül mentésre. Az Újraküldés elküldi az arra váró üzenetet."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8345,6 +8426,12 @@ msgstr "A postaszerverből is eltávolítják, és ezt nem lehet visszacsinálni
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "Ugyanez vonatkozik egy beépített és hordozható másolatra is. A MailCraft utána kilép."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It isn't for this account's address: recipients will see the signer as not verified."
+msgstr "Nem ehhez a fiókhoz tartozó címre szól: a címzettek az aláírót nem ellenőrzöttként fogják látni."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9133,6 +9220,12 @@ msgstr "Ezt a találkozót keresem a naptáradban…"
 #, fuzzy
 msgid "Looking for your Exchange server…"
 msgstr "Keresem a csere szerverét…"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Looking for your certificates and keys…"
+msgstr "Tanúsítványok és kulcsok keresése…"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -10276,8 +10369,8 @@ msgstr "Hónap"
 msgid "More"
 msgstr "Továbbiak"
 
-#. ribbon location
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "More Options"
 msgstr "További lehetőségek"
@@ -11239,6 +11332,24 @@ msgid "No category"
 msgstr "Nincs kategória"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or OpenPGP key that can sign was found on this computer: an S/MIME certificate with its private key in the system's certificate store (or on a smartcard), or an OpenPGP key in GnuPG."
+msgstr "Ezen a számítógépen nem található aláírásra alkalmas tanúsítvány vagy OpenPGP-kulcs: S/MIME tanúsítvány a magánkulcsával a rendszer tanúsítványtárolójában (vagy intelligens kártyán), vagy OpenPGP-kulcs a GnuPG-ben."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or key"
+msgstr "Nincs tanúsítvány vagy kulcs"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "No certificate or key to sign with is chosen"
+msgstr "Nincs kiválasztva az aláíráshoz használt tanúsítvány vagy kulcs"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "No certificates or keys of yours were found on this computer."
@@ -11818,13 +11929,13 @@ msgstr "Nincs tárolva ebben a böngészőben: egy másik MailCraft-lap kezeli a
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Not kept in this browser: the mailbox stored here couldn't be read, and is left as it is until you choose Replace the Stored Mailbox (File › Info). Keep your work as a file with Open & Export."
-msgstr "Nincs tárolva ebben a böngészőben: az itt tárolt postafiók nem olvasható, és változatlanul marad, amíg nem választja A tárolt postafiók lecserélése (Fájl › Információ) lehetőséget. Munkáját mentse fájlba a Megnyitás és exportálás paranccsal."
+msgstr "Nincs tárolva ebben a böngészőben: az itt tárolt postafiók nem olvasható, és változatlanul marad, amíg nem választja A tárolt postafiók lecserélése (Fájl › Info) lehetőséget. Munkáját mentse fájlba a Megnyitás és exportálás paranccsal."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another MailCraft tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
-msgstr "Nincs tárolva ebben a böngészőben: az itt tárolt postafiók nem az, amelyik ebben az ablakban van (egy másik MailCraft-lap mentette, vagy itt egy másik postafiókot nyitottak meg). Töltse újra az oldalt a tárolt megtekintéséhez, mentse ezt fájlba a Megnyitás és exportálás paranccsal, vagy válassza A tárolt postafiók cseréje parancsot (Fájl › Információ)."
+msgstr "Nincs tárolva ebben a böngészőben: az itt tárolt postafiók nem az, amelyik ebben az ablakban van (egy másik MailCraft-lap mentette, vagy itt egy másik postafiókot nyitottak meg). Töltse újra az oldalt a tárolt megtekintéséhez, mentse ezt fájlba a Megnyitás és exportálás paranccsal, vagy válassza A tárolt postafiók cseréje parancsot (Fájl › Info)."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -12157,7 +12268,7 @@ msgid "Numbering"
 msgstr "Számozás"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -12534,6 +12645,12 @@ msgstr "Csak kérésre"
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Csak akkor, amikor a MailCraft ablaka nincs előtérben, és csak a saját fiókok Beérkezett üzenetek mappáihoz."
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Only you choose how this account signs, in the window"
+msgstr "Hogy ez a fiók hogyan írjon alá, csak Ön döntheti el, az ablakban"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -12642,19 +12759,15 @@ msgstr "Nyissa meg a kiszolgáló eredményét"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid ""
 "Open Shared\n"
 "Address Book"
 msgstr ""
-"Megosztott\n"
-"címjegyzék"
 
 #. command label, interface
 #: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Open Shared Address Book"
-msgstr "Megosztott címjegyzék megnyitása"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -12813,10 +12926,15 @@ msgid "Open {name}? {why}"
 msgstr "Megnyitja ezt: „{name}”? {why}"
 
 #. interface
-#: crates/ui-egui/src/open_shared.rs
+#: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
+msgid "OpenPGP key"
+msgstr "OpenPGP-kulcs"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
 msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
-msgstr "{address} címjegyzéke megnyílt. A következő Küldés/Fogadásnál olvassák be, és csak ezen a számítógépen marad."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -12891,7 +13009,7 @@ msgid "Optional"
 msgstr "Opcionális"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Beállítások"
@@ -13848,15 +13966,13 @@ msgstr "Olvassa el újra a kedvenceket az Outlook-ból"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
-msgstr "{owner} bejelentkezésével olvastatva, amíg azt megőrzi: a személynek meg kell osztania Önnel a címjegyzékét. Csak ezen a számítógépen marad, és a következő Küldés/Fogadásnál olvastatva."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
-msgstr "{owner} bejelentkezésével olvastatva, amíg azt megőrzi: a személynek meg kell osztania Önnel a naptárát. Csak ezen a számítógépen marad, és a következő Küldés/Fogadásnál olvastatva."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14260,9 +14376,8 @@ msgstr "Emlékeztető eltávolítása"
 
 #. command label
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "Remove Shared Address Book"
-msgstr "Megosztott címjegyzék eltávolítása"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -14620,6 +14735,12 @@ msgstr "Hiba bejelentése"
 msgid "Request Responses"
 msgstr "Válaszok kérése"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Request a Delivery Receipt"
+msgstr "Kézbesítési visszaigazolás kérése"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14955,6 +15076,12 @@ msgid "Run this rule on mail as it arrives"
 msgstr "A szabály futtatása az üzenetek beérkezésekor"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "S/MIME certificate"
+msgstr "S/MIME tanúsítvány"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -15104,6 +15231,12 @@ msgstr "Üzenet mentése másként…"
 msgid "Save Message File As"
 msgstr "Üzenetfájl mentése"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save Sent Item To"
+msgstr "Elküldött elem mentése ide"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -15121,6 +15254,12 @@ msgstr "Mentés iCalendarként…"
 #, fuzzy
 msgid "Save draft"
 msgstr "Piszkozat mentése"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Save or discard changes here before choosing how this account signs."
+msgstr "Mentse vagy vesse el itt a módosításokat, mielőtt kiválasztja, hogyan írjon alá ez a fiók."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16134,8 +16273,8 @@ msgstr "Kézi beállítás"
 msgid "Setting up the account stopped unexpectedly"
 msgstr "A fiók beállítása váratlanul megszakadt"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/signing.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Settings"
 msgstr "Beállítások"
@@ -16660,6 +16799,12 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Oldalsó"
 
+#. command label, ribbon
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Sign"
+msgstr "Aláírás"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -16817,6 +16962,12 @@ msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Jelentkezz be a Küldés/Elfogadásnál, hogy mikor vannak mások elfoglaltak."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Sign with"
+msgstr "Aláírás ezzel"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign-in cancelled"
@@ -16948,6 +17099,12 @@ msgstr "Bejelentkezés ezzel a szolgáltatóval: {provider}"
 msgid "Signs in with: {how}"
 msgstr "Bejelentkezési mód: {how}"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Signs with {key}"
+msgstr "Aláírás ezzel: {key}"
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17013,6 +17170,12 @@ msgstr "Skype üzleti célokra"
 #, fuzzy
 msgid "Smallest on top"
 msgstr "A legkisebb a tetején"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Smartcard PIN"
+msgstr "Intelligens kártya PIN-kódja"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -17994,9 +18157,8 @@ msgstr "Ez nem egy feladó címe."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "That is this account's own address: its own address book is there already."
-msgstr "Ez a fiók saját címe: a saját címjegyzéke már ott van."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -18204,9 +18366,8 @@ msgstr "A fiók kiszolgálója a meghívó elküldésekor hozza létre az értek
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "The address book of {address} is open already."
-msgstr "{address} címjegyzéke már meg van nyitva."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18513,6 +18674,24 @@ msgid "The certificate wasn't issued by a certification authority this computer 
 msgstr "A tanúsítványt nem egy tanúsító hatóság adta ki, hanem ez a számítógépes vagyonkezelő."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The certificates and keys couldn't be looked for."
+msgstr "A tanúsítványokat és kulcsokat nem sikerült megkeresni."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
+msgstr "A kiválasztott kulcs a következő címekhez tartozik: {addresses}, nem ehhez: {account}. A címzettek az aláírót nem ellenőrzöttként fogják látni."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key names no e-mail address, so it isn't for {account}: recipients will see the signer as not verified."
+msgstr "A kiválasztott kulcsban nincs e-mail-cím, így nem a(z) {account} fiókhoz tartozik: a címzettek az aláírót nem ellenőrzöttként fogják látni."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -18658,9 +18837,8 @@ msgstr "A piszkozat már nincs megnyitva"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "The e-mail address of the person whose address book you want to open"
-msgstr "Annak a személynek az e-mail címe, akinek a címjegyzékét meg szeretné nyitni"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19839,6 +20017,12 @@ msgstr "A jeladó kulcsa nem lett jelölve."
 #, fuzzy
 msgid "The signer's key was revoked by its owner."
 msgstr "A signer kulcsát a tulajdonosa visszavonta."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The smartcard {token} needs its PIN to add a Digital signature."
+msgstr "A(z) {token} intelligens kártyának szüksége van a PIN-kódjára a digitális aláíráshoz."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -21876,6 +22060,12 @@ msgstr "A Küldés/fogadás paranccsal jelentkezhet be ebbe a fiókba: {address}
 msgid "Use This Address"
 msgstr "A cím használata"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Use Voting Buttons"
+msgstr "Szavazógombok használata"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -22090,7 +22280,7 @@ msgstr "Várva a jóváhagyás váratlanul leállt"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
-msgstr "Várakozás az engedélyére a fiók névjegyeinek módosításához a kiszolgálóján: Fájl › Információ › Újbóli engedélykérés"
+msgstr "Várakozás az engedélyére a fiók névjegyeinek módosításához a kiszolgálóján: Fájl › Info › Újbóli engedélykérés"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -22958,13 +23148,13 @@ msgstr "A szervezeted ezt követően csak egy adminisztrátornak engedi, hogy ú
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
-msgstr "A szervezet rendszergazdájának egyszer jóvá kell hagynia, hogy a MailCraft szinkronban tartsa ezt a postafiókot az Outlookkal: Fájl › Információ"
+msgstr "A szervezet rendszergazdájának egyszer jóvá kell hagynia, hogy a MailCraft szinkronban tartsa ezt a postafiókot az Outlookkal: Fájl › Info"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
-msgstr "A szervezete rendszergazdájának egyszer jóvá kell hagynia, hogy a MailCraft megosztott postafiókokat és naptárakat olvasson: Fájl › Információ"
+msgstr "A szervezete rendszergazdájának egyszer jóvá kell hagynia, hogy a MailCraft megosztott postafiókokat és naptárakat olvasson: Fájl › Info"
 
 #. interface
 #: crates/ui-egui/src
@@ -23424,9 +23614,8 @@ msgstr "legalább egy címzett hozzáadása"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "address books open under an Exchange server account"
-msgstr "a címjegyzékek egy Exchange-kiszolgáló-fiók alatt nyílnak meg"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23578,6 +23767,18 @@ msgstr "a kategória: {words}"
 #, fuzzy
 msgid "choose a time within a year"
 msgstr "válasszon egy évnyi időn belüli időpontot"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with before turning Always on"
+msgstr "válassza ki az aláíráshoz használt tanúsítványt vagy kulcsot, mielőtt bekapcsolja a Mindig beállítást"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
+msgstr "először válassza ki az aláíráshoz használt tanúsítványt vagy kulcsot (Fájl › Info › Beállítások › Digitális aláírások), vagy kapcsolja ki az aláírást"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24097,6 +24298,12 @@ msgstr "leveszi az ablakot az üzenetről, amit a tulajdonos ír."
 msgid "it took too long"
 msgstr "Túl sokáig tartott."
 
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
+msgstr "digitális aláírásra lett volna szükség, de az nem sikerült, ezért nem lett elküldve"
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24320,22 +24527,20 @@ msgid "no account with id {account}"
 msgstr "nincs ilyen azonosítójú fiók: {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nincs ilyen azonosítójú fiók: {id}"
 
 #. why a command can't run
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "no address book was opened by address"
-msgstr "nem nyílt meg címjegyzék cím szerint"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "no address book {address} is open"
-msgstr "{address} címjegyzéke nincs megnyitva"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -24428,7 +24633,7 @@ msgid "no message being written has the id {id}"
 msgstr "Nincs olyan üzenet, amiben megírnák az azonosító {id}-t."
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nincs megnyitva szerkesztésre üzenet"
@@ -25003,9 +25208,8 @@ msgstr "a tárgy vagy a szöveg tartalmazza: {words}"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_opened.rs
-#, fuzzy
 msgid "that account can't open an address book by address"
-msgstr "ez a fiók nem tud címjegyzéket megnyitni cím szerint"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -26340,6 +26544,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "Ez a Send/Receive a {name} nevű kiszolgálónak volt."
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+msgstr "ez a fiók innen nem küld levelet, ezért az üzenetei nem írhatók alá digitálisan: kapcsolja ki az aláírást"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -26425,21 +26635,18 @@ msgstr "ez a névjegymappa csak olvasható"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory came from a server {name} doesn't use now"
-msgstr "Ez a könyvtár olyan szerverről származik, amelyet a(z) {name} most nem használ"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory carries a list of another account, not of {name}"
-msgstr "Ez a könyvtár egy másik fiók listáját tartalmazza, nem {name}ét"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory was for another account, not for {name}"
-msgstr "ez a névjegyzék másik fiókhoz tartozott, nem {name} fiókjához"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26614,7 +26821,7 @@ msgid "unexpected server response: {reason}"
 msgstr "váratlan szerver válasz: {reason}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "valid until {date}"
 msgstr "érvényes {date}-ig"
@@ -27227,9 +27434,8 @@ msgstr "{name} elutasította ezt a találkozót."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
-msgstr "{name}nak nincs Exchange-kiszolgáló-fiókja, amelyen keresztül megnyílik"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
@@ -28408,8 +28614,8 @@ msgstr[1] "{n} találat itt: {scope}"
 #, fuzzy
 msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgstr[0] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Információ › Újbóli engedélykérés)."
-msgstr[1] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Információ › Újbóli engedélykérés)."
+msgstr[0] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
+msgstr[1] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -29023,7 +29229,7 @@ msgstr "−Sorok"
 
 #, fuzzy
 #~ msgid "Your organisation's administrator has to approve reading shared mailboxes' calendars once: File › Info"
-#~ msgstr "A szervezet adminisztrátorának jóvá kell hagynia a megosztott postafiókok naptárainak olvasását egyszer: Fájl › Információ"
+#~ msgstr "A szervezet adminisztrátorának jóvá kell hagynia a megosztott postafiókok naptárainak olvasását egyszer: Fájl › Info"
 
 #, fuzzy
 #~ msgid "Allow MailCraft to change your automatic replies on the page that opened in your browser…"

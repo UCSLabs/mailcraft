@@ -954,6 +954,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     "failure",
     "removed",
     "unknown",
+    // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
+    // is chosen only in the window (`account.setSigning` is never an agent's).
+    "key",
 ];
 
 #[test]
