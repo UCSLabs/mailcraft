@@ -194,6 +194,11 @@ fn make(s: &mut Session, v: &Value, mut task: Task) -> CmdResult {
     let show = p::opt_bool(v, "show")?.unwrap_or(true);
     if let Some(place) = new_task_place(s) {
         put(&mut task, place);
+        // Where the owner last put one, as `tasks.new` keeps it: an agent's task says nothing of
+        // where the owner's go.
+        if s.agent.is_none() {
+            s.mailbox.task_place = Some(place);
+        }
     }
     reveal(s, &task.origin);
     let (account, kept_at) = (task.origin.account, super::kept_at(&s.mailbox, &task.origin));

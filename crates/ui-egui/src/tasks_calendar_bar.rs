@@ -72,6 +72,8 @@ const TASKS_CACHE: &str = "tasks_calendar_bar_tasks";
 const TAKES_ID: &str = "tasks_calendar_bar_takes";
 /// Where it says in which frame something dragged was last over its tasks.
 const OVER_ID: &str = "tasks_calendar_bar_over";
+/// Whether the bar was left out last frame for want of room, so that the hint is said once.
+const HIDDEN_ID: &str = "tasks_calendar_bar_hidden";
 
 /// The most months the navigator stacks when the bar is tall enough (Outlook shows more than one
 /// when there is room), and the gap between two.
@@ -292,6 +294,16 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let room = widest(ui.available_width());
     let drawn = parts.any() && room.is_some();
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(TAKES_ID), (frame, drawn && parts.tasks)));
+    // The View menu still shows the bar on while the window leaves no room for it: say so once,
+    // as the bar goes (and again after it has been shown).
+    let hidden = parts.any() && room.is_none();
+    let was_hidden = ui.ctx().data_mut(|d| d.get_temp::<bool>(egui::Id::unique(HIDDEN_ID)).unwrap_or(false));
+    if hidden != was_hidden {
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(HIDDEN_ID), hidden));
+        if hidden {
+            app.status(tl!("The Tasks and Calendar Bar is on, but the window is too narrow to show it.").to_string());
+        }
+    }
     let Some(max) = room.filter(|_| parts.any()) else { return };
     drag_ghost(ui);
     let t = Tokens::get(ui.ctx());
@@ -867,6 +879,7 @@ fn drop_target(app: &mut MailApp, ui: &mut Ui, area: Rect) {
         for message in drag.0.iter().take(MAX_TASKS) {
             let _ = app.run("tasks.fromMessage", json!({"id": message, "show": false}));
         }
+        said_left_out(app, drag.0.len());
     } else if let Some(drag) = egui::DragAndDrop::payload::<EventDrag>(&ctx) {
         egui::DragAndDrop::clear_payload(&ctx);
         let _ = app.run("tasks.fromEvent", json!({"id": drag.event, "day": drag.day.iso(), "show": false}));
@@ -875,6 +888,16 @@ fn drop_target(app: &mut MailApp, ui: &mut Ui, area: Rect) {
         for contact in drag.0.iter().take(MAX_TASKS) {
             let _ = app.run("tasks.fromContact", json!({"id": contact, "show": false}));
         }
+        said_left_out(app, drag.0.len());
+    }
+}
+
+/// A drop of more than [`MAX_TASKS`] items makes that many tasks: the status line says the rest
+/// were left out, after the tasks' own lines.
+fn said_left_out(app: &mut MailApp, dropped: usize) {
+    if dropped > MAX_TASKS {
+        let most = MAX_TASKS.to_string();
+        app.status(crate::i18n::fmt(tl!("Only the first {most} were made into tasks; the rest were left out."), &[("most", &most)]));
     }
 }
 

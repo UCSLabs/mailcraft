@@ -207,6 +207,70 @@ fn a_message_let_go_over_the_tasks_becomes_one() {
     assert!(task_rows(s).iter().any(|(_, id)| *id == task), "and the bar lists it");
 }
 
+/// Let go of what is held over the tasks.
+fn let_go_over_the_tasks(w: &mut Window) {
+    let at = hit(w, "todoTaskDrop", 0).unwrap().center();
+    w.input_mut().events.push(egui::Event::PointerMoved(at));
+    w.run_steps(2);
+    w.input_mut().events.push(egui::Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    w.run_steps(3);
+}
+
+fn said(w: &Window) -> String {
+    w.state().status_msg.as_ref().map(|(m, _)| m.clone()).unwrap_or_default()
+}
+
+/// More than the bar makes at once are said to have been left out, whether messages or contacts.
+#[test]
+fn a_drop_of_more_than_the_most_says_the_rest_were_left_out() {
+    let mut w = window("view.mail");
+    bar(&mut w, &["tasks"]);
+    let message = w.state_mut().session.rows().first().map(|r| r.id).unwrap();
+    egui::DragAndDrop::set_payload(&w.ctx, crate::mail_view::MessageDrag(vec![message; MAX_TASKS + 1]));
+    let_go_over_the_tasks(&mut w);
+    assert!(w.state().session.mailbox.tasks.values().any(|t| t.message == Some(message)));
+    assert_eq!(said(&w), "Only the first 200 were made into tasks; the rest were left out.");
+    // The same for contacts; and a drop of no more than that says nothing of the kind.
+    let contact = *favourites(&w.state().session.mailbox).first().unwrap();
+    w.state_mut().status_msg = None;
+    egui::DragAndDrop::set_payload(&w.ctx, ContactDrag(vec![contact; MAX_TASKS]));
+    let_go_over_the_tasks(&mut w);
+    assert!(!said(&w).contains("left out"), "{}", said(&w));
+    egui::DragAndDrop::set_payload(&w.ctx, ContactDrag(vec![contact; MAX_TASKS + 1]));
+    let_go_over_the_tasks(&mut w);
+    assert_eq!(said(&w), "Only the first 200 were made into tasks; the rest were left out.");
+}
+
+/// The View menu shows the bar on in a window too narrow to draw it: the status line says so, once.
+#[test]
+fn a_window_too_narrow_for_the_bar_says_so_once() {
+    let mut w = testing::window_sized(mailcraft_engine::sample::mailbox(testing::now(), 0), "view.mail", egui::vec2(760.0, 700.0));
+    let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    w.run_steps(2);
+    w.state_mut().status_msg = None;
+    bar(&mut w, &["tasks"]);
+    assert!(hit(&w, "tasksCalendarBar", 0).is_none());
+    let hint = "The Tasks and Calendar Bar is on, but the window is too narrow to show it.";
+    assert_eq!(said(&w), hint);
+    // Not again while it stays hidden.
+    w.state_mut().status_msg = None;
+    w.run_steps(4);
+    assert_eq!(said(&w), "");
+    // A window with room draws it and says nothing; narrow again, and it is said again.
+    w.set_size(egui::vec2(1600.0, 700.0));
+    w.run_steps(4);
+    assert!(hit(&w, "tasksCalendarBar", 0).is_some());
+    assert_eq!(said(&w), "");
+    w.set_size(egui::vec2(760.0, 700.0));
+    w.run_steps(4);
+    assert_eq!(said(&w), hint);
+}
+
 #[test]
 fn a_double_click_opens_a_task_or_a_contact() {
     let mut w = window("view.mail");
