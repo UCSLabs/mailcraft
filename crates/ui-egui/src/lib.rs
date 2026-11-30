@@ -3075,6 +3075,11 @@ impl MailApp {
                 // What it had for a calendar and contacts server that it doesn't now (or not for
                 // long): the same clean-up as the change that made it.
                 self.drop_changed_dav_secrets(&was_account);
+                // The Exchange calendar server too: the days the other endpoint answered with
+                // are not this one's, and a read in flight was asked of the other server.
+                if self.session.mailbox.account(account).is_some_and(|after| was_account.ews != after.ews) {
+                    self.ews_calendar_endpoint_changed(account);
+                }
                 if self.session.mailbox.account(account).map(keys) != Some(was) {
                     self.passwords.remove(&account);
                     self.tokens.remove(&account);

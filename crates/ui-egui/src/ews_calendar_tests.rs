@@ -273,3 +273,19 @@ fn an_edited_ews_endpoint_clears_the_days_the_old_server_answered() {
     assert!(a.ews_calendar.failures.is_empty());
     assert!(!a.ews_calendar_reading(), "the read in flight was asked of the old server");
 }
+
+/// Undo brings another EWS endpoint back: the days the one it undid answered with are not the
+/// restored one's, and a read in flight was asked of the other server.
+#[test]
+fn undoing_an_ews_endpoint_change_clears_the_days_the_other_server_answered() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    a.execute("account.edit", json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx"}})).unwrap();
+    a.passwords.insert(account, "not-a-real-password".into()); // the old server's password is gone with it; typed again
+    assert!(a.ews_calendar_tick_at(0.0), "the new endpoint is asked for the days on screen");
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 0.0);
+    a.execute("edit.undo", json!({})).unwrap();
+    assert!(a.ews_calendar.read.is_empty(), "the undone endpoint's days are not the restored one's");
+    assert!(a.ews_calendar.failures.is_empty());
+    assert!(!a.ews_calendar_reading(), "the read in flight was asked of the other server");
+}
