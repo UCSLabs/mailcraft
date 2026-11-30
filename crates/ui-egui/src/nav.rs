@@ -301,7 +301,7 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
             }
             let ink = if on { t.accent_text } else { t.text_dim };
-            icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "options", ink, ink);
+            icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "gear", ink, ink);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
             if resp.on_hover_text(tl!("Options")).clicked() {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));

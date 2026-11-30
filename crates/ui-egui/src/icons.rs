@@ -1058,6 +1058,19 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 }
             }
         }
+        // A gear: eight teeth round a hub (the card look's Options, at the module bar's foot).
+        "gear" => {
+            let mut outline: Vec<(f32, f32)> = Vec::with_capacity(32);
+            for k in 0..8 {
+                let base = k as f32 * std::f32::consts::FRAC_PI_4;
+                for (da, r) in [(-0.20, 6.0), (-0.11, 8.0), (0.11, 8.0), (0.20, 6.0)] {
+                    let a = base + da;
+                    outline.push((10.0 + r * a.cos(), 10.0 + r * a.sin()));
+                }
+            }
+            pen.rounded(&outline, true, 0.4, c);
+            pen.circle(10.0, 10.0, 2.6, a);
+        }
         "info" | "about" => {
             pen.circle(10.0, 10.0, 7.5, c);
             pen.fcircle(10.0, 6.25, 1.0, a);
@@ -1474,6 +1487,7 @@ pub const NAMES: &[&str] = &[
     "minus",
     "options",
     "settings",
+    "gear",
     "info",
     "about",
     "help",
