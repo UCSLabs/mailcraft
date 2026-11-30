@@ -20,6 +20,10 @@ pub enum Rule {
     Romanian,
     /// Three forms (`plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)`): Polish.
     /// One for 1; another for counts ending 2 to 4 except 12 to 14 (2, 22, 104); the third for the rest.
+    Russian,
+    /// Three forms (`plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)`): Russian.
+    /// Singular when the last digits are 1 (1, 101, 201); few when the last digits 2-4 (2, 23, 142); the many 
+    /// for other 5, 18, 100 (0, 5-19, 25, 115)
     Polish,
     /// Four forms (`plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3)`): Slovenian.
     /// Singular when the last two digits are 1 (1, 101); dual when they are 2 (2, 102); the nominative
@@ -59,6 +63,11 @@ impl Rule {
                 n if (1..20).contains(&(n % 100)) => 1,
                 _ => 2,
             },
+            Rule::Russian => match n {
+                1 => 0,
+                n if (2..=4).contains(&(n % 10)) && !(10..20).contains(&(n % 100)) => 1,
+                _ => 2,
+            },
         }
     }
 
@@ -67,7 +76,7 @@ impl Rule {
         match self {
             Rule::Single => 1,
             Rule::NotOne | Rule::AboveOne => 2,
-            Rule::Romanian | Rule::Polish | Rule::Czech => 3,
+            Rule::Romanian | Rule::Russian | Rule::Polish | Rule::Czech => 3,
             Rule::Slovenian => 4,
         }
     }
@@ -89,6 +98,7 @@ impl Rule {
             (Some(1), Some("0")) => Rule::Single,
             (Some(2), Some("n>1" | "n>=2" | "n>1?1:0")) => Rule::AboveOne,
             (Some(3), Some("n==1?0:(n==0||(n%100>0&&n%100<20))?1:2")) => Rule::Romanian,
+            (Some(3), Some("n%10==1&&n%100!=11?0:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?1:2")) => Rule::Russian,
             (Some(3), Some("n==1?0:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?1:2")) => Rule::Polish,
             (Some(4), Some("n%100==1?0:n%100==2?1:n%100==3||n%100==4?2:3")) => Rule::Slovenian,
             (Some(3), Some("n==1?0:(n>=2&&n<=4)?1:2" | "(n==1)?0:(n>=2&&n<=4)?1:2" | "n==1?0:n>=2&&n<=4?1:2")) => Rule::Czech,

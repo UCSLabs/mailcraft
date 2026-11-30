@@ -43,6 +43,8 @@ mod japanese_tests;
 #[cfg(test)]
 mod polish_tests;
 #[cfg(test)]
+mod russian_tests;
+#[cfg(test)]
 mod portuguese_tests;
 #[cfg(test)]
 mod said_tests;
@@ -75,6 +77,7 @@ pub enum Lang {
     Italian,
     Dutch,
     Romanian,
+    Russian,
     Hungarian,
     Polish,
     Slovenian,
@@ -94,7 +97,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 18] = [
+    pub const ALL: [Lang; 19] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -102,6 +105,7 @@ impl Lang {
         Lang::Italian,
         Lang::Dutch,
         Lang::Romanian,
+        Lang::Russian,
         Lang::Hungarian,
         Lang::Polish,
         Lang::Slovenian,
@@ -125,6 +129,7 @@ impl Lang {
             Lang::Italian => "it",
             Lang::Dutch => "nl",
             Lang::Romanian => "ro",
+            Lang::Russian => "ru",
             Lang::Hungarian => "hu",
             Lang::Polish => "pl",
             Lang::Slovenian => "sl",
@@ -172,6 +177,7 @@ impl Lang {
             "it" => Some(Lang::Italian),
             "nl" => Some(Lang::Dutch),
             "ro" => Some(Lang::Romanian),
+            "ru" => Some(Lang::Russian),
             "hu" => Some(Lang::Hungarian),
             "pl" => Some(Lang::Polish),
             "sl" => Some(Lang::Slovenian),
@@ -200,6 +206,7 @@ impl Lang {
             Lang::Italian => "Italiano",
             Lang::Dutch => "Nederlands",
             Lang::Romanian => "Română",
+            Lang::Russian => "Русский",
             Lang::Hungarian => "Magyar",
             Lang::Polish => "Polski",
             Lang::Slovenian => "Slovenščina",
@@ -224,6 +231,7 @@ impl Lang {
                 | Lang::Italian
                 | Lang::Dutch
                 | Lang::Romanian
+                | Lang::Russian
                 | Lang::Hungarian
                 | Lang::Polish
                 | Lang::Slovenian
@@ -527,6 +535,7 @@ mod tests {
             "Italiano (anteprima)",
             "Nederlands (voorbeeld)",
             "Română (previzualizare)",
+            "Русский (предпросмотр)",
             "Magyar (előzetes)",
             "Polski (wersja zapoznawcza)",
             "Slovenščina (predogled)",
