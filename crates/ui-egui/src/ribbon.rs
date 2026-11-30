@@ -43,6 +43,10 @@ const LABEL_SIZE: f32 = 13.333;
 pub(crate) const DROP_W: f32 = 22.0;
 /// On the card look's button in the accent: the room between its name and the line before its `▾`.
 const FILLED_LABEL_GAP: f32 = 8.0;
+/// A choice of a segmented control in the simplified row: the room either side of its name, and
+/// how far its raised part stands in from the control's edge.
+const SEGMENT_PAD: f32 = 12.0;
+const SEGMENT_INSET: f32 = 3.0;
 const DROP_GAP_LABEL: f32 = 2.0;
 const DROP_GAP_ICON: f32 = 5.0;
 /// Between two buttons, and between two that a rule parts (the rule is in the middle).
@@ -394,6 +398,9 @@ pub(crate) struct Item {
     pub pending: bool,
     /// Only the classic ribbon shows this control.
     classic_only: bool,
+    /// Simplified row in the card look: one of a run of choices drawn as one segmented control
+    /// (the calendar's views), its name alone, the one chosen raised.
+    pub segment: bool,
 }
 
 impl Item {
@@ -413,6 +420,7 @@ impl Item {
             under: None,
             pending: false,
             classic_only: false,
+            segment: false,
         }
     }
 
@@ -466,6 +474,10 @@ impl Item {
 
     fn plain(self) -> Item {
         Item { plain: true, ..self }
+    }
+
+    fn segment(self) -> Item {
+        Item { segment: true, ..self }
     }
 
     fn under(self, key: &'static str) -> Item {
@@ -666,10 +678,10 @@ fn home_mail(app: &MailApp) -> Tab {
 /// them, and View while the calendar is in front.
 fn calendar_views(cur: CalView, section: u8) -> Vec<Item> {
     vec![
-        Item::big("day", "Day", "view.day", no()).checked(cur == CalView::Day).at(section, 2),
-        Item::big("workWeek", "Work\nWeek", "view.workWeek", no()).checked(cur == CalView::WorkWeek).at(section, 2),
-        Item::big("week", "Week", "view.week", no()).checked(cur == CalView::Week).at(section, 2),
-        Item::big("month", "Month", "view.month", no()).checked(cur == CalView::Month).at(section, 2),
+        Item::big("day", "Day", "view.day", no()).checked(cur == CalView::Day).at(section, 2).segment(),
+        Item::big("workWeek", "Work\nWeek", "view.workWeek", no()).checked(cur == CalView::WorkWeek).at(section, 2).segment(),
+        Item::big("week", "Week", "view.week", no()).checked(cur == CalView::Week).at(section, 2).segment(),
+        Item::big("month", "Month", "view.month", no()).checked(cur == CalView::Month).at(section, 2).segment(),
     ]
 }
 
@@ -2504,7 +2516,11 @@ pub(crate) fn plan(buttons: &[Button<'_>], width: &dyn Fn(usize, bool) -> f32, a
 
 /// The width of a button of the simplified row whose name is `text` wide, at `sizes`; `filled` for
 /// the card look's button in the accent, whose name keeps clear of the line before its `▾`.
-fn button_width(b: &Button<'_>, labelled: bool, text: f32, sizes: Sizes, filled: bool) -> f32 {
+fn button_width(b: &Button<'_>, labelled: bool, text: f32, sizes: Sizes, filled: bool, segmented: bool) -> f32 {
+    // A choice of a segmented control: its name alone, with room either side.
+    if segmented && labelled {
+        return text + 2.0 * SEGMENT_PAD;
+    }
     let label = if labelled { sizes.label_gap + text + if filled && b.has_drop() { FILLED_LABEL_GAP } else { 0.0 } } else { 0.0 };
     let end = match (b.has_drop(), labelled) {
         (true, true) => DROP_GAP_LABEL + DROP_W,
@@ -2591,6 +2607,35 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
             );
         }
         pending_tip(main, item);
+        return;
+    }
+    // A choice of a segmented control (the card look): its name alone, the one chosen raised.
+    if t.cards
+        && item.segment
+        && labelled
+        && let Some((command, params)) = &item.command
+    {
+        let inner = main_rect.shrink(SEGMENT_INSET);
+        let radius = (f32::from(t.control_radius) - 2.0).max(0.0);
+        if item.checked {
+            ui.painter().rect(inner, radius, t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        } else if main.hovered() && on {
+            ui.painter().rect_filled(inner, radius, t.hover);
+        }
+        let font = if item.checked { semibold(sizes.label - 0.3) } else { regular(sizes.label - 0.3) };
+        let ink = if !on {
+            t.text_disabled
+        } else if item.checked {
+            t.text
+        } else {
+            t.text_dim
+        };
+        ui.painter().text(main_rect.center(), Align2::CENTER_CENTER, item.name(), font, ink);
+        let main = command_tooltip(app, main, &item.tip_text(), command);
+        main.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, on, item.checked, item.name()));
+        if main.clicked() && on {
+            run_ribbon_command(app, ui, command, params);
+        }
         return;
     }
     // The card look's one button in the accent at the start of the row (`primary`).
@@ -2685,12 +2730,13 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
     let names: Vec<f32> =
         buttons.iter().map(|b| ui.ctx().fonts_mut(|f| f.layout_no_wrap(b.item.name(), regular(sizes.label), t.text).size().x)).collect();
     let width = |i: usize, labelled: bool| match (buttons.get(i), names.get(i)) {
-        (Some(b), Some(text)) => button_width(b, labelled, *text, sizes, t.cards && primary(b.item)),
+        (Some(b), Some(text)) => button_width(b, labelled, *text, sizes, t.cards && primary(b.item), t.cards && b.item.segment),
         _ => 0.0,
     };
     let plan = plan(&buttons, &width, area.width());
     let mut x = area.min.x;
     let mut before: Option<u8> = None;
+    let mut segment_before = false;
     for (i, labelled) in &plan.shown {
         let Some(b) = buttons.get(*i) else { continue };
         if let Some(section) = before {
@@ -2704,6 +2750,21 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
             }
         }
         let w = width(*i, *labelled);
+        // The first of a run of a segmented control's choices: the control's groove under them all.
+        let segmented = |b: &Button<'_>, labelled: bool| t.cards && b.item.segment && labelled;
+        let starts_run = segmented(b, *labelled) && before.is_none_or(|section| section != b.item.section || !segment_before);
+        if starts_run {
+            let mut end = x + w;
+            for (j, l) in plan.shown.iter().skip_while(|(j, _)| j != i).skip(1) {
+                match buttons.get(*j) {
+                    Some(next) if next.item.section == b.item.section && segmented(next, *l) => end += BUTTON_GAP + width(*j, *l),
+                    _ => break,
+                }
+            }
+            let groove = Rect::from_min_max(pos2(x, area.min.y), pos2(end, area.max.y));
+            ui.painter().rect(groove, f32::from(t.control_radius), t.pill_quiet, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        }
+        segment_before = segmented(b, *labelled);
         simple_button(app, ui, t, b, *labelled, Rect::from_min_size(pos2(x, area.min.y), vec2(w, area.height())));
         x += w;
         before = Some(b.item.section);
