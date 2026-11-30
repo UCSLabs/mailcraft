@@ -41,6 +41,8 @@ const ICON: f32 = 20.0;
 const LABEL_GAP: f32 = 8.0;
 const LABEL_SIZE: f32 = 13.333;
 pub(crate) const DROP_W: f32 = 22.0;
+/// On the card look's button in the accent: the room between its name and the line before its `▾`.
+const FILLED_LABEL_GAP: f32 = 8.0;
 const DROP_GAP_LABEL: f32 = 2.0;
 const DROP_GAP_ICON: f32 = 5.0;
 /// Between two buttons, and between two that a rule parts (the rule is in the middle).
@@ -2366,9 +2368,10 @@ pub(crate) fn plan(buttons: &[Button<'_>], width: &dyn Fn(usize, bool) -> f32, a
     }
 }
 
-/// The width of a button of the simplified row whose name is `text` wide, at `sizes`.
-fn button_width(b: &Button<'_>, labelled: bool, text: f32, sizes: Sizes) -> f32 {
-    let label = if labelled { sizes.label_gap + text } else { 0.0 };
+/// The width of a button of the simplified row whose name is `text` wide, at `sizes`; `filled` for
+/// the card look's button in the accent, whose name keeps clear of the line before its `▾`.
+fn button_width(b: &Button<'_>, labelled: bool, text: f32, sizes: Sizes, filled: bool) -> f32 {
+    let label = if labelled { sizes.label_gap + text + if filled && b.has_drop() { FILLED_LABEL_GAP } else { 0.0 } } else { 0.0 };
     let end = match (b.has_drop(), labelled) {
         (true, true) => DROP_GAP_LABEL + DROP_W,
         (true, false) => DROP_GAP_ICON + DROP_W,
@@ -2516,7 +2519,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
             ui.painter().rect_filled(drop_rect, f32::from(t.control_radius), t.accent.lerp_to_gamma(shade, tint));
         }
         let x = drop_rect.min.x.floor() + 0.5;
-        ui.painter().vline(x, drop_rect.shrink2(vec2(0.0, 8.0)).y_range(), Stroke::new(1.0, t.on_accent.gamma_multiply(0.35)));
+        ui.painter().vline(x, drop_rect.shrink2(vec2(0.0, 9.0)).y_range(), Stroke::new(1.0, t.on_accent.gamma_multiply(0.3)));
         drop_mark(ui, drop_rect.center(), t.on_accent);
     } else {
         bg(ui, drop_rect, &drop, false, t);
@@ -2548,7 +2551,7 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
     let names: Vec<f32> =
         buttons.iter().map(|b| ui.ctx().fonts_mut(|f| f.layout_no_wrap(b.item.name(), regular(sizes.label), t.text).size().x)).collect();
     let width = |i: usize, labelled: bool| match (buttons.get(i), names.get(i)) {
-        (Some(b), Some(text)) => button_width(b, labelled, *text, sizes),
+        (Some(b), Some(text)) => button_width(b, labelled, *text, sizes, t.cards && primary(b.item)),
         _ => 0.0,
     };
     let plan = plan(&buttons, &width, area.width());

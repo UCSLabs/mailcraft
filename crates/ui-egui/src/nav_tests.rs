@@ -239,7 +239,9 @@ fn rows_go_down_the_pane_in_order() {
     assert!(listed.len() > 5);
     for pair in listed.windows(2) {
         assert!(pair[1].min.y >= pair[0].max.y - 0.5, "{pair:?}");
-        assert!((pair[0].height() - ROW_H).abs() < 0.01, "{pair:?}");
+        // (A row of the look in use: the card look's are taller.)
+        let row_h = Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+        assert!((pair[0].height() - row_h).abs() < 0.01, "{pair:?}");
     }
     // Favourites are above the account's heading, the account's own rows under it.
     let heading = app.hit.rect("folderHeading", account).unwrap();
