@@ -1800,6 +1800,11 @@ msgid "An appointment this would move is being changed in its own window and isn
 msgstr "これで移動する予定が、別のウィンドウで変更中で保存されていないため、何も移動されませんでした"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "An attachment can't be copied here: save it with Save As instead."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
@@ -2433,8 +2438,8 @@ msgstr ""
 "ファイルの\n"
 "添付"
 
-#. command label
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Attach File"
 msgstr "ファイルの添付"
@@ -2456,6 +2461,11 @@ msgstr "連絡先カードの添付"
 #, fuzzy
 msgid "Attach a file"
 msgstr "ファイルの添付"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Attach copied files?"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -3935,6 +3945,12 @@ msgid "Close menu"
 msgstr "メニューを閉じる"
 
 #. interface
+#: crates/ui-egui/src/compose/file_paste.rs
+#, fuzzy
+msgid "Close the open question first, then paste the files again."
+msgstr "先に開いている質問を閉じてから、もう一度ファイルを貼り付けてください。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
@@ -4202,6 +4218,11 @@ msgstr "貢献者は自分の名前を自分で決めます。docs/contributors.
 msgid "Conversations"
 msgstr "スレッド"
 
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "Copied {name}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -4215,7 +4236,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr "組織の管理者が MailCraft を全員分まとめて承認する Microsoft のページのアドレスを含む、短いメッセージをコピーします。何も送信されません。メールやチャットに自分で貼り付けてください。"
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Copy"
 msgstr "コピー"
@@ -4229,6 +4250,11 @@ msgid ""
 msgstr ""
 "診断情報の\n"
 "コピー"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Copy Attachment"
+msgstr ""
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6334,6 +6360,11 @@ msgstr "ファイルから読み込んだ署名"
 #, fuzzy
 msgid "File:"
 msgstr "ファイル:"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Files can't be put on the clipboard here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -12693,6 +12724,11 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "MailCraft が最前面のウィンドウでないときのみ、自分のアカウントの受信トレイが対象です。"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"
@@ -14939,6 +14975,11 @@ msgid "Review certificate…"
 msgstr "証明書の確認…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Review the file paths before attaching them to this message."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Revocation not checked."
@@ -15765,6 +15806,11 @@ msgstr "添付ファイルをプレビューする前に、メッセージを選
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "配信停止するメッセージは {n} 通までにしてください。"
+
+#. ribbon location
+#: crates/engine/src/cmd/mail.rs
+msgid "Selection"
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -28390,7 +28436,7 @@ msgid_plural "{n} more were left out: at most {mb} MB at a time"
 msgstr[0] "ほか {n} 件は除外されました。一度に扱えるのは最大 {mb} MB です"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {most} files at a time"
 msgid_plural "{n} more were left out: at most {most} files at a time"

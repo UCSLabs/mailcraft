@@ -1,0 +1,1 @@
+| 2026-11-30 | minor | #807: review: Enter in the question about copied files closes it without attaching (as Escape does), and a paste of files while another question is open says so in the status bar |
