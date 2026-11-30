@@ -21145,7 +21145,7 @@ msgstr "Šīs vēstules ciparparakstu nevar pārbaudīt."
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
-msgstr[0] "Tas pārvieto {n} tikšanos uz jauno laiku ({when}). Kalendārs: {to}."
+msgstr[0] "Tas pārvieto {n} tikšanos uz jauno laiku ({when}); ja to ir vairākas, uz šo laiku tiek pārcelta agrākā, bet pārējās — par tikpat. Kalendārs: {to}."
 msgstr[1] "Tas pārvieto {n} tikšanās: agrākā tiek pārcelta uz jauno laiku ({when}), bet pārējās — par tikpat. Kalendārs: {to}."
 msgstr[2] "Tas pārvieto {n} tikšanos: agrākā tiek pārcelta uz jauno laiku ({when}), bet pārējās — par tikpat. Kalendārs: {to}."
 
