@@ -36,6 +36,10 @@ pub struct ChatHeader<'a> {
     pub badge: Option<String>,
     pub total_messages: usize,
     pub unread_count: usize,
+    /// Whether the counts cover the whole conversation (every folder in scope), not only the
+    /// messages the current filter or search shows. Off by default, so other shared views keep
+    /// their wording.
+    pub conversation_scope: bool,
 }
 
 /// Ephemeral UI state for the shared chat-style reading pane.
@@ -79,7 +83,14 @@ impl ChatPaneState {
 ///
 /// `message_ids` must be sorted chronologically oldest-first. `header_actions` allows the caller
 /// (contact view or project view) to inject mode-specific buttons into the top-right header bar.
-pub fn show_timeline(app: &mut MailApp, ui: &mut Ui, header: ChatHeader<'_>, message_ids: &[Id], header_actions: impl FnOnce(&mut MailApp, &mut Ui)) {
+pub fn show_timeline(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    header: ChatHeader<'_>,
+    message_ids: &[Id],
+    all_accounts: bool,
+    header_actions: impl FnOnce(&mut MailApp, &mut Ui),
+) {
     app.chat_pane.reset_for(header.key);
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -137,9 +148,17 @@ pub fn show_timeline(app: &mut MailApp, ui: &mut Ui, header: ChatHeader<'_>, mes
                             ui.painter().text(br.center(), Align2::CENTER_CENTER, badge, regular(10.5), t.text_dim);
                         }
                     });
-                    let count_label = tln!(header.total_messages, "{n} message", "{n} messages");
+                    let count_label = if header.conversation_scope {
+                        tln!(header.total_messages, "{n} message in this conversation", "{n} messages in this conversation")
+                    } else {
+                        tln!(header.total_messages, "{n} message", "{n} messages")
+                    };
                     let sub = if header.unread_count > 0 {
-                        let unread_label = tln!(header.unread_count, "{n} unread", "{n} unread");
+                        let unread_label = if header.conversation_scope {
+                            tln!(header.unread_count, "{n} unread in this conversation", "{n} unread in this conversation")
+                        } else {
+                            tln!(header.unread_count, "{n} unread", "{n} unread")
+                        };
                         format!("{} · {count_label} · {unread_label}", header.subtitle)
                     } else if header.subtitle.is_empty() {
                         count_label
@@ -261,7 +280,7 @@ pub fn show_timeline(app: &mut MailApp, ui: &mut Ui, header: ChatHeader<'_>, mes
                     let focused = app.session.sel.focus() == Some(m.id);
                     let time_str = crate::dates::clock(local_dt, app.session.prefs.twelve_hour);
                     let (hit, measured_h) =
-                        message_bubble(app, ui, header.key, &m, outgoing, focused, &time_str, avail_w, collapsed_max_h, on_screen, &t);
+                        message_bubble(app, ui, header.key, all_accounts, &m, outgoing, focused, &time_str, avail_w, collapsed_max_h, on_screen, &t);
                     app.chat_pane.bubble_heights.insert(id, measured_h);
                     if hit {
                         any_bubble_or_control_hit = true;
@@ -333,6 +352,7 @@ fn message_bubble(
     app: &mut MailApp,
     ui: &mut Ui,
     conv_key: &str,
+    all_accounts: bool,
     m: &Arc<Message>,
     outgoing: bool,
     focused: bool,
@@ -395,7 +415,7 @@ fn message_bubble(
             i.pointer.primary_clicked() && i.pointer.press_origin().zip(i.pointer.interact_pos()).is_none_or(|(a, b)| a.distance(b) < 5.0)
         });
     if plain_click {
-        let _ = app.run("mail.selectCorrespondent", json!({"key": conv_key, "messageId": m.id}));
+        let _ = app.run("mail.selectCorrespondent", json!({"key": conv_key, "messageId": m.id, "allAccounts": all_accounts}));
     }
     (pointer_in_bubble, bubble_rect.height().max(24.0))
 }

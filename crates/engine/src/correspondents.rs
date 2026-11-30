@@ -78,10 +78,14 @@ pub fn own_addresses(mb: &Mailbox) -> HashSet<String> {
     own
 }
 
+fn outgoing_folder(kind: FolderKind) -> bool {
+    matches!(kind, FolderKind::Sent | FolderKind::Outbox | FolderKind::Drafts)
+}
+
 /// Whether `m` is an outgoing message (in Sent/Outbox/Drafts or sent from one of the owner's own
 /// addresses).
 pub fn is_outgoing(mb: &Mailbox, m: &Message, own: &HashSet<String>) -> bool {
-    if mb.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox | FolderKind::Drafts)) {
+    if mb.folder(m.folder).is_some_and(|f| outgoing_folder(f.kind)) {
         return true;
     }
     normalize_address(&m.from.email).is_some_and(|addr| own.contains(&addr))
@@ -103,16 +107,23 @@ pub fn search_all_accounts(s: &Session, all_accounts: bool, query_str: &str) -> 
 /// subfolders. When `all_accounts` is false, restricts to the account of `s.view.folder`.
 pub fn eligible_folders(s: &Session, all_accounts: bool) -> HashSet<Id> {
     let mb = &s.mailbox;
-    let active_account = (!all_accounts).then(|| mb.folder(s.view.folder).map(|f| f.account)).flatten();
+    let accounts: HashSet<Id> =
+        if all_accounts { mb.accounts.iter().map(|a| a.id).collect() } else { mb.folder(s.view.folder).map(|f| f.account).into_iter().collect() };
+    eligible_folders_of(s, &accounts)
+}
 
+/// [`eligible_folders`] for exactly `accounts`: every folder of theirs except Deleted Items, Junk
+/// E-mail, and their subfolders.
+fn eligible_folders_of(s: &Session, accounts: &HashSet<Id>) -> HashSet<Id> {
+    let mb = &s.mailbox;
     let excluded: HashSet<Id> = mb
         .folders
         .iter()
-        .filter(|f| active_account.is_none_or(|acc| f.account == acc) && matches!(f.kind, FolderKind::Deleted | FolderKind::Junk))
+        .filter(|f| accounts.contains(&f.account) && matches!(f.kind, FolderKind::Deleted | FolderKind::Junk))
         .flat_map(|f| mb.subtree(f.id))
         .collect();
 
-    mb.folders.iter().filter(|f| active_account.is_none_or(|acc| f.account == acc) && !excluded.contains(&f.id)).map(|f| f.id).collect()
+    mb.folders.iter().filter(|f| accounts.contains(&f.account) && !excluded.contains(&f.id)).map(|f| f.id).collect()
 }
 
 /// Union-find identity map linking email addresses that belong to the same person (via manual
@@ -286,8 +297,14 @@ fn uf_join(parent: &mut [usize], a: usize, b: usize) {
 /// Extract `(canonical_key, display_name_hint, email_used)` pairs associated with message `m`.
 /// An incoming message maps to its sender; an outgoing message maps to each distinct external
 /// correspondent in `to`, `cc`, `bcc` (deduped by canonical key so merged addresses don't double-count).
-fn message_correspondents(mb: &Mailbox, m: &Message, own: &HashSet<String>, id_map: &IdentityMap) -> (bool, Vec<(String, String, String)>) {
-    let outgoing = is_outgoing(mb, m, own);
+fn message_correspondents(
+    in_outgoing_folder: bool,
+    m: &Message,
+    own: &HashSet<String>,
+    id_map: &IdentityMap,
+) -> (bool, Vec<(String, String, String)>) {
+    let sender = if in_outgoing_folder { None } else { normalize_address(&m.from.email) };
+    let outgoing = in_outgoing_folder || sender.as_ref().is_some_and(|addr| own.contains(addr));
     let mut out: Vec<(String, String, String)> = Vec::new();
     let mut seen_keys: HashSet<String> = HashSet::new();
 
@@ -302,7 +319,7 @@ fn message_correspondents(mb: &Mailbox, m: &Message, own: &HashSet<String>, id_m
                 out.push((key, addr.name.trim().to_string(), norm));
             }
         }
-    } else if let Some(norm) = normalize_address(&m.from.email) {
+    } else if let Some(norm) = sender {
         let key = id_map.resolve(&norm);
         out.push((key, m.from.name.trim().to_string(), norm));
     }
@@ -322,14 +339,11 @@ fn matches_filter(m: &Message, filter: Filter, own: &HashSet<String>) -> bool {
 
 /// Whether `m` matches an in-conversation or list search string (via word index / `Query` plus
 /// direct substring match on subject, sender name/address, and attachment filenames).
-fn matches_query(s: &Session, m: &Message, query: &Query, raw_needle: &str, decided: Option<bool>) -> bool {
-    if query.is_empty() && raw_needle.is_empty() {
-        return true;
-    }
-    if decided.unwrap_or_else(|| !query.is_empty() && query.matches_in(m, |at| s.offset_at(at))) {
-        return true;
-    }
-    !raw_needle.is_empty()
+pub(crate) fn envelope_match(m: &Message, query: &Query, raw_needle: &str) -> bool {
+    // Only a bare-word search may also be answered by a substring: a keyword (`received:`,
+    // `from:`, `-word`) must hold on its own, were the words around it in a subject (#1907).
+    query.is_plain_text()
+        && !raw_needle.is_empty()
         && (contains_ci(&m.subject, raw_needle)
             || contains_ci(&m.from.name, raw_needle)
             || contains_ci(&m.from.email, raw_needle)
@@ -354,14 +368,21 @@ struct Accum<'a> {
 fn finalize_summary(key: String, acc: Accum<'_>, id_map: &IdentityMap) -> CorrespondentSummary {
     let contact = id_map.contact_of(&key);
     let custom_name = id_map.custom_name(&key);
-    let primary_email = contact.map(|(_, _, p)| p).filter(|p| !p.is_empty()).map(str::to_string).unwrap_or_else(|| acc.latest_email.clone());
+    let members = id_map.addresses_of(&key);
+    // A contact card's address is only this conversation's when it is one of the addresses the
+    // group holds: a card may name an address the owner check left out (#1907).
+    let primary_email = contact
+        .map(|(_, _, p)| p)
+        .filter(|p| !p.is_empty() && members.iter().any(|a| a.as_str() == *p))
+        .map(str::to_string)
+        .unwrap_or_else(|| acc.latest_email.clone());
     let name = custom_name
         .map(str::to_string)
         .or_else(|| contact.map(|(_, n, _)| n).filter(|n| !n.is_empty()).map(str::to_string))
         .or_else(|| (!acc.best_name.is_empty()).then_some(acc.best_name))
         .unwrap_or_else(|| primary_email.clone());
     CorrespondentSummary {
-        addresses: id_map.addresses_of(&key),
+        addresses: members,
         contact_id: contact.map(|(id, _, _)| id),
         manually_merged: id_map.is_manually_merged(&key),
         key,
@@ -393,6 +414,15 @@ impl ListScope {
     fn contains_folder(&self, folder: Id) -> bool {
         match self {
             ListScope::Incoming(folders) | ListScope::Outgoing(folders) | ListScope::Any(folders) => folders.contains(&folder),
+        }
+    }
+
+    /// The same direction, over `folders` instead of the ones the list has.
+    fn with_folders(self, folders: HashSet<Id>) -> ListScope {
+        match self {
+            ListScope::Incoming(_) => ListScope::Incoming(folders),
+            ListScope::Outgoing(_) => ListScope::Outgoing(folders),
+            ListScope::Any(_) => ListScope::Any(folders),
         }
     }
 
@@ -463,22 +493,32 @@ fn search_list_scope(s: &Session, all_accounts: bool, needle: &str) -> ListScope
     if needle.is_empty() {
         return base;
     }
+    // The folders a search of the mail list looks in (#493), the same ones the correspondent view
+    // reads: the folder in view, or with every account's folder of a kind shown, theirs (#625).
+    let mb = &s.mailbox;
+    // Deleted and Junk never become correspondents, even with their folder in view: the reading
+    // pane below excludes them, and a row that opens on nothing is worse than no row (#1907).
+    let excluded: HashSet<Id> =
+        mb.folders.iter().filter(|f| matches!(f.kind, FolderKind::Deleted | FolderKind::Junk)).flat_map(|f| mb.subtree(f.id)).collect();
+    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]).into_iter().filter(|f| !excluded.contains(f)).collect();
+    // `allAccounts: false` narrows a unified view to its anchor account (#1907): a search of a
+    // folder, its subfolders, or the mailbox in view cannot list what the account scope leaves out.
+    // Everywhere is the one scope that is every mailbox by name, and stays so.
+    let eligible = eligible_folders(s, all_accounts);
     match s.view.scope {
-        crate::Scope::Folder => base,
+        crate::Scope::Folder => base.with_folders(here.into_iter().filter(|f| eligible.contains(f)).collect()),
         crate::Scope::Subfolders => {
-            let mb = &s.mailbox;
-            let base_folders = match &base {
-                ListScope::Incoming(f) | ListScope::Outgoing(f) | ListScope::Any(f) => f,
-            };
-            let eligible = eligible_folders(s, all_accounts);
-            let mut folders: HashSet<Id> = base_folders.iter().flat_map(|id| mb.subtree(*id)).collect();
-            if folders.is_empty() {
-                folders.extend(mb.subtree(s.view.folder));
-            }
-            folders.retain(|id| eligible.contains(id));
-            ListScope::Any(folders)
+            base.with_folders(here.iter().flat_map(|f| mb.subtree(*f)).filter(|f| !excluded.contains(f) && eligible.contains(f)).collect())
         }
-        crate::Scope::Mailbox => ListScope::Any(eligible_folders(s, all_accounts)),
+        crate::Scope::Mailbox => {
+            // The mailbox in view: the folder's account, or the accounts of every account's
+            // folders shown. Everywhere is every account regardless of the All Accounts switch.
+            let accounts: HashSet<Id> = match crate::unified::in_view(s) {
+                Some(listed) => listed.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect(),
+                None => mb.folder(s.view.folder).map(|f| f.account).into_iter().collect(),
+            };
+            ListScope::Any(eligible_folders_of(s, &accounts).into_iter().filter(|f| eligible.contains(f)).collect())
+        }
         crate::Scope::Everywhere => ListScope::Any(eligible_folders(s, true)),
     }
 }
@@ -486,30 +526,39 @@ fn search_list_scope(s: &Session, all_accounts: bool, needle: &str) -> ListScope
 /// All correspondent conversations matching `filter` and `query_str`, sorted by latest
 /// communication time (`s.view.sort_descending`).
 pub fn summaries(s: &Session, all_accounts: bool, filter: Filter, query_str: &str) -> Vec<CorrespondentSummary> {
+    summaries_counted(s, all_accounts, filter, query_str).0
+}
+
+pub(crate) fn summaries_counted(s: &Session, all_accounts: bool, filter: Filter, query_str: &str) -> (Vec<CorrespondentSummary>, usize) {
     let mb = &s.mailbox;
     let own = own_addresses(mb);
     let id_map = IdentityMap::build(mb, &own);
     let needle = query_str.trim();
     let scope = search_list_scope(s, all_accounts, needle);
-    let query = Query::parse(query_str).on(s.today(), s.prefs.week_start);
+    let today = s.today();
+    let query = Query::parse(query_str).on(today, s.prefs.week_start);
+    let mut unsearched = 0usize;
     let decided = if query.is_empty() {
         Arc::default()
     } else {
-        s.cached_search_words_for(&query, query_str, scope.tag(), |m| scope.contains_folder(m.folder))
+        s.cached_search_words_for(&query, query_str, today, (scope.tag(), None), |m| scope.contains_folder(m.folder))
     };
 
+    let outgoing_folders: HashSet<_> = mb.folders.iter().filter(|f| outgoing_folder(f.kind)).map(|f| f.id).collect();
     let mut map: HashMap<String, Accum<'_>> = HashMap::new();
     for m in mb.messages.values() {
         let m = m.as_ref();
         if !scope.contains_folder(m.folder) {
             continue;
         }
-        let (outgoing, corrs) = message_correspondents(mb, m, &own, &id_map);
+        let (outgoing, corrs) = message_correspondents(outgoing_folders.contains(&m.folder), m, &own, &id_map);
         if corrs.is_empty() || !scope.matches(m, outgoing) {
             continue;
         }
         let ts = when(m);
-        let msg_hit = matches_query(s, m, &query, needle, decided.get(&m.id).copied());
+        let hit = decided.answers.get(&m.id).copied().flatten();
+        unsearched += usize::from(!query.is_empty() && hit.is_none());
+        let msg_hit = hit.unwrap_or(needle.is_empty());
         let to_me = matches_filter(m, Filter::ToMe, &own);
         let flagged = m.flag == FlagStatus::Flagged;
         let has_att = m.has_attachments();
@@ -573,8 +622,11 @@ pub fn summaries(s: &Session, all_accounts: bool, filter: Filter, query_str: &st
             }
             let query_hit = acc.query_hit;
             let summary = finalize_summary(key, acc, &id_map);
-            let search_ok =
-                needle.is_empty() || query_hit || contains_ci(&summary.name, needle) || summary.addresses.iter().any(|a| contains_ci(a, needle));
+            // A name or address may stand in for a bare word search, but never for a keyword: a
+            // contact called `is:unread` is not what `is:unread` asks for (#1907).
+            let search_ok = needle.is_empty()
+                || query_hit
+                || (query.is_plain_text() && (contains_ci(&summary.name, needle) || summary.addresses.iter().any(|a| contains_ci(a, needle))));
             search_ok.then_some(summary)
         })
         .collect();
@@ -584,36 +636,58 @@ pub fn summaries(s: &Session, all_accounts: bool, filter: Filter, query_str: &st
         let ord = a.latest_when.cmp(&b.latest_when).then(a.latest_id.cmp(&b.latest_id)).then(b.key.cmp(&a.key));
         if desc { ord.reverse() } else { ord }
     });
-    out
+    (out, unsearched)
 }
 
 /// Summary and chronological (oldest-first) message ids for correspondent `key_or_email`.
 pub fn messages_for(s: &Session, key_or_email: &str, all_accounts: bool, filter: Filter, query_str: &str) -> (Option<CorrespondentSummary>, Vec<Id>) {
+    messages_for_counted(s, key_or_email, all_accounts, filter, query_str).0
+}
+
+pub(crate) fn messages_for_counted(
+    s: &Session,
+    key_or_email: &str,
+    all_accounts: bool,
+    filter: Filter,
+    query_str: &str,
+) -> ((Option<CorrespondentSummary>, Vec<Id>), usize) {
     let mb = &s.mailbox;
     let own = own_addresses(mb);
     let id_map = IdentityMap::build(mb, &own);
     let target_key = normalize_address(key_or_email).map(|n| id_map.resolve(&n)).unwrap_or_else(|| key_or_email.trim().to_lowercase());
     if target_key.is_empty() {
-        return (None, Vec::new());
+        return ((None, Vec::new()), 0);
     }
     let folders = eligible_folders(s, all_accounts);
-    let query = Query::parse(query_str).on(s.today(), s.prefs.week_start);
+    let today = s.today();
+    let query = Query::parse(query_str).on(today, s.prefs.week_start);
     let needle = query_str.trim();
+    let mut unsearched = 0usize;
+    let mut acc: Option<Accum<'_>> = None;
+    let mut matched: Vec<(Timestamp, Id)> = Vec::new();
+    let outgoing_folders: HashSet<_> = mb.folders.iter().filter(|f| outgoing_folder(f.kind)).map(|f| f.id).collect();
+    // A singleton address can rule out unrelated ASCII envelopes without allocating.
+    // Unicode needs full normalization, and aliases can match a different spelling entirely.
+    let single_address = !id_map.members.contains_key(&target_key);
+    let possible_match = |addr: &mailcraft_model::Address| !addr.email.is_ascii() || addr.email.trim().eq_ignore_ascii_case(&target_key);
+
+    let in_scope = |m: &Message| {
+        folders.contains(&m.folder) && (!single_address || possible_match(&m.from) || m.to.iter().chain(&m.cc).chain(&m.bcc).any(possible_match))
+    };
     let decided = if query.is_empty() {
         Arc::default()
     } else {
-        s.cached_search_words_for(&query, query_str, folder_set_tag(3, &folders), |m| folders.contains(&m.folder))
+        s.cached_search_words_for(&query, query_str, today, (folder_set_tag(3, &folders), Some(&target_key)), |m| {
+            in_scope(m) && message_correspondents(outgoing_folders.contains(&m.folder), m, &own, &id_map).1.iter().any(|(k, _, _)| k == &target_key)
+        })
     };
-
-    let mut acc: Option<Accum<'_>> = None;
-    let mut matched: Vec<(Timestamp, Id)> = Vec::new();
 
     for m in mb.messages.values() {
         let m = m.as_ref();
-        if !folders.contains(&m.folder) {
+        if !in_scope(m) {
             continue;
         }
-        let (outgoing, corrs) = message_correspondents(mb, m, &own, &id_map);
+        let (outgoing, corrs) = message_correspondents(outgoing_folders.contains(&m.folder), m, &own, &id_map);
         let Some((_, name_hint, email_used)) = corrs.into_iter().find(|(k, _, _)| k == &target_key) else {
             continue;
         };
@@ -659,15 +733,19 @@ pub fn messages_for(s: &Session, key_or_email: &str, all_accounts: bool, filter:
             }
         }
 
-        if matches_filter(m, filter, &own) && matches_query(s, m, &query, needle, decided.get(&m.id).copied()) {
-            matched.push((ts, m.id));
+        if matches_filter(m, filter, &own) {
+            let hit = decided.answers.get(&m.id).copied().flatten();
+            unsearched += usize::from(!query.is_empty() && hit.is_none());
+            if hit.unwrap_or(needle.is_empty()) {
+                matched.push((ts, m.id));
+            }
         }
     }
 
     matched.sort_by_key(|&(ts, id)| (ts, id));
     let ids = matched.into_iter().map(|(_, id)| id).collect();
     let summary = acc.map(|a| finalize_summary(target_key, a, &id_map));
-    (summary, ids)
+    ((summary, ids), unsearched)
 }
 
 /// Return the canonical correspondent key associated with message `id`, if any.
@@ -675,7 +753,7 @@ pub(crate) fn correspondent_key_of_message(s: &Session, id: Id) -> Option<String
     let m = s.mailbox.message(id)?;
     let own = own_addresses(&s.mailbox);
     let id_map = IdentityMap::build(&s.mailbox, &own);
-    let (_, corrs) = message_correspondents(&s.mailbox, m, &own, &id_map);
+    let (_, corrs) = message_correspondents(s.mailbox.folder(m.folder).is_some_and(|f| outgoing_folder(f.kind)), m, &own, &id_map);
     corrs.into_iter().next().map(|(k, _, _)| k)
 }
 

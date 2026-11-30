@@ -91,7 +91,9 @@ fn mailbox_merge_and_unmerge_round_trip() {
     mb.merge_correspondents(&existing, Some("Big")).unwrap();
     let mut overflow: Vec<String> = (30..=50).map(|i| format!("g{i}@example.org")).collect();
     overflow.push("g0@example.org".into());
-    assert!(matches!(mb.merge_correspondents(&overflow, None), Err(ModelError::Invalid(_))));
+    let error = mb.merge_correspondents(&overflow, None).unwrap_err();
+    assert!(matches!(error, ModelError::Said(_)));
+    assert_eq!(error.to_string(), "at most 50 addresses may be merged together");
     assert_eq!(mb.correspondent_aliases.len(), 1);
     assert_eq!(mb.correspondent_aliases[0].addresses.len(), 30);
 

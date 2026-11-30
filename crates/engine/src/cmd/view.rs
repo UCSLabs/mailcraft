@@ -146,6 +146,8 @@ fn all_accounts(s: &mut Session, v: &Value) -> CmdResult {
     }
     // A search belongs to the list it was typed in.
     s.view.search.clear();
+    // Neither does the cross-account scope a conversation borrowed from a search (#1907).
+    s.view.selected_correspondent_all_accounts = None;
     let folders = crate::unified::folders(&s.mailbox, kind);
     let counts = s.folder_counts();
     let (messages, unread) =
@@ -206,15 +208,25 @@ fn filter(s: &mut Session, v: &Value) -> CmdResult {
 
 fn search(s: &mut Session, v: &Value) -> CmdResult {
     let query: String = p::req_str(v, "query")?.chars().filter(|c| !c.is_control()).take(2000).collect();
+    let search_changed = s.view.search != query;
+    let mut scope_changed = false;
     if let Some(scope) = p::str(v, "scope") {
-        s.view.scope = parse_enum::<Scope>(scope).ok_or_else(|| bad("`scope` is folder, subfolders, mailbox or everywhere"))?;
+        let scope = parse_enum::<Scope>(scope).ok_or_else(|| bad("`scope` is folder, subfolders, mailbox or everywhere"))?;
+        scope_changed = s.view.scope != scope;
+        s.view.scope = scope;
     }
     // A new search forgets what the servers found for the last (R6.2).
-    if s.view.search != query {
+    if search_changed {
         s.server_search.forget();
     }
     s.view.search = query;
     s.view.module = Module::Mail;
+    // A conversation's cross-account scope came from the search it was found in. A changed search
+    // has not found it yet: the reading pane goes back to the scope the list now has, as after
+    // Clear Search, and the next row click stores the new one (#1907).
+    if search_changed || scope_changed {
+        s.view.selected_correspondent_all_accounts = None;
+    }
     Ok(json!({"query": s.view.search, "scope": s.view.scope, "found": crate::list::listed(&s.rows())}))
 }
 

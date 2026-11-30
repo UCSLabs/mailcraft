@@ -181,6 +181,20 @@ pub(crate) fn ews_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     }
 }
 
+/// A button on an account's card: 74 wide at least, wider when its label (in any language) needs
+/// it, and at most `cap`, past which the label is cut with an ellipsis (whole on hover). The cap
+/// wins over the 74 when a card is too narrow for both buttons at 74.
+pub(crate) fn card_button_w(ui: &Ui, label: &str, cap: f32) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui.painter().layout_no_wrap(label.to_string(), font, egui::Color32::WHITE).size().x;
+    let cap = cap.max(0.0);
+    (text + 2.0 * ui.spacing().button_padding.x + 4.0).clamp(74.0_f32.min(cap), cap)
+}
+
+/// Each card button's cap: a fifth of the card, so the two keep at most two fifths, as the search
+/// box's scope button does.
+const CARD_BUTTON_SHARE: f32 = 0.2;
+
 fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Info"), t);
     section(ui, tl!("Accounts"), t);
@@ -196,8 +210,15 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // be removed too, leaving an empty mailbox (#313); the empty mailbox's own placeholder
         // can't. (A shared mailbox has both: its settings are its name and colour, #1385.)
         let removable = a.is_shared() || app.session.mailbox.placeholder() != Some(a.id);
-        let buttons = usize::from(!a.email.is_empty()) + usize::from(removable);
-        let text_w = r.width() - 70.0 - 82.0 * buttons as f32;
+        let cap = r.width() * CARD_BUTTON_SHARE;
+        let settings_w = card_button_w(ui, tl!("Settings"), cap);
+        let remove_w = card_button_w(ui, tl!("Remove"), cap);
+        // A label cut at the cap is named whole in the button's tooltip.
+        let settings_cut = card_button_w(ui, tl!("Settings"), f32::INFINITY) > settings_w;
+        let remove_cut = card_button_w(ui, tl!("Remove"), f32::INFINITY) > remove_w;
+        let tip = |label: &str, cut: bool, tip: &str| if cut { format!("{label}: {tip}") } else { tip.to_owned() };
+        let button_room = if a.email.is_empty() { 0.0 } else { settings_w + 8.0 } + if removable { remove_w + 8.0 } else { 0.0 };
+        let text_w = (r.width() - 70.0 - button_room).max(0.0);
         crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 20.0), text_w, &title, semibold(13.0), t.text);
         let detail = account_detail(app, a);
         crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 39.0), text_w, &detail, regular(11.5), t.text_dim);
@@ -219,11 +240,13 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         // The buttons sit on the card: placed without moving the page's layout on (`ui.put` would
         // take it back up into the card, and what follows was drawn over it).
-        let on_card = |ui: &mut Ui, right: f32, button: egui::Button<'_>| {
-            let br = Rect::from_min_size(pos2(r.max.x - right, r.center().y - 13.0), vec2(74.0, 26.0));
+        let on_card = |ui: &mut Ui, right: f32, w: f32, button: egui::Button<'_>| {
+            let br = Rect::from_min_size(pos2(r.max.x - right, r.center().y - 13.0), vec2(w, 26.0));
             ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), button)
         };
-        let settings_at = if removable { 168.0 } else { 86.0 };
+        // Right-aligned, 12 from the card's edge, 8 between them.
+        let remove_at = remove_w + 12.0;
+        let settings_at = settings_w + 12.0 + if removable { remove_w + 8.0 } else { 0.0 };
         // (An account kept in step through Graph has no servers to change, #312.)
         let settings_tip = if a.is_shared() {
             // (Its sign-in is its owner's, #70: only its name and colour are its own, #1385.)
@@ -233,18 +256,27 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         } else {
             tl!("Change this account's name, servers and sign-in")
         };
-        if !a.email.is_empty() && on_card(ui, settings_at, egui::Button::new(tl!("Settings"))).on_hover_text(settings_tip).clicked() {
+        let settings_tip = tip(tl!("Settings"), settings_cut, settings_tip);
+        if !a.email.is_empty()
+            && on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate()).on_hover_text(settings_tip).clicked()
+        {
             let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
         }
         if a.is_shared() {
-            if on_card(ui, 86.0, egui::Button::new(tl!("Remove")))
-                .on_hover_text(tl!("Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."))
+            if on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
+                .on_hover_text(tip(
+                    tl!("Remove"),
+                    remove_cut,
+                    tl!("Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."),
+                ))
                 .clicked()
             {
                 let _ = app.run("account.removeSharedMailbox", json!({"id": a.id}));
             }
         } else if removable
-            && on_card(ui, 86.0, egui::Button::new(tl!("Remove"))).on_hover_text(tl!("Remove this account and the mail kept for it here")).clicked()
+            && on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
+                .on_hover_text(tip(tl!("Remove"), remove_cut, tl!("Remove this account and the mail kept for it here")))
+                .clicked()
         {
             let _ = app.run("account.remove", json!({"id": a.id}));
         }
@@ -395,12 +427,28 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             tln!(n("tasks"), "{n} task", "{n} tasks"),
         );
         ui.label(egui::RichText::new(line).color(t.text));
-        let place = match (&app.session.path, app.services.persist.is_some()) {
-            (Some(p), _) => crate::i18n::fmt(tl!("Kept in {path}, saved as you go."), &[("path", &p.to_string_lossy())]),
-            (None, true) => tl!("Kept in this browser's storage, saved as you go. Use Open & Export to keep a copy as a file.").to_string(),
-            (None, false) => tl!("Not kept anywhere yet: use Open & Export › Save Mailbox As.").to_string(),
+        // The browser's storage that won't take it says why, with what the owner can do.
+        let unkept = crate::opening::stored_state(app).and_then(crate::opening::unkept_text);
+        // (A look around, `?sample` or `?empty`, saves nothing: autosave is off.)
+        let place = match (&app.session.path, app.services.persist.is_some() && app.autosave, unkept) {
+            (Some(p), ..) => crate::i18n::fmt(tl!("Kept in {path}, saved as you go."), &[("path", &p.to_string_lossy())]),
+            (None, true, Some(why)) => why,
+            (None, true, None) => tl!("Kept in this browser's storage, saved as you go. Use Open & Export to keep a copy as a file.").to_string(),
+            (None, false, _) => tl!("Not kept anywhere yet: use Open & Export › Save Mailbox As.").to_string(),
         };
         ui.label(egui::RichText::new(place).color(t.text_dim));
+    }
+    if app.enabled("ui.downloadStoredMailbox")
+        && tile(ui, "export", tl!("Download the Stored Mailbox"), tl!("What is kept in this browser now, as it is"), t)
+        && let Err(e) = app.run("ui.downloadStoredMailbox", json!({}))
+    {
+        app.status(e);
+    }
+    if app.enabled("ui.replaceStoredMailbox")
+        && tile(ui, "replace", tl!("Replace the Stored Mailbox"), tl!("Keep this window's mailbox in this browser in its place, from now on"), t)
+        && let Err(e) = app.run("ui.replaceStoredMailbox", json!({}))
+    {
+        app.status(e);
     }
     section(ui, tl!("Rules and Categories"), t);
     if tile(ui, "rules", tl!("Manage Rules"), tl!("What happens to mail as it arrives"), t) {
@@ -817,6 +865,92 @@ fn chat_color_row(
     });
 }
 
+/// File › Options › Spelling: as-you-type, the default language, the two ignore switches, and the
+/// custom dictionary. Every change is a command.
+fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let show_spelling = egui::Id::unique("backstage-show-spelling");
+    if ui.ctx().data(|d| d.get_temp::<bool>(show_spelling).unwrap_or(false)) {
+        ui.scroll_to_rect(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 1.0)), Some(egui::Align::TOP));
+        ui.ctx().data_mut(|d| d.remove::<bool>(show_spelling));
+    }
+    let languages = {
+        let Some(host) = app.services.spelling.as_deref() else {
+            ui.label(tl!("Spelling is unavailable on this platform"));
+            return;
+        };
+        let mut languages = host.locales();
+        languages.sort_unstable();
+        languages.dedup();
+        languages
+    };
+    let mut as_you_type = app.ui.check_spelling_as_you_type;
+    let switch = ui.checkbox(&mut as_you_type, tl!("Check spelling as you type"));
+    app.hit.add("optionSpellingAsYouType", 0, switch.rect);
+    if switch.changed() {
+        let _ = app.run("ui.spelling", json!({"asYouType": as_you_type}));
+    }
+    let saved = app.ui.spelling_language.clone();
+    let offered = languages.iter().any(|tag| tag == &saved);
+    row(ui, tl!("Default spelling language"), |ui| {
+        let shown = if saved.is_empty() || !offered { tl!("Automatic").to_string() } else { crate::spelling::locale_name(&saved) };
+        let combo = egui::ComboBox::from_id_salt("opt_spelling_language").selected_text(shown.clone()).show_ui(ui, |ui| {
+            if ui.selectable_label(saved.is_empty() || !offered, tl!("Automatic")).clicked() {
+                let _ = app.run("ui.spelling", json!({"language": ""}));
+            }
+            for tag in &languages {
+                if ui.selectable_label(offered && tag == &saved, crate::spelling::locale_name(tag)).clicked() {
+                    let _ = app.run("ui.spelling", json!({"language": tag}));
+                }
+            }
+        });
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default spelling language"));
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+    });
+    let mut upper = app.ui.spelling_ignore_uppercase;
+    if ui.checkbox(&mut upper, tl!("Ignore words in UPPERCASE")).changed() {
+        let _ = app.run("ui.spelling", json!({"ignoreUppercase": upper}));
+    }
+    let mut numbers = app.ui.spelling_ignore_numbers;
+    if ui.checkbox(&mut numbers, tl!("Ignore words that contain numbers")).changed() {
+        let _ = app.run("ui.spelling", json!({"ignoreNumbers": numbers}));
+    }
+    ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
+    let count = app.ui.custom_dictionary.len();
+    ui.label(tln!(count, "{n} word", "{n} words"));
+    if count > 0 {
+        egui::ScrollArea::vertical().id_salt("opt_spelling_dictionary").max_height(132.0).auto_shrink([false, true]).show_rows(
+            ui,
+            24.0,
+            count,
+            |ui, range| {
+                let shown: Vec<String> = range.filter_map(|index| app.ui.custom_dictionary.get(index).cloned()).collect();
+                for word in shown {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(word.clone()).truncate());
+                        if ui.button(tl!("Remove")).clicked() {
+                            let _ = app.run("ui.dictionary.remove", json!({"word": word}));
+                        }
+                    });
+                }
+            },
+        );
+    }
+    let draft_id = ui.scope_id().with("spelling_dict_draft");
+    let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
+    ui.horizontal(|ui| {
+        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0));
+        let add = ui.button(tl!("Add"));
+        if add.clicked() || (edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id())) {
+            let pending: Vec<String> = crate::spelling::split_words(&draft).iter().map(|word| (*word).to_string()).collect();
+            draft = crate::spelling::words_not_added(app, pending).join(" ");
+        }
+    });
+    ui.ctx().data_mut(|data| data.insert_temp(draft_id, draft));
+}
+
 fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Options"), t);
     section(ui, tl!("General"), t);
@@ -1066,6 +1200,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    section(ui, tl!("Spelling"), t);
+    spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).
     if app.services.alert.is_some() {
         section(ui, tl!("Desktop alerts"), t);
