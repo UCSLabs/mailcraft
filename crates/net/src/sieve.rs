@@ -239,11 +239,12 @@ impl SieveState {
     }
 }
 
-/// The names of scripts and their text are the owner's: only how many there are reaches a log.
+/// The names of scripts and their text are the owner's, and the server's words weren't checked:
+/// only how many there are reaches a log.
 impl std::fmt::Debug for SieveState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SieveState")
-            .field("extensions", &self.extensions)
+            .field("extensions", &self.extensions.len())
             .field("scripts", &self.scripts.len())
             .field("script", &self.script.as_ref().map(String::len))
             .field("active_script", &self.active_script.as_ref().map(|(_, text)| text.len()))
@@ -380,10 +381,9 @@ pub(crate) fn write_with(
             return Ok(Written::ChangedElsewhere { now });
         }
         let warnings = if now.as_deref() == Some(change.text) { None } else { sieve.put_script(change.name, change.text)? };
-        let active = scripts.iter().find(|s| s.active).map(|s| s.name.clone());
-        let written = match active {
-            Some(other) if other != change.name && change.activate => Written::AnotherActive { active: other, warnings },
-            Some(other) if other == change.name => Written::Done { active: true, warnings },
+        // To make it active, the listing as it is after the write decides, whatever it was before.
+        let written = match scripts.iter().find(|s| s.active).map(|s| s.name.as_str()) {
+            Some(other) if other == change.name && !change.activate => Written::Done { active: true, warnings },
             _ if change.activate => match sieve.list_scripts()?.into_iter().find(|s| s.active) {
                 Some(other) if other.name != change.name => Written::AnotherActive { active: other.name, warnings },
                 Some(_) => Written::Done { active: true, warnings },
@@ -678,6 +678,7 @@ fn greeting(stream: &mut Stream<'_>, server: &Server, at: &str, patience: &Patie
     let wait = patience.io.min(GREETING_WAIT);
     let until = Instant::now().checked_add(wait).unwrap_or_else(Instant::now);
     let mut first = [0u8; 16];
+    let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
     match stream.peek_first(&mut first, wait) {
         Ok(0) => Err(Reach::Closed { at: at.to_string() }.into()),
         Ok(mut n) => {
@@ -693,6 +694,8 @@ fn greeting(stream: &mut Stream<'_>, server: &Server, at: &str, patience: &Patie
                 match stream.peek_first(&mut first, left) {
                     Ok(more) if more > n => n = more,
                     Ok(_) => {}
+                    // Stopped: said so, not taken for what the first piece looks like.
+                    Err(_) if stopped() => return Err(ProtoError::Io(Text::verbatim(transport::STOPPED.to_string())).into()),
                     Err(_) => break,
                 }
             }
@@ -704,7 +707,6 @@ fn greeting(stream: &mut Stream<'_>, server: &Server, at: &str, patience: &Patie
         }
         Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
             // Stopped while waiting: no second connection is made to tell why it was silent.
-            let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
             if stopped() {
                 return Err(ProtoError::Io(Text::verbatim(transport::STOPPED.to_string())).into());
             }

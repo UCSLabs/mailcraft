@@ -349,10 +349,17 @@ impl<S: Read + Write> ManageSieve<S> {
                     self.send(&line, "***")?;
                     if cancel {
                         let done = self.finish()?;
-                        if done.status == Status::Bye {
-                            return Err(self.ended(&done));
-                        }
-                        return Err(ProtoError::Auth(said!("the server asked for more than a sign-in has")));
+                        return match done.status {
+                            Status::Bye => Err(self.ended(&done)),
+                            // A cancelled exchange is answered `NO` (RFC 5804 §2.1); after an `OK`
+                            // the server may take the session for signed in while MailCraft
+                            // doesn't, so nothing more is sent on it.
+                            Status::Ok => {
+                                self.broken = true;
+                                Err(not_managesieve())
+                            }
+                            Status::No => Err(ProtoError::Auth(said!("the server asked for more than a sign-in has"))),
+                        };
                     }
                 }
             }
@@ -522,10 +529,12 @@ impl<S: Read + Write> ManageSieve<S> {
         }
     }
 
-    /// The capabilities, a line each, and then `OK` (a greeting may be `BYE` instead).
+    /// The capabilities, a line each, and then `OK` (a greeting may be `BYE` instead). Bounded in
+    /// lines and in bytes all told, as a command's answer is.
     fn read_capabilities(&mut self, greeting: bool) -> Result<(), ProtoError> {
         let mut capabilities = Capabilities::default();
         let mut rows = 0usize;
+        let mut kept = 0usize;
         loop {
             let tokens = read_response(&mut self.wire).inspect_err(|_| self.broken = true)?;
             self.trace(&tokens);
@@ -541,7 +550,10 @@ impl<S: Read + Write> ManageSieve<S> {
                             Err(ProtoError::Protocol(said!("the server greeted with a refusal: {reason}", reason = tidy(&done.text))))
                         }
                         Status::No => Err(self.refused(&done)),
-                        Status::Bye => Err(self.ended(&done)),
+                        Status::Bye => {
+                            self.broken = true;
+                            Err(self.ended(&done))
+                        }
                     };
                 }
                 Err(_) if greeting => return Err(ProtoError::Protocol(said!("the server didn't greet like a ManageSieve server"))),
@@ -552,6 +564,11 @@ impl<S: Read + Write> ManageSieve<S> {
             if rows > MAX_DATA_LINES {
                 self.broken = true;
                 return Err(ProtoError::Protocol(said!("the server sent too many responses to one command")));
+            }
+            kept = kept.saturating_add(line.iter().map(Token::size).fold(0usize, usize::saturating_add));
+            if kept > MAX_COMMAND_DATA {
+                self.broken = true;
+                return Err(ProtoError::Protocol(said!("the server's answer to one command is too long")));
             }
             let mut parts = line.iter();
             let name = parts.next().and_then(Token::text).ok_or_else(not_managesieve)?.to_ascii_uppercase();
@@ -618,13 +635,13 @@ impl<S: Read + Write> ManageSieve<S> {
     }
 
     /// The next response, read and logged. One that can't be read, or isn't a response, leaves
-    /// the session broken.
+    /// the session broken; so does `BYE`, after which the server takes nothing more.
     fn next(&mut self) -> Result<Response, ProtoError> {
         let response = read_response(&mut self.wire).and_then(|tokens| {
             self.trace(&tokens);
             classify(tokens)
         });
-        if response.is_err() {
+        if matches!(&response, Err(_) | Ok(Response::Done(Done { status: Status::Bye, .. }))) {
             self.broken = true;
         }
         response

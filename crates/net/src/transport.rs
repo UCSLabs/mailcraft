@@ -325,10 +325,15 @@ pub(crate) fn open_within<'a>(server: &Server, service: Service, connect: Durati
 /// may be waiting for encryption from the first byte). Nothing but that hello is sent: no
 /// sign-in, nothing of the owner's; the connection is closed whatever comes back, and never used
 /// for anything else. Empty when nothing came within `wait`, or the server couldn't be reached,
-/// or once `cancel` is set (looked at while the answer is waited for).
+/// or once `cancel` is set (looked at before connecting, before the hello is sent, and while the
+/// answer is waited for).
 pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Duration, wait: Duration, cancel: Option<&AtomicBool>) -> Vec<u8> {
     let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
     let probe = || -> Option<Vec<u8>> {
+        // Already stopped: not even a connection.
+        if stopped() {
+            return None;
+        }
         let host = checked_host(server).ok()?;
         let wait = wait.min(IO_TIMEOUT);
         let mut tcp = dial(&host, port(server, service), server.security == Security::None, connect.min(CONNECT_TIMEOUT), wait).ok()?;
