@@ -95,17 +95,18 @@ fn a_first_password_refusal_reconnects_once_after_a_delay_without_replaying_smtp
 
 #[test]
 fn a_second_refusal_is_final_but_io_and_service_failures_are_not_credential_refusals() {
-    for (replies, refused, expected_connections) in [
-        (vec![REFUSAL, REFUSAL], true, 2),
-        (vec![REFUSAL, "DROP"], false, 2),
-        (vec!["NO [UNAVAILABLE] sign-in service unavailable"], false, 1),
-        (vec!["BAD unsupported authentication"], false, 1),
+    for (replies, refused, expected_connections, expected_errors) in [
+        (vec![REFUSAL, REFUSAL], true, 2, 1),
+        (vec![REFUSAL, "DROP"], false, 2, 1),
+        (vec!["NO [UNAVAILABLE] sign-in service unavailable"], false, 1, 1),
+        // BAD without a continuation falls back to LOGIN, which the fake accepts.
+        (vec!["BAD unsupported authentication"], false, 1, 0),
     ] {
         let imap = peer(&replies, true);
         let (result, _) = run(&request(imap.port), limits(Duration::from_millis(1)), &AtomicBool::new(false), false);
         assert_eq!(imap.world().connections, expected_connections);
         assert_eq!(result.auth_refused, Some(refused), "{:?}", result.errors);
-        assert_eq!(result.errors.len(), 1);
+        assert_eq!(result.errors.len(), expected_errors, "{:?}", result.errors);
         assert!(!format!("{result:?}").contains(PASSWORD));
     }
 }
