@@ -158,7 +158,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sieve.ownBlock"
         | "sieve.putOwnBlock" => Rule,
         _ if id.starts_with("signature.") => Signature,
-        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" => Compose,
+        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
         "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,
