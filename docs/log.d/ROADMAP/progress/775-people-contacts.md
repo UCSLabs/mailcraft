@@ -1,0 +1,1 @@
+| 2026-11-30 | #775: `AccountRow::can_fetch_contacts` (`crates/model/src/accounts.rs`) also says yes of a JMAP account whose server has listed an address book, and People (`crates/engine/src/cmd/people.rs`) asks it rather than reading the account's kind; nothing changes for the person using MailCraft |

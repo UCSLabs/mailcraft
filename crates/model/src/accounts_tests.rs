@@ -487,3 +487,18 @@ fn an_online_archive_has_a_row_but_isnt_down_the_pane() {
     assert_eq!(pick(&mb, None, |row| row.id != owner), None);
     assert_eq!(pick(&mb, Some(archive), |_| true), Some(archive));
 }
+
+/// A JMAP account's contacts are read from its server once the server has listed an address book
+/// of it; before that it has nowhere to put a contact.
+#[test]
+fn a_jmap_accounts_contacts_are_fetched_once_it_has_an_address_book() {
+    let mut mb = Mailbox::default();
+    let jmap = mb.add_account(account("ada@example.org", AccountKind::Jmap));
+    let other = mb.add_account(account("bea@example.org", AccountKind::Imap));
+    assert!(!mb.account_row(jmap).unwrap().can_fetch_contacts());
+    assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: jmap, remote: "book-1".into(), ..Default::default() }).is_some());
+    assert!(mb.account_row(jmap).unwrap().can_fetch_contacts());
+    // An address book of an account of another kind isn't enough.
+    assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: other, remote: "book-2".into(), ..Default::default() }).is_some());
+    assert!(!mb.account_row(other).unwrap().can_fetch_contacts());
+}

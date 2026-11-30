@@ -80,11 +80,7 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
 /// account's once its server has listed an address book (one that keeps none has nowhere to put
 /// a contact).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
-    mailbox.account(account).is_some_and(|a| kept(mailbox, a))
-}
-
-fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts() || (a.kind == mailcraft_model::AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+    mailbox.account_row(account).is_some_and(|a| a.can_fetch_contacts())
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262), down
@@ -119,7 +115,7 @@ fn address_book(s: &mut Session, v: &Value) -> CmdResult {
 
 /// The accounts whose contacts are read from their servers, down the folder pane.
 pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.account_rows().into_iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
+    mailbox.account_rows().into_iter().filter(|a| a.can_fetch_contacts()).map(|a| a.id).collect()
 }
 
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account

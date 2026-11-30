@@ -52,6 +52,8 @@ pub struct AccountRow<'a> {
     reader: Option<&'a Account>,
     /// Whether one of its calendars is ticked.
     has_ticked_calendar: bool,
+    /// Whether its server has listed an address book of it.
+    has_address_book: bool,
 }
 
 /// Whether `account` signs in with Microsoft itself: an IMAP or a Microsoft account whose sign-in
@@ -110,7 +112,8 @@ impl<'a> AccountRow<'a> {
                 .filter(|owner| opens_shared_mailboxes(owner)),
         };
         let has_ticked_calendar = mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
-        AccountRow { account, is_default, reader, has_ticked_calendar }
+        let has_address_book = mailbox.contact_folders.iter().any(|f| f.account == account.id);
+        AccountRow { account, is_default, reader, has_ticked_calendar, has_address_book }
     }
 
     /// Whether it signs in with Microsoft itself ([`signs_in_with_microsoft`]).
@@ -206,10 +209,12 @@ impl<'a> AccountRow<'a> {
         self.signs_in() && self.account.keeps_tasks()
     }
 
-    /// Whether its contacts can be read from its server ([`Account::keeps_contacts`], of an
-    /// account that signs in with Microsoft).
+    /// Whether its contacts can be read from its server: those Microsoft keeps
+    /// ([`Account::keeps_contacts`], of an account that signs in with Microsoft), and a JMAP
+    /// account's once its server has listed an address book (one that keeps none has nowhere to
+    /// put a contact).
     pub fn can_fetch_contacts(&self) -> bool {
-        self.signs_in() && self.account.keeps_contacts()
+        (self.signs_in() && self.account.keeps_contacts()) || (self.account.kind == AccountKind::Jmap && self.has_address_book)
     }
 
     /// Whether the Favorites of its owner's Outlook can be read from its server. Whether they are
