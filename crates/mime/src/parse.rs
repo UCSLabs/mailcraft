@@ -484,6 +484,12 @@ fn decode(body: &[u8], encoding: &str) -> Vec<u8> {
 /// that belongs to the delimiter. The text before the first delimiter and after the closing
 /// `--boundary--` is ignored. A body that is cut short still gives its last part.
 pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) -> Vec<&'a [u8]> {
+    split_multipart_closed(body, boundary, max).0
+}
+
+/// [`split_multipart`], and whether the parts ended at the closing delimiter (`--boundary--`):
+/// `false` for a body cut short, which reading takes all the same, and sending doesn't (#30).
+pub(crate) fn split_multipart_closed<'a>(body: &'a [u8], boundary: &str, max: usize) -> (Vec<&'a [u8]>, bool) {
     let delimiter = [b"--", boundary.as_bytes()].concat();
     let mut parts = Vec::new();
     let mut start: Option<usize> = None;
@@ -503,7 +509,7 @@ pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) ->
                     parts.push(piece.strip_suffix(b"\r\n").or_else(|| piece.strip_suffix(b"\n")).unwrap_or(piece));
                 }
                 if closing || parts.len() >= max {
-                    return parts;
+                    return (parts, closing);
                 }
                 start = Some(next);
             }
@@ -515,7 +521,7 @@ pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) ->
     {
         parts.push(body.get(from..).unwrap_or_default());
     }
-    parts
+    (parts, false)
 }
 
 #[cfg(test)]

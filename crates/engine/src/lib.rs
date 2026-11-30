@@ -33,6 +33,9 @@ mod conversations;
 pub mod counts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
+pub mod decrypt;
+#[cfg(test)]
+mod decrypt_tests;
 mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
@@ -478,11 +481,15 @@ mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
 #[cfg(test)]
+mod search_budget_tests;
+#[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_trust_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_text_tests;
 #[cfg(test)]
 mod spelling_tests;
 #[cfg(test)]
