@@ -1257,6 +1257,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced"} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all). Answers {"value", "page", "section"}"#,
     ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.searchKeyword",
+        "Refine Search",
+        "Search",
+        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words). Answers {"query"}"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.dialog",
@@ -3200,6 +3206,20 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            "ui.searchKeyword" => {
+                let Some(keyword) = s("keyword").and_then(|k| ribbon::SEARCH_KEYWORDS.into_iter().find(|w| w.eq_ignore_ascii_case(k))) else {
+                    return Some(Err(format!("`keyword` is one of {}", ribbon::SEARCH_KEYWORDS.join(", "))));
+                };
+                let query = ribbon::with_keyword(&self.session.view.search, keyword);
+                if let Err(e) = self.execute("view.search", json!({"query": query})) {
+                    return Some(Err(e));
+                }
+                // The name or the words go after from: and subject:, typed in the box.
+                if keyword.ends_with(':') {
+                    self.search_focus = true;
+                }
+                Ok(json!({"query": query}))
             }
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
@@ -6220,6 +6240,8 @@ impl MailApp {
         } else {
             // In the card look the module bar runs the window's whole height, beside the title bar
             // too, and there is no status bar: the title bar and the panes say what it said.
+            // The Search tab in front while a search starts, Home again when it ends.
+            ribbon::follow_search(self, &ctx);
             let rail_first = chrome::tabs_in_title(self, &t);
             if rail_first {
                 nav::module_bar(self, ui);

@@ -147,6 +147,10 @@ impl From<Mode> for String {
 /// its ribbon, [`show_window`]).
 pub fn tabs(app: &MailApp) -> Vec<&'static str> {
     let mut tabs = vec!["File", "Home", "Send / Receive", "Folder", "View", "Help"];
+    // While a search is in the box, its own tab after Home.
+    if searching(app) {
+        tabs.insert(2, "Search");
+    }
     if crate::windows::compose_window::pane_compose(app).is_some() {
         tabs.splice(1..1, ["Message", "Insert", "Options", "Format Text", "Review"]);
     }
@@ -537,6 +541,7 @@ pub(crate) fn describe_tab(app: &MailApp, name: &str) -> Tab {
         "Attachments" => {
             (crate::attachment_preview::pane_target(app).map_or_else(|| Tab::of(Vec::new()), |(id, index)| attachments(id, index)), "Attachments")
         }
+        "Search" => (search(app), "Search"),
         "Send / Receive" => (send_receive(app), "Send / Receive"),
         "Folder" => (folder(app), "Folder"),
         "View" => (view(app), "View"),
@@ -1351,6 +1356,135 @@ fn view_of_any(app: &MailApp) -> Tab {
                 Item::big("reset", "Reset\nView", "view.reset", no()).at(3, 5),
             ],
         ),
+    ])
+}
+
+/// Whether the Search tab is there: in Mail, while a search is in the box.
+pub(crate) fn searching(app: &MailApp) -> bool {
+    app.session.view.module == Module::Mail && !app.session.view.search.trim().is_empty()
+}
+
+/// The Search tab comes to the front when a search starts, and Home when the search ends while
+/// it is in front.
+pub(crate) fn follow_search(app: &mut MailApp, ctx: &egui::Context) {
+    let id = egui::Id::unique("ribbon_search_tab");
+    let now = searching(app);
+    let was = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if now == was {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, now));
+    if now && !app.ui.backstage && app.ui.tab == "Home" {
+        app.ui.tab = "Search".into();
+    } else if !now && app.ui.tab == "Search" {
+        app.ui.tab = "Home".into();
+    }
+}
+
+/// The keywords the Search tab adds to a search: who it is from and what its subject says (both
+/// typed after), and the ones that stand alone.
+pub(crate) const SEARCH_KEYWORDS: [&str; 6] = ["from:", "subject:", "has:attachment", "is:unread", "is:flagged", "received:\"this week\""];
+
+/// Where `keyword` stands in `query`, as whole words (any case): the first word of it and how many.
+fn keyword_at(words: &[&str], keyword: &str) -> Option<usize> {
+    let wanted: Vec<&str> = keyword.split_whitespace().collect();
+    if wanted.is_empty() || words.len() < wanted.len() {
+        return None;
+    }
+    (0..=words.len() - wanted.len())
+        .find(|at| wanted.iter().enumerate().all(|(i, w)| words.get(at + i).is_some_and(|word| word.eq_ignore_ascii_case(w))))
+}
+
+/// Whether `query` has `keyword` in it, as whole words.
+pub(crate) fn has_keyword(query: &str, keyword: &str) -> bool {
+    keyword_at(&query.split_whitespace().collect::<Vec<_>>(), keyword).is_some()
+}
+
+/// `query` with `keyword` taken out when it is there and stands alone, or added at its end.
+pub(crate) fn with_keyword(query: &str, keyword: &str) -> String {
+    let mut words: Vec<&str> = query.split_whitespace().collect();
+    if !keyword.ends_with(':')
+        && let Some(at) = keyword_at(&words, keyword)
+    {
+        let n = keyword.split_whitespace().count();
+        words.drain(at..(at + n).min(words.len()));
+        return words.join(" ");
+    }
+    words.push(keyword);
+    words.join(" ")
+}
+
+/// The Search tab, while a search is in the box: Close Search; where it looks (the folder, and
+/// under its `▾` its subfolders and its mailbox; every mailbox); what narrows it (who it is from,
+/// its subject, files, unread, flagged, this week), each on while its keyword is in the search;
+/// and the recent searches.
+fn search(app: &MailApp) -> Tab {
+    let query = app.session.view.search.clone();
+    let scope = app.session.view.scope;
+    let look = |icon, label, tip, key, code: &str, s: mailcraft_engine::Scope| {
+        Item::small(icon, label, tip, "view.search", json!({"query": query, "scope": code})).key(key).checked(scope == s)
+    };
+    let narrow = |icon, label, tip, key, keyword: &'static str| {
+        Item::small(icon, label, tip, "ui.searchKeyword", json!({"keyword": keyword})).key(key).checked(has_keyword(&query, keyword))
+    };
+    Tab::of(vec![
+        g("Close", vec![Item::big("close", "Close\nSearch", "view.clearSearch", no()).at(0, 1)]),
+        g(
+            "Scope",
+            vec![
+                look(
+                    "folder",
+                    tl_later!("Current Folder"),
+                    tl_later!("Search the folder in view"),
+                    "searchFolder",
+                    "folder",
+                    mailcraft_engine::Scope::Folder,
+                )
+                .at(1, 1),
+                look(
+                    "folder",
+                    "Subfolders",
+                    "Search the folder in view and the folders in it",
+                    "searchSubfolders",
+                    "subfolders",
+                    mailcraft_engine::Scope::Subfolders,
+                )
+                .at(1, 2)
+                .under("searchFolder"),
+                look(
+                    "inbox",
+                    tl_later!("Current Mailbox"),
+                    tl_later!("Search every folder of this account"),
+                    "searchMailbox",
+                    "mailbox",
+                    mailcraft_engine::Scope::Mailbox,
+                )
+                .at(1, 2)
+                .under("searchFolder"),
+                look(
+                    "people",
+                    tl_later!("All Mailboxes"),
+                    tl_later!("Search every account's mail"),
+                    "searchEverywhere",
+                    "everywhere",
+                    mailcraft_engine::Scope::Everywhere,
+                )
+                .at(1, 1),
+            ],
+        ),
+        g(
+            "Refine",
+            vec![
+                narrow("contact", tl_later!("From"), tl_later!("Mail from someone: type their name after from:"), "searchFrom", "from:").at(2, 2),
+                narrow("font", tl_later!("Subject"), tl_later!("Words in the subject: type them after subject:"), "searchSubject", "subject:")
+                    .at(2, 3),
+                narrow("attach", tl_later!("Has Attachments"), tl_later!("Only mail with files"), "searchFiles", "has:attachment").at(2, 2),
+                narrow("unread", tl_later!("Unread"), tl_later!("Only unread mail"), "searchUnread", "is:unread").at(2, 2),
+                narrow("flag", tl_later!("Flagged"), tl_later!("Only flagged mail"), "searchFlagged", "is:flagged").at(2, 3),
+                narrow("week", tl_later!("This Week"), tl_later!("Only mail that came this week"), "searchWeek", "received:\"this week\"").at(2, 3),
+            ],
+        ),
+        g("Options", vec![Item::big_menu("searchRecent", "recentSearches", "Recent\nSearches", "Recent Searches", Menu::RecentSearches).at(3, 3)]),
     ])
 }
 
@@ -3147,6 +3281,9 @@ mod move_menu_tests;
 
 #[cfg(test)]
 mod plain_tests;
+
+#[cfg(test)]
+mod search_tab_tests;
 
 #[cfg(test)]
 mod tests;

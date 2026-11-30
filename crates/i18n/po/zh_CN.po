@@ -1515,7 +1515,7 @@ msgid "All Inboxes"
 msgstr "所有收件箱"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "All Mailboxes"
 msgstr "所有邮箱"
@@ -3893,6 +3893,13 @@ msgstr "时钟"
 msgid "Close"
 msgstr "关闭"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Close\n"
+"Search"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4604,13 +4611,13 @@ msgid "Create from details"
 msgstr "根据详细信息创建"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Current Folder"
 msgstr "当前文件夹"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Current Mailbox"
 msgstr "当前邮箱"
@@ -6526,8 +6533,8 @@ msgstr "标记为待跟进"
 msgid "Flag the message and remind me:"
 msgstr "标记邮件并提醒我："
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt crates/engine/src/session.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Flagged"
 msgstr "已标记"
@@ -6891,7 +6898,7 @@ msgid "Friday"
 msgstr "周五"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "From"
 msgstr "发件人"
@@ -7392,8 +7399,8 @@ msgstr "HTML"
 msgid "HTML Signature"
 msgstr "HTML 签名"
 
-#. name
-#: crates/engine/src/session.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Has Attachments"
 msgstr "有附件"
@@ -9396,6 +9403,11 @@ msgstr "邮件文件夹：账户的 {folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "不能将其他邮箱的邮件放入发件箱：下次发送/接收时会将其发送"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Mail from someone: type their name after from:"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -12561,6 +12573,11 @@ msgstr "这里只发送通过邮件的退订：一键退订和网页退订由窗
 msgid "Only confirm if you know these servers."
 msgstr "仅在确认这些服务器可信时继续。"
 
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Only flagged mail"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -12584,6 +12601,16 @@ msgstr "仅当无人回复时"
 #, fuzzy
 msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
 msgstr "只有当两个地址都是同一个 Microsoft 邮箱的别名时，才应保留自定义域名地址。"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Only mail that came this week"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Only mail with files"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12680,6 +12707,11 @@ msgstr "仅这一次，并通知相关人员"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "仅当我们在 GitHub 上公开报告时才会提及您。"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Only unread mail"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -13068,8 +13100,8 @@ msgstr ""
 msgid "Optional"
 msgstr "可选"
 
-#. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs
+#. command label, interface, name, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Options"
 msgstr "选项"
@@ -14232,6 +14264,16 @@ msgstr "重做输入"
 #, fuzzy
 msgid "Redo {what}"
 msgstr "重做 {what}"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Refine"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Refine Search"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -15521,6 +15563,11 @@ msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+msgid "Scope"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Screenshot"
 msgstr "截图"
@@ -15606,6 +15653,16 @@ msgid "Search contacts"
 msgstr "搜索联系人"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Search every account's mail"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Search every folder of this account"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
@@ -15640,6 +15697,11 @@ msgstr "搜索联系人"
 #, fuzzy
 msgid "Search the address list"
 msgstr "搜索地址列表"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Search the folder in view"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -17616,7 +17678,7 @@ msgid "Subfolders"
 msgstr "子文件夹"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Subject"
 msgstr "主题"
@@ -21921,7 +21983,7 @@ msgid "Unpin"
 msgstr "取消固定"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Unread"
 msgstr "未读"
@@ -22721,6 +22783,11 @@ msgstr "字数统计"
 #, fuzzy
 msgid "Words"
 msgstr "字数"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Words in the subject: type them after subject:"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs

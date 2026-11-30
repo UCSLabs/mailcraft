@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The Search tab: there while a search is in the box (in Mail), in front when a search starts,
+//! Home again when it ends; its buttons narrow the search by its keywords (`ui.searchKeyword`).
+
+use serde_json::json;
+
+use super::{has_keyword, hit_id, tabs, with_keyword};
+use crate::people_view::testing;
+
+#[test]
+fn a_keyword_is_added_once_and_taken_out_again() {
+    assert_eq!(with_keyword("", "is:unread"), "is:unread");
+    assert_eq!(with_keyword("roadmap", "is:unread"), "roadmap is:unread");
+    assert_eq!(with_keyword("roadmap IS:UNREAD", "is:unread"), "roadmap");
+    assert!(has_keyword("roadmap Is:Unread", "is:unread") && !has_keyword("roadmap is:unreadish", "is:unread"));
+    // A phrase of two words is one keyword.
+    let week = "received:\"this week\"";
+    let q = with_keyword("budget", week);
+    assert!(has_keyword(&q, week));
+    assert_eq!(with_keyword(&q, week), "budget");
+    // From and Subject are typed after: they are always added.
+    assert_eq!(with_keyword("from: ", "from:"), "from: from:");
+    // Text of any kind is safe to work through.
+    assert_eq!(with_keyword("Ünïcödé  ★  größe", "has:attachment"), "Ünïcödé ★ größe has:attachment");
+}
+
+#[test]
+fn the_tab_comes_with_a_search_and_goes_with_it() {
+    let mut w = testing::window("view.mail");
+    let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    w.run_steps(2);
+    assert!(!tabs(w.state()).contains(&"Search"));
+    w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
+    w.run_steps(3);
+    assert!(tabs(w.state()).contains(&"Search"));
+    assert_eq!(w.state().ui.tab, "Search", "in front once a search starts");
+    assert!(w.state().hit.rect("ribbon", hit_id("searchUnread")).is_some(), "its buttons are in the ribbon");
+    // A button narrows the search, and again takes it back out.
+    w.state_mut().run("ui.searchKeyword", json!({"keyword": "is:unread"})).unwrap();
+    assert_eq!(w.state().session.view.search, "roadmap is:unread");
+    w.state_mut().run("ui.searchKeyword", json!({"keyword": "IS:UNREAD"})).unwrap();
+    assert_eq!(w.state().session.view.search, "roadmap");
+    assert!(w.state_mut().run("ui.searchKeyword", json!({"keyword": "is:everything"})).is_err());
+    // Close Search: the search goes, and Home is in front again.
+    w.state_mut().run("view.clearSearch", json!({})).unwrap();
+    w.run_steps(3);
+    assert!(!tabs(w.state()).contains(&"Search"));
+    assert_eq!(w.state().ui.tab, "Home");
+}
+
+#[test]
+fn no_search_tab_outside_mail() {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
+    w.state_mut().execute("view.calendar", json!({})).unwrap();
+    w.run_steps(3);
+    assert!(!tabs(w.state()).contains(&"Search"));
+    assert_ne!(w.state().ui.tab, "Search");
+}

@@ -456,6 +456,8 @@ const SAFE: &[&str] = &[
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",
+    // The Search tab's buttons: a keyword more or less in the search, as `view.search` would.
+    "ui.searchKeyword",
     "ui.advancedSearch",
     "ui.sync",
     "ui.cancelSignIn",
