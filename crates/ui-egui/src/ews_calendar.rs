@@ -197,6 +197,16 @@ impl MailApp {
         }
     }
 
+    /// The account's EWS endpoint changed: what its old server answered says nothing about the
+    /// new one's days, and a read in flight was asked of the old server.
+    pub(crate) fn ews_calendar_endpoint_changed(&mut self, account: Id) {
+        if self.ews_calendar.job.as_ref().is_some_and(|job| job.account == account) {
+            self.ews_calendar_stop();
+        }
+        self.ews_calendar.read.remove(&account);
+        self.ews_calendar.failures.remove(&account);
+    }
+
     /// Take in the answer of the job in flight, once it is there.
     pub(crate) fn poll_ews_calendar(&mut self, now: f64) {
         let Some(job) = self.ews_calendar.job.as_ref() else { return };

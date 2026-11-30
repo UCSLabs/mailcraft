@@ -3035,6 +3035,12 @@ impl MailApp {
         // given to the new (#209).
         if let (Ok(_), Some(before)) = (&r, &edited) {
             self.drop_changed_dav_secrets(before);
+            // The Exchange calendar server is such a server too: the days its old endpoint
+            // answered with say nothing about the new one's, and a read in flight was asked of
+            // the old server.
+            if self.session.mailbox.account(before.id).is_some_and(|after| before.ews != after.ews) {
+                self.ews_calendar_endpoint_changed(before.id);
+            }
         }
         // End a request as soon as its credential identity changes, using the same check as
         // poll_sign_in even when the storage key remains the same.

@@ -259,3 +259,17 @@ fn the_calendar_read_state_goes_with_the_replaced_mailbox() {
     assert!(a.ews_calendar.failures.is_empty());
     assert!(!a.ews_calendar_reading(), "the read in flight is called off");
 }
+
+/// The account's EWS address changed: what its old server answered says nothing about the new
+/// one's days, and the read in flight was asked of the old server.
+#[test]
+fn an_edited_ews_endpoint_clears_the_days_the_old_server_answered() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 0.0);
+    a.execute("account.edit", json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx"}})).unwrap();
+    assert!(a.ews_calendar.read.is_empty(), "the old server's days are not the new one's");
+    assert!(a.ews_calendar.failures.is_empty());
+    assert!(!a.ews_calendar_reading(), "the read in flight was asked of the old server");
+}
