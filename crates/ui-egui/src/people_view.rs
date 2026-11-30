@@ -887,20 +887,20 @@ fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         }
         // The card shows the selected contact, so Edit opens its form. Edit and Delete are off for
         // a contact of a folder that can only be read (#1917).
-        if widgets::icon_text_button(ui, "edit", tl!("Edit"), app.enabled("people.edit")).clicked() {
+        if widgets::outline_button(ui, "edit", tl!("Edit"), app.enabled("people.edit")).clicked() {
             let _ = app.run("people.edit", json!({}));
         }
         let tip = if c.favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
-        if widgets::icon_text_button(ui, if c.favorite { "starOn" } else { "star" }, tl!("Favorite"), true).on_hover_text(tip).clicked() {
+        if widgets::outline_button(ui, if c.favorite { "starOn" } else { "star" }, tl!("Favorite"), true).on_hover_text(tip).clicked() {
             let _ = app.run("people.favorite", json!({"id": id}));
         }
-        if widgets::icon_text_button(ui, "move", tl!("Move…"), app.enabled("people.moveToFolder"))
+        if widgets::outline_button(ui, "move", tl!("Move…"), app.enabled("people.moveToFolder"))
             .on_hover_text(tl!("Move to Contacts Folder…"))
             .clicked()
         {
             let _ = app.run("people.moveToFolder", json!({"ids": [id]}));
         }
-        if widgets::icon_text_button(ui, "delete", tl!("Delete"), app.enabled("people.delete")).clicked() {
+        if widgets::outline_button(ui, "delete", tl!("Delete"), app.enabled("people.delete")).clicked() {
             let _ = app.run("people.delete", json!({"id": id}));
         }
     });
@@ -1147,9 +1147,19 @@ fn card_recent(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     section(ui, tl!("Recent mail"));
     for id in recent.iter() {
         let Some(m) = app.session.mailbox.messages.get(id).cloned() else { continue };
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+        // In the card look each a framed row of its own, a little taller, as the design has them.
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if t.cards { 40.0 } else { 28.0 }), Sense::click());
         app.hit.add("recentMail", *id, r);
-        if resp.hovered() {
+        if t.cards {
+            let fill = if resp.hovered() { t.hover_subtle } else { t.surface };
+            ui.painter().rect(
+                r.shrink2(vec2(0.0, 2.0)),
+                f32::from(t.control_radius) + 2.0,
+                fill,
+                Stroke::new(1.0, t.border_faint),
+                egui::StrokeKind::Inside,
+            );
+        } else if resp.hovered() {
             ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
         }
         let p = ui.painter();

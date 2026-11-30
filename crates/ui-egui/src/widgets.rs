@@ -357,6 +357,29 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
     resp
 }
 
+/// An icon with a label beside it: in the card look an outlined button of the primary button's
+/// height (a contact's Edit, Favorite, Move, Delete), elsewhere [`icon_text_button`].
+pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        return icon_text_button(ui, icon, label, enabled);
+    }
+    let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label) + 6.0, 26.0), Sense::click());
+    let fill = if resp.hovered() && enabled { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let c = if enabled { t.icon } else { t.text_disabled };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)),
+        icon,
+        c,
+        if enabled { t.accent } else { c },
+    );
+    ui.painter().text(pos2(r.min.x + 29.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.5), if enabled { t.text } else { t.text_disabled });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    resp
+}
+
 /// A filled button in the app colour (Send, Save, the default answer of a dialog).
 pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
