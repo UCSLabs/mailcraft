@@ -110,6 +110,60 @@ fn new_rule_takes_the_lists_place_and_cancel_makes_nothing() {
     assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("rules"));
 }
 
+/// A rule's on/off switch has no text of its own: a screen reader is told which rule it runs, and
+/// whether it is on.
+#[test]
+fn a_rules_switch_tells_a_screen_reader_which_rule_it_runs() {
+    use egui::accesskit::{Role, Toggled};
+    let mut h = window(&["Alpha", "Beta"]);
+    let switch = |name: &str| format!("Run the rule {name} on mail as it arrives");
+    let state = |h: &Harness<'_, MailApp>, name: &str| {
+        let label = switch(name);
+        h.get_by_role_and_label(Role::CheckBox, &label).accesskit_node().toggled()
+    };
+    assert_eq!((state(&h, "Alpha"), state(&h, "Beta")), (Some(Toggled::True), Some(Toggled::True)));
+    let beta = switch("Beta");
+    h.get_by_role_and_label(Role::CheckBox, &beta).click();
+    h.run_steps(3);
+    assert_eq!(h.state().session.mailbox.rules.iter().map(|r| r.enabled).collect::<Vec<_>>(), [true, false]);
+    assert_eq!((state(&h, "Alpha"), state(&h, "Beta")), (Some(Toggled::True), Some(Toggled::False)));
+}
+
+/// Back on the lists after Add Rule, the search is let go of, so that the new rule shows; Cancel
+/// keeps it.
+#[test]
+fn a_rule_added_shows_whatever_was_searched_for_and_cancel_keeps_the_search() {
+    use crate::dialogs::Dialog;
+    use crate::forms::Form;
+    let mut h = window(&["Alpha", "Gamma"]);
+    let query = |h: &Harness<'_, MailApp>| match &h.state().dialog {
+        Some(Dialog::Form(Form::Rules(f))) => f.query.clone(),
+        _ => panic!("the Rules dialog is open"),
+    };
+    type_search(&mut h, "gam");
+    h.get_by_label("New Rule").click();
+    h.run_steps(3);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert_eq!(query(&h), "gam");
+    assert!(h.query_by_label("Alpha").is_none() && h.query_by_label("Gamma").is_some());
+    // A rule the search leaves out, added: the lists show it, and the others again.
+    h.get_by_label("New Rule").click();
+    h.run_steps(3);
+    if let Some(Dialog::Form(Form::Rules(f))) = &mut h.state_mut().dialog {
+        f.name = "Beta".into();
+        f.conds = vec![Cond { kind: When::Subject, text: "invoice".into(), ..Default::default() }];
+    }
+    h.run_steps(3);
+    h.get_by_label("Add Rule").click();
+    h.run_steps(4);
+    assert_eq!(names(&h), ["Alpha", "Gamma", "Beta"]);
+    assert_eq!(query(&h), "");
+    for name in ["Alpha", "Beta", "Gamma"] {
+        assert!(h.query_by_label(name).is_some(), "{name}");
+    }
+}
+
 #[test]
 fn a_rule_the_server_locks_moves_with_its_arrows_as_any_rule_does() {
     let mut s = Session::at(Mailbox::default(), NOW, 0);

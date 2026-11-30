@@ -14764,6 +14764,12 @@ msgstr "Exécuter toutes les règles activées sur {folder}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "Exécuter la règle {name} sur le courrier à son arrivée"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Exécuter cette règle sur le courrier à son arrivée"
 

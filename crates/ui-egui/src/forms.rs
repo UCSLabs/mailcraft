@@ -5473,6 +5473,9 @@ pub(crate) mod rules {
             let mut on = r.enabled;
             let tip = if fixed { tl!("The server doesn't let this rule be changed") } else { tl!("Run this rule on mail as it arrives") };
             let tick = ui.add_enabled(!fixed, egui::Checkbox::without_text(&mut on)).on_hover_text(tip).on_disabled_hover_text(tip);
+            // Named for a screen reader with the rule's name, which is painted beside it, not its own.
+            let said = crate::i18n::fmt(tl!("Run the rule {name} on mail as it arrives"), &[("name", &r.name)]);
+            tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, !fixed, on, &said));
             if tick.changed() {
                 *run = Some(("rules.enable", json!({"id": r.id, "value": on})));
             }
@@ -5847,8 +5850,10 @@ pub(crate) mod rules {
                                     Err(e) => self.error = app.refusal_said(&e),
                                 }
                             }
-                            // Back to the lists, where the new rule now is.
+                            // Back to the lists, where the new rule now is: with the search let go
+                            // of, which could hide it (Cancel keeps it).
                             self.reset();
+                            self.query.clear();
                             self.open = false;
                         }
                     }

@@ -14892,6 +14892,12 @@ msgstr "Zaženi vsako vključeno pravilo v mapi {folder}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "Zaženi pravilo {name} za pošto, ko prispe"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Zaženi to pravilo za pošto, ko prispe"
 

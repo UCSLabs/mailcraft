@@ -14821,6 +14821,12 @@ msgstr "Az összes bekapcsolt szabály futtatása ebben a mappában: {folder}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "A(z) {name} szabály futtatása az üzenetek beérkezésekor"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "A szabály futtatása az üzenetek beérkezésekor"
 

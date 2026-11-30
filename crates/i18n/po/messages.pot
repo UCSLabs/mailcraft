@@ -12294,6 +12294,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Run the rule {name} on mail as it arrives"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "Run this rule on mail as it arrives"
 msgstr ""
 

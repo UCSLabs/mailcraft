@@ -14829,6 +14829,12 @@ msgstr "オンになっているすべてのルールを{folder}に対して実�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "ルール {name} を受信時のメールに実行する"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "このルールを受信時のメールに実行する"
 

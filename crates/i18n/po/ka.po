@@ -14850,6 +14850,12 @@ msgstr "ყველა ჩართული წესის გაშვებ
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "წესის {name} გაშვება ფოსტაზე მოსვლისთანავე"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "ამ წესის გაშვება ფოსტაზე მოსვლისთანავე"
 
