@@ -28,6 +28,10 @@ pub enum Rule {
     /// Three forms (`plural=(n==1 ? 0 : (n>=2 && n<=4) ? 1 : 2)`): Czech (and Slovak).
     /// One for 1; another for 2, 3 and 4 alone (22 is "22 zpráv"); the third for the rest, 0 included.
     Czech,
+    /// Three forms (`plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2)`): Latvian.
+    /// One for counts ending 1 except 11 (1, 21, 101); another for the other counts but zero
+    /// (2, 11, 12, 20); the third for zero.
+    Latvian,
 }
 
 impl Rule {
@@ -48,6 +52,11 @@ impl Rule {
                 3 | 4 => 2,
                 _ => 3,
             },
+            Rule::Latvian => match n {
+                0 => 2,
+                n if n % 10 == 1 && n % 100 != 11 => 0,
+                _ => 1,
+            },
             Rule::Czech => match n {
                 1 => 0,
                 2..=4 => 1,
@@ -67,7 +76,7 @@ impl Rule {
         match self {
             Rule::Single => 1,
             Rule::NotOne | Rule::AboveOne => 2,
-            Rule::Romanian | Rule::Polish | Rule::Czech => 3,
+            Rule::Romanian | Rule::Polish | Rule::Czech | Rule::Latvian => 3,
             Rule::Slovenian => 4,
         }
     }
@@ -92,6 +101,7 @@ impl Rule {
             (Some(3), Some("n==1?0:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?1:2")) => Rule::Polish,
             (Some(4), Some("n%100==1?0:n%100==2?1:n%100==3||n%100==4?2:3")) => Rule::Slovenian,
             (Some(3), Some("n==1?0:(n>=2&&n<=4)?1:2" | "(n==1)?0:(n>=2&&n<=4)?1:2" | "n==1?0:n>=2&&n<=4?1:2")) => Rule::Czech,
+            (Some(3), Some("n%10==1&&n%100!=11?0:n!=0?1:2")) => Rule::Latvian,
             _ => Rule::NotOne,
         }
     }

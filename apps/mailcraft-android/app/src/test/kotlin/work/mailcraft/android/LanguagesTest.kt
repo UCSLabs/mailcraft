@@ -18,6 +18,7 @@ class LanguagesTest {
         assertEquals("pl", coreLanguage("pl-PL"))
         assertEquals("sl", coreLanguage("sl-SI"))
         assertEquals("cs", coreLanguage("cs-CZ"))
+        assertEquals("lv", coreLanguage("lv-LV"))
         assertEquals("ka", coreLanguage("ka-GE"))
         assertEquals("he", coreLanguage("he-IL"))
         assertEquals("he", coreLanguage("iw_IL"))

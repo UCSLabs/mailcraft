@@ -41,6 +41,8 @@ mod czech_tests;
 #[cfg(test)]
 mod japanese_tests;
 #[cfg(test)]
+mod latvian_tests;
+#[cfg(test)]
 mod polish_tests;
 #[cfg(test)]
 mod portuguese_tests;
@@ -79,6 +81,7 @@ pub enum Lang {
     Polish,
     Slovenian,
     Czech,
+    Latvian,
     ChineseSimplified,
     Georgian,
     Japanese,
@@ -94,7 +97,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 18] = [
+    pub const ALL: [Lang; 19] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -106,6 +109,7 @@ impl Lang {
         Lang::Polish,
         Lang::Slovenian,
         Lang::Czech,
+        Lang::Latvian,
         Lang::ChineseSimplified,
         Lang::Georgian,
         Lang::Japanese,
@@ -129,6 +133,7 @@ impl Lang {
             Lang::Polish => "pl",
             Lang::Slovenian => "sl",
             Lang::Czech => "cs",
+            Lang::Latvian => "lv",
             Lang::ChineseSimplified => "zh_CN",
             Lang::Georgian => "ka",
             Lang::Japanese => "ja",
@@ -176,6 +181,7 @@ impl Lang {
             "pl" => Some(Lang::Polish),
             "sl" => Some(Lang::Slovenian),
             "cs" => Some(Lang::Czech),
+            "lv" => Some(Lang::Latvian),
             "ka" => Some(Lang::Georgian),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
@@ -204,6 +210,7 @@ impl Lang {
             Lang::Polish => "Polski",
             Lang::Slovenian => "Slovenščina",
             Lang::Czech => "Čeština",
+            Lang::Latvian => "Latviešu",
             Lang::ChineseSimplified => "简体中文",
             Lang::Georgian => "ქართული",
             Lang::Japanese => "日本語",
@@ -228,6 +235,7 @@ impl Lang {
                 | Lang::Polish
                 | Lang::Slovenian
                 | Lang::Czech
+                | Lang::Latvian
                 | Lang::ChineseSimplified
                 | Lang::Georgian
                 | Lang::Japanese
@@ -531,6 +539,7 @@ mod tests {
             "Polski (wersja zapoznawcza)",
             "Slovenščina (predogled)",
             "Čeština (náhled)",
+            "Latviešu (priekšskatījums)",
         ];
         if !cfg!(target_arch = "wasm32") {
             expected.push("简体中文（预览）");
@@ -555,6 +564,8 @@ mod tests {
         assert_eq!(Lang::from_pref("hu", None), Lang::Hungarian);
         assert_eq!(Lang::from_pref("auto", Some("sl_SI.UTF-8")), Lang::Slovenian);
         assert_eq!(Lang::from_pref("sl", None), Lang::Slovenian);
+        assert_eq!(Lang::from_pref("auto", Some("lv_LV.UTF-8")), Lang::Latvian);
+        assert_eq!(Lang::from_pref("lv", None), Lang::Latvian);
         assert_eq!(Lang::from_pref("auto", Some("ka_GE.UTF-8")), Lang::Georgian);
         assert_eq!(Lang::from_pref("ka", None), Lang::Georgian);
         let expected_he = if cfg!(target_arch = "wasm32") { Lang::English } else { Lang::Hebrew };

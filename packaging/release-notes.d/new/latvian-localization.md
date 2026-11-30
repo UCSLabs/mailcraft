@@ -1,0 +1,1 @@
+- **Latvian.** MailCraft's window now comes in Latvian as a preview language: every text is translated, not yet reviewed line by line by a native speaker, and File › Options names it Latviešu (priekšskatījums); Automatic follows a Latvian system.

@@ -202,7 +202,7 @@ the first people MailCraft is for. Each is a shortfall in [`docs/gaps.md`](docs/
 13. Answering read receipts, unsubscribing from a selection or many senders at once (one message has Unsubscribe, #1207) (gap 17); the attached messages and rich text inside `winmail.dat` (its files are read).
 14. Free/busy across the organisation, rooms (gaps 9, 17).
 15. Grammar checking (gap 7; spelling is on every platform with the built-in US English dictionary, #1797); further review of the French, German, Spanish, Italian, Dutch,
-    Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese and European Portuguese previews, more languages, right-to-left layout (gap 14). Partly done: the sixteen ship as previews.
+    Romanian, Hungarian, Polish, Slovenian, Czech, Latvian, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese and European Portuguese previews, more languages, right-to-left layout (gap 14). Partly done: the seventeen ship as previews.
 16. With several accounts, combined folders (All Inboxes, Sent, Drafts, Archive, Trash) ([#625](https://github.com/UCSLabs/mailcraft/issues/625)); attachments dragged out of a message into other programs ([#626](https://github.com/UCSLabs/mailcraft/issues/626)), and on macOS looked at with Quick Look ([#627](https://github.com/UCSLabs/mailcraft/issues/627)). Partly done: All Accounts in the folder pane (All Inboxes, All Drafts, All Sent Items, All Deleted Items, All Archives, #625).
 17. Colour schemes of the owner's own: a whole palette (light, dark and high contrast) read from a file and chosen by name, checked so that text stays readable. Today there are four accents and high contrast, chosen in File › Options (gap 17).
 

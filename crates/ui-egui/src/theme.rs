@@ -1868,6 +1868,7 @@ mod tests {
             ("pl", include_str!("../../i18n/po/pl.po")),
             ("sl", include_str!("../../i18n/po/sl.po")),
             ("cs", include_str!("../../i18n/po/cs.po")),
+            ("lv", include_str!("../../i18n/po/lv.po")),
             ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
             ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face

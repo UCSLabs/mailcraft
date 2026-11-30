@@ -1,0 +1,1 @@
+| 2026-11-30 | minor | Latvian as a preview language (`lv.po`), with its three plural forms (counts ending in 1 but not 11, the other counts, and zero); every text a draft awaiting native-speaker review |

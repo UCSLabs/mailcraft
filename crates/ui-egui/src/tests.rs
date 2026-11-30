@@ -167,6 +167,11 @@ fn window_commands_validate() {
     a.services.system_locale = Some("cs-CZ".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "cs");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Czech);
+    // Latvian too, and Automatic in Latvia follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "lv"})).unwrap()["inForce"], "lv");
+    a.services.system_locale = Some("lv-LV".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "lv");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Latvian);
     // Georgian too, and Automatic in Georgia follows it.
     assert_eq!(a.execute("ui.language", json!({"language": "ka"})).unwrap()["inForce"], "ka");
     a.services.system_locale = Some("ka-GE".into());
