@@ -27441,6 +27441,11 @@ msgstr "{h} სთ {m} წთ"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+msgid "{items} · {selected}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
 msgid "{items} · {unread}"
 msgstr ""
 
@@ -28121,7 +28126,7 @@ msgstr[0] "ჩამოტვირთული სურათები ({n}) �
 msgstr[1] "ჩამოტვირთული სურათები ({n}) ამ ტელეფონზე ინახება ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -28790,7 +28795,7 @@ msgstr[0] "{n} წამი"
 msgstr[1] "{n} წამი"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "{n} selected"
 msgid_plural "{n} selected"

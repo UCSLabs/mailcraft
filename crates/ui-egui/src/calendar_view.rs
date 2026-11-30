@@ -2179,7 +2179,19 @@ fn header(app: &mut MailApp, ui: &mut Ui) {
     // ribbon, where the one in use is marked: Home > Arrange.)
     let (from, to) = calendar_range(&app.session);
     let title = range_title(app.session.view.calendar, app.session.view.date, from, to);
-    paint_clipped(&p, pos2(x, r.center().y), (r.max.x - x - 16.0).max(0.0), &title, semibold(17.0), t.text);
+    // In the card look, which has no status bar, how many events are in view, at the right end.
+    let mut end = r.max.x - 16.0;
+    if t.cards {
+        let count = mailcraft_engine::cmd::calendar::occurrences(&app.session, from, to).len();
+        let said = tln!(count, "{n} event", "{n} events");
+        let w = crate::theme::text_width(&p, &said, &regular(12.5), 0.0, t.text_dim);
+        if end - w - 24.0 > x + 120.0 {
+            let at = p.text(pos2(end, r.center().y), Align2::RIGHT_CENTER, &said, regular(12.5), t.text_dim);
+            app.hit.add("calendarCount", 0, at);
+            end = at.min.x - 16.0;
+        }
+    }
+    paint_clipped(&p, pos2(x, r.center().y), (end - x).max(0.0), &title, semibold(17.0), t.text);
     p.hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
 }
 

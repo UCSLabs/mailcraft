@@ -413,10 +413,17 @@ fn card_list_counts(app: &mut MailApp) -> String {
             None => counts.unread(folder),
         },
     };
-    if unread == 0 {
-        return items;
+    let mut said = if unread == 0 {
+        items
+    } else {
+        crate::i18n::fmt(tl!("{items} · {unread}"), &[("items", &items), ("unread", &tln!(unread, "{n} unread", "{n} unread"))])
+    };
+    // And, with more than one picked, how many (the status bar said so before the card look).
+    let picked = app.session.sel.messages.len();
+    if picked > 1 {
+        said = crate::i18n::fmt(tl!("{items} · {selected}"), &[("items", &said), ("selected", &tln!(picked, "{n} selected", "{n} selected"))]);
     }
-    crate::i18n::fmt(tl!("{items} · {unread}"), &[("items", &items), ("unread", &tln!(unread, "{n} unread", "{n} unread"))])
+    said
 }
 
 /// The header above the list: All and Unread as tabs on the left (the filter in use in the
@@ -1139,6 +1146,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         .on_hover_text(if unread { tl!("Mark as read") } else { tl!("Mark as unread") });
     app.hit.add("messageRead", row.id, strip);
     let one = app.session.prefs.one_line;
+    // The card look's type: the sender at 14 points, the subject at 13, the preview and the time at
+    // 12; the window's own, 15 and 11.
+    let (name_size, subject_size, small_size) = if t.cards { (14.0, 13.0, 12.0) } else { (SENDER_TEXT, LIST_TEXT, LIST_TEXT) };
     let line1 = if one { rect.center().y } else { rect.min.y + SENDER_Y };
     let line2 = if one { rect.center().y } else { rect.min.y + SUBJECT_Y };
     // With tighter spacing a row's lines move up by half of what it gave up (`view.density`), and
@@ -1321,9 +1331,19 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let date =
         crate::dates::list_label(mailcraft_engine::list::when(&m), app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
     let (date_font, date_color) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
-        (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
-        (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
+        (true, false) => (semibold(small_size), t.text),
+        (true, true) => (semibold(small_size), ink(t.overdue)),
+        // (A read message's time is quieter in the card look.)
+        (false, _) => (
+            regular(small_size),
+            if overdue {
+                ink(t.overdue)
+            } else if t.cards {
+                t.text_dim
+            } else {
+                t.text
+            },
+        ),
     };
     if let Some((delete, flag)) = &quick {
         for (resp, at, icon, color) in
@@ -1413,11 +1433,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         + if conversation { row.size().to_string().len() as f32 * 6.5 + 15.0 } else { 0.0 };
     let one_tags =
         if one { plan_tags(p, &labels, labels_more, x - 4.0 - size_room - tail_after - (left + ONE_LINE_SENDER_MIN)) } else { TagPlan::default() };
-    let who_font = if unread { semibold(SENDER_TEXT) } else { regular(SENDER_TEXT) };
+    // (In the card look a read sender is a little heavier too, as the design has it.)
+    let who_font = if unread {
+        semibold(name_size)
+    } else if t.cards {
+        crate::theme::medium(name_size)
+    } else {
+        regular(name_size)
+    };
     let who_end = if one { (left + one_line_sender_width(time_end - left)).min(x - 4.0 - size_room - one_tags.width) } else { text_end.min(x - 4.0) };
     let mut who_x = left;
     if m.draft {
-        let w = paint_clipped(p, pos2(left, line1), (who_end - left).max(0.0), tl!("[Draft]"), regular(SENDER_TEXT), ink(t.red));
+        let w = paint_clipped(p, pos2(left, line1), (who_end - left).max(0.0), tl!("[Draft]"), regular(name_size), ink(t.red));
         who_x += w + 5.0;
     }
     // An unread sender is in the accent's text colour as well as heavier, so that unread mail
@@ -1499,9 +1526,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     }
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
     let (sfont, scolor) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
-        (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
-        (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
+        (true, false) => (semibold(subject_size), t.text),
+        (true, true) => (semibold(subject_size), ink(t.overdue)),
+        (false, _) => (regular(subject_size), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
     paint_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, sfont, scolor);
@@ -1512,7 +1539,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         && preview_end - left > 4.0
     {
         let format =
-            egui::text::TextFormat { font_id: regular(LIST_TEXT), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
+            egui::text::TextFormat { font_id: regular(small_size), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
         let mut job = egui::text::LayoutJob::default();
         job.append(&said, 0.0, format);
         job.wrap =
