@@ -453,6 +453,27 @@ fn ctrl_c_copies_the_focused_chip_over_a_picked_one() {
     assert_eq!(*c.written.borrow(), vec![("second.pdf".to_string(), b"a1".to_vec())]);
 }
 
+/// A picked attachment is let go of when the keyboard moves to another message: back at the
+/// message, its chip is not ringed again and Ctrl+C is the text's, not the file's.
+#[test]
+fn a_picked_attachment_is_let_go_of_when_another_message_is_shown_and_back() {
+    let (mut h, c) = copying(&["notes.pdf"]);
+    let at = chip(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    assert_eq!(put(&c).len(), 1, "picked: Ctrl+C copies the file");
+    key(&mut h, Key::ArrowDown);
+    assert_ne!(h.state().session.sel.focus(), Some(A), "Down moved on in the list");
+    h.run_steps(2);
+    key(&mut h, Key::ArrowUp);
+    assert_eq!(h.state().session.sel.focus(), Some(A), "and Up came back");
+    h.run_steps(2);
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    assert_eq!(put(&c).len(), 1, "the pick did not come back with the message");
+}
+
 /// After a click on an attachment, the list's keys are still the list's (Down goes on to the
 /// next message), and Escape lets go of the attachment.
 #[test]

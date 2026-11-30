@@ -225,6 +225,39 @@ fn copied_files_wait_for_the_owner_and_keep_their_original_draft() {
     assert!(attached(&h).is_empty());
 }
 
+/// Enter in "Attach copied files?" closes it without attaching: the files are the owner's to
+/// confirm with the button, and a stray Enter (the one that followed the paste) is not that.
+#[test]
+fn enter_in_the_attach_question_closes_it_and_attaches_nothing() {
+    let folder = Folder::new("enter");
+    let copied = folder.file("report.txt", b"report");
+    let mut h = writing(&Files::default());
+    super::offer(h.state_mut(), vec![copied.to_str().unwrap().to_owned()], Os::Other);
+    h.run_steps(2);
+    assert!(matches!(&h.state().dialog, Some(crate::dialogs::Dialog::PasteAttachments { .. })));
+    key_with(&mut h, Modifiers::NONE, Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().dialog.is_none(), "Enter closed the question");
+    assert!(attached(&h).is_empty(), "and attached nothing");
+}
+
+/// A paste of files while another question is open is not lost without a word: the status line
+/// says to answer that question first, and the question stays as it was.
+#[test]
+fn a_paste_of_files_while_another_question_is_open_says_so() {
+    let folder = Folder::new("busy");
+    let copied = folder.file("report.txt", b"report");
+    let mut h = writing(&Files::default());
+    h.state_mut().set_dialog(Some(crate::dialogs::Dialog::About(crate::dialogs::AboutTab::About)));
+    h.run_steps(2);
+    h.state_mut().status_msg = None;
+    super::offer(h.state_mut(), vec![copied.to_str().unwrap().to_owned()], Os::Other);
+    let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+    assert_eq!(said, "Close the open question first, then paste the files again.");
+    assert!(matches!(&h.state().dialog, Some(crate::dialogs::Dialog::About(_))), "the open question stays");
+    assert!(attached(&h).is_empty());
+}
+
 #[test]
 fn a_signature_takes_no_files() {
     let folder = Folder::new("signature");

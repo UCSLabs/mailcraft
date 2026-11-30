@@ -642,7 +642,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   them (Explorer's) on Windows alone, where the clipboard's file list is a format a web page
   cannot write. On macOS, Linux and FreeBSD a page may supply both the text and a list of files
   through the clipboard. MailCraft shows the full paths and waits for the owner to click Attach
-  File before checking or reading them. The question belongs to the message where the paste
+  File before checking or reading them: Enter, like Escape, closes the question without attaching,
+  and a paste of files while another question is open is refused with a line in the status bar. The question belongs to the message where the paste
   happened, and control input cannot confirm it. Text that names anything else is pasted as text.
   The status line names the files attached, and a network path on Windows is left out before it is
   looked at. The matching and confirmation rules are tested with the system passed as a value.

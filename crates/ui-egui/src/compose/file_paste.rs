@@ -19,6 +19,7 @@
 //! Paste (Cmd+V there) is the owner's, and comes as a paste.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use egui::{Event, Key};
 
@@ -144,11 +145,18 @@ fn on_the_network(path: &str) -> bool {
 /// them, its `file://` address or, where `os` takes bare names (Finder's on macOS), its name, and
 /// the files named are the ones that are attached. `None` when a line names no file.
 fn named_by(text: &str, files: &[String], os: Os) -> Option<Vec<String>> {
-    let names = |file: &str, line: &str, decoded: &str| {
-        let path = clipboard_path(file, os);
-        let matches = |name: &str| name == line || name == decoded;
-        matches(path.as_ref()) || (os.takes_bare_names() && file.rsplit('/').next().is_some_and(matches))
-    };
+    // Each file under what a line may call it, worked out once: its path (with the slashes this
+    // system reads) and, where `os` takes bare names (Finder's on macOS), its name. (Every file
+    // that goes by the name: two files of one name in different folders, both.)
+    let mut called: HashMap<Cow<'_, str>, Vec<usize>> = HashMap::new();
+    for (i, file) in files.iter().enumerate() {
+        called.entry(clipboard_path(file, os)).or_default().push(i);
+        if os.takes_bare_names()
+            && let Some(name) = file.rsplit('/').next()
+        {
+            called.entry(Cow::Borrowed(name)).or_default().push(i);
+        }
+    }
     // Ignore blank lines, but keep whitespace in a filename. More names than files is no list.
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).take(files.len().saturating_add(1)).collect();
     if lines.is_empty() {
@@ -161,10 +169,9 @@ fn named_by(text: &str, files: &[String], os: Os) -> Option<Vec<String>> {
     for line in lines {
         let decoded = decoded_address(line, os);
         let (line, decoded) = (clipboard_path(line, os), clipboard_path(&decoded, os));
-        // (Every file that goes by the name: two files of one name in different folders, both.)
         let mut found = false;
-        for (i, f) in files.iter().enumerate() {
-            if names(f, &line, &decoded) {
+        for name in [&line, &decoded] {
+            for &i in called.get(name.as_ref()).into_iter().flatten() {
                 (named[i], found) = (true, true);
             }
         }
@@ -220,6 +227,10 @@ pub(super) fn offer(app: &mut MailApp, paths: Vec<String>, os: Os) {
         attach(app, compose, &paths);
     } else if app.dialog.is_none() {
         app.set_dialog(Some(crate::dialogs::Dialog::PasteAttachments { compose, paths }));
+    } else {
+        // The paste is not the text's either (the caller left it for the files): say so, rather
+        // than let it vanish, and the owner pastes again once the open question is answered.
+        app.status(tl!("Close the open question first, then paste the files again.").to_string());
     }
 }
 

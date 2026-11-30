@@ -931,7 +931,10 @@ pub(super) fn pick_attachment(ctx: &egui::Context, chip: egui::Id, rect: egui::R
 pub(super) fn attachment_picked(ctx: &egui::Context, chip: egui::Id, rect: egui::Rect) -> bool {
     let Some(p) = picked(ctx).filter(|p| p.chip == chip) else { return false };
     let key = picked_key(ctx.viewport_id());
-    if ctx.memory(|m| m.focused()).is_some_and(|f| f != chip && Some(f) != p.focus) {
+    // A chip not drawn in the frame before is no longer shown (the keyboard went to another
+    // message, and back): the pick is let go of, as `pick_attachment` says it is.
+    let gone = p.frame.saturating_add(1) < super::images::frame(ctx);
+    if gone || ctx.memory(|m| m.focused()).is_some_and(|f| f != chip && Some(f) != p.focus) {
         ctx.data_mut(|d| d.remove::<Picked>(key));
         return false;
     }
