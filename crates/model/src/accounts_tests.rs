@@ -502,3 +502,20 @@ fn a_jmap_accounts_contacts_are_fetched_once_it_has_an_address_book() {
     assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: other, remote: "book-2".into(), ..Default::default() }).is_some());
     assert!(!mb.account_row(other).unwrap().can_fetch_contacts());
 }
+
+/// Every account has rules, signatures and settings of its own here, but an account a newer
+/// MailCraft added has none of them, and a shared mailbox has no rules.
+#[test]
+fn rules_signatures_and_settings_are_for_accounts_this_version_knows() {
+    let (mut mb, owner, shared) = with_shared();
+    let newer = mb.add_account(account("newer@example.org", AccountKind::Unknown));
+    for kind in KINDS.into_iter().filter(|kind| *kind != AccountKind::Unknown) {
+        let id = mb.add_account(account(&format!("{kind:?}@example.org"), kind));
+        let row = mb.account_row(id).unwrap();
+        assert!(row.can_have_rules() && row.can_have_signatures() && row.can_change_settings(), "{kind:?}");
+    }
+    let row = |id: Id| mb.account_row(id).unwrap();
+    assert!(row(owner).can_have_rules() && row(owner).can_have_signatures() && row(owner).can_change_settings());
+    assert!(!row(shared).can_have_rules() && row(shared).can_have_signatures() && row(shared).can_change_settings());
+    assert!(!row(newer).can_have_rules() && !row(newer).can_have_signatures() && !row(newer).can_change_settings());
+}

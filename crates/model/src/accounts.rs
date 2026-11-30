@@ -275,6 +275,25 @@ impl<'a> AccountRow<'a> {
     pub fn can_switch_to_graph(&self) -> bool {
         self.signs_in() && self.account.on_imap_with_microsoft()
     }
+
+    /// Whether it has rules of its own, shown and changed here: not a shared mailbox (whose mail
+    /// the rules leave alone), nor an account a newer MailCraft added ([`AccountKind::Unknown`]),
+    /// whose rules this version can't tell.
+    pub fn can_have_rules(&self) -> bool {
+        !self.account.is_shared() && self.account.kind != AccountKind::Unknown
+    }
+
+    /// Whether its signatures can be chosen here: not for an account a newer MailCraft added
+    /// ([`AccountKind::Unknown`]), which keeps them as its file has them.
+    pub fn can_have_signatures(&self) -> bool {
+        self.account.kind != AccountKind::Unknown
+    }
+
+    /// Whether its settings can be changed here: not for an account a newer MailCraft added
+    /// ([`AccountKind::Unknown`]), whose settings are written back as its file has them.
+    pub fn can_change_settings(&self) -> bool {
+        self.account.kind != AccountKind::Unknown
+    }
 }
 
 impl Deref for AccountRow<'_> {
