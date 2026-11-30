@@ -149,7 +149,10 @@ pub(super) fn looks(app: &mut MailApp, ctx: &egui::Context, m: &Message, place: 
     }
     // Mail in Junk E-mail, or in a folder under it, is shown by names only: no picture is looked
     // at or brought in.
-    if app.session.mailbox.in_junk(m.folder) || !app.ui.attachment_pictures {
+    // What an Encrypted message opened to is shown by names only too (#30 part 6): no picture of
+    // it is decoded into the thumbnail cache, which outlives the opened message.
+    // lean: chips only; decode them when the cache lets an opened message's pictures go with it.
+    if app.session.mailbox.in_junk(m.folder) || !app.ui.attachment_pictures || app.session.is_decrypted_view(m) {
         return chips();
     }
     let frame = images::frame(ctx);

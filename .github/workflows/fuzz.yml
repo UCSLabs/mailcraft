@@ -36,7 +36,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          all="assuan dav_xml dav_answers dav_apply dav_discovery dav_document mime html sheet ical vcard charset link imap smtp po jmap_address jmap_discovery jmap_response jmap_session ews ews_autodiscover ews_ntlm pst oab rtf mailbox_file header_block openpgp smime pkcs12 tnef spell"
+          all="assuan dav_xml dav_answers dav_apply dav_discovery dav_document mime html sheet ical vcard charset link imap smtp po jmap_address jmap_discovery jmap_response jmap_session ews ews_autodiscover ews_ntlm pst oab rtf mailbox_file header_block openpgp openpgp_decrypt smime smime_decrypt pkcs12 tnef spell"
           paths_of() {
             case "$1" in
               assuan) echo crates/assuan/ ;;
@@ -58,8 +58,8 @@ jobs:
               oab) echo crates/oab/ ;;
               mailbox_file) echo crates/engine/ crates/model/ ;;
               mime) echo crates/mime/ crates/mime-model/ ;;
-              openpgp) echo crates/openpgp/ crates/ber/ ;;
-              smime) echo crates/smime/ crates/model/ crates/ber/ ;;
+              openpgp|openpgp_decrypt) echo crates/openpgp/ crates/ber/ ;;
+              smime|smime_decrypt) echo crates/smime/ crates/model/ crates/ber/ ;;
               tnef) echo crates/tnef/ ;;
               spell) echo crates/spell/ ;;
               pkcs12) echo crates/smime/ crates/ber/ ;;

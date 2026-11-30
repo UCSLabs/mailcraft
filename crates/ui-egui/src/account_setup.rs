@@ -211,6 +211,8 @@ pub enum Action {
     NotNow,
     /// Set up the account that signed in, rather than the address that was typed.
     UseSignedIn,
+    /// Open Digital Signatures for the account whose settings these are (#30).
+    DigitalSignatures,
     /// Confirm that the entered custom-domain address is an alias of the signed-in mailbox.
     KeepAlias,
     /// Not an Exchange server after all: on to IMAP servers, guessed from the domain.
@@ -1223,6 +1225,14 @@ impl AccountSetup {
             (Page::Settings, Action::Go) => return self.save(app),
             (Page::Settings, Action::ConvertToGoogle) => self.start_google_conversion(app),
             (Page::Settings, Action::GoogleReconnect) => self.start_google_reconnect(app),
+            // Account Settings closes and Digital Signatures opens in its place (with nothing
+            // unsaved here: the button waits for that, and an edit in the same frame as the
+            // click is looked at again here, the page staying open).
+            (Page::Settings, Action::DigitalSignatures) => {
+                if let Some(id) = self.edit.as_ref().map(|e| e.id).filter(|_| self.unchanged()) {
+                    return app.run("ui.dialog", json!({"name": "digitalSignatures", "account": id})).is_ok();
+                }
+            }
             _ => {}
         }
         false
@@ -1645,13 +1655,18 @@ impl AccountSetup {
         self.go(Page::Done);
     }
 
-    /// Whether Account Settings has nothing unsaved: its fields, a new password, the colour and
-    /// the sender addresses as they were. A Google switch or reconnect closes the dialog without
-    /// saving, so it waits until this holds.
+    /// Whether Account Settings has nothing unsaved: everything [`AccountSetup::save`] writes as
+    /// it was (its fields, a new password, the colour, asking before deleting a conversation, the
+    /// mail kept offline, Gmail's switches and the sender addresses). A Google switch or
+    /// reconnect, and Digital Signatures, close the dialog without saving, so they wait until
+    /// this holds.
     fn unchanged(&self) -> bool {
         self.edit.as_ref().is_some_and(|edit| self.fields() == edit.baseline)
             && self.password.0.is_empty()
             && self.color.is_none_or(|(was, color)| was == color)
+            && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
+            && self.keep_offline.is_none_or(|(was, keep)| was == keep)
+            && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
             && !self.senders.as_ref().is_some_and(senders::Senders::changed)
     }
@@ -2435,7 +2450,14 @@ impl AccountSetup {
         // footer. At 320px it would push Save/Cancel outside the window, so it moves into
         // the scrollable body instead (where keyboard focus can still reach it).
         let footer_google_action = ui.available_width() >= 390.0;
-        let (mut convert, mut reconnect) = (false, false);
+        let (mut convert, mut reconnect, mut sign_open) = (false, false, false);
+        // For an account that can send Digitally signed mail: the label of the key it signs with.
+        let signing = self
+            .edit
+            .as_ref()
+            .and_then(|edit| app.session.mailbox.account(edit.id))
+            .filter(|a| mailcraft_engine::cmd::signing::can_sign(a))
+            .map(|a| a.signing.key.as_ref().map(|k| k.label.clone()));
         let signatures: Vec<String> = app.session.mailbox.signatures.iter().map(|x| x.name.clone()).collect();
         page(ui, &t, |ui| {
             heading(ui, &shown(self.email.trim(), 120), &t);
@@ -2530,6 +2552,20 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
+            // Which certificate or OpenPGP key its mail is Digitally signed with (#30).
+            if let Some(key) = &signing {
+                caption(ui, tl!("Digital Signatures"), &t);
+                let now = match key {
+                    Some(label) if !label.is_empty() => fmt(tl!("Signs with {key}"), &[("key", label)]),
+                    Some(_) => tl!("A certificate or key to sign with is chosen").to_string(),
+                    None => tl!("No certificate or key to sign with is chosen").to_string(),
+                };
+                note(ui, &now, t.text_dim);
+                sign_open = button(ui, tl!("Digital Signatures…"), false, unchanged).clicked();
+                if !unchanged {
+                    note(ui, tl!("Save or discard changes here before choosing how this account signs."), t.orange);
+                }
+            }
             if let Some(gmail) = self.gmail.as_mut() {
                 caption(ui, tl!("Gmail categories"), &t);
                 ui.checkbox(&mut gmail.show.1, tl!("Show Gmail's categories under the Inbox"))
@@ -2557,6 +2593,8 @@ impl AccountSetup {
             Some(Action::ConvertToGoogle)
         } else if reconnect {
             Some(Action::GoogleReconnect)
+        } else if sign_open {
+            Some(Action::DigitalSignatures)
         } else {
             (save || pass.submit).then_some(Action::Go)
         }
@@ -2945,6 +2983,8 @@ mod tests {
     mod account_name;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
+    /// Digital Signatures… waits for every unsaved change (#30).
+    mod digital_signatures_tests;
     /// Servers found in the domain's own records, and the question before a password goes
     /// outside the domain (#1063).
     mod found_servers;

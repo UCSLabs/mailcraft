@@ -36,6 +36,9 @@ mod correspondents_tests;
 pub mod counts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
+pub mod decrypt;
+#[cfg(test)]
+mod decrypt_tests;
 mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;

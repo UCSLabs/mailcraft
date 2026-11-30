@@ -82,7 +82,7 @@ fn every_tab() -> Vec<(String, Vec<(&'static str, Value)>)> {
             out.push((format!("{module} › {tab}"), vec![(module, json!({})), ("ui.tab", json!({"tab": tab}))]));
         }
     }
-    for tab in ["Message", "Insert", "Format Text", "Review"] {
+    for tab in ["Message", "Insert", "Options", "Format Text", "Review"] {
         out.push((
             tab.to_string(),
             vec![("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({})), ("ui.tab", json!({"tab": tab}))],
@@ -164,7 +164,7 @@ fn every_control_has_its_place_in_both_layouts() {
         assert!(tab.groups.iter().all(|group| !group.title.is_empty() && !group.items.is_empty()), "{name}");
         seen += 1;
     }
-    assert_eq!(seen, 24);
+    assert_eq!(seen, 25);
 }
 
 /// Mail › Home in the order the simplified row has it, with its split buttons.
