@@ -51,7 +51,7 @@ const READ_AGAIN_BYTES: u64 = 64 * 1024 * 1024;
 #[derive(Default)]
 pub(crate) struct SignatureChecks {
     /// The certificates the host trusts.
-    anchors: Arc<mailcraft_smime::Anchors>,
+    pub(crate) anchors: Arc<mailcraft_smime::Anchors>,
     /// What was found of each message, with what it was worked out from ([`Basis`]).
     kept: HashMap<Id, (Basis, Found)>,
     /// Whether the host has handed in its authorities yet (`None`: not yet).
@@ -118,12 +118,12 @@ impl ToReadAgain {
 
 /// What a check found of one message.
 #[derive(Clone, Default)]
-struct Found {
+pub(crate) struct Found {
     /// The result; `None`: the message isn't Digitally signed in a format checked here.
-    result: Option<Arc<DigitalSignature>>,
+    pub(crate) result: Option<Arc<DigitalSignature>>,
     /// Which of its attachments is the Digital signature itself (`smime.p7s`, or the
     /// `smime.p7m` an opaque signed message is): the very part that was checked, by its bytes.
-    part: Option<usize>,
+    pub(crate) part: Option<usize>,
 }
 
 /// What a result rests on: the bytes the message came as (their size and where they are kept),
@@ -131,7 +131,7 @@ struct Found {
 /// of them and whether the owner marked it, not how many: one put in the place of another
 /// changes it), what GnuPG was said to trust, and the day (a certificate runs out on one).
 #[derive(Clone, PartialEq, Eq)]
-struct Basis {
+pub(crate) struct Basis {
     original: Option<(u64, Option<[u8; 32]>)>,
     from: String,
     known: u64,
@@ -139,7 +139,7 @@ struct Basis {
     day: i64,
 }
 
-fn basis(session: &Session, m: &Message) -> Basis {
+pub(crate) fn basis(session: &Session, m: &Message) -> Basis {
     let from = m.from.email.trim().to_lowercase();
     Basis {
         original: m.original.as_ref().filter(|o| o.is_there()).map(|o| (o.size(), o.kept.map(|k| k.sha256))),
@@ -147,6 +147,14 @@ fn basis(session: &Session, m: &Message) -> Basis {
         from,
         gnupg: session.signatures.gnupg_revision,
         day: session.now().div_euclid(86_400),
+    }
+}
+
+impl Basis {
+    /// The same, but for the bytes the message came as (an opened message's own basis covers
+    /// those: where they are kept may change without them changing).
+    pub(crate) fn same_but_bytes(&self, other: &Basis) -> bool {
+        self.from == other.from && self.known == other.known && self.gnupg == other.gnupg && self.day == other.day
     }
 }
 
@@ -410,6 +418,12 @@ impl Session {
     /// bytes were kept can't be checked ([`Why::NoOriginal`]: Check again downloads them).
     /// `None` for any other message.
     pub fn digital_signature(&mut self, id: Id) -> Option<Arc<DigitalSignature>> {
+        // An Encrypted message that was opened: the Digital signature inside it, when it has one
+        // (checked again, by opening it again, when what that check rested on has changed).
+        self.drop_if_signed_on_changed(id);
+        if let Some(inside) = self.decrypted_signature(id) {
+            return Some(inside);
+        }
         self.found(id).result
     }
 
@@ -417,6 +431,10 @@ impl Session {
     /// out from, found by its bytes): shown in the result's Details rather than among the files.
     /// `None` when there is none, or none could be told.
     pub fn digital_signature_part(&mut self, id: Id) -> Option<usize> {
+        // (What is inside an Encrypted message isn't among its files.)
+        if self.decrypted_signature(id).is_some() {
+            return None;
+        }
         self.found(id).part
     }
 
@@ -452,7 +470,7 @@ impl Session {
     /// sender and the day are as they were): for the list, which never reads a message's bytes to
     /// draw a row.
     pub fn digital_signature_known(&self, id: Id) -> Option<Arc<DigitalSignature>> {
-        self.found_already(id).and_then(|f| f.result.clone())
+        self.decrypted_signature(id).or_else(|| self.found_already(id).and_then(|f| f.result.clone()))
     }
 
     /// Hand in the OpenPGP keys the owner's GnuPG keyring holds at full or ultimate validity, as
@@ -519,15 +537,31 @@ impl Session {
                 Found::default()
             };
         };
-        match mailcraft_mime::signed_parts(&bytes) {
+        self.check_signed_bytes(m, &bytes)
+    }
+
+    /// The Digital signature of the message `bytes` (as the From address and keys of `m` go),
+    /// S/MIME or OpenPGP. The bytes of a message are its own; they are also what an Encrypted
+    /// message opened to ([`Session::finish_decrypt`]), whose signature rests on the same keys.
+    pub(crate) fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8]) -> Found {
+        match mailcraft_mime::signed_parts(bytes) {
             Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts),
-            parts => self.check_openpgp(m, &bytes, parts.as_ref()),
+            parts => self.check_openpgp(m, bytes, parts.as_ref(), None),
         }
     }
 
     /// The OpenPGP Digital signature of `m`, whose bytes are `bytes` (PGP/MIME when `parts` says
     /// so, else perhaps inline).
-    fn check_openpgp(&mut self, m: &Message, bytes: &[u8], parts: Option<&mailcraft_mime::SignedParts>) -> Found {
+    ///
+    /// `inside` is the data an Encrypted message opened to, the signature packets that came
+    /// inside the encryption over it, and whether they are all of the message: those are checked, with the keys `bytes` brings.
+    pub(crate) fn check_openpgp(
+        &mut self,
+        m: &Message,
+        bytes: &[u8],
+        parts: Option<&mailcraft_mime::SignedParts>,
+        inside: Option<(&[u8], &[u8], bool)>,
+    ) -> Found {
         let address = m.from.email.trim().to_lowercase();
         let from = one_from_field(bytes);
         let mut ring = pgp::KeyRing::new();
@@ -557,7 +591,10 @@ impl Session {
                 kept.of(at).iter().any(|k| k.format == SignatureFormat::OpenPgp && k.verified && k.fingerprint == shown)
                     || gnupg.contains(&(fp.to_hex(), at.to_string()))
             };
-            pgp::verify(bytes, &from, &ring, now, verified)
+            match inside {
+                Some((data, signatures, whole)) => Some(pgp::verify_inside(signatures, data, &from, &ring, now, whole, verified)),
+                None => pgp::verify(bytes, &from, &ring, now, verified),
+            }
         };
         // The keys were found, and what is kept is kept, by the From address the message was read
         // with; the check went by the one From field of its bytes. When the two aren't one
