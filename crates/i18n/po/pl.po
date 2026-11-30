@@ -13104,6 +13104,11 @@ msgstr "Otwiera w przeglądarce stronę zatwierdzania firmy Microsoft. Zaloguj s
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Otwiera go według adresu, tylko na tym komputerze: nie pojawi się w Outlooku ani na innych urządzeniach"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Opens the pages of Options"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
 #, fuzzy

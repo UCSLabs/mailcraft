@@ -144,7 +144,8 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     ui.add_space(12.0);
                     for (code, label, icon) in PAGES {
                         let active = app.ui.backstage_page == *code;
-                        if card_row(ui, t, icon, tl!(label), active) {
+                        // (Options opens a column of its own: its row says so.)
+                        if card_row(ui, t, icon, tl!(label), active, *code == "options") {
                             let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
                         }
                     }
@@ -152,10 +153,10 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     ui.painter().hline(full.min.x + 16.0..=full.max.x - 16.0, ui.cursor().min.y, Stroke::new(1.0, t.border_faint));
                     ui.add_space(10.0);
                     // What a tester looks for (D1), on the column of File.
-                    if card_row(ui, t, "report", tl!("Report a Problem"), false) {
+                    if card_row(ui, t, "report", tl!("Report a Problem"), false, false) {
                         let _ = app.run("ui.reportProblem", json!({}));
                     }
-                    if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false) {
+                    if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false, false) {
                         let _ = app.run("ui.copyDiagnostics", json!({}));
                     }
                 });
@@ -198,7 +199,7 @@ fn options_column(app: &mut MailApp, ui: &mut Ui, t: &Tokens, full: Rect) {
     let now = options_page(app);
     for (n, (code, label, icon)) in OPTION_PAGES.iter().enumerate() {
         let before = ui.cursor().min.y;
-        if card_row(ui, t, icon, tl!(label), *code == now) {
+        if card_row(ui, t, icon, tl!(label), *code == now, false) {
             let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": code}));
         }
         app.hit.add("optionsPage", n as u64, Rect::from_min_max(pos2(full.min.x + 10.0, before), pos2(full.max.x - 10.0, before + CARD_ROW_H)));
@@ -210,8 +211,10 @@ pub(crate) fn options_page(app: &MailApp) -> &'static str {
     OPTION_PAGES.iter().map(|(code, ..)| *code).find(|code| *code == app.ui.options_page).unwrap_or("general")
 }
 
-/// A row of File's column in the card look, `active` for the page in view; whether it was clicked.
-fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool) -> bool {
+/// A row of File's column in the card look, `active` for the page in view; `menu` for one that
+/// opens a column of its own (Options), which a chevron at its right end says. Whether it was
+/// clicked.
+fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool, menu: bool) -> bool {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CARD_ROW_H), Sense::hover());
     let r = row.shrink2(vec2(10.0, 0.0));
     let resp = ui.interact(r, ui.scope_id().with(("backstage_row", label)), Sense::click());
@@ -231,7 +234,14 @@ fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool) -> b
         ink,
     );
     let font = if active { semibold(13.5) } else { regular(13.5) };
-    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 38.0, r.center().y), r.width() - 44.0, label, font, ink);
+    let room = if menu { 26.0 } else { 0.0 };
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 38.0, r.center().y), r.width() - 44.0 - room, label, font, ink);
+    if menu {
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 16.0, r.center().y), vec2(14.0, 14.0)), "next", t.text_dim, t.text_dim);
+        if resp.hovered() {
+            resp.clone().on_hover_text(tl!("Opens the pages of Options"));
+        }
+    }
     resp.clicked()
 }
 
