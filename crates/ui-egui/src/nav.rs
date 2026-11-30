@@ -68,6 +68,10 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_module_bar(app, ui, &t);
+        return;
+    }
     egui::Panel::left("modules").exact_size(RAIL_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
@@ -109,6 +113,97 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             resp.on_hover_text(format!("{name}: {}", tl!("Pending development")));
         }
     });
+}
+
+/// The card look's module bar ([`Tokens::cards`]): its width, a module's button, the size of the
+/// name under its icon, and the square of File › Options at its foot.
+const CARD_RAIL_W: f32 = 68.0;
+const CARD_MODULE: egui::Vec2 = egui::Vec2::new(52.0, 50.0);
+const CARD_MODULE_NAME: f32 = 10.5;
+const CARD_SETTINGS: f32 = 38.0;
+
+/// The module bar of the card look: a strip down the window's whole left edge with a line along
+/// its right, MailCraft's mark at its top (in line with the title bar, beside which it stands),
+/// each module's icon with its name under it, the one in view on the accent's wash, and at its
+/// foot the button that opens File › Options.
+fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    // Beside the title bar, unless that is the band a Mac draws the window's buttons in.
+    let beside_title = crate::chrome::tabs_in_title(app, t);
+    egui::Panel::left("modules").exact_size(CARD_RAIL_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(
+        ui,
+        |ui| {
+            let full = ui.max_rect();
+            let edge = full.max.x - 0.5;
+            ui.painter().vline(edge, full.y_range(), Stroke::new(1.0, t.border));
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            if beside_title {
+                let (top, _) = ui.allocate_exact_size(vec2(CARD_RAIL_W, crate::chrome::CARD_TITLE_BAR), Sense::hover());
+                if let Some(icon) = crate::chrome::app_mark(ui.ctx()) {
+                    let mark = Rect::from_center_size(top.center(), vec2(30.0, 30.0));
+                    ui.painter().image(icon.id(), mark, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                ui.add_space(4.0);
+            } else {
+                ui.add_space(crate::theme::CARD_GAP);
+            }
+            for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
+                let (row, _) = ui.allocate_exact_size(vec2(CARD_RAIL_W, CARD_MODULE.y), Sense::hover());
+                let r = Rect::from_center_size(row.center(), CARD_MODULE);
+                let resp = ui.interact(r, ui.scope_id().with(("module", n)), Sense::click());
+                app.hit.add("module", n as u64, r);
+                let active = app.session.view.module == m;
+                let radius = f32::from(t.control_radius) + 2.0;
+                // Messages dragged over Calendar, Tasks or People are taken there (#873); Mail takes nothing.
+                let takes = dropped_as(m).is_some();
+                let dragged_over = takes && resp.dnd_hover_payload::<crate::mail_view::MessageDrag>().is_some();
+                if dragged_over {
+                    crate::drag_pointer::note_folder(ui.ctx(), true);
+                    app.hit.add("moduleDrop", n as u64, r);
+                    ui.painter().rect_filled(r, radius, t.hover);
+                    ui.painter().rect_stroke(r, radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                } else if active {
+                    ui.painter().rect_filled(r, radius, t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, radius, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                let ink = if active { t.accent_text } else { t.text_dim };
+                let name = tl!(m.label());
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 18.0), vec2(20.0, 20.0)), icon, ink, ink);
+                let font = if active { crate::theme::semibold(CARD_MODULE_NAME) } else { regular(CARD_MODULE_NAME) };
+                // Centred under the icon; a name too long for the button ends in an ellipsis.
+                let name_w = crate::theme::text_width(ui.painter(), name, &font, 0.0, ink);
+                if name_w <= r.width() - 4.0 {
+                    ui.painter().text(pos2(r.center().x, r.min.y + 38.0), egui::Align2::CENTER_CENTER, name, font, ink);
+                } else {
+                    paint_clipped(ui.painter(), pos2(r.min.x + 2.0, r.min.y + 38.0), r.width() - 4.0, name, font, ink);
+                }
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, name));
+                let sc = crate::widgets::shortcut_text(app, id);
+                if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
+                    drop_on_module(app, m, &drag.0);
+                }
+                if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
+                    let _ = app.run(id, json!({}));
+                }
+            }
+            // File › Options, at the foot.
+            let foot = Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS / 2.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
+            let resp = ui.interact(foot, ui.scope_id().with("module_options"), Sense::click());
+            app.hit.add("moduleOptions", 0, foot);
+            let on = app.ui.backstage && app.ui.backstage_page == "options";
+            if on {
+                ui.painter().rect_filled(foot, f32::from(t.control_radius), t.accent_soft);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+            }
+            let ink = if on { t.accent_text } else { t.text_dim };
+            icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "options", ink, ink);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+            if resp.on_hover_text(tl!("Options")).clicked() {
+                let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+            }
+        },
+    );
 }
 
 /// What a message let go over the module `m` becomes (#873): the kind `mail.itemFromMessage`
@@ -1114,8 +1209,17 @@ fn pane_top(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 /// brings it back, where the button that hid it was.
 pub fn folder_pane_strip(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    egui::Panel::left("folders_hidden").exact_size(STRIP_W).resizable(false).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
-        sheet(ui.painter(), ui.max_rect(), &t);
+    // In the card look a narrow card of its own, with a gap before the list.
+    let (w, frame) = if t.cards {
+        let gap = crate::theme::CARD_GAP;
+        (STRIP_W + gap, t.card(t.panel, egui::Margin { right: gap as i8, ..Default::default() }))
+    } else {
+        (STRIP_W, egui::Frame::NONE.fill(t.canvas))
+    };
+    egui::Panel::left("folders_hidden").exact_size(w).resizable(false).show_separator_line(!t.cards).frame(frame).show(ui, |ui| {
+        if !t.cards {
+            sheet(ui.painter(), ui.max_rect(), &t);
+        }
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.add_space(4.0);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
@@ -1142,12 +1246,19 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         .size_range(160.0..=420.0)
         .resizable(true)
         // In the dark the pane and the list beside it are told apart by their own colours; on a
-        // light window they are nearly one white, and a line parts them.
-        .show_separator_line(t.pane_rule)
-        .frame(egui::Frame::NONE.fill(t.canvas));
+        // light window they are nearly one white, and a line parts them. In the card look the pane
+        // is a card, with a gap before the list.
+        .show_separator_line(t.pane_rule && !t.cards)
+        .frame(if t.cards {
+            t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+        } else {
+            egui::Frame::NONE.fill(t.canvas)
+        });
     let shown = panel.show(ui, |ui| {
         // (After the sheet: the pane's background would paint over the row.)
-        sheet(ui.painter(), ui.max_rect(), &t);
+        if !t.cards {
+            sheet(ui.painter(), ui.max_rect(), &t);
+        }
         module_foot(app, ui);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         pane_top(app, ui, &t);

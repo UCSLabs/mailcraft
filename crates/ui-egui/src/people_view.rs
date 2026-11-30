@@ -40,13 +40,25 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let layout = list_layout(app, ui.ctx());
     keyboard(app, ui, &layout);
     keep_picked(app);
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    // In the card look each pane is a card, with a gap between it and the next.
+    let frame = if t.cards {
+        t.card(t.surface, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+    } else {
+        egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border))
+    };
     let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
-        list(app, ui, &layout);
-    });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui, layout.total));
+    egui::Panel::left("people_list")
+        .default_size(320.0f32.min(max))
+        .size_range(240.0..=max)
+        .resizable(true)
+        .show_separator_line(!t.cards)
+        .frame(frame)
+        .show(ui, |ui| {
+            crate::nav::module_foot(app, ui);
+            list(app, ui, &layout);
+        });
+    let page = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(page).show(ui, |ui| card(app, ui, layout.total));
 }
 
 /// The contacts picked together are those still there and in the list, and only while the

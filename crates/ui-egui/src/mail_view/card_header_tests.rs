@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The header above the message list in the card look: the folder's name and its counts, All,
+//! Unread and a third filter as a segmented control, and the menu of how the list is arranged.
+
+use egui_kittest::kittest::Queryable as _;
+use mailcraft_engine::{Filter, Session, SortBy};
+use serde_json::json;
+
+use super::*;
+use crate::Services;
+
+/// Wednesday 2026-10-14 16:00 UTC.
+const NOW: i64 = 1_791_993_600;
+
+type Window = egui_kittest::Harness<'static, MailApp>;
+
+fn window() -> Window {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(4);
+    let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    harness.run_steps(3);
+    harness
+}
+
+fn at(h: &Window, kind: &str, id: u64) -> Rect {
+    h.state().hit.rect(kind, id).unwrap_or_else(|| panic!("no {kind} {id} on screen"))
+}
+
+fn click(h: &mut Window, pos: egui::Pos2) {
+    crate::people_view::testing::click(h, pos, egui::PointerButton::Primary, 1);
+    h.run_steps(3);
+}
+
+fn filter(h: &Window) -> Filter {
+    h.state().session.view.filter
+}
+
+#[test]
+fn the_header_names_the_folder_and_its_filters_are_a_segmented_control() {
+    let mut h = window();
+    assert!(crate::theme::Tokens::get(&h.ctx).cards, "the light theme is the card look");
+    let header = at(&h, "listHeader", 0);
+    // All, Unread and Flagged, side by side, between the folder's name and the menu.
+    let (all, unread, flagged, menu) = (at(&h, "listTab", 0), at(&h, "listTab", 1), at(&h, "listTab", 2), at(&h, "listSort", 0));
+    assert!(header.min.x + 100.0 < all.min.x && all.max.x <= unread.min.x && unread.max.x <= flagged.min.x && flagged.max.x < menu.min.x);
+    assert!(menu.max.x <= header.max.x && header.contains(all.center()) && header.contains(menu.center()));
+    assert!(h.query_by_label("Flagged").is_some());
+    click(&mut h, unread.center());
+    assert_eq!(filter(&h), Filter::Unread);
+    click(&mut h, flagged.center());
+    assert_eq!(filter(&h), Filter::Flagged);
+    click(&mut h, all.center());
+    assert_eq!(filter(&h), Filter::All);
+    // A filter that has no place of its own is the third while it is in use.
+    h.state_mut().execute("view.filter", json!({"value": "attachments"})).unwrap();
+    h.run_steps(3);
+    let segment = |h: &Window, label: &str| h.query_by_role_and_label(egui::accesskit::Role::RadioButton, label).is_some();
+    assert!(segment(&h, "Has Attachments") && !segment(&h, "Flagged"));
+}
+
+#[test]
+fn the_menu_arranges_and_filters_the_list() {
+    let mut h = window();
+    let menu = at(&h, "listSort", 0).center();
+    click(&mut h, menu);
+    for label in ["Subject", "Reverse Sort", "Show as Conversations", "Has Attachments", "To Me"] {
+        assert!(h.query_all_by_label_contains(label).next().is_some(), "the menu offers {label}");
+    }
+    h.get_by_label_contains("Subject").click();
+    h.run_steps(4);
+    assert_eq!(h.state().session.view.sort, SortBy::Subject);
+}
+
+#[test]
+fn the_counts_say_how_many_are_listed_and_unread() {
+    let mut h = window();
+    let shown = mailcraft_engine::list::listed(&h.state_mut().session.rows());
+    let said = card_list_counts(h.state_mut());
+    assert!(said.starts_with(&shown.to_string()) && said.contains("unread"), "{said}");
+    assert_eq!(card_list_title(h.state()), "Inbox");
+    h.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
+    assert_eq!(card_list_title(h.state()), "Results");
+    assert!(card_list_counts(h.state_mut()).ends_with("found"));
+}

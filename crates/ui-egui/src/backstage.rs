@@ -19,8 +19,16 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("about", "About", "help"),
 ];
 
+/// File's column in the card look: its width, a page's row, and the size of the names.
+const CARD_COLUMN_W: f32 = 232.0;
+const CARD_ROW_H: f32 = 34.0;
+
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_show(app, ui, &t);
+        return;
+    }
     let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
     // The column of pages: the accent with its ink on a light window; in the dark a neutral
     // column, where the accent only marks the page in view.
@@ -71,19 +79,109 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
         .show(ui, |ui| {
             ui.add_space(top);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                // Never more than is on screen: egui would lay the page out wider and cut it off.
-                ui.set_max_width(ui.available_width().min(760.0));
-                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                match app.ui.backstage_page.as_str() {
-                    "open" => open(app, ui, &t),
-                    "options" => options(app, ui, &t),
-                    "signatures" => crate::signatures::page(app, ui, &t),
-                    "about" => about(app, ui, &t),
-                    _ => info(app, ui, &t),
-                }
-            });
+            page(app, ui, &t);
         });
+}
+
+/// The page in view, in a scrolling column no wider than 760.
+fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        // Never more than is on screen: egui would lay the page out wider and cut it off.
+        ui.set_max_width(ui.available_width().min(760.0));
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        match app.ui.backstage_page.as_str() {
+            "open" => open(app, ui, t),
+            "options" => options(app, ui, t),
+            "signatures" => crate::signatures::page(app, ui, t),
+            "about" => about(app, ui, t),
+            _ => info(app, ui, t),
+        }
+    });
+}
+
+/// File view in the card look ([`Tokens::cards`]): one card under the title bar, beside the
+/// module bar, with the column of pages down its left (File and the arrow back to the mailbox at
+/// its top, Report a Problem and Copy Diagnostics at its foot) and the page in view beside it.
+fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let gap = crate::theme::CARD_GAP as i8;
+    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::same(gap))).show(ui, |ui| {
+        t.card(t.surface, egui::Margin::ZERO).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            egui::Panel::left("backstage_nav").exact_size(CARD_COLUMN_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(
+                ui,
+                |ui| {
+                    let full = ui.max_rect();
+                    ui.painter().vline(full.max.x - 0.5, full.y_range(), Stroke::new(1.0, t.border_faint));
+                    ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+                    ui.add_space(16.0);
+                    // File, and the arrow back to the mailbox.
+                    let (r, resp) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::click());
+                    let back = r.shrink2(vec2(10.0, 0.0));
+                    app.hit.add("backstageBack", 0, back);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Back")));
+                    if resp.hovered() {
+                        ui.painter().rect_filled(back, f32::from(t.control_radius), t.hover);
+                    }
+                    icons::paint(
+                        ui.painter(),
+                        Rect::from_center_size(pos2(back.min.x + 16.0, r.center().y), vec2(17.0, 17.0)),
+                        "previous",
+                        t.icon,
+                        t.icon,
+                    );
+                    ui.painter().text(pos2(back.min.x + 34.0, r.center().y), Align2::LEFT_CENTER, tl!("File"), semibold(15.0), t.text);
+                    if resp.on_hover_text(tl!("Back")).clicked() {
+                        let _ = app.run("ui.backstage", json!({"value": false}));
+                    }
+                    ui.add_space(12.0);
+                    for (code, label, icon) in PAGES {
+                        let active = app.ui.backstage_page == *code;
+                        if card_row(ui, t, icon, tl!(label), active) {
+                            let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
+                        }
+                    }
+                    ui.add_space(10.0);
+                    ui.painter().hline(full.min.x + 16.0..=full.max.x - 16.0, ui.cursor().min.y, Stroke::new(1.0, t.border_faint));
+                    ui.add_space(10.0);
+                    // What a tester looks for (D1), on the column of File.
+                    if card_row(ui, t, "report", tl!("Report a Problem"), false) {
+                        let _ = app.run("ui.reportProblem", json!({}));
+                    }
+                    if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false) {
+                        let _ = app.run("ui.copyDiagnostics", json!({}));
+                    }
+                },
+            );
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 40, right: 32, top: 28, bottom: 16 }))
+                .show(ui, |ui| page(app, ui, t));
+        });
+    });
+}
+
+/// A row of File's column in the card look, `active` for the page in view; whether it was clicked.
+fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool) -> bool {
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CARD_ROW_H), Sense::hover());
+    let r = row.shrink2(vec2(10.0, 0.0));
+    let resp = ui.interact(r, ui.scope_id().with(("backstage_row", label)), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
+    let radius = f32::from(t.control_radius);
+    if active {
+        ui.painter().rect_filled(r, radius, t.accent_soft);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(r, radius, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    let ink = if active { t.accent_soft_text } else { t.text };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(r.min.x + 20.0, r.center().y), vec2(16.0, 16.0)),
+        icon,
+        if active { ink } else { t.icon },
+        ink,
+    );
+    let font = if active { semibold(13.5) } else { regular(13.5) };
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 38.0, r.center().y), r.width() - 44.0, label, font, ink);
+    resp.clicked()
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {

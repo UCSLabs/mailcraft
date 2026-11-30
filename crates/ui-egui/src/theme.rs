@@ -293,7 +293,18 @@ pub struct Tokens {
     /// A selected row of the message list is marked by a bar in the accent down its left edge
     /// instead of an outline round it (#1203).
     pub row_bar: bool,
+    /// The window as cards on its own grey (the light and dark themes; not Classic Light): the
+    /// module bar runs the window's whole height with the modules named under their icons, the
+    /// tabs stand in the title bar, the ribbon is a card of its own, every pane is a card with a
+    /// gap round it, and what the status bar said is said in the title bar and at the top of the
+    /// panes ([`CARD_GAP`], [`Tokens::card`]).
+    pub cards: bool,
 }
+
+/// The gap between two cards, and between a card and the window's edge ([`Tokens::cards`]).
+pub const CARD_GAP: f32 = 10.0;
+/// How round a card's corners are ([`Tokens::cards`]).
+pub const CARD_RADIUS: u8 = 12;
 
 impl Tokens {
     /// The light palette: a cool grey window, white and near-white sheets, a blue accent.
@@ -301,10 +312,11 @@ impl Tokens {
     /// The window's own background (title bar, tab strip, module bar, status bar, and what shows
     /// between the panes) is one grey; the ribbon is a card on it and the panes sit beside it.
     pub fn light() -> Self {
-        let window = c(0xF2, 0xF4, 0xF7);
-        let panel = c(0xF8, 0xF9, 0xFB);
+        let window = c(0xEE, 0xF0, 0xF3);
+        // The panes are white cards on the window's grey.
+        let panel = Color32::WHITE;
         let surface = Color32::WHITE;
-        let border = c(0xDD, 0xE2, 0xEA);
+        let border = c(0xE1, 0xE4, 0xE9);
         let text = c(0x1D, 0x23, 0x30);
         let hover = c(0xE8, 0xEC, 0xF2);
         let accent = c(0x0F, 0x68, 0xF0);
@@ -319,7 +331,8 @@ impl Tokens {
             title_bar: window,
             ribbon: Color32::WHITE,
             tab_strip: window,
-            nav: window,
+            // The module bar is a white strip down the window's left edge.
+            nav: surface,
             canvas: window,
             panel,
             surface,
@@ -394,12 +407,13 @@ impl Tokens {
             ink_on_light: text,
             avatar_shade: 1.0,
             dense: false,
-            sheet_radius: 8,
-            control_radius: 6,
+            sheet_radius: CARD_RADIUS,
+            control_radius: 8,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: true,
         }
     }
     /// The dark palette: neutral greys, window to folder pane to list to ribbon, as in the other
@@ -424,9 +438,11 @@ impl Tokens {
             high_contrast: false,
             sender_dark: false,
             title_bar: window,
-            ribbon,
+            // A card like the panes; menus keep their own step up.
+            ribbon: surface,
             tab_strip: window,
-            nav: window,
+            // The module bar is a strip of the panes' grey down the window's left edge.
+            nav: panel,
             canvas: window,
             panel,
             surface,
@@ -501,14 +517,21 @@ impl Tokens {
             ink_on_light: surface,
             avatar_shade: 0.9,
             dense: false,
-            sheet_radius: 8,
-            control_radius: 6,
+            sheet_radius: CARD_RADIUS,
+            control_radius: 8,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: true,
         }
     }
+    /// A pane as a card of the card look ([`Tokens::cards`]): `fill` with a line round it and round
+    /// corners, and `after` kept clear outside it (the gap before the next card).
+    pub fn card(&self, fill: Color32, after: egui::Margin) -> egui::Frame {
+        egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, self.border)).corner_radius(CARD_RADIUS).outer_margin(after)
+    }
+
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
     /// light half by the theme egui is on; the built-in palette before any is installed.
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -1838,7 +1861,9 @@ mod tests {
             for (a, b) in [(t.selection, t.panel), (t.selection, t.surface), (t.selection, t.hover), (t.hover, t.panel), (t.hover, t.ribbon)] {
                 assert_ne!(a, b, "{theme}");
             }
-            assert!([t.tab_strip, t.nav, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
+            assert!([t.tab_strip, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
+            // (The card look's module bar is a strip of the panes' colour.)
+            assert!(t.cards || t.nav == t.title_bar, "{theme}: the module bar is the window's own colour");
             assert_ne!(t.ribbon, t.title_bar, "{theme}: the ribbon is a band on the window");
         }
     }

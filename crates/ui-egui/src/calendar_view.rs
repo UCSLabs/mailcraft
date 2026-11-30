@@ -115,7 +115,8 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     if app.session.view.folder_pane {
         side_pane(app, ui);
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
+    let grid = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(grid).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut frame = Frame::begin(ui);
         header(app, ui);
@@ -1149,7 +1150,13 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
         .default_size(width)
         .size_range(200.0..=360.0)
         .resizable(true)
-        .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)));
+        // In the card look a card, with a gap before the grid.
+        .show_separator_line(!t.cards)
+        .frame(if t.cards {
+            t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+        } else {
+            egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border))
+        });
     panel.show(ui, |ui| {
         crate::nav::module_foot(app, ui);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -7677,6 +7684,10 @@ mod tests {
     fn the_time_scale_sets_the_rows_and_what_a_click_picks() {
         use egui::Key;
         let mut rig = Rig::sample();
+        // (Measured in Classic Light: after a change of scale the hours go on easing for more than
+        // a second in either look, and the card look's taller grid takes the pick past the
+        // window's foot before they settle. The card look draws every scale below.)
+        rig.run("ui.theme", json!({"value": "classicLight"}));
         rig.run("view.week", json!({}));
         let wednesday = d(2026, 10, 14);
         let tall = |rig: &Rig| rig.at("Design review").height();
@@ -7690,6 +7701,8 @@ mod tests {
         rig.frames(2);
         // A quarter of an hour a row: the hour is four rows, a click picks a quarter of an hour.
         rig.run("view.timeScale", json!({"minutes": 15}));
+        // (The hours may still be scrolling into place: let them settle, then measure.)
+        rig.frames(60);
         let block = rig.at("Design review");
         assert!((block.height() - (4.0 * ROW_H - 2.0)).abs() < 1.0, "{block:?}");
         rig.click(pos2(block.center().x, block.min.y - 2.0 * ROW_H + 8.0), 1);

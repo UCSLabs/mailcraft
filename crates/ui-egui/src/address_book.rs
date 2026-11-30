@@ -489,13 +489,25 @@ impl MailApp {
 /// of the one chosen.
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    // In the card look each pane is a card, with a gap between it and the next.
+    let frame = if t.cards {
+        t.card(t.surface, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+    } else {
+        egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border))
+    };
     let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
-        list(app, ui);
-    });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui));
+    egui::Panel::left("people_list")
+        .default_size(320.0f32.min(max))
+        .size_range(240.0..=max)
+        .resizable(true)
+        .show_separator_line(!t.cards)
+        .frame(frame)
+        .show(ui, |ui| {
+            crate::nav::module_foot(app, ui);
+            list(app, ui);
+        });
+    let page = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(page).show(ui, |ui| card(app, ui));
 }
 
 /// The choice of what People lists, at the top of its pane: the contacts (of all accounts, of

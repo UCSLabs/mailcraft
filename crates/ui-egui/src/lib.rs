@@ -1166,7 +1166,8 @@ impl Default for UiState {
             people_account_address: String::new(),
             signature_files: Default::default(),
             folder_pane_width: 230.0,
-            list_width: 380.0,
+            // (The list's card and the gap after it: 380 of list.)
+            list_width: 392.0,
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
@@ -2473,7 +2474,7 @@ impl MailApp {
         self.ui.tab = "Home".into();
         self.ui.backstage_page = "info".into();
         self.ui.folder_pane_width = if self.ui.folder_pane_width.is_finite() { self.ui.folder_pane_width.clamp(150.0, 500.0) } else { 230.0 };
-        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 380.0 };
+        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 392.0 };
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
         (self.ui.sync_panel_width, self.ui.sync_panel_height) = sync_panel::sane_size(self.ui.sync_panel_width, self.ui.sync_panel_height);
@@ -6196,14 +6197,22 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
-        if self.ui.backstage {
+        if self.ui.backstage && !t.cards {
             backstage::show(self, ui);
         } else {
+            // In the card look the module bar runs the window's whole height, beside the title bar
+            // too, and there is no status bar: the title bar and the panes say what it said.
+            let rail_first = chrome::tabs_in_title(self, &t);
+            if rail_first {
+                nav::module_bar(self, ui);
+            }
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
             chrome::sync_bar_rest(self, ui.ctx());
-            chrome::status_bar(self, ui);
+            if !t.cards {
+                chrome::status_bar(self, ui);
+            }
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
@@ -6212,14 +6221,28 @@ impl MailApp {
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
-            ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            if !rail_first {
+                nav::module_bar(self, ui);
+            }
+            if self.ui.backstage {
+                // File view in the card look: a card under the title bar, the module bar beside it.
+                backstage::show(self, ui);
+            } else {
+                ribbon::show(self, ui);
+                // The panes: cards with a gap round them in the card look.
+                let gap = if t.cards { theme::CARD_GAP as i8 } else { 0 };
+                // (The ribbon leaves a gap under itself; folded away, the panes keep one under the title bar.)
+                let top = if self.ui.ribbon_collapsed { gap } else { 0 };
+                let margin = egui::Margin { left: gap, right: gap, top, bottom: gap };
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+                    match self.session.view.module {
+                        mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                        mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                        mailcraft_engine::Module::People => people_view::show(self, ui),
+                        mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                    }
+                });
+            }
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

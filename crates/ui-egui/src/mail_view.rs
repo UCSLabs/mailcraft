@@ -122,17 +122,27 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let composing = crate::windows::compose_window::pane_compose(app).is_some_and(|c| app.session.compose_id() == Some(c));
     let pane = app.session.view.reading_pane;
     // The list takes the whole width when the reading pane is off, unless a message is being written.
+    // In the card look each pane is a card, with a gap between it and the next.
+    let gap = crate::theme::CARD_GAP as i8;
+    let card =
+        |after: egui::Margin| if t.cards { t.card(t.surface, after) } else { egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border)) };
     if pane == Pane::Off && !composing {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| list(app, ui));
+        let frame = if t.cards { card(egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| list(app, ui));
         return;
     }
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    let frame = card(if pane == Pane::Bottom {
+        egui::Margin { bottom: gap, ..Default::default() }
+    } else {
+        egui::Margin { right: gap, ..Default::default() }
+    });
     if pane == Pane::Bottom {
         let max = (ui.available_height() - 140.0).max(160.0);
         let h = if app.ui.list_height > 0.0 { app.ui.list_height } else { (ui.available_height() * 0.42).clamp(140.0, 520.0) };
         // The splitter under the list: egui names a panel's resize handle after the panel.
         let splitter = ui.scope_id().with_salt(egui::IdSalt::new("message_list")).with("__resize");
         let shown = egui::Panel::top("message_list")
+            .show_separator_line(!t.cards)
             .default_size(h.min(max))
             .size_range(120.0..=max)
             .resizable(true)
@@ -149,6 +159,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
         let shown = egui::Panel::left("message_list")
+            .show_separator_line(!t.cards)
             .default_size(app.ui.list_width.min(max))
             .size_range(240.0..=max)
             .resizable(true)
@@ -156,7 +167,8 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             .show(ui, |ui| list(app, ui));
         app.ui.list_width = shown.response.rect.width();
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
+    let reading = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(reading).show(ui, |ui| {
         if composing {
             // Each message being written has fields of its own (#286): two never share a caret.
             let compose = app.session.compose_id();
@@ -291,12 +303,133 @@ fn direction_label(sort: SortBy, descending: bool) -> &'static str {
     }
 }
 
+/// The menu of how the list is arranged: the arrangements, Reverse Sort, conversations, and the
+/// filters.
+fn sort_menu(ui: &mut Ui, app: &mut MailApp) {
+    let (sort, filter) = (app.session.view.sort, app.session.view.filter);
+    ui.set_min_width(170.0);
+    for s in SortBy::ALL {
+        crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
+    }
+    ui.separator();
+    crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
+    let conv = app.session.view.conversations;
+    crate::widgets::mi_check(ui, app, "Show as Conversations", conv, "view.conversations", json!({}));
+    // The filters that have no tab of their own.
+    ui.separator();
+    for f in Filter::ALL {
+        crate::widgets::mi_check(ui, app, f.label(), f == filter, "view.filter", json!({"value": f}));
+    }
+}
+
+/// The card look's header above the list ([`Tokens::cards`]): its height.
+const CARD_HEADER_H: f32 = 48.0;
+
+/// The header above the list in the card look: the folder's name with how many messages it lists
+/// and how many of those are unread, then All, Unread and a third filter (Flagged, or the one in
+/// use that has no place of its own) as a segmented control, and the button of the menu of how
+/// the list is arranged and filtered.
+fn card_list_header(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), CARD_HEADER_H), Sense::hover());
+    app.hit.add("listHeader", 0, r);
+    let mid = r.min.y + 26.0;
+    // The menu of how the list is arranged and filtered.
+    let (sort, descending) = (app.session.view.sort, app.session.view.sort_descending);
+    let menu = Rect::from_center_size(pos2(r.max.x - 14.0 - 13.0, mid), vec2(26.0, 26.0));
+    let mresp = ui.interact(menu, ui.scope_id().with("list_sort"), Sense::click());
+    app.hit.add("listSort", 0, menu);
+    if mresp.hovered() {
+        ui.painter().rect_filled(menu, f32::from(t.control_radius), if mresp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    icons::paint(ui.painter(), Rect::from_center_size(menu.center(), vec2(16.0, 16.0)), "sort", t.text_dim, t.accent);
+    let tip = format!("{} · {}", sort_label(sort), direction_label(sort, descending));
+    mresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    let mresp = mresp.on_hover_text(&tip);
+    egui::Popup::menu(&mresp).show(|ui| sort_menu(ui, app));
+    // All, Unread and a third filter.
+    let filter = app.session.view.filter;
+    let third = if matches!(filter, Filter::All | Filter::Unread) { Filter::Flagged } else { filter };
+    let filters = [Filter::All, Filter::Unread, third];
+    let labels: Vec<&str> = filters.iter().map(|f| tl!(f.label())).collect();
+    let chosen = filters.iter().position(|f| *f == filter).unwrap_or(0);
+    let seg_w: f32 =
+        labels.iter().map(|l| ui.ctx().fonts_mut(|f| f.layout_no_wrap(l.to_string(), semibold(12.5), t.text).size().x) + 16.0).sum::<f32>() + 4.0;
+    let seg = Rect::from_min_size(pos2(menu.min.x - 8.0 - seg_w, mid - 12.0), vec2(seg_w, 24.0));
+    // The filters keep their place before the folder's name does: the name is cut short first.
+    let title_end = if seg.min.x >= r.min.x + 12.0 {
+        let id = ui.scope_id().with("list_filters");
+        // (A child of its own, which moves nothing of the list's under it.)
+        let shown = crate::widgets::segmented(&mut ui.new_child(egui::UiBuilder::new().max_rect(seg)), id, &labels, chosen, 24.0, 12.5);
+        for (n, (f, resp)) in filters.iter().zip(&shown.1).enumerate() {
+            app.hit.add("listTab", n as u64, resp.rect);
+            if resp.clicked() && *f != filter {
+                let _ = app.run("view.filter", json!({"value": f}));
+            }
+        }
+        seg.min.x - 10.0
+    } else {
+        menu.min.x - 8.0
+    };
+    // The folder's name, and its counts beside it.
+    let title = card_list_title(app);
+    let left = r.min.x + 18.0;
+    let room = (title_end - left).max(0.0);
+    let w = if room > 24.0 { paint_clipped(ui.painter(), pos2(left, mid), room, &title, semibold(17.0), t.text) } else { 0.0 };
+    let counted = card_list_counts(app);
+    if left + w + 8.0 < title_end - 20.0 {
+        paint_clipped(ui.painter(), pos2(left + w + 8.0, mid + 1.0), title_end - left - w - 8.0, &counted, regular(12.0), t.text_dim);
+    }
+}
+
+/// What the card look's list header is named: the folder in view, every account's folder of a
+/// kind (#625), or the results of a search.
+fn card_list_title(app: &MailApp) -> String {
+    if !app.session.view.search.trim().is_empty() {
+        return tl!("Results").to_string();
+    }
+    if let Some(kind) = mailcraft_engine::unified::of(&app.session) {
+        return crate::nav::unified_name(kind).to_string();
+    }
+    app.session.mailbox.folder(app.session.view.folder).map_or(tl!("Mail"), crate::nav::folder_name).to_string()
+}
+
+/// The counts beside the card look's list header: how many messages the list has (how many were
+/// found, in a search), and how many
+/// of the folder's are unread (of the Gmail category in view, #911; of every account's folder of
+/// a kind, #625).
+fn card_list_counts(app: &mut MailApp) -> String {
+    let shown = mailcraft_engine::list::listed(&app.session.rows());
+    // (The bare number beside the folder's name, as a count pill has it.)
+    let items = shown.to_string();
+    if !app.session.view.search.trim().is_empty() {
+        return tln!(shown, "{n} found", "{n} found");
+    }
+    let folder = app.session.view.folder;
+    let counts = app.session.folder_counts();
+    let unread = match mailcraft_engine::gmail::in_view(&app.session) {
+        Some(category) => counts.gmail(folder, category).unread,
+        None => match mailcraft_engine::unified::in_view(&app.session) {
+            Some(folders) => folders.iter().map(|f| counts.unread(*f)).sum(),
+            None => counts.unread(folder),
+        },
+    };
+    if unread == 0 {
+        return items;
+    }
+    crate::i18n::fmt(tl!("{items} · {unread}"), &[("items", &items), ("unread", &tln!(unread, "{n} unread", "{n} unread"))])
+}
+
 /// The header above the list: All and Unread as tabs on the left (the filter in use in the
 /// accent colour, with a line under it), and on the right how the list is arranged, with the
 /// arrow that turns it over. The folder's name is in the window's title and in the folder pane.
 fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_list_header(app, ui, &t);
+        return;
+    }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER_H), Sense::hover());
+    app.hit.add("listHeader", 0, r);
     let rows_end = r.max.x - lane_width(app);
 
     // The arrow: up while the list starts where its arrangement naturally starts (the newest,
@@ -328,21 +461,7 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let line = Stroke::new(1.2, t.text);
     ui.painter().line(vec![chevron + vec2(-4.5, -2.5), chevron + vec2(0.0, 2.5), chevron + vec2(4.5, -2.5)], line);
     let filter = app.session.view.filter;
-    egui::Popup::menu(&sresp).show(|ui| {
-        ui.set_min_width(170.0);
-        for s in SortBy::ALL {
-            crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
-        }
-        ui.separator();
-        crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
-        let conv = app.session.view.conversations;
-        crate::widgets::mi_check(ui, app, "Show as Conversations", conv, "view.conversations", json!({}));
-        // The filters that have no tab of their own.
-        ui.separator();
-        for f in Filter::ALL {
-            crate::widgets::mi_check(ui, app, f.label(), f == filter, "view.filter", json!({"value": f}));
-        }
-    });
+    egui::Popup::menu(&sresp).show(|ui| sort_menu(ui, app));
 
     // The tabs. A filter that has none (Flagged, Has Attachments, To Me) shows as a third one
     // while it is in use.
@@ -1118,7 +1237,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             let bar = Rect::from_min_max(pos2(left, card.min.y), pos2(left + ROW_BAR_W, card.max.y));
             p.rect_filled(bar, corner.min(ROW_BAR_W / 2.0), edge);
             app.hit.add("messageSelectionBar", row.id, bar);
-        } else {
+        } else if !t.cards {
+            // (In the card look the fill alone marks it.)
             p.rect_stroke(card, corner, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
         }
     }
@@ -1140,7 +1260,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     } else if read_resp.hovered() {
         p.circle_stroke(dot, 3.5, Stroke::new(1.2, t.selection_edge_unfocused));
     }
-    if !selected {
+    // (In the card look the rows are parted by their own air, not by lines.)
+    if !selected && !t.cards {
         p.line_segment([pos2(body.min.x + 12.0, rect.max.y - 0.5), pos2(rect.max.x - 10.0, rect.max.y - 0.5)], Stroke::new(1.0, t.rule));
     }
     // Where mail of several accounts is listed together, a stripe of its account's colour down
@@ -1177,8 +1298,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     } else {
         m.from.display().to_string()
     };
-    // The picture (or the initials) of who wrote it, or of who it went to.
-    let pictured = app.ui.sender_images && !one;
+    // The picture (or the initials) of who wrote it, or of who it went to: the initials always in
+    // the card look, a picture only when the owner turned sender images on.
+    let pictured = (app.ui.sender_images || t.cards) && !one;
     // A message under its open conversation starts a step further in (#503).
     let text_left = TEXT_LEFT + if row.under.is_some() { UNDER_INDENT } else { 0.0 };
     if pictured {
@@ -1551,6 +1673,8 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
 #[cfg(test)]
 mod account_stripe_tests;
 #[cfg(test)]
+mod card_header_tests;
+#[cfg(test)]
 mod density_tests;
 #[cfg(test)]
 mod focus_stays_tests;
@@ -1767,11 +1891,11 @@ mod tests {
         let mut harness = window(app(), (1280.0, 800.0));
         let rows = drawn(&mut harness);
         let (row, rect) = rows[3].clone();
-        let list = at(&harness, "listTab", 0).min.x - (TEXT_LEFT - 1.0);
+        let list = at(&harness, "listHeader", 0).min.x;
         assert_eq!(rect.min.x, list, "a row starts at the list's edge");
         assert_eq!(rect.height(), ROW_H);
         // Under the header, with its heading: nothing of the list is above the header's end.
-        let header_end = at(&harness, "listTab", 0).max.y;
+        let header_end = at(&harness, "listHeader", 0).max.y;
         assert_eq!(rows[0].1.min.y, header_end + GROUP_H);
 
         let strip = at(&harness, "messageRead", row.id);
@@ -1804,9 +1928,8 @@ mod tests {
         assert_eq!(harness.state().session.sel.focus(), Some(row.id));
 
         // The scroll bar's lane is right of every row, inside the list.
-        let rows_end = rect.max.x;
-        let sort = at(&harness, "listSort", 1);
-        assert!(sort.max.x <= rows_end && sort.min.x > at(&harness, "listSort", 0).min.x);
+        let list = at(&harness, "listHeader", 0);
+        assert!((list.max.x - rect.max.x - SCROLL_LANE).abs() < 0.5, "{rect:?} in {list:?}");
     }
 
     /// The header: All and Unread are tabs that run `view.filter`; a filter without a tab shows
@@ -1814,7 +1937,12 @@ mod tests {
     /// other filters), and the arrow turns the list over (`view.reverseSort`).
     #[test]
     fn the_header_filters_and_arranges_the_list() {
-        let mut harness = window(app(), (1280.0, 800.0));
+        // (Classic Light's header: the card look's has `card_header_tests`. Wide enough for the
+        // third tab with Classic Light's own sizes.)
+        let mut a = app();
+        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+        a.ui.list_width = 420.0;
+        let mut harness = window(a, (1280.0, 800.0));
         let filter = |harness: &Window| harness.state().session.view.filter;
         let tab = |harness: &Window, n: u64| harness.state().hit.rect("listTab", n);
         assert_eq!(filter(&harness), Filter::All);
@@ -1882,6 +2010,7 @@ mod tests {
 
         // In a list too narrow for every tab, the one in use is the one that stays.
         let mut a = app();
+        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         a.ui.list_width = 240.0;
         a.execute("view.filter", json!({"value": "attachments"})).unwrap();
         let narrow = window(a, (760.0, 800.0));

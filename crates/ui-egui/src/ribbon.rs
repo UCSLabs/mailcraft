@@ -72,7 +72,18 @@ struct Sizes {
 
 impl Sizes {
     fn of(t: &Tokens) -> Sizes {
-        if t.dense {
+        if t.cards {
+            // Right under the title bar, and a card's gap above the panes.
+            Sizes {
+                band: BAND_H,
+                button: BUTTON_H,
+                pad: PAD,
+                label_gap: LABEL_GAP,
+                label: LABEL_SIZE,
+                top_gap: 0.0,
+                sheet_gap: crate::theme::CARD_GAP,
+            }
+        } else if t.dense {
             Sizes { band: 40.0, button: 28.0, pad: 6.0, label_gap: 6.0, label: 12.0, top_gap: 3.0, sheet_gap: 4.0 }
         } else {
             Sizes { band: BAND_H, button: BUTTON_H, pad: PAD, label_gap: LABEL_GAP, label: LABEL_SIZE, top_gap: TOP_GAP, sheet_gap: SHEET_GAP }
@@ -2445,14 +2456,36 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
         pending_tip(main, item);
         return;
     }
-    if on {
+    // The card look's one button in the accent at the start of the row (`primary`).
+    let filled = on && t.cards && primary(item);
+    if filled {
+        let shade = Tokens::away_from(t.on_accent);
+        let fill = |r: &egui::Response| {
+            if r.is_pointer_button_down_on() {
+                t.accent.lerp_to_gamma(shade, 0.2)
+            } else if r.hovered() {
+                t.accent.lerp_to_gamma(shade, 0.12)
+            } else {
+                t.accent
+            }
+        };
+        ui.painter().rect_filled(rect, f32::from(t.control_radius), t.accent);
+        ui.painter().rect_filled(main_rect, f32::from(t.control_radius), fill(&main));
+    } else if on {
         bg(ui, main_rect, &main, item.checked, t);
     }
-    let (ink, accent, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
+    let (ink, accent, text) = if filled {
+        (t.on_accent, t.on_accent, t.on_accent)
+    } else if on {
+        (t.icon, t.accent, t.text)
+    } else {
+        (t.text_disabled, t.text_disabled, t.text_disabled)
+    };
     let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
     icons::paint(ui.painter(), icon, item.icon, ink, accent);
     if labelled {
-        ui.painter().text(pos2(icon.max.x + sizes.label_gap, rect.center().y), Align2::LEFT_CENTER, item.name(), regular(sizes.label), text);
+        let font = if filled { semibold(sizes.label) } else { regular(sizes.label) };
+        ui.painter().text(pos2(icon.max.x + sizes.label_gap, rect.center().y), Align2::LEFT_CENTER, item.name(), font, text);
     }
     let Some((command, params)) = &item.command else {
         // The whole button opens its menu.
@@ -2475,13 +2508,31 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     if item.menu != Some(Menu::RecentAttachments) {
         app.hit.add("ribbonMenu", hit_id(item.key), drop_rect);
     }
-    bg(ui, drop_rect, &drop, false, t);
-    drop_mark(ui, drop_rect.center(), t.icon);
+    if filled {
+        // A hair of the accent's ink parts the two halves of the button in the accent.
+        let shade = Tokens::away_from(t.on_accent);
+        if drop.hovered() {
+            let tint = if drop.is_pointer_button_down_on() { 0.2 } else { 0.12 };
+            ui.painter().rect_filled(drop_rect, f32::from(t.control_radius), t.accent.lerp_to_gamma(shade, tint));
+        }
+        let x = drop_rect.min.x.floor() + 0.5;
+        ui.painter().vline(x, drop_rect.shrink2(vec2(0.0, 8.0)).y_range(), Stroke::new(1.0, t.on_accent.gamma_multiply(0.35)));
+        drop_mark(ui, drop_rect.center(), t.on_accent);
+    } else {
+        bg(ui, drop_rect, &drop, false, t);
+        drop_mark(ui, drop_rect.center(), t.icon);
+    }
     let tip = b.drops.first().map_or_else(|| item.tip_text(), |under| under.tip_text());
     let drop = drop.on_hover_text(tip);
     if item.menu != Some(Menu::RecentAttachments) || menu_usable(app, Menu::RecentAttachments) {
         ribbon_popup(app, menu_popup(&drop, button_menus(b)), |ui, app| drop_menu(ui, app, b));
     }
+}
+
+/// Whether `item` is the one button of its row filled with the accent in the card look: what makes
+/// the thing each module is for (a message, an appointment, a contact, a task), or Send.
+fn primary(item: &Item) -> bool {
+    matches!(item.key, "mail.new" | "calendar.new" | "people.new" | "tasks.new" | "compose.send")
 }
 
 /// The keys of the buttons that were behind `…` in the frame just laid out.
@@ -2805,8 +2856,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         app.ui.tab = "Home".into();
     }
     let current = if app.ui.backstage { String::new() } else { app.ui.tab.clone() };
+    // In the card look the tabs are in the title bar (`title_tabs`), and the ribbon is right under it.
+    let titled = crate::chrome::tabs_in_title(app, &Tokens::get(ui.ctx()));
     // The tabs and the ribbon start beside the module bar, in line with the panes under them.
-    if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs")) {
+    if !titled && let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs")) {
         let _ = app.run("ui.tab", json!({"tab": tab}));
         if double && tab != "File" {
             let _ = app.run("ui.collapseRibbon", json!({}));
@@ -2854,6 +2907,78 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     described.groups.retain(|group| !group.items.is_empty());
     // Leave the same gutter at both edges of the composer window.
     band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8);
+}
+
+/// A tab in the card look's title bar: its height, the room either side of its name (less in a
+/// narrow window), the name's size, and the gap between two tabs.
+const TITLE_TAB_H: f32 = 28.0;
+pub(crate) const TITLE_TAB_PAD: f32 = 10.0;
+pub(crate) const TITLE_TAB_PAD_NARROW: f32 = 6.0;
+const TITLE_TAB_SIZE: f32 = 13.0;
+const TITLE_TAB_GAP: f32 = 2.0;
+
+/// How wide the tabs in the card look's title bar are, with `pad` either side of each name.
+pub(crate) fn title_tabs_width(app: &MailApp, ui: &Ui, pad: f32) -> f32 {
+    let t = Tokens::get(ui.ctx());
+    let tabs = tabs(app);
+    let names: f32 =
+        tabs.iter().map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tl!(tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x)).sum();
+    names + tabs.len() as f32 * (2.0 * pad + TITLE_TAB_GAP)
+}
+
+/// The tabs in the card look's title bar ([`crate::chrome::tabs_in_title`]), left to right in
+/// `ui`: the one in view (File while File view is open) a pill in the ribbon's colour with its
+/// name in the heavier weight, the others in the quieter ink. A click does what a click on the
+/// row of tabs does, a double click on one folds the ribbon away.
+pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
+    let t = Tokens::get(ui.ctx());
+    let tabs = tabs(app);
+    if !tabs.contains(&app.ui.tab.as_str()) {
+        app.ui.tab = "Home".into();
+    }
+    let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
+    let mut clicked = None;
+    for tab in &tabs {
+        let shown = tl!(tab);
+        let active = current == *tab;
+        // As wide as its name in the heavier weight, so a tab keeps its place when chosen.
+        let text_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x);
+        let (r, resp) = ui.allocate_exact_size(vec2(text_w + 2.0 * pad, TITLE_TAB_H), Sense::click());
+        app.hit.add("ribbonTab", hit_id(tab), r);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, shown));
+        let fill = if active {
+            t.menu
+        } else if resp.is_pointer_button_down_on() {
+            t.pressed
+        } else if resp.hovered() {
+            t.hover
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        ui.painter().rect_filled(r, f32::from(t.control_radius), fill);
+        // The tab that came up for the message being written stands out.
+        let ink = if active {
+            t.text
+        } else if matches!(*tab, "Message" | "Attachments") {
+            t.accent_text
+        } else {
+            t.text_dim
+        };
+        let font = if active { semibold(TITLE_TAB_SIZE) } else { regular(TITLE_TAB_SIZE) };
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, shown, font, ink);
+        if resp.clicked() {
+            clicked = Some((*tab, false));
+        }
+        if resp.double_clicked() {
+            clicked = Some((*tab, true));
+        }
+    }
+    if let Some((tab, double)) = clicked {
+        let _ = app.run("ui.tab", json!({"tab": tab}));
+        if double && tab != "File" {
+            let _ = app.run("ui.collapseRibbon", json!({}));
+        }
+    }
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
@@ -2948,9 +3073,12 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
         Mode::Classic => (CONTENT_H + LABEL_H + 10.0, 4.0),
         Mode::Simplified => (sizes.band, (sizes.band - sizes.button) / 2.0),
     };
+    // In the card look the sheet stands a card's gap in from both sides, like the panes under it.
+    let inset: i8 = if t.cards { crate::theme::CARD_GAP as i8 } else { 0 };
+    // (A window of its own already has its gutter as wide as a card's gap.)
     let margin = egui::Margin {
-        left: 8 + left_inset,
-        right: (16.0 + MODE_W) as i8,
+        left: 8 + if t.cards { inset } else { left_inset },
+        right: (16.0 + MODE_W) as i8 + if t.cards { inset - 8 } else { 0 },
         top: (edge + sizes.top_gap) as i8,
         bottom: (edge + sizes.sheet_gap) as i8,
     };

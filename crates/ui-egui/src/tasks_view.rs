@@ -43,17 +43,25 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // again when nothing changed).
     let lists = lists(app, ui.ctx());
     filter_pane(app, ui, &lists.counts);
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    // In the card look each pane is a card, with a gap between it and the next.
+    let gap = crate::theme::CARD_GAP as i8;
+    let frame = if t.cards {
+        t.card(t.surface, egui::Margin { left: gap, ..Default::default() })
+    } else {
+        egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border))
+    };
     if let Some(task) = app.session.sel.task.and_then(|id| app.session.mailbox.tasks.get(&id).cloned()) {
         let max = (ui.available_width() - 320.0).max(260.0);
         egui::Panel::right("task_details")
             .default_size(340.0f32.min(max))
             .size_range(260.0..=max)
             .resizable(true)
+            .show_separator_line(!t.cards)
             .frame(frame)
             .show(ui, |ui| details(app, ui, &task));
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| list(app, ui, &lists));
+    let list_frame = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(list_frame).show(ui, |ui| list(app, ui, &lists));
 }
 
 // ---- grouping ----
@@ -282,58 +290,65 @@ fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Heading>) {
 
 fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
     let t = Tokens::get(ui.ctx());
-    let frame = egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border));
-    egui::Panel::left("task_filters").default_size(200.0).size_range(160.0..=320.0).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        ui.add_space(6.0);
-        widgets::pane_heading(ui, tl!("My Tasks"));
-        let accounts = tasks_remote::task_accounts(&app.session.mailbox);
-        if !accounts.is_empty() {
-            ui.add_space(2.0);
-            let shown = tasks::shown_account(&app.session);
-            if let Some(choice) = widgets::account_choice(ui, &app.session.mailbox, &accounts, shown) {
-                let _ = app.run("view.taskAccount", json!({"value": choice.code()}));
-            }
+    let frame = if t.cards {
+        t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+    } else {
+        egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border))
+    };
+    egui::Panel::left("task_filters").default_size(200.0).size_range(160.0..=320.0).resizable(true).show_separator_line(!t.cards).frame(frame).show(
+        ui,
+        |ui| {
+            crate::nav::module_foot(app, ui);
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             ui.add_space(6.0);
-        }
-        for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-            let current = app.session.view.task_filter == filter;
-            let row = r.shrink2(vec2(4.0, 1.0));
-            if current {
-                ui.painter().rect_filled(row, 4.0, t.selection);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(row, 4.0, t.hover);
+            widgets::pane_heading(ui, tl!("My Tasks"));
+            let accounts = tasks_remote::task_accounts(&app.session.mailbox);
+            if !accounts.is_empty() {
+                ui.add_space(2.0);
+                let shown = tasks::shown_account(&app.session);
+                if let Some(choice) = widgets::account_choice(ui, &app.session.mailbox, &accounts, shown) {
+                    let _ = app.run("view.taskAccount", json!({"value": choice.code()}));
+                }
+                ui.add_space(6.0);
             }
-            icons::paint(
-                ui.painter(),
-                Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(16.0, 16.0)),
-                filter_icon(filter),
-                t.icon,
-                t.accent,
-            );
-            // What is late is worth a second look.
-            let warn = filter == TaskFilter::Overdue && count > 0;
-            let number = if count > 0 { count.to_string() } else { String::new() };
-            let number_w = ui
-                .painter()
-                .text(pos2(r.max.x - 14.0, r.center().y), Align2::RIGHT_CENTER, &number, semibold(11.5), if warn { t.red } else { t.text_dim })
-                .width();
-            let x = r.min.x + 38.0;
-            paint_clipped(
-                ui.painter(),
-                pos2(x, r.center().y),
-                (r.max.x - 22.0 - number_w - x).max(0.0),
-                tl!(filter.label()),
-                if current { semibold(12.5) } else { regular(12.5) },
-                t.text,
-            );
-            if resp.clicked() {
-                let _ = app.run("view.taskFilter", json!({"value": filter}));
+            for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                let current = app.session.view.task_filter == filter;
+                let row = r.shrink2(vec2(4.0, 1.0));
+                if current {
+                    ui.painter().rect_filled(row, 4.0, t.selection);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(row, 4.0, t.hover);
+                }
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(16.0, 16.0)),
+                    filter_icon(filter),
+                    t.icon,
+                    t.accent,
+                );
+                // What is late is worth a second look.
+                let warn = filter == TaskFilter::Overdue && count > 0;
+                let number = if count > 0 { count.to_string() } else { String::new() };
+                let number_w = ui
+                    .painter()
+                    .text(pos2(r.max.x - 14.0, r.center().y), Align2::RIGHT_CENTER, &number, semibold(11.5), if warn { t.red } else { t.text_dim })
+                    .width();
+                let x = r.min.x + 38.0;
+                paint_clipped(
+                    ui.painter(),
+                    pos2(x, r.center().y),
+                    (r.max.x - 22.0 - number_w - x).max(0.0),
+                    tl!(filter.label()),
+                    if current { semibold(12.5) } else { regular(12.5) },
+                    t.text,
+                );
+                if resp.clicked() {
+                    let _ = app.run("view.taskFilter", json!({"value": filter}));
+                }
             }
-        }
-    });
+        },
+    );
 }
 
 // ---- the list ----
