@@ -63,6 +63,10 @@ fn drive(server: &[u8]) {
         command(&mut sieve);
         let _ = sieve.logout();
     }
+    // STARTTLS takes the session, so it has one of its own.
+    if let Ok(sieve) = ManageSieve::connect(Script::new(server)) {
+        let _ = sieve.starttls();
+    }
 }
 
 #[test]
