@@ -142,6 +142,12 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "„{title}” este anulată, deci nu poate fi adăugată la selecție."
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
+msgstr "„{subject}” nu a putut fi semnat digital, deci nu a fost trimis: {why}. Este păstrat în Mesaje de trimis."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -196,7 +202,7 @@ msgid "(no recipients)"
 msgstr "(fără destinatari)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/conversation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/conversation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(fără subiect)"
@@ -483,6 +489,12 @@ msgstr "@{login}: {prs} PR-uri integrate, {commits} commituri, +{added} / −{de
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Se importă un fișier .pst: încercați din nou după ce se termină"
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
+msgstr "O semnătură digitală arată că un mesaj de la {account} provine de la dvs. și nu a fost modificat pe parcurs."
+
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
@@ -512,6 +524,12 @@ msgstr "Un calendar care arată doar când sunt ocupați oamenii nu are nicio pr
 #, fuzzy
 msgid "A calendar that only shows when people are busy has nothing that can be deleted."
 msgstr "Un calendar care arată doar când sunt ocupați oamenii nu are nimic ce poate fi șters."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A certificate or key to sign with is chosen"
+msgstr "Este ales un certificat sau o cheie pentru semnare"
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -548,6 +566,18 @@ msgstr "Fișa unei persoane de contact păstrează cel mult 32 de certificate ș
 #, fuzzy
 msgid "A copy can't go into this Outbox: the next Send/Receive would send it"
 msgstr "O copie nu poate intra în acest dosar Mesaje de trimis: următoarea Trimitere/primire ar trimite-o"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "A copy of it is downloaded. Replace it once you have the copy; if it changes before then (mail arriving in this window, or another tab saving, counts), nothing is replaced and a fresh copy is asked for."
+msgstr "Se descarcă o copie a ei. Înlocuiți-o după ce aveți copia; dacă se schimbă înainte (contează și e-mailurile care sosesc în această fereastră sau salvarea altei file), nu se înlocuiește nimic și se cere o copie nouă."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "A copy of it is downloaded. The other mailbox opens in this window; the stored one stays as it is until you choose Replace the Stored Mailbox."
+msgstr "Se descarcă o copie a ei. Cealaltă cutie poștală se deschide în această fereastră; cea păstrată rămâne cum este până alegeți Înlocuire cutie poștală păstrată."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -794,6 +824,12 @@ msgstr "O regulă are nevoie de ceva de făcut: o acțiune sau o alertă pe desk
 #, fuzzy
 msgid "A rule this editor doesn't show; it is kept as it is."
 msgstr "O regulă pe care acest editor nu o afișează; este păstrată așa cum este."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "A sample or an empty mailbox opened by the page's address never replaces the one kept in this browser."
+msgstr "O cutie poștală exemplu sau goală deschisă prin adresa paginii nu o înlocuiește niciodată pe cea păstrată în acest browser."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -1624,6 +1660,12 @@ msgid "Always Move Messages From This Sender"
 msgstr "Mutați mereu mesajele de la acest expeditor"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Always add a Digital signature to messages from this account"
+msgstr "Adaugă mereu o semnătură digitală mesajelor de la acest cont"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Always download pictures from everybody whose address ends this way. Remembered in the settings; File › Options lists the domains and takes them off again."
@@ -1820,6 +1862,12 @@ msgstr "Android a închis MailCraft cât timp pagina Microsoft era deschisă, de
 #, fuzzy
 msgid "Animations"
 msgstr "Animații"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
+msgstr "O altă filă MailCraft ține cutia poștală păstrată în acest browser, sau încă nu se știe: cealaltă cutie poștală nu este salvată aici. Când această filă va putea, doar Înlocuire cutie poștală păstrată o scrie peste cea păstrată, definitiv."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -3705,6 +3753,12 @@ msgid "Choose…"
 msgstr "Alege…"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Chosen now: {key}"
+msgstr "Ales acum: {key}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "City"
@@ -3805,6 +3859,12 @@ msgstr "Ștergere căutare (Esc)"
 #, fuzzy
 msgid "Clear the flag"
 msgstr "Ștergere marcaj"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Click here to choose the certificate or key to sign with, or turn Sign off"
+msgstr "Faceți clic aici pentru a alege certificatul sau cheia de semnare sau dezactivați Semnare"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -4485,7 +4545,7 @@ msgid "Couldn't save the draft '{subject}' on the server: the server says {why}.
 msgstr "Ciorna „{subject}” nu a putut fi salvată pe server: serverul spune {why}."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't save the mailbox: {error}"
 msgstr "Cutia poștală nu a putut fi salvată: {error}"
@@ -5059,6 +5119,18 @@ msgstr "Diagramă"
 msgid "Digital Signature"
 msgstr "Semnătură digitală"
 
+#. command label, interface
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Digital Signatures"
+msgstr "Semnături digitale"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Digital Signatures…"
+msgstr "Semnături digitale…"
+
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
@@ -5078,10 +5150,22 @@ msgid "Digital signatures are checked with these. They are collected from Digita
 msgstr "Semnăturile digitale se verifică cu acestea. Sunt colectate din e-mailurile semnate digital pe care le primiți sau importate aici."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Digital signatures are made by the desktop program."
+msgstr "Semnăturile digitale sunt create de programul pentru desktop."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digitally signed and verified"
 msgstr "Semnat digital și verificat"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Digitally signed at Send with {key} (clear-signed)"
+msgstr "Semnat digital la trimitere cu {key} (semnătură în clar)"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5311,6 +5395,12 @@ msgstr "Descărcare"
 msgid "Download Exchange Messages in Full"
 msgstr "Descărcare integrală mesaje Exchange"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Download It"
+msgstr "Descărcați-o"
+
 #. command label
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
@@ -5354,6 +5444,12 @@ msgid "Download Pictures in Mail from Contacts"
 msgstr "Descarcă imaginile din mesajele de la contacte"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Download a Copy First"
+msgstr "Descărcați mai întâi o copie"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Download from contacts"
@@ -5364,6 +5460,12 @@ msgstr "Descarcă de la contacte"
 #, fuzzy
 msgid "Download in all mail"
 msgstr "Descărcare în toate e-mailurile"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Download it first to keep a copy of it as it is."
+msgstr "Descărcați-o mai întâi pentru a păstra o copie așa cum este."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5400,6 +5502,12 @@ msgstr "Descărcare automată imagini din e-mail"
 #, fuzzy
 msgid "Download pictures in mail from people in my contacts"
 msgstr "Descarcă imaginile din mesajele de la persoanele din contactele mele"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Download the Stored Mailbox"
+msgstr "Descărcați cutia poștală păstrată"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5797,6 +5905,12 @@ msgstr "Golire cutie poștală"
 #, fuzzy
 msgid "Enable Rule"
 msgstr "Activare regulă"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Encrypt"
+msgstr "Criptare"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -6230,7 +6344,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Mai puțin de două dintre aceste contacte mai sunt aici, deci nu e nimic de îmbinat."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fișier"
@@ -6482,7 +6596,7 @@ msgstr ""
 "dosar"
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Folder Pane"
 msgstr "Panou dosare"
@@ -7072,6 +7186,12 @@ msgid "GnuPG isn't installed: OpenPGP signing will work only with a key imported
 msgstr "GnuPG nu este instalat: semnarea OpenPGP va funcționa doar cu o cheie importată aici."
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "GnuPG, on a smartcard"
+msgstr "GnuPG, pe un smartcard"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Go"
@@ -7437,6 +7557,12 @@ msgstr "Ascundere detalii"
 msgid "Hide MailCraft"
 msgstr "Ascundere MailCraft"
 
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Hide Online Archive"
+msgstr "Ascundeți arhiva online"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -7574,6 +7700,18 @@ msgstr "Felul în care se repetă îl stabilește organizatorul."
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "Câte mesaje are fiecare dosar și cât spațiu ocupă"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "I Have the Copy: Open It"
+msgstr "Am copia: deschide"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "I Have the Copy: Replace It"
+msgstr "Am copia: înlocuiți"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -8083,7 +8221,7 @@ msgid "Indexing mail: {percent}%"
 msgstr "Se indexează e-mailurile: {percent}%"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Info"
 msgstr "Informații"
@@ -8250,6 +8388,12 @@ msgstr "Emis de:"
 msgid "Issued to"
 msgstr "Emis pentru"
 
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."
+msgstr "Nu a putut fi semnat digital: {why}. Nu a fost trimis; Retrimitere încearcă din nou."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -8280,11 +8424,23 @@ msgstr "Este un identificator, nu un secret. MailCraft îl păstrează în setă
 msgid "It is held in memory for this import only, and never written down."
 msgstr "Este păstrat în memorie doar pentru acest import și nu este scris nicăieri."
 
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+msgstr "Este păstrat în memorie până la închiderea MailCraft și nu este salvat niciodată. Retrimitere trimite mesajul care îl așteaptă."
+
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "It is kept by the server of {who}, and changes made here are not sent back yet, so it can't be merged here."
 msgstr "Este păstrat de serverul lui {who}, iar modificările făcute aici nu sunt încă trimise înapoi, deci nu poate fi combinat aici."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "It is left as it is: nothing is kept in this browser until you choose to replace it. Download it to keep a copy, and keep your work as a file with Open & Export."
+msgstr "Este lăsată așa cum este: nimic nu se păstrează în acest browser până nu alegeți să o înlocuiți. Descărcați-o pentru a păstra o copie și păstrați-vă munca într-un fișier cu Deschidere și export."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -8321,6 +8477,12 @@ msgstr "Este eliminat și de pe serverul de e-mail, iar asta nu poate fi anulat.
 #, fuzzy
 msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
 msgstr "Este la fel pentru o copie instalată și una portabilă. MailCraft se închide după aceea."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "It isn't for this account's address: recipients will see the signer as not verified."
+msgstr "Nu aparține adresei acestui cont: destinatarii vor vedea semnatarul ca neverificat."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -8654,6 +8816,12 @@ msgstr "Păstrați această regulă pe serverul lui {address}: va rula acolo ind
 #, fuzzy
 msgid "Keep this version"
 msgstr "Păstrez această versiune"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keep this window's mailbox in this browser in its place, from now on"
+msgstr "De acum păstrați în acest browser cutia poștală din această fereastră în locul ei"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9033,8 +9201,8 @@ msgstr "Listare sarcini"
 msgid "List {n}"
 msgstr "Lista {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "Se încarcă…"
@@ -9104,6 +9272,12 @@ msgstr "Se caută întâlnirea în calendarul dvs.…"
 #, fuzzy
 msgid "Looking for your Exchange server…"
 msgstr "Se caută serverul Exchange…"
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Looking for your certificates and keys…"
+msgstr "Se caută certificatele și cheile dvs.…"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -9231,17 +9405,35 @@ msgstr "Dosar de e-mail: {folder} al contului"
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "E-mailurile din altă cutie poștală nu pot intra în Mesaje de trimis: următoarea Trimitere/primire le-ar trimite"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail goes into an online archive only from its own mailbox: move it into that mailbox first"
+msgstr "Mesajele intră într-o arhivă online doar din propria cutie poștală: mutați-le mai întâi în acea cutie"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Mail in Junk E-mail still asks first. File › Options turns this off again."
 msgstr "E-mailurile din E-mail nedorit tot cer întâi confirmarea. Fișier › Opțiuni oprește din nou această opțiune."
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail in an online archive is copied within the archive: move it out instead"
+msgstr "Mesajele dintr-o arhivă online se copiază în interiorul arhivei: mutați-le în schimb în afară"
+
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
 msgstr "E-mailurile din Mesaje de trimis ale acestei cutii poștale partajate așteaptă: trimiterea din cutii poștale partajate are nevoie de permisiunea dvs. Folosiți Trimitere/primire."
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "Mail isn't copied into an online archive from elsewhere: move it there from its own mailbox"
+msgstr "Mesajele nu se copiază din altă parte într-o arhivă online: mutați-le acolo din propria cutie poștală"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -10231,8 +10423,8 @@ msgstr "Lună"
 msgid "More"
 msgstr "Mai multe"
 
-#. ribbon location
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "More Options"
 msgstr "Mai multe opțiuni"
@@ -11199,6 +11391,24 @@ msgid "No category"
 msgstr "Nicio categorie"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or OpenPGP key that can sign was found on this computer: an S/MIME certificate with its private key in the system's certificate store (or on a smartcard), or an OpenPGP key in GnuPG."
+msgstr "Pe acest computer nu a fost găsit niciun certificat sau cheie OpenPGP care poate semna: un certificat S/MIME cu cheia sa privată în magazia de certificate a sistemului (sau pe un smartcard) ori o cheie OpenPGP în GnuPG."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "No certificate or key"
+msgstr "Niciun certificat sau cheie"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "No certificate or key to sign with is chosen"
+msgstr "Nu este ales niciun certificat sau cheie pentru semnare"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "No certificates or keys of yours were found on this computer."
@@ -11763,6 +11973,36 @@ msgid "Not kept anywhere yet: use Open & Export › Save Mailbox As."
 msgstr "Încă nu e păstrat nicăieri: folosiți Deschidere și export › Salvare cutie poștală ca."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Not kept in this browser yet: checking whether another MailCraft tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export."
+msgstr "Încă nepăstrat în acest browser: se verifică dacă o altă filă MailCraft ține cutia poștală păstrată aici. Nu se salvează nimic până nu se știe; dacă durează, păstrați-vă munca într-un fișier cu Deschidere și export."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Not kept in this browser: another MailCraft tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export."
+msgstr "Nepăstrat în acest browser: o altă filă MailCraft ține cutia poștală păstrată aici. Închideți acea filă: aceasta o preia atunci (sau spune dacă s-a schimbat între timp). Până atunci, păstrați-vă munca într-un fișier cu Deschidere și export."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Not kept in this browser: the mailbox stored here couldn't be read, and is left as it is until you choose Replace the Stored Mailbox (File › Info). Keep your work as a file with Open & Export."
+msgstr "Nepăstrat în acest browser: cutia poștală păstrată aici nu a putut fi citită și rămâne așa cum este până alegeți Înlocuiți cutia poștală păstrată (Fișier › Informații). Păstrați-vă munca într-un fișier cu Deschidere și export."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another MailCraft tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
+msgstr "Nepăstrat în acest browser: cutia poștală păstrată aici nu este cea din această fereastră (a salvat-o o altă filă MailCraft, sau aici s-a deschis altă cutie poștală). Reîncărcați pagina pentru a o vedea pe cea păstrată, păstrați-o pe aceasta într-un fișier cu Deschidere și export, sau alegeți Înlocuire cutie poștală păstrată (Fișier › Informații)."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export."
+msgstr "Nepăstrat în acest browser: pagina nu și-a putut citi spațiul de stocare, așa că nu se scrie nimic acolo. Reîncărcați pagina pentru a încerca din nou și păstrați-vă munca într-un fișier cu Deschidere și export."
+
+#. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Not looked up in the address list: {names}"
@@ -11888,6 +12128,30 @@ msgstr "Nu conține nimic: înlocuiește ce este deschis aici"
 msgid "Nothing is added to your mail until it has all been read."
 msgstr "Nu se adaugă nimic la e-mailurile dvs. până nu a fost citit tot."
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing is kept in this browser's storage here"
+msgstr "Aici nu se păstrează nimic în spațiul de stocare al acestui browser"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing is replaced while another MailCraft tab keeps the mailbox stored here. Close that tab first."
+msgstr "Nu se înlocuiește nimic cât timp o altă filă MailCraft ține cutia poștală păstrată aici. Închideți mai întâi acea filă."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing is replaced while the page checks whether another MailCraft tab keeps the mailbox stored here. Try again in a moment."
+msgstr "Nu se înlocuiește nimic cât timp pagina verifică dacă o altă filă MailCraft ține cutia poștală păstrată aici. Încercați din nou într-o clipă."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing is replaced: this browser didn't let the page read its storage. Reload the page to try again."
+msgstr "Nu se înlocuiește nimic: acest browser nu a lăsat pagina să-și citească spațiul de stocare. Reîncărcați pagina pentru a încerca din nou."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
@@ -11985,6 +12249,18 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nu s-a făcut nimic: ceea ce vi s-a cerut s-a schimbat între timp. Încercați din nou."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
+msgstr "Nu s-a înlocuit nimic: de la întrebare s-a deschis altă cutie poștală în această fereastră. Încercați din nou."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Nothing was replaced: download the mailbox kept in this browser first, so that a copy of it is kept."
+msgstr "Nu s-a înlocuit nimic: descărcați mai întâi cutia poștală păstrată în acest browser, ca să rămână o copie a ei."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
@@ -11995,6 +12271,12 @@ msgstr "Nu s-a trimis nimic către Microsoft, iar parola dvs. nu este păstrată
 #, fuzzy
 msgid "Nothing was sent: the mailbox couldn't be saved first ({error})"
 msgstr "Nu s-a trimis nimic: cutia poștală nu a putut fi salvată înainte ({error})"
+
+#. interface
+#: crates/ui-egui/src/sending.rs
+#, fuzzy
+msgid "Nothing was sent: this tab's mailbox isn't kept in this browser, so the message couldn't be marked as sending first. {why}"
+msgstr "Nu s-a trimis nimic: cutia poștală a acestei file nu este păstrată în acest browser, așa că mesajul nu a putut fi marcat mai întâi ca fiind în curs de trimitere. {why}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
@@ -12045,7 +12327,7 @@ msgid "Numbering"
 msgstr "Numerotare"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -12249,6 +12531,12 @@ msgid "Online"
 msgstr "Online"
 
 #. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Online Archive – {address}"
+msgstr "Arhivă online – {address}"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Online meeting"
@@ -12415,6 +12703,12 @@ msgstr "Doar când cer"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Doar cât timp MailCraft nu este fereastra din față și doar pentru dosarele Mesaje primite ale propriilor conturi."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Only you choose how this account signs, in the window"
+msgstr "Doar dvs. alegeți cum semnează acest cont, în fereastră"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
@@ -12679,6 +12973,12 @@ msgid "Open {name}? {why}"
 msgstr "Deschideți {name}? {why}"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "OpenPGP key"
+msgstr "Cheie OpenPGP"
+
+#. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
 msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on this computer only."
@@ -12751,7 +13051,7 @@ msgid "Optional"
 msgstr "Opțional"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Opțiuni"
@@ -13913,7 +14213,7 @@ msgid "Redo {what}"
 msgstr "Refacere {what}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Refresh"
 msgstr "Reîmprospătare"
@@ -14346,6 +14646,12 @@ msgstr "Înlocuire"
 msgid "Replace All"
 msgstr "Înlocuire peste tot"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Replace It"
+msgstr "Înlocuiți-o"
+
 #. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -14357,6 +14663,12 @@ msgstr "Înlocuiește textul subiectului"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Înlocuiește textul la poziția indicată"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Replace the Stored Mailbox"
+msgstr "Înlocuiți cutia poștală păstrată"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -14455,6 +14767,12 @@ msgstr "Raportare problemă"
 #, fuzzy
 msgid "Request Responses"
 msgstr "Solicitare răspunsuri"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Request a Delivery Receipt"
+msgstr "Solicitare confirmare de livrare"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
@@ -14791,6 +15109,12 @@ msgid "Run this rule on mail as it arrives"
 msgstr "Rulați această regulă asupra e-mailurilor la sosire"
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "S/MIME certificate"
+msgstr "Certificat S/MIME"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -14940,6 +15264,12 @@ msgstr "Salvare mesaj ca…"
 msgid "Save Message File As"
 msgstr "Salvare fișier mesaj ca"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save Sent Item To"
+msgstr "Salvare element trimis în"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -14957,6 +15287,12 @@ msgstr "Salvare ca iCalendar…"
 #, fuzzy
 msgid "Save draft"
 msgstr "Salvare ciornă"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Save or discard changes here before choosing how this account signs."
+msgstr "Salvați sau renunțați aici la modificări înainte de a alege cum semnează acest cont."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -15745,6 +16081,12 @@ msgstr "Trimitere/primire se conectează la Microsoft; apoi se poate căuta pe s
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Trimitere/primire s-a oprit neașteptat"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "Send/Receive the mailbox to sign in and read its online archive"
+msgstr "Trimiteți/primiți cutia poștală pentru a vă conecta și a citi arhiva online"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -15970,8 +16312,8 @@ msgstr "Configurare manuală"
 msgid "Setting up the account stopped unexpectedly"
 msgstr "Configurarea contului s-a oprit neașteptat"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android, interface, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/signing.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Settings"
 msgstr "Setări"
@@ -16165,6 +16507,12 @@ msgstr "Afișare MailCraft"
 #, fuzzy
 msgid "Show Message"
 msgstr "Afișare mesaj"
+
+#. command label, interface
+#: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Show Online Archive"
+msgstr "Afișați arhiva online"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_settings.rs crates/ui-egui/src/calendar_view.rs
@@ -16498,6 +16846,12 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Unul lângă altul"
 
+#. command label, ribbon
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Sign"
+msgstr "Semnare"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -16655,6 +17009,12 @@ msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Conectați-vă cu Trimitere/primire ca să vedeți când sunt ocupate alte persoane."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "Sign with"
+msgstr "Semnare cu"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign-in cancelled"
@@ -16786,6 +17146,12 @@ msgstr "Se conectează cu {provider}"
 msgid "Signs in with: {how}"
 msgstr "Se conectează cu: {how}"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Signs with {key}"
+msgstr "Semnează cu {key}"
+
 #. name
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16851,6 +17217,12 @@ msgstr "Skype for Business"
 #, fuzzy
 msgid "Smallest on top"
 msgstr "Cele mai mici deasupra"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Smartcard PIN"
+msgstr "PIN smartcard"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -17037,6 +17409,12 @@ msgstr "Așezați acest calendar lângă celelalte"
 #, fuzzy
 msgid "Start"
 msgstr "Început"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Start Over and Replace It"
+msgstr "Începeți din nou și înlocuiți-o"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -18335,6 +18713,24 @@ msgid "The certificate wasn't issued by a certification authority this computer 
 msgstr "Certificatul nu a fost emis de o autoritate de certificare în care are încredere acest computer."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The certificates and keys couldn't be looked for."
+msgstr "Certificatele și cheile nu au putut fi căutate."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
+msgstr "Cheia aleasă este pentru {addresses}, nu pentru {account}: destinatarii vor vedea semnatarul ca neverificat."
+
+#. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The chosen key names no e-mail address, so it isn't for {account}: recipients will see the signer as not verified."
+msgstr "Cheia aleasă nu indică nicio adresă de e-mail, deci nu este pentru {account}: destinatarii vor vedea semnatarul ca neverificat."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -18740,6 +19136,36 @@ msgid "The mailbox could not be read."
 msgstr "Cutia poștală nu a putut fi citită."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "The mailbox kept in this browser changed since it was downloaded, so nothing was replaced. Download it again first."
+msgstr "Cutia poștală păstrată în acest browser s-a schimbat de când a fost descărcată, așa că nu s-a înlocuit nimic. Descărcați-o mai întâi din nou."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "The mailbox kept in this browser couldn't be opened"
+msgstr "Cutia poștală păstrată în acest browser nu a putut fi deschisă"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "The mailbox kept in this browser is now this one."
+msgstr "Cutia poștală păstrată în acest browser este acum aceasta."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "The mailbox kept in this browser is replaced by the one in this window, for good."
+msgstr "Cutia poștală păstrată în acest browser este înlocuită definitiv de cea din această fereastră."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "The mailbox kept in this browser is replaced by the other one as soon as it is saved, for good."
+msgstr "Cutia poștală păstrată în acest browser este înlocuită definitiv de cealaltă imediat ce aceasta este salvată."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The meeting these proposals are for isn't on your calendar."
@@ -18924,6 +19350,18 @@ msgstr "Cel din Fișier › Opțiuni"
 #, fuzzy
 msgid "The one this build came with"
 msgstr "Cel cu care a venit această versiune"
+
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The online archive couldn't be read: Refresh to try again"
+msgstr "Arhiva online nu a putut fi citită: reîmprospătați pentru a încerca din nou"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "The online archive needs a connection to the server"
+msgstr "Arhiva online are nevoie de o conexiune la server"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -19279,6 +19717,12 @@ msgstr "Serverul are {total} dosare: o rulare citește primele {max} și omite c
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Serverul este ocupat. Încercați din nou peste câteva minute."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
+msgstr "Serverul nu mai are arhiva online: modificările din ea care nu ajunseseră la server s-au pierdut"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -19616,6 +20060,12 @@ msgid "The signer's key was revoked by its owner."
 msgstr "Cheia semnatarului a fost revocată de proprietarul ei."
 
 #. interface
+#: crates/ui-egui/src/digital_signatures.rs
+#, fuzzy
+msgid "The smartcard {token} needs its PIN to add a Digital signature."
+msgstr "Smartcardul {token} are nevoie de PIN pentru a adăuga o semnătură digitală."
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The source is long: only its first megabyte is shown."
@@ -19814,10 +20264,22 @@ msgid "There is no picture on the clipboard."
 msgstr "Nu există nicio imagine în clipboard."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "There is no stored mailbox to download"
+msgstr "Nu există nicio cutie poștală păstrată de descărcat"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "There is no such account"
 msgstr "Nu există un astfel de cont"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "There is nothing to replace: this window's changes are kept in this browser as they come."
+msgstr "Nu există nimic de înlocuit: modificările acestei ferestre sunt păstrate în acest browser pe măsură ce apar."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -20034,6 +20496,12 @@ msgstr "Acest atașament nu a putut fi previzualizat."
 #, fuzzy
 msgid "This attachment is too large to preview."
 msgstr "Acest atașament este prea mare pentru previzualizare."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "This browser didn't let the page read its storage."
+msgstr "Acest browser nu a permis paginii să-i citească spațiul de stocare."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -20511,6 +20979,12 @@ msgstr "Această cutie poștală a fost deschisă dintr-un fișier. Conturile ei
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Această cutie poștală a fost deschisă dintr-un fișier: confirmați întâi serverele ei"
+
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "This mailbox's online archive is kept in Microsoft 365, which needs a Microsoft sign-in, so it isn't shown"
+msgstr "Arhiva online a acestei cutii poștale este păstrată în Microsoft 365, care necesită conectare Microsoft, deci nu este afișată"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -21643,6 +22117,12 @@ msgstr "Folosiți Trimitere/primire ca să vă conectați la {address}"
 msgid "Use This Address"
 msgstr "Folosește această adresă"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Use Voting Buttons"
+msgstr "Utilizare butoane de votare"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21914,6 +22394,12 @@ msgid "What MailCraft sends, and to whom"
 msgstr "Ce trimite MailCraft și cui"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "What couldn't be read is lost."
+msgstr "Ce nu a putut fi citit se pierde."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What happened"
@@ -21938,10 +22424,22 @@ msgid "What is bundled in this app, and under which licence"
 msgstr "Ce este inclus în această aplicație și sub ce licență"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What is kept in this browser now, as it is"
+msgstr "Ce este păstrat acum în acest browser, așa cum este"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
 msgstr "Ce este în clipboardul sistemului nu este această programare"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "What is stored in this browser now, which isn't the mailbox in this window, is lost."
+msgstr "Ce este păstrat acum în acest browser, care nu este cutia poștală din această fereastră, se pierde."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23229,6 +23727,12 @@ msgstr "un cont are cel mult {max} adrese de expeditor"
 msgid "an event needs a title"
 msgstr "un eveniment are nevoie de un titlu"
 
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "an online archive stays under its mailbox: move that account"
+msgstr "o arhivă online rămâne sub cutia sa poștală: mutați acel cont"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23322,6 +23826,18 @@ msgstr "categoria este {words}"
 #, fuzzy
 msgid "choose a time within a year"
 msgstr "alegeți o oră în decurs de un an"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with before turning Always on"
+msgstr "alegeți certificatul sau cheia de semnare înainte de a activa Mereu"
+
+#. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
+msgstr "alegeți mai întâi certificatul sau cheia de semnare (Fișier › Informații › Setări › Semnături digitale) sau dezactivați Semnare"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23840,6 +24356,12 @@ msgstr "ia fereastra de pe mesajul pe care îl scrie proprietarul"
 msgid "it took too long"
 msgstr "a durat prea mult"
 
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
+msgstr "trebuia semnat digital și nu a fost, deci nu a fost trimis"
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -24063,7 +24585,7 @@ msgid "no account with id {account}"
 msgstr "nu există cont cu ID-ul {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nu există cont cu ID-ul {id}"
@@ -24159,7 +24681,7 @@ msgid "no message being written has the id {id}"
 msgstr "niciun mesaj în curs de scriere nu are ID-ul {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nu se scrie niciun mesaj"
@@ -24403,6 +24925,12 @@ msgstr "pe"
 #, fuzzy
 msgid "only a message you sent can be sent again"
 msgstr "doar un mesaj trimis de dvs. poate fi retrimis"
+
+#. what a command says
+#: crates/model/src/archive.rs
+#, fuzzy
+msgid "only an Exchange server account has an online archive here"
+msgstr "aici doar un cont de server Exchange are arhivă online"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
@@ -24727,6 +25255,12 @@ msgid "subject or body contains {words}"
 msgstr "subiectul sau corpul conține {words}"
 
 #. what a command says
+#: crates/model/src/archive.rs
+#, fuzzy
+msgid "that account isn't an online archive"
+msgstr "acel cont nu este o arhivă online"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "that event doesn't repeat"
@@ -24911,6 +25445,12 @@ msgstr "contul nu are nume de utilizator sau adresă de e-mail cu care să se co
 #, fuzzy
 msgid "the account is gone"
 msgstr "contul nu mai există"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the account {name} is the online archive of is gone"
+msgstr "contul {name} a cărui arhivă online este aceasta nu mai există"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25327,6 +25867,18 @@ msgid "the occurrence was not changed; nothing was moved"
 msgstr "apariția nu a fost modificată; nu s-a mutat nimic"
 
 #. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then hide it"
+msgstr "arhiva online are modificări care nu au ajuns încă la server: mai întâi Trimiteți/primiți, apoi ascundeți-o"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
+msgstr "arhiva online are modificări care nu au ajuns încă la server: mai întâi Trimiteți/primiți, apoi indicați că este în Exchange Online"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "the parent folder belongs to another account"
@@ -25541,6 +26093,12 @@ msgstr "serverul nu poate elimina mesaje individuale (nu oferă UIDPLUS)"
 #, fuzzy
 msgid "the server can't show a desktop alert"
 msgstr "serverul nu poate afișa o alertă pe desktop"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "the server changed its password authentication methods; try again later"
+msgstr "serverul a schimbat metodele de autentificare prin parolă; încercați din nou mai târziu"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs crates/proto/src/line.rs
@@ -26029,6 +26587,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "această Trimitere/primire era pentru serverul pe care {name} îl numea înainte"
 
 #. what a command says
+#: crates/engine/src/cmd/signing.rs
+#, fuzzy
+msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+msgstr "acest cont nu trimite mesaje de aici, deci mesajele sale nu pot fi semnate digital: dezactivați Semnare"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -26287,7 +26851,7 @@ msgid "unexpected server response: {reason}"
 msgstr "răspuns neașteptat de la server: {reason}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "valid until {date}"
 msgstr "valabil până la {date}"
@@ -28066,14 +28630,14 @@ msgstr[0] "{n} mesaj mai vechi readus la antete"
 msgstr[1] "{n} mesaje mai vechi readuse la antete"
 msgstr[2] "{n} de mesaje mai vechi readuse la antete"
 
-#. interface
-#: crates/ui-egui/src/mail_view.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
-msgid "{n} older message wasn't searched: its text isn't loaded yet"
-msgid_plural "{n} older messages weren't searched: their text isn't loaded yet"
-msgstr[0] "{n} mesaj mai vechi nu a fost căutat: textul lui nu e încă încărcat"
-msgstr[1] "{n} mesaje mai vechi nu au fost căutate: textul lor nu e încă încărcat"
-msgstr[2] "{n} de mesaje mai vechi nu au fost căutate: textul lor nu e încă încărcat"
+msgid "{n} older message wasn't searched: there wasn't time to read it"
+msgid_plural "{n} older messages weren't searched: there wasn't time to read them"
+msgstr[0] "{n} mesaj mai vechi nu a fost căutat: nu a fost timp"
+msgstr[1] "{n} mesaje mai vechi nu au fost căutate: nu a fost timp"
+msgstr[2] "{n} de mesaje mai vechi nu au fost căutate: nu a fost timp"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -29014,4 +29578,12 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "The draft stays in Drafts. {why}"
 #~ msgstr "Ciorna rămâne în Ciorne. {why}"
+
+#, fuzzy
+#~ msgid "Click to preview {name}; double-click to open it"
+#~ msgstr "Clic pentru previzualizarea {name}; dublu clic pentru deschidere"
+
+#, fuzzy
+#~ msgid "Double-click to open {name}; right-click to save it"
+#~ msgstr "Dublu clic pentru a deschide {name}; clic dreapta pentru a-l salva"
 

@@ -541,6 +541,15 @@ pub struct Message {
     /// stopped mid-send.
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
+    /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
+    /// the account's Always add a Digital signature holds. Kept with a draft.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign: Option<bool>,
+    /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
+    /// decided at Send. The host signs it on its way out ([`Message::original`] then holds what
+    /// goes), and nothing sends it unsigned. `None` for every other message.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign_with: Option<crate::signing::SigningKey>,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
     /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
@@ -825,11 +834,19 @@ impl Message {
     /// while its server is asked to delete it: the content kept on disk for it is named by
     /// nothing once the mailbox file no longer has the message, and goes with the next sweep.
     pub fn to_fetch_again(&mut self) {
+        /// How much HTML its preview is worked out of (bytes, each look counting once).
+        const PREVIEW_WORK: u64 = 256 << 10;
         let had_files = self.has_attachments();
         // (The text in memory, when there is one: a short text stays in the mailbox file while
         // its HTML is kept on disk. Not the words that say the text couldn't be read.)
+        // What the reading pane shows of it (`Message::shown_text`), never a text part beside
+        // HTML it doesn't show: none when its HTML is kept on disk, whose words aren't here.
         let failed = self.kept.as_deref().is_some_and(|k| k.failed);
-        let preview = if failed { String::new() } else { self.body.text.chars().take(PREVIEW_CHARS).collect() };
+        // (Within a small budget: a copy is written so at every save, and a body that costs more
+        // to work out is fetched again with no preview, as one whose HTML is on disk.)
+        let mut budget = crate::shown::ShownBudget::of(PREVIEW_WORK);
+        let shown = if failed { None } else { self.shown_within(&mut budget) };
+        let preview = shown.map(|shown| shown.text.chars().take(PREVIEW_CHARS).collect()).unwrap_or_default();
         self.body = Body { text: preview, html: None };
         self.hidden_text = String::new();
         self.attachments.clear();

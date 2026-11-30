@@ -1857,7 +1857,7 @@ mod tests {
     /// space French puts before a colon) has a glyph in every weight of the bundled fonts.
     #[test]
     fn the_catalogues_are_drawn_with_the_bundled_fonts() {
-        // Chinese needs a system CJK fallback; the bundled fonts do not cover its characters.
+        // Chinese and Japanese need a system CJK fallback; the bundled fonts do not cover their characters.
         let catalogues = [
             ("fr", include_str!("../../i18n/po/fr.po")),
             ("de", include_str!("../../i18n/po/de.po")),
@@ -1868,6 +1868,8 @@ mod tests {
             ("pl", include_str!("../../i18n/po/pl.po")),
             ("sl", include_str!("../../i18n/po/sl.po")),
             ("cs", include_str!("../../i18n/po/cs.po")),
+            ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
+            ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face
             // (`GEORGIAN_FACES`) or, in the browser, the face the page fetches (theme_font_tests.rs).
         ];

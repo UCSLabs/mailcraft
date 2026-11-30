@@ -47,15 +47,6 @@ fn subkey_revoked(secret: &SignedSecretKey, at: u32) -> SignedPublicKey {
     key
 }
 
-/// `secret`'s public key with a new self-signature on its User ID number `user`, made at `at`.
-fn recertified(secret: &SignedSecretKey, key: &mut SignedPublicKey, user: usize, at: u32, extra: Vec<SubpacketData>) {
-    let id = key.details.users[user].id.clone();
-    let sig = config(&secret.primary_key, SignatureType::CertPositive, at, extra)
-        .sign_certification(&secret.primary_key, &key.primary_key, &Password::empty(), Tag::UserId, &id)
-        .unwrap();
-    key.details.users[user].signatures.push(sig);
-}
-
 #[test]
 fn a_copy_without_the_revocation_never_undoes_it() {
     let alice = secret(ALICE, Make::default());
