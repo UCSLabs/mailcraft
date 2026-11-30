@@ -878,7 +878,11 @@ pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     ui.add_space(10.0);
-    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(if t.cards { 15.0 } else { 14.0 })).color(if t.cards {
+        t.text
+    } else {
+        t.accent_text
+    }));
     let now = app.session.now();
     for account in accounts {
         let on = app.auto_replies_known(account).is_some_and(|k| k.on_at(now));

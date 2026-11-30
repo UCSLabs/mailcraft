@@ -252,7 +252,9 @@ fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
 
 fn section(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(text).font(semibold(14.0)).color(t.accent_text));
+    // (In the card look in the text's colour, a little larger, as the design heads its parts.)
+    let (size, ink) = if t.cards { (15.0, t.text) } else { (14.0, t.accent_text) };
+    ui.label(egui::RichText::new(text).font(semibold(size)).color(ink));
 }
 
 /// A wide button with an icon, a title and a line of explanation; `true` when clicked.
@@ -263,8 +265,27 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
         detail.to_string(),
         egui::text::TextFormat { font_id: regular(11.5), color: t.text_dim, ..Default::default() },
     );
-    job.wrap = egui::text::TextWrapping { max_width: (width - 64.0).max(8.0), max_rows: 2, break_anywhere: true, overflow_character: Some('…') };
+    let text_left = if t.cards { 84.0 } else { 64.0 };
+    job.wrap =
+        egui::text::TextWrapping { max_width: (width - text_left).max(8.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     let galley = ui.painter().layout_job(job);
+    if t.cards {
+        // The card look's: a card with its icon on the accent's wash in a square of its own.
+        let (r, resp) = ui.allocate_exact_size(vec2(width, 64.0f32.max(36.0 + galley.size().y)), Sense::click());
+        ui.painter().rect(
+            r,
+            f32::from(crate::theme::CARD_RADIUS),
+            if resp.hovered() { t.hover_subtle } else { t.surface },
+            Stroke::new(1.0, t.border),
+            egui::StrokeKind::Inside,
+        );
+        let square = Rect::from_center_size(pos2(r.min.x + 36.0, r.center().y), vec2(40.0, 40.0));
+        ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
+        icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
+        ui.painter().text(pos2(r.min.x + 70.0, r.min.y + 22.0), Align2::LEFT_CENTER, title, semibold(14.0), t.text);
+        ui.painter().galley(pos2(r.min.x + 70.0, r.min.y + 33.0), galley, t.text_dim);
+        return resp.clicked();
+    }
     let (r, resp) = ui.allocate_exact_size(vec2(width, 52.0f32.max(30.0 + galley.size().y)), Sense::click());
     ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
