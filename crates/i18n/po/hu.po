@@ -3599,7 +3599,7 @@ msgid "Check Accessibility"
 msgstr "Akadálymentesség ellenőrzése"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Check Again"
 msgstr "Ellenőrizze újra"
@@ -4914,6 +4914,12 @@ msgstr "Lemaradt: {title}"
 msgid "Decrease Indent"
 msgstr "Behúzás csökkentése"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Decrypt Again"
+msgstr "Visszafejtés újra"
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5591,6 +5597,12 @@ msgid "Download the Stored Mailbox"
 msgstr "A tárolt postafiók letöltése"
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Download the bytes this message came as again"
+msgstr "A levél érkezéskori bájtjainak újbóli letöltése"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
@@ -5989,6 +6001,12 @@ msgstr "Szabályok engedélyezése"
 #, fuzzy
 msgid "Encrypt"
 msgstr "Titkosítás"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Encrypted"
+msgstr "Titkosított"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -6429,6 +6447,12 @@ msgstr "Fájlaláírás"
 #, fuzzy
 msgid "File:"
 msgstr "Fájl:"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Files in an Encrypted message can't be opened or saved yet"
+msgstr "A titkosított levelek fájljai még nem nyithatók meg vagy menthetők"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -8443,6 +8467,12 @@ msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries 
 msgstr "Nem sikerült digitálisan aláírni: {why}. Nem lett elküldve; az Újraküldés újra megpróbálja."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
+msgstr "Nem sikerült megnyitni: a kulcs nem nyitja meg, vagy sérült."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "It goes as mail from the Outbox at the next Send/Receive, with the item attached as an iCalendar file."
@@ -8467,6 +8497,12 @@ msgid "It is an identifier, not a secret. MailCraft keeps it in its settings (Fi
 msgstr "Ez egy azonosító, nem egy titok. MailCraft tartja a beállításokat (File › Options)."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It is compressed with bzip2, which MailCraft can't open yet."
+msgstr "bzip2-vel van tömörítve, amelyet a MailCraft még nem tud megnyitni."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -8475,8 +8511,8 @@ msgstr "Csak erre az importra emlékeznek, és soha nem írják le."
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
-msgstr "A MailCraft bezárásáig a memóriában marad, és soha nem kerül mentésre. Az Újraküldés elküldi az arra váró üzenetet."
+msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
+msgstr "A MailCraft bezárásáig a memóriában marad, és soha nem mentődik. Az Újraküldés elküld egy rá váró levelet; a titkosított levél azonnal újra megnyílik."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8533,6 +8569,12 @@ msgid "It isn't for this account's address: recipients will see the signer as no
 msgstr "Nem ehhez a fiókhoz tartozó címre szól: a címzettek az aláírót nem ellenőrzöttként fogják látni."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It isn't opened until you choose it. Select it, or press Open."
+msgstr "Addig nem nyílik meg, amíg ki nem választja. Jelölje ki, vagy nyomja meg a Megnyitás gombot."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -8561,6 +8603,18 @@ msgstr "Egy olyan algoritmust használ, ami már nem biztonságos."
 #, fuzzy
 msgid "It waits on this computer until To Do is allowed for this account"
 msgstr "Ezen a számítógépen marad, amíg nem engedélyezi a To Do használatát a fiókhoz"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezéskori bájtokat: az Újra ellenőrzés letölti őket."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -11929,6 +11983,12 @@ msgid "None of those messages is in this mailbox any more."
 msgstr "Ezek közül a levelek közül egy sincs már ebben a postafiókban."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "None of your keys on this computer is one this message was encrypted to."
+msgstr "A számítógépen lévő kulcsai közül egyik sem tartozik azok közé, amelyekre ezt a levelet titkosították."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "None yet."
@@ -12817,7 +12877,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Hogy ez a fiók hogyan írjon alá, csak Ön döntheti el, az ablakban"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Open"
 msgstr "Megnyitás"
@@ -13072,6 +13132,12 @@ msgstr "Megnyitja ezt a mellékletet?"
 msgid "Open this calendar"
 msgstr "A naptár megnyitása"
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Open this message with your keys"
+msgstr "A levél megnyitása a kulcsaival"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -13091,6 +13157,12 @@ msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on th
 msgstr "Megnyitotta a {name} naptárát, és csak ezen a számítógépen van a Shared Calendars alatt."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Opened with your key. What it says is held in memory only and never saved."
+msgstr "Megnyitva a kulcsával. A tartalma csak a memóriában marad, és soha nem mentődik."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
@@ -13101,6 +13173,12 @@ msgstr "Megnyitva {owner} bejelentkezéssel. Teljes hozzáférést igényel a po
 #, fuzzy
 msgid "Opening Mail Attachment"
 msgstr "A levél melléklet megnyitása"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Opening this message…"
+msgstr "A levél megnyitása…"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -19495,6 +19573,12 @@ msgid "The page was closed, or five minutes went by before the sign-in was finis
 msgstr "Az oldalt bezárták, vagy a bejelentkezés befejezése előtt öt perc telt el."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "The passphrase or PIN you typed was wrong."
+msgstr "A beírt jelmondat vagy PIN hibás volt."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "The paste asks for more, and this route never asks: nothing was moved"
@@ -19529,6 +19613,12 @@ msgstr "A névjegyeket nem sikerült beolvasni."
 #, fuzzy
 msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "A kép túl nagy volt, így kisebb lett ({w} px wide)."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
+msgstr "A kulcsai tárolási helye (GnuPG, a rendszer tanúsítványai vagy egy intelligens kártya) nem érhető el."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20163,8 +20253,8 @@ msgstr "A signer kulcsát a tulajdonosa visszavonta."
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "The smartcard {token} needs its PIN to add a Digital signature."
-msgstr "A(z) {token} intelligens kártyának szüksége van a PIN-kódjára a digitális aláíráshoz."
+msgid "The smartcard {token} needs its PIN to add a Digital signature or open an Encrypted message."
+msgstr "A(z) {token} intelligens kártyának szüksége van a PIN-kódjára digitális aláírás hozzáadásához vagy titkosított levél megnyitásához."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -20381,6 +20471,26 @@ msgstr "Nincs ilyen fiók"
 #, fuzzy
 msgid "There is nothing to replace: this window's changes are kept in this browser as they come."
 msgstr "Nincs mit lecserélni: ennek az ablaknak a módosításai folyamatosan tárolódnak ebben a böngészőben."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+msgstr "Volt még szöveg és fájl is, amely nem volt titkosítva, és senki nem írta alá. Itt nem jelennek meg."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also text that wasn't encrypted, and nobody signed it. It isn't shown here."
+msgstr "Volt még szöveg is, amely nem volt titkosítva, és senki nem írta alá. Itt nem jelenik meg."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+msgstr[0] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelenik meg."
+msgstr[1] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelennek meg."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21250,6 +21360,12 @@ msgstr "Ez az üzenet késleltetett. Ekkor megy: {when}."
 msgid "This message is due and goes with the next Send/Receive."
 msgstr "Ennek az üzenetnek lejárt az ideje, és a következő Küldés/Fogadással megy."
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "This message is encrypted in a way MailCraft can't open yet."
+msgstr "Ez a levél olyan módon van titkosítva, amelyet a MailCraft még nem tud megnyitni."
+
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
@@ -21293,6 +21409,12 @@ msgid "This message was changed after it was signed."
 msgstr "Ezt az üzenetet az aláírás után változtatták meg."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message was encrypted in a way that can't tell whether it was changed: its pictures are never downloaded"
+msgstr "Ez a levél olyan módon lett titkosítva, amely nem tudja megállapítani, hogy módosították-e: a képei soha nem töltődnek le"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "This message was sent with High importance."
@@ -21303,6 +21425,12 @@ msgstr "Ezt az üzenetet nagyon fontos üzenetnek szánták."
 #, fuzzy
 msgid "This message was sent with Low importance."
 msgstr "Ezt az üzenetet nem nagyon fontos üzenettel küldték."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message was sent with an older encryption that can't tell whether it was changed, so someone could have altered it to send what it says to a web address. Its pictures are never downloaded."
+msgstr "Ezt a levelet régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért valaki átírhatta úgy, hogy a tartalmát egy webcímre küldje. A képei soha nem töltődnek le."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21854,6 +21982,12 @@ msgstr "Bízz a szerver tanúsítványában?"
 msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Megbízható tanúsítvány (SHA-256 ujjlenyomat):"
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Try Again"
+msgstr "Próbálja újra"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -21871,6 +22005,12 @@ msgstr "Próbáljon újra bejelentkezni!"
 #, fuzzy
 msgid "Try again"
 msgstr "Próbáld újra."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Try to open this message again with your keys"
+msgstr "A levél újbóli megnyitásának megkísérlése a kulcsaival"
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -22473,6 +22613,12 @@ msgid "Waiting for MailCraft's Google registration"
 msgstr "MailCraft Google-regisztrációjára várva"
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Waiting for another message to be opened first…"
+msgstr "Várakozás egy másik levél előzetes megnyitására…"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -22591,6 +22737,12 @@ msgstr "Ami most ebben a böngészőben tárolva van, és nem az ebben az ablakb
 #, fuzzy
 msgid "What it is made of"
 msgstr "Miből készült?"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "What it opens to is larger than MailCraft keeps open at once."
+msgstr "Amivé megnyílik, az nagyobb, mint amennyit a MailCraft egyszerre nyitva tart."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -23023,6 +23175,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Bejelentkezés nélkül tért vissza a Microsoft oldaláról: ott nemet mondott, vagy az oldal visszaküldte."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "You closed the question for your PIN or passphrase."
+msgstr "Bezárta a PIN-kódra vagy jelmondatra vonatkozó kérdést."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "You declined this meeting."
@@ -23393,6 +23551,12 @@ msgstr "A saját kulcsodat csak te távolítod el, az ablakban."
 #, fuzzy
 msgid "Your own name."
 msgstr "A saját neved."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Your smartcard needs its PIN to open this message."
+msgstr "Az intelligens kártyának szüksége van a PIN-kódjára a levél megnyitásához."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23831,6 +23995,12 @@ msgstr "előbb adjon hozzá egy fiókot (Fájl › Fiók hozzáadása)"
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "legalább egy címzett hozzáadása"
+
+#. interface
+#: crates/ui-egui/src/agent_gate.rs
+#, fuzzy
+msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
+msgstr "egy titkosított levél van megnyitva az ablakban: a szövege nem jelenik meg az ügynököknek, ezért nincs képernyőkép, amíg be nem zárják"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -26064,6 +26234,12 @@ msgstr "Az üzenetnek túl sok címzettje van."
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "az üzenet egyszerű szöveg. Előbb váltson HTML-formátumra."
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message isn't Encrypted"
+msgstr "a levél nincs titkosítva"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29324,6 +29500,12 @@ msgid "{service} account"
 msgstr "{service}-fiók"
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "{size} · not encrypted"
+msgstr "{size} · nem titkosított"
+
+#. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "{subject} - Message"
@@ -29476,6 +29658,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+#~ msgstr "A MailCraft bezárásáig a memóriában marad, és soha nem kerül mentésre. Az Újraküldés elküldi az arra váró üzenetet."
+
+#, fuzzy
+#~ msgid "The smartcard {token} needs its PIN to add a Digital signature."
+#~ msgstr "A(z) {token} intelligens kártyának szüksége van a PIN-kódjára a digitális aláíráshoz."
 
 #, fuzzy
 #~ msgid "Read-only"

@@ -3602,7 +3602,7 @@ msgid "Check Accessibility"
 msgstr "Verificar Acessibilidade"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Check Again"
 msgstr "Verificar Novamente"
@@ -4921,6 +4921,12 @@ msgstr "Recusado: {title}"
 msgid "Decrease Indent"
 msgstr "Diminuir Recuo"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Decrypt Again"
+msgstr "Desencriptar Novamente"
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -5600,6 +5606,12 @@ msgid "Download the Stored Mailbox"
 msgstr "Transferir a Caixa Guardada"
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Download the bytes this message came as again"
+msgstr "Transferir novamente os bytes com que esta mensagem chegou"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
@@ -6000,6 +6012,12 @@ msgstr "Ativar Regra"
 #, fuzzy
 msgid "Encrypt"
 msgstr "Encriptar"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Encrypted"
+msgstr "Encriptada"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -6442,6 +6460,12 @@ msgstr "Assinatura de ficheiro"
 #, fuzzy
 msgid "File:"
 msgstr "Ficheiro:"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Files in an Encrypted message can't be opened or saved yet"
+msgstr "Os ficheiros de uma mensagem encriptada ainda não podem ser abertos nem guardados"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -8460,6 +8484,12 @@ msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries 
 msgstr "Não pôde ser assinada digitalmente: {why}. Não foi enviada; Enviar de Novo tenta outra vez."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
+msgstr "Não foi possível abri-la: a chave não a abre, ou estava danificada."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "It goes as mail from the Outbox at the next Send/Receive, with the item attached as an iCalendar file."
@@ -8484,6 +8514,12 @@ msgid "It is an identifier, not a secret. MailCraft keeps it in its settings (Fi
 msgstr "É um identificador, não um segredo. O MailCraft o guarda nas definições (Ficheiro › Opções)."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It is compressed with bzip2, which MailCraft can't open yet."
+msgstr "Está comprimido com bzip2, que o MailCraft ainda não consegue abrir."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -8492,8 +8528,8 @@ msgstr "É mantido na memória só para esta importação, e nunca gravado."
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
-msgstr "Fica na memória até o MailCraft fechar e nunca é guardado. Enviar de Novo envia a mensagem que está à espera."
+msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
+msgstr "Fica na memória até o MailCraft ser fechado e nunca é guardada. Enviar Novamente envia uma mensagem que a aguarda; uma mensagem encriptada é aberta de novo de imediato."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8550,6 +8586,12 @@ msgid "It isn't for this account's address: recipients will see the signer as no
 msgstr "Não é para o endereço desta conta: os destinatários verão o signatário como não verificado."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It isn't opened until you choose it. Select it, or press Open."
+msgstr "Não é aberta até a escolher. Selecione-a ou prima Abrir."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -8578,6 +8620,18 @@ msgstr "Usa um algoritmo que já não é seguro."
 #, fuzzy
 msgid "It waits on this computer until To Do is allowed for this account"
 msgstr "Espera neste computador até o To Do ser permitido para esta conta"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+msgstr "Foi transferida antes de o MailCraft guardar os bytes com que chegou: Verificar Novamente transfere-os."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+msgstr "Foi enviada com uma encriptação mais antiga que não consegue saber se foi alterada pelo caminho, pelo que as suas imagens nunca são transferidas."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -11950,6 +12004,12 @@ msgid "None of those messages is in this mailbox any more."
 msgstr "Nenhuma dessas mensagens está mais nesta caixa."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "None of your keys on this computer is one this message was encrypted to."
+msgstr "Nenhuma das suas chaves neste computador é uma das que esta mensagem usou para ser encriptada."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "None yet."
@@ -12838,7 +12898,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Só você escolhe como esta conta assina, na janela"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Open"
 msgstr "Abrir"
@@ -13093,6 +13153,12 @@ msgstr "Abrir este anexo?"
 msgid "Open this calendar"
 msgstr "Abrir este calendário"
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Open this message with your keys"
+msgstr "Abrir esta mensagem com as suas chaves"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -13112,6 +13178,12 @@ msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on th
 msgstr "Abriu o calendário de {name}. Está listado em Calendários Partilhados, só neste computador."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Opened with your key. What it says is held in memory only and never saved."
+msgstr "Aberta com a sua chave. O que diz fica apenas na memória e nunca é guardado."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
@@ -13122,6 +13194,12 @@ msgstr "Aberto com a entrada de {owner}. Precisa de Acesso Total à caixa, que o
 #, fuzzy
 msgid "Opening Mail Attachment"
 msgstr "Abrindo Anexo de E-mail"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Opening this message…"
+msgstr "A abrir esta mensagem…"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -19526,6 +19604,12 @@ msgid "The page was closed, or five minutes went by before the sign-in was finis
 msgstr "A página foi fechada, ou cinco minutos passaram antes de a entrada terminar."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "The passphrase or PIN you typed was wrong."
+msgstr "A frase-palavra-passe ou o PIN introduzido estava incorreto."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "The paste asks for more, and this route never asks: nothing was moved"
@@ -19560,6 +19644,12 @@ msgstr "As pessoas não puderam ser lidas."
 #, fuzzy
 msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "A imagem era grande demais, então foi reduzida ({w} px de largura)."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
+msgstr "Não é possível aceder ao local onde as suas chaves são guardadas (GnuPG, os certificados do sistema ou um smartcard)."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20194,8 +20284,8 @@ msgstr "A chave do signatário foi revogada pelo dono."
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "The smartcard {token} needs its PIN to add a Digital signature."
-msgstr "O smartcard {token} precisa do seu PIN para adicionar uma assinatura digital."
+msgid "The smartcard {token} needs its PIN to add a Digital signature or open an Encrypted message."
+msgstr "O smartcard {token} precisa do PIN para adicionar uma assinatura digital ou abrir uma mensagem encriptada."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -20412,6 +20502,26 @@ msgstr "Não existe essa conta"
 #, fuzzy
 msgid "There is nothing to replace: this window's changes are kept in this browser as they come."
 msgstr "Não há nada para substituir: as alterações desta janela são mantidas neste navegador à medida que acontecem."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+msgstr "Havia também texto e ficheiros que não estavam encriptados e que ninguém assinou. Não são mostrados aqui."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also text that wasn't encrypted, and nobody signed it. It isn't shown here."
+msgstr "Havia também texto que não estava encriptado e que ninguém assinou. Não é mostrado aqui."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+msgstr[0] "Havia também {n} ficheiro que não estava encriptado. Não é mostrado aqui."
+msgstr[1] "Havia também {n} ficheiros que não estavam encriptados. Não são mostrados aqui."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21281,6 +21391,12 @@ msgstr "Esta mensagem está adiada. Sai {when}."
 msgid "This message is due and goes with the next Send/Receive."
 msgstr "Esta mensagem está no prazo e sai no próximo Enviar/Receber."
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "This message is encrypted in a way MailCraft can't open yet."
+msgstr "Esta mensagem está encriptada de uma forma que o MailCraft ainda não consegue abrir."
+
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
@@ -21324,6 +21440,12 @@ msgid "This message was changed after it was signed."
 msgstr "Esta mensagem foi alterada depois de assinada."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message was encrypted in a way that can't tell whether it was changed: its pictures are never downloaded"
+msgstr "Esta mensagem foi encriptada de uma forma que não permite saber se foi alterada: as suas imagens nunca são transferidas"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "This message was sent with High importance."
@@ -21334,6 +21456,12 @@ msgstr "Esta mensagem foi enviada com importância Alta."
 #, fuzzy
 msgid "This message was sent with Low importance."
 msgstr "Esta mensagem foi enviada com importância Baixa."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message was sent with an older encryption that can't tell whether it was changed, so someone could have altered it to send what it says to a web address. Its pictures are never downloaded."
+msgstr "Esta mensagem foi enviada com uma encriptação mais antiga que não consegue saber se foi alterada pelo caminho, pelo que alguém pode tê-la modificado para enviar o que diz a um endereço da web. As suas imagens nunca são transferidas."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21887,6 +22015,12 @@ msgstr "Confiar no certificado deste servidor?"
 msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Certificado confiável (impressão digital SHA-256):"
 
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Try Again"
+msgstr "Tentar Novamente"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -21904,6 +22038,12 @@ msgstr "Tentar Entrar Novamente"
 #, fuzzy
 msgid "Try again"
 msgstr "Tentar de novo"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Try to open this message again with your keys"
+msgstr "Tentar abrir esta mensagem de novo com as suas chaves"
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -22506,6 +22646,12 @@ msgid "Waiting for MailCraft's Google registration"
 msgstr "Aguardando o registo do MailCraft no Google"
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Waiting for another message to be opened first…"
+msgstr "A aguardar que outra mensagem seja aberta primeiro…"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -22624,6 +22770,12 @@ msgstr "O que está guardado agora neste navegador, que não é a caixa desta ja
 #, fuzzy
 msgid "What it is made of"
 msgstr "Do que é feito"
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "What it opens to is larger than MailCraft keeps open at once."
+msgstr "O que contém ao ser aberta é maior do que o MailCraft mantém aberto de uma só vez."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -23060,6 +23212,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Voltou da página da Microsoft sem ter entrado: disse não lá, ou a página te mandou de volta."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "You closed the question for your PIN or passphrase."
+msgstr "Fechou a pergunta do seu PIN ou frase-palavra-passe."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "You declined this meeting."
@@ -23430,6 +23588,12 @@ msgstr "Sua própria chave só é removida por si, na janela"
 #, fuzzy
 msgid "Your own name."
 msgstr "Seu próprio nome."
+
+#. interface
+#: crates/ui-egui/src/reading/encrypted.rs
+#, fuzzy
+msgid "Your smartcard needs its PIN to open this message."
+msgstr "O seu smartcard precisa do PIN para abrir esta mensagem."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23868,6 +24032,12 @@ msgstr "adicione uma conta primeiro (Ficheiro › Adicionar Conta)"
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "adicione pelo menos um destinatário"
+
+#. interface
+#: crates/ui-egui/src/agent_gate.rs
+#, fuzzy
+msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
+msgstr "está aberta na janela uma mensagem encriptada: o seu texto não é mostrado aos agentes, por isso não há captura de ecrã até ser fechada"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -26101,6 +26271,12 @@ msgstr "a mensagem tem destinatários demais"
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "a mensagem é texto sem formatação; mude para HTML primeiro"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message isn't Encrypted"
+msgstr "a mensagem não está encriptada"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29361,6 +29537,12 @@ msgid "{service} account"
 msgstr "conta {service}"
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "{size} · not encrypted"
+msgstr "{size} · não encriptada"
+
+#. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "{subject} - Message"
@@ -29513,6 +29695,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
+#~ msgstr "Fica na memória até o MailCraft fechar e nunca é guardado. Enviar de Novo envia a mensagem que está à espera."
+
+#, fuzzy
+#~ msgid "The smartcard {token} needs its PIN to add a Digital signature."
+#~ msgstr "O smartcard {token} precisa do seu PIN para adicionar uma assinatura digital."
 
 #, fuzzy
 #~ msgid "{n} older message wasn't searched: its text isn't loaded yet"
