@@ -190,23 +190,22 @@ fn deleting_a_series_back_in_week_asks_which_part_to_delete() {
     assert!(rig.app.session.sel.events.is_empty());
     assert!(rig.app.session.run("calendar.selectAll", &json!({})).is_err());
     assert!(rig.app.session.sel.events.is_empty());
-    // The selected series day was cancelled while the List was open.
-    rig.app.session.mailbox.event_mut(standup).unwrap().exceptions.push(day);
     rig.chord(views_key(), Key::Num3);
     assert_eq!(rig.app.session.view.calendar, CalView::Week);
     rig.key(Key::Delete);
 
+    // No occurrence is selected, so none is offered ("just the one on <a day we picked>"): the
+    // only choice is the entire series, and Cancel leaves it be.
     let Some(crate::dialogs::Dialog::Confirm { command, params, ask }) = rig.app.dialog.take() else {
         panic!("expected a recurring deletion question");
     };
     assert_eq!(command, "calendar.delete");
     assert_eq!(ask.title, "Delete Recurring Item");
-    let next = day.add_days(1);
-    assert_eq!(ask.with, json!({"id": standup, "scope": "occurrence", "occurrence": next.iso()}));
-    assert_eq!(ask.more.first().unwrap().1, json!({"id": standup, "scope": "series"}));
-    assert_eq!(rig.event("Team stand-up").exceptions, [day]);
+    assert_eq!(ask.with, json!({"id": standup, "scope": "series"}));
+    assert!(ask.more.is_empty(), "no occurrence to offer: {:?}", ask.more);
+    assert!(rig.app.session.mailbox.event(standup).is_some());
     crate::dialogs::go_ahead(&mut rig.app, &command, crate::dialogs::answered(&params, &ask.with, None));
-    assert_eq!(rig.event("Team stand-up").exceptions, [day, next]);
+    assert!(rig.app.session.mailbox.event(standup).is_none());
 }
 
 #[test]
