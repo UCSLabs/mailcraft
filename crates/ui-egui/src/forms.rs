@@ -490,6 +490,26 @@ pub(crate) mod kit {
         }
 
         /// A one-line text field `width` points wide (infinity: the rest of the row).
+        /// The title of an appointment or a task in the card look: large, on no box, with a line in
+        /// the accent under it, and no label beside it (the hint says what it is).
+        pub fn title_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, value: &mut String, hint: &str) -> Response {
+            ui.add_space(2.0);
+            let resp = ui.add(
+                egui::TextEdit::singleline(value)
+                    .id(field_id(key))
+                    .frame(egui::Frame::NONE)
+                    .font(crate::theme::semibold(20.0))
+                    .desired_width(f32::INFINITY)
+                    .hint_text(egui::RichText::new(hint).font(crate::theme::semibold(20.0))),
+            );
+            let line = egui::Rect::from_min_max(pos2(resp.rect.min.x, resp.rect.max.y + 4.0), pos2(resp.rect.max.x, resp.rect.max.y + 6.0));
+            ui.painter().rect_filled(line, 1.0, self.t.accent);
+            ui.add_space(10.0);
+            let resp = crate::text_menu::field(resp);
+            self.field(&resp);
+            resp
+        }
+
         pub fn text(&mut self, ui: &mut Ui, key: impl Hash + Debug, value: &mut String, width: f32, hint: &str) -> Response {
             let resp = ui.add(egui::TextEdit::singleline(value).id(field_id(key)).desired_width(width.max(16.0)).hint_text(hint.to_owned()));
             let resp = crate::text_menu::field(resp);
@@ -3036,9 +3056,13 @@ mod event {
             let windowed = kit::windowed();
             let (t, twelve) = (pass.t, pass.twelve);
             let mut asked = None;
-            row(ui, tl!("Title"), |ui| {
-                pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-            });
+            if t.cards {
+                pass.title_text(ui, "title", &mut self.title, tl!("Add a title"));
+            } else {
+                row(ui, tl!("Title"), |ui| {
+                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
+                });
+            }
             if self.meeting {
                 // Who is invited to somebody else's meeting is the organizer's to say.
                 let hint = tl!("Names or addresses, separated by ;");
@@ -4173,9 +4197,13 @@ mod task {
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };
             let held = place != 0 && app.tasks_held(place);
             body(ui, |ui| {
-                row(ui, tl!("Title"), |ui| {
-                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-                });
+                if pass.t.cards {
+                    pass.title_text(ui, "title", &mut self.title, tl!("Add a title"));
+                } else {
+                    row(ui, tl!("Title"), |ui| {
+                        pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
+                    });
+                }
                 if self.id.is_some() && (places.len() > 1 || place != 0) {
                     // Where it is, as it stays there.
                     row(ui, tl!("Account"), |ui| {
