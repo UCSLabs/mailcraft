@@ -17,7 +17,11 @@ use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
 
+mod selection_motion;
 mod server_rows;
+
+use selection_motion::Moving;
+pub(crate) use selection_motion::marker;
 
 /// What a drag out of the message list carries: the messages to file in the folder they are
 /// let go over (`nav::folder_row` takes them).
@@ -157,13 +161,18 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         app.ui.list_width = shown.response.rect.width();
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
-        if composing {
-            // Each message being written has fields of its own (#286): two never share a caret.
-            let compose = app.session.compose_id();
-            ui.push_id(("compose", compose), |ui| crate::compose::show(app, ui));
-        } else {
-            crate::reading::show(app, ui);
-        }
+        // A reply, a forward or a new message that takes the pane's place rises into it, and the
+        // message read comes back the same way when it is sent or put away (#1183's choice stops
+        // it). Only what is painted moves: its fields can be typed in from the first frame.
+        let writing = composing.then(|| app.session.compose_id());
+        crate::motion::rise_in(ui, egui::Id::unique("reading_pane_writing"), writing, |ui| {
+            if let Some(compose) = writing {
+                // Each message being written has fields of its own (#286): two never share a caret.
+                ui.push_id(("compose", compose), |ui| crate::compose::show(app, ui));
+            } else {
+                crate::reading::show(app, ui);
+            }
+        });
     });
     // Enter on a selected draft goes on writing it (#651). Only a new press that is the main
     // window's, with nothing focused: not a text field's, nor a dialog's.
@@ -305,8 +314,10 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let arrow = Rect::from_center_size(pos2(rows_end - 11.0, r.min.y + 33.0), vec2(20.0, 22.0));
     let arrow_resp = ui.interact(arrow, ui.scope_id().with("list_direction"), Sense::click()).on_hover_text(direction_label(sort, descending));
     app.hit.add("listSort", 1, arrow);
-    if arrow_resp.hovered() {
-        ui.painter().rect_filled(arrow, 4.0, t.hover);
+    // (Under the pointer a shade fades in and out, here and on the arrangement.)
+    let lit = crate::motion::hovered(ui, &arrow_resp);
+    if lit > 0.0 {
+        ui.painter().rect_filled(arrow, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.hover, lit));
     }
     paint_direction(ui.painter(), arrow.center(), descending == sort.starts_high(), t.text);
     if arrow_resp.clicked() {
@@ -320,8 +331,9 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let sr = Rect::from_min_max(pos2(label_end - label_w - 6.0, r.min.y + 22.0), pos2(rows_end - 25.0, r.min.y + 44.0));
     let sresp = ui.interact(sr, ui.scope_id().with("list_sort"), Sense::click());
     app.hit.add("listSort", 0, sr);
-    if sresp.hovered() {
-        ui.painter().rect_filled(sr, 4.0, t.hover);
+    let lit = crate::motion::hovered(ui, &sresp);
+    if lit > 0.0 {
+        ui.painter().rect_filled(sr, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.hover, lit));
     }
     ui.painter().text(pos2(label_end, r.min.y + 33.5), Align2::RIGHT_CENTER, label, regular(SORT_TEXT), t.text);
     let chevron = pos2(rows_end - 36.0, r.min.y + 34.0);
@@ -367,6 +379,9 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
         let (.., w) = tabs.remove(i);
         over -= w + 3.0 + TAB_GAP;
     }
+    // The line under the tab in use glides to the one chosen next; the name of each eases into
+    // its colour, and the line under the pointer's fades in and out.
+    let mut chosen = None;
     for (f, n, w) in tabs {
         let on = f == filter;
         let label = tl!(f.label());
@@ -377,17 +392,29 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
         let tab = Rect::from_min_max(pos2(x, r.min.y + 18.0), pos2(x + w + 3.0, r.max.y));
         let resp = ui.interact(tab.expand2(vec2(5.0, 0.0)), ui.scope_id().with(("list_tab", n)), Sense::click());
         app.hit.add("listTab", n, tab);
-        paint_clipped(ui.painter(), pos2(x + 2.0, r.min.y + 31.5), w + 1.0, label, regular(SENDER_TEXT), if on { t.accent_text } else { t.text });
+        let in_use = crate::motion::toward(ui, resp.id.with("in_use"), on, crate::motion::GLIDE);
+        paint_clipped(
+            ui.painter(),
+            pos2(x + 2.0, r.min.y + 31.5),
+            w + 1.0,
+            label,
+            regular(SENDER_TEXT),
+            crate::motion::mix(t.text, t.accent_text, in_use),
+        );
         let under = Rect::from_min_max(pos2(tab.min.x, r.max.y - 1.0), tab.max);
+        let lit = crate::motion::hovered(ui, &resp);
         if on {
-            ui.painter().rect_filled(under, 0.0, t.accent_text);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(under, 0.0, t.border_strong);
+            chosen = Some(under);
+        } else if lit > 0.0 {
+            ui.painter().rect_filled(under, 0.0, crate::motion::mix(Color32::TRANSPARENT, t.border_strong, lit));
         }
         if resp.clicked() && !on {
             let _ = app.run("view.filter", json!({"value": f}));
         }
         x = tab.max.x + TAB_GAP;
+    }
+    if let Some((under, strength)) = marker(ui, ui.scope_id().with("list_tab_line"), filter, r.min, chosen) {
+        ui.painter().rect_filled(under, 0.0, crate::motion::mix(Color32::TRANSPARENT, t.accent_text, strength));
     }
 }
 
@@ -460,7 +487,7 @@ fn scroll_arrows(app: &mut MailApp, ui: &mut Ui, lane: Rect, out: &egui::scroll_
         // A triangle 9 wide and 7 tall, its point 5 from the end of the lane.
         let (tip, base) = if up { (zone.min.y + 5.0, zone.min.y + 12.0) } else { (zone.max.y - 5.0, zone.max.y - 12.0) };
         let x = zone.center().x;
-        let color = if resp.hovered() { t.text } else { scroll_ink(&t) };
+        let color = crate::motion::mix(scroll_ink(&t), t.text, crate::motion::hovered(ui, &resp));
         ui.painter().add(egui::Shape::convex_polygon(vec![pos2(x, tip), pos2(x + 4.5, base), pos2(x - 4.5, base)], color, Stroke::NONE));
         let held = resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.press_start_time().is_some_and(|since| i.time - since > 0.35));
         let by = if resp.clicked() {
@@ -526,10 +553,11 @@ fn search_bar(app: &mut MailApp, ui: &mut Ui, found: usize) {
     let x = ui.interact(close, ui.scope_id().with("search_bar_close"), Sense::click()).on_hover_text(tl!("Clear search (Esc)"));
     x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Clear search")));
     app.hit.add("searchBarClose", 0, close);
-    if x.hovered() {
-        ui.painter().rect_filled(close, 4.0, t.hover);
+    let lit = crate::motion::hovered(ui, &x);
+    if lit > 0.0 {
+        ui.painter().rect_filled(close, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.hover, lit));
     }
-    let ink = if x.hovered() { t.text } else { t.text_dim };
+    let ink = crate::motion::mix(t.text_dim, t.text, lit);
     let c = close.center();
     for (a, b) in [(vec2(-4.5, -4.5), vec2(4.5, 4.5)), (vec2(-4.5, 4.5), vec2(4.5, -4.5))] {
         ui.painter().line_segment([c + a, c + b], Stroke::new(1.4, ink));
@@ -654,9 +682,19 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     // The row the focus is on: the one clicked or stepped to, else the message's first (#503: a
     // newer message of its open conversation came, and its own row there is another), and for one
     // picked as its conversation, the conversation's row.
-    let focus = app.session.sel.focus_in(&rows).and_then(|i| rows.get(i)).map(|r| (r.id, r.copy));
+    let focus_at = app.session.sel.focus_in(&rows).and_then(|i| Some((rows.get(i)?, tops.get(i).copied()?)));
+    let focus = focus_at.map(|(r, _)| (r.id, r.copy));
     // What is drawn selected (#503).
     let drawn = drawn_selection(app, &rows);
+    // The selection's card as it changes (#1183): gliding to the row stepped to, or coming in.
+    let moving = Moving::of(
+        ui,
+        app.session.view.folder,
+        focus_at.map(|(r, top)| ((r.id, r.copy), top)),
+        focus_at.is_some_and(|(r, _)| drawn.shows(r)),
+        app.session.sel.messages.len() == 1,
+        row_h,
+    );
     let outer = ui.available_rect_before_wrap();
     // Page Up and Page Down move by the rows that fit (#426).
     app.list_page_rows = ((outer.height() / row_h).floor() as usize).max(1);
@@ -688,6 +726,7 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
         // Rows end where the scroll bar's lane starts, whether the list scrolls or not (at the
         // list's right edge where the bar floats over them).
         let width = (area.width() - lane_w).max(0.0);
+        let moving = moving.at(origin.y);
         // After a move from the keyboard, the row with the focus comes into view, however far it
         // is (End, Page Down), with its group's heading when it starts one.
         if reveal
@@ -726,7 +765,7 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
             }
             let rect = Rect::from_min_size(pos2(origin.x, origin.y + top), vec2(width, row_h));
             let shade = shaded.get(i).copied().unwrap_or(false);
-            message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade }, swipe_scope);
+            message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, moving }, swipe_scope);
         }
         if below > 0.0 {
             server_rows::show(app, ui, &local, origin.x, origin.y + rows_end, width, server_h, viewport.translate(origin.to_vec2()));
@@ -950,12 +989,14 @@ fn drawn_selection(app: &mut MailApp, rows: &Arc<Vec<Row>>) -> Arc<Drawn> {
 }
 
 /// How a row of the list is drawn, besides what its message says: what is drawn selected, the
-/// row the focus is on, and whether it wears the band of a shaded row (#1657).
+/// row the focus is on, whether it wears the band of a shaded row (#1657), and how the
+/// selection's card moves (#1183).
 #[derive(Clone, Copy)]
 struct Look<'a> {
     drawn: &'a Drawn,
     focus: Option<(Id, u16)>,
     shade: bool,
+    moving: Moving,
 }
 
 fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>, scope: crate::swipe::Scope) {
@@ -1002,7 +1043,7 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
 }
 
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
-    let Look { drawn, focus, shade } = look;
+    let Look { drawn, focus, shade, moving } = look;
     let t = Tokens::get(ui.ctx());
     // The shared pointer, not a copy of the message.
     let Some(m) = app.session.mailbox.messages.get(&row.id).cloned() else { return };
@@ -1089,6 +1130,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // overdue one in red, "[Draft]") is fitted to what they make, which no one colour of the
     // palette is (#1657).
     let layers = t.list_row_layers(shade, flag_tint, selected.then_some(focus), hovered);
+    // The pointer's coming and going fades in and out (#1183): its shade, and the quick actions.
+    let pointer = crate::motion::toward(ui, resp.id.with("pointer"), hovered, crate::motion::HOVER);
     // A shaded row's band is laid under everything else, from the list's edge to the row's end.
     if let Some(band) = layers.band {
         p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - 1.0)), 0.0, band);
@@ -1109,21 +1152,38 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             app.hit.add("messageFlagShade", row.id, body);
         }
     }
-    if let Some(fill) = layers.selection {
-        p.rect_filled(card, corner, fill);
+    // (With the bar, beside the account's stripe when there is one, never over it.)
+    let bar_left = if stripe_color.is_some() { (rect.min.x + 2.0 + ACCOUNT_STRIPE).max(card.min.x) } else { card.min.x };
+    let bar_of = |card: Rect| Rect::from_min_max(pos2(bar_left, card.min.y), pos2(bar_left + ROW_BAR_W, card.max.y));
+    // The card of a selected row, at `strength` (0 → 1) while it comes in or goes.
+    let paint_card = |p: &egui::Painter, card: Rect, focus: bool, strength: f32| {
+        let fill = t.list_row_layers(shade, flag_tint, Some(focus), false).selection.unwrap_or(t.selection);
         let edge = if focus { t.selection_edge } else { t.selection_edge_unfocused };
+        let (fill, edge) = (crate::motion::mix(Color32::TRANSPARENT, fill, strength), crate::motion::mix(Color32::TRANSPARENT, edge, strength));
+        p.rect_filled(card, corner, fill);
         if t.row_bar {
-            // (Beside the account's stripe when there is one, never over it.)
-            let left = if stripe_color.is_some() { (rect.min.x + 2.0 + ACCOUNT_STRIPE).max(card.min.x) } else { card.min.x };
-            let bar = Rect::from_min_max(pos2(left, card.min.y), pos2(left + ROW_BAR_W, card.max.y));
-            p.rect_filled(bar, corner.min(ROW_BAR_W / 2.0), edge);
-            app.hit.add("messageSelectionBar", row.id, bar);
+            p.rect_filled(bar_of(card), corner.min(ROW_BAR_W / 2.0), edge);
         } else {
             p.rect_stroke(card, corner, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
         }
+    };
+    if selected && t.row_bar {
+        app.hit.add("messageSelectionBar", row.id, bar_of(card));
     }
-    if let Some(pointer) = layers.hover {
-        p.rect_filled(card, corner, pointer);
+    // Where it is now (#1183): in its place, coming in on the row it came to and going on the row
+    // it left (that one drawn as it was, with the focus), or gliding from the row next to this
+    // one, cut to each row it is over.
+    let own = moving.own(key, selected);
+    if own > 0.0 {
+        paint_card(p, card, focus || !selected, own);
+    }
+    let glide = moving.gliding().map(|top| card.translate(vec2(0.0, top - rect.min.y))).filter(|g| g.intersects(rect));
+    if let Some(glide) = glide {
+        paint_card(&p.with_clip_rect(rect.intersect(p.clip_rect())), glide, true, 1.0);
+    }
+    if pointer > 0.0 && !selected {
+        let shade_color = t.list_row_layers(shade, flag_tint, None, true).hover.unwrap_or(t.hover_subtle);
+        p.rect_filled(card, corner, crate::motion::mix(Color32::TRANSPARENT, shade_color, pointer));
     }
     let under = layers.under();
     let ink = |c: Color32| t.text_ink_on(c, under);
@@ -1134,14 +1194,19 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     }
     // Unread wears a dot in the accent; under the pointer a read message shows a ring, so the
     // switch can be found.
+    // Marked read or unread, the dot fades out (or in) as it shrinks (or grows) a little (#1183).
     let dot = pos2(body.min.x + 13.0, line1);
-    if unread {
-        p.circle_filled(dot, 4.0, t.accent);
-    } else if read_resp.hovered() {
+    let unread_shown = crate::motion::toward(ui, resp.id.with("unread"), unread, crate::motion::APPEAR);
+    if unread_shown > 0.0 {
+        p.circle_filled(dot, 4.0 * (0.6 + 0.4 * unread_shown), crate::motion::mix(Color32::TRANSPARENT, t.accent, unread_shown));
+    }
+    if !unread && read_resp.hovered() {
         p.circle_stroke(dot, 3.5, Stroke::new(1.2, t.selection_edge_unfocused));
     }
-    if !selected {
-        p.line_segment([pos2(body.min.x + 12.0, rect.max.y - 0.5), pos2(rect.max.x - 10.0, rect.max.y - 0.5)], Stroke::new(1.0, t.rule));
+    // (Not across the card while it glides over the line.)
+    let rule_y = rect.max.y - 0.5;
+    if !selected && !glide.is_some_and(|g| g.y_range().contains(rule_y)) {
+        p.line_segment([pos2(body.min.x + 12.0, rule_y), pos2(rect.max.x - 10.0, rule_y)], Stroke::new(1.0, t.rule));
     }
     // Where mail of several accounts is listed together, a stripe of its account's colour down
     // the row's left edge (#893), left of the selection's card so that it shows on a selected row too.
@@ -1207,10 +1272,16 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         for (resp, at, icon, color) in
             [(delete, delete_rect, "delete", t.text_dim), (flag, flag_target, "flag", if flagged { t.icon } else { t.text_dim })]
         {
-            if resp.hovered() {
-                p.rect_filled(at, 4.0, t.pressed);
+            // They come in with the pointer's shade, each lit as the pointer comes to it (a flag
+            // the row wore before stays as it was).
+            let lit = crate::motion::hovered(ui, resp) * pointer;
+            if lit > 0.0 {
+                p.rect_filled(at, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.pressed, lit));
             }
-            icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, color, t.accent);
+            let strength = if icon == "flag" && flagged { 1.0 } else { pointer };
+            let (color, accent) =
+                (crate::motion::mix(Color32::TRANSPARENT, color, strength), crate::motion::mix(Color32::TRANSPARENT, t.accent, strength));
+            icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, color, accent);
         }
         // The marks keep clear of delete, so a click meant for the row doesn't land on it.
         x = delete_rect.min.x - QUICK_GAP;
@@ -1300,11 +1371,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     }
     // An unread sender is in the accent's text colour as well as heavier, so that unread mail
     // stands out from read mail down the list (#1657).
-    let who_color = match (overdue, unread) {
-        (true, _) => ink(t.overdue),
-        (false, true) => ink(t.accent_text),
-        (false, false) => t.text,
-    };
+    // (Read or unread, it eases into its colour as the dot fades.)
+    let who_color = if overdue { ink(t.overdue) } else { crate::motion::mix(t.text, ink(t.accent_text), unread_shown) };
     let w = paint_clipped(p, pos2(who_x, line1), (who_end - who_x).max(0.0), &who, who_font, who_color);
     app.hit.add("messageSender", row.id, Rect::from_min_max(pos2(left, line1 - 7.0), pos2(who_x + w, line1 + 7.0)));
 
@@ -1562,6 +1630,8 @@ mod from_sender_menu_tests;
 mod hidden_selection_tests;
 #[cfg(test)]
 mod list_height_tests;
+#[cfg(test)]
+mod motion_tests;
 #[cfg(test)]
 mod open_conversation_tests;
 #[cfg(test)]

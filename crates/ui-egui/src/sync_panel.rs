@@ -488,6 +488,9 @@ fn account_row(ui: &mut Ui, t: &Tokens, row: &Row) -> Option<egui::Response> {
     if let Some(done) = row.fraction() {
         let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width() - 90.0, 6.0), Sense::hover());
         ui.painter().rect_filled(bar, 3.0, t.border);
+        // It glides on as more is done; back to the start of another count (the next folder, the
+        // next run) it goes at once, never backwards.
+        let done = crate::motion::glide(ui, egui::Id::unique(("sync_progress_done", row.account)), done, crate::motion::GLIDE).min(done);
         let filled = Rect::from_min_size(bar.min, vec2((bar.width() * done).max(6.0), bar.height()));
         ui.painter().rect_filled(filled, 3.0, t.accent);
     }

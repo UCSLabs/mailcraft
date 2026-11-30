@@ -458,9 +458,7 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
         egui::ScrollArea::vertical().max_height(list).auto_shrink([false, !own_window]).show(ui, |ui| {
             for Row { reminder: r, join } in &rows {
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(rect, 4.0, t.hover);
-                }
+                hover(ui, rect, &resp, &t);
                 icons::paint(
                     ui.painter(),
                     egui::Rect::from_center_size(egui::pos2(rect.min.x + 16.0, rect.center().y), vec2(16.0, 16.0)),
@@ -545,6 +543,14 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
     }
 }
 
+/// A reminder's row under the pointer: its fill fades in and out as the pointer comes and goes.
+fn hover(ui: &egui::Ui, rect: egui::Rect, resp: &egui::Response, t: &Tokens) {
+    let over = crate::motion::hovered(ui, resp);
+    if over > 0.0 {
+        ui.painter().rect_filled(rect, 4.0, crate::motion::mix(egui::Color32::TRANSPARENT, t.hover, over));
+    }
+}
+
 /// A message's follow-up reminder (#948): a flag, its subject and who it is about, and Dismiss.
 /// A double click opens the message. The subject is message text, drawn as text and clipped.
 fn paint_mail_row(
@@ -556,9 +562,7 @@ fn paint_mail_row(
     hits: &mut Vec<(&'static str, u64, egui::Rect)>,
 ) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, t.hover);
-    }
+    hover(ui, rect, &resp, t);
     icons::paint(ui.painter(), egui::Rect::from_center_size(egui::pos2(rect.min.x + 16.0, rect.center().y), vec2(16.0, 16.0)), "flag", t.icon, t.red);
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui.fonts_mut(|f| f.layout_no_wrap(tl!("Dismiss").to_string(), font, t.text).size().x + 16.0).max(64.0);

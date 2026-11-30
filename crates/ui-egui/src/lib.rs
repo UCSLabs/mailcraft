@@ -342,6 +342,8 @@ mod view_source;
 mod view_source_tests;
 pub mod widgets;
 pub mod window_geometry;
+#[cfg(test)]
+mod window_motion_tests;
 pub mod window_places;
 pub mod windows;
 #[cfg(test)]
@@ -6101,9 +6103,17 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        // How far File has come in (0 → 1) as it opens, and gone as it closes: followed at every
+        // frame, so a window that starts on it has it at once.
+        let opened = motion::toward(ui, egui::Id::unique("backstage_open"), self.ui.backstage, motion::OPEN);
+        let opacity = ui.opacity();
         if self.ui.backstage {
-            backstage::show(self, ui);
+            backstage::show(self, ui, opened);
         } else {
+            // Back from File, the window comes back in.
+            if opened > 0.0 {
+                ui.multiply_opacity(0.4 + 0.6 * (1.0 - opened));
+            }
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
@@ -6119,13 +6129,18 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+                // The module that comes in front fades in (#1183's choice stops it).
+                motion::fade_in(ui, egui::Id::unique("module_fade"), self.session.view.module);
+                match self.session.view.module {
+                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                    mailcraft_engine::Module::People => people_view::show(self, ui),
+                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                }
             });
         }
+        ui.set_opacity(opacity);
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);
         // (Unless a window of the system has drawn it over itself.)

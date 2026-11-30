@@ -6,15 +6,17 @@ use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::{Module, Pane, Scope};
 use serde_json::json;
 
+use crate::nav::marks;
 use crate::theme::{Tokens, TypeRung, medium, regular, semibold, text_width};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, motion};
 
 fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let enabled = app.enabled(id);
     let (r, resp) = ui.allocate_exact_size(vec2(QAT_BUTTON, QAT_BUTTON.min(ui.available_height())), Sense::click());
-    if resp.hovered() && enabled {
-        ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    let lift = motion::fill(ui, &resp, egui::Color32::TRANSPARENT, t.hover, t.pressed);
+    if enabled && lift != egui::Color32::TRANSPARENT {
+        ui.painter().rect_filled(r, 4.0, lift);
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
@@ -48,13 +50,7 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
     let font = medium(11.5);
     let w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), t.text).size().x);
     let (r, resp) = ui.allocate_exact_size(vec2(w + 34.0, h), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.title_bar
-    };
+    let fill = motion::fill(ui, &resp, t.title_bar, t.hover, t.pressed);
     ui.painter().rect(r, h / 2.0, fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
     ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, font, t.text);
@@ -93,15 +89,11 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
     // A box in the ribbon's colour on the window's, with an edge that shows on both: a bright one
-    // on the near-black of the dark window, a quiet one on the light.
+    // on the near-black of the dark window, a quiet one on the light. The keyboard coming to it
+    // lights it.
     let edge = t.field_edge;
-    ui.painter().rect(
-        rect,
-        4.0,
-        if focused { t.input } else { t.ribbon },
-        Stroke::new(1.0, if focused { t.accent } else { edge }),
-        egui::StrokeKind::Inside,
-    );
+    let lit = motion::toward(ui, id.with("lit"), focused, motion::HOVER);
+    ui.painter().rect(rect, 4.0, motion::mix(t.ribbon, t.input, lit), Stroke::new(1.0, motion::mix(edge, t.accent, lit)), egui::StrokeKind::Inside);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.min.x + 15.0, rect.center().y), vec2(16.0, 16.0)), "search", t.text_dim, t.accent);
     // People has a search of its own, which the box shows and types into there; everywhere else
     // the box is the mail's (#366).
@@ -143,8 +135,10 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         let aresp = aresp.on_hover_text(tl!("Advanced Search"));
         app.hit.add("advancedSearchButton", 0, advanced);
         let open = app.advanced_search.is_some();
-        if aresp.hovered() || open {
-            ui.painter().rect_filled(advanced, 4.0, if open { t.pressed } else { t.hover });
+        let opened = motion::toward(ui, aresp.id.with("open"), open, motion::HOVER);
+        let fill = motion::mix(motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &aresp)), t.pressed, opened);
+        if fill != egui::Color32::TRANSPARENT {
+            ui.painter().rect_filled(advanced, 4.0, fill);
         }
         icons::paint(ui.painter(), Rect::from_center_size(advanced.center(), vec2(15.0, 15.0)), "filter", t.text_dim, t.accent);
         if aresp.clicked()
@@ -274,8 +268,9 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let now = app.session.view.scope;
     let label = scopes.iter().find(|(scope, ..)| *scope == now).map_or(tl!("Current Folder"), |(_, name, _)| *name);
     let sresp = ui.interact(scope_rect, ui.scope_id().with("search_scope"), Sense::click());
-    if sresp.hovered() {
-        ui.painter().rect_filled(scope_rect, 4.0, t.hover);
+    let lift = motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &sresp));
+    if lift != egui::Color32::TRANSPARENT {
+        ui.painter().rect_filled(scope_rect, 4.0, lift);
     }
     // Elided to the button when it is at its cap, with the whole name on hover.
     let mut job = egui::text::LayoutJob::simple_singleline(format!("{label} ▾"), TypeRung::Caption.regular(), t.text_dim);
@@ -550,10 +545,11 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 ("readingPane", "right", pane == Pane::Right, tl_later!("Reading pane on the right")),
                             ] {
                                 let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
-                                if on {
-                                    ui.painter().rect_filled(r, 3.0, t.checked);
-                                } else if resp.hovered() {
-                                    ui.painter().rect_filled(r, 3.0, t.hover);
+                                // The place chosen lights; the one it leaves goes out.
+                                let lit = motion::toward(ui, resp.id.with("on"), on, motion::HOVER);
+                                let fill = motion::mix(motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &resp)), t.checked, lit);
+                                if fill != egui::Color32::TRANSPARENT {
+                                    ui.painter().rect_filled(r, 3.0, fill);
                                 }
                                 icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
                                 if resp.on_hover_text(tl!(tip)).clicked() {
@@ -628,8 +624,9 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             };
                             let shown = shown.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                             app.hit.add("syncStatus", 0, shown.rect);
-                            if shown.hovered() {
-                                ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, t.text_dim));
+                            let under = motion::mix(egui::Color32::TRANSPARENT, t.text_dim, motion::hovered(ui, &shown));
+                            if under != egui::Color32::TRANSPARENT {
+                                ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, under));
                             }
                             // Under the pointer, the run's own words say where it is.
                             let tip = match &shown_sync {
@@ -701,7 +698,14 @@ fn progress_bar(ui: &mut Ui, t: &Tokens, label: &str, fraction: f32, key: &str) 
     ui.painter().rect_filled(track, radius, t.track);
     if shown > 0.0 {
         let fill = Rect::from_min_max(track.min, pos2(track.min.x + (bar_w * shown).max(SYNC_BAR.y), track.max.y));
-        ui.painter().rect_filled(fill, radius, t.accent);
+        // It fills smoothly, from where it was to how far the work has got, measured from the
+        // track's start (the label beside it may change its width).
+        // (Within the track as it is now: a window made narrower while it glides doesn't take it
+        // past its end.)
+        let fill = marks::follow(ui, key.with("fill"), shown.to_bits(), track.min, fill).intersect(track);
+        if fill.is_positive() {
+            ui.painter().rect_filled(fill, radius, t.accent);
+        }
     }
     (resp, track)
 }
@@ -772,6 +776,9 @@ fn title_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     Some(texture)
 }
 
+#[cfg(test)]
+#[path = "chrome_motion_tests.rs"]
+mod motion_tests;
 #[cfg(test)]
 #[path = "search_box_tests.rs"]
 mod search_box_tests;
