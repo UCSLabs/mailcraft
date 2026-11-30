@@ -820,16 +820,79 @@ fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
-/// A labelled row: the label on the left, the control after it.
+/// The card look's rows of Options: the width of a row's name, the most a row of a switch runs,
+/// and the air above and under a row.
+const LINE_LABEL_W: f32 = 260.0;
+const LINE_MAX_W: f32 = 680.0;
+const LINE_AIR: f32 = 9.0;
+
+/// A labelled row: the label on the left, the control after it. In the card look a row of its
+/// own over a faint line, the label wrapping in a column of its own.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    let t = Tokens::get(ui.ctx());
+    if t.cards {
+        let left = ui.max_rect().min.x;
+        let width = ui.available_width().min(LINE_MAX_W);
+        ui.add_space(LINE_AIR);
+        ui.horizontal(|ui| {
+            let label_w = LINE_LABEL_W.min(width * 0.45);
+            let galley = line_label(ui, &t, label, label_w);
+            let (r, _) = ui.allocate_exact_size(vec2(label_w, galley.size().y.max(24.0)), Sense::hover());
+            ui.painter().galley(pos2(r.min.x, r.center().y - galley.size().y / 2.0), galley, t.text);
+            ui.add_space(12.0);
+            add(ui);
+        });
+        ui.add_space(LINE_AIR);
+        ui.painter().hline(left..=left + width, ui.cursor().min.y - 0.5, Stroke::new(1.0, t.border_faint));
+        return;
+    }
     ui.horizontal(|ui| {
-        let t = Tokens::get(ui.ctx());
         // A label longer than the column, as a translation can be, pushes its control along.
         let wide = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), regular(12.5), t.text).size().x + 12.0).max(210.0);
         let (r, _) = ui.allocate_exact_size(vec2(wide, 24.0), Sense::hover());
         ui.painter().text(pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, label, regular(12.5), t.text);
         add(ui);
     });
+}
+
+/// A row's name in the card look, wrapped to `width`.
+fn line_label(ui: &Ui, t: &Tokens, text: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout(text.to_string(), regular(13.5), t.text, width)
+}
+
+/// A setting that is on or off: in the card look a row with its name and a switch at its right
+/// end over a faint line (a click on the name works the switch too), elsewhere a check box.
+/// `tip` is said under the pointer. The control, and whether it was changed (to `!on`).
+fn toggle(ui: &mut Ui, label: &str, on: bool, tip: &str) -> (egui::Response, bool) {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        let mut value = on;
+        let resp = ui.checkbox(&mut value, label);
+        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
+        let changed = resp.changed();
+        return (resp, changed);
+    }
+    let left = ui.max_rect().min.x;
+    let width = ui.available_width().min(LINE_MAX_W);
+    ui.add_space(LINE_AIR);
+    let galley = line_label(ui, &t, label, (width - 64.0).max(60.0));
+    let h = galley.size().y.max(24.0);
+    let (r, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
+    ui.painter().galley(pos2(r.min.x, r.center().y - galley.size().y / 2.0), galley, t.text);
+    let knob = Rect::from_min_max(pos2(r.max.x - 40.0, r.min.y), r.max);
+    let name = Rect::from_min_max(r.min, pos2(knob.min.x - 8.0, r.max.y));
+    let switch = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(knob.center(), vec2(36.0, 20.0))), |ui| {
+            crate::widgets::switch(ui, on, label)
+        })
+        .inner;
+    let by_name = ui.interact(name, ui.scope_id().with(("toggle_name", label)), Sense::click());
+    let switch = if tip.is_empty() { switch } else { switch.on_hover_text(tip) };
+    let by_name = if tip.is_empty() { by_name } else { by_name.on_hover_text(tip) };
+    ui.add_space(LINE_AIR);
+    ui.painter().hline(left..=left + width, ui.cursor().min.y - 0.5, Stroke::new(1.0, t.border_faint));
+    let changed = switch.clicked() || by_name.clicked();
+    (switch, changed)
 }
 
 /// The picker of the owner's own accent colour, under its swatch `resp`: a colour wheel and a hex
@@ -911,9 +974,10 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         languages
     };
     let mut as_you_type = app.ui.check_spelling_as_you_type;
-    let switch = ui.checkbox(&mut as_you_type, tl!("Check spelling as you type"));
+    let (switch, changed) = toggle(ui, tl!("Check spelling as you type"), as_you_type, "");
     app.hit.add("optionSpellingAsYouType", 0, switch.rect);
-    if switch.changed() {
+    as_you_type = if changed { !as_you_type } else { as_you_type };
+    if changed {
         let _ = app.run("ui.spelling", json!({"asYouType": as_you_type}));
     }
     let saved = app.ui.spelling_language.clone();
@@ -937,11 +1001,13 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     let mut upper = app.ui.spelling_ignore_uppercase;
-    if ui.checkbox(&mut upper, tl!("Ignore words in UPPERCASE")).changed() {
+    if toggle(ui, tl!("Ignore words in UPPERCASE"), upper, "").1 {
+        upper = !upper;
         let _ = app.run("ui.spelling", json!({"ignoreUppercase": upper}));
     }
     let mut numbers = app.ui.spelling_ignore_numbers;
-    if ui.checkbox(&mut numbers, tl!("Ignore words that contain numbers")).changed() {
+    if toggle(ui, tl!("Ignore words that contain numbers"), numbers, "").1 {
+        numbers = !numbers;
         let _ = app.run("ui.spelling", json!({"ignoreNumbers": numbers}));
     }
     ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
@@ -1024,11 +1090,17 @@ fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut on = app.ui.close_to_tray;
-        let switch = ui.checkbox(&mut on, tl!("Close to system tray")).on_hover_text(tl!(
-            "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-        ));
+        let (switch, changed) = toggle(
+            ui,
+            tl!("Close to system tray"),
+            on,
+            tl!(
+                "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+            ),
+        );
         app.hit.add("optionCloseToTray", 0, switch.rect);
-        if switch.changed() {
+        on = if changed { !on } else { on };
+        if changed {
             let _ = app.run("ui.closeToTray", json!({"value": on}));
         }
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -1357,30 +1429,30 @@ fn mail_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     }
     let mut mark = prefs.mark_read_on_open;
-    if ui.checkbox(&mut mark, tl!("Mark a message as read when it is opened in the reading pane")).changed() {
+    if toggle(ui, tl!("Mark a message as read when it is opened in the reading pane"), mark, "").1 {
+        mark = !mark;
         set(app, json!({"markReadOnOpen": mark}));
     }
     let mut quote = prefs.quote_on_reply;
-    if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
+    if toggle(ui, tl!("Include the original message when replying"), quote, "").1 {
+        quote = !quote;
         set(app, json!({"quoteOnReply": quote}));
     }
-    let mut lists = prefs.auto_lists;
-    if ui
-        .checkbox(&mut lists, tl!("Automatic bulleted and numbered lists"))
-        .on_hover_text(tl!(
-            "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-        ))
-        .changed()
-    {
-        set(app, json!({"autoLists": lists}));
+    let lists = prefs.auto_lists;
+    let tip = tl!("Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back.");
+    if toggle(ui, tl!("Automatic bulleted and numbered lists"), lists, tip).1 {
+        set(app, json!({"autoLists": !lists}));
     }
-    let mut in_window = app.ui.replies_in_window;
-    let switch = ui
-        .checkbox(&mut in_window, tl!("Open new messages, replies and forwards in a new window"))
-        .on_hover_text(tl!("Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."));
+    let in_window = app.ui.replies_in_window;
+    let (switch, changed) = toggle(
+        ui,
+        tl!("Open new messages, replies and forwards in a new window"),
+        in_window,
+        tl!("Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."),
+    );
     app.hit.add("optionRepliesInWindow", 0, switch.rect);
-    if switch.changed() {
-        let _ = app.run("ui.repliesInWindow", json!({"value": in_window}));
+    if changed {
+        let _ = app.run("ui.repliesInWindow", json!({"value": !in_window}));
     }
     row(ui, tl!("Preview lines in the message list"), |ui| {
         egui::ComboBox::from_id_salt("opt_preview").selected_text(prefs.preview_lines.to_string()).show_ui(ui, |ui| {
@@ -1440,13 +1512,10 @@ fn privacy_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 /// Options › Accounts: remembering sign-ins, and sending and receiving by themselves.
 fn accounts_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let mut remember = app.ui.remember_sign_in;
-    if ui
-        .checkbox(&mut remember, tl!("Remember passwords and sign-ins on this computer"))
-        .on_hover_text(tl!(
-            "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-        ))
-        .changed()
-    {
+    let tip =
+        tl!("Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts.");
+    if toggle(ui, tl!("Remember passwords and sign-ins on this computer"), remember, tip).1 {
+        remember = !remember;
         let _ = app.run("ui.rememberSignIn", json!({"value": remember}));
     }
     // Said in the status bar once; kept in sight here for as long as the session lasts.
@@ -1559,7 +1628,8 @@ fn calendar_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
         });
     });
     let mut numbers = prefs.week_numbers;
-    if ui.checkbox(&mut numbers, tl!("Show week numbers in the Month view and the date navigator")).changed() {
+    if toggle(ui, tl!("Show week numbers in the Month view and the date navigator"), numbers, "").1 {
+        numbers = !numbers;
         let _ = app.run("view.weekNumbers", json!({"value": numbers}));
     }
     crate::reading::invitation_options(app, ui);
