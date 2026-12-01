@@ -190,7 +190,12 @@ impl eframe::App for App {
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
         if self.7 {
             if self.8 {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                // Unless the tray has already brought the window back in these first frames
+                // (its icon clicked, a second launch handed over): hiding it now would undo
+                // what the owner asked for. The hide is deferred either way, never retried.
+                if self.6.started_hidden() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                }
                 self.7 = false;
             } else {
                 self.8 = true;
@@ -203,6 +208,8 @@ impl eframe::App for App {
                 self.0.open_from_system(what);
             }
             self.0.note_left_alone(asked.refused);
+            // The window is brought forward, so a start hidden in the tray must not hide it again.
+            self.6.brought_forward();
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.

@@ -169,6 +169,12 @@ impl Tray {
         self.started_hidden
     }
 
+    /// Something other than the tray is bringing the window forward (a second launch handing over
+    /// what it was started with): the hidden start is over, so the window is not hidden again.
+    pub fn brought_forward(&mut self) {
+        self.started_hidden = false;
+    }
+
     pub fn show(&mut self, ctx: &Context) {
         #[cfg(target_os = "macos")]
         unhide_app();

@@ -272,4 +272,8 @@ fn a_hidden_start_is_over_once_the_window_is_shown() {
     tray.signals.send(SHOW);
     tray.pump(&ctx, &mut app);
     assert!(!tray.started_hidden(), "showing the window ends the hidden start");
+    // A second launch handing its files over brings the window forward too.
+    let mut tray = Tray::new(&ctx, true, true);
+    tray.brought_forward();
+    assert!(!tray.started_hidden(), "a handed-over launch ends it as well");
 }
