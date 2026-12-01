@@ -119,8 +119,9 @@ fn only_whole_paths_are_taken_and_not_too_many() {
     let whole = root.join("report.pdf");
     let listed = vec![PathBuf::from("relative/report.pdf"), whole.clone(), PathBuf::from(""), PathBuf::from("..")];
     assert_eq!(local_files(listed), vec![whole]);
-    let many: Vec<PathBuf> = (0..MOST_FILES + 50).map(|i| root.join(format!("{i}.txt"))).collect();
-    assert_eq!(local_files(many).len(), MOST_FILES);
+    // All of them: the paste matches its text against every file, and cuts the list after that.
+    let many: Vec<PathBuf> = (0..1_050).map(|i| root.join(format!("{i}.txt"))).collect();
+    assert_eq!(local_files(many).len(), 1_050);
     assert!(local_files(Vec::new()).is_empty());
 }
 

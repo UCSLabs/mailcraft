@@ -260,14 +260,12 @@ fn html_of(html: &str) -> Option<String> {
     (!html.trim().is_empty() && html.len() <= MAX_HTML).then(|| html.to_string())
 }
 
-/// The most files one paste names that are looked at: the window attaches far fewer
-/// (`mailcraft_ui_egui::files::MOST_ATTACHED`), and says how many it left out.
-const MOST_FILES: usize = 1_000;
-
-/// Of the paths a clipboard names, those that are whole paths of this computer, at most
-/// [`MOST_FILES`]. Whether each is a file that can be read is for the paste to find out.
+/// Of the paths a clipboard names, those that are whole paths of this computer, all of them: the
+/// paste matches its text against the whole list, and only then keeps at most as many as it looks
+/// at (`file_paste::MOST_FILES` in the window). Whether each is a file that can be read is for the
+/// paste to find out.
 fn local_files(listed: Vec<PathBuf>) -> Vec<PathBuf> {
-    listed.into_iter().filter(|p| p.is_absolute()).take(MOST_FILES).collect()
+    listed.into_iter().filter(|p| p.is_absolute()).collect()
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its

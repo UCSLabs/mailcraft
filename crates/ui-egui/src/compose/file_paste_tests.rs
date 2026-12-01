@@ -427,6 +427,18 @@ fn a_bare_name_beside_a_list_of_guessed_paths_attaches_nothing_off_macos() {
     assert_eq!(super::files_on(h.state(), message, "id_rsa", Os::Mac), Some(all));
 }
 
+/// A file manager's copy of more files than a paste looks at still attaches (the first ones): the
+/// text names every file, and is matched against all of them before the list is cut (review of #871).
+#[test]
+fn a_paste_of_more_files_than_are_looked_at_is_still_files() {
+    let paths: Vec<String> = (0..super::MOST_FILES + 50).map(|i| format!("/home/ada/{i}.txt")).collect();
+    let board = Files::default();
+    let h = writing(&board);
+    *board.0.borrow_mut() = paths.iter().map(PathBuf::from).collect();
+    let named = super::files_on(h.state(), super::super::Which::Message, &paths.join("\n"), Os::Other);
+    assert_eq!(named.as_deref(), Some(&paths[..super::MOST_FILES]));
+}
+
 #[test]
 fn a_paste_names_the_files_it_attaches_and_no_others() {
     let folder = Folder::new("named-only");

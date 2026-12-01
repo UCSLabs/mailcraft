@@ -130,9 +130,16 @@ fn files_on(app: &MailApp, which: super::Which, text: &str, os: Os) -> Option<Ve
     let board = app.services.clipboard.as_ref()?;
     let files: Vec<String> =
         board.files().iter().filter_map(|p| p.to_str()).filter(|p| !(os == Os::Windows && on_the_network(p))).map(str::to_string).collect();
-    let named = named_by(text, &files, os)?;
+    // Matched against every file on the clipboard (a file manager names them all in the text),
+    // and only then cut to the most a paste looks at.
+    let mut named = named_by(text, &files, os)?;
+    named.truncate(MOST_FILES);
     (!named.is_empty()).then_some(named)
 }
+
+/// The most files one paste names that are looked at: the window attaches far fewer
+/// ([`crate::files::MOST_ATTACHED`]), and says how many it left out.
+const MOST_FILES: usize = 1_000;
 
 /// Whether a Windows path is of the network (`\\host\share`, or a device's `\\.\`, `\\?\`):
 /// asking about it for its size would contact the host.
