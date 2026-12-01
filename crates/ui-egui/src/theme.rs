@@ -1508,7 +1508,8 @@ fn visuals(t: &Tokens) -> Visuals {
     v.window_stroke = Stroke::new(1.0, if t.cards { t.border } else { t.border_strong });
     let control = CornerRadius::same(t.control_radius);
     v.window_corner_radius = CornerRadius::same(if t.cards { CARD_RADIUS + 2 } else { 8 });
-    v.menu_corner_radius = control;
+    // In the card look a menu is a small card: rounder than a control, with a deeper shadow.
+    v.menu_corner_radius = if t.cards { CornerRadius::same(CARD_RADIUS - 2) } else { control };
     v.selection.bg_fill = t.text_selection;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent_text;
@@ -1532,7 +1533,11 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.open.bg_fill = t.hover;
     v.widgets.open.weak_bg_fill = t.hover;
     v.widgets.open.corner_radius = control;
-    v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup };
+    v.popup_shadow = if t.cards {
+        egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: t.shadow_popup }
+    } else {
+        egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup }
+    };
     v.window_shadow = if t.cards {
         egui::Shadow { offset: [0, 16], blur: 48, spread: 0, color: t.shadow_window }
     } else {
