@@ -26062,8 +26062,9 @@ msgstr "a pasta foi renumerada enquanto estava a ser lida"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
 msgid "the folders of this account haven't been read yet"
-msgstr ""
+msgstr "as pastas desta conta ainda não foram lidas"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
