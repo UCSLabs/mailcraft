@@ -11295,7 +11295,7 @@ msgid "Pick the last day"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 msgid "Picture"
 msgstr ""
 
