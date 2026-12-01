@@ -18560,6 +18560,12 @@ msgid "The account is gone"
 msgstr "Konto już nie istnieje"
 
 #. interface
+#: crates/ui-egui/src/google_revoke.rs
+#, fuzzy
+msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
+msgstr "Konto zostało usunięte, ale nie udało się unieważnić jego logowania w Google. W swoim koncie Google usuń MailCraft w sekcji Połączenia zewnętrzne."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The account that signed in on Microsoft's page is not an administrator of your organisation, so it could not approve MailCraft. Copy the message for an administrator instead."

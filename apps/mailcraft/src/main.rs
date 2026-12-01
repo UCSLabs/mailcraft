@@ -81,7 +81,6 @@ mod gpg_agent_tests;
 mod graph_folders_flow;
 #[cfg(test)]
 mod graph_mail_flow;
-#[cfg(any(target_os = "windows", test))]
 mod graphics;
 mod install;
 #[cfg(test)]
@@ -1214,6 +1213,7 @@ fn services(
     let autodiscover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
+    let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
     let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel = sync_cancel.clone();
@@ -1300,6 +1300,17 @@ fn services(
         sign_in: Some(Box::new(move |request| {
             let ctx = sign_in_ctx.clone();
             background(&sign_in_ctx, "sign-in", move || sign_in(&ctx, request))
+        })),
+        // A removed Google account's grant is revoked at Google (RFC 7009) on a thread of its
+        // own; the token is moved in for that one call. Only the outcome is logged, never why.
+        revoke_google: Some(Box::new(move |token: String| {
+            background(&revoke_ctx, "google-revoke", move || {
+                let revoked = mailcraft_net::oauth::revoke_google(&token).is_ok();
+                if !revoked {
+                    log::info!("a Google sign-in could not be revoked");
+                }
+                revoked
+            })
         })),
         graph: Some(Box::new({
             let host = host.clone();
@@ -1777,6 +1788,9 @@ fn main() -> eframe::Result {
     // (see graphics.rs).
     #[cfg(target_os = "windows")]
     graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
+    // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
+    // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
+    graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);

@@ -107,6 +107,8 @@ const MAX_IDENTITY: usize = 254;
 const MICROSOFT_LOGIN: &str = "https://login.microsoftonline.com";
 const GOOGLE_AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
+/// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
+const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
@@ -2120,7 +2122,7 @@ pub fn sign_in_explained_via(
 }
 
 mod google;
-pub use google::{refresh_google_at, sign_in_google_at};
+pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
 
 #[cfg(test)]
 mod google_tests;
@@ -2128,6 +2130,8 @@ mod google_tests;
 mod one_page_tests;
 #[cfg(test)]
 mod permission_tests;
+#[cfg(test)]
+mod revoke_tests;
 #[cfg(test)]
 mod scheme_tests;
 #[cfg(test)]
