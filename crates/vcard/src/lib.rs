@@ -14,6 +14,9 @@ mod key;
 #[cfg(test)]
 mod key_tests;
 mod lines;
+mod photo;
+#[cfg(test)]
+mod photo_tests;
 mod read;
 #[cfg(test)]
 mod tests;

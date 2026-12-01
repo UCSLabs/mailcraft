@@ -1074,6 +1074,37 @@ fn a_contact_keeps_every_field_the_model_has() {
     assert!(!mailcraft_vcard::write(&[&c]).contains(&c.imported));
 }
 
+/// The attachment Outlook keeps a contact's picture in ([MS-OXOCNTC] 2.2.1.8): marked by
+/// PidTagAttachmentContactPhoto.
+fn contact_photo(data: &[u8]) -> AttachSpec {
+    AttachSpec::Props(vec![(0x3705, w::int32(1)), (0x3707, w::unicode("ContactPicture.jpg")), (0x7FFF, w::boolean(true)), (0x3701, w::binary(data))])
+}
+
+#[test]
+fn a_contacts_picture_comes_in_and_a_damaged_one_is_named() {
+    const JPEG: &[u8] = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0";
+    let mut pictured = ada();
+    // An ordinary attachment first: only the one marked is the picture.
+    pictured.attachments =
+        vec![AttachSpec::File { name: "cv.png".into(), mime: "image/png".into(), data: b"\x89PNG\r\n\x1a\n".to_vec() }, contact_photo(JPEG)];
+    let mut damaged = contact_item("Bo Quill", vec![(0x3001, w::unicode("Bo Quill"))]);
+    damaged.attachments = vec![contact_photo(b"<svg onload=alert(1)>")];
+    let mut s = session();
+    let answer = import(&mut s, &people_file(vec![pictured, damaged]), json!({})).unwrap();
+    assert_eq!(answer["added"], 2);
+    let named = |name: &str| s.mailbox.contacts.values().find(|c| c.name() == name).unwrap().as_ref().clone();
+    let ada = named("Ada Fernsby");
+    assert_eq!(ada.picture.as_ref().map(|p| (p.mime.as_str(), p.data.as_slice())), Some(("image/jpeg", JPEG)));
+    assert!(named("Bo Quill").picture.is_none());
+    let why = texts(&answer, "notes", "why").join("|");
+    assert!(why.contains("its picture is not a PNG, JPEG or GIF") && !why.contains("picture,") && !why.ends_with("picture"), "{why}");
+    // An agent is told there is one, not handed it.
+    let shown = s.run("people.get", &json!({"id": ada.id})).unwrap();
+    assert_eq!(shown["picture"], json!({"type": "image/jpeg", "bytes": JPEG.len()}));
+    // Exported, the card carries it.
+    assert!(mailcraft_vcard::write(&[&ada]).contains("PHOTO;ENCODING=b;TYPE=JPEG:"));
+}
+
 #[test]
 fn imported_contacts_are_marked_found_and_keep_the_mark() {
     let mut s = session();
