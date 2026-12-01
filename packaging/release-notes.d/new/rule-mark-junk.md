@@ -1,0 +1,1 @@
+- Rules can mark mail as junk: a new action, **Mark as junk**, moves the mail a rule finds to its account's Junk Email folder, as Home › Junk does. Such a rule is kept on this computer, as a Microsoft account's server has no such action ([#1845](https://github.com/GITHUB_REPOSITORY/pull/1845)).

@@ -515,6 +515,9 @@ pub enum Action {
     FlagFor(FlagDue),
     ClearFlag,
     ClearCategories,
+    /// Junk it, as Home › Junk does: move it to its account's Junk E-mail. Mail there already, or
+    /// of an account with no such folder, stays where it is.
+    MarkJunk,
 }
 
 /// A word or a name of a rule in its description, in double quotes, with a quote or a backslash in
@@ -542,6 +545,7 @@ impl Action {
             },
             Action::ClearFlag => "clear its flag".into(),
             Action::ClearCategories => "clear its categories".into(),
+            Action::MarkJunk => "mark it as junk".into(),
         }
     }
 
@@ -557,7 +561,7 @@ impl Action {
             | Action::ClearFlag
             | Action::ClearCategories => 0,
             Action::CopyTo(_) => 1,
-            Action::MoveTo(_) | Action::Delete => 2,
+            Action::MoveTo(_) | Action::Delete | Action::MarkJunk => 2,
         }
     }
 }

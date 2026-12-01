@@ -4865,11 +4865,13 @@ pub(crate) mod rules {
         MarkRead,
         SetImportance,
         Delete,
+        /// Move to the account's Junk E-mail.
+        Junk,
     }
 
     impl Do {
-        const ALL: [Do; 9] =
-            [Do::Move, Do::Copy, Do::Categorize, Do::ClearCategories, Do::Flag, Do::ClearFlag, Do::MarkRead, Do::SetImportance, Do::Delete];
+        const ALL: [Do; 10] =
+            [Do::Move, Do::Copy, Do::Categorize, Do::ClearCategories, Do::Flag, Do::ClearFlag, Do::MarkRead, Do::SetImportance, Do::Delete, Do::Junk];
 
         fn label(self) -> &'static str {
             match self {
@@ -4882,6 +4884,7 @@ pub(crate) mod rules {
                 Do::MarkRead => "Mark as read",
                 Do::SetImportance => "Set importance",
                 Do::Delete => "Delete",
+                Do::Junk => "Mark as junk",
             }
         }
 
@@ -4919,6 +4922,7 @@ pub(crate) mod rules {
                 Do::MarkRead => json!({"type": "markRead"}),
                 Do::SetImportance => json!({"type": "setImportance", "value": self.importance.code()}),
                 Do::Delete => json!({"type": "delete"}),
+                Do::Junk => json!({"type": "markJunk"}),
             }
         }
     }
@@ -5198,6 +5202,7 @@ pub(crate) mod rules {
             },
             Action::ClearFlag => tl!("clear its flag").to_string(),
             Action::ClearCategories => tl!("clear its categories").to_string(),
+            Action::MarkJunk => tl!("mark it as junk").to_string(),
         }
     }
 
@@ -5839,7 +5844,7 @@ pub(crate) mod rules {
                             let dues = [None, Some(FlagDue::Today), Some(FlagDue::Tomorrow), Some(FlagDue::ThisWeek), Some(FlagDue::NextWeek)];
                             choice(ui, ("do_due", i), 110.0, &mut a.due, &dues, |d| due_label(d).to_string());
                         }
-                        Do::ClearCategories | Do::ClearFlag | Do::MarkRead | Do::Delete => {}
+                        Do::ClearCategories | Do::ClearFlag | Do::MarkRead | Do::Delete | Do::Junk => {}
                     }
                     if many && remove_button(ui, tl!("Remove this action")) {
                         drop_act = Some(i);

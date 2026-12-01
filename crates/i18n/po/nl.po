@@ -9776,6 +9776,12 @@ msgstr "Als gelezen markeren"
 msgid "Mark as Unread"
 msgstr "Als ongelezen markeren"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Als ongewenste e-mail markeren"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -24166,6 +24172,12 @@ msgstr "laag"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "als ongewenste e-mail markeren"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "als gelezen markeren"
 
@@ -25918,6 +25930,12 @@ msgstr "de server kan niet kijken naar de dag waarop e-mail binnenkwam"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "de server kan niet zien of u e-mail hebt gemarkeerd"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "de server kan e-mail niet als ongewenst markeren"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

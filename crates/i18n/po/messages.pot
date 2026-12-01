@@ -8389,6 +8389,11 @@ msgstr ""
 msgid "Mark as Unread"
 msgstr ""
 
+#. name
+#: crates/ui-egui/src/forms.rs
+msgid "Mark as junk"
+msgstr ""
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 msgid "Mark as read"
@@ -20576,6 +20581,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "mark it as junk"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "mark it as read"
 msgstr ""
 
@@ -22041,6 +22051,11 @@ msgstr ""
 #. name
 #: crates/engine/src/cmd/rules.rs
 msgid "the server can't look at whether you flagged mail"
+msgstr ""
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+msgid "the server can't mark mail as junk"
 msgstr ""
 
 #. why a mail server couldn't be used

@@ -4056,6 +4056,15 @@ impl Mailbox {
                         _ => false,
                     };
                 }
+                // To the account's Junk E-mail, as Home › Junk does: mail in Junk E-mail already
+                // (Run Rules Now over it), or in an account with none, stays where it is.
+                Action::MarkJunk => {
+                    let Some((account, folder)) = self.message(id).map(|m| (m.account, m.folder)) else { break };
+                    did |= match self.folder_of_kind(account, FolderKind::Junk) {
+                        Some(junk) if !self.in_junk(folder) => self.move_message(id, junk).is_ok(),
+                        _ => false,
+                    };
+                }
                 change => {
                     let Ok(m) = self.message_mut(id) else { break };
                     // Only what it changes counts: a mark it has already is no change.
