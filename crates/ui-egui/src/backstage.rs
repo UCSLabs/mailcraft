@@ -295,6 +295,8 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         if a.kind == AccountKind::Exchange {
             crate::ews_setup::info_rows(app, ui, t, a);
         }
+        // Its calendar servers want a password of their own that nothing here has (#209).
+        crate::dav_password_ask::info_row(app, ui, t, a.id);
         // Where keeping the to-dos, the rules, the automatic replies and the categories in step
         // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
         // is its tip.
@@ -1034,6 +1036,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         .changed()
     {
         set(app, json!({"autoLists": lists}));
+    }
+    let mut capitalize = prefs.auto_capitalize;
+    if ui
+        .checkbox(&mut capitalize, tl!("Capitalize the first word of sentences"))
+        .on_hover_text(tl!("Capitalizes after you finish typing a word. Undo restores what you typed."))
+        .changed()
+    {
+        set(app, json!({"autoCapitalize": capitalize}));
     }
     let mut in_window = app.ui.replies_in_window;
     let switch = ui

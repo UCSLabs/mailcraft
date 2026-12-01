@@ -63,7 +63,7 @@ pub(crate) fn rsa_key(bits: usize) -> &'static rsa::PrivateKey {
     cell.get_or_init(|| rsa::PrivateKey::new(&mut random(), bits).unwrap())
 }
 
-fn p256_key() -> p256::ecdsa::SigningKey {
+pub(crate) fn p256_key() -> p256::ecdsa::SigningKey {
     loop {
         let mut b = [0u8; 32];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).unwrap();
@@ -85,8 +85,8 @@ fn p384_key() -> p384::ecdsa::SigningKey {
 
 /// A public key as rcgen puts it in a certificate.
 pub(crate) struct Public {
-    der: Vec<u8>,
-    alg: &'static rcgen::SignatureAlgorithm,
+    pub(crate) der: Vec<u8>,
+    pub(crate) alg: &'static rcgen::SignatureAlgorithm,
 }
 
 impl rcgen::PublicKeyData for Public {
@@ -105,12 +105,12 @@ pub(crate) fn rsa_public(key: &rsa::PrivateKey) -> Public {
 // ---- certificates ----
 
 pub(crate) struct Authority {
-    der: Vec<u8>,
-    key: rcgen::KeyPair,
-    params: rcgen::CertificateParams,
+    pub(crate) der: Vec<u8>,
+    pub(crate) key: rcgen::KeyPair,
+    pub(crate) params: rcgen::CertificateParams,
 }
 
-fn params(name: &str) -> rcgen::CertificateParams {
+pub(crate) fn params(name: &str) -> rcgen::CertificateParams {
     let mut p = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     p.distinguished_name = rcgen::DistinguishedName::new();
     p.distinguished_name.push(rcgen::DnType::CommonName, name);
