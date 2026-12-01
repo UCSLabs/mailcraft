@@ -4364,6 +4364,12 @@ msgid "Could not open Google sign-in"
 msgstr "Impossibile aprire la pagina di accesso Google"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "Impossibile chiedere al server quali cartelle appartengono ad altre persone"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16215,7 +16221,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Invia/Ricevi non è potuto partire. Riprova."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Invia/Ricevi è già in corso"
@@ -20965,6 +20971,12 @@ msgstr "Questo file ha una password. Senza di essa non viene importato nulla."
 #, fuzzy
 msgid "This folder"
 msgstr "Questa cartella"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "Questa cartella contiene solo cartelle di altre persone: la posta e le nuove cartelle vanno nelle cartelle al suo interno"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25945,6 +25957,12 @@ msgstr "la cartella che contiene questo messaggio non è più su questo computer
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "la cartella è stata rinumerata durante la lettura"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "le cartelle di questo account non sono ancora state lette"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
