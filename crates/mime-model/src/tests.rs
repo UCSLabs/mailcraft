@@ -578,6 +578,7 @@ fn message() -> impl Strategy<Value = Message> {
             sign: None,
             sign_with: None,
             sent_here: false,
+            sent_pending: false,
             answers: None,
             kept: None,
             rule_alert: false,
