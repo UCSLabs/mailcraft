@@ -2567,8 +2567,13 @@ fn button_width(b: &Button<'_>, labelled: bool, text: f32, sizes: Sizes, filled:
         (true, false) => DROP_GAP_ICON + DROP_W,
         (false, _) => sizes.pad,
     };
-    sizes.pad + ICON + label + end
+    // (The button in the accent keeps room after its fill, as much as a plain button has inside
+    // its own edge: what follows it, a rule, stands as far from it as from the button after.)
+    sizes.pad + ICON + label + end + if filled { FILLED_AFTER } else { 0.0 }
 }
+
+/// The room the card look's button in the accent keeps after its fill.
+const FILLED_AFTER: f32 = 8.0;
 
 /// What is under a button's `▾`: its own menu, then the controls under it.
 fn drop_menu(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
@@ -2629,6 +2634,8 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     let sizes = Sizes::of(t);
     let id = ui.scope_id().with(("ribbon", item.key));
     let on = usable(app, ui.ctx(), item);
+    // The card look's button in the accent keeps room after its fill ([`FILLED_AFTER`]).
+    let rect = if t.cards && primary(item) { Rect::from_min_max(rect.min, pos2(rect.max.x - FILLED_AFTER, rect.max.y)) } else { rect };
     let drop_rect = Rect::from_min_max(pos2(rect.max.x - DROP_W, rect.min.y), rect.max);
     let main_rect = if b.is_split() { Rect::from_min_max(rect.min, pos2(drop_rect.min.x, rect.max.y)) } else { rect };
     // (A control still to be built takes no clicks and no keyboard.)

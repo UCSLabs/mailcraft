@@ -290,38 +290,45 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     let _ = app.run(id, json!({}));
                 }
             }
+            // Where the modules end: what stands at the bar's foot keeps below them, and gives way
+            // in a window too short for it.
+            let modules_end = ui.cursor().min.y;
             // The navigation to the foot of the pane instead, over Options, as the design has it.
             let move_to_foot =
                 Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS * 1.5 - 4.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
-            let resp = ui.interact(move_to_foot, ui.scope_id().with("module_nav_foot"), Sense::click());
-            app.hit.add("moduleNavFoot", 0, move_to_foot);
-            if resp.hovered() {
-                ui.painter().rect_filled(
-                    move_to_foot,
-                    f32::from(t.control_radius),
-                    if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
-                );
-            }
-            icons::paint(ui.painter(), Rect::from_center_size(move_to_foot.center(), vec2(19.0, 19.0)), "navBottom", t.text_dim, t.text_dim);
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to bottom")));
-            if resp.on_hover_text(tl!("Move navigation to bottom")).clicked() {
-                let _ = app.run("view.navigationBar", json!({"value": "foot"}));
+            if move_to_foot.min.y >= modules_end + 4.0 {
+                let resp = ui.interact(move_to_foot, ui.scope_id().with("module_nav_foot"), Sense::click());
+                app.hit.add("moduleNavFoot", 0, move_to_foot);
+                if resp.hovered() {
+                    ui.painter().rect_filled(
+                        move_to_foot,
+                        f32::from(t.control_radius),
+                        if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                    );
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(move_to_foot.center(), vec2(19.0, 19.0)), "navBottom", t.text_dim, t.text_dim);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to bottom")));
+                if resp.on_hover_text(tl!("Move navigation to bottom")).clicked() {
+                    let _ = app.run("view.navigationBar", json!({"value": "foot"}));
+                }
             }
             // File › Options, at the foot.
             let foot = Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS / 2.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
-            let resp = ui.interact(foot, ui.scope_id().with("module_options"), Sense::click());
-            app.hit.add("moduleOptions", 0, foot);
-            let on = app.ui.backstage && app.ui.backstage_page == "options";
-            if on {
-                ui.painter().rect_filled(foot, f32::from(t.control_radius), t.accent_soft);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-            }
-            let ink = if on { t.accent_text } else { t.text_dim };
-            icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "gear", ink, ink);
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
-            if resp.on_hover_text(tl!("Options")).clicked() {
-                let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+            if foot.min.y >= modules_end + 4.0 {
+                let resp = ui.interact(foot, ui.scope_id().with("module_options"), Sense::click());
+                app.hit.add("moduleOptions", 0, foot);
+                let on = app.ui.backstage && app.ui.backstage_page == "options";
+                if on {
+                    ui.painter().rect_filled(foot, f32::from(t.control_radius), t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                let ink = if on { t.accent_text } else { t.text_dim };
+                icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "gear", ink, ink);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+                if resp.on_hover_text(tl!("Options")).clicked() {
+                    let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+                }
             }
         },
     );
