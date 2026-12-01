@@ -62,19 +62,21 @@ fn line(ui: &mut Ui, label: &str, label_width: f32, right: f32) -> Rect {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     let end = r.max.x - 12.0 - right;
     let start = (r.min.x + 16.0 + label_width).min(end);
-    paint_clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (start - r.min.x - 24.0).max(0.0), label, regular(12.0), t.text_dim);
-    ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
-    Rect::from_min_max(pos2(start, r.min.y + 3.0), pos2(end, r.max.y - 3.0))
+    // The line is worked out from the left and reflected in a window that reads from the right:
+    // the label stands at the right, the text to its left.
+    let flip = crate::rtl::Flip::new(r);
+    flip.clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (start - r.min.x - 24.0).max(0.0), label, regular(12.0), t.text_dim);
+    ui.painter().line_segment([flip.pos(pos2(r.min.x + 16.0, r.max.y)), flip.pos(pos2(r.max.x - 12.0, r.max.y))], Stroke::new(1.0, t.border));
+    flip.rect(Rect::from_min_max(pos2(start, r.min.y + 3.0), pos2(end, r.max.y - 3.0)))
 }
 
 /// The text of a labelled line, `width` wide.
 fn line_edit<'t>(text: &'t mut String, id: egui::Id, hint: &str, width: f32) -> egui::TextEdit<'t> {
-    egui::TextEdit::singleline(text)
+    crate::rtl::singleline(text)
         .id(id)
         .frame(egui::Frame::NONE)
         .hint_text(hint)
         .font(regular(13.0))
-        .align(egui::Align2::LEFT_CENTER)
         .desired_width(width)
 }
 
@@ -268,7 +270,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
         ui.colored_label(t.orange, warning);
     }
     if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::horizontal_wrapped(ui, |ui| {
             ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
             if ui.button(tl!("Switch to HTML")).clicked() {
                 let _ = app.run("compose.formatHtml", json!({}));
@@ -310,7 +312,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     // Attachments, with separate targets to open and remove each one.
     if !c.attachments.is_empty() {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 12, top: 6, bottom: 6 }).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::rtl::horizontal_wrapped(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for (i, (name, size)) in c.attachments.iter().enumerate() {
                     attachment_chip(app, ui, &t, c.id, i, name, size);
@@ -522,7 +524,7 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
             }
         };
         let details = |app: &mut MailApp, ui: &mut Ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
                 if window.is_none() {
                     if icon_button(ui, "close", tl!("Close"), WINDOW_ICON, true).clicked() {
                         let _ = app.run("compose.close", json!({}));
@@ -537,10 +539,10 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
             });
         };
         if stacked {
-            ui.horizontal_wrapped(|ui| actions(app, ui));
-            ui.horizontal(|ui| details(app, ui));
+            crate::rtl::horizontal_wrapped(ui, |ui| actions(app, ui));
+            crate::rtl::horizontal(ui, |ui| details(app, ui));
         } else {
-            ui.horizontal(|ui| {
+            crate::rtl::horizontal(ui, |ui| {
                 actions(app, ui);
                 details(app, ui);
             });
@@ -604,34 +606,35 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     let choice = from_list::has_choice(&app.session.mailbox);
     if choice {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-        paint_clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (label_width - 8.0).max(0.0), from, regular(12.0), t.text_dim);
+        let flip = crate::rtl::Flip::new(r);
+        flip.clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (label_width - 8.0).max(0.0), from, regular(12.0), t.text_dim);
         let current = from_list::current(&app.session.mailbox, c.account, &c.from);
         let end = r.max.x - 12.0;
-        let pick = Rect::from_min_max(pos2((r.min.x + 16.0 + label_width).min(end), r.min.y + 4.0), pos2(end, r.max.y - 4.0));
+        let pick_ltr = Rect::from_min_max(pos2((r.min.x + 16.0 + label_width).min(end), r.min.y + 4.0), pos2(end, r.max.y - 4.0));
+        let pick = flip.rect(pick_ltr);
         let resp = ui.interact(pick, ui.scope_id().with("compose_from"), Sense::click());
         if resp.hovered() {
             ui.painter().rect_filled(pick.expand2(vec2(4.0, 0.0)), 4.0, t.hover);
         }
-        paint_clipped(ui.painter(), pos2(pick.min.x, pick.center().y), pick.width(), &format!("{current} ▾"), regular(13.0), t.text);
+        flip.clipped(ui.painter(), pos2(pick_ltr.min.x, pick_ltr.center().y), pick_ltr.width(), &format!("{current} ▾"), regular(13.0), t.text);
         // (In the order of the folder pane, #702; an account's other addresses under its own.)
         let choices = from_list::choices(&app.session.mailbox);
         egui::Popup::menu(&resp).show(|ui| {
             for choice in choices {
-                let picked = ui
-                    .horizontal(|ui| {
-                        if !choice.from.is_empty() {
-                            ui.add_space(14.0);
-                        }
-                        ui.selectable_label(from_list::is_current(&choice, c.account, &c.from), &choice.label).clicked()
-                    })
-                    .inner;
+                let picked = crate::rtl::horizontal(ui, |ui| {
+                    if !choice.from.is_empty() {
+                        ui.add_space(14.0);
+                    }
+                    ui.selectable_label(from_list::is_current(&choice, c.account, &c.from), &choice.label).clicked()
+                })
+                .inner;
                 if picked {
                     let _ = app.execute("compose.set", json!({"account": choice.account, "from": choice.from}));
                     ui.close();
                 }
             }
         });
-        ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
+        ui.painter().line_segment([flip.pos(pos2(r.min.x + 16.0, r.max.y)), flip.pos(pos2(r.max.x - 12.0, r.max.y))], Stroke::new(1.0, t.border));
     }
     for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, true), ("bcc", bcc, &c.bcc, !bcc_link)] {
         if !show {
@@ -648,7 +651,7 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     if bcc_link {
         // A quiet way to get the Bcc line.
         let last = ui.min_rect();
-        let br = Rect::from_min_size(pos2(last.max.x - 12.0 - bcc_width, top + if choice { 34.0 } else { 4.0 }), vec2(bcc_width, 22.0));
+        let br = crate::rtl::Flip::new(last).rect(Rect::from_min_size(pos2(last.max.x - 12.0 - bcc_width, top + if choice { 34.0 } else { 4.0 }), vec2(bcc_width, 22.0)));
         let resp = ui.interact(br, ui.scope_id().with("show_bcc"), Sense::click());
         let color = if resp.hovered() { t.accent_text } else { t.text_dim };
         ui.painter().with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, bcc, regular(11.5), color);

@@ -389,7 +389,7 @@ impl SpellingDialog {
                 ui.add(egui::Label::new(emphasis(&t, &mistake.context, mistake.emphasis.clone())).wrap());
                 ui.label(tl!("Change to"));
                 let resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.replacement)
+                    crate::rtl::singleline(&mut self.replacement)
                         .id(egui::Id::unique("spelling-replacement"))
                         .char_limit(255)
                         .desired_width(f32::INFINITY)

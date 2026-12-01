@@ -166,7 +166,9 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let resp = ui.interact(rect, ui.scope_id().with(("server_result", index)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     app.hit.add("serverResult", index as u64, rect);
     let p = ui.painter();
-    let body = Rect::from_min_max(pos2(rect.min.x + ROW_INSET, rect.min.y), pos2(rect.max.x, rect.max.y - 1.0));
+    let flip = crate::rtl::Flip::new(rect);
+    let fp = |x: f32, y: f32| flip.pos(pos2(x, y));
+    let body = flip.rect(Rect::from_min_max(pos2(rect.min.x + ROW_INSET, rect.min.y), pos2(rect.max.x, rect.max.y - 1.0)));
     let selected = r.opened.is_some_and(|id| app.session.sel.messages.contains(&id));
     // Laid as a message row is ([`Tokens::list_row_layers`]), and its coloured text fitted to it.
     let layers = t.list_row_layers(shade, false, selected.then_some(true), resp.hovered());
@@ -180,23 +182,23 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let under = layers.under();
     let unread = !m.read;
     if unread {
-        p.rect_filled(Rect::from_min_max(body.min, pos2(body.min.x + 4.0, body.max.y)), 0.0, t.accent);
+        p.rect_filled(flip.rect(Rect::from_min_max(flip.rect(body).min, pos2(flip.rect(body).min.x + 4.0, body.max.y))), 0.0, t.accent);
     }
     let rule = t.rule;
-    p.line_segment([pos2(body.min.x, rect.max.y - 0.5), pos2(rect.max.x, rect.max.y - 0.5)], Stroke::new(1.0, rule));
+    p.line_segment([fp(flip.rect(body).min.x, rect.max.y - 0.5), fp(rect.max.x, rect.max.y - 0.5)], Stroke::new(1.0, rule));
     let left = rect.min.x + TEXT_LEFT;
     let (time_end, text_end) = (rect.max.x - TIME_RIGHT, rect.max.x - TEXT_RIGHT);
     let (line1, line2) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
     // The marks at the right of the sender's line: the flag in its column, the rest before it.
     let mut x = time_end;
-    let flag = Rect::from_center_size(pos2(rect.max.x - 14.0, line1), vec2(12.0, 12.0));
+    let flag = Rect::from_center_size(fp(rect.max.x - 14.0, line1), vec2(12.0, 12.0));
     match m.flag {
         FlagStatus::Flagged => icons::paint(p, flag, "flag", t.icon, t.accent),
         FlagStatus::Complete => icons::paint(p, flag, "complete", t.icon, t.accent),
         FlagStatus::None => {}
     }
     let mut marker = |icon: &str, color| {
-        icons::paint(p, Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0)), icon, color, t.accent);
+        icons::paint(p, Rect::from_center_size(fp(x - 6.0, line1), vec2(12.0, 12.0)), icon, color, t.accent);
         x -= 15.0;
     };
     if m.has_attachments() {
@@ -209,11 +211,11 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     }
     let who = m.from.display().to_string();
     let who_font = if unread { semibold(SENDER_TEXT) } else { regular(SENDER_TEXT) };
-    paint_clipped(p, pos2(left, line1), (text_end.min(x - 4.0) - left).max(0.0), &who, who_font, t.text);
+    flip.clipped(p, pos2(left, line1), (text_end.min(x - 4.0) - left).max(0.0), &who, who_font, t.text);
     let date =
         crate::dates::list_label(mailcraft_engine::list::when(&m), app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
     let (font, color) = if unread { (semibold(LIST_TEXT), t.text_ink_on(t.accent_text, under)) } else { (regular(LIST_TEXT), t.text) };
-    let date_w = p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, font.clone(), color).width();
+    let date_w = flip.text_ending_at(p, pos2(time_end, line2), &date, font.clone(), color);
     // In a search of every mailbox the folder it is in, under the time (or before it, with no
     // preview), then its categories; its preview before them.
     let lines = app.session.prefs.preview_lines;
@@ -221,22 +223,22 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let (mut sx, tail_y) = if lines > 0 { (time_end, preview_y) } else { (time_end - date_w - 8.0, line2) };
     if let Some(folder) = super::shows_folder(&app.session).then(|| app.session.mailbox.folder(r.folder)).flatten() {
         let label = crate::nav::result_folder_label(&app.session.mailbox, folder);
-        sx = super::paint_result_folder(p, pos2(sx, tail_y), &label, &t) - 6.0;
-        app.hit.add("serverResultFolder", index as u64, Rect::from_min_max(pos2(sx + 6.0, tail_y - 7.0), pos2(time_end, tail_y + 7.0)));
+        sx = super::paint_result_folder(p, flip, pos2(sx, tail_y), &label, &t) - 6.0;
+        app.hit.add("serverResultFolder", index as u64, flip.rect(Rect::from_min_max(pos2(sx + 6.0, tail_y - 7.0), pos2(time_end, tail_y + 7.0))));
     }
     for c in m.categories.iter().take(4) {
         let color = crate::theme::c32(app.session.mailbox.category_color_of(m.account, c));
-        p.rect_filled(Rect::from_center_size(pos2(sx - 5.0, tail_y), vec2(10.0, 10.0)), 2.0, color);
+        p.rect_filled(Rect::from_center_size(fp(sx - 5.0, tail_y), vec2(10.0, 10.0)), 2.0, color);
         sx -= 13.0;
     }
     let subject_end = if lines > 0 { text_end.min(time_end - date_w - 8.0) } else { text_end.min(sx - 6.0) };
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-    paint_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, font, color);
+    flip.clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, font, color);
     if lines > 0 {
         let end = text_end.min(sx - 6.0);
         // What the reading pane would show of it (`Message::shown_text`), never a text part beside HTML.
         let preview: String = m.shown_text().split_whitespace().collect::<Vec<_>>().join(" ");
-        paint_clipped(p, pos2(left, preview_y), (end - left).max(0.0), &preview, regular(LIST_TEXT), t.text_dim);
+        flip.clipped(p, pos2(left, preview_y), (end - left).max(0.0), &preview, regular(LIST_TEXT), t.text_dim);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{who}, {subject}")));
     if resp.clicked() {

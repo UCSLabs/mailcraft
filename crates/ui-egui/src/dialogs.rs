@@ -2351,12 +2351,13 @@ pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnO
         .max_width(width)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            add(ui);
+            // Text and fields stand at the right in a window that reads from the right.
+            ui.with_layout(crate::rtl::column(), add);
         });
     open
 }
 
-/// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
+/// A row of buttons that begins at the right edge, in either direction of the window, one button high and no more. (A right-to-left layout
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
 pub(crate) fn button_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
@@ -2428,9 +2429,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     match &mut dialog {
         Dialog::Commands { query, selected } => {
             let open = window(ctx, tl!("Search Commands"), 520.0, |ui| {
-                let resp = ui.add(
-                    egui::TextEdit::singleline(query).hint_text(tl!("Type what you want to do")).desired_width(f32::INFINITY).font(regular(14.0)),
-                );
+                let resp =
+                    ui.add(crate::rtl::singleline(query).hint_text(tl!("Type what you want to do")).desired_width(f32::INFINITY).font(regular(14.0)));
                 let resp = crate::text_menu::field(resp);
                 crate::text_menu::hold(&resp);
                 let mut hits: Vec<(u32, (String, String, String, String, bool))> =
@@ -2501,7 +2501,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(|| tl!("the top level").to_string());
                     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("In {place}"), &[("place", &place)])).color(t.text_dim));
                 }
-                let resp = ui.add(egui::TextEdit::singleline(name).hint_text(tl!("Folder name")).desired_width(f32::INFINITY));
+                let resp = ui.add(crate::rtl::singleline(name).hint_text(tl!("Folder name")).desired_width(f32::INFINITY));
                 let resp = crate::text_menu::field(resp);
                 if error.is_empty() {
                     crate::text_menu::hold(&resp);
@@ -2540,7 +2540,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut submit = false;
             let open = window(ctx, tl!("Go to Date"), 320.0, |ui| {
                 ui.label(tl!("Date (YYYY-MM-DD)"));
-                let resp = crate::text_menu::field(ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY)));
+                let resp = crate::text_menu::field(ui.add(crate::rtl::singleline(text).desired_width(f32::INFINITY)));
                 if error.is_empty() {
                     crate::text_menu::hold(&resp);
                 }
@@ -2573,7 +2573,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut submit = false;
             let open = window(ctx, tl!("Direct Replies To"), 420.0, |ui| {
                 ui.label(tl!("Have replies sent to"));
-                let resp = crate::text_menu::field(ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY)));
+                let resp = crate::text_menu::field(ui.add(crate::rtl::singleline(text).desired_width(f32::INFINITY)));
                 if error.is_empty() {
                     crate::text_menu::hold(&resp);
                 }
@@ -2602,7 +2602,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
             let open = window(ctx, tl!("Add Shared Mailbox"), 420.0, |ui| {
                 ui.label(tl!("The shared mailbox's e-mail address"));
-                let field = egui::TextEdit::singleline(address).hint_text("support@example.org").desired_width(f32::INFINITY);
+                let field = crate::rtl::singleline(address).hint_text("support@example.org").desired_width(f32::INFINITY);
                 let resp = crate::text_menu::field(ui.add_enabled(checking.is_none(), field));
                 if checking.is_none() && error.is_empty() {
                     crate::text_menu::hold(&resp);
@@ -2660,7 +2660,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
             let open = window(ctx, tl!("Open Shared Calendar"), 420.0, |ui| {
                 ui.label(tl!("The e-mail address of the person whose calendar you want to open"));
-                let field = egui::TextEdit::singleline(address).hint_text("colleague@example.org").desired_width(f32::INFINITY);
+                let field = crate::rtl::singleline(address).hint_text("colleague@example.org").desired_width(f32::INFINITY);
                 let resp = crate::text_menu::field(ui.add_enabled(reading.is_none(), field));
                 if reading.is_none() && error.is_empty() {
                     crate::text_menu::hold(&resp);
@@ -2697,17 +2697,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut use_offer = false;
             let open = window(ctx, tl!("Subscribe to Internet Calendar"), 460.0, |ui| {
                 ui.label(tl!("The address of the calendar"));
-                let field = egui::TextEdit::singleline(address)
-                    .password(true)
-                    .hint_text("https://calendar.example.org/club.ics")
-                    .desired_width(f32::INFINITY);
+                let field =
+                    crate::rtl::singleline(address).password(true).hint_text("https://calendar.example.org/club.ics").desired_width(f32::INFINITY);
                 let resp = crate::text_menu::field(ui.add(field));
                 if error.is_empty() {
                     crate::text_menu::hold(&resp);
                 }
                 ui.add_space(2.0);
                 ui.label(tl!("Name (optional)"));
-                let field = egui::TextEdit::singleline(name).hint_text(tl!("The name the calendar gives itself")).desired_width(f32::INFINITY);
+                let field = crate::rtl::singleline(name).hint_text(tl!("The name the calendar gives itself")).desired_width(f32::INFINITY);
                 crate::text_menu::field(ui.add(field));
                 ui.label(
                     egui::RichText::new(tl!(
@@ -2746,7 +2744,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let (mut submit, mut remove) = (false, false);
             let open = window(ctx, tl!("Insert Link"), 420.0, |ui| {
                 ui.label(tl!("Address"));
-                let resp = ui.add(egui::TextEdit::singleline(url).hint_text("https://www.example.org").desired_width(f32::INFINITY));
+                let resp = ui.add(crate::rtl::singleline(url).hint_text("https://www.example.org").desired_width(f32::INFINITY));
                 let resp = crate::text_menu::field(resp);
                 if error.is_empty() {
                     crate::text_menu::hold(&resp);
@@ -2843,7 +2841,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 egui::Grid::new("wordCount").num_columns(2).spacing(vec2(24.0, 6.0)).show(ui, |ui| {
                     for (name, n) in names.iter().zip(counts.iter()) {
                         ui.label(*name);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
                             ui.label(egui::RichText::new(n.to_string()).font(semibold(13.0)));
                         });
                         ui.end_row();
@@ -2967,8 +2965,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     });
                 }
                 if let Some((_, note, hint)) = &mut ask.note {
-                    let field = ui
-                        .add(egui::TextEdit::multiline(note).hint_text(hint.as_str()).desired_rows(2).desired_width(f32::INFINITY).char_limit(2_000));
+                    let field =
+                        ui.add(crate::rtl::multiline(note).hint_text(hint.as_str()).desired_rows(2).desired_width(f32::INFINITY).char_limit(2_000));
                     crate::text_menu::field(field);
                 }
                 if let Some(tick) = &mut ask.tick {
@@ -3101,7 +3099,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 AboutTab::Testers => 520.0,
             };
             let open = window(ctx, tl!("About MailCraft"), width, |ui| {
-                ui.horizontal(|ui| {
+                crate::rtl::horizontal(ui, |ui| {
                     for (which, label) in [
                         (AboutTab::About, tl_later!("About")),
                         (AboutTab::Contributors, tl_later!("Contributors")),
@@ -3132,7 +3130,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     egui::RichText::new(crate::i18n::fmt(tl!("Version {version}"), &[("version", env!("CARGO_PKG_VERSION"))])).color(t.text_dim),
                 );
                 ui.label(tl!("Mail, calendar, people and tasks, written from scratch in Rust."));
-                ui.horizontal(|ui| {
+                crate::rtl::horizontal(ui, |ui| {
                     if let Some(mark) = labs_mark(ui.ctx(), t.dark) {
                         ui.add(egui::Image::new(&mark).fit_to_exact_size(vec2(22.0, 22.0)));
                     }
@@ -3392,7 +3390,7 @@ pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::Hit
         ui.label(egui::RichText::new(tl!("Unsaved Changes")).font(semibold(14.0)));
         ui.label(text);
         ui.add_space(6.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
             let discard = ui.add(egui::Button::new(tl!("Don't Save")).min_size(vec2(72.0, 26.0)));
             let save = primary_button(ui, tl!("Save"), true);

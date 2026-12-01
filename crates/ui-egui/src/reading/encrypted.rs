@@ -102,7 +102,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
     let shown = notice(hue, &t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 3.0);
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::horizontal_wrapped(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Encrypted")).font(semibold(11.5)).color(t.text));
             ui.add(egui::Label::new(egui::RichText::new(&lead).font(regular(11.5)).color(t.text)).wrap());
             if retry && app.session.enabled("mail.decryptAgain") {

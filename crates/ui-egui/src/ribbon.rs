@@ -1576,7 +1576,7 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
     let many = list.many;
     let list = &list.rows;
 
-    let edit = ui.add(egui::TextEdit::singleline(&mut st.text).hint_text(tl!("Search folders")).desired_width(200.0).char_limit(FOLDER_SEARCH_MAX));
+    let edit = ui.add(crate::rtl::singleline(&mut st.text).hint_text(tl!("Search folders")).desired_width(200.0).char_limit(FOLDER_SEARCH_MAX));
     let edit = crate::text_menu::field(edit);
     if fresh {
         edit.request_focus();
@@ -1715,7 +1715,7 @@ pub fn category_menu(
         category_rows(&app.session.mailbox, accounts, carried).into_iter().map(|c| (c.name, crate::theme::c32(c.color))).collect();
     for (name, color) in cats {
         let on = has(app, &name);
-        ui.horizontal(|ui| {
+        crate::rtl::horizontal(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
             ui.painter().rect_filled(r.shrink(1.0), 3.0, color);
             if on {
@@ -2096,8 +2096,7 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
     ui.separator();
     let key = font_search_key();
     let mut query: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
-    let field =
-        crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut query).hint_text(tl!("Find a font")).char_limit(64).desired_width(190.0)));
+    let field = crate::text_menu::field(ui.add(crate::rtl::singleline(&mut query).hint_text(tl!("Find a font")).char_limit(64).desired_width(190.0)));
     ui.data_mut(|d| d.insert_temp(key, query.clone()));
     app.hit.add("fontSearch", 0, field.rect);
     let enabled = app.enabled("format.font");
@@ -2160,7 +2159,7 @@ pub(crate) fn color_menu(ui: &mut Ui, app: &mut MailApp) {
     let now = look_now(app).color;
     let enabled = app.enabled("format.color");
     mi_check(ui, app, "Automatic", now == Some(None), "format.color", json!({"value": null}));
-    ui.horizontal_wrapped(|ui| {
+    crate::rtl::horizontal_wrapped(ui, |ui| {
         ui.set_max_width(190.0);
         for (name, hex) in COLORS {
             let Ok(c) = egui::Color32::from_hex(hex) else { continue };
@@ -2176,10 +2175,10 @@ pub(crate) fn color_menu(ui: &mut Ui, app: &mut MailApp) {
             }
         }
     });
-    ui.horizontal(|ui| {
+    crate::rtl::horizontal(ui, |ui| {
         let key = egui::Id::unique("mailcraft-custom-color");
         let mut typed: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| now.clone().flatten().unwrap_or_default());
-        crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut typed).hint_text("#rrggbb").desired_width(90.0).char_limit(7)));
+        crate::text_menu::field(ui.add(crate::rtl::singleline(&mut typed).hint_text("#rrggbb").desired_width(90.0).char_limit(7)));
         let valid = mailcraft_model::rich::safe_color(&typed);
         if ui.add_enabled(enabled && valid.is_some(), egui::Button::new(tl!("Apply"))).clicked()
             && let Some(hex) = valid
@@ -2208,7 +2207,7 @@ pub(crate) fn highlight_menu(ui: &mut Ui, app: &mut MailApp) {
     let now = look_now(app).highlight;
     let enabled = app.enabled("format.highlight");
     mi_check(ui, app, "No Color", now == Some(None), "format.highlight", json!({"value": null}));
-    ui.horizontal_wrapped(|ui| {
+    crate::rtl::horizontal_wrapped(ui, |ui| {
         ui.set_max_width(190.0);
         for (name, hex) in HIGHLIGHTS {
             let Ok(c) = egui::Color32::from_hex(hex) else { continue };
@@ -2511,6 +2510,9 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
         _ => 0.0,
     };
     let plan = plan(&buttons, &width, area.width());
+    // Worked out from the left and reflected about the row in a window that reads from the right:
+    // the commands begin at the right and what did not fit is behind the `…` at the left.
+    let flip = crate::rtl::Flip::new(area);
     let mut x = area.min.x;
     let mut before: Option<u8> = None;
     for (i, labelled) in &plan.shown {
@@ -2521,12 +2523,12 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
             } else {
                 // A rule between two stretches of the row.
                 let rule = (x + RULE_GAP / 2.0).floor() + 0.5;
-                ui.painter().line_segment([pos2(rule, area.min.y), pos2(rule, area.max.y)], Stroke::new(1.0, t.border_strong));
+                ui.painter().line_segment([pos2(flip.x(rule), area.min.y), pos2(flip.x(rule), area.max.y)], Stroke::new(1.0, t.border_strong));
                 x += RULE_GAP;
             }
         }
         let w = width(*i, *labelled);
-        simple_button(app, ui, t, b, *labelled, Rect::from_min_size(pos2(x, area.min.y), vec2(w, area.height())));
+        simple_button(app, ui, t, b, *labelled, flip.rect(Rect::from_min_size(pos2(x, area.min.y), vec2(w, area.height()))));
         x += w;
         before = Some(b.item.section);
     }
@@ -2534,7 +2536,7 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("ribbon_more"), more.iter().map(|b| b.item.key).collect::<Vec<&'static str>>()));
     if !more.is_empty() {
         // What didn't fit, behind `…` at the end of the row.
-        let rect = Rect::from_min_size(pos2(area.max.x - MORE_W, area.min.y), vec2(MORE_W, area.height()));
+        let rect = flip.rect(Rect::from_min_size(pos2(area.max.x - MORE_W, area.min.y), vec2(MORE_W, area.height())));
         let resp = ui.interact(rect, ui.scope_id().with("ribbon_more"), Sense::click());
         app.hit.add("ribbonMore", 0, rect);
         bg(ui, rect, &resp, false, t);
@@ -2554,8 +2556,8 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
     } else if !tab.note.is_empty() && area.max.x - x - 16.0 >= NOTE_MIN {
         // Room is left: the tab's line of explanation, as much of it as fits (all of it in the tooltip).
         let rect = Rect::from_min_max(pos2(x + 16.0, area.min.y), area.max);
-        paint_clipped(ui.painter(), pos2(rect.min.x, rect.center().y), rect.width(), tl!(tab.note), regular(12.0), t.text_dim);
-        ui.interact(rect, ui.scope_id().with("ribbon_note"), Sense::hover()).on_hover_text(tl!(tab.note));
+        flip.clipped(ui.painter(), pos2(rect.min.x, rect.center().y), rect.width(), tl!(tab.note), regular(12.0), t.text_dim);
+        ui.interact(flip.rect(rect), ui.scope_id().with("ribbon_note"), Sense::hover()).on_hover_text(tl!(tab.note));
     }
 }
 
@@ -2691,7 +2693,7 @@ fn classic_cells(app: &mut MailApp, ui: &mut Ui, group: &Group, items: &[&Item],
     if !group.classic_rows.is_empty() {
         stack(ui, |ui| {
             for row in fit::packed_rows(group) {
-                ui.horizontal(|ui| {
+                crate::rtl::horizontal(ui, |ui| {
                     for item in row {
                         if let Some((menu, width)) = fit::picker(item, stage) {
                             classic_picker(app, ui, item, menu, width);
@@ -2874,9 +2876,14 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
     egui::Panel::top(id)
         .exact_size(TAB_H)
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left: 3, right: 10, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(if crate::rtl::rtl() {
+            egui::Margin { left: 10, right: 3, top: 0, bottom: 0 }
+        } else {
+            egui::Margin { left: 3, right: 10, top: 0, bottom: 0 }
+        }))
         .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
+            // The tabs begin at the right in a window that reads from the right.
+            ui.with_layout(crate::rtl::start_to_end(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 for tab in tabs {
                     // Named in capitals, a little smaller, where the theme has it so (#1203).
@@ -2931,7 +2938,7 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                 let label = tl!("Search commands");
                 let shown = fit::search(ui.available_width(), widgets::icon_text_width(ui, label));
                 if shown != fit::Search::Hidden {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
                         let resp = match shown {
                             fit::Search::Named => widgets::icon_text_button(ui, "search", label, true),
                             _ => widgets::icon_button(ui, "search", label, 16.0, true),
@@ -2959,8 +2966,8 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
         Mode::Simplified => (sizes.band, (sizes.band - sizes.button) / 2.0),
     };
     let margin = egui::Margin {
-        left: 8 + left_inset,
-        right: (16.0 + MODE_W) as i8,
+        left: if crate::rtl::rtl() { (16.0 + MODE_W) as i8 } else { 8 + left_inset },
+        right: if crate::rtl::rtl() { 8 + left_inset } else { (16.0 + MODE_W) as i8 },
         top: (edge + sizes.top_gap) as i8,
         bottom: (edge + sizes.sheet_gap) as i8,
     };
@@ -2970,7 +2977,11 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
         .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(margin))
         .show(ui, |ui| {
             let area = ui.max_rect();
-            let sheet = Rect::from_min_max(pos2(area.min.x - 8.0, area.min.y - edge), pos2(area.max.x + 8.0 + MODE_W, area.max.y + edge));
+            let sheet = if crate::rtl::rtl() {
+                Rect::from_min_max(pos2(area.min.x - 8.0 - MODE_W, area.min.y - edge), pos2(area.max.x + 8.0, area.max.y + edge))
+            } else {
+                Rect::from_min_max(pos2(area.min.x - 8.0, area.min.y - edge), pos2(area.max.x + 8.0 + MODE_W, area.max.y + edge))
+            };
             // In the dark the sheet stands out by itself; on a light window it needs its edge.
             let line = t.ribbon_edge;
             ui.painter().rect(sheet, t.sheet_radius, t.ribbon, line, egui::StrokeKind::Inside);
@@ -2992,9 +3003,10 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
             }
             // The layout button, at the right end of the sheet (at its foot in the classic layout).
             let side = MODE_W - 4.0;
+            let mode_x = if crate::rtl::rtl() { sheet.min.x + 4.0 + side / 2.0 } else { sheet.max.x - 4.0 - side / 2.0 };
             let centre = match mode {
-                Mode::Classic => pos2(sheet.max.x - 4.0 - side / 2.0, sheet.max.y - 4.0 - side / 2.0),
-                Mode::Simplified => pos2(sheet.max.x - 4.0 - side / 2.0, sheet.center().y),
+                Mode::Classic => pos2(mode_x, sheet.max.y - 4.0 - side / 2.0),
+                Mode::Simplified => pos2(mode_x, sheet.center().y),
             };
             let rect = Rect::from_center_size(centre, vec2(side, side));
             let resp = ui.interact(rect, ui.scope_id().with("ribbon_mode"), Sense::click());

@@ -182,12 +182,11 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         drawn = if mail_search { crate::search_pills::pills(text.as_str(), cursor) } else { Vec::new() };
         ui.fonts_mut(|f| f.layout_job(crate::search_pills::layout(text.as_str(), &drawn, font.clone(), &t)))
     };
-    let edit = egui::TextEdit::singleline(&mut app.search_text)
+    let edit = crate::rtl::singleline(&mut app.search_text)
         .id(id)
         .frame(egui::Frame::NONE)
         .hint_text(hint)
         .font(font.clone())
-        .align(egui::Align2::LEFT_CENTER)
         .desired_width(edit_rect.width())
         // Tab is for the list while it shows. Escape is always the box's.
         .event_filter(list_keys(open))
@@ -362,9 +361,19 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                 let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
             }
-            let mut qat_end = full.min.x;
-            let mut right_start = full.max.x;
-            ui.horizontal_centered(|ui| {
+            // The Quick Access Toolbar stands at the start of the bar and the account at its end:
+            // the left and the right, or the right and the left when the window reads from the right.
+            let rtl = crate::rtl::rtl();
+            let mut qat_end = if rtl { full.max.x } else { full.min.x };
+            let mut right_start = if rtl { full.min.x } else { full.max.x };
+            let row = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| {
+                if rtl {
+                    ui.with_layout(crate::rtl::start_to_end(egui::Align::Center), |ui| add(ui));
+                } else {
+                    ui.horizontal_centered(|ui| add(ui));
+                }
+            };
+            row(ui, &mut |ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                 // MailCraft's mark, then the Quick Access Toolbar: Send/Receive, Undo, Redo.
                 let (mark, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
@@ -378,8 +387,8 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                 qat_button(ui, app, "undo", undo.trim(), "edit.undo");
                 let redo = crate::i18n::fmt(tl!("Redo {what}"), &[("what", tl!(app.session.redo_label().unwrap_or("")))]);
                 qat_button(ui, app, "redo", redo.trim(), "edit.redo");
-                qat_end = ui.min_rect().max.x;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                qat_end = if rtl { ui.min_rect().min.x } else { ui.min_rect().max.x };
+                ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
                     // The account in use.
                     let me = app
                         .session
@@ -398,15 +407,17 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                     diagnostics_pill(ui, app, avatar_h.min(PILL));
                     ui.add_space(4.0);
                     report_pill(ui, app, avatar_h.min(PILL));
-                    right_start = ui.min_rect().min.x;
+                    right_start = if rtl { ui.min_rect().max.x } else { ui.min_rect().min.x };
                 });
             });
             // The search box, centred, as wide as the space allows.
-            let room = (right_start - qat_end - 40.0).max(0.0);
+            // (`left` and `right` are the two ends of the free interval between the two blocks.)
+            let (left, right) = if rtl { (right_start, qat_end) } else { (qat_end, right_start) };
+            let room = (right - left - 40.0).max(0.0);
             let w = room.min(520.0);
             app.search_box_shown = w >= 220.0;
             if w >= 220.0 {
-                let cx = full.center().x.clamp(qat_end + 20.0 + w / 2.0, (right_start - 20.0 - w / 2.0).max(qat_end + 20.0 + w / 2.0));
+                let cx = full.center().x.clamp(left + 20.0 + w / 2.0, (right - 20.0 - w / 2.0).max(left + 20.0 + w / 2.0));
                 search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h)));
             }
         });
@@ -539,7 +550,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                         app.hit.add("statusMessage", 0, shown.rect);
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::rtl::end_to_start(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                         // Reading pane: right, bottom, off.
                         if app.session.view.module == Module::Mail {
