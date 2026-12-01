@@ -4501,6 +4501,12 @@ msgid "Could not open Google sign-in"
 msgstr "Nie udało się otworzyć logowania Google"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "Nie udało się zapytać serwera, które foldery należą do innych osób"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16364,7 +16370,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Nie udało się rozpocząć wysyłania/odbierania. Spróbuj ponownie."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Wysyłanie/odbieranie już trwa"
@@ -21204,6 +21210,12 @@ msgstr "Ten plik jest chroniony hasłem. Bez niego nic nie zostanie zaimportowan
 #, fuzzy
 msgid "This folder"
 msgstr "Ten folder"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "Ten folder zawiera tylko foldery innych osób: poczta i nowe foldery trafiają do folderów w jego wnętrzu"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -26363,6 +26375,12 @@ msgstr "folderu, w którym jest ta wiadomość, nie ma już na tym komputerze"
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "folder został ponumerowany od nowa podczas odczytu"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "foldery tego konta nie zostały jeszcze odczytane"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

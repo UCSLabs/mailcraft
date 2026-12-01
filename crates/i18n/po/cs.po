@@ -4499,6 +4499,12 @@ msgid "Could not open Google sign-in"
 msgstr "Přihlášení přes Google nešlo otevřít"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "Nepodařilo se zjistit od serveru, které složky patří jiným lidem"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16362,7 +16368,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Odeslat/přijmout se nepodařilo spustit. Zkuste to znovu."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Odeslat/přijmout už probíhá"
@@ -21202,6 +21208,12 @@ msgstr "Tento soubor má heslo. Bez něj se nic neimportuje."
 #, fuzzy
 msgid "This folder"
 msgstr "Tato složka"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "Tato složka obsahuje jen složky jiných lidí: pošta a nové složky patří do složek uvnitř ní"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -26361,6 +26373,12 @@ msgstr "složka, ve které tato zpráva je, už v tomto počítači není"
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "složka byla během čtení přečíslována"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "složky tohoto účtu ještě nebyly přečteny"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
