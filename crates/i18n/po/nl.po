@@ -4308,6 +4308,12 @@ msgid "Could not open Google sign-in"
 msgstr "Kan de aanmelding met Google niet openen"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "Kon de server niet vragen welke mappen van andere mensen zijn"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -15721,7 +15727,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Verzenden/ontvangen kon niet starten. Probeer het opnieuw."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Verzenden/ontvangen is al bezig"
@@ -20443,6 +20449,12 @@ msgstr "Dit bestand heeft een wachtwoord. Er wordt niets geïmporteerd zonder he
 #, fuzzy
 msgid "This folder"
 msgstr "Deze map"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "Deze map bevat alleen mappen van andere mensen: e-mail en nieuwe mappen horen in de mappen erin"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25500,6 +25512,12 @@ msgstr "de map waarin dit bericht staat, is niet meer op deze computer"
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "de map is tijdens het lezen opnieuw genummerd"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "de mappen van dit account zijn nog niet gelezen"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

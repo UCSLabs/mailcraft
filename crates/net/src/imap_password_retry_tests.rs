@@ -94,10 +94,12 @@ fn a_first_password_refusal_reconnects_once_after_a_delay_without_replaying_smtp
 }
 
 #[test]
-fn a_second_refusal_is_final_but_io_and_service_failures_are_not_credential_refusals() {
+fn a_failed_replacement_preserves_the_first_refusal_but_an_initial_service_failure_does_not_invent_one() {
     for (replies, refused, expected_connections) in [
         (vec![REFUSAL, REFUSAL], true, 2),
-        (vec![REFUSAL, "DROP"], false, 2),
+        (vec![REFUSAL, "DROP"], true, 2),
+        (vec![REFUSAL, "NO [UNAVAILABLE] sign-in service unavailable"], true, 2),
+        (vec![REFUSAL, "BAD unsupported authentication"], true, 2),
         (vec!["NO [UNAVAILABLE] sign-in service unavailable"], false, 1),
         (vec!["BAD unsupported authentication"], false, 1),
     ] {
@@ -106,6 +108,9 @@ fn a_second_refusal_is_final_but_io_and_service_failures_are_not_credential_refu
         assert_eq!(imap.world().connections, expected_connections);
         assert_eq!(result.auth_refused, Some(refused), "{:?}", result.errors);
         assert_eq!(result.errors.len(), 1);
+        if refused {
+            assert!(result.errors[0].contains("synthetic refusal"), "{:?}", result.errors);
+        }
         assert!(!format!("{result:?}").contains(PASSWORD));
     }
 }
@@ -188,51 +193,56 @@ fn cancelling_the_replacement_greeting_never_submits_the_password_even_when_a_se
 }
 
 #[test]
-fn cancellation_during_replacement_tls_setup_is_stopped_not_a_connection_error() {
-    crate::tls_test_support::with_tls(|config| {
-        let stop = Arc::new(AtomicBool::new(false));
-        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let cancel = stop.clone();
-        let handshakes = seen.clone();
-        let imap = peer(&[REFUSAL], true);
-        {
-            let mut world = imap.world();
-            world.offer_starttls = true;
-            world.starttls_upgrade = Some(Arc::new(move |mut stream| -> Box<dyn crate::fake::MailIo> {
-                if handshakes.fetch_add(1, Ordering::Relaxed) == 0 {
-                    let connection = rustls::ServerConnection::new(config.clone()).unwrap();
-                    return Box::new(rustls::StreamOwned::new(connection, stream));
-                }
-                // Wait for the replacement's ClientHello, then cancel and leave its
-                // handshake unanswered. Its short I/O timeout must remain a stop.
-                let mut first_byte = [0];
-                std::io::Read::read_exact(&mut stream, &mut first_byte).unwrap();
-                cancel.store(true, Ordering::Relaxed);
-                let _ = std::io::copy(&mut stream, &mut std::io::sink());
-                stream
-            }));
-        }
-        let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
-        let mut request = request(imap.port);
-        request.account.incoming.as_mut().unwrap().security = Security::StartTls;
-        request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
-        request.outbox.push(Message {
-            id: 41,
-            to: vec![Address::new("Recipient", "recipient@example.org")],
-            subject: "Synthetic delivery".into(),
-            ..Default::default()
+fn replacement_tls_failure_preserves_the_first_refusal_unless_cancelled() {
+    for cancelled in [false, true] {
+        crate::tls_test_support::with_tls(|config| {
+            let stop = Arc::new(AtomicBool::new(false));
+            let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let cancel = stop.clone();
+            let handshakes = seen.clone();
+            let imap = peer(&[REFUSAL], true);
+            {
+                let mut world = imap.world();
+                world.offer_starttls = true;
+                world.starttls_upgrade = Some(Arc::new(move |mut stream| -> Box<dyn crate::fake::MailIo> {
+                    if handshakes.fetch_add(1, Ordering::Relaxed) == 0 {
+                        let connection = rustls::ServerConnection::new(config.clone()).unwrap();
+                        return Box::new(rustls::StreamOwned::new(connection, stream));
+                    }
+                    // Leave the replacement's ClientHello unanswered. Its timeout
+                    // retains the first refusal unless the owner cancelled.
+                    let mut first_byte = [0];
+                    std::io::Read::read_exact(&mut stream, &mut first_byte).unwrap();
+                    cancel.store(cancelled, Ordering::Relaxed);
+                    let _ = std::io::copy(&mut stream, &mut std::io::sink());
+                    stream
+                }));
+            }
+            let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
+            let mut request = request(imap.port);
+            request.account.incoming.as_mut().unwrap().security = Security::StartTls;
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.outbox.push(Message {
+                id: 41,
+                to: vec![Address::new("Recipient", "recipient@example.org")],
+                subject: "Synthetic delivery".into(),
+                ..Default::default()
+            });
+            let mut limits = limits(Duration::ZERO);
+            limits.patience.io = Duration::from_millis(500);
+            let (result, _) = run(&request, limits, &stop, false);
+            assert_eq!(seen.load(Ordering::Relaxed), 2);
+            assert_eq!(result.stopped, cancelled);
+            assert_eq!(result.auth_refused, Some(!cancelled));
+            assert_eq!(result.errors.is_empty(), cancelled, "{:?}", result.errors);
+            if !cancelled {
+                assert!(result.errors[0].contains("synthetic refusal"));
+            }
+            assert_eq!(result.unfiled, [41]);
+            assert_eq!(smtp.world().delivered.len(), 1);
+            assert_eq!(imap.world().log.iter().filter(|line| line.contains(" AUTHENTICATE PLAIN")).count(), 1);
         });
-        let mut limits = limits(Duration::ZERO);
-        limits.patience.io = Duration::from_millis(500);
-        let (result, _) = run(&request, limits, &stop, false);
-        assert_eq!(seen.load(Ordering::Relaxed), 2);
-        assert!(result.stopped);
-        assert_eq!(result.auth_refused, Some(false));
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-        assert_eq!(result.unfiled, [41]);
-        assert_eq!(smtp.world().delivered.len(), 1);
-        assert_eq!(imap.world().log.iter().filter(|line| line.contains(" AUTHENTICATE PLAIN")).count(), 1);
-    });
+    }
 }
 
 #[test]
@@ -291,14 +301,15 @@ fn desktop_entrypoint_uses_the_bounded_two_second_retry() {
 }
 
 #[test]
-fn changed_password_methods_never_downgrade_or_misclassify_the_retry() {
+fn changed_password_methods_never_downgrade_or_erase_the_first_refusal() {
     for (first_plain, second_plain, login_disabled) in [(true, false, false), (false, true, false), (false, false, true)] {
         let imap = peer(&[REFUSAL], first_plain);
         imap.world().password_methods_after_reply = Some((second_plain, login_disabled));
         let (result, _) = run(&request(imap.port), limits(Duration::ZERO), &AtomicBool::new(false), false);
         assert_eq!(imap.world().connections, 2);
-        assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+        assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
         assert_eq!(result.errors.len(), 1);
+        assert!(result.errors[0].contains("synthetic refusal"));
         let world = imap.world();
         assert_eq!(world.log.iter().filter(|line| line.contains(" AUTHENTICATE PLAIN") || line.contains(" LOGIN ")).count(), 1);
         if first_plain {
