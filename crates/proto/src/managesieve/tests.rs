@@ -506,3 +506,61 @@ fn capabilities_too_long_all_told_are_refused() {
     let one = format!("\"X-BIG\" {{{n}}}\r\n{big}\r\n\"SASL\" \"PLAIN\"\r\nOK\r\n", n = big.len());
     assert!(ManageSieve::connect(Script::whole(one)).unwrap().capabilities().offers("PLAIN"));
 }
+
+/// After a cancelled sign-in only an end is read: a server that sends data instead (RFC 5804
+/// §2.1 has `NO`) ends the session at once, and nothing more is read or sent.
+#[test]
+fn data_after_a_cancelled_sign_in_ends_the_session() {
+    let mut s = Script::new(format!("{GREETING}\"cXVlc3Rpb24=\"\r\n\"more\"\r\nNO \"cancelled\"\r\n"));
+    let mut sieve = ManageSieve::connect(&mut s).unwrap();
+    let err = sieve.authenticate_plain("ada@example.org", "hunter2").unwrap_err();
+    assert!(matches!(&err, ProtoError::Protocol(_)), "{err:?}");
+    assert!(sieve.is_broken());
+    assert!(matches!(sieve.list_scripts(), Err(ProtoError::Protocol(_))));
+    drop(sieve);
+    assert!(!s.sent().contains("LISTSCRIPTS"), "{}", s.sent());
+}
+
+/// A stream that says what `script` has and then nothing, the connection still open: every read
+/// after times out.
+struct ThenSilent(Script);
+
+impl Read for ThenSilent {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.0.finished() { Err(std::io::ErrorKind::TimedOut.into()) } else { self.0.read(buf) }
+    }
+}
+
+impl Write for ThenSilent {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// LOGOUT that the server never answers while the connection stays open is no goodbye.
+#[test]
+fn a_logout_left_unanswered_is_an_error() {
+    let sieve = ManageSieve::connect(ThenSilent(Script::new(GREETING))).unwrap();
+    let err = sieve.logout().unwrap_err();
+    assert!(matches!(&err, ProtoError::Io(why) if why.to_string().contains("too long")), "{err:?}");
+}
+
+/// What the server says it can do is its own words, which could repeat what it was sent: only how
+/// many there are reaches debug output.
+#[test]
+fn the_servers_capability_words_stay_out_of_debug_output() {
+    let caps = Capabilities {
+        implementation: "hunter2 Sieve".into(),
+        sasl: vec!["PLAIN".into()],
+        extensions: vec!["hunter2".into()],
+        version: Some("hunter2".into()),
+        ..Capabilities::default()
+    };
+    let shown = format!("{caps:?}");
+    assert!(!shown.contains("hunter2") && !shown.contains("PLAIN"), "{shown}");
+    assert!(shown.contains("extensions: 1"), "{shown}");
+    assert_eq!(caps.implementation, "hunter2 Sieve");
+}

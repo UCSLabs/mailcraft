@@ -48,7 +48,7 @@ pub const MAX_SCRIPT: usize = MAX_STRING;
 const MAX_SASL_ROUNDS: usize = 4;
 
 /// What the server says it can do: its greeting, and its answer to CAPABILITY.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Capabilities {
     /// The server's software, as it names itself (`IMPLEMENTATION`).
     pub implementation: String,
@@ -63,6 +63,20 @@ pub struct Capabilities {
     pub version: Option<String>,
     /// How many redirects one message may be given (`MAXREDIRECTS`), when the server says.
     pub max_redirects: Option<u32>,
+}
+
+/// The server's own words (its IMPLEMENTATION, VERSION and extension names could repeat what it
+/// was sent) stay out of debug output: only how many there are, and what it offers.
+impl std::fmt::Debug for Capabilities {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Capabilities")
+            .field("sasl", &self.sasl.len())
+            .field("extensions", &self.extensions.len())
+            .field("starttls", &self.starttls)
+            .field("version", &self.version.is_some())
+            .field("max_redirects", &self.max_redirects)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Capabilities {
@@ -231,6 +245,12 @@ impl<S: Read + Write> ManageSieve<S> {
         self.authenticated
     }
 
+    /// Whether the session can't be used any more (it ended, a referral or `BYE` came, or an
+    /// answer wasn't read to its end): nothing more is sent on it. A plain `NO` leaves it usable.
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
     /// The stream the session runs on, for its owner to set up between commands. Reading from it
     /// or writing to it would take the session apart.
     pub fn get_mut(&mut self) -> &mut S {
@@ -348,7 +368,15 @@ impl<S: Read + Write> ManageSieve<S> {
                     line.extend_from_slice(b"\r\n");
                     self.send(&line, "***")?;
                     if cancel {
-                        let done = self.finish()?;
+                        // The one answer to a cancelled exchange is `NO` (RFC 5804 §2.1): anything
+                        // but an end ends the session, rather than reading on.
+                        let done = match self.next()? {
+                            Response::Done(done) => done,
+                            Response::Data(_) => {
+                                self.broken = true;
+                                return Err(not_managesieve());
+                            }
+                        };
                         return match done.status {
                             Status::Bye => Err(self.ended(&done)),
                             // A cancelled exchange is answered `NO` (RFC 5804 §2.1); after an `OK`
@@ -502,15 +530,20 @@ impl<S: Read + Write> ManageSieve<S> {
     }
 
     /// LOGOUT. The answer is `OK` (RFC 5804 §2.3); a server that says `BYE` or hangs up once it
-    /// has the command has logged out all the same. LOGOUT that couldn't be sent, a refusal and an
-    /// answer that isn't one are errors.
+    /// has the command has logged out all the same. LOGOUT that couldn't be sent, a refusal, an
+    /// answer that isn't one, and no answer while the connection stays open are errors.
     pub fn logout(mut self) -> Result<(), ProtoError> {
         self.send(b"LOGOUT\r\n", "LOGOUT")?;
-        match self.answer() {
-            Ok((_, done)) if done.status == Status::Ok => Ok(()),
-            Ok((_, done)) => Err(self.refused(&done)),
-            // BYE (the session ended), or the connection closed: either is a goodbye.
-            Err(ProtoError::Io(_)) => Ok(()),
+        match self.next() {
+            Ok(Response::Done(done)) if done.status == Status::No => Err(self.refused(&done)),
+            // OK, or BYE: the session is over either way.
+            Ok(Response::Done(_)) => Ok(()),
+            Ok(Response::Data(_)) => {
+                self.broken = true;
+                Err(not_managesieve())
+            }
+            // The server hung up once it had the command: a goodbye too.
+            Err(e) if e == crate::line::closed() => Ok(()),
             Err(e) => Err(e),
         }
     }
@@ -621,17 +654,6 @@ impl<S: Read + Write> ManageSieve<S> {
             self.broken = true;
         }
         answer
-    }
-
-    /// Read to the end of a command's answer (after a cancelled sign-in).
-    fn finish(&mut self) -> Result<Done, ProtoError> {
-        for _ in 0..MAX_DATA_LINES {
-            if let Response::Done(done) = self.next()? {
-                return Ok(done);
-            }
-        }
-        self.broken = true;
-        Err(ProtoError::Protocol(said!("the server sent too many responses to one command")))
     }
 
     /// The next response, read and logged. One that can't be read, or isn't a response, leaves

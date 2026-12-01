@@ -40,6 +40,8 @@ pub(crate) struct SieveWorld {
     pub(crate) token: String,
     /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
     pub(crate) offer_starttls: bool,
+    /// After the go-ahead to STARTTLS, say nothing at all (a handshake that stalls).
+    pub(crate) stall_tls: bool,
     /// The Sieve extensions it says its scripts may use.
     pub(crate) extensions: String,
     /// The ones it says once the client signed in, when they differ (RFC 5804 §1.7).
@@ -59,6 +61,12 @@ pub(crate) struct SieveWorld {
     pub(crate) version: bool,
     /// Send the client to another server instead of signing it in.
     pub(crate) referral: bool,
+    /// Once signed in, send the client to another server (`BYE (REFERRAL …)`) instead of
+    /// answering the command of this name.
+    pub(crate) refer_at: Option<&'static str>,
+    /// Refuse GETSCRIPT of a script it doesn't have without the NONEXISTENT code (which RFC 5804
+    /// doesn't require).
+    pub(crate) bare_nonexistent: bool,
     /// Another program, on a connection of its own, makes this script active (`None`: none) just
     /// after the fake has taken a command of this name (`PUTSCRIPT`, `GETSCRIPT`, …).
     pub(crate) meanwhile: Option<(&'static str, Option<String>)>,
@@ -79,6 +87,7 @@ impl Default for SieveWorld {
             password: String::new(),
             token: String::new(),
             offer_starttls: false,
+            stall_tls: false,
             extensions: "fileinto reject envelope vacation imap4flags copy date relational include".into(),
             extensions_signed_in: None,
             scripts: Vec::new(),
@@ -89,6 +98,8 @@ impl Default for SieveWorld {
             quota: None,
             version: true,
             referral: false,
+            refer_at: None,
+            bare_nonexistent: false,
             meanwhile: None,
             log: Vec::new(),
             connections: 0,
@@ -266,6 +277,14 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
         world.log.append(&mut log);
         let arg = |n: usize| args.get(n).cloned().unwrap_or_default();
         let reply = match command.as_str() {
+            "STARTTLS" if world.offer_starttls && !signed_in && world.stall_tls => {
+                drop(world);
+                let _ = out.write_all(b"OK \"Begin TLS negotiation now.\"\r\n");
+                // Whatever the client sends, nothing comes back until it goes away.
+                let mut buf = [0u8; 1024];
+                while matches!(reader.read(&mut buf), Ok(n) if n > 0) {}
+                return;
+            }
             "STARTTLS" if world.offer_starttls && !signed_in => {
                 drop(world);
                 pretend_tls(&mut out, &mut reader, "OK \"Begin TLS negotiation now.\"\r\n");
@@ -314,6 +333,10 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
                     Err(refusal) => refusal,
                 }
             }
+            _ if signed_in && world.refer_at == Some(command.as_str()) => {
+                let _ = out.write_all(b"BYE (REFERRAL \"sieve://elsewhere.example.org\") \"Try Remote.\"\r\n");
+                return;
+            }
             "CAPABILITY" => format!("{}OK", capabilities(&world, signed_in)),
             "LOGOUT" => {
                 let _ = out.write_all(b"OK \"Logout completed.\"\r\n");
@@ -330,6 +353,7 @@ fn serve_sieve(stream: TcpStream, shared: Arc<Mutex<SieveWorld>>) {
             }
             "GETSCRIPT" => match world.script(&arg(0)) {
                 Some(text) => format!("{{{}}}\r\n{text}\r\nOK \"Getscript completed.\"", text.len()),
+                None if world.bare_nonexistent => "NO \"There is no script by that name\"".to_string(),
                 None => "NO (NONEXISTENT) \"There is no script by that name\"".to_string(),
             },
             "CHECKSCRIPT" if !world.version => "NO \"Unknown command\"".to_string(),

@@ -722,6 +722,8 @@ fn the_fake_says_the_same_capabilities_in_its_greeting_and_when_asked() {
         let greeting = reply(&mut reader);
         tcp.write_all(b"CAPABILITY\r\n").unwrap();
         let asked = reply(&mut reader);
+        // Both taken (`OK`), so the rows before are the server's capabilities, not a refusal's.
+        assert!(greeting.last().unwrap().starts_with("OK") && asked.last().unwrap().starts_with("OK"), "{greeting:?} {asked:?}");
         assert_eq!(greeting.split_last().unwrap().1, asked.split_last().unwrap().1);
         assert_eq!(asked.iter().any(|l| l.starts_with("\"VERSION\"")), version);
         assert!(asked.iter().any(|l| l.starts_with("\"SASL\"")) && asked.iter().any(|l| l == "\"STARTTLS\""));
@@ -983,4 +985,156 @@ fn the_servers_extensions_stay_out_of_the_states_debug_output() {
     assert!(!shown.contains("hunter2") && !shown.contains("fileinto"), "{shown}");
     assert!(shown.contains("extensions: 2"), "{shown}");
     assert!(state.has_extension("FILEINTO"));
+}
+
+/// A server that ends the session with a referral when its capabilities are asked for again, or
+/// when asked whether there is room: the referral is said, not taken for a plain refusal and
+/// followed by a command on a session that is over.
+#[test]
+fn a_referral_that_ends_the_session_after_signing_in_is_said_as_one() {
+    let fake = Fake::sieve(SieveWorld { refer_at: Some("CAPABILITY"), ..world() });
+    let (acc, server) = account(&fake);
+    let err = read(&acc, &server, PASSWORD, "mailcraft").unwrap_err();
+    assert!(err.to_string().contains("another server"), "{err}");
+    assert!(!fake.world().heard("LISTSCRIPTS"));
+
+    let fake = Fake::sieve(SieveWorld { refer_at: Some("HAVESPACE"), ..theirs_world() });
+    let (account, server) = account(&fake);
+    let read_digest = digest(THEIRS);
+    let change = OwnChange { name: "roundcube", text: "keep;\r\n", read: &read_digest };
+    let err = write_own(&account, &server, PASSWORD, &change).unwrap_err();
+    assert!(err.to_string().contains("another server"), "{err}");
+    assert!(!fake.world().heard("GETSCRIPT"));
+}
+
+/// MailCraft's script active, written without being made active, while another program makes its
+/// own active: what is said of it is the listing after the write, not the one before.
+#[test]
+fn a_script_written_without_activating_is_said_active_as_it_is_after_the_write() {
+    let old = "keep;\r\n";
+    let fake = Fake::sieve(SieveWorld {
+        scripts: vec![("mailcraft".into(), old.into()), ("theirs".into(), "keep;".into())],
+        active: Some("mailcraft".into()),
+        meanwhile: Some(("PUTSCRIPT", Some("theirs".into()))),
+        ..world()
+    });
+    let (account, server) = account(&fake);
+    let last = digest(old);
+    let written = write(&account, &server, PASSWORD, &ScriptChange { activate: false, ..change(OURS, Some(&last)) }).unwrap();
+    assert_eq!(written, Written::Done { active: false, warnings: None });
+    let world = fake.world();
+    assert!(!world.heard("SETACTIVE"));
+    assert_eq!((world.active.as_deref(), world.script("mailcraft")), (Some("theirs"), Some(OURS)));
+}
+
+/// The owner's script removed elsewhere, on a server that refuses GETSCRIPT without saying
+/// NONEXISTENT: the listing confirms it is gone, and that is said as a change, not an error.
+#[test]
+fn the_owners_script_removed_on_a_server_that_doesnt_say_nonexistent_is_a_change() {
+    let fake = Fake::sieve(SieveWorld { scripts: vec![("spare".into(), "keep;".into())], active: None, bare_nonexistent: true, ..world() });
+    let (account, server) = account(&fake);
+    let read_digest = digest(THEIRS);
+    let change = OwnChange { name: "roundcube", text: "keep;\r\n", read: &read_digest };
+    assert_eq!(write_own(&account, &server, PASSWORD, &change).unwrap(), OwnWritten::Changed { now: None });
+    assert!(!fake.world().heard("PUTSCRIPT"));
+}
+
+/// The server's words about a script stay within the size an editor is given once the secret is
+/// blanked out of them, though a short secret takes more room blanked out than it did.
+#[test]
+fn a_checks_words_stay_within_their_size_once_the_secret_is_blanked_out() {
+    // Each "a^Ab" becomes "ab" once the control character is gone, and then "***".
+    let refusal = format!("line 1:\n{}", "a\u{1}b ".repeat(1_100));
+    let fake = Fake::sieve(SieveWorld { password: "ab".into(), refuse_scripts_with: Some("bad".into()), refusal, ..world() });
+    let (account, server) = account(&fake);
+    let Checked::Errors(text) = check(&account, &server, "ab", "bad;").unwrap() else { panic!("not refused") };
+    assert!(text.len() <= mailcraft_proto::managesieve::MAX_CHECK_TEXT, "{} bytes", text.len());
+    assert!(!text.contains("ab") && text.contains("***"), "{text}");
+}
+
+/// A STARTTLS handshake that stalls is given up as soon as Send/Receive is stopped, and said as a
+/// stop, not as a failed secure connection; nothing of the owner's was sent.
+#[test]
+fn a_stop_while_the_starttls_handshake_stalls_is_seen_at_once() {
+    let fake = Fake::sieve(SieveWorld { offer_starttls: true, stall_tls: true, ..world() });
+    let (account, mut server) = account(&fake);
+    server.security = Security::StartTls;
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !fake.world().heard("STARTTLS") && started.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            // While the handshake is waited for.
+            std::thread::sleep(Duration::from_millis(300));
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let err = read_with(&account, &server, PASSWORD, "mailcraft", &Patience::default(), Some(&stop)).unwrap_err();
+        assert!(!matches!(err, SieveError::Reach(_)), "{err:?}");
+        assert!(err.to_string().contains(crate::transport::STOPPED), "{err}");
+    });
+    // Not the handshake's 30 seconds.
+    assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+    assert!(!fake.world().heard("AUTHENTICATE"));
+}
+
+/// The extensions of a TLS hello (type, then its data), or `None` when it isn't one.
+fn hello_extensions(record: &[u8]) -> Option<Vec<u16>> {
+    let u16_at = |at: usize| Some(u16::from_be_bytes([*record.get(at)?, *record.get(at + 1)?]));
+    // Record header (5), handshake header (4), version (2), random (32).
+    let mut at = 43;
+    at += 1 + usize::from(*record.get(at)?);
+    at += 2 + usize::from(u16_at(at)?);
+    at += 1 + usize::from(*record.get(at)?);
+    let end = at + 2 + usize::from(u16_at(at)?);
+    at += 2;
+    let mut out = Vec::new();
+    while at + 4 <= end {
+        out.push(u16_at(at)?);
+        at += 4 + usize::from(u16_at(at + 2)?);
+    }
+    Some(out)
+}
+
+/// The probe that tells why a server is silent resumes no session an earlier connection to that
+/// name left (its ticket would tell the server whose it is), though the shared settings would.
+#[test]
+fn the_probes_hello_resumes_no_earlier_session() {
+    crate::tls_test_support::with_tls(|server_config| {
+        let shared = crate::tls::client_config(crate::tls::Purpose::Mail).unwrap();
+        // A connection with the shared settings, which leaves a ticket for "localhost".
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let serving = std::thread::spawn(move || {
+            let (tcp, _) = listener.accept().unwrap();
+            let conn = rustls::ServerConnection::new(server_config).unwrap();
+            let mut tls = rustls::StreamOwned::new(conn, tcp);
+            std::io::Write::write_all(&mut tls, b"hi").unwrap();
+            std::io::Write::flush(&mut tls).unwrap();
+            let mut rest = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut tls, &mut rest);
+        });
+        let tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let conn = rustls::ClientConnection::new(shared.clone(), name.clone()).unwrap();
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        let mut hi = [0u8; 2];
+        std::io::Read::read_exact(&mut tls, &mut hi).unwrap();
+        tls.conn.send_close_notify();
+        let _ = std::io::Write::flush(&mut tls);
+        drop(tls);
+        serving.join().unwrap();
+
+        // pre_shared_key (41): a TLS 1.3 session resumed.
+        const PSK: u16 = 41;
+        let probe = crate::transport::probe_hello(&shared, "localhost".into()).unwrap();
+        let extensions = hello_extensions(&probe).unwrap();
+        assert!(!extensions.is_empty() && !extensions.contains(&PSK), "{extensions:?}");
+        // The shared settings, after the probe, still had a session to resume.
+        let mut again = rustls::ClientConnection::new(shared.clone(), name).unwrap();
+        let mut resumed = Vec::new();
+        again.write_tls(&mut resumed).unwrap();
+        assert!(hello_extensions(&resumed).unwrap().contains(&PSK), "the shared settings resume nothing: the test proves nothing");
+    });
 }
