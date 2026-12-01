@@ -3001,6 +3001,12 @@ msgstr "Verificação da Ligação do Calendário"
 msgid "Calendar Listed Twice"
 msgstr "Calendário Listado Duas Vezes"
 
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Calendar Server Password"
+msgstr "Palavra-passe do servidor de calendário"
+
 #. command label
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
@@ -3184,6 +3190,18 @@ msgstr "Cancelamentos do servidor de {account}:"
 #, fuzzy
 msgid "Cancelled"
 msgstr "Cancelado"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Capitalize the first word of sentences"
+msgstr "Iniciar as frases com maiúscula"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+msgstr "Aplica a maiúscula quando terminar de escrever a palavra. Anular repõe o que escreveu."
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -6014,6 +6032,12 @@ msgid "English (United States, built-in)"
 msgstr "Inglês (Estados Unidos, integrado)"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Enter Password…"
+msgstr "Introduzir palavra-passe…"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Enter a date and a time."
@@ -7150,6 +7174,12 @@ msgstr "A página do GitHub está aberta: confira e envie. O MailCraft não envi
 #, fuzzy
 msgid "Give it a title first"
 msgstr "Dê um título primeiro"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
+msgstr "Indique a palavra-passe dos calendários e contactos desta conta. Nada é enviado até o servidor a pedir."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -9720,6 +9750,12 @@ msgid "MailCraft is open source, under the MIT and Apache 2.0 licences."
 msgstr "O MailCraft é código aberto, sob as licenças MIT e Apache 2.0."
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
+msgstr "O MailCraft ainda está a remover a palavra-passe antiga deste servidor. Tente OK novamente dentro de momentos."
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "MailCraft is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
@@ -9744,7 +9780,7 @@ msgid "MailCraft keeps at most {n} keys imported here, and has that many: remove
 msgstr "O MailCraft guarda no máximo {n} chaves importadas aqui, e já tem tantas: remova uma que não usa, depois importe esta."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "MailCraft keeps it in memory until you close the app. It is never written to disk."
 msgstr "O MailCraft o mantém na memória até fechar o app. Nunca é gravado em disco."
@@ -12470,7 +12506,7 @@ msgid "Numbering"
 msgstr "Numeração"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -12642,6 +12678,12 @@ msgstr "Quando um administrador aprovar, tente de novo: a entrada então funcion
 #, fuzzy
 msgid "Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox."
 msgstr "Quando funcionar, o armazenamento de credenciais do sistema o guarda para a próxima vez. Nunca é gravado na caixa."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
+msgstr "Depois de o servidor a aceitar, o MailCraft guarda-a no armazenamento de credenciais do sistema, como Ficheiro › Opções permitir."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13552,6 +13594,12 @@ msgstr "Palavra-passe"
 #, fuzzy
 msgid "Password for {account}"
 msgstr "Palavra-passe de {account}"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Password for {server}"
+msgstr "Palavra-passe de {server}"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -18882,6 +18930,12 @@ msgstr ""
 "Remover a cópia aberta pelo endereço? A outra permanece, e nada no servidor muda."
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The calendar server needs its password."
+msgstr "O servidor de calendário precisa da sua palavra-passe."
+
+#. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."
@@ -18904,6 +18958,12 @@ msgstr "O servidor de calendário de {account} não aceitou a entrada. O MailCra
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "O calendário {name} e seus eventos neste computador serão removidos, e também o endereço guardado. Nada é enviado a lugar nenhum; pode assinar de novo com o endereço."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The calendars and contacts of {account} have a password of their own."
+msgstr "Os calendários e contactos de {account} têm uma palavra-passe própria."
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs

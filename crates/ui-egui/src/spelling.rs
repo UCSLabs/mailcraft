@@ -58,10 +58,15 @@ fn preference(app: &MailApp, ctx: &Context) -> String {
 }
 
 pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
-    let host = app.services.spelling.as_deref()?;
     if ctx.data(|d| d.get_temp::<bool>(editor::id(app).with("spelling-off")).unwrap_or_default()) {
         return None;
     }
+    chosen_locale(app, ctx)
+}
+
+/// The dictionary choice still names the writing language while checking is off.
+fn chosen_locale(app: &MailApp, ctx: &Context) -> Option<String> {
+    let host = app.services.spelling.as_deref()?;
     let selected = preference(app, ctx);
     if !selected.is_empty() {
         return Some(selected);
@@ -87,6 +92,11 @@ pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
         }
     }
     Some(languages.into_iter().find(|tag| same(tag)).unwrap_or_default())
+}
+
+pub(crate) fn writing_locale(app: &MailApp, ctx: &Context) -> Option<String> {
+    let selected = preference(app, ctx);
+    (!selected.is_empty()).then_some(selected).or_else(|| chosen_locale(app, ctx)).filter(|tag| !tag.is_empty())
 }
 
 pub(crate) fn locale_name(tag: &str) -> String {

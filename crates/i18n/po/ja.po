@@ -2998,6 +2998,12 @@ msgstr "予定表の接続確認"
 msgid "Calendar Listed Twice"
 msgstr "予定表が重複しています"
 
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Calendar Server Password"
+msgstr "予定表サーバーのパスワード"
+
 #. command label
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
@@ -3181,6 +3187,18 @@ msgstr "{account}のサーバーからのキャンセル通知:"
 #, fuzzy
 msgid "Cancelled"
 msgstr "キャンセル済み"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Capitalize the first word of sentences"
+msgstr "文の最初の単語を大文字にする"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+msgstr "単語を入力し終えると大文字にします。元に戻すと入力した表記に戻ります。"
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -6008,6 +6026,12 @@ msgid "English (United States, built-in)"
 msgstr "英語 (米国、組み込み)"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Enter Password…"
+msgstr "パスワードの入力…"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Enter a date and a time."
@@ -7138,6 +7162,12 @@ msgstr "GitHub のページが開きました。内容を確認して送信し�
 #, fuzzy
 msgid "Give it a title first"
 msgstr "先にタイトルを付けてください"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
+msgstr "このアカウントの予定表と連絡先のパスワードを入力してください。サーバーが求めるまで何も送信されません。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -9704,6 +9734,12 @@ msgid "MailCraft is open source, under the MIT and Apache 2.0 licences."
 msgstr "MailCraft はオープンソースで、MIT ライセンスと Apache 2.0 ライセンスの下で公開されています。"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
+msgstr "MailCraft はこのサーバーの古いパスワードをまだ削除しています。しばらくしてからもう一度 OK を押してください。"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "MailCraft is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
@@ -9728,7 +9764,7 @@ msgid "MailCraft keeps at most {n} keys imported here, and has that many: remove
 msgstr "MailCraft がここにインポートして保持できる鍵は最大 {n} 個で、すでにその数に達しています。使用していない鍵を削除してから、この鍵をインポートしてください。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "MailCraft keeps it in memory until you close the app. It is never written to disk."
 msgstr "MailCraft は、アプリを閉じるまでメモリに保持します。ディスクには書き込まれません。"
@@ -12451,7 +12487,7 @@ msgid "Numbering"
 msgstr "段落番号"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -12623,6 +12659,12 @@ msgstr "管理者が承認したら、もう一度お試しください。サイ
 #, fuzzy
 msgid "Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox."
 msgstr "一度成功すると、次回のためにシステムの資格情報ストアに保存されます。メールボックスには書き込まれません。"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
+msgstr "サーバーが受け入れると、MailCraft はファイル › オプションの設定に従って、システムの資格情報ストアに保存します。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13533,6 +13575,12 @@ msgstr "パスワード"
 #, fuzzy
 msgid "Password for {account}"
 msgstr "{account}のパスワード"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "Password for {server}"
+msgstr "{server} のパスワード"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -18859,6 +18907,12 @@ msgstr ""
 "アドレスで開いたコピーを削除しますか? もう一方は残り、サーバー上では何も変更されません。"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The calendar server needs its password."
+msgstr "予定表サーバーにはパスワードが必要です。"
+
+#. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
 msgid "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."
@@ -18881,6 +18935,12 @@ msgstr "{account}の予定表サーバーにサインインできませんでし
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "予定表 {name}と、このコンピューターに保存されているそのイベント、およびそのために保存されているアドレスが削除されます。何も送信されません。アドレスを使えば、もう一度購読できます。"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The calendars and contacts of {account} have a password of their own."
+msgstr "{account} の予定表と連絡先には専用のパスワードがあります。"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs

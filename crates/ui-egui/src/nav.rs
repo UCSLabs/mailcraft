@@ -503,10 +503,14 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
 fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::bottom("modules_foot").exact_size(CARD_FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
         let room = ui.max_rect();
-        let size = vec2(34.0, 32.0);
+        // The design's size where the pane has room for the four and the button back; narrower,
+        // never over each other, where it hasn't (Tasks' filters, a pane drawn in).
+        let gap = 4.0;
+        let each = ((room.width() - 16.0 - 4.0 * gap - 8.0) / 5.0).clamp(20.0, 34.0);
+        let size = vec2(each, 32.0);
         let mid = room.center().y;
         for (i, (m, icon, id)) in module_buttons().into_iter().enumerate() {
-            let r = Rect::from_center_size(pos2(room.min.x + 8.0 + size.x / 2.0 + i as f32 * (size.x + 4.0), mid), size);
+            let r = Rect::from_center_size(pos2(room.min.x + 8.0 + size.x / 2.0 + i as f32 * (size.x + gap), mid), size);
             let resp = ui.interact(r, ui.scope_id().with(("module_foot", icon)), Sense::click());
             let active = app.session.view.module == m;
             if active {
@@ -518,7 +522,8 @@ fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 ui.painter().rect_stroke(r, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
             }
             let ink = if active { t.accent_soft_text } else { t.icon };
-            icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(18.0, 18.0)), icon, ink, ink);
+            let glyph = if each < 28.0 { 16.0 } else { 18.0 };
+            icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(glyph, glyph)), icon, ink, ink);
             app.hit.add("moduleFoot", i as u64, r);
             let name = tl!(m.label());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));

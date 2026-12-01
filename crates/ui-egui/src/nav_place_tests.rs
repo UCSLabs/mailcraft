@@ -33,3 +33,23 @@ fn the_navigation_moves_to_the_foot_of_the_pane_and_back() {
     w.run_steps(4);
     assert!(!w.state().session.view.nav_foot && w.state().hit.rect("module", 0).is_some());
 }
+
+/// At the foot of a narrow pane (Tasks' filters) the four modules and the button back are smaller,
+/// and none of them is over another or past the pane's edge.
+#[test]
+fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
+    let mut w = testing::window("view.tasks");
+    w.state_mut().execute("view.navigationBar", serde_json::json!({"value": "foot"})).unwrap();
+    w.run_steps(4);
+    let mut rects: Vec<egui::Rect> = (0..4).map(|n| w.state().hit.rect("moduleFoot", n).expect("a module")).collect();
+    rects.push(w.state().hit.rect("moduleNavSide", 0).expect("the button back"));
+    for (i, a) in rects.iter().enumerate() {
+        for b in rects.iter().skip(i + 1) {
+            assert!(!a.intersects(*b), "{a:?} over {b:?}");
+        }
+    }
+    let pane = w.state().hit.rect("taskFilters", 0).or_else(|| w.state().hit.rect("folderPaneHide", 0));
+    if let Some(pane) = pane {
+        assert!(rects.iter().all(|r| r.max.x <= pane.max.x + 40.0), "{rects:?} in {pane:?}");
+    }
+}
