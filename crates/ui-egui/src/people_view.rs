@@ -1046,7 +1046,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     let cell_at = |ui: &mut Ui, n: usize| -> Rect {
         let top = ui.cursor().min.y;
         let left = ui.cursor().min.x;
-        let x = left + if n % 2 == 0 { 0.0 } else { column + gap };
+        let x = left + if n.is_multiple_of(2) { 0.0 } else { column + gap };
         Rect::from_min_size(pos2(x, top), vec2(column, cell_h))
     };
     // The cells, two by two.
@@ -1080,7 +1080,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             }
         }
         n += 1;
-        if n % 2 == 0 || n == total {
+        if n.is_multiple_of(2) || n == total {
             ui.add_space(cell_h + 4.0);
         }
     }
@@ -1092,7 +1092,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             chips(app, ui, c.origin.account, &c.categories);
         });
         n += 1;
-        if n % 2 == 0 || n == total {
+        if n.is_multiple_of(2) || n == total {
             ui.add_space(cell_h + 4.0);
         }
     }
@@ -1110,7 +1110,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             ));
         }
         n += 1;
-        if n % 2 == 0 || n == total {
+        if n.is_multiple_of(2) || n == total {
             ui.add_space(cell_h + 4.0);
         }
     }
