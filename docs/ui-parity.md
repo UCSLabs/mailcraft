@@ -73,7 +73,7 @@ go when a row has several (files, importance, categories) is ours, the reference
   interface language (one the owner named keeps its name), by its own word where the command of
   the same English name has another (Archive). A large ribbon button breaks its label where the
   translation does; an Options row, a reminder's Dismiss button and the all-day label make room for
-  a longer translation. No right-to-left layout yet (gap #14).
+  a longer translation. Hebrew is laid out from the right (`Lang::is_rtl`, `crates/ui-egui/src/rtl.rs`) in the attachment preview prompt, the title-bar buttons, File pages, the shared button row of dialogs, Add Reminder, Find and Replace, Symbol, Check Names, View Source, Folder Properties, Automatic Replies, the update and settings notices and the date picker; the ribbon, the panes and the other dialogs are not mirrored yet (gap #14).
 - **Touch and pen:** whatever egui provides; nothing designed for them.
 
 ## Hardware and platforms

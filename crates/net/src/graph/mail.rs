@@ -472,10 +472,15 @@ fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, m
     // not looked for to its end is looked for again next run. One that fails is no reason to leave
     // the others (CodeRabbit on #1116); a refused sign-in or a busy server ends the run.
     for marker in request.clear_copies.iter().take(MAX_CLEAR_COPIES) {
-        match drafts::purge_clear_copies(graph, marker) {
-            Ok(looked) => out.cleared.push(looked),
+        let mut looked = mailcraft_model::sync::ClearCopies::default();
+        match drafts::purge_clear_copies(graph, marker, &mut looked) {
+            Ok(()) => out.cleared.push(looked),
             Err(e) => {
                 log::info!("graph drafts: a clear copy of a message sent Encrypted couldn't be looked for ({e})");
+                // (Said as a look not finished: the marker waits its turn behind the others, and is
+                // looked for again, #2222; what it took away before is still said, CodeRabbit on
+                // #2236.)
+                out.cleared.push(mailcraft_model::sync::ClearCopies { unfinished: true, marker: marker.clone(), ..looked });
                 if e.is_refused_sign_in() || matches!(e, NetError::Busy { .. }) {
                     if let NetError::Busy { retry_after, .. } = &e {
                         out.busy_for =

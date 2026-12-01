@@ -242,7 +242,7 @@ pub(super) fn by_internet_id(id: &str) -> Option<String> {
 fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), NetError> {
     let query = http::form(&[("$filter", filter), ("$select", "id,isDraft,internetMessageId,createdDateTime,parentFolderId"), ("$top", "50")]);
     let mut url = graph.url(&format!("{}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
-    let (mut drafts, mut left) = (Vec::new(), 0usize);
+    let (mut drafts, mut left, mut unusable) = (Vec::new(), 0usize, 0usize);
     let mut whole = false;
     for _ in 0..MAX_LIST_PAGES {
         let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
@@ -262,7 +262,11 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
                     created: super::super::instant(text(m, "createdDateTime")),
                     folder: text(m, "parentFolderId").to_string(),
                 }),
-                _ => left += 1,
+                // (A draft with no id a request can name can't be taken away: the look is not
+                // finished, and it is looked for again next run, #2222.)
+                // Nor one that doesn't say whether it is a draft (CodeRabbit on #2236).
+                (Some(true), None) | (None, _) => unusable += 1,
+                (Some(false), _) => left += 1,
             }
         }
         match super::down::link_of(graph, &json, "@odata.nextLink") {
@@ -277,7 +281,12 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
     if left > 0 {
         log::info!("graph drafts: {left} messages found with a draft's marker are no draft any more and are left alone");
     }
-    Ok((drafts, whole))
+    if unusable > 0 {
+        log::info!(
+            "graph drafts: {unusable} messages found with a marker have no id that can be used or don't say whether they are drafts; the look is not finished"
+        );
+    }
+    Ok((drafts, whole && unusable == 0))
 }
 
 /// Whether the message `at` is a draft right now (asked just before it is taken away: a draft sent
@@ -293,9 +302,20 @@ pub(super) fn still_a_draft(graph: &Graph<'_>, at: &str, folder: &str) -> Result
     let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
     match reply.status {
         200 => {
+            // (An answer that doesn't say whether it is a draft is no answer: an error, and the copy
+            // is looked for again next run, never taken for one that is no draft, #2222.)
             let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-            let draft = json.get("isDraft").and_then(Value::as_bool) == Some(true);
-            Ok(draft && (folder.is_empty() || text(&json, "parentFolderId") == folder))
+            let draft = json
+                .get("isDraft")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| super::super::nonsense("Microsoft Graph didn't say whether a message is a draft"))?;
+            // (Nor one that doesn't say where it is, when the list said: never taken for moved out,
+            // CodeRabbit on #2236.)
+            let parent = json.get("parentFolderId").and_then(Value::as_str);
+            if draft && !folder.is_empty() && parent.is_none_or(str::is_empty) {
+                return Err(super::super::nonsense("Microsoft Graph didn't say which folder a draft is in"));
+            }
+            Ok(draft && (folder.is_empty() || parent == Some(folder)))
         }
         404 => Ok(false),
         _ => Err(graph.refusal(Doing::Mail, &reply, "")),
@@ -327,11 +347,12 @@ pub(super) fn purge_matching(graph: &Graph<'_>, filter: &str, keep: &str) -> Res
 /// recovery: an edit the owner made to it elsewhere is never lost for good. The ids of those taken
 /// away, how many the server refused to, and whether the list was read to its end (when not, the
 /// marker is looked for again next run); nothing is looked for with a marker of no shape this
-/// program makes (it is answered as looked for, nothing found).
-pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str) -> Result<ClearCopies, NetError> {
-    let mut out = ClearCopies { marker: marker.to_string(), ..Default::default() };
+/// program makes (it is answered as looked for, nothing found). Into `out`, which keeps what was
+/// taken away before an error (CodeRabbit on #2236).
+pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str, out: &mut ClearCopies) -> Result<(), NetError> {
+    *out = ClearCopies { marker: marker.to_string(), started: mailcraft_time::now(), ..Default::default() };
     if !marker_ok(marker) {
-        return Ok(out);
+        return Ok(());
     }
     let (found, whole) = drafts_where(graph, &marker_filter(marker))?;
     out.unfinished = !whole;
@@ -353,7 +374,7 @@ pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str) -> Result<Clea
             _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Take away, beyond recovery, the drafts the copies for Bcc recipients left behind (a send that was

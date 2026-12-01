@@ -288,8 +288,10 @@ fn row(ui: &mut Ui, label_w: Option<f32>, label: &str, add: impl FnOnce(&mut Ui,
         ui.add_space(4.0);
         return;
     };
-    ui.horizontal(|ui| {
-        let id = ui.add_sized(vec2(label_w, 22.0), egui::Label::new(label).halign(egui::Align::LEFT)).id;
+    crate::rtl::line(ui, |ui| {
+        let id = ui
+            .add_sized(vec2(label_w, 22.0), egui::Label::new(label).halign(if crate::rtl::is_rtl() { egui::Align::RIGHT } else { egui::Align::LEFT }))
+            .id;
         add(ui, id);
     });
     ui.add_space(4.0);

@@ -26354,6 +26354,12 @@ msgstr "certifikát nelze přečíst"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "certifikát má kritické rozšíření, které zde není známo, a proto se nepoužije"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "certifikát patří certifikační autoritě, ne veřejnému klíči osoby"
 
@@ -26632,6 +26638,12 @@ msgstr "poštovní schránka se neuchovává v souboru, takže obsah mimo pamě�
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštovní schránka nebyla otevřena"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "zprávu tak, jak byla uložena, teď nelze přečíst, proto zůstává pozdržena"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

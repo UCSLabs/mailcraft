@@ -26299,6 +26299,12 @@ msgstr "o certificado não pode ser lido"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "o certificado tem uma extensão crítica que não é conhecida aqui, por isso não é usado"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "o certificado é de uma autoridade certificadora, não a chave pública de uma pessoa"
 
@@ -26577,6 +26583,12 @@ msgstr "a caixa não é guardada num arquivo, então conteúdo fora da memória 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "a caixa de correio não foi aberta"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "a mensagem como foi guardada não pode ser lida agora, por isso continua retida"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

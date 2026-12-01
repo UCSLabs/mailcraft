@@ -221,7 +221,7 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// Look for the drafts carrying `marker` and move each to Deleted Items.
     async fn clear_copies(&mut self, marker: &str) -> (ClearCopies, Result<(), Asked>) {
-        let mut out = ClearCopies { marker: marker.to_owned(), ..ClearCopies::default() };
+        let mut out = ClearCopies { marker: marker.to_owned(), started: mailcraft_time::now(), ..ClearCopies::default() };
         if marker.is_empty() || marker.len() > 200 || !marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
             // (Nothing this program makes: nothing to look for.)
             return (out, Ok(()));

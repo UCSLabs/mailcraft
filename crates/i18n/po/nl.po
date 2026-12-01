@@ -25642,6 +25642,12 @@ msgstr "het certificaat kan niet worden gelezen"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "het certificaat heeft een kritieke extensie die hier niet bekend is, dus wordt het niet gebruikt"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "het certificaat is van een certificeringsinstantie, niet de openbare sleutel van een persoon"
 
@@ -25920,6 +25926,12 @@ msgstr "het postvak wordt niet in een bestand bewaard, dus inhoud buiten het geh
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "de mailbox is niet geopend"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "het bericht zoals het is bewaard kan nu niet worden gelezen, dus het blijft tegengehouden"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

@@ -26302,6 +26302,12 @@ msgstr "לא ניתן לקרוא את האישור הדיגיטלי"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "לאישור יש הרחבה קריטית שאינה מוכרת כאן, ולכן אין בו שימוש"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "האישור שייך לרשות אישורים, ואינו מפתח ציבורי של אדם"
 
@@ -26580,6 +26586,12 @@ msgstr "תיבת הדואר אינה נשמרת בקובץ, ולכן לא נית
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "תיבת הדואר לא נפתחה"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "לא ניתן לקרוא כרגע את ההודעה כפי שנשמרה, ולכן היא נשארת מעוכבת"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

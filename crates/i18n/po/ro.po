@@ -26349,6 +26349,12 @@ msgstr "certificatul nu poate fi citit"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "certificatul are o extensie critică necunoscută aici, deci nu este folosit"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "certificatul este al unei autorități de certificare, nu cheia publică a unei persoane"
 
@@ -26627,6 +26633,12 @@ msgstr "cutia poștală nu este păstrată într-un fișier, deci conținutul di
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "căsuța poștală nu a fost deschisă"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "mesajul așa cum a fost păstrat nu poate fi citit acum, deci rămâne reținut"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

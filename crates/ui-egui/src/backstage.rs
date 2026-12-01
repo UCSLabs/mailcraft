@@ -35,48 +35,53 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // The column of pages: the accent with its ink on a light window; in the dark a neutral
     // column, where the accent only marks the page in view.
     let (column, ink) = (t.backstage_column, t.backstage_ink);
-    egui::Panel::left("backstage_nav").exact_size(210.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(column)).show(
-        ui,
-        |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-            ui.add_space(top + 10.0);
-            // Back to the mailbox.
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-            if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+    let nav = if crate::rtl::is_rtl() { egui::Panel::right("backstage_nav") } else { egui::Panel::left("backstage_nav") };
+    nav.exact_size(210.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(column)).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+        ui.add_space(top + 10.0);
+        // Back to the mailbox.
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+        if resp.hovered() {
+            ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+        }
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(18.0, 18.0)),
+            if crate::rtl::is_rtl() { "next" } else { "previous" },
+            ink,
+            ink,
+        );
+        ui.painter().text(pos2(crate::rtl::x_at(r, 48.0), r.center().y), crate::rtl::anchor(), tl!("Back"), semibold(13.5), ink);
+        if resp.clicked() {
+            let _ = app.run("ui.backstage", json!({"value": false}));
+        }
+        ui.add_space(10.0);
+        for (code, label, icon) in PAGES {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+            let active = app.ui.backstage_page == *code;
+            if active {
+                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
             }
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 28.0, r.center().y), vec2(18.0, 18.0)), "previous", ink, ink);
-            ui.painter().text(pos2(r.min.x + 48.0, r.center().y), Align2::LEFT_CENTER, tl!("Back"), semibold(13.5), ink);
+            let ink = if active { t.accent_soft_text } else { ink };
+            if active {
+                let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
+                ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
+            }
+            icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
+            ui.painter().text(
+                pos2(crate::rtl::x_at(r, 48.0), r.center().y),
+                crate::rtl::anchor(),
+                tl!(label),
+                if active { semibold(13.0) } else { regular(13.0) },
+                ink,
+            );
             if resp.clicked() {
-                let _ = app.run("ui.backstage", json!({"value": false}));
+                let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
             }
-            ui.add_space(10.0);
-            for (code, label, icon) in PAGES {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-                let active = app.ui.backstage_page == *code;
-                if active {
-                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
-                }
-                let ink = if active { t.accent_soft_text } else { ink };
-                if active {
-                    ui.painter().rect_filled(Rect::from_min_size(pos2(r.min.x + 8.0, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
-                }
-                icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 28.0, r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
-                ui.painter().text(
-                    pos2(r.min.x + 48.0, r.center().y),
-                    Align2::LEFT_CENTER,
-                    tl!(label),
-                    if active { semibold(13.0) } else { regular(13.0) },
-                    ink,
-                );
-                if resp.clicked() {
-                    let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
-                }
-            }
-        },
-    );
+        }
+    });
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
         .show(ui, |ui| {
@@ -91,14 +96,15 @@ fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // Never more than is on screen: egui would lay the page out wider and cut it off.
         ui.set_max_width(ui.available_width().min(760.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        match app.ui.backstage_page.as_str() {
+        // Hebrew: every line starts at the right edge.
+        crate::rtl::body(ui, |ui| match app.ui.backstage_page.as_str() {
             "open" => open(app, ui, t),
             "options" if t.cards => card_options(app, ui, t),
             "options" => options(app, ui, t),
             "signatures" => crate::signatures::page(app, ui, t),
             "about" => about(app, ui, t),
             _ => info(app, ui, t),
-        }
+        });
     });
 }
 
@@ -279,24 +285,40 @@ const TILE_CARDS: TileMetrics = TileMetrics { pad_x: 18.0, pad_y: 16.0, text_lef
 /// Classic Light's: a plain icon.
 const TILE_CLASSIC: TileMetrics = TileMetrics { pad_x: 12.0, pad_y: 9.0, text_left: 52.0, gap: 2.0, min_h: 52.0 };
 
+/// A tile's explanation laid out to `width`, on as many lines as it needs; in Hebrew (`rtl`) every
+/// row is aligned to the right, so the shorter one reaches the right edge too.
+pub(crate) fn detail_job(detail: &str, width: f32, t: &Tokens, rtl: bool) -> egui::text::LayoutJob {
+    let size = if t.cards { 13.0 } else { 11.5 };
+    let format =
+        egui::text::TextFormat { font_id: regular(size), color: t.text_dim, line_height: t.cards.then_some(size * 1.45), ..Default::default() };
+    let mut job = egui::text::LayoutJob::single_section(detail.to_string(), format);
+    job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows: usize::MAX, break_anywhere: false, overflow_character: Some('…') };
+    if rtl {
+        job.halign = egui::Align::RIGHT;
+    }
+    job
+}
+
 /// A tile's title and its explanation laid out to `width`: the title on one line (cut with an
-/// ellipsis), the explanation on as many as it needs.
+/// ellipsis), the explanation on as many as it needs. In Hebrew both end at the right.
 fn tile_text(ui: &Ui, t: &Tokens, title: &str, detail: &str, width: f32) -> (Arc<egui::Galley>, Arc<egui::Galley>) {
-    let (title_size, detail_size) = if t.cards { (14.5, 13.0) } else { (13.0, 11.5) };
-    let laid = |text: &str, font_id: egui::FontId, color: egui::Color32, max_rows: usize, line_height: Option<f32>| {
-        let mut job =
-            egui::text::LayoutJob::single_section(text.to_string(), egui::text::TextFormat { font_id, color, line_height, ..Default::default() });
-        job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows, break_anywhere: false, overflow_character: Some('…') };
-        ui.painter().layout_job(job)
-    };
-    let explanation = laid(detail, regular(detail_size), t.text_dim, usize::MAX, t.cards.then_some(detail_size * 1.45));
-    (laid(title, semibold(title_size), t.text, 1, None), explanation)
+    let rtl = crate::rtl::is_rtl();
+    let title_size = if t.cards { 14.5 } else { 13.0 };
+    let mut job = egui::text::LayoutJob::single_section(
+        title.to_string(),
+        egui::text::TextFormat { font_id: semibold(title_size), color: t.text, ..Default::default() },
+    );
+    job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
+    if rtl {
+        job.halign = egui::Align::RIGHT;
+    }
+    (ui.painter().layout_job(job), ui.painter().layout_job(detail_job(detail, width, t, rtl)))
 }
 
 /// The card look's tile background and its icon on the accent's wash, centred down its left.
 fn paint_card_tile(ui: &Ui, t: &Tokens, r: Rect, fill: egui::Color32, icon: &str) {
     ui.painter().rect(r, f32::from(crate::theme::CARD_RADIUS), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    let square = Rect::from_center_size(pos2(r.min.x + TILE_CARDS.pad_x + 20.0, r.center().y), vec2(40.0, 40.0));
+    let square = Rect::from_center_size(pos2(crate::rtl::x_at(r, TILE_CARDS.pad_x + 20.0), r.center().y), vec2(40.0, 40.0));
     ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
     icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
 }
@@ -313,13 +335,15 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
         paint_card_tile(ui, t, r, if resp.hovered() { t.hover_subtle } else { t.surface }, icon);
     } else {
         ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
     }
-    // The text is centred down the tile, as its icon is.
+    // The text is centred down the tile, as its icon is. (A right-aligned galley's rows end at
+    // its origin: in Hebrew every row meets the text's right edge.)
     let top = r.center().y - text_h / 2.0;
     let below = top + title_g.size().y + m.gap;
-    ui.painter().galley(pos2(r.min.x + m.text_left, top), title_g, t.text);
-    ui.painter().galley(pos2(r.min.x + m.text_left, below), detail_g, t.text_dim);
+    let text_x = crate::rtl::x_at(r, m.text_left);
+    ui.painter().galley(pos2(text_x, top), title_g, t.text);
+    ui.painter().galley(pos2(text_x, below), detail_g, t.text_dim);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     resp.clicked()
 }
@@ -380,6 +404,8 @@ fn action_tile(
     let m = &TILE_CARDS;
     let width = ui.available_width().min(PAGE_MAX_W);
     let origin = ui.cursor().min;
+    // Hebrew: the icon at the right end, the text beside it, the buttons at the left.
+    let rtl = crate::rtl::is_rtl();
     // Beside the text a button takes a fifth of the tile at most (140 pt at least); under it, the
     // text's width.
     let measure = |cap: f32| -> Vec<f32> { actions.iter().map(|(label, _)| tile_button_w(ui, label, cap)).collect() };
@@ -395,12 +421,15 @@ fn action_tile(
     // The tile goes under what is laid out on it, whose height is known only afterwards.
     let background = ui.painter().add(egui::Shape::Noop);
     let (title_g, detail_g) = tile_text(ui, t, title, detail, text_w);
-    let text = Rect::from_min_size(pos2(origin.x + m.text_left, origin.y + m.pad_y), vec2(text_w, f32::INFINITY));
-    let mut column = ui.new_child(egui::UiBuilder::new().max_rect(text));
+    let text_x = if rtl { origin.x + width - m.text_left - text_w } else { origin.x + m.text_left };
+    let text = Rect::from_min_size(pos2(text_x, origin.y + m.pad_y), vec2(text_w, f32::INFINITY));
+    let mut column = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(crate::rtl::column_layout()));
     let (words, _) = column.allocate_exact_size(vec2(text_w, title_g.size().y + m.gap + detail_g.size().y), Sense::hover());
     let below = words.min.y + title_g.size().y + m.gap;
-    column.painter().galley(words.min, title_g, t.text);
-    column.painter().galley(pos2(words.min.x, below), detail_g, t.text_dim);
+    // (A right-aligned galley's rows end at its origin.)
+    let words_x = if rtl { words.max.x } else { words.min.x };
+    column.painter().galley(pos2(words_x, words.min.y), title_g, t.text);
+    column.painter().galley(pos2(words_x, below), detail_g, t.text_dim);
     extra(&mut column);
     let mut clicked = None;
     let mut place = |ui: &mut Ui, r: Rect, n: usize| {
@@ -411,7 +440,7 @@ fn action_tile(
     };
     if !beside && !actions.is_empty() {
         column.add_space(6.0);
-        column.horizontal_wrapped(|ui| {
+        crate::rtl::line_wrapped(&mut column, |ui| {
             for (n, w) in widths.iter().enumerate() {
                 let (r, _) = ui.allocate_exact_size(vec2(*w, TILE_BUTTON_H), Sense::hover());
                 place(ui, r, n);
@@ -424,12 +453,12 @@ fn action_tile(
     let shape =
         egui::epaint::RectShape::new(r, f32::from(crate::theme::CARD_RADIUS), t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     ui.painter().set(background, shape);
-    let square = Rect::from_center_size(pos2(r.min.x + m.pad_x + 20.0, r.center().y), vec2(40.0, 40.0));
+    let square = Rect::from_center_size(pos2(crate::rtl::x_at(r, m.pad_x + 20.0), r.center().y), vec2(40.0, 40.0));
     ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
     icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
     if beside {
-        // Right-aligned, centred down the tile.
-        let mut x = r.max.x - m.pad_x - buttons_w;
+        // At the tile's far end from its icon, centred down the tile.
+        let mut x = if rtl { r.min.x + m.pad_x } else { r.max.x - m.pad_x - buttons_w };
         for (n, w) in widths.iter().enumerate() {
             place(ui, Rect::from_min_size(pos2(x, r.center().y - TILE_BUTTON_H / 2.0), vec2(*w, TILE_BUTTON_H)), n);
             x += w + TILE_BUTTON_GAP;
@@ -751,7 +780,7 @@ fn consent_link(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
 /// `indent` in.
 fn keep_offline_rows(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account, indent: f32) {
     download_in_full(app, ui, a, indent);
-    ui.horizontal(|ui| {
+    crate::rtl::line(ui, |ui| {
         ui.add_space(indent);
         ui.label(tl!("Mail to keep offline:"));
         crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
@@ -837,7 +866,7 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
         // A mailbox of the organisation that the owner was given Full Access to (#70).
         // (Not for a personal Microsoft account, which has none.)
         if crate::shared_mailboxes::can_open_shared(a) {
-            ui.horizontal(|ui| {
+            crate::rtl::line(ui, |ui| {
                 ui.add_space(12.0);
                 let link = ui.link(tl!("Add Shared Mailbox…")).on_hover_text(tl!(
                     "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
@@ -873,7 +902,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
     if a.is_shared()
         && let Some(line) = app.shared_calendar_line(a.id)
     {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         });
@@ -889,7 +918,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
     // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
     // is its tip.
     if let Some((line, details, again)) = app.sync_line(a.id) {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).on_hover_text(&details);
             let tip = app.sync_tip(a.id);
@@ -903,7 +932,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
     if app.tasks_line(a.id).is_some()
         && let Some((line, _)) = app.local_tasks_line().filter(|_| app.tasks_working_first() == Some(a.id))
     {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
             let tip = tl!("Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so.");
@@ -917,7 +946,7 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
     // Where the automatic replies stand, and whether MailCraft may change them, with a way
     // to sign in again or to ask for that permission again.
     if let Some((line, again)) = app.auto_replies_line(a.id) {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
             match again {
@@ -935,16 +964,16 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
     // Messages that failed to download in several runs and were left out, with a way to try
     // them again (#1581).
     if let Some(line) = app.left_out_line(a.id) {
-        ui.horizontal(|ui| {
-                ui.add_space(indent);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                let tip = tl!(
-                    "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
-                );
-                if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
-                    app.retry_left_out(a.id);
-                }
-            });
+        crate::rtl::line(ui, |ui| {
+            ui.add_space(indent);
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+            let tip = tl!(
+                "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
+            );
+            if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
+                app.retry_left_out(a.id);
+            }
+        });
         ui.add_space(4.0);
     }
 }
@@ -1043,7 +1072,7 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     let can_update = app.services.subscription.is_some();
     for (id, name, sub) in rows {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             ui.label(egui::RichText::new(&name).font(semibold(13.0)).color(t.text));
             ui.label(egui::RichText::new(&sub.host).font(regular(11.5)).color(t.text_dim));
         });
@@ -1078,7 +1107,7 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 .color(t.red),
             );
         }
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             let mut chosen = sub.interval();
             egui::ComboBox::from_id_salt(("subscription-interval", id)).selected_text(crate::subscribed::interval_words(chosen)).show_ui(ui, |ui| {
                 for minutes in crate::subscribed::INTERVALS {
@@ -1098,7 +1127,7 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         if needs_address {
             let mut again = app.subscribed.again.take().filter(|(calendar, ..)| *calendar == id).unwrap_or((id, String::new(), String::new()));
             let mut submit = false;
-            ui.horizontal(|ui| {
+            crate::rtl::line(ui, |ui| {
                 let field =
                     egui::TextEdit::singleline(&mut again.1).password(true).hint_text(tl!("The address of the calendar")).desired_width(280.0);
                 crate::text_menu::field(ui.add(field));
@@ -1139,7 +1168,7 @@ fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account
         (DownloadInFull::Everything, "everything", tl!("Everything")),
     ];
     let now = choices.iter().find(|(c, _, _)| *c == a.download_in_full).map_or("", |(_, _, label)| *label);
-    ui.horizontal(|ui| {
+    crate::rtl::line(ui, |ui| {
         ui.add_space(indent);
         ui.label(tl!("Download messages in full:"));
         egui::ComboBox::from_id_salt(("download-in-full", a.id))
@@ -1232,7 +1261,7 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
         let left = ui.max_rect().min.x;
         let width = ui.available_width().min(LINE_MAX_W);
         ui.add_space(LINE_AIR);
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             let label_w = LINE_LABEL_W.min(width * 0.45);
             let galley = line_label(ui, &t, label, label_w);
             let (r, _) = ui.allocate_exact_size(vec2(label_w, galley.size().y.max(24.0)), Sense::hover());
@@ -1244,11 +1273,11 @@ fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
         ui.painter().hline(left..=left + width, ui.cursor().min.y - 0.5, Stroke::new(1.0, t.border_faint));
         return;
     }
-    ui.horizontal(|ui| {
+    crate::rtl::line(ui, |ui| {
         // A label longer than the column, as a translation can be, pushes its control along.
         let wide = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), regular(12.5), t.text).size().x + 12.0).max(210.0);
         let (r, _) = ui.allocate_exact_size(vec2(wide, 24.0), Sense::hover());
-        ui.painter().text(pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, label, regular(12.5), t.text);
+        ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), label, regular(12.5), t.text);
         add(ui);
     });
 }
@@ -1419,7 +1448,7 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             |ui, range| {
                 let shown: Vec<String> = range.filter_map(|index| app.ui.custom_dictionary.get(index).cloned()).collect();
                 for word in shown {
-                    ui.horizontal(|ui| {
+                    crate::rtl::line(ui, |ui| {
                         ui.add(egui::Label::new(word.clone()).truncate());
                         if ui.button(tl!("Remove")).clicked() {
                             let _ = app.run("ui.dictionary.remove", json!({"word": word}));
@@ -1431,7 +1460,7 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     let draft_id = ui.scope_id().with("spelling_dict_draft");
     let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
-    ui.horizontal(|ui| {
+    crate::rtl::line(ui, |ui| {
         let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Words, separated by commas or spaces")).desired_width(280.0));
         let add = ui.button(tl!("Add"));
         if add.clicked() || (edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id())) {
@@ -1634,9 +1663,9 @@ fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let _ = app.run("ui.highContrast", json!({"on": strong}));
     }
     // The swatches wrap under the label in a narrow window rather than widening the page.
-    ui.horizontal_wrapped(|ui| {
+    crate::rtl::line_wrapped(ui, |ui| {
         let (r, _) = ui.allocate_exact_size(vec2(210.0, 24.0), Sense::hover());
-        ui.painter().text(pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, tl!("Accent"), regular(12.5), t.text);
+        ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), tl!("Accent"), regular(12.5), t.text);
         accent_swatches(app, ui, t);
     });
     let mut light = app.ui.light_messages;
@@ -1779,14 +1808,14 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         if on || resp.hovered() {
             ui.painter().rect_filled(r, 4.0, if on { t.checked } else { t.hover });
         }
-        let disc = pos2(r.min.x + 14.0, r.center().y);
+        let disc = pos2(crate::rtl::x_at(r, 14.0), r.center().y);
         ui.painter().circle_filled(disc, 7.0, disc_color);
         if on {
             ui.painter().circle_stroke(disc, 9.5, Stroke::new(1.5, t.text));
             let tick = [disc + vec2(-3.5, 0.0), disc + vec2(-1.0, 3.0), disc + vec2(3.5, -3.0)];
             ui.painter().add(egui::Shape::line(tick.to_vec(), Stroke::new(1.8, tick_color)));
         }
-        ui.painter().text(pos2(r.min.x + 28.0, r.center().y), Align2::LEFT_CENTER, name, regular(12.5), t.text);
+        ui.painter().text(pos2(crate::rtl::x_at(r, 28.0), r.center().y), crate::rtl::anchor(), name, regular(12.5), t.text);
         if resp.has_focus() {
             ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
         }
@@ -2195,7 +2224,7 @@ pub(crate) const CONTRIBUTORS_LINK: &str = "https://github.com/UCSLabs/mailcraft
 /// The line of About that credits the people who made the program: a link to the project's
 /// contributors, shown as where it leads, in one piece.
 pub(crate) fn contributors(ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
+    crate::rtl::line_wrapped(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.label(tl!("Made by its contributors:"));
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

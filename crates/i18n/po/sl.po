@@ -26409,6 +26409,12 @@ msgstr "potrdila ni mogoče prebrati"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "potrdilo ima kritično razširitev, ki tu ni znana, zato se ne uporabi"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "potrdilo je overitelja potrdil, ne javni ključ osebe"
 
@@ -26687,6 +26693,12 @@ msgstr "poštni predal ni shranjen v datoteki, zato vsebine zunaj pomnilnika ni 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštni predal ni bil odprt"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "sporočila, kot je bilo shranjeno, zdaj ni mogoče prebrati, zato ostane zadržano"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

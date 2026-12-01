@@ -352,19 +352,40 @@ pub(crate) fn kept_pgp_key(key: &pgp::PublicKey, seen: i64) -> Option<PublicKey>
 }
 
 /// Two copies of one OpenPGP key to keep, as one: every User ID, subkey and self-signature of both
-/// ([`pgp::KeyRing::insert`]). The later copy when they can't be merged.
+/// ([`pgp::KeyRing::insert`]). When that is too large to keep, the later copy with the
+/// revocations of the earlier one; then the revoked copy, if only one is; else the later copy
+/// (#2222: a revocation is never lost to the size).
 fn merged_kept(a: &PublicKey, b: &PublicKey) -> PublicKey {
-    let mut ring = pgp::KeyRing::new();
-    for data in [&a.data, &b.data] {
-        for key in pgp::PublicKey::parse(data).unwrap_or_default() {
-            ring.insert(key);
-        }
-    }
+    merged_within(a, b, MAX_KEY_BYTES)
+}
+
+/// [`merged_kept`], kept within `limit` bytes.
+pub(crate) fn merged_within(a: &PublicKey, b: &PublicKey, limit: usize) -> PublicKey {
+    let parse = |k: &PublicKey| pgp::PublicKey::parse(&k.data).unwrap_or_default();
     let seen = a.seen.max(b.seen);
-    match ring.keys() {
-        [one] => kept_pgp_key(one, seen).unwrap_or_else(|| b.clone()),
-        _ => b.clone(),
+    let fits = |ring: &pgp::KeyRing| match ring.keys() {
+        [one] => kept_pgp_key(one, seen).filter(|k| k.data.len() <= limit),
+        _ => None,
+    };
+    let mut ring = pgp::KeyRing::new();
+    for key in parse(a).into_iter().chain(parse(b)) {
+        ring.insert(key);
     }
+    if let Some(kept) = fits(&ring) {
+        return kept;
+    }
+    let mut ring = pgp::KeyRing::new();
+    for key in parse(b) {
+        ring.insert(key);
+    }
+    for key in parse(a) {
+        ring.insert_revocations(&key);
+    }
+    if let Some(kept) = fits(&ring) {
+        return kept;
+    }
+    let revoked = |k: &PublicKey| parse(k).iter().any(pgp::PublicKey::revoked);
+    if revoked(a) && !revoked(b) { PublicKey { seen, ..a.clone() } } else { b.clone() }
 }
 
 /// Whether what is here of `m` (its parts, without the bytes it came as) carries an S/MIME
@@ -646,8 +667,11 @@ impl Session {
 
     /// When a message came, for ranking the keys it brought: the time it arrived here, never what
     /// its `Date:` header says (the sender writes that), and now for one that has no such time.
+    /// Never later than now: a message imported from a file takes its `Date:` as its arrival
+    /// (`io.rs`), and a far-future one would rank its key above every later one (#2222).
     fn received_at(&self, m: &Message) -> i64 {
-        if m.received > 0 { m.received } else { self.now() }
+        let now = self.now();
+        if m.received > 0 { m.received.min(now) } else { now }
     }
 
     /// Whether what the reading pane shows of `m` has in it what it shows of the signed `part`

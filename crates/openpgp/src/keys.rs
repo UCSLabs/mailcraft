@@ -792,7 +792,12 @@ fn merge(old: &SignedPublicKey, new: &SignedPublicKey) -> SignedPublicKey {
 fn revocations_only(key: &SignedPublicKey) -> SignedPublicKey {
     let mut only = key.clone();
     only.details.direct_signatures.clear();
-    only.details.users.clear();
+    // (A User ID's own revocation too: without it, the other copy's certification would make the
+    // address the key's again, CodeRabbit on #2236.)
+    for user in &mut only.details.users {
+        user.signatures.retain(|s| s.typ() == Some(SignatureType::CertRevocation));
+    }
+    only.details.users.retain(|u| !u.signatures.is_empty());
     only.details.user_attributes.clear();
     for sub in &mut only.public_subkeys {
         sub.signatures.retain(|s| s.typ() == Some(SignatureType::SubkeyRevocation));
@@ -824,6 +829,22 @@ impl KeyRing {
         };
         let recheck = |merged: SignedPublicKey| crate::guard(|| PublicKey::checked(merged, &mut Budget::new(MAX_CHECKS_PER_CALL))).flatten();
         let merged = recheck(merge(&old.key, &key.key)).or_else(|| recheck(merge(&old.key, &revocations_only(&key.key))));
+        match merged {
+            Some(merged) if merged.to_bytes() != old.to_bytes() => {
+                *old = merged;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Takes in only the revocations `key` carries, for a key already here with the same
+    /// fingerprint (for when the whole of both would be too large to keep, #2222). Whether the
+    /// ring changed; a key not here isn't added.
+    pub fn insert_revocations(&mut self, key: &PublicKey) -> bool {
+        let Some(old) = self.keys.iter_mut().find(|k| k.fingerprint == key.fingerprint) else { return false };
+        let merged =
+            crate::guard(|| PublicKey::checked(merge(&old.key, &revocations_only(&key.key)), &mut Budget::new(MAX_CHECKS_PER_CALL))).flatten();
         match merged {
             Some(merged) if merged.to_bytes() != old.to_bytes() => {
                 *old = merged;

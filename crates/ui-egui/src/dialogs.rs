@@ -2430,7 +2430,7 @@ pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width:
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
 pub(crate) fn button_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), egui::Layout::right_to_left(egui::Align::Center), add);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), crate::rtl::trailing_layout(egui::Align::Center), add);
 }
 
 /// OK and Cancel, right-aligned. Returns `(ok, cancel)`.

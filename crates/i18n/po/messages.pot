@@ -21807,6 +21807,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr ""
 
@@ -22038,6 +22043,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "the mailbox wasn't opened"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr ""
 
 #. what a command says

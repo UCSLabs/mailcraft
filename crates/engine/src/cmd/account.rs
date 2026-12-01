@@ -1879,18 +1879,14 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         }
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
-            // Encrypted under the account's setting, which the message itself doesn't record: the
-            // run went as the plan says, and the plan is made again here the same way, so that a
-            // message the run Encrypted is never kept in the clear when what it went as didn't
-            // come back (CodeRabbit on #1116).
-            let by_account = mb.message(*id).filter(|m| m.encrypt.is_none() && m.encrypt_with.is_none()).cloned().is_some_and(|m| {
-                mb.account(account).is_some_and(|a| a.encryption.when_possible) && super::encrypting::decided(mb, m, now).encrypt_with.is_some()
-            });
             // Sent: it isn't to be signed again (its signed copy is the server's, #30).
             if let Ok(m) = mb.message_mut(*id) {
                 // (Encrypted at Send, and what it went as isn't here: the run's slot for it was lost,
-                // as with a copy of the message read again from the file. Never kept in the clear.)
-                let protected = by_account || m.encrypt_with.is_some() || m.encrypt == Some(true);
+                // as with a copy of the message read again from the file. Never kept in the clear.
+                // One the run Encrypted under the account's setting was recorded as to be Encrypted
+                // when the run began (`hold_kept_encrypted`): the setting as it is now says nothing
+                // of how it went, #2222.)
+                let protected = m.encrypt_with.is_some() || m.encrypt == Some(true);
                 m.sign_with = None;
                 m.encrypt_with = None;
                 // An Encrypted message is kept as it went (#30 part 7): the Encrypted message,

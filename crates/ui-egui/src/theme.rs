@@ -1651,6 +1651,11 @@ fn tracked_job(text: &str, font: &FontId, tracking: f32, color: Color32) -> egui
 /// One line of text cut to `width` with an ellipsis, painted with its left edge at `pos`
 /// (vertically centred on it). Returns the width used.
 pub fn paint_clipped(painter: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32) -> f32 {
+    paint_clipped_from(painter, pos, width, text, font, color, false)
+}
+
+/// [`paint_clipped`], with `pos` the text's right edge when `from_right` (right-to-left text).
+pub fn paint_clipped_from(painter: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, from_right: bool) -> f32 {
     if width <= 4.0 || text.is_empty() {
         return 0.0;
     }
@@ -1658,7 +1663,7 @@ pub fn paint_clipped(painter: &egui::Painter, pos: egui::Pos2, width: f32, text:
     job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let galley = painter.layout_job(job);
     let size = galley.size();
-    painter.galley(egui::pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    painter.galley(egui::pos2(if from_right { pos.x - size.x } else { pos.x }, pos.y - size.y / 2.0), galley, color);
     size.x
 }
 

@@ -26356,6 +26356,12 @@ msgstr "nie można odczytać certyfikatu"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "certyfikat ma krytyczne rozszerzenie, które nie jest tu znane, więc nie jest używany"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "to certyfikat urzędu certyfikacji, a nie klucz publiczny osoby"
 
@@ -26634,6 +26640,12 @@ msgstr "skrzynka pocztowa nie jest przechowywana w pliku, więc nie można odczy
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "skrzynka nie została otwarta"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "wiadomości w zachowanej postaci nie można teraz odczytać, więc pozostaje wstrzymana"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

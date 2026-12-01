@@ -26262,6 +26262,12 @@ msgstr "A tanúsítvány nem olvasható"
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "a tanúsítványnak olyan kritikus bővítménye van, amely itt nem ismert, ezért nincs használva"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
 msgid "the certificate is a certification authority's, not a person's Public key"
 msgstr "a tanúsítvány a tanúsító hatóságé, nem pedig a személy nyilvános kulcsa"
 
@@ -26540,6 +26546,12 @@ msgstr "A postafiókát nem tartják egy fájlban, így a külső memória tarta
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "a postafiók nem nyílt meg"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "az üzenet megőrzött formájában most nem olvasható, ezért visszatartva marad"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs

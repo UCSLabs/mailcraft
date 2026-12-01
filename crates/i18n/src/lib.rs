@@ -45,6 +45,8 @@ mod polish_tests;
 #[cfg(test)]
 mod portuguese_tests;
 #[cfg(test)]
+mod rtl_tests;
+#[cfg(test)]
 mod said_tests;
 #[cfg(test)]
 mod slovenian_tests;
@@ -114,6 +116,11 @@ impl Lang {
         Lang::PortuguesePortugal,
         Lang::Pseudo,
     ];
+
+    /// Whether it is written from right to left (Hebrew only for now). Every layout that mirrors asks this.
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Hebrew)
+    }
 
     /// Its code: `en`, `fr`, `pseudo` (the settings' and the commands' value; the `.po` file's name).
     pub fn code(self) -> &'static str {

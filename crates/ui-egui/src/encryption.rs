@@ -43,7 +43,8 @@ pub(crate) fn shown(app: &mut MailApp) -> Option<Will> {
         return None;
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (&c.to, &c.cc, &c.bcc, c.account, c.sign, c.encrypt, account.encryption.when_possible, &account.email).hash(&mut hasher);
+    // (Signing too: what goes is planned from whether it is signed, #2222.)
+    (&c.to, &c.cc, &c.bcc, c.account, c.sign, c.encrypt, account.encryption.when_possible, &account.email, account.signing.always).hash(&mut hasher);
     account.signing.key.as_ref().map(|k| (&k.fingerprint, k.format as u8)).hash(&mut hasher);
     app.session.mailbox.public_keys.revision().hash(&mut hasher);
     // (A key may expire at any second: worked out again each second, the keys' answers kept
@@ -265,30 +266,33 @@ impl Stop {
         if !self.conflicts.is_empty() {
             ui.label(tl!("Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"));
             ui.add_space(4.0);
-            for conflict in self.conflicts.iter().take(MAX_NAMED) {
-                ui.label(egui::RichText::new(conflict.address.as_str()).strong());
-                for candidate in conflict.candidates.iter().take(MAX_NAMED) {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
-                        ui.label(
-                            egui::RichText::new(crate::i18n::fmt(
-                                tl!("arrived {date}"),
-                                &[(
-                                    "date",
-                                    &crate::dates::medium(
-                                        mailcraft_time::DateTime::from_timestamp(candidate.seen, app.session.offset_at(candidate.seen)).date,
-                                    ),
-                                )],
-                            ))
-                            .color(t.text_dim)
-                            .size(11.5),
-                        );
-                        if ui.add_enabled(owners, egui::Button::new(tl!("Use this key"))).clicked() && owners {
-                            chosen = Some((conflict.address.clone(), candidate.fingerprint.clone()));
-                        }
-                    });
+            // (Scrolled, so that the buttons below stay in reach however many there are, #2222.)
+            egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
+                for conflict in self.conflicts.iter().take(MAX_NAMED) {
+                    ui.label(egui::RichText::new(conflict.address.as_str()).strong());
+                    for candidate in conflict.candidates.iter().take(MAX_NAMED) {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
+                            ui.label(
+                                egui::RichText::new(crate::i18n::fmt(
+                                    tl!("arrived {date}"),
+                                    &[(
+                                        "date",
+                                        &crate::dates::medium(
+                                            mailcraft_time::DateTime::from_timestamp(candidate.seen, app.session.offset_at(candidate.seen)).date,
+                                        ),
+                                    )],
+                                ))
+                                .color(t.text_dim)
+                                .size(11.5),
+                            );
+                            if ui.add_enabled(owners, egui::Button::new(tl!("Use this key"))).clicked() && owners {
+                                chosen = Some((conflict.address.clone(), candidate.fingerprint.clone()));
+                            }
+                        });
+                    }
                 }
-            }
+            });
             ui.add_space(6.0);
         }
         ui.label(
