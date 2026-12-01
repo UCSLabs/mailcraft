@@ -574,7 +574,7 @@ pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Re
     if !t.cards {
         return icon_text_button(ui, icon, label, enabled);
     }
-    let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label) + 6.0, 26.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label) + 10.0, 30.0), Sense::click());
     let fill = if resp.hovered() && enabled { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
     ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let c = if enabled { t.icon } else { t.text_disabled };
@@ -588,6 +588,18 @@ pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Re
     ui.painter().text(pos2(r.min.x + 29.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.5), if enabled { t.text } else { t.text_disabled });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp
+}
+
+/// An outlined button with an icon alone (`tip` its name), as high as [`outline_button`] in the
+/// card look: a contact's `…`.
+pub(crate) fn outline_icon_button(ui: &mut Ui, icon: &str, tip: &str, height: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(height + 2.0, height), Sense::click());
+    let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
 }
 
 /// A filled button in the app colour (Send, Save, the default answer of a dialog).

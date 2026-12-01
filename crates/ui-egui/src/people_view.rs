@@ -794,16 +794,31 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
         area = area.vertical_scroll_offset(0.0);
     }
     area.show(ui, |ui| {
-        egui::Frame::NONE.inner_margin(egui::Margin { left: 28, right: 28, top: 24, bottom: 28 }).show(ui, |ui| {
+        let margin = if t.cards {
+            egui::Margin { left: 32, right: 32, top: 28, bottom: 28 }
+        } else {
+            egui::Margin { left: 28, right: 28, top: 24, bottom: 28 }
+        };
+        egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(CARD_W));
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-            card_header(app, ui, &c);
-            ui.add_space(12.0);
-            card_actions(app, ui, &c);
-            card_kept_in(app, ui, &c);
-            card_contact(app, ui, &c);
-            card_places(app, ui, &c);
-            card_birthday(app, ui, &c);
+            if t.cards {
+                // The card look's, as the design has it: the name beside a large avatar with a
+                // star, its actions, then its fields in a grid.
+                designed_header(app, ui, &c);
+                ui.add_space(20.0);
+                designed_actions(app, ui, &c);
+                designed_grid(app, ui, &c);
+                card_pending(app, ui, &c);
+            } else {
+                card_header(app, ui, &c);
+                ui.add_space(12.0);
+                card_actions(app, ui, &c);
+                card_kept_in(app, ui, &c);
+                card_contact(app, ui, &c);
+                card_places(app, ui, &c);
+                card_birthday(app, ui, &c);
+            }
             crate::security::card_section(app, ui, &c);
             if !c.notes.trim().is_empty() {
                 section(ui, tl!("Notes"));
@@ -867,6 +882,258 @@ fn card_header(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             }
         });
     });
+}
+
+/// The card look's head of a contact, as the design has it: a large avatar, the name and what
+/// they do and where beside it, and at the right a star that makes them a favorite or not.
+fn designed_header(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
+    let t = Tokens::get(ui.ctx());
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::hover());
+    let face = pos2(row.min.x + 36.0, row.center().y);
+    crate::sender_images::contact_avatar(app, ui, face, 36.0, &avatar_address(c));
+    let star = Rect::from_center_size(pos2(row.max.x - 14.0, row.min.y + 18.0), vec2(28.0, 28.0));
+    let text_x = row.min.x + 72.0 + 20.0;
+    let text_w = (star.min.x - 8.0 - text_x).max(0.0);
+    let role = role_line(c);
+    let name_y = if role.is_empty() { row.center().y } else { row.center().y - 11.0 };
+    paint_clipped(ui.painter(), pos2(text_x, name_y), text_w, &shown_name(c), semibold(24.0), t.text);
+    if !role.is_empty() {
+        paint_clipped(ui.painter(), pos2(text_x, row.center().y + 16.0), text_w, &role, regular(14.0), t.text_dim);
+    }
+    let resp = ui.interact(star, ui.scope_id().with(("contact_star", c.id)), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(star, f32::from(t.control_radius), t.hover);
+    }
+    let tip = if c.favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(star.center(), vec2(18.0, 18.0)),
+        if c.favorite { "starOn" } else { "star" },
+        t.text_dim,
+        t.accent,
+    );
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, c.favorite, tl!("Favorite")));
+    if resp.on_hover_text(tip).clicked() {
+        let _ = app.run("people.favorite", json!({"id": c.id}));
+    }
+}
+
+/// The card look's actions on a contact, as the design has them: Email (filled), Meeting, Edit,
+/// and the rest (Move, Delete) behind `…`.
+fn designed_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
+    let id = c.id;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+        if c.address().is_some() && widgets::primary_icon_button(ui, "mail", tl!("Email"), 30.0).clicked() {
+            let _ = app.run("people.email", json!({"id": id}));
+        }
+        if c.address().is_some() && widgets::outline_button(ui, "meeting", tl!("Meeting"), app.enabled("people.meeting")).clicked() {
+            let _ = app.run("people.meeting", json!({}));
+        }
+        // Edit and Delete are off for a contact of a folder that can only be read (#1917).
+        if widgets::outline_button(ui, "edit", tl!("Edit"), app.enabled("people.edit")).clicked() {
+            let _ = app.run("people.edit", json!({}));
+        }
+        let more = widgets::outline_icon_button(ui, "more", tl!("More actions"), 30.0);
+        egui::Popup::menu(&more).show(|ui| {
+            widgets::mi_icon(ui, app, "move", None, "Move to Contacts Folder…", "people.moveToFolder", json!({"ids": [id]}));
+            widgets::mi_icon(ui, app, "delete", None, "Delete", "people.delete", json!({"id": id}));
+        });
+    });
+}
+
+/// What a cell of the card look's grid does when clicked.
+enum CellLink {
+    None,
+    /// Write to this address (as it is stored).
+    Mail(String),
+    /// Open this web address.
+    Web(String),
+}
+
+/// A cell of the card look's grid: its name, its value, what a click on it does, and what it
+/// says under the pointer.
+struct Cell {
+    label: String,
+    value: String,
+    link: CellLink,
+    tip: String,
+}
+
+/// The card look's fields of a contact, as the design has them: two columns of cells, each its
+/// name small and quiet over its value (an address or a web page in the accent, a click away),
+/// between two faint rules; then its categories and where it is kept.
+fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
+    let t = Tokens::get(ui.ctx());
+    let local = local_only(app, c);
+    let mut cells = Vec::new();
+    for (at, e) in c.emails.iter().enumerate().filter(|(_, e)| !e.value.trim().is_empty()).take(100) {
+        let shown = one_line(&e.value, 300);
+        let kind = label_text(&e.label);
+        let label = if kind.is_empty() { tl!("Email").to_string() } else { format!("{} · {kind}", tl!("Email")) };
+        let why = local
+            .emails
+            .binary_search(&at)
+            .is_ok()
+            .then(|| tl!("Microsoft keeps three email addresses for a contact; this one stays on this computer."));
+        let (label, tip) = marked(&label, &crate::i18n::fmt(tl!("Write to {address}"), &[("address", &shown)]), why);
+        cells.push(Cell { label, value: shown, link: CellLink::Mail(recipient(c, &e.value)), tip });
+    }
+    for (at, p) in c.phones.iter().enumerate().filter(|(_, p)| !p.value.trim().is_empty()).take(100) {
+        let kind = label_text(&p.label);
+        let label = if kind.is_empty() { tl!("Phone").to_string() } else { kind };
+        let why = local
+            .phones
+            .binary_search(&at)
+            .is_ok()
+            .then(|| tl!("Microsoft keeps one mobile, two home and two business numbers for a contact; this one stays on this computer."));
+        let (label, tip) = marked(&label, "", why);
+        cells.push(Cell { label, value: one_line(&p.value, 200), link: CellLink::None, tip });
+    }
+    for (label, value) in [(tl!("Company"), &c.company), (tl!("Job title"), &c.title), (tl!("Department"), &c.department)] {
+        if !value.trim().is_empty() {
+            cells.push(Cell { label: label.to_string(), value: one_line(value, 200), link: CellLink::None, tip: String::new() });
+        }
+    }
+    for (at, a) in c.addresses.iter().enumerate().filter(|(_, a)| !a.is_empty()).take(100) {
+        let line = one_line(&a.one_line(), 500);
+        let kind = label_text(&a.label);
+        let label = if kind.is_empty() { tl!("Address").to_string() } else { format!("{} · {kind}", tl!("Address")) };
+        let why = local
+            .addresses
+            .binary_search(&at)
+            .is_ok()
+            .then(|| tl!("Microsoft keeps one home, one business and one other address for a contact; this one stays on this computer."));
+        let (label, tip) = marked(&label, &line, why);
+        cells.push(Cell { label, value: line, link: CellLink::None, tip });
+    }
+    for (at, site) in c.websites.iter().map(|w| w.trim()).enumerate().filter(|(_, w)| !w.is_empty()).take(100) {
+        let why =
+            local.websites.binary_search(&at).is_ok().then(|| tl!("Microsoft keeps one web page for a contact; this one stays on this computer."));
+        // Only plain web addresses open; anything else is text.
+        let target = web_target(site);
+        let (label, tip) = marked(tl!("Website"), target.as_deref().unwrap_or(""), why);
+        let link = target.map_or(CellLink::None, CellLink::Web);
+        cells.push(Cell { label, value: one_line(site, 300), link, tip });
+    }
+    if let Some(birthday) = c.birthday {
+        let today = app.session.today();
+        let tip = match next_birthday(birthday, today) {
+            Some((next, age)) if next == today => crate::i18n::fmt(tl!("Turns {age} today"), &[("age", &age.to_string())]),
+            Some((next, age)) => {
+                let on = crate::dates::month_day_long(next);
+                crate::i18n::fmt(tl!("Turns {age} on {date}"), &[("age", &age.to_string()), ("date", &on)])
+            }
+            None => String::new(),
+        };
+        cells.push(Cell { label: tl!("Birthday").to_string(), value: birthday_text(birthday), link: CellLink::None, tip });
+    }
+    let kept = kept_in(app, c);
+    let has_categories = !c.categories.is_empty();
+    if cells.is_empty() && kept.is_none() && !has_categories {
+        return;
+    }
+    ui.add_space(20.0);
+    let rule = |ui: &mut Ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, t.border_faint));
+    };
+    rule(ui);
+    ui.add_space(14.0);
+    let gap = 32.0;
+    let column = ((ui.available_width() - gap) / 2.0).max(80.0);
+    let cell_h = 44.0;
+    let cell_at = |ui: &mut Ui, n: usize| -> Rect {
+        let top = ui.cursor().min.y;
+        let left = ui.cursor().min.x;
+        let x = left + if n % 2 == 0 { 0.0 } else { column + gap };
+        Rect::from_min_size(pos2(x, top), vec2(column, cell_h))
+    };
+    // The cells, two by two.
+    let mut n = 0;
+    let total = cells.len() + usize::from(has_categories) + usize::from(kept.is_some());
+    for cell in &cells {
+        let r = cell_at(ui, n);
+        let resp = ui.interact(
+            r,
+            ui.scope_id().with(("contact_cell", n)),
+            if matches!(cell.link, CellLink::None) { Sense::hover() } else { Sense::click() },
+        );
+        paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 8.0), column, &cell.label, regular(12.0), t.text_dim);
+        let ink = if matches!(cell.link, CellLink::None) { t.text } else { t.accent_text };
+        paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 27.0), column, &cell.value, regular(14.0), ink);
+        if !matches!(cell.link, CellLink::None) && resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let label = format!("{}: {}", cell.label, cell.value);
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(if matches!(cell.link, CellLink::None) { egui::Role::Label } else { egui::Role::Link }, true, &label)
+        });
+        let resp = if cell.tip.is_empty() { resp } else { resp.on_hover_text(&cell.tip) };
+        if resp.clicked() {
+            match &cell.link {
+                CellLink::Mail(to) => {
+                    let _ = app.run("mail.new", json!({"to": to}));
+                }
+                CellLink::Web(url) => ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone())),
+                CellLink::None => {}
+            }
+        }
+        n += 1;
+        if n % 2 == 0 || n == total {
+            ui.add_space(cell_h + 4.0);
+        }
+    }
+    // Its categories, as chips under their name.
+    if has_categories {
+        let r = cell_at(ui, n);
+        paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 8.0), column, tl!("Categories"), regular(12.0), t.text_dim);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(r.min.x, r.min.y + 18.0), vec2(column, cell_h))), |ui| {
+            chips(app, ui, c.origin.account, &c.categories);
+        });
+        n += 1;
+        if n % 2 == 0 || n == total {
+            ui.add_space(cell_h + 4.0);
+        }
+    }
+    // Where it is kept, and whether its folder can only be read.
+    if let Some(place) = kept {
+        let r = cell_at(ui, n);
+        let read_only = read_only_here(app, c);
+        let value = if read_only { format!("{place} {}", tl!("(read only)")) } else { place };
+        paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 8.0), column, tl!("Address Book"), regular(12.0), t.text_dim);
+        paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 27.0), column, &value, regular(14.0), t.text);
+        let resp = ui.interact(r, ui.scope_id().with("contact_kept"), Sense::hover());
+        if read_only {
+            resp.on_hover_text(tl!(
+                "This contacts folder can only be read, so this contact can't be edited or deleted here. Favorite is kept on this computer."
+            ));
+        }
+        n += 1;
+        if n % 2 == 0 || n == total {
+            ui.add_space(cell_h + 4.0);
+        }
+    }
+    ui.add_space(6.0);
+    rule(ui);
+}
+
+/// Whether a change to the contact waits to go to the server, and what the server last said
+/// (#1917): the card look's, under its grid.
+fn card_pending(app: &MailApp, ui: &mut Ui, c: &Contact) {
+    if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id) {
+        ui.add_space(8.0);
+        field(ui, "sync", tl!("Not sent yet"), "", false)
+            .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
+        let why = one_line(&change.error, 300);
+        if !why.is_empty() {
+            let t = Tokens::get(ui.ctx());
+            ui.horizontal(|ui| {
+                ui.add_space(30.0);
+                ui.add(egui::Label::new(RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
+            });
+        }
+    }
 }
 
 /// The category chips of an item of `account`, wrapping onto more lines when they don't fit on
