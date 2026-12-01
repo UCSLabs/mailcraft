@@ -45,7 +45,7 @@ fn laid_counted(ctx: &egui::Context, paragraph: &Paragraph, pictures: &[Picture]
     let mut layout = Layout::default();
     let mut out = None;
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        out = Some(layout.lay(ui.ctx(), paragraph, 0, false, pictures, &Tokens::light(), width, &mut crate::fonts::Chooser::new(ui.ctx())))
+        out = Some(layout.lay(ui.ctx(), paragraph, 0, false, false, pictures, &Tokens::light(), width, &mut crate::fonts::Chooser::new(ui.ctx())))
     })
     .textures_delta
     .clear();
