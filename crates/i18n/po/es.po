@@ -1100,7 +1100,7 @@ msgid "Add Reminder"
 msgstr "Añadir recordatorio"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Add Reminder…"
 msgstr "Añadir recordatorio…"
@@ -1118,7 +1118,7 @@ msgid "Add Sender"
 msgstr "Agregar remitente"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Add Sender to Contacts"
 msgstr "Agregar remitente a Contactos"
@@ -1325,7 +1325,7 @@ msgid "Add to Safe or Blocked Senders"
 msgstr "Agregar a remitentes seguros o bloqueados"
 
 #. command label, interface
-#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Add to Tasks"
 msgstr "Agregar a Tareas"
@@ -3169,7 +3169,7 @@ msgid "Cancelled"
 msgstr "Cancelada"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categories"
 msgstr "Categorías"
@@ -3265,7 +3265,7 @@ msgid "Categories…"
 msgstr "Categorías…"
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categorize"
 msgstr "Categorizar"
@@ -6420,8 +6420,13 @@ msgstr "Buscar contactos duplicados"
 msgid "Find Next"
 msgstr "Buscar siguiente"
 
+#. interface
+#: crates/ui-egui/src/mail_view/context_menu.rs
+msgid "Find Related"
+msgstr ""
+
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find Related Messages"
 msgstr "Buscar mensajes relacionados"
@@ -6659,7 +6664,7 @@ msgid ""
 msgstr "Seguimiento"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Follow Up"
 msgstr "Seguimiento"
@@ -6849,7 +6854,7 @@ msgid "Forward This Occurrence…"
 msgstr "Reenviar esta repetición…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Forward as Attachment"
 msgstr "Reenviar como datos adjuntos"
@@ -8690,7 +8695,7 @@ msgid "June"
 msgstr "junio"
 
 #. android, interface, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt crates/engine/src/cmd/junk.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt crates/engine/src/cmd/junk.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Junk"
 msgstr "No deseado"
@@ -9983,13 +9988,13 @@ msgid "Mark a message as read when it is opened in the reading pane"
 msgstr "Marcar un mensaje como leído cuando se abre en el panel de lectura"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Mark as Read"
 msgstr "Marcar como leído"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Mark as Unread"
 msgstr "Marcar como no leído"
@@ -10161,7 +10166,7 @@ msgid "Messages deleted from \"{name}\" are still in \"{trash}\""
 msgstr "Los mensajes eliminados de «{name}» siguen en «{trash}»"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Mensajes del remitente"
@@ -10446,6 +10451,11 @@ msgstr "Mes"
 msgid "More"
 msgstr "Más"
 
+#. interface
+#: crates/ui-egui/src/mail_view/context_menu.rs
+msgid "More Actions"
+msgstr ""
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10519,7 +10529,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "El nombre del remitente son sobre todo caracteres que no se muestran, y el mensaje vino de {real}."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "Mover"
@@ -12811,7 +12821,7 @@ msgid "Open Dialog"
 msgstr "Abrir cuadro de diálogo"
 
 #. command label, interface
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Open Draft"
 msgstr "Abrir borrador"
@@ -12895,7 +12905,7 @@ msgid "Open event"
 msgstr "Abrir evento"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Open in a Window"
 msgstr "Abrir en una ventana"
@@ -13649,7 +13659,7 @@ msgid "Pictures: {n} KB of {max} KB"
 msgstr "Imágenes: {n} KB de {max} KB"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pin"
 msgstr "Anclar"
@@ -14493,7 +14503,7 @@ msgid "Remove Recurrence"
 msgstr "Quitar periodicidad"
 
 #. command label, interface
-#: crates/engine/src/cmd/followup.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/followup.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "Quitar recordatorio"
@@ -14805,7 +14815,7 @@ msgid "Reply all"
 msgstr "Responder a todos"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reply and Delete"
 msgstr "Responder y eliminar"
@@ -14881,7 +14891,7 @@ msgid "Required"
 msgstr "Obligatorios"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Resend Message"
 msgstr "Reenviar mensaje"
@@ -15346,7 +15356,7 @@ msgid "Save Message As"
 msgstr "Guardar mensaje como"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Save Message As…"
 msgstr "Guardar mensaje como…"
@@ -22026,7 +22036,7 @@ msgid "Unfolded"
 msgstr "Desplegado"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Unpin"
 msgstr "Desanclar"
@@ -22078,7 +22088,7 @@ msgid "Unsaved Message"
 msgstr "Mensaje sin guardar"
 
 #. command label, interface
-#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs
+#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Unsubscribe"
 msgstr "Darse de baja"
@@ -22096,7 +22106,7 @@ msgid "Unsubscribe from Internet Calendar"
 msgstr "Cancelar suscripción a un calendario de Internet"
 
 #. command label, interface
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Unsubscribe from Their Lists"
 msgstr "Darse de baja de sus listas"
@@ -22424,7 +22434,7 @@ msgid "View All Proposals…"
 msgstr "Ver todas las propuestas…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "View Source"
 msgstr "Ver origen"
