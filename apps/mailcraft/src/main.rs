@@ -70,6 +70,9 @@ mod file_launcher;
 #[cfg(windows)]
 mod recent_attachments;
 // OpenPGP keys kept in GnuPG, through gpg-agent (#30): signing and decrypting (parts 5 and 6) use it.
+mod encrypting;
+#[cfg(test)]
+mod encrypting_tests;
 #[cfg_attr(not(test), expect(dead_code, reason = "#30 part 5 signs through it"))]
 mod gpg_agent;
 #[cfg(test)]
@@ -1837,6 +1840,8 @@ fn main() -> eframe::Result {
                 // Search answers from a word index kept beside the mailbox file, built in the
                 // background (R6.2).
                 session.index_words = true;
+                // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
+                session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
                 // Calendar and contacts servers (#209) ship switched off: `MAILCRAFT_DAV=1` turns
                 // them on, until they are ready.
                 session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");

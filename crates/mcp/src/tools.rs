@@ -269,6 +269,7 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "from",
     "email",
     "address",
+    "addresses",
     "sender",
     "domain",
     "entry",

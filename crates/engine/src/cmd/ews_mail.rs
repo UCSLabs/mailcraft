@@ -211,6 +211,10 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     request.messages = graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0;
     request.drafts = super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0;
     request.sends = super::graph_send::sends(s, account);
+    // (Not in an online archive's run: its drafts are the mailbox's own.)
+    if !request.archive {
+        request.clear_copies = super::graph_drafts::clear_copies(mb, account, s.now());
+    }
     request.list_folders = !light || !listed;
     // (A folder list read before the folder above each was asked for is read afresh, once.)
     request.hierarchy = if own.parents { own.hierarchy.clone() } else { String::new() };
@@ -270,6 +274,7 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
+    super::graph_send::hold_kept_encrypted(s, account);
     let push_only = p::bool(v, "pushOnly").unwrap_or(false);
     let mut request = if push_only {
         ews_push_request(s, account).ok_or_else(|| fail("the folders of this account haven't been read yet"))?
@@ -565,6 +570,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
             taken.updated += 1;
             s.graph_index = Default::default();
+        }
+    }
+    // The clear copies looked for of messages sent or kept Encrypted (#30 part 7, CodeRabbit on #1116).
+    for looked in &result.cleared {
+        let now = s.now();
+        if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
+            taken.updated += 1;
         }
     }
     let mut sent = 0;

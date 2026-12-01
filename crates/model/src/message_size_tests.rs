@@ -26,6 +26,14 @@ fn a_whole_message_has_its_own_size() {
 fn the_original_is_not_shown_twice_in_the_size() {
     let signed = Message { original: Original::new(vec![b'o'; 2500]), ..whole() };
     assert_eq!((signed.size(), signed.list_size()), (4500, Some(2000)));
+    // One kept Encrypted: its bytes are all it holds, its text only a note (CodeRabbit on #1116).
+    let sealed = Message {
+        original: Original::new(vec![b'o'; 2500]),
+        sealed_draft: true,
+        body: Body { text: "kept".into(), html: None },
+        ..Default::default()
+    };
+    assert_eq!(sealed.list_size(), Some(2504));
 }
 
 /// #273: of a Microsoft account's message only partly here, the size its server said (or, #300,

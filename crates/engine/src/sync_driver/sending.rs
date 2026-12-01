@@ -176,14 +176,19 @@ impl Session {
 
     /// A run of `account` begins: what an earlier run handed over without an answer coming back
     /// is held. The line for the owner (the first), when there was something.
+    ///
+    /// And a message kept as Encrypted bytes that was put in its Outbox is held with why (it is never
+    /// sent, #30 part 7): every run, the window's and the host's, begins here.
     pub fn send_hold_unanswered(&mut self, account: Id) -> Option<String> {
+        let kept = graph_send::hold_kept_encrypted(self, account);
         let mut said = Vec::new();
         if graph_send::hold_unanswered(&mut self.mailbox, account, self.interface_language, &mut said) {
             log::warn!("send/receive: {} message(s) handed to the server by an earlier run got no answer; held", said.len());
             self.mailbox_changed();
             return said.into_iter().next();
         }
-        None
+        // (One newly held because it is kept Encrypted says so too, CodeRabbit on #1116.)
+        kept.then(|| graph_send::KEPT_ENCRYPTED_HELD.to_string())
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send

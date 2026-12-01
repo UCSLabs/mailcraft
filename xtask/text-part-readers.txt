@@ -28,7 +28,7 @@ crates/mime-model/src/lib.rs 5  # the mailbox's message to and from mime's, as i
 crates/ews/src/standin_write.rs 2  # the EWS stand-in server's own XML (a test server)
 crates/engine/src/import_pst.rs 1  # size of what was imported
 crates/engine/src/import_pst/item.rs 2  # import: hashing a copy, an empty body
-crates/engine/src/cmd/account.rs 1  # bytes in memory
+crates/engine/src/cmd/account.rs 2  # bytes in memory; the note an Encrypted Sent copy is given as its text (#30 part 7)
 crates/engine/src/cmd/file.rs 1  # bytes in memory
 crates/engine/src/cmd/offline.rs 1  # bytes in memory
 crates/engine/src/digital_signature.rs 3  # PGP armour and empty-body tests of a signed message
@@ -92,6 +92,7 @@ crates/ui-egui/src/spelling.rs 1  # a spelling scan's text
 # requests, stand-in servers, forms, alerts. Listed so that a new read in these files is looked at.
 apps/mailcraft/src/ews_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
 crates/dav/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
+crates/engine/src/cmd/encrypting.rs 1  # a draft kept Encrypted is given a note as its text, never its own (#30 part 7)
 crates/engine/src/cmd/graph_drafts.rs 2  # a draft's body compared to send its change up; a Graph change's body
 crates/ews/src/changes.rs 1  # an EWS change's body, not a message's
 crates/ews/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
@@ -108,11 +109,11 @@ crates/net/src/graph/check.rs 2  # a Graph request's or reply's body (JSON), not
 crates/net/src/graph/favorites.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail.rs 8  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/down.rs 4  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/graph/mail/drafts.rs 9  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/mail/drafts.rs 11  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/fetch.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/place.rs 5  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/search.rs 1  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/graph/mail/send.rs 2  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/mail/send.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/threads.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/up.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/people.rs 1  # a Graph request's or reply's body (JSON), not a message's
