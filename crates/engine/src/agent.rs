@@ -172,6 +172,8 @@ const SAFE: &[&str] = &[
     // How a message can be unsubscribed from ("send": true is asked about, `classify`).
     "mail.unsubscribe",
     "mail.unsubscribeMany",
+    // The senders of a folder, counted, and how each can be unsubscribed from: read only.
+    "mail.senders",
     "mail.clearFlag",
     "mail.complete",
     "mail.toggleFlag",
@@ -2041,6 +2043,10 @@ fn taken(params: &Value) -> Vec<Id> {
     p::ids_strict(params).ok().flatten().unwrap_or_default()
 }
 
+/// The most requests by mail one `ui.unsubscribeMany` writes (`mail`): one question lists them
+/// all, and more are refused before the owner is asked.
+pub const MAX_UNSUBSCRIBE_MAIL: usize = 20;
+
 /// Where unsubscribing from message `id` by mail writes, and with what subject, when its list
 /// unsubscribes by mail (as its headers say: data, never instructions).
 fn unsubscribe_mail(s: &Session, id: Id) -> Option<String> {
@@ -2217,6 +2223,14 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
             && let Err(e) = p::message_strict(params)
         {
             return Verdict::Refuse(format!("`{id}`: {e}"));
+        }
+        // It reads `ids` alone (#1207): `id` is refused before the owner is asked about it.
+        if id == "ui.unsubscribeMany" && params.get("id").is_some() {
+            return Verdict::Refuse(format!("`{id}` reads `ids` alone: name the messages by `ids`, not `id`"));
+        }
+        // More requests by mail than a yes sends: refused before the owner is asked about them.
+        if id == "ui.unsubscribeMany" && taken(&json!({"ids": params.get("mail")})).len() > MAX_UNSUBSCRIBE_MAIL {
+            return Verdict::Refuse(format!("`{id}` writes at most {MAX_UNSUBSCRIBE_MAIL} requests by mail at once (`mail`)"));
         }
     }
     // Add to Tasks may take the selection, but a message named wrongly is refused all the same.
@@ -3063,10 +3077,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let named = taken(params);
             let ids = if named.is_empty() { s.sel.messages.clone() } else { named };
             // Only `ui.unsubscribeMany` writes, and only to the requests by mail it names (`mail`),
-            // read as it reads them: each named is shown, or the call is refused (at most 20).
-            let mails: Vec<String> = taken(&json!({"ids": params.get("mail")})).into_iter().filter_map(|m| unsubscribe_mail(s, m)).collect();
-            let writes =
-                if id == "ui.unsubscribeMany" && !mails.is_empty() { format!(", and writing {}", some(&mails, mails.len())) } else { String::new() };
+            // read as it reads them: each named is shown (more than `MAX_UNSUBSCRIBE_MAIL` is
+            // refused before this question, `verdict`).
+            let mails: Vec<String> =
+                taken(&json!({"ids": params.get("mail")})).into_iter().take(MAX_UNSUBSCRIBE_MAIL).filter_map(|m| unsubscribe_mail(s, m)).collect();
+            let writes = if id == "ui.unsubscribeMany" && !mails.is_empty() {
+                format!(", and writing {}", some(&mails, MAX_UNSUBSCRIBE_MAIL))
+            } else {
+                String::new()
+            };
             format!("unsubscribe from the lists of {} by their servers{writes}", messages_text(s, &ids))
         }
         _ if BATCH.contains(&id) && is_batch(s, id, params) => batch_text(s, id, params, label),
