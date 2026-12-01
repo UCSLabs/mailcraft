@@ -143,15 +143,13 @@ msgstr "«{title}» está cancelada, así que no se puede añadir a la selecció
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
-msgstr "'{subject}' no se pudo firmar digitalmente, así que no se envió: {why}. Se queda en la Bandeja de salida."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held in the Outbox."
-msgstr "'{subject}' no se pudo cifrar, así que no se envió: {why}. Se queda en la Bandeja de salida."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -161,9 +159,8 @@ msgstr "«{subject}» no se mueve: su servidor de correo lo ha movido o eliminad
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
-#, fuzzy
 msgid "'{subject}' may have been sent, a copy for a Bcc recipient perhaps not. It is held in the Outbox."
-msgstr "'{subject}' puede haberse enviado, pero quizá no una copia para un destinatario CCO. Se queda en la Bandeja de salida."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -197,9 +194,8 @@ msgstr "(Sin título)"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
-#, fuzzy
 msgid "(a message sent Encrypted)"
-msgstr "(un mensaje enviado cifrado)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -509,9 +505,8 @@ msgstr "Se está importando un archivo .pst: vuelva a intentarlo cuando termine"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
-msgstr "Una firma digital demuestra que un mensaje de {account} procede de usted y no se modificó por el camino."
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
@@ -545,9 +540,8 @@ msgstr "Un calendario que solo muestra cuándo están ocupadas las personas no t
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "A certificate or key to sign with is chosen"
-msgstr "Se ha elegido un certificado o una clave para firmar"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -748,9 +742,8 @@ msgstr "Un mensaje que pide la baja sale de {from} hacia {to}, por su Bandeja de
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
-msgstr "Un mensaje para alguien sin clave pública sale tal cual, y la ventana lo avisa antes de Enviar."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -1391,6 +1384,11 @@ msgid "Address Book"
 msgstr "Libreta de direcciones"
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Address book"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Address list"
@@ -1686,9 +1684,8 @@ msgstr "Mover siempre los mensajes de este remitente"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Always add a Digital signature to messages from this account"
-msgstr "Añadir siempre una firma digital a los mensajes de esta cuenta"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -2049,6 +2046,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Aplicar tareas descargadas"
 
 #. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Apply Read Exchange Calendar, Contacts and To-dos"
+msgstr "Aplicar los calendarios, contactos y tareas de Exchange leídos"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -2080,9 +2083,8 @@ msgstr "Aplicar envío y recepción con Microsoft Graph"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Apply Send/Receive with Zimbra"
-msgstr "Aplicar envío y recepción con Zimbra"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/remote.rs
@@ -2407,6 +2409,12 @@ msgid "At most {max} contacts can be merged at once."
 msgstr "Se pueden combinar como máximo {max} contactos a la vez."
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "At most {n} address books can be opened by address: remove one first."
+msgstr "Solo se pueden abrir {n} libretas de direcciones por dirección: quite primero una."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
 msgid "At most {n} calendars can be opened by address: remove one first."
@@ -2417,6 +2425,11 @@ msgstr "Se pueden abrir como máximo {n} calendarios por dirección: quite uno p
 #, fuzzy
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Se puede suscribir a un máximo de {n} calendarios: cancele antes la suscripción a uno."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -2976,7 +2989,7 @@ msgid "By Subject"
 msgstr "Por asunto"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/public_folders.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Calendario"
@@ -3007,9 +3020,8 @@ msgstr "Calendario listado dos veces"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "Calendar Server Password"
-msgstr "Contraseña del servidor de calendario"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/dav_sync.rs
@@ -3034,6 +3046,11 @@ msgstr "Calendario y contactos"
 #, fuzzy
 msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
 msgstr "El calendario y los contactos necesitan su permiso: Archivo › Información › Conectar calendario y contactos"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The ones you tick are read at each Send/Receive, read-only, and the list of them is kept on this computer only."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3109,15 +3126,13 @@ msgstr "Solo se puede leer"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "Aún no se puede cifrar: llegaron varias claves para {names}, y usted indica cuál es la suya"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Can't be Encrypted: no Public key for {names}"
-msgstr "No se puede cifrar: no hay clave pública para {names}"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -3127,9 +3142,8 @@ msgstr "No se puede abrir aquí. Guárdelo para conservarlo."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Can't encrypt for everybody"
-msgstr "No se puede cifrar para todos"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -3815,9 +3829,8 @@ msgstr "Elegir…"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Chosen now: {key}"
-msgstr "Elegido ahora: {key}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -3923,9 +3936,8 @@ msgstr "Borrar la marca"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
-#, fuzzy
 msgid "Click here to choose the certificate or key to sign with, or turn Sign off"
-msgstr "Haga clic aquí para elegir el certificado o la clave con los que firmar, o desactive Firmar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3946,7 +3958,7 @@ msgid "Clock"
 msgstr "Reloj"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/public_folders.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Cerrar"
@@ -4576,6 +4588,11 @@ msgstr "No se pudieron leer las categorías de Gmail de «{name}»"
 msgid "Couldn't read the list of folders"
 msgstr "No se pudo leer la lista de carpetas"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Couldn't read the list of public folders from the server."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -4876,9 +4893,8 @@ msgstr "Disminuir sangría"
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
-#, fuzzy
 msgid "Decrypt Again"
-msgstr "Descifrar de nuevo"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -5170,15 +5186,13 @@ msgstr "Firma digital"
 
 #. command label, interface
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Digital Signatures"
-msgstr "Firmas digitales"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Digital Signatures…"
-msgstr "Firmas digitales…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5200,9 +5214,8 @@ msgstr "Las firmas digitales se comprueban con estas. Se recogen del correo firm
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Digital signatures are made by the desktop program."
-msgstr "Las firmas digitales las crea el programa de escritorio."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5212,9 +5225,8 @@ msgstr "Firmado digitalmente y verificado"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
-#, fuzzy
 msgid "Digitally signed at Send with {key} (clear-signed)"
-msgstr "Firmado digitalmente al enviar con {key} (firma en texto claro)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5494,9 +5506,8 @@ msgstr "Descargar imágenes en correos de contactos"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Download Zimbra Messages in Full"
-msgstr "Descargar mensajes de Zimbra completos"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -5566,9 +5577,8 @@ msgstr "Descargar el buzón guardado"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Download the bytes this message came as again"
-msgstr "Descargar de nuevo los bytes con los que llegó este mensaje"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -5968,41 +5978,35 @@ msgstr "Habilitar regla"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Encrypt"
-msgstr "Cifrar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Encrypt is turned off only by you, not by input sent to the window"
-msgstr "Cifrar solo lo desactiva usted, no una entrada enviada a la ventana"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Encrypt messages from this account when every recipient has a Public key"
-msgstr "Cifrar los mensajes de esta cuenta cuando todos los destinatarios tengan clave pública"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Encrypted"
-msgstr "Cifrado"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Encrypted at Send to {n} recipient and you"
 msgid_plural "Encrypted at Send to {n} recipients and you"
-msgstr[0] "Cifrado al Enviar a {n} destinatario y a usted"
-msgstr[1] "Cifrado al Enviar a {n} destinatarios y a usted"
+msgstr[0] ""
+msgstr[1] ""
 
 #. command label
 #: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
 msgid "Encryption"
-msgstr "Cifrado"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -6056,9 +6060,8 @@ msgstr "Inglés (Estados Unidos, integrado)"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "Enter Password…"
-msgstr "Escribir contraseña…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -6258,6 +6261,12 @@ msgstr "Todo lo que hace la interfaz es un comando: {commands} en total, que cub
 msgid "Except if"
 msgstr "Excepto si"
 
+#. command label
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "Exchange Calendar, Contacts and To-dos to Read"
+msgstr "Calendarios, contactos y tareas de Exchange que leer"
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -6429,7 +6438,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Quedan menos de dos de estos contactos, así que no hay nada que combinar."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Archivo"
@@ -6454,9 +6463,8 @@ msgstr "Archivo:"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
-#, fuzzy
 msgid "Files in an Encrypted message can't be opened or saved yet"
-msgstr "Los archivos de un mensaje cifrado aún no se pueden abrir ni guardar"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -7194,9 +7202,8 @@ msgstr "Ponle primero un título"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
-msgstr "Escriba la contraseña de los calendarios y contactos de esta cuenta. No se envía nada hasta que el servidor la pida."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7280,9 +7287,8 @@ msgstr "GnuPG no está instalado: la firma OpenPGP solo funcionará con una clav
 
 #. interface
 #: crates/ui-egui/src/security.rs
-#, fuzzy
 msgid "GnuPG, on a smartcard"
-msgstr "GnuPG, en una tarjeta inteligente"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7334,9 +7340,8 @@ msgstr "Lleva a {host}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Goes unencrypted: no single Public key for {names}"
-msgstr "Sale sin cifrar: no hay una única clave pública para {names}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -7789,9 +7794,8 @@ msgstr "Cuántos mensajes contiene cada carpeta y el espacio que ocupan"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "How this account signs was saved, but whether it encrypts couldn't be changed."
-msgstr "Se guardó cómo firma esta cuenta, pero no se pudo cambiar si cifra."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -8481,21 +8485,18 @@ msgstr "Emitido para"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."
-msgstr "No se pudo firmar digitalmente: {why}. No se envió; Volver a enviar lo intenta de nuevo."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."
-msgstr "No se pudo cifrar: {why}. No se envió; Volver a enviar lo intenta de nuevo."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
-msgstr "No se pudo abrir: la clave no lo abre, o estaba dañado."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8523,9 +8524,8 @@ msgstr "Es un identificador, no un secreto. MailCraft lo guarda en su configurac
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It is compressed with bzip2, which MailCraft can't open yet."
-msgstr "Está comprimido con bzip2, que MailCraft aún no puede abrir."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -8535,9 +8535,8 @@ msgstr "Se conserva en memoria solo para esta importación y nunca se escribe."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
-msgstr "Se mantiene en memoria hasta que se cierre MailCraft y nunca se guarda. Volver a enviar envía un mensaje que lo espera; un mensaje cifrado se vuelve a abrir al instante."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8576,6 +8575,11 @@ msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Solo está en este dispositivo: no se envía nada a ningún servidor ni se obtiene nada de él."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "It is read at the next Send/Receive."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "It is removed from the mail server too, and that can't be undone."
@@ -8589,15 +8593,13 @@ msgstr "Es lo mismo para una copia instalada y una portátil. MailCraft se cierr
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "It isn't for this account's address: recipients will see the signer as not verified."
-msgstr "No es para la dirección de esta cuenta: los destinatarios verán al firmante como no verificado."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It isn't opened until you choose it. Select it, or press Open."
-msgstr "No se abre hasta que lo elija. Selecciónelo o pulse Abrir."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -8631,15 +8633,13 @@ msgstr "Espera en este equipo hasta que se permita To Do para esta cuenta"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "Se descargó antes de que MailCraft conservara los bytes con los que llegó: Comprobar de nuevo los descarga."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "Se envió con un cifrado antiguo que no puede saber si se modificó por el camino, por lo que sus imágenes nunca se descargan."
+msgstr ""
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -9267,6 +9267,11 @@ msgstr "Vínculos"
 msgid "List Accounts"
 msgstr "Enumerar cuentas"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "List Again"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
 #, fuzzy
@@ -9314,6 +9319,11 @@ msgstr "Enumerar mensajes"
 #, fuzzy
 msgid "List Notes"
 msgstr "Enumerar notas"
+
+#. command label, interface
+#: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+msgid "List Public Folders"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -9401,9 +9411,8 @@ msgstr "Buscando su servidor Exchange…"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Looking for your certificates and keys…"
-msgstr "Buscando sus certificados y claves…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -9743,9 +9752,8 @@ msgstr "MailCraft es de código abierto, con las licencias MIT y Apache 2.0."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
-msgstr "MailCraft aún está quitando la contraseña anterior de este servidor. Vuelva a pulsar Aceptar en un momento."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -11520,21 +11528,18 @@ msgstr "Sin categoría"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "No certificate or OpenPGP key that can sign was found on this computer: an S/MIME certificate with its private key in the system's certificate store (or on a smartcard), or an OpenPGP key in GnuPG."
-msgstr "No se encontró en este equipo ningún certificado ni clave OpenPGP que pueda firmar: un certificado S/MIME con su clave privada en el almacén de certificados del sistema (o en una tarjeta inteligente), o una clave OpenPGP en GnuPG."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "No certificate or key"
-msgstr "Ningún certificado ni clave"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "No certificate or key to sign with is chosen"
-msgstr "No se ha elegido ningún certificado ni clave para firmar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -11964,9 +11969,8 @@ msgstr "Ninguno de esos mensajes sigue en este buzón."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "None of your keys on this computer is one this message was encrypted to."
-msgstr "Ninguna de sus claves en este equipo es una de las que se usó para cifrar este mensaje."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12630,9 +12634,8 @@ msgstr "Cuando haya funcionado, el almacén de credenciales de su sistema la gua
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
-msgstr "Cuando el servidor la acepte, MailCraft la guarda en el almacén de credenciales del sistema, según lo permita Archivo › Opciones."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -12846,9 +12849,8 @@ msgstr "Solo cuando MailCraft no es la ventana en primer plano, y solo para las 
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Only you choose how this account signs, in the window"
-msgstr "Solo usted elige, en la ventana, cómo firma esta cuenta"
+msgstr ""
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs
@@ -12867,7 +12869,7 @@ msgstr ""
 "calendario"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "Abrir y exportar"
@@ -12955,6 +12957,22 @@ msgstr "Abrir respuestas y reenvíos en una ventana nueva"
 #, fuzzy
 msgid "Open Result from the Server"
 msgstr "Abrir resultado del servidor"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Open Shared\n"
+"Address Book"
+msgstr ""
+"Libreta\n"
+"compartida"
+
+#. command label, interface
+#: crates/engine/src/cmd/contacts_opened.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Open Shared Address Book"
+msgstr "Abrir libreta de direcciones compartida"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -13108,9 +13126,8 @@ msgstr "Abrir este calendario"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Open this message with your keys"
-msgstr "Abrir este mensaje con sus claves"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -13120,9 +13137,14 @@ msgstr "¿Abrir {name}? {why}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "OpenPGP key"
-msgstr "Clave OpenPGP"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "Opened the address book of {address}. It is read at the next Send/Receive, and kept on this computer only."
+msgstr "Se abrió la libreta de direcciones de {address}. Se leerá en el próximo Enviar/Recibir y solo se guarda en este equipo."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -13132,9 +13154,8 @@ msgstr "Se abrió el calendario de {name}. Aparece en Calendarios compartidos, s
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Opened with your key. What it says is held in memory only and never saved."
-msgstr "Abierto con su clave. Lo que dice se mantiene solo en memoria y nunca se guarda."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -13150,9 +13171,8 @@ msgstr "Abriendo datos adjuntos del correo"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Opening this message…"
-msgstr "Abriendo este mensaje…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -13504,9 +13524,8 @@ msgstr "Contraseña de {account}"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "Password for {server}"
-msgstr "Contraseña para {server}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -13563,7 +13582,7 @@ msgid "Pending development"
 msgstr "Pendiente de desarrollo"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Personas"
@@ -14032,6 +14051,23 @@ msgstr "Inicio propuesto"
 msgid "Proposed time"
 msgstr "Hora propuesta"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Public\n"
+"Folders"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Public Folders"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public Folders Listed"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -14043,6 +14079,11 @@ msgstr "Claves públicas"
 #, fuzzy
 msgid "Public folder"
 msgstr "Carpeta pública"
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public folders can be shown under an Exchange server account"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14172,6 +14213,18 @@ msgstr "Volver a leer ahora los Favoritos de Outlook"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their address book with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "Se lee con el inicio de sesión de {owner} mientras lo conserve: esa persona debe haber compartido su libreta de direcciones con usted. Solo se guarda en este equipo y se lee en el próximo Enviar/Recibir."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only, and read at the next Send/Receive."
+msgstr "Se lee con el inicio de sesión de {owner} mientras lo conserve: esa persona debe haber compartido su calendario con usted. Solo se guarda en este equipo y se lee en el próximo Enviar/Recibir."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Se lee con el inicio de sesión de {owner}, mientras lo conserve: la persona debe haber compartido su calendario con usted. Se guarda solo en este equipo: no aparecerá en Outlook ni en sus otros dispositivos. Microsoft le pide una vez que permita a MailCraft leer los calendarios de otras personas."
 
@@ -14232,6 +14285,11 @@ msgstr "La lectura de las respuestas automáticas se detuvo inesperadamente"
 #, fuzzy
 msgid "Reading the calendar from Microsoft…"
 msgstr "Leyendo el calendario de Microsoft…"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Reading the list of public folders from the server…"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -14554,6 +14612,11 @@ msgid "Remove Picture"
 msgstr "Quitar imagen"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Remove Public Folder"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "Remove Public Key"
@@ -14561,9 +14624,8 @@ msgstr "Quitar clave pública"
 
 #. command label
 #: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
 msgid "Remove Recipients"
-msgstr "Quitar destinatarios"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -14576,6 +14638,12 @@ msgstr "Quitar periodicidad"
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "Quitar recordatorio"
+
+#. command label
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "Remove Shared Address Book"
+msgstr "Quitar libreta de direcciones compartida"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar_opened.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -14679,9 +14747,8 @@ msgstr "Quitar el retraso"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
-msgstr "Quítelos, o envíe el mensaje sin cifrado: cualquiera en el camino puede leerlo."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -14943,9 +15010,8 @@ msgstr "Solicitar respuestas"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Request a Delivery Receipt"
-msgstr "Solicitar confirmación de entrega"
+msgstr ""
 
 #. command label, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
@@ -15283,9 +15349,8 @@ msgstr "Ejecutar esta regla sobre el correo a medida que llega"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "S/MIME certificate"
-msgstr "Certificado S/MIME"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -15439,9 +15504,8 @@ msgstr "Guardar archivo de mensaje como"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Save Sent Item To"
-msgstr "Guardar elemento enviado en"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -15463,9 +15527,8 @@ msgstr "Guardar borrador"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Save or discard changes here before choosing how this account signs."
-msgstr "Guarde o descarte aquí los cambios antes de elegir cómo firma esta cuenta."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -15946,7 +16009,7 @@ msgid "Send & Receive"
 msgstr "Enviar y recibir"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Enviar y recibir"
@@ -16155,9 +16218,8 @@ msgstr "Enviar a {address}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Send unencrypted"
-msgstr "Enviar sin cifrar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -16281,9 +16343,8 @@ msgstr "Enviar y recibir con Microsoft Graph"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Send/Receive with Zimbra"
-msgstr "Envío y recepción con Zimbra"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/senders.rs
@@ -16510,9 +16571,8 @@ msgstr "Varias direcciones: sepárelas con punto y coma (;). Basta con una de el
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "Con el correo de estos destinatarios llegaron varias claves distintas, y nada indica cuál es la suya. Elija la correcta, o envíe sin cifrado:"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16721,6 +16781,11 @@ msgstr "Mostrar los datos adjuntos de imagen como imágenes"
 #, fuzzy
 msgid "Show Progress"
 msgstr "Mostrar progreso"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Show Public Folder"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17025,9 +17090,8 @@ msgstr "En paralelo"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Sign"
-msgstr "Firmar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -17185,9 +17249,8 @@ msgstr "Inicie sesión con Enviar y recibir para ver cuándo están ocupadas otr
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "Sign with"
-msgstr "Firmar con"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -17323,9 +17386,8 @@ msgstr "Inicia sesión con: {how}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Signs with {key}"
-msgstr "Firma con {key}"
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/ribbon.rs
@@ -17394,9 +17456,8 @@ msgstr "Más pequeños arriba"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
 msgid "Smartcard PIN"
-msgstr "PIN de la tarjeta inteligente"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -18376,6 +18437,12 @@ msgid "That is not a sender's address"
 msgstr "Eso no es la dirección de un remitente"
 
 #. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "That is this account's own address: its own address book is there already."
+msgstr "Esa es la dirección propia de esta cuenta: su propia libreta de direcciones ya está ahí."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
 msgid "That is this account's own address: its own calendar is there already."
@@ -18393,6 +18460,11 @@ msgstr "Es demasiado largo para un informe: acórtelo"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "Ese no es un nombre de usuario de GitHub: letras, dígitos y guiones simples, 39 como máximo. Deje el cuadro vacío si no tiene."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -18407,15 +18479,24 @@ msgstr "Esa clave ya está en la tarjeta"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "That key wasn't taken: the keys kept for this recipient changed. Press Send again to see them."
-msgstr "No se aceptó esa clave: las claves guardadas para este destinatario han cambiado. Pulse Enviar de nuevo para verlas."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
 msgstr "Ese pegado se acaba de hacer, así que no se ha vuelto a pegar nada"
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder is shown already."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder isn't shown."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -18527,9 +18608,8 @@ msgstr "La cuenta ya no existe"
 
 #. interface
 #: crates/ui-egui/src/google_revoke.rs
-#, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
-msgstr "La cuenta se ha eliminado, pero no se pudo revocar su inicio de sesión en Google. En tu cuenta de Google, quita MailCraft en Conexiones de terceros."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18590,6 +18670,12 @@ msgstr "El servidor de la cuenta aún no le ha dado a esta reunión un vínculo 
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "El servidor de la cuenta la crea cuando se envía la reunión; el vínculo para unirse llega con ella."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "The address book of {address} is open already."
+msgstr "La libreta de direcciones de {address} ya está abierta."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -18791,9 +18877,8 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "The calendar server needs its password."
-msgstr "El servidor de calendario necesita su contraseña."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -18821,9 +18906,8 @@ msgstr "Se quitarán el calendario {name} y sus eventos guardados en este equipo
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
 msgid "The calendars and contacts of {account} have a password of their own."
-msgstr "Los calendarios y contactos de {account} tienen una contraseña propia."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -18909,21 +18993,18 @@ msgstr "El certificado no lo emitió una entidad de certificación en la que est
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "The certificates and keys couldn't be looked for."
-msgstr "No se pudieron buscar los certificados y las claves."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
-msgstr "La clave elegida es para {addresses}, no para {account}: los destinatarios verán al firmante como no verificado."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "The chosen key names no e-mail address, so it isn't for {account}: recipients will see the signer as not verified."
-msgstr "La clave elegida no indica ninguna dirección de correo, así que no es para {account}: los destinatarios verán al firmante como no verificado."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19068,6 +19149,12 @@ msgstr "Se canceló la descarga."
 #, fuzzy
 msgid "The draft isn't open any more"
 msgstr "El borrador ya no está abierto"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The e-mail address of the person whose address book you want to open"
+msgstr "La dirección de correo de la persona cuya libreta de direcciones quiere abrir"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19601,9 +19688,8 @@ msgstr "Se cerró la página, o pasaron cinco minutos antes de terminar el inici
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "The passphrase or PIN you typed was wrong."
-msgstr "La frase de contraseña o el PIN que escribió era incorrecto."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -19642,9 +19728,8 @@ msgstr "La imagen era demasiado grande y se redujo ({w} px de ancho)."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
-msgstr "No se puede acceder al lugar donde se guardan sus claves (GnuPG, los certificados del sistema o una tarjeta inteligente)."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19665,6 +19750,11 @@ msgid "The proposed end has to be after the proposed start."
 msgstr "El fin propuesto debe ser posterior al inicio propuesto."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The public folders have no calendar or address book that you can see."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The range needs a day to end by"
@@ -19678,9 +19768,8 @@ msgstr "El intervalo necesita un día de inicio"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
-msgstr "Los destinatarios cambiaron mientras se le preguntaba: no se envió. Pulse Enviar de nuevo."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -20266,9 +20355,8 @@ msgstr "Su propietario revocó la clave del firmante."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
-#, fuzzy
 msgid "The smartcard {token} needs its PIN to add a Digital signature or open an Encrypted message."
-msgstr "La tarjeta inteligente {token} necesita su PIN para añadir una firma digital o abrir un mensaje cifrado."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -20488,23 +20576,20 @@ msgstr "No hay nada que reemplazar: los cambios de esta ventana se guardan en es
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "También había texto y archivos que no estaban cifrados y que nadie firmó. No se muestran aquí."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "There was also text that wasn't encrypted, and nobody signed it. It isn't shown here."
-msgstr "También había texto que no estaba cifrado y que nadie firmó. No se muestra aquí."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
 msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "También había {n} archivo que no estaba cifrado. No se muestra aquí."
-msgstr[1] "También había {n} archivos que no estaban cifrados. No se muestran aquí."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -20562,9 +20647,8 @@ msgstr "No se pudieron quitar. Quítelos usted mismo:"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
-msgstr "Estos destinatarios no tienen clave pública, así que el mensaje no se puede cifrar para ellos:"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -21002,9 +21086,8 @@ msgstr "Los servidores de este dominio no tienen configuración automática. Esc
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
 msgid "This draft is kept Encrypted."
-msgstr "Este borrador se guarda cifrado."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -21382,9 +21465,8 @@ msgstr "Este mensaje ya toca y sale con el siguiente Enviar/Recibir."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "This message is encrypted in a way MailCraft can't open yet."
-msgstr "Este mensaje está cifrado de una forma que MailCraft aún no puede abrir."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -21424,9 +21506,8 @@ msgstr "Puede que este mensaje no sea lo que parece."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "This message was Encrypted when it was sent. It can't be opened here yet."
-msgstr "Este mensaje estaba cifrado cuando se envió. Todavía no se puede abrir aquí."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21436,9 +21517,8 @@ msgstr "Este mensaje se modificó después de firmarse."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
 msgid "This message was encrypted in a way that can't tell whether it was changed: its pictures are never downloaded"
-msgstr "Este mensaje se cifró de una forma que no permite saber si se modificó: sus imágenes nunca se descargan"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -21454,9 +21534,8 @@ msgstr "Este mensaje se envió con importancia baja."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
 msgid "This message was sent with an older encryption that can't tell whether it was changed, so someone could have altered it to send what it says to a web address. Its pictures are never downloaded."
-msgstr "Este mensaje se envió con un cifrado antiguo que no puede saber si se modificó por el camino, así que alguien pudo alterarlo para enviar lo que dice a una dirección web. Sus imágenes nunca se descargan."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21982,9 +22061,8 @@ msgstr "Certificado de confianza (huella digital SHA-256):"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Try Again"
-msgstr "Reintentar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -22006,9 +22084,8 @@ msgstr "Volver a intentarlo"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Try to open this message again with your keys"
-msgstr "Intentar abrir de nuevo este mensaje con sus claves"
+msgstr ""
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -22383,9 +22460,8 @@ msgstr "Usar esta dirección"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Use Voting Buttons"
-msgstr "Usar botones de votación"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22434,9 +22510,8 @@ msgstr "Usar la configuración del sistema sigue los efectos de animación de la
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "Use this key"
-msgstr "Usar esta clave"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22595,9 +22670,8 @@ msgstr "Esperando el registro de Google de MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Waiting for another message to be opened first…"
-msgstr "Esperando a que se abra primero otro mensaje…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -22721,9 +22795,8 @@ msgstr "De qué está hecho"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "What it opens to is larger than MailCraft keeps open at once."
-msgstr "Lo que contiene al abrirse es más grande de lo que MailCraft mantiene abierto a la vez."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -23161,9 +23234,8 @@ msgstr "Volviste de la página de Microsoft sin haber iniciado sesión: dijiste 
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "You closed the question for your PIN or passphrase."
-msgstr "Cerró la pregunta de su PIN o frase de contraseña."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -23539,9 +23611,8 @@ msgstr "Su propio nombre."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "Your smartcard needs its PIN to open this message."
-msgstr "Su tarjeta inteligente necesita su PIN para abrir este mensaje."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23551,39 +23622,33 @@ msgstr "Z arriba"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
-msgstr "Las cuentas de Zimbra se están probando: inicia MailCraft con MAILCRAFT_ZIMBRA=1 para probarlas"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Las cuentas de Zimbra aún no pueden enviar ni recibir: esa parte aún no está hecha"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
-#, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
-msgstr "Las cuentas de Zimbra aún no pueden enviar correo: esa parte todavía no está hecha"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
 msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · aún no se sincroniza: esa parte aún no está hecha"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
 msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"
-msgstr "Zimbra {host} · no se sincroniza: las cuentas de Zimbra están desactivadas (inicia MailCraft con MAILCRAFT_ZIMBRA=1 para probarlas)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
 msgid "Zimbra · no usable server address"
-msgstr "Zimbra · ninguna dirección de servidor utilizable"
+msgstr ""
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -23712,9 +23777,8 @@ msgstr "un inicio de sesión de Microsoft solo se usa con los servidores de corr
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
-msgstr "el servidor, la dirección y el nombre de usuario de una cuenta de Zimbra no se pueden cambiar una vez que su correo está aquí: elimínala y añade la otra"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -23748,21 +23812,18 @@ msgstr "la tarjeta de un contacto guarda como máximo 32 claves"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
-#, fuzzy
 msgid "a copy saved on the server before, not Encrypted, is in Drafts there and the server wouldn't let it be taken away: delete it there"
-msgstr "una copia guardada antes en el servidor, sin cifrar, está allí en Borradores y el servidor no dejó quitarla: elimínela allí"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "a copy saved on the server before, not Encrypted, is still there, in Drafts: delete it there"
-msgstr "una copia guardada antes en el servidor, sin cifrar, sigue allí, en Borradores: elimínela allí"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
-#, fuzzy
 msgid "a copy saved on the server before, not Encrypted, was found in Drafts there and moved to its Deleted Items"
-msgstr "una copia guardada antes en el servidor, sin cifrar, se encontró allí en Borradores y se movió a sus Elementos eliminados"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -23832,9 +23893,8 @@ msgstr "una lista contiene como máximo {n} entradas"
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
-#, fuzzy
 msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs"
-msgstr "un mensaje cifrado para destinatarios en CCO se envía con Enviar y recibir, que lleva la cuenta de quién tiene ya el suyo"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
@@ -24028,11 +24088,16 @@ msgstr "agregue primero una cuenta (Archivo › Agregar cuenta)"
 msgid "add at least one recipient"
 msgstr "agregue al menos un destinatario"
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "address books open under an Exchange server account"
+msgstr "las libretas de direcciones se abren bajo una cuenta del servidor Exchange"
+
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
-#, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
-msgstr "hay un mensaje cifrado abierto en la ventana: su texto no se muestra a los agentes, así que no hay captura de pantalla hasta que se cierre"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -24066,9 +24131,8 @@ msgstr "una cuenta pasa a ser una cuenta JMAP, o deja de serlo, solo quitándola
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "an account becomes a Zimbra account, or stops being one, only by being removed and added again"
-msgstr "una cuenta se convierte en cuenta de Zimbra, o deja de serlo, solo al eliminarla y añadirla de nuevo"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -24132,9 +24196,8 @@ msgstr[1] "y {n} más, no combinados ahora"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "arrived {date}"
-msgstr "llegó {date}"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -24199,21 +24262,18 @@ msgstr "elija una hora dentro de un año"
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "choose the certificate or key to sign with before turning Always on"
-msgstr "elija el certificado o la clave con los que firmar antes de activar Siempre"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
-msgstr "elija primero el certificado o la clave con los que firmar (Archivo › Información › Configuración › Firmas digitales), o desactive Firmar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
-#, fuzzy
 msgid "chosen by you"
-msgstr "elegida por usted"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24313,9 +24373,8 @@ msgstr "vencimiento"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "each Bcc recipient gets a message of their own"
-msgstr "cada destinatario CCO recibe un mensaje propio"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs crates/proto/src/imap/password.rs
@@ -24740,15 +24799,13 @@ msgstr "tardó demasiado"
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
-#, fuzzy
 msgid "it was to be Digitally signed and wasn't, so it wasn't sent"
-msgstr "debía firmarse digitalmente y no se firmó, así que no se envió"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
-#, fuzzy
 msgid "it was to be Encrypted and wasn't, so it wasn't sent"
-msgstr "debía cifrarse y no se cifró, así que no se envió"
+msgstr ""
 
 #. name
 #: crates/engine/src/agent.rs
@@ -24770,9 +24827,8 @@ msgstr "su nombre no es uno con el que se pueda comprobar un certificado"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "keys of {names} came with their mail and weren't checked by you"
-msgstr "las claves de {names} llegaron con su correo y usted no las ha comprobado"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -24944,12 +25000,11 @@ msgstr "ninguna cuenta de aquí guarda sus reglas en su servidor"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "no account is a Zimbra account"
-msgstr "ninguna cuenta es una cuenta de Zimbra"
+msgstr ""
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "no account is an Exchange server account"
 msgstr "ninguna cuenta es una cuenta de servidor Exchange"
@@ -24985,10 +25040,22 @@ msgid "no account with id {account}"
 msgstr "no hay ninguna cuenta con el id {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "no hay ninguna cuenta con el id. {id}"
+
+#. why a command can't run
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book was opened by address"
+msgstr "no se abrió ninguna libreta de direcciones por dirección"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "no address book {address} is open"
+msgstr "no hay ninguna libreta de direcciones de {address} abierta"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -25121,6 +25188,11 @@ msgstr "esta firma no tiene la imagen {id}"
 #, fuzzy
 msgid "no picture {id} was put in this message"
 msgstr "no se insertó la imagen {id} en este mensaje"
+
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "no public folder is shown"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -25429,6 +25501,11 @@ msgid "private"
 msgstr "privado"
 
 #. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "public folders open under an Exchange server account"
+msgstr ""
+
+#. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "readOnly"
@@ -25584,9 +25661,8 @@ msgstr "establecer la importancia en {level}"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
 msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "llegaron varias claves distintas con el correo de {recipients} y de ninguna se sabe que sea suya: elija una en la ventana (la parada que abre Enviar), o importe su clave, o envíelo sin cifrar"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -25644,9 +25720,8 @@ msgstr "el tamaño está entre {min} KB y {max} KB"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
-#, fuzzy
 msgid "some Bcc recipients have their copy of this message already, so it can't be written again"
-msgstr "algunos destinatarios en CCO ya tienen su copia de este mensaje, así que no se puede volver a redactar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms/junk.rs
@@ -25665,6 +25740,12 @@ msgstr "el asunto contiene {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "el asunto o el cuerpo contiene {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_opened.rs
+#, fuzzy
+msgid "that account can't open an address book by address"
+msgstr "esa cuenta no puede abrir una libreta de direcciones por dirección"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -25853,7 +25934,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "la cuenta no tiene nombre de usuario ni dirección de correo para iniciar sesión"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_opened.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "la cuenta ya no existe"
@@ -26016,9 +26097,8 @@ msgstr "la conversación está expandida"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "the copy saved on the server before, not Encrypted, is being deleted there, and may stay among its deleted items for a while"
-msgstr "la copia guardada antes en el servidor, sin cifrar, se está eliminando allí, y puede seguir un tiempo entre sus elementos eliminados"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -26034,15 +26114,13 @@ msgstr "la descarga se detuvo antes de terminar"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "the draft is kept Encrypted on this computer, and can't be reopened to edit until MailCraft can decrypt"
-msgstr "el borrador se guarda cifrado en este equipo y no se puede reabrir para editarlo hasta que MailCraft pueda descifrar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "the draft is kept on this computer only, as you wrote it, not Encrypted"
-msgstr "el borrador se guarda solo en este equipo, tal como lo escribió, sin cifrar"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
@@ -26292,9 +26370,8 @@ msgstr "el mensaje es de texto sin formato; cámbielo primero a HTML"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
-#, fuzzy
 msgid "the message isn't Encrypted"
-msgstr "el mensaje no está cifrado"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -26388,15 +26465,13 @@ msgstr "la solicitud se perdió"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result is for another Zimbra server"
-msgstr "el resultado es de otro servidor Zimbra"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result is for another account"
-msgstr "el resultado es para otra cuenta"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26405,7 +26480,7 @@ msgid "the result would make this account keep more sync state than is taken in"
 msgstr "el resultado haría que esta cuenta guardara más estado de sincronización del que se admite"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "the result {why}"
 msgstr "el resultado {why}"
@@ -26838,9 +26913,8 @@ msgstr "la firma se editó como texto: su copia es la que se envía"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
-#, fuzzy
 msgid "the subject and the addresses aren't encrypted"
-msgstr "el asunto y las direcciones no se cifran"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
@@ -26970,9 +27044,8 @@ msgstr "ya hay una firma llamada «{to}»"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
 msgid "there is no Public key for {recipients}, so the message can't be Encrypted: remove them, import their keys, or send it unencrypted"
-msgstr "no hay clave pública para {recipients}, así que el mensaje no se puede cifrar: quítelos, importe sus claves o envíelo sin cifrar"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -27066,9 +27139,8 @@ msgstr "este Enviar y recibir era para el servidor {name} indicado antes"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs
-#, fuzzy
 msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
-msgstr "esta cuenta no envía correo desde aquí, así que sus mensajes no se pueden firmar digitalmente: desactive Firmar"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -27155,6 +27227,24 @@ msgid "this contacts folder can only be read"
 msgstr "esta carpeta de contactos es de solo lectura"
 
 #. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory came from a server {name} doesn't use now"
+msgstr "este directorio viene de un servidor que {name} ya no usa"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory carries a list of another account, not of {name}"
+msgstr "este directorio incluye una lista de otra cuenta, no de {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "this directory was for another account, not for {name}"
+msgstr "este directorio era de otra cuenta, no de {name}"
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "this download was for another account, not for {name}"
@@ -27186,9 +27276,8 @@ msgstr "no se puede acceder a este buzón a través de Microsoft Graph (MailboxN
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
-msgstr "este buzón no tiene espacio para otro mensaje cifrado"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -27258,9 +27347,8 @@ msgstr "este mensaje no está descargado: ábralo cuando esté en línea y vuelv
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
-#, fuzzy
 msgid "this message was Encrypted when it was sent, and can't be sent again from here until MailCraft can decrypt"
-msgstr "este mensaje estaba cifrado cuando se envió y no se puede volver a enviar desde aquí hasta que MailCraft pueda descifrar"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -27950,7 +28038,13 @@ msgid "{name} has declined this meeting."
 msgstr "{name} ha rechazado esta reunión."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_directory.rs
+#, fuzzy
+msgid "{name} has no Exchange server account it is opened through"
+msgstr "{name} no tiene una cuenta del servidor Exchange a través de la que se abre"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} has no Exchange server address that can be used"
 msgstr "{name} no tiene una dirección de servidor Exchange que se pueda usar"
@@ -27963,9 +28057,8 @@ msgstr "{name} no tiene una dirección de servidor JMAP que se pueda usar"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "{name} has no Zimbra server address that can be used"
-msgstr "{name} no tiene ninguna dirección de servidor Zimbra que se pueda usar"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/io.rs
@@ -28065,9 +28158,8 @@ msgstr "{name} no es una cuenta de Microsoft ni de servidor Exchange"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "{name} isn't a Zimbra account"
-msgstr "{name} no es una cuenta de Zimbra"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -28094,7 +28186,7 @@ msgid "{name} isn't among the Favorites"
 msgstr "{name} no está entre los favoritos"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "{name} isn't an Exchange server account"
 msgstr "{name} no es una cuenta de servidor Exchange"
@@ -29438,9 +29530,8 @@ msgstr "Cuenta de {service}"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
-#, fuzzy
 msgid "{size} · not encrypted"
-msgstr "{size} · sin cifrar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -29511,6 +29602,11 @@ msgid "{who} was added by a newer version of MailCraft, {then}"
 msgstr "{who} se agregó con una versión más reciente de MailCraft, {then}"
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "{why} The list is read at the next Send/Receive."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "{why} What came in before stays; import the file again for the rest."
@@ -29530,9 +29626,8 @@ msgstr "{why}. {n} cambios hechos aquí en él esperan en este equipo."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
-#, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
-msgstr "{why}: envíe este mensaje desde otra cuenta o guárdelo como borrador"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -29548,9 +29643,8 @@ msgstr "«{subject}» llegó de su servidor, pero no se pudo guardar en este equ
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
-#, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
-msgstr "«{subject}» se guarda cifrado y su mensaje cifrado no está en este equipo, así que no se puede reenviar como datos adjuntos"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29607,18 +29701,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
-
-#, fuzzy
-#~ msgid "The setting couldn't be changed."
-#~ msgstr "No se pudo cambiar el ajuste."
-
-#, fuzzy
-#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
-#~ msgstr "Se conserva en memoria hasta que se cierre MailCraft y nunca se guarda. Volver a enviar envía el mensaje que la espera."
-
-#, fuzzy
-#~ msgid "The smartcard {token} needs its PIN to add a Digital signature."
-#~ msgstr "La tarjeta inteligente {token} necesita su PIN para añadir una firma digital."
 
 #, fuzzy
 #~ msgid "Read-only"
@@ -30090,8 +30172,4 @@ msgstr "−Líneas"
 #~ msgid_plural "{n} messages will be deleted for good."
 #~ msgstr[0] "{n} mensaje se eliminará de forma definitiva."
 #~ msgstr[1] "{n} mensajes se eliminarán de forma definitiva."
-
-#, fuzzy
-#~ msgid "Double-click to open {name}; right-click to save it"
-#~ msgstr "Haga doble clic para abrir {name}; clic con el botón derecho para guardarlo"
 

@@ -17,6 +17,8 @@ mod account_tests;
 #[cfg(test)]
 mod address_book_tests;
 #[cfg(test)]
+mod ews_contact_tests;
+#[cfg(test)]
 mod folder_tests;
 #[cfg(test)]
 mod share_tests;
@@ -305,6 +307,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     if p::strings(v, "categories").is_some() {
         c.categories = super::category::spelled_all(s, c.origin.account, &c.categories, &[], c.origin.account)?;
     }
+    c.uid = super::remote::new_token(0, s.rev() ^ s.now().unsigned_abs().rotate_left(56));
     let id = s.mailbox.add_contact(c);
     contacts_remote::note_contact(&mut s.mailbox, id, None)?;
     s.mailbox.contact_place = Some(folder);
@@ -334,7 +337,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // The owner's edit confirms a contact an agent made or gave an address (#891); an agent's
     // edit doesn't, and leaves it as it was.
     c.by_agent = s.agent.is_some() && c.by_agent;
-    *s.mailbox.contact_mut(id)? = c;
+    *s.mailbox.contact_mut(id)? = c.clone();
     contacts_remote::note_contact(&mut s.mailbox, id, server)?;
     Ok(json!({"id": id}))
 }
@@ -369,6 +372,9 @@ fn arrange(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn delete(s: &mut Session, v: &Value) -> CmdResult {
+    // A contact the server keeps is deleted there by the next sync. Its local copy goes now,
+    // so it disappears from the list at once; the note below keeps a read of the server from
+    // bringing it back before the delete has gone out.
     let id = own_target(s, v)?;
     // The selection moves to the neighbour in the list.
     let order = sorted(s, &s.view.people_search);
@@ -504,7 +510,8 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
         Some((f, l)) => (f.trim().to_string(), l.trim().to_string()),
         None => (from.name.trim().to_string(), String::new()),
     };
-    let id = s.mailbox.add_contact(Contact { first, last, emails: vec![Labeled::new("work", from.email)], ..Default::default() });
+    let uid = super::remote::new_token(0, s.rev() ^ s.now().unsigned_abs().rotate_left(40));
+    let id = s.mailbox.add_contact(Contact { first, last, emails: vec![Labeled::new("work", from.email)], uid, ..Default::default() });
     s.sel.contact = Some(id);
     reveal(s, id);
     s.view.module = Module::People;

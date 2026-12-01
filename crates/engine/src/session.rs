@@ -1281,6 +1281,12 @@ pub struct Session {
     /// page of: an online archive's run, only ever in part, sweeps what these said is gone and
     /// nothing else (#1834 review). Cleared as [`Session::ews_run_cut`] is.
     pub(crate) ews_run_read: std::collections::HashMap<Id, std::collections::HashSet<String>>,
+    /// The first line said by the failed calendar, contacts and to-do read of each Exchange
+    /// server account's run now under way: that read comes in as a partial piece and leaves the
+    /// mail whole, so its line waits here till the run's last piece puts it in the status — a
+    /// clean mail piece alone would read "Up to date" over it. Cleared as [`Session::ews_run_cut`]
+    /// is, and asked for again with the next run.
+    pub(crate) ews_directory_said: std::collections::HashMap<Id, String>,
     /// The `Message-ID`s each account had before its run now under way brought new mail into its
     /// Inbox or Junk E-mail ([`crate::cmd::account::message_ids`]), as the run first needed them:
     /// kept for the run's later pieces, so that a second copy of one message in a later piece is
@@ -1357,6 +1363,9 @@ pub struct Session {
     /// The automatic replies of each account that signs in with Microsoft, as its server last
     /// said (`sync.applyAutomaticReplies`). The server's, read again each session: never saved.
     pub auto_replies: std::collections::HashMap<Id, crate::cmd::auto_replies::Known>,
+    /// What each Exchange server account's last listing of its public folders found, and whether
+    /// one is asked for (#1263): the organisation's, read again when asked. Never saved.
+    pub public_folders: std::collections::HashMap<Id, crate::cmd::public_folders::Listing>,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -1665,6 +1674,7 @@ impl Session {
             graph_index: Default::default(),
             ews_run_cut: Default::default(),
             ews_run_read: Default::default(),
+            ews_directory_said: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
             kept_for_now: Default::default(),
@@ -1687,6 +1697,7 @@ impl Session {
             pst_tops: HashMap::new(),
             server_search: Default::default(),
             auto_replies: Default::default(),
+            public_folders: Default::default(),
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
@@ -3822,6 +3833,7 @@ impl Session {
         self.graph_swept.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
+        self.ews_directory_said.clear();
         self.jmap_read.clear();
         self.auto_replies.clear();
         // When a calendar server was asked, and what of it was read, is of the old mailbox's accounts.
@@ -3830,6 +3842,7 @@ impl Session {
         self.dav_seen.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
+        self.public_folders.clear();
         self.openings = self.openings.wrapping_add(1);
         // What the sync driver remembered is the old mailbox's: its accounts' ids may name others.
         self.driver.reset();
@@ -4136,6 +4149,9 @@ impl Session {
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
         self.ews_run_read.clear();
+        // Not ews_directory_said: a failed directory read waits there for the run's last piece,
+        // and an undo between the pieces must not make the run's end say "Up to date" over it.
+        // A new run drops the entry and a replaced mailbox clears the map.
         self.run_had.clear();
         let mail = u.mail;
         let cur = Undo {

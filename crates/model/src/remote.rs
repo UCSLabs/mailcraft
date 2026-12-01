@@ -304,6 +304,9 @@ pub struct RemoteContact {
     /// The server's mark of this version of it ([`Origin::change_key`]).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub change_key: String,
+    /// Its vCard `UID`, when the server gives one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub uid: String,
     pub display_name: String,
     pub first: String,
     pub middle: String,
@@ -334,6 +337,7 @@ impl RemoteContact {
         RemoteContact {
             id: c.origin.id.clone(),
             change_key: c.origin.change_key.clone(),
+            uid: c.uid.clone(),
             display_name: c.display_name.clone(),
             first: c.first.clone(),
             middle: c.middle.clone(),
@@ -358,6 +362,7 @@ impl RemoteContact {
     pub fn tidy(&mut self) {
         self.id = key(&self.id);
         self.change_key = key(&self.change_key);
+        self.uid = line(&self.uid, MAX_KEY);
         for name in [
             &mut self.display_name,
             &mut self.first,
@@ -1008,7 +1013,6 @@ impl EventOutcome {
         self.op.tidy();
         self.remote = key(&self.remote);
         self.change_key = key(&self.change_key);
-        self.uid = line(&self.uid, MAX_KEY);
         self.error = line(&self.error, MAX_WHY);
         self.join_url = OnlineMeeting::clean_link(&self.join_url).unwrap_or_default();
         self.zone = line(&self.zone, 64);

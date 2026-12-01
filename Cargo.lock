@@ -3262,6 +3262,7 @@ dependencies = [
  "hmac 0.13.0",
  "log",
  "mailcraft-charset",
+ "mailcraft-mime",
  "mailcraft-mime-model",
  "mailcraft-model",
  "mailcraft-oab",

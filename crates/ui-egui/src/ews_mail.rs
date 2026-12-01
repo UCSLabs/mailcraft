@@ -170,7 +170,8 @@ impl MailApp {
     }
 
     /// The server of `account` turned its password down: the next Send/Receive asks for it again,
-    /// and no round by itself goes back until then. What the system remembered is no good either.
+    /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
+    /// then. What the system remembered is no good either.
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
         let account = self.ews_credential_account(account);
         self.passwords.remove(&account);
@@ -233,6 +234,9 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        // A read of the calendar alone may have been asked for before what this run sends: it is
+        // called off, and the run reads the calendar itself (#1274).
+        self.ews_calendar_stop();
         let sent = Some(secret.clone());
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let pieces = self.hand_ews(account, EwsJob { request, secret, cancel: self.services.sync_cancel.clone() })?;
@@ -321,6 +325,10 @@ impl MailApp {
                 // (Under the mailbox an online archive is of: File › Info shows the owner's card,
                 // and the archive signs in with the owner's trust, #1834 review.)
                 self.ews_certificate.insert(self.ews_credential_account(account), piece.untrusted.clone());
+            }
+            // The stretch of the calendar it read counts as read (#1274).
+            if let Some(directory) = piece.directory.as_deref() {
+                self.ews_calendar_send_receive_read(directory);
             }
             match apply_ews_mail(&mut self.session, piece) {
                 Ok(said) => {

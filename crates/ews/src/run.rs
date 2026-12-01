@@ -553,6 +553,40 @@ pub(crate) async fn sync_store<E: HttpExchange>(
             }
         }
     }
+    // The calendar, contacts and to-dos, in a run of their own after the mail: a part that fails
+    // does not make the mail fail, and the next run asks again.
+    // A server that told the mail to wait gets no directory requests either — it just said so.
+    if let Some(directory) = request.directory.as_deref().filter(|_| !out.auth_refused && !out.stopped && out.busy_for.is_none()) {
+        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        // What a failed directory read left out is said with the directory itself, which was
+        // just handed over with its own errors: it must not reach the mail's `whole` — that
+        // decides whether the server's gone mail may be removed here — nor its errors, which
+        // would make a complete mail read look like a failed one. Only what concerns the whole
+        // server travels on: a sign-in turned down, a server asking to be left alone.
+        if result.auth_refused {
+            out.auth_refused = true;
+        }
+        if let Some(seconds) = result.busy_for {
+            out.busy_for = Some(seconds);
+        }
+        // A stop pressed while the directory was being read was answered there — the directory
+        // run just ends early. Say it here too, or the terminal result would report a run that
+        // was stopped as one that finished.
+        if cancel.load(Ordering::Relaxed) {
+            out.stop(Stop::Cancelled);
+        }
+        log::info!(
+            "ews directory: {} calendars, {} event lists, {} contacts, {} to-dos, {} calendar changes, {} contact changes, {} to-do changes",
+            result.calendars.as_ref().map_or(0, |list| list.calendars.len()),
+            result.events.len(),
+            result.contacts.iter().map(|list| list.contacts.len()).sum::<usize>(),
+            result.tasks.as_ref().map_or(0, |list| list.tasks.len()),
+            result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
+            result.contacts_uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
+            result.tasks_uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
+        );
+        emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
+    }
     // Then the conversations of mail listed before they were asked for (#795), unless the run was
     // stopped or the server asked to be left alone. Never worth failing the run for. (A run that
     // only goes up reads nothing, whatever else the request carries.)

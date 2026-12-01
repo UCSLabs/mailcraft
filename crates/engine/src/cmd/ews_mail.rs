@@ -237,6 +237,15 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
         .take(MAX_EWS_STATES)
         .map(|server| EwsFolderState { folder: server.id.clone(), state: server.sync_state.clone() })
         .collect();
+    // The calendar, contacts and to-dos after the mail: a full run only (not an Inbox pass or a
+    // light look), so that the lists on screen stay current without holding mail up. The calendar
+    // a month back and a year ahead (#1274). An online archive has no directory of its own — its
+    // owner's run reads the one the archive lives in — so an archive account is left out here.
+    if !light && !request.inbox_pass && !mb.account(account).is_some_and(|a| a.is_archive()) {
+        use super::ews_directory::{Part, ews_directory_request, send_receive_stretch};
+        let (from, to) = send_receive_stretch(s);
+        request.directory = Some(Box::new(ews_directory_request(s, account, Some(from), Some(to), Part::Whole, false)?));
+    }
     // The conversation ids of mail listed before they were asked for, in a run of every folder (#795).
     if !light {
         request.threads = super::thread_ids::to_ask(mb, account);
@@ -289,6 +298,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     if !request.inbox_pass && !request.push_only {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
+        s.ews_directory_said.remove(&account);
     }
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
 }
@@ -520,7 +530,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
     let account = result.account;
     let name = receiving(&s.mailbox, account, &result.email, &result.url)?;
-    let (result, cut) = ews_down::bounded(result);
+    let (mut result, cut) = ews_down::bounded(result);
     if ews_down::state_bytes_after(&s.mailbox, account, &result) > MAX_EWS_STATE_BYTES {
         // (The sync states kept for one account are held to a total, as one is held to a size: a
         // piece that would go over is refused whole, and what it was for is read again.)
@@ -622,6 +632,37 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     s.graph_index = index;
     down.end_piece(s, account, result.partial);
+    // The calendar, contacts and to-dos the run brought after its mail. A part that goes wrong is
+    // said and leaves the mail it brought as it is.
+    let mut directory_auth = false;
+    if let Some(directory) = &result.directory {
+        match super::ews_directory::apply_ews_directory(s, directory) {
+            Ok(applied) => {
+                let lines: Vec<String> = applied
+                    .get("errors")
+                    .and_then(Value::as_array)
+                    .map(|all| all.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                    .unwrap_or_default();
+                // A failed directory read comes as a partial piece and leaves the mail whole:
+                // its first line waits for the run's last piece, which says it in the status —
+                // a clean mail piece alone would read "Up to date" over it.
+                match lines.first().cloned() {
+                    Some(first) => s.ews_directory_said.insert(account, first),
+                    None => s.ews_directory_said.remove(&account),
+                };
+                errors.extend(lines);
+                directory_auth = applied.get("authRefused").and_then(Value::as_bool).unwrap_or(false);
+            }
+            Err(e) => {
+                let line = e.to_string();
+                s.ews_directory_said.insert(account, line.clone());
+                errors.push(line);
+            }
+        }
+    }
+    if directory_auth {
+        result.auth_refused = true;
+    }
     // A rule moved new mail out of the account (#567): there is no going back past it
     // ([`super::graph_mail::apply_graph_mail`] says why).
     if down.left > 0 {
@@ -706,6 +747,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         timings: Some(&result.timings),
     };
     s.sync_progress.take(account, piece);
+    // A directory read that failed earlier in this run is said in the end too: its mail stayed
+    // whole and is swept as such, but the status must not read "Up to date" over the failure.
+    if !result.partial
+        && let Some(line) = s.ews_directory_said.remove(&account)
+    {
+        errors.push(line);
+    }
     let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if !result.partial {
         // What the server refused in this run, said once, ahead of anything else.

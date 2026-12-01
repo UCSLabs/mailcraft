@@ -548,7 +548,8 @@ fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Group>) {
     }
     // Only a new press that is the main window's: not the repeats of an Enter that closed a dialog
     // (#406).
-    if app.session.sel.contact.is_some() && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
+    let editable = app.session.sel.contact.and_then(|id| app.session.mailbox.contact(id)).is_some_and(|contact| contact_writable(app, contact));
+    if editable && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
         let _ = app.run("people.edit", json!({}));
     }
 }
@@ -689,7 +690,7 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         app.people_picked.clear();
         let _ = app.run("people.select", json!({"id": id}));
     }
-    if resp.double_clicked() && !command {
+    if resp.double_clicked() && !command && contact_writable(app, &c) {
         let _ = app.execute("people.select", json!({"id": id}));
         let _ = app.run("people.edit", json!({}));
     }
@@ -699,6 +700,7 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         let _ = app.execute("people.select", json!({"id": id}));
     }
     let (favorite, has_email) = (c.favorite, c.address().is_some());
+    let writable = contact_writable(app, &c);
     let several = picked && app.people_picked.len() >= 2;
     resp.context_menu(|ui| {
         ui.set_min_width(200.0);
@@ -717,7 +719,9 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
             let _ = app.run("people.email", json!({"id": id}));
             ui.close();
         }
-        mi(ui, app, "Edit", "people.edit", json!({}));
+        if writable {
+            mi(ui, app, "Edit", "people.edit", json!({}));
+        }
         ui.separator();
         mi(ui, app, if favorite { "Remove from Favorites" } else { "Add to Favorites" }, "people.favorite", json!({"id": id}));
         // (Off with Edit and Delete for a contact of a folder that can only be read.)
@@ -743,7 +747,9 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         let ids = if several { app.people_picked.clone() } else { vec![id] };
         mi(ui, app, "Move to Contacts Folder…", "people.moveToFolder", json!({"ids": ids}));
         mi(ui, app, "Export…", "file.exportContacts", json!({"ids": [id]}));
-        mi(ui, app, "Delete", "people.delete", json!({"id": id}));
+        if writable {
+            mi(ui, app, "Delete", "people.delete", json!({"id": id}));
+        }
     });
 }
 
@@ -861,16 +867,28 @@ pub(crate) fn chips(app: &MailApp, ui: &mut Ui, account: Id, categories: &[Strin
     });
 }
 
+/// Whether the contact's contacts folder lets this account change it. A contact kept here is
+/// left to the command (and then the server) to decide.
+pub(crate) fn contact_writable(app: &MailApp, c: &Contact) -> bool {
+    if c.origin.account == 0 {
+        return true;
+    }
+    // A contact in one of the account's contacts folders: the folder says whether it may be
+    // changed here (#1917).
+    !mailcraft_engine::cmd::contacts_remote::read_only(&app.session.mailbox, c)
+}
+
 fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     let id = c.id;
+    let writable = contact_writable(app, c);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
         if c.address().is_some() && widgets::primary_button(ui, tl!("Email"), true).clicked() {
             let _ = app.run("people.email", json!({"id": id}));
         }
         // The card shows the selected contact, so Edit opens its form. Edit and Delete are off for
-        // a contact of a folder that can only be read (#1917).
-        if widgets::icon_text_button(ui, "edit", tl!("Edit"), app.enabled("people.edit")).clicked() {
+        // a contact of a folder that can only be read (#1917), or one whose address book is gone.
+        if widgets::icon_text_button(ui, "edit", tl!("Edit"), writable && app.enabled("people.edit")).clicked() {
             let _ = app.run("people.edit", json!({}));
         }
         let tip = if c.favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
@@ -883,7 +901,7 @@ fn card_actions(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         {
             let _ = app.run("people.moveToFolder", json!({"ids": [id]}));
         }
-        if widgets::icon_text_button(ui, "delete", tl!("Delete"), app.enabled("people.delete")).clicked() {
+        if widgets::icon_text_button(ui, "delete", tl!("Delete"), writable && app.enabled("people.delete")).clicked() {
             let _ = app.run("people.delete", json!({"id": id}));
         }
     });
@@ -946,6 +964,8 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
         FolderOwner::Person(address) if f.is_main() => {
             return crate::i18n::fmt(tl!("{person}'s shared contacts"), &[("person", &who(mailbox, address))]);
         }
+        // (A public folder's name already carries the folders it lies in.)
+        FolderOwner::Public => return one_line(&f.name, 80).to_string(),
         FolderOwner::Own => widgets::place_name(mailbox, f.account),
         FolderOwner::Mailbox(address) | FolderOwner::Person(address) => who(mailbox, address),
     };
@@ -968,7 +988,7 @@ fn who(mailbox: &Mailbox, address: &str) -> String {
 /// Whether the contact is in a folder its account may only read (`contacts_remote::changeable`):
 /// the card says so beside whose it is, before Edit or Delete is tried.
 fn read_only_here(app: &MailApp, c: &Contact) -> bool {
-    mailcraft_engine::cmd::contacts_remote::read_only(&app.session.mailbox, c)
+    !contact_writable(app, c)
 }
 
 /// Kept in: the contact's contacts folder, whether it can only be read, and whether a change to
