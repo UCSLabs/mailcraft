@@ -1114,11 +1114,42 @@ pub(crate) mod kit {
         /// Lay the bar out across `ui`, for the window numbered `window`. `menu` lists what is
         /// under the `▾` of the button with the key it is given. Answers the key of the button
         /// that was clicked.
+        /// Set while a window inside the main one in the card look is laid out, whose bar then has
+        /// its × at the end (the window has no line of its own for its title, as the design has
+        /// it): by the window's number.
+        pub fn close_here(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_close_here", window))
+        }
+
+        /// Set when the × at the end of the bar was clicked: by the window's number.
+        pub fn closed(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_closed", window))
+        }
+
+        /// The room the × takes at the end of the bar.
+        const CLOSE_ROOM: f32 = 40.0;
+
         pub fn show(ui: &mut Ui, hit: &mut HitMap, window: u64, items: &[Item], menu: &mut dyn FnMut(&mut Ui, &'static str)) -> Option<&'static str> {
             let t = Tokens::get(ui.ctx());
             let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), HEIGHT), Sense::hover());
             ui.painter().rect_filled(strip, 0.0, t.tab_strip);
-            let sheet = Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE, strip.min.y + OVER + BAND_H));
+            let closable = ui.data(|d| d.get_temp::<bool>(close_here(window))).unwrap_or(false);
+            let room = if closable { CLOSE_ROOM } else { 0.0 };
+            let sheet =
+                Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE - room, strip.min.y + OVER + BAND_H));
+            if closable {
+                let button = Rect::from_center_size(pos2(strip.max.x - SIDE - room / 2.0, sheet.center().y), vec2(28.0, 28.0));
+                let resp = ui.interact(button, ui.scope_id().with(("window_bar_close", window)), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+                hit.add("windowClose", window, button);
+                if resp.hovered() {
+                    ui.painter().rect_filled(button, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(button.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+                if resp.on_hover_text(tl!("Close")).clicked() {
+                    ui.data_mut(|d| d.insert_temp(closed(window), true));
+                }
+            }
             // In the dark the sheet stands out by itself; on a light window it needs its edge.
             let line = t.ribbon_edge;
             ui.painter().rect(sheet, t.sheet_radius, t.ribbon, line, egui::StrokeKind::Inside);

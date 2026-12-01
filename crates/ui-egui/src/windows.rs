@@ -1481,12 +1481,22 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
     let id = window.id;
     let mut close = false;
     let title = window.title.clone();
+    // An appointment's, a task's or a contact's window in the card look has no line of its own
+    // for its title: its × is at the end of its bar, as the design has it.
+    let in_bar = cards && window.what.form().is_some();
+    if in_bar {
+        ctx.data_mut(|d| d.insert_temp(crate::forms::kit::bar::close_here(id), true));
+    }
     let response = inner.show(ctx, |ui| {
-        if cards && card_window_head(ui, &t, &title) {
+        if cards && !in_bar && card_window_head(ui, &t, &title) {
             closed_by_hand = true;
         }
         close = frame(app, ui, window, wish, false, false);
     });
+    if in_bar {
+        ctx.data_mut(|d| d.remove::<bool>(crate::forms::kit::bar::close_here(id)));
+        closed_by_hand |= ctx.data_mut(|d| d.remove_temp::<bool>(crate::forms::kit::bar::closed(id))).unwrap_or(false);
+    }
     if closed_by_hand {
         shown = false;
     }
@@ -2392,9 +2402,28 @@ mod tests {
         assert_eq!(windows(&mut narrow)[0]["dirty"], true);
     }
 
+    /// In the card look an appointment's window has no line of its own for its title: its × is
+    /// at the end of its bar, as the design has it, and closes it (asking first when it has
+    /// changes). A message's window keeps its title's line.
+    #[test]
+    fn the_card_looks_item_window_closes_from_its_bar() {
+        let mut harness = window(app());
+        let w = open(&mut harness, json!({"new": "appointment", "start": "2026-10-16T10:00"}));
+        let close = harness.state().hit.rect("windowClose", w).expect("the × in the bar");
+        let more = bar_rect(&harness, w, "more").or_else(|| bar_rect(&harness, w, "save")).unwrap();
+        assert!(close.min.x > more.max.x && (close.center().y - more.center().y).abs() < 2.0, "{close:?} at the end of the bar, after {more:?}");
+        harness.get_by_label("Close window").click();
+        harness.run_steps(4);
+        assert!(windows(&mut harness).as_array().is_some_and(Vec::is_empty), "closed: nothing in it to save");
+    }
+
     #[test]
     fn inviting_people_makes_it_a_meeting_and_send_makes_the_meeting() {
-        let mut harness = window(app());
+        // (In Classic Light, whose bar has room for every button named below at this width: the
+        // card look's has its window's × at its end, `the_card_looks_item_window_closes_from_its_bar`.)
+        let mut a = app();
+        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+        let mut harness = window(a);
         let count = harness.state().session.mailbox.events.len();
         let w = open(&mut harness, json!({"new": "appointment", "start": "2026-10-16T10:00"}));
         type_text(&mut harness, "Roadmap");

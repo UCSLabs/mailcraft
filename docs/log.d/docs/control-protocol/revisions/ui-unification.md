@@ -2,3 +2,4 @@
 | 2026-11-30 | minor | `ui.searchKeyword`: the Search tab's buttons, a keyword added to the search in the box or taken out again |
 | 2026-12-01 | minor | `ui.backstage` takes `account`: File › Info opens on that account, which the light and dark themes show one at a time with a choice of account above it; its answer says which |
 | 2026-12-01 | minor | In the card look a message being written has the tabs File, Message, Insert, Format Text (with Review's proofing; `ui.tab` Review opens it) and Options alone; its lines of recipients show chips while they haven't the keyboard (`recipientChips`, `recipientChipRemove`); an empty Cc is a link on the To line (`composeShowCc`), beside Bcc's (`composeShowBcc`) |
+| 2026-12-01 | patch | `windowClose`: in the card look an appointment's, a task's or a contact's window inside the main one has its × at the end of its bar, without a line for its title |
