@@ -1146,6 +1146,12 @@ msgstr "Megosztott postafiók hozzáadása"
 msgid "Add Shared Mailbox…"
 msgstr "Megosztott postafiók hozzáadása…"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Add a Cc line"
+msgstr "Másolat sor hozzáadása"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy

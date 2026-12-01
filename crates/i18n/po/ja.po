@@ -1145,6 +1145,12 @@ msgstr "共有メールボックスの追加"
 msgid "Add Shared Mailbox…"
 msgstr "共有メールボックスの追加…"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Add a Cc line"
+msgstr "CC 行を追加"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy

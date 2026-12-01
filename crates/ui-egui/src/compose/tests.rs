@@ -856,8 +856,10 @@ fn a_long_to_line_takes_a_click_at_its_end() {
     key(&mut h, Key::Backspace);
     assert_eq!(to(&h), before[..before.len() - 1]);
     assert!(!h.state().bcc_shown());
-    // The Bcc link still works, just past the line's end.
-    click(&mut h, egui::pos2(line.max.x + 30.0, line.center().y));
+    // The Bcc link still works, past the line's end (after the card look's Cc link).
+    let bcc = h.state().hit.rect("composeShowBcc", 0).expect("the Bcc link");
+    assert!(bcc.min.x > line.max.x, "{bcc:?} past {line:?}");
+    click(&mut h, bcc.center());
     assert!(h.state().bcc_shown());
     // And the body takes the keyboard when clicked.
     let body = h.state().hit.rect("composeBody", 0).unwrap();
@@ -890,7 +892,9 @@ fn picks_then_types_in_the_body(opened: Opened, line: usize, mouse: bool) {
         Opened::ReplyHtml => a.execute("mail.reply", json!({"id": html(&a)})).map(drop).unwrap(),
         Opened::ForwardHtml => a.execute("mail.forward", json!({"id": html(&a)})).map(drop).unwrap(),
     }
+    // (Every line shown: the card look has an empty Cc as a link, as Bcc.)
     a.compose_bcc.extend(a.session.compose_id());
+    a.compose_cc.extend(a.session.compose_id());
     let mut h = window(a);
     let quoted = matches!(opened, Opened::ReplyHtml | Opened::ForwardHtml);
     assert_eq!(h.state().session.compose.as_ref().unwrap().quote.is_some(), quoted, "{opened:?}");

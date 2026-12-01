@@ -1826,6 +1826,9 @@ pub struct MailApp {
     pub(crate) search_box_shown: bool,
     /// The messages being written whose Bcc line is shown, by their ids (#286).
     pub(crate) compose_bcc: std::collections::HashSet<u64>,
+    /// The messages being written whose Cc line is shown in the card look, which has an empty Cc
+    /// as a link on the To line, by their ids.
+    pub(crate) compose_cc: std::collections::HashSet<u64>,
     /// The message being written whose body takes the keyboard back at its next frame (after a
     /// ribbon button or a dialog changed its text), by its id (#286).
     pub(crate) body_focus_wanted: Option<u64>,
@@ -2285,6 +2288,7 @@ impl MailApp {
             advanced_search: None,
             search_box_shown: false,
             compose_bcc: Default::default(),
+            compose_cc: Default::default(),
             body_focus_wanted: None,
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
@@ -3120,6 +3124,7 @@ impl MailApp {
         // (What is remembered of a message being written goes with it.)
         let open: std::collections::HashSet<u64> = self.session.all_composing().map(|c| c.id).collect();
         self.compose_bcc.retain(|id| open.contains(id));
+        self.compose_cc.retain(|id| open.contains(id));
         if r.is_ok() && composing != windows::compose_window::pane_compose(self).is_some() {
             self.ui.tab = if composing { "Home".into() } else { "Message".into() };
             self.ui.backstage = false;
