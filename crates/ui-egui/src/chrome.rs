@@ -611,7 +611,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
                             // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.syncing()
+                            if app.stoppable()
                                 && ui
                                     .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
                                     .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))

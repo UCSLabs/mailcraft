@@ -19,6 +19,10 @@
 //!   given, never with a private key of its own: the owner's key holder (gpg-agent, which keeps
 //!   the private key) signs the digest it is handed, and what it gives back is checked against
 //!   the key before it is written. [`signing_keys`] reads which of the owner's keys may sign.
+//! - [`encrypt`] writes an OpenPGP message of a MIME entity for the recipients' Public keys
+//!   (RFC 9580 §10.3, for RFC 3156 §4), using only Public keys and the random numbers the caller
+//!   hands in; [`can_encrypt_to`] says whether a kept key may be encrypted to, and
+//!   [`encryption_certificates`] finds the owner's own keys that may be.
 //!
 //! The cryptography is rPGP's (`pgp`, MIT OR Apache-2.0); the MIME around it, the armour and the
 //! Cleartext Signature Framework are read here, from RFC 2045/2046, RFC 3156 and RFC 9580, so
@@ -30,6 +34,8 @@
 mod armour;
 mod autocrypt;
 mod check;
+mod decrypt;
+mod encrypt;
 mod keys;
 mod mime;
 pub mod secret;
@@ -41,6 +47,10 @@ mod armour_tests;
 mod autocrypt_tests;
 #[cfg(test)]
 mod coverage_tests;
+#[cfg(test)]
+mod decrypt_tests;
+#[cfg(test)]
+mod encrypt_tests;
 #[cfg(test)]
 #[path = "fixtures_tests.rs"]
 mod fixtures;
@@ -61,6 +71,11 @@ mod vector_tests;
 
 pub use autocrypt::{Autocrypt, parse_autocrypt};
 pub use check::{CantCheck, Checked, Coverage, Issuer, NotVerified, Outcome, Signer};
+pub use decrypt::{
+    AgentRequest, DecryptError, DecryptionKey, EncryptedMessage, Esk, MAX_DECRYPTION_KEYS, MAX_PLAINTEXT, Plaintext, Recipient, SessionKey,
+    agent_request, decryption_keys, encrypted_message, read_opened, session_key,
+};
+pub use encrypt::{Certificate, EncryptError, MAX_ENCRYPTED_BYTES, MAX_RECIPIENTS, can_encrypt_to, encrypt, encryption_certificates};
 pub use keys::{Fingerprint, KeyId, KeyRing, PublicKey};
 pub use sign::{AgentKey, HashAlgorithm, SignError, SignatureValue, SigningKey, sign_detached, signing_keys};
 
@@ -125,13 +140,46 @@ pub fn verify(original: &[u8], from: &str, keys: &KeyRing, now: u64, verified: i
     let (headers, body) = mime::split(original);
     let mut checked = find(&headers, body, &mut Vec::new(), &cx)?;
     if !checked.coverage.whole {
-        checked.outcome = match checked.outcome {
-            Outcome::Verified(signer) => Outcome::Valid { signer, why: NotVerified { partly_signed: true, ..NotVerified::default() } },
-            Outcome::Valid { signer, why } => Outcome::Valid { signer, why: NotVerified { partly_signed: true, ..why } },
-            other => other,
-        };
+        checked.outcome = partly(checked.outcome);
     }
     Some(checked)
+}
+
+/// What a good signature over part of a message reads as: at best [`Outcome::Valid`], with
+/// [`NotVerified::partly_signed`].
+fn partly(outcome: Outcome) -> Outcome {
+    match outcome {
+        Outcome::Verified(signer) => Outcome::Valid { signer, why: NotVerified { partly_signed: true, ..NotVerified::default() } },
+        Outcome::Valid { signer, why } => Outcome::Valid { signer, why: NotVerified { partly_signed: true, ..why } },
+        other => other,
+    }
+}
+
+/// Checks the Digital signature packets `signatures` (binary) that came inside an Encrypted
+/// message over the `data` it opened to ([`Plaintext`]): as [`verify`] checks any other, with the
+/// same keys, time and trust. The signature covers what was encrypted, so it is
+/// [`Coverage::whole`] of the message unless `whole` is false (an inline message with text around
+/// the encrypted block, which nobody signed).
+pub fn verify_inside(
+    signatures: &[u8],
+    data: &[u8],
+    from: &str,
+    keys: &KeyRing,
+    now: u64,
+    whole: bool,
+    verified: impl Fn(&Fingerprint, &str) -> bool,
+) -> Checked {
+    let cx = check::Context {
+        from: mime::address(from),
+        keys,
+        now,
+        verified: &verified,
+        verifications: std::cell::Cell::new(0),
+        data_passes: std::cell::Cell::new(0),
+    };
+    let outcome = check::check(signatures, data, &cx);
+    let outcome = if whole { outcome } else { partly(outcome) };
+    Checked { outcome, coverage: Coverage { whole, path: Vec::new(), span: None } }
 }
 
 /// The part of `original` at `path` ([`Coverage::path`]): as [`verify`] goes down, the first part

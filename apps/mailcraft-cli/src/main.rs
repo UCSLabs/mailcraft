@@ -96,6 +96,19 @@ fn open_or_new(path: &str) -> Result<Session, String> {
     Ok(s)
 }
 
+/// The lock the window takes on a mailbox file (#517): held by what is returned, for as long as
+/// it lives. A file another MailCraft or MCP server holds is refused (#2184).
+fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
+    mailcraft_engine::mailbox_lock::lock(std::path::Path::new(path)).map_err(|_| {
+        format!("{path} is open in MailCraft or in another MCP server. To share it, start the app with `mailcraft --control <port>` and use `mailcraft-cli mcp --connect 127.0.0.1:<port>`")
+    })
+}
+
+/// `a` and `b` name one file (whatever the spelling or link), as `file.saveAs` takes them.
+fn same_file(a: &str, b: &str) -> bool {
+    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
 fn sample() -> Session {
     let now = mailcraft_time::now();
     trusting(Session::new(mailcraft_engine::sample::mailbox(now, mailcraft_time::local_offset_minutes(now))))
@@ -227,10 +240,20 @@ const SOMEONE_ELSE: &str = "sync: you signed in as somebody other than this acco
 /// How long `list --query` reads bodies before it says what it left: a run nobody waits on.
 const CLI_SEARCH_TIME: std::time::Duration = std::time::Duration::from_secs(300);
 
+/// Before `sync` asks anything of a server: what waits in the Outbox that can't go (a message kept
+/// Encrypted, one whose send got no answer) is held with why, as every run of the window's does
+/// (#30 part 7).
+fn hold_before_sync(s: &mut Session, account: mailcraft_model::Id) {
+    if let Some(said) = s.send_hold_unanswered(account) {
+        eprintln!("sync: {said}");
+    }
+}
+
 /// `sync` for an account kept in step through Microsoft Graph: the folder changes made here go
 /// up and the folders are listed. The token for Graph is taken from `MAILCRAFT_ACCESS_TOKEN`, or
 /// the owner signs in on Microsoft's page (for Graph, with `Mail.ReadWrite`).
 fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Result<(), Failure> {
+    hold_before_sync(s, account);
     let request = mailcraft_engine::cmd::graph_mail::graph_mail_request(s, account)?;
     // (The token for the contacts, #1917: the one given, or one of their own from the sign-in.)
     let (mut contacts_token, mut contacts_consent) = (None, false);
@@ -538,6 +561,11 @@ fn run(args: &[String]) -> Result<(), Failure> {
         }
         "run" => {
             positionals("run", &rest, &[value("--file"), flag("--sample"), value("--cmd"), value("--save"), flag("--print")])?;
+            // Saving over the file it opened takes its lock (#2184), as the window does.
+            let _held = match (arg_value(&rest, "--file"), arg_value(&rest, "--save")) {
+                (Some(f), Some(out)) if same_file(&f, &out) => hold(&f)?,
+                _ => None,
+            };
             let mut s = match (arg_value(&rest, "--file"), rest.iter().any(|a| a == "--sample")) {
                 (Some(f), _) => open(&f)?,
                 (None, true) => sample(),
@@ -593,6 +621,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
             if s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Microsoft) {
                 return sync_graph(&mut s, account, path);
             }
+            hold_before_sync(&mut s, account);
             let mut request = mailcraft_engine::cmd::account::sync_request(&s, account)?;
             // Secrets come from the environment or a sign-in, never from the command line (which
             // other users can list).
@@ -719,6 +748,11 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "mcp" => {
             positionals("mcp", &rest, &[value("--connect"), value("--file"), flag("--sample"), value("--files"), value("--allow")])?;
             let allow = allow_classes(&rest)?;
+            // Held until the server ends (a client that hangs up included).
+            let _held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
+                (None, Some(f)) => hold(&f)?,
+                _ => None,
+            };
             let files = match arg_value(&rest, "--files") {
                 Some(dir) => Some(mailcraft_mcp::files::FilesDir::new(std::path::Path::new(&dir)).map_err(|e| format!("mcp: {e}"))?),
                 None => None,
@@ -762,6 +796,8 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod folder_kinds_tests;
+#[cfg(test)]
+mod sync_hold_tests;
 
 #[cfg(test)]
 mod tests {

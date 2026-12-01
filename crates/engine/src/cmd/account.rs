@@ -822,7 +822,28 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.placeholder() == Some(id) {
         return Err(fail("there is no account to remove"));
     }
+    // A message being written that goes Encrypted under its account's setting keeps that, moved to
+    // another account as it is by the removal (as `compose.set` keeps it): never sent in the clear
+    // because its account went (CodeRabbit on #1116).
+    let encrypting: Vec<(Id, Id)> = s
+        .compose
+        .iter()
+        .chain(s.composing.iter())
+        .filter(|c| c.encrypt.is_none())
+        .filter(|c| {
+            matches!(
+                super::encrypting::will_encrypt(s, c),
+                super::encrypting::Will::Encrypted { .. } | super::encrypting::Will::Conflict { .. } | super::encrypting::Will::Refused(_)
+            )
+        })
+        .map(|c| (c.id, c.account))
+        .collect();
     let left = remove_with_content(s, id)?;
+    for c in s.compose.iter_mut().chain(s.composing.iter_mut()) {
+        if encrypting.iter().any(|(at, was)| *at == c.id && (*was != c.account || s.mailbox.account(c.account).is_none())) {
+            c.encrypt = Some(true);
+        }
+    }
     super::people::forget_here(s);
     if s.mailbox.folder(s.view.folder).is_none() {
         s.view.folder = s.mailbox.default_account().and_then(|a| s.mailbox.folder_of_kind(a.id, FolderKind::Inbox)).unwrap_or(0);
@@ -1030,7 +1051,13 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let (ops, _) = remote_ops(s, account, MAX_OPS);
     let (places, _) = place_ops(s, account, MAX_PLACES);
     // What is sent goes whole: the files a message keeps on disk are read for it.
-    let outbox = s.loaded_outbox(outbox).into_iter().map(|m| super::signing::decided(&s.mailbox, m)).collect();
+    // (Never one kept as Encrypted bytes: it holds a note where its text was, #30 part 7.)
+    let outbox = s
+        .loaded_outbox(outbox)
+        .into_iter()
+        .filter(|m| !super::encrypting::kept_encrypted(m))
+        .map(|m| super::signing::decided(&s.mailbox, m, s.now()))
+        .collect();
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest { account: a.clone(), folders, outbox, max_per_folder: s.prefs.sync_limit, ops, places, gmail_moves, ..Default::default() })
 }
@@ -1329,6 +1356,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server()).map(|a| a.id))
         .ok_or_else(|| fail("no account is connected to a mail server"))?;
+    super::graph_send::hold_kept_encrypted(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
         let mut req = serde_json::to_value(super::graph_mail::graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))?;
@@ -1581,6 +1609,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || deleted_meanwhile
         || !result.deleted.is_empty()
         || !result.sent.is_empty()
+        // (A Bcc recipient's own message that went is a sending too: an undo that put back the
+        // message as it was before would send it to them again, CodeRabbit on #1116.)
+        || !result.blind_sent.is_empty()
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
@@ -1588,11 +1619,16 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);
     let mb = &mut s.mailbox;
-    let sent = file_sent(mb, account, result, clock.now);
+    let sent = file_sent(mb, account, result, clock.now, s.interface_language);
     // Handed to the outgoing server, and the answer lost: it may have gone (AU3-26). (The run
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
+    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
+    // try sends only the rest.
+    for (id, addresses) in &result.blind_sent {
+        super::graph_send::note_blind_sent(mb, account, *id, addresses);
+    }
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();
@@ -1709,7 +1745,7 @@ impl OnServer {
 /// each): a message of the account's that is in Sent Items and not on the server yet is marked
 /// all the same. One whose copy didn't get to the server after all (`unfiled`) is no longer
 /// expected there. Returns how many were sent.
-pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now: i64) -> usize {
+pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now: i64, lang: mailcraft_i18n::Lang) -> usize {
     let (Some(outbox), Some(sent_items)) = (mb.folder_of_kind(account, FolderKind::Outbox), mb.folder_of_kind(account, FolderKind::Sent)) else {
         return 0;
     };
@@ -1721,9 +1757,44 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         }
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
+            // Encrypted under the account's setting, which the message itself doesn't record: the
+            // run went as the plan says, and the plan is made again here the same way, so that a
+            // message the run Encrypted is never kept in the clear when what it went as didn't
+            // come back (CodeRabbit on #1116).
+            let by_account = mb.message(*id).filter(|m| m.encrypt.is_none() && m.encrypt_with.is_none()).cloned().is_some_and(|m| {
+                mb.account(account).is_some_and(|a| a.encryption.when_possible) && super::encrypting::decided(mb, m, now).encrypt_with.is_some()
+            });
             // Sent: it isn't to be signed again (its signed copy is the server's, #30).
             if let Ok(m) = mb.message_mut(*id) {
+                // (Encrypted at Send, and what it went as isn't here: the run's slot for it was lost,
+                // as with a copy of the message read again from the file. Never kept in the clear.)
+                let protected = by_account || m.encrypt_with.is_some() || m.encrypt == Some(true);
                 m.sign_with = None;
+                m.encrypt_with = None;
+                // An Encrypted message is kept as it went (#30 part 7): the Encrypted message,
+                // never the clear text it was made from, so that a copy moved to another account
+                // or an archive carries that too. What it says until it can be decrypted here
+                // (part 6) is a note.
+                let sealed = m.sealed.take();
+                if sealed.is_some() || protected {
+                    // (Without its Encrypted bytes, it keeps what it was, who it went to and when,
+                    // and the note: the server's copy in Sent Items is the Encrypted message,
+                    // review of #1116.)
+                    // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
+                    // Again never take the note for its text, CodeRabbit on #1116.)
+                    m.sealed_draft = sealed.is_none();
+                    m.original = sealed;
+                    m.body = mailcraft_model::Body {
+                        text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
+                        html: None,
+                    };
+                    m.attachments.clear();
+                    m.hidden_text.clear();
+                    m.blind_copies.clear();
+                    // (Nor is its clear body read back from where the store keeps it, CodeRabbit
+                    // on #1116.)
+                    m.kept = None;
+                }
             }
             // Sent, it is no draft any more, however it got into the Outbox: a draft moved in
             // and let go with Send Again was one still (#1748), and the server's copy isn't one.
@@ -2327,6 +2398,7 @@ fn move_under_leaf(mb: &mut Mailbox, id: Id, parent: Id, leaf: &str, taken: &Has
 /// and repair an automatically derived label using the server's leaf name for a nested folder.
 fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed: &[mailcraft_model::sync::ListedFolder]) {
     let listed = listed.get(..listed.len().min(mailcraft_model::sync::MAX_LISTED_FOLDERS)).unwrap_or_default();
+    let (freed, made) = jobs_given_up(mb, account, listed);
     // Each folder's parent by the folder's path, the first listed of a path being the one: one
     // pass, not a search of the whole list at every step up (#991).
     let mut parents: HashMap<&str, &str> = HashMap::with_capacity(listed.len());
@@ -2361,6 +2433,11 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
             Some(id) => {
+                // Whether it only holds others' folders is as the listing says now (a level
+                // that becomes a mailbox of its own takes mail from then on).
+                if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                    here.holds_only = f.holds_only;
+                }
                 let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get(i)) else { continue };
                 if here.kind != FolderKind::Custom {
                     continue;
@@ -2378,7 +2455,19 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                                 .is_some());
                     if moved {
                         local_parent = Some(p);
-                        names.entry(local_parent).or_default().insert(local_name.to_lowercase());
+                        let taken = names.entry(local_parent).or_default();
+                        // A name given a number only because another folder at the top had it (an
+                        // earlier version put other users' shared folders there: `INBOX (2)`), or
+                        // the name of a job it has given up, is the server's name again in its own
+                        // place, when that is free there.
+                        if let Some(name) = clean_name(&f.name)
+                            .filter(|name| !name.contains('/') && *name != local_name && (is_numbered(&local_name, name) || freed.contains(&id)))
+                            .filter(|name| !taken.contains(&name.to_lowercase()))
+                            && mb.rename_folder(id, &name).is_ok()
+                        {
+                            local_name = name;
+                        }
+                        taken.insert(local_name.to_lowercase());
                     }
                 }
                 // A flat folder keeps the path for context. A nested one has that context in
@@ -2438,12 +2527,113 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                 if let Some(id) = made {
                     if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
                         here.remote = f.remote.clone();
+                        here.holds_only = f.holds_only;
                     }
                     on_server.by_remote.insert(f.remote.clone(), id);
                 }
             }
         }
     }
+    // A job's new folder has the job's own name, once the folder that had it has moved away (a
+    // standard folder is not renamed by the owner: here, only when that name is free beside it).
+    for (id, name) in made {
+        let taken = |f: &mailcraft_model::Folder| f.account == account && f.parent.is_none() && f.id != id && f.name.eq_ignore_ascii_case(&name);
+        if !mb.folders.iter().any(taken)
+            && let Ok(f) = mb.folder_mut(id)
+        {
+            f.name = name;
+        }
+    }
+}
+
+/// The standard folders (Sent Items, Drafts, Deleted Items, Junk Email, Archive) that follow a
+/// server mailbox the listing gives no such job (#1863: an earlier version tied them to another
+/// user's shared `\Sent` or `\Trash`, so the owner's sent, deleted and archived mail went to
+/// that person's mailbox). Each gives its job up and is an ordinary folder from now on: it keeps
+/// its mail and follows the same mailbox, and [`adopt_listed`] moves it into that mailbox's place
+/// in the tree, under its name there. Its job goes to the folder of the account's own mailbox
+/// the listing gives that job, when that is an ordinary folder (moved to the top when it is
+/// under another, as a standard folder is at the top, the folder giving the job up stepping
+/// aside when it has the same name there); else to a new, empty
+/// folder, which the account's own mailbox of that kind, when it has none yet, then fills. A
+/// job that can't be handed on (no name is free for the new folder) stays where it is. Returns
+/// the folders that gave theirs up, and the new folders with the jobs and the names they are to
+/// have once the folders that had them have moved away.
+fn jobs_given_up(mb: &mut Mailbox, account: Id, listed: &[mailcraft_model::sync::ListedFolder]) -> (HashSet<Id>, Vec<(Id, String)>) {
+    let (mut freed, mut made) = (HashSet::new(), Vec::new());
+    let tied: Vec<(Id, FolderKind, String)> = mb
+        .folders
+        .iter()
+        .filter(|f| f.account == account && !f.remote.is_empty() && !matches!(f.kind, FolderKind::Custom | FolderKind::Inbox | FolderKind::Outbox))
+        .map(|f| (f.id, f.kind, f.remote.clone()))
+        .collect();
+    if tied.is_empty() {
+        return (freed, made);
+    }
+    // The kind the listing gives each path, the first listed of a path being the one, and the
+    // path it gives each standard kind.
+    let mut kinds: HashMap<&str, FolderKind> = HashMap::with_capacity(listed.len());
+    let mut doing: HashMap<FolderKind, &str> = HashMap::new();
+    for f in listed {
+        kinds.entry(f.remote.as_str()).or_insert(f.kind);
+        if f.kind != FolderKind::Custom {
+            doing.entry(f.kind).or_insert(f.remote.as_str());
+        }
+    }
+    for (id, kind, remote) in tied {
+        if kinds.get(remote.as_str()) != Some(&FolderKind::Custom) {
+            continue;
+        }
+        // It gives its job up first: as an ordinary folder it can step aside below.
+        let was = mb.folder(id).map(|f| f.name.clone()).unwrap_or_default();
+        if let Ok(f) = mb.folder_mut(id) {
+            f.kind = FolderKind::Custom;
+        }
+        // The account's own mailbox's folder, wherever it is: one under the Inbox (`INBOX.Sent`
+        // on a server whose own folders are under `INBOX.`) moves to the top first, where a
+        // standard folder is ([`Mailbox::folder_of_kind`]) and where a first run would have put
+        // the job's folder for that mailbox. When its name is taken there by the folder giving
+        // the job up (`INBOX.Sent Items` beside the old Sent Items), that one, which moves into
+        // the other user's tree anyway, steps aside under a numbered name ([`adopt_listed`]
+        // gives it the server's name there). A name still taken leaves it where it is, the
+        // other's name as it was, and the job goes to a new folder.
+        let own = doing
+            .get(&kind)
+            .and_then(|own| mb.folders.iter().find(|f| f.account == account && f.remote == *own))
+            .filter(|f| f.kind == FolderKind::Custom)
+            .map(|f| (f.id, f.parent.is_none(), f.name.to_lowercase()));
+        let heir = own.and_then(|(own, at_top, name)| {
+            if at_top || mb.move_folder(own, None).is_ok() {
+                return Some(own);
+            }
+            if name != was.to_lowercase() || !(2..=50).any(|n| mb.rename_folder(id, &format!("{was} ({n})")).is_ok()) {
+                return None;
+            }
+            if mb.move_folder(own, None).is_ok() {
+                return Some(own);
+            }
+            // Its old name is free again: nothing took it in between.
+            let _ = mb.rename_folder(id, &was);
+            None
+        });
+        let heir = heir.or_else(|| {
+            let base = kind.default_name();
+            let id = (1..=50).find_map(|n| mb.add_folder(account, None, &if n == 1 { base.to_string() } else { format!("{base} ({n})") }).ok())?;
+            made.push((id, base.to_string()));
+            Some(id)
+        });
+        let Some(heir) = heir else {
+            if let Ok(f) = mb.folder_mut(id) {
+                f.kind = kind;
+            }
+            continue;
+        };
+        if let Ok(f) = mb.folder_mut(heir) {
+            f.kind = kind;
+        }
+        freed.insert(id);
+    }
+    (freed, made)
 }
 
 /// Take in what changed in one server mailbox. `gmail_moves`: moves between Gmail's categories

@@ -165,6 +165,14 @@ pub struct Folder {
     /// file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
+    /// An IMAP folder that only holds other people's folders (#1863): one of the levels above
+    /// another user's or a shared folder that the server lists as no mailbox of its own, or not
+    /// at all (Dovecot's `shared` and `shared/alice` above `shared/alice/INBOX`), as the listing
+    /// says ([`crate::sync::ListedFolder::holds_only`]). No mail goes into it and no folder is
+    /// made or moved into it here ([`HOLDS_ONLY`]): its server would refuse them, so they would
+    /// never get there. The folders the server lists under it still come into it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub holds_only: bool,
 }
 
 const LEAD: [FolderKind; 4] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted];
@@ -591,6 +599,10 @@ pub struct Account {
     /// Nothing set for a new account and in a file from before there was any.
     #[serde(skip_serializing_if = "crate::signing::AccountSigning::is_default", deserialize_with = "crate::sync::lenient_or_default")]
     pub signing: crate::signing::AccountSigning,
+    /// How it Encrypts its mail (#30 R16): whether every message is when every recipient has a
+    /// key. Nothing set for a new account and in a file from before there was any.
+    #[serde(skip_serializing_if = "crate::encrypting::AccountEncryption::is_default", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encryption: crate::encrypting::AccountEncryption,
     /// Suppress desktop new-mail alerts for this account, including alerts requested by rules.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub mute_desktop_mail: bool,
@@ -1271,6 +1283,17 @@ fn default_categories() -> Vec<Category> {
 pub struct Mailbox {
     /// File format version.
     pub version: u32,
+    /// A tag of this mailbox's own, made once and kept in its file, that the markers its drafts
+    /// carry on a server begin with ([`Mailbox::draft_tag`]): two installs whose drafts have the
+    /// same id here make the same marker only by a chance not worth counting (review of #1116).
+    /// Empty in a file from before. (Markers made with an earlier tag are still found: a marker
+    /// is kept whole with its draft.)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub draft_tag: String,
+    /// The markers whose clear copies are still looked for in the server's Drafts after their
+    /// message was looked for once or is gone from here ([`crate::sync::ClearMarker`], #30 part 7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clear_markers: Vec<crate::sync::ClearMarker>,
     /// An account of a kind this version doesn't know goes back into the file as it came
     /// ([`Account::as_written`]).
     #[serde(serialize_with = "write_accounts", deserialize_with = "read_accounts")]
@@ -1483,6 +1506,8 @@ impl Default for Mailbox {
     fn default() -> Self {
         Mailbox {
             version: 1,
+            draft_tag: String::new(),
+            clear_markers: Vec::new(),
             accounts: Vec::new(),
             account_order: Vec::new(),
             folders: Vec::new(),
@@ -1556,6 +1581,11 @@ const MAX_TASKS_AWAITING: usize = 10_000;
 /// Why mail in an online archive isn't copied out of it (#1834 review): the server makes the copy
 /// in another mailbox without saying where, and it would come twice.
 pub const COPY_OUT_OF_ARCHIVE: &str = "Mail in an online archive is copied within the archive: move it out instead";
+
+/// Why nothing goes into a folder that only holds other people's folders ([`Folder::holds_only`],
+/// #1863): no mail, and no folder made or moved there. Its server keeps no mail in it and takes no
+/// new folder there, so the change would wait for a server that never takes it.
+pub const HOLDS_ONLY: &str = "This folder only holds other people's folders: mail and new folders go into the folders inside it";
 
 /// Why mail from another mailbox doesn't go into an Outbox that sends what lies in it, as a
 /// Microsoft account's does (#451); an IMAP account's holds it ([`MOVED_INTO_OUTBOX`], #607).
@@ -1637,6 +1667,21 @@ fn not_downloaded_yet(subject: &str) -> String {
 }
 
 impl Mailbox {
+    /// This mailbox's tag for its drafts' markers ([`Mailbox::draft_tag`]): made the first time it
+    /// is asked for, from the process's random hash keys and the time, and kept.
+    pub fn draft_tag(&mut self) -> String {
+        // (One of any other shape, a file edited by hand, is made again: a marker is only ever
+        // letters, digits and dashes.)
+        // 64 random bits: two installs' tags are the same only by a chance not worth counting,
+        // never by design (collision-resistant, not collision-free).
+        if self.draft_tag.len() != 16 || !self.draft_tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+            use std::hash::BuildHasher;
+            let seed = std::collections::hash_map::RandomState::new().hash_one((self.accounts.len(), self.messages.len(), mailcraft_time::now()));
+            self.draft_tag = format!("{seed:016x}");
+        }
+        self.draft_tag.clone()
+    }
+
     /// An empty mailbox with one local account, its standard folders and a calendar.
     pub fn with_local_account(display_name: &str, email: &str) -> Mailbox {
         let mut mb = Mailbox::default();
@@ -1692,6 +1737,12 @@ impl Mailbox {
 
     pub fn account(&self, id: Id) -> Option<&Account> {
         self.accounts.iter().find(|a| a.id == id)
+    }
+
+    /// Whether `address` is one of the owner's own: the address of any of the accounts.
+    pub fn is_own_address(&self, address: &str) -> bool {
+        let address = address.trim();
+        !address.is_empty() && self.accounts.iter().any(|a| a.email.trim().eq_ignore_ascii_case(address))
     }
 
     pub fn account_mut(&mut self, id: Id) -> Result<&mut Account, ModelError> {
@@ -2283,6 +2334,11 @@ impl Mailbox {
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't be made in {}", pf.name)));
             }
+            // Nor, by the owner, in one that only holds others' folders (the folders its server
+            // lists in it are made with `check_taken` off, by a caller that knows their names).
+            if check_taken && pf.holds_only {
+                return Err(invalid(HOLDS_ONLY));
+            }
         }
         if check_taken && self.name_taken(account, parent, &name, None) {
             return Err(invalid(format!("a folder named \"{name}\" already exists here")));
@@ -2338,6 +2394,12 @@ impl Mailbox {
             // the server wouldn't take it. (The special folders, Inbox and Archive, do.)
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't move into {}", pf.name)));
+            }
+            // Nor one only here into a folder that only holds others' folders: its mail would
+            // wait for a mailbox the server won't make there. (A folder the server has goes into
+            // the place its listing gives it.)
+            if pf.holds_only && f.remote.is_empty() {
+                return Err(invalid(HOLDS_ONLY));
             }
             if self.subtree(id).contains(&p) {
                 return Err(invalid("a folder can't move into itself"));
@@ -2493,8 +2555,13 @@ impl Mailbox {
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
-        // Within what the mailbox keeps of originals in all (#30).
+        // Within what the mailbox keeps of originals in all (#30). Not of a message kept
+        // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
+        // on #1116).
         if m.original.as_ref().is_some_and(|o| !self.room_for_original(o.size())) {
+            if m.sealed_draft {
+                return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
+            }
             m.original = None;
         }
         if m.id == 0 || self.messages.contains_key(&m.id) {
@@ -2717,13 +2784,17 @@ impl Mailbox {
     /// [`Mailbox::move_message_anyway`]; `waits`: what waited for `id` when the command that
     /// moves it started ([`Mailbox::move_each`]).
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
-        let (account, remote) = {
+        let (account, remote, holds_only) = {
             let f = self.folder(folder).ok_or(not_found("folder", folder))?;
-            (f.account, f.remote.clone())
+            (f.account, f.remote.clone(), f.holds_only)
         };
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.folder == folder {
             return Ok(());
+        }
+        // Not into a folder that only holds others' folders: its server would never take the move.
+        if holds_only {
+            return Err(invalid(HOLDS_ONLY));
         }
         // Into an online archive only what its server moves there (#1818).
         if !self.moves_into(m, account) {
@@ -3204,7 +3275,11 @@ impl Mailbox {
     /// ([`Queued::PlaceMessage`]). Copying a message that isn't fetched yet out of a Microsoft
     /// account is refused: its copy would never be whole.
     pub fn copy_message_marked(&mut self, id: Id, folder: Id, stamp: u64) -> Result<Id, ModelError> {
-        let to_account = self.folder(folder).ok_or(not_found("folder", folder))?.account;
+        let to = self.folder(folder).ok_or(not_found("folder", folder))?;
+        if to.holds_only {
+            return Err(invalid(HOLDS_ONLY));
+        }
+        let to_account = to.account;
         let m = self.message(id).ok_or(not_found("message", id))?;
         let from_account = m.account;
         if from_account != to_account && self.sends_from(folder) {

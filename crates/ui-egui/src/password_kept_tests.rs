@@ -300,6 +300,35 @@ fn typed_imap_auth_verdict_preserves_service_failures_and_forgets_persistent_ref
 }
 
 #[test]
+fn a_refusal_before_an_unsuccessful_retry_prevents_a_later_round_from_using_the_saved_password() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    let key = MailApp::secret_key("password", app.session.mailbox.account(id).unwrap());
+    store.set(&key, TYPED).unwrap();
+    // The network host retains the original explicit refusal when its replacement
+    // never authenticates. It must not emit an accepted/Listed stage in between.
+    send(
+        &mut app,
+        &pipe,
+        SyncResult { account: id, auth_refused: Some(true), errors: vec!["server refused the password".into()], ..Default::default() },
+    );
+    assert_eq!(store.get(&key), None);
+    assert!(!app.passwords.contains_key(&id));
+    assert!(!app.syncing());
+    pipe.lock().unwrap().take();
+    for _ in 0..2 {
+        app.dialog = None;
+        let answer = app.execute("ui.sync", json!({"account": id})).unwrap();
+        assert!(answer["pending"] == "secrets" || answer["pending"] == "password");
+        crate::secret_read_tests::settle(&mut app);
+        assert_eq!(app.dialog.as_ref().map(|dialog| dialog.name()), Some("password"));
+        assert!(!app.syncing());
+        assert!(!app.can_sync_quietly(id));
+        assert!(pipe.lock().unwrap().is_none(), "later rounds cannot reach the network worker before a password is supplied");
+    }
+}
+
+#[test]
 fn typed_smtp_refusal_is_not_cleared_by_later_imap_success() {
     let store = Store::default();
     let (mut app, id, pipe) = imap_run(&store);

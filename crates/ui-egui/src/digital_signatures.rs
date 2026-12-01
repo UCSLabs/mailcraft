@@ -63,6 +63,9 @@ pub struct DigitalSignatures {
     waiting: Option<Receiver<Result<Vec<SigningChoice>, String>>>,
     chosen: Option<SigningKey>,
     always: bool,
+    /// Encrypt when every recipient has a Public key (#30 R16): the account's own setting, changed
+    /// here by the owner's hand only.
+    encrypt_when_possible: bool,
     error: String,
     /// The mailbox it was opened in ([`mailcraft_engine::Session::openings`]): in another, the
     /// account's id may be somebody else's account, and the dialog closes.
@@ -84,6 +87,7 @@ impl DigitalSignatures {
             waiting,
             chosen: a.signing.key.clone(),
             always: a.signing.always,
+            encrypt_when_possible: a.encryption.when_possible,
             error: String::new(),
             opening: app.session.openings(),
         })
@@ -119,6 +123,15 @@ impl DigitalSignatures {
         let mut always = self.always;
         if ui.checkbox(&mut always, tl!("Always add a Digital signature to messages from this account")).changed() && !app.driven {
             self.always = always;
+        }
+        let mut encrypt = self.encrypt_when_possible;
+        if ui
+            .checkbox(&mut encrypt, tl!("Encrypt messages from this account when every recipient has a Public key"))
+            .on_hover_text(tl!("A message to somebody who has no Public key goes as it is, and the window says so before Send."))
+            .changed()
+            && !app.driven
+        {
+            self.encrypt_when_possible = encrypt;
         }
         ui.label(egui::RichText::new(tl!("Sign with")).strong());
         match &self.keys {
@@ -222,12 +235,31 @@ impl DigitalSignatures {
             }
             let key = self.chosen.as_ref().map(|k| json!({"format": k.format.as_str(), "fingerprint": k.fingerprint, "label": k.label}));
             match app.execute("account.setSigning", json!({"account": self.account, "key": key, "always": self.always})) {
-                Ok(_) => return true,
+                Ok(_) => {
+                    // How an account encrypts is the owner's to change, by their own hand (the
+                    // one guard above keeps the control channel's input out of both).
+                    if apply_encryption(app, self.account, self.encrypt_when_possible) {
+                        return true;
+                    }
+                    // (The signing choice is saved by now: said, so that the owner knows what
+                    // Cancel leaves, CodeRabbit on #1116.)
+                    self.error = tl!("How this account signs was saved, but whether it encrypts couldn't be changed.").to_string();
+                }
                 Err(e) => self.error = e,
             }
         }
         cancel
     }
+}
+
+/// Set whether `account` encrypts when every recipient has a Public key, as the owner's own hand:
+/// input the control channel injected leaves it as it was. Whether it was set.
+pub(crate) fn apply_encryption(app: &mut MailApp, account: Id, when_possible: bool) -> bool {
+    if app.driven {
+        return false;
+    }
+    let was = app.session.mailbox.account(account).is_some_and(|a| a.encryption.when_possible);
+    was == when_possible || app.execute("account.setEncryption", json!({"account": account, "whenPossible": when_possible})).is_ok()
 }
 
 /// The question for a smartcard's PIN.
@@ -245,7 +277,10 @@ impl SigningPin {
     /// Draw it; whether it is done.
     pub(crate) fn show(&mut self, app: &mut MailApp, ui: &mut Ui, enter: bool) -> bool {
         let t = Tokens::get(ui.ctx());
-        ui.label(crate::i18n::fmt(tl!("The smartcard {token} needs its PIN to add a Digital signature."), &[("token", &self.token)]));
+        ui.label(crate::i18n::fmt(
+            tl!("The smartcard {token} needs its PIN to add a Digital signature or open an Encrypted message."),
+            &[("token", &self.token)],
+        ));
         // A PIN is the owner's alone to type and give: what the control channel injected
         // (`MailApp::driven`) changes nothing in it and presses nothing.
         let was = app.driven.then(|| zeroize::Zeroizing::new((*self.pin).clone()));
@@ -257,7 +292,7 @@ impl SigningPin {
             self.pin = was;
         }
         ui.label(
-            egui::RichText::new(tl!("It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."))
+            egui::RichText::new(tl!("It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."))
                 .color(t.text_dim)
                 .size(11.0),
         );
@@ -267,6 +302,8 @@ impl SigningPin {
                 // Moved, not copied: the host keeps it wiped on drop.
                 host.give_pin(std::mem::take(&mut *self.pin));
             }
+            // The Encrypted messages that waited for it are opened again.
+            app.session.retry_decryptions_waiting_for_pin();
             return true;
         }
         if cancel {

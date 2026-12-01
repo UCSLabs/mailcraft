@@ -159,6 +159,10 @@ pub struct EwsMailRequest {
     /// What waits in the Outbox, sent after the drafts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
+    /// The markers whose clear copies are looked for in Drafts and moved to Deleted Items, as for
+    /// a Microsoft account ([`crate::sync::GraphMailRequest::clear_copies`], #30 part 7).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub clear_copies: Vec<String>,
     /// Messages to make in its folders, moved or copied here from another mailbox of the same
     /// owner's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -173,6 +177,11 @@ pub struct EwsMailRequest {
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
+    /// Only what was done here goes up (changes, drafts, what waits in the Outbox): nothing is read
+    /// afterwards. A run of this kind goes beside a long read of another account's mail, so that
+    /// a message deleted or sent meanwhile doesn't wait for it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub push_only: bool,
     /// Messages listed before their conversation ids were asked for, by server id: the server is
     /// asked for those ids after the rest of the run, at most [`MAX_THREAD_ASKS`] (#795).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -331,6 +340,9 @@ pub struct EwsMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// What became of each look for clear copies ([`EwsMailRequest::clear_copies`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cleared: Vec<crate::sync::ClearCopies>,
     /// What became of the messages put into its folders from another mailbox of the same owner's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub placed: Vec<PlaceDone>,
@@ -462,6 +474,18 @@ impl EwsMailResult {
         if self.threads.len() > MAX_THREAD_ASKS {
             return Err(TOO_MANY);
         }
+        // (The looks for clear copies: as many as are asked for, each marker as long as one made
+        // here, CodeRabbit on #1116.)
+        if self.cleared.len() > crate::sync::MAX_CLEAR_MARKERS || self.cleared.iter().any(|c| c.taken.len() > MAX_EWS_PAGE_MESSAGES) {
+            return Err(TOO_MANY);
+        }
+        if self
+            .cleared
+            .iter()
+            .any(|c| c.marker.is_empty() || c.marker.len() > 256 || c.marker.chars().any(char::is_control) || !c.taken.iter().all(|id| id_ok(id)))
+        {
+            return Err(ODD_ID);
+        }
         if !self.threads.iter().all(|t| id_ok(&t.id) && t.thread.len() <= super::MAX_THREAD_ID) {
             return Err(ODD_ID);
         }
@@ -534,6 +558,7 @@ impl EwsMailResult {
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
         if let Some(more) = piece.folders {
             let folders = self.folders.get_or_insert_with(EwsFolderDeltas::default);
