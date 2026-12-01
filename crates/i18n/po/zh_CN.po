@@ -951,8 +951,9 @@ msgstr "强调色"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent color"
-msgstr ""
+msgstr "强调色"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -1032,8 +1033,9 @@ msgstr "账户设置"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Account information"
-msgstr ""
+msgstr "账户信息"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1215,8 +1217,9 @@ msgstr "将任务添加到 {address}（授权使用 To Do 前，任务会保留�
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add a title"
-msgstr ""
+msgstr "添加标题"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
@@ -2731,8 +2734,9 @@ msgstr "重新联机"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Back to File"
-msgstr ""
+msgstr "返回“文件”"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -3434,8 +3438,9 @@ msgstr "已更改：选择其他签名或离开此页面时会自动保存。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Changes apply right away."
-msgstr ""
+msgstr "更改会立即生效。"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -3737,8 +3742,9 @@ msgstr "选择默认签名"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Choose the account this page is about"
-msgstr ""
+msgstr "选择此页面涉及的账户"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -3910,10 +3916,13 @@ msgstr "关闭"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Close\n"
 "Search"
 msgstr ""
+"关闭\n"
+"搜索"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4705,8 +4714,9 @@ msgstr "深色主题下使用深色页面"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
-msgstr ""
+msgstr "深色主题的灰色"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6424,8 +6434,9 @@ msgstr "查找下一个"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "Find Related"
-msgstr ""
+msgstr "查找相关项"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
@@ -7697,8 +7708,9 @@ msgstr "每个文件夹包含的邮件数量及其占用空间"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "How the dark theme is drawn."
-msgstr ""
+msgstr "深色主题的绘制方式。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -8345,8 +8357,9 @@ msgstr "邀请与会者"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Invite people"
-msgstr ""
+msgstr "邀请他人"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -8602,18 +8615,21 @@ msgstr "其邮件、附件、设置和记住的登录信息也会一并删除；
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name and address. Removing it takes its mail off this computer."
-msgstr ""
+msgstr "其名称和地址。移除后，其邮件将从这台计算机上删除。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "其名称、服务器和登录信息。移除后，其邮件将从这台计算机上删除；服务器上的内容不会改变。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "其名称、登录信息和脱机保留的邮件。移除后，其邮件将从这台计算机上删除；服务器上的内容不会改变。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9446,8 +9462,9 @@ msgstr "不能将其他邮箱的邮件放入发件箱：下次发送/接收时�
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Mail from someone: type their name after from:"
-msgstr ""
+msgstr "来自某人的邮件：在 from: 后输入其姓名"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -9487,8 +9504,9 @@ msgstr "邮件只能在共享邮箱与其所属账户的邮箱之间移动或复
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail on This Computer"
-msgstr ""
+msgstr "这台计算机上的邮件"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -9895,8 +9913,9 @@ msgstr "从邮件创建项目"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Make and change your signatures"
-msgstr ""
+msgstr "创建和更改您的签名"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10199,8 +10218,9 @@ msgstr "来自此发件人的邮件"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Messages in the dark theme"
-msgstr ""
+msgstr "深色主题中的邮件"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10480,8 +10500,9 @@ msgstr "更多"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "More Actions"
-msgstr ""
+msgstr "更多操作"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
@@ -12432,8 +12453,9 @@ msgstr "较早"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
-msgstr ""
+msgstr "较早的邮件只保留邮件头和预览，打开时才会下载。邮件仍保留在服务器上。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -12635,8 +12657,9 @@ msgstr "仅在确认这些服务器可信时继续。"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only flagged mail"
-msgstr ""
+msgstr "仅限已标记的邮件"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -12664,13 +12687,15 @@ msgstr "只有当两个地址都是同一个 Microsoft 邮箱的别名时，才�
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail that came this week"
-msgstr ""
+msgstr "仅限本周收到的邮件"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail with files"
-msgstr ""
+msgstr "仅限带文件的邮件"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12770,8 +12795,9 @@ msgstr "仅当我们在 GitHub 上公开报告时才会提及您。"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only unread mail"
-msgstr ""
+msgstr "仅限未读邮件"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -12929,8 +12955,9 @@ msgstr "将已发送的邮件作为新邮件打开"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Open a shared mailbox under this account"
-msgstr ""
+msgstr "在此账户下打开共享邮箱"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -13156,8 +13183,9 @@ msgstr "通过此人的地址打开日历，仅保存在这台计算机上；它
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Opens the pages of Options"
-msgstr ""
+msgstr "打开“选项”的各个页面"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -13167,8 +13195,9 @@ msgstr "可选"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Optional attendees"
-msgstr ""
+msgstr "可选与会者"
 
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
@@ -14154,8 +14183,9 @@ msgstr "阅读窗格"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Reading pane"
-msgstr ""
+msgstr "阅读窗格"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -14337,13 +14367,15 @@ msgstr "重做 {what}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Refine"
-msgstr ""
+msgstr "筛选"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Refine Search"
-msgstr ""
+msgstr "筛选搜索结果"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -15009,8 +15041,9 @@ msgstr "恢复附件预览警告"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Results"
-msgstr ""
+msgstr "搜索结果"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15628,18 +15661,21 @@ msgstr "说明您和您组织的管理员可以执行的操作，并让管理员
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Scales the ribbon, panes and dialogs."
-msgstr ""
+msgstr "缩放功能区、窗格和对话框。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Scheduling"
-msgstr ""
+msgstr "日程安排"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Scope"
-msgstr ""
+msgstr "范围"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15729,13 +15765,15 @@ msgstr "搜索联系人"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every account's mail"
-msgstr ""
+msgstr "搜索所有账户的邮件"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every folder of this account"
-msgstr ""
+msgstr "搜索此账户的所有文件夹"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
@@ -15775,8 +15813,9 @@ msgstr "搜索地址列表"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search the folder in view"
-msgstr ""
+msgstr "搜索当前显示的文件夹"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -16532,8 +16571,9 @@ msgstr "共享日历"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Shared Mailboxes"
-msgstr ""
+msgstr "共享邮箱"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -17489,8 +17529,9 @@ msgstr "排序依据"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Sort, flag or move mail as it arrives, or answer it"
-msgstr ""
+msgstr "在邮件到达时对其进行分类、标记或移动，或者答复"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -17986,8 +18027,9 @@ msgstr "系统默认"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "System follows your computer's light or dark setting."
-msgstr ""
+msgstr "“使用系统设置”会跟随计算机的浅色或深色设置。"
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -19488,8 +19530,9 @@ msgstr "日历给自己起的名称"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
-msgstr ""
+msgstr "文件夹窗格中此共享邮箱显示的名称及其颜色。移除后会关闭此邮箱，并删除此处为其保留的邮件。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -22876,8 +22919,9 @@ msgstr "字数"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Words in the subject: type them after subject:"
-msgstr ""
+msgstr "主题中的字词：在 subject: 后输入"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23327,8 +23371,9 @@ msgstr "您的姓名"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
-msgstr ""
+msgstr "您所写邮件下方的姓名和详细信息：一个用于新邮件，一个用于回复和转发"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -27537,13 +27582,15 @@ msgstr "{h} 小时 {m} 分钟"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {selected}"
-msgstr ""
+msgstr "{items} · {selected}"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {unread}"
-msgstr ""
+msgstr "{items} · {unread}"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -28247,9 +28294,10 @@ msgstr[0] "{n} 个文件夹"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{n} found"
 msgid_plural "{n} found"
-msgstr[0] ""
+msgstr[0] "找到 {n} 封"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs

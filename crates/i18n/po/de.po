@@ -895,8 +895,9 @@ msgstr "Akzentfarbe"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent color"
-msgstr ""
+msgstr "Akzentfarbe"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -973,8 +974,9 @@ msgstr "Kontoeinstellungen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Account information"
-msgstr ""
+msgstr "Kontoinformationen"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1154,8 +1156,9 @@ msgstr "Aufgabe zu {address} hinzufügen (sie wartet hier, bis To Do erlaubt ist
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add a title"
-msgstr ""
+msgstr "Titel hinzufügen"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
@@ -2597,8 +2600,9 @@ msgstr "Wieder online"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Back to File"
-msgstr ""
+msgstr "Zurück zu Datei"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -3270,8 +3274,9 @@ msgstr "Geändert: Wird gespeichert, wenn Sie eine andere Signatur wählen oder 
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Changes apply right away."
-msgstr ""
+msgstr "Änderungen werden sofort übernommen."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -3559,8 +3564,9 @@ msgstr "Standardsignaturen wählen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Choose the account this page is about"
-msgstr ""
+msgstr "Das Konto auswählen, um das es auf dieser Seite geht"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -3728,10 +3734,13 @@ msgstr "Schließen"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Close\n"
 "Search"
 msgstr ""
+"Suche\n"
+"schließen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4490,8 +4499,9 @@ msgstr "Dunkle Seite im dunklen Design"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
-msgstr ""
+msgstr "Grautöne des dunklen Designs"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6097,8 +6107,9 @@ msgstr "Weitersuchen"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "Find Related"
-msgstr ""
+msgstr "Verwandte Elemente suchen"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
@@ -7290,8 +7301,9 @@ msgstr "Wie viele Nachrichten jeder Ordner enthält und wie viel Speicherplatz s
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "How the dark theme is drawn."
-msgstr ""
+msgstr "Wie das dunkle Design dargestellt wird."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -7873,8 +7885,9 @@ msgstr "Teilnehmer einladen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Invite people"
-msgstr ""
+msgstr "Personen einladen"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -8119,18 +8132,21 @@ msgstr "Die Nachrichten, Anlagen, Einstellungen und gespeicherten Anmeldedaten w
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name and address. Removing it takes its mail off this computer."
-msgstr ""
+msgstr "Sein Name und seine Adresse. Wenn Sie es entfernen, werden seine E-Mails von diesem Computer gelöscht."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "Sein Name, seine Server und seine Anmeldung. Wenn Sie es entfernen, werden seine E-Mails von diesem Computer gelöscht; auf dem Server ändert sich nichts."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "Sein Name, seine Anmeldung und die E-Mails, die es offline verfügbar hält. Wenn Sie es entfernen, werden seine E-Mails von diesem Computer gelöscht; auf dem Server ändert sich nichts."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8922,8 +8938,9 @@ msgstr "E-Mails aus einem anderen Postfach können nicht in einen Postausgang: B
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Mail from someone: type their name after from:"
-msgstr ""
+msgstr "E-Mails von einer Person: Geben Sie ihren Namen nach from: ein"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -8963,8 +8980,9 @@ msgstr "E-Mails lassen sich nur zwischen einem freigegebenen Postfach und den Po
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail on This Computer"
-msgstr ""
+msgstr "E-Mails auf diesem Computer"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -9340,8 +9358,9 @@ msgstr "Ein Element aus einer Nachricht erstellen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Make and change your signatures"
-msgstr ""
+msgstr "Signaturen erstellen und ändern"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -9629,8 +9648,9 @@ msgstr "Nachrichten vom Absender"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Messages in the dark theme"
-msgstr ""
+msgstr "Nachrichten im dunklen Design"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -9902,8 +9922,9 @@ msgstr "Mehr"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "More Actions"
-msgstr ""
+msgstr "Weitere Aktionen"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
@@ -11750,8 +11771,9 @@ msgstr "Älter"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
-msgstr ""
+msgstr "Ältere E-Mails behalten ihre Kopfzeilen und eine Vorschau und werden heruntergeladen, wenn Sie sie öffnen. Sie bleiben auf dem Server."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -11941,8 +11963,9 @@ msgstr "Bestätigen Sie nur, wenn Sie diesen Server kennen."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only flagged mail"
-msgstr ""
+msgstr "Nur gekennzeichnete E-Mails"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -11969,13 +11992,15 @@ msgstr "Behalten Sie Ihre Adresse mit eigener Domäne nur bei, wenn beide Adress
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail that came this week"
-msgstr ""
+msgstr "Nur E-Mails, die diese Woche eingegangen sind"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail with files"
-msgstr ""
+msgstr "Nur E-Mails mit Dateien"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12070,8 +12095,9 @@ msgstr "Nur um Sie zu erwähnen, falls wir den Bericht auf GitHub öffentlich ma
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only unread mail"
-msgstr ""
+msgstr "Nur ungelesene E-Mails"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -12217,8 +12243,9 @@ msgstr "Eine gesendete Nachricht als neue Nachricht öffnen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Open a shared mailbox under this account"
-msgstr ""
+msgstr "Ein freigegebenes Postfach unter diesem Konto öffnen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -12431,8 +12458,9 @@ msgstr "Öffnet ihn über die Adresse der anderen Person, nur auf diesem Compute
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Opens the pages of Options"
-msgstr ""
+msgstr "Öffnet die Seiten der Optionen"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -12441,8 +12469,9 @@ msgstr "Optional"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Optional attendees"
-msgstr ""
+msgstr "Optionale Teilnehmer"
 
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
@@ -13355,8 +13384,9 @@ msgstr "Lesebereich"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Reading pane"
-msgstr ""
+msgstr "Lesebereich"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -13530,13 +13560,15 @@ msgstr "{what} wiederholen"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Refine"
-msgstr ""
+msgstr "Eingrenzen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Refine Search"
-msgstr ""
+msgstr "Suche eingrenzen"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -14173,8 +14205,9 @@ msgstr "Warnungen vor der Anlagenvorschau wieder aktivieren"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Results"
-msgstr ""
+msgstr "Ergebnisse"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -14767,18 +14800,21 @@ msgstr "Erklärt, was Sie und der Administrator Ihrer Organisation tun können, 
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Scales the ribbon, panes and dialogs."
-msgstr ""
+msgstr "Skaliert das Menüband, die Bereiche und die Dialoge."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Scheduling"
-msgstr ""
+msgstr "Terminplanung"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Scope"
-msgstr ""
+msgstr "Suchbereich"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14860,13 +14896,15 @@ msgstr "Kontakte durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every account's mail"
-msgstr ""
+msgstr "E-Mails aller Konten durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every folder of this account"
-msgstr ""
+msgstr "Alle Ordner dieses Kontos durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
@@ -14904,8 +14942,9 @@ msgstr "Adressliste durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search the folder in view"
-msgstr ""
+msgstr "Den angezeigten Ordner durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -15629,8 +15668,9 @@ msgstr "Freigegebene Kalender"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Shared Mailboxes"
-msgstr ""
+msgstr "Freigegebene Postfächer"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -16554,8 +16594,9 @@ msgstr "Sortieren nach"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Sort, flag or move mail as it arrives, or answer it"
-msgstr ""
+msgstr "Eingehende E-Mails sortieren, kennzeichnen, verschieben oder beantworten"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -17027,8 +17068,9 @@ msgstr "Systemstandard"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "System follows your computer's light or dark setting."
-msgstr ""
+msgstr "Die Systemeinstellung folgt der hellen oder dunklen Einstellung Ihres Computers."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -18430,8 +18472,9 @@ msgstr "Der Name, den sich der Kalender selbst gibt"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
-msgstr ""
+msgstr "Der Name, den der Ordnerbereich für dieses freigegebene Postfach anzeigt, und seine Farbe. Wenn Sie es entfernen, wird es geschlossen, und die hier dafür gespeicherten E-Mails werden gelöscht."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -21660,8 +21703,9 @@ msgstr "Wörter"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Words in the subject: type them after subject:"
-msgstr ""
+msgstr "Wörter im Betreff: Geben Sie sie nach subject: ein"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -22086,8 +22130,9 @@ msgstr "Ihr Name"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
-msgstr ""
+msgstr "Ihr Name und Ihre Angaben unter den E-Mails, die Sie schreiben: eine für neue E-Mails und eine für Antworten und Weiterleitungen"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -26099,13 +26144,15 @@ msgstr "{h} Std. {m} Min."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {selected}"
-msgstr ""
+msgstr "{items} · {selected}"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {unread}"
-msgstr ""
+msgstr "{items} · {unread}"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -26814,10 +26861,11 @@ msgstr[1] "{n} Ordner"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{n} found"
 msgid_plural "{n} found"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{n} gefunden"
+msgstr[1] "{n} gefunden"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
