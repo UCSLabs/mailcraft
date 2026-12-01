@@ -1425,3 +1425,31 @@ fn a_failed_directory_read_is_said_in_the_end_and_the_mail_stays_whole() {
     assert_eq!(clean["summary"].as_str(), Some("Up to date"));
     assert!(s.sync_status.starts_with("Up to date"), "{}", s.sync_status);
 }
+
+/// An undo between the pieces of a run must not make the run's end say "Up to date" over the
+/// directory read that failed on its way: the failure waits in `ews_directory_said`, and undo
+/// leaves it there (#2109 review).
+#[test]
+fn an_undo_between_the_pieces_of_a_run_does_not_lose_the_failed_directory_read() {
+    use mailcraft_model::sync::EwsDirectoryResult;
+    let (mut s, account) = session();
+    list(&mut s, account);
+    let dir = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        errors: vec!["the to-dos of this account couldn't be read from the server".into()],
+        ..Default::default()
+    };
+    apply_ews_mail(&mut s, EwsMailResult { directory: Some(Box::new(dir)), ..piece(account) }).unwrap();
+    s.run("account.add", &json!({"email": "other@example.org"})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    let said = end(&mut s, account, true);
+    assert!(
+        said["errors"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|line| line.as_str() == Some("the to-dos of this account couldn't be read from the server"))),
+        "the end still carries the directory failure: {said}"
+    );
+    assert!(s.sync_status.starts_with("the to-dos of this account couldn't be read"), "{}", s.sync_status);
+}

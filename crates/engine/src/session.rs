@@ -4144,7 +4144,9 @@ impl Session {
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
         self.ews_run_read.clear();
-        self.ews_directory_said.clear();
+        // Not ews_directory_said: a failed directory read waits there for the run's last piece,
+        // and an undo between the pieces must not make the run's end say "Up to date" over it.
+        // A new run drops the entry and a replaced mailbox clears the map.
         self.run_had.clear();
         let mail = u.mail;
         let cur = Undo {
