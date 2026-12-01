@@ -49,7 +49,7 @@ pub(crate) fn drop_target(app: &mut MailApp, ui: &Ui, resp: &egui::Response, rec
         crate::drag_pointer::note_folder(ui.ctx(), takes);
         if takes {
             let t = Tokens::get(ui.ctx());
-            ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
         }
     }
     if let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
