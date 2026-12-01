@@ -951,8 +951,9 @@ msgstr "აქცენტის ფერი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent color"
-msgstr ""
+msgstr "აქცენტის ფერი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -1032,8 +1033,9 @@ msgstr "ანგარიშის პარამეტრები"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Account information"
-msgstr ""
+msgstr "ანგარიშის ინფორმაცია"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1215,8 +1217,9 @@ msgstr "დავალების დამატება მისამა�
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add a title"
-msgstr ""
+msgstr "სათაურის დამატება"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
@@ -2736,8 +2739,9 @@ msgstr "კვლავ ონლაინ"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Back to File"
-msgstr ""
+msgstr "ფაილზე დაბრუნება"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -3439,8 +3443,9 @@ msgstr "შეცვლილია: შეინახება, როცა �
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Changes apply right away."
-msgstr ""
+msgstr "ცვლილებები მაშინვე ამოქმედდება."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -3742,8 +3747,9 @@ msgstr "ნაგულისხმევი ხელმოწერები�
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Choose the account this page is about"
-msgstr ""
+msgstr "აირჩიეთ ანგარიში, რომელსაც ეს გვერდი ეხება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -3915,10 +3921,13 @@ msgstr "დახურვა"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Close\n"
 "Search"
 msgstr ""
+"ძიების\n"
+"დახურვა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4716,8 +4725,9 @@ msgstr "მუქი გვერდი მუქ თემაში"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
-msgstr ""
+msgstr "მუქი თემის ნაცრისფერი ტონები"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6443,8 +6453,9 @@ msgstr "შემდეგის ძებნა"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "Find Related"
-msgstr ""
+msgstr "დაკავშირებული ელემენტების ძებნა"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
@@ -7722,8 +7733,9 @@ msgstr "რამდენ წერილს შეიცავს თითო
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "How the dark theme is drawn."
-msgstr ""
+msgstr "როგორ იხატება მუქი თემა."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -8371,8 +8383,9 @@ msgstr "მონაწილეების მოწვევა"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Invite people"
-msgstr ""
+msgstr "ადამიანების მოწვევა"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -8628,18 +8641,21 @@ msgstr "მასთან ერთად მიდის მისი წე�
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name and address. Removing it takes its mail off this computer."
-msgstr ""
+msgstr "მისი სახელი და მისამართი. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "მისი სახელი, სერვერები და შესვლა. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის; სერვერზე არაფერი იცვლება."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "მისი სახელი, შესვლა და ოფლაინ შენახული ფოსტა. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის; სერვერზე არაფერი იცვლება."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9473,8 +9489,9 @@ msgstr "სხვა საფოსტო ყუთის ფოსტა „�
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Mail from someone: type their name after from:"
-msgstr ""
+msgstr "ვინმესგან მიღებული ფოსტა: აკრიფეთ მისი სახელი from:-ის შემდეგ"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -9514,8 +9531,9 @@ msgstr "ფოსტის გადატანა და კოპირებ
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail on This Computer"
-msgstr ""
+msgstr "ფოსტა ამ კომპიუტერზე"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -9923,8 +9941,9 @@ msgstr "წერილიდან ელემენტის შექმნ�
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Make and change your signatures"
-msgstr ""
+msgstr "ხელმოწერების შექმნა და შეცვლა"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10228,8 +10247,9 @@ msgstr "გამგზავნის წერილები"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Messages in the dark theme"
-msgstr ""
+msgstr "წერილები მუქ თემაში"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10509,8 +10529,9 @@ msgstr "მეტი"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "More Actions"
-msgstr ""
+msgstr "სხვა მოქმედებები"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
@@ -12464,8 +12485,9 @@ msgstr "უფრო ძველი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
-msgstr ""
+msgstr "ძველი ფოსტა ინარჩუნებს სათაურებს და წინასწარ ხედს, და ჩამოიტვირთება, როცა გახსნით. ის სერვერზე რჩება."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -12667,8 +12689,9 @@ msgstr "დაადასტურეთ მხოლოდ მაშინ, �
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only flagged mail"
-msgstr ""
+msgstr "მხოლოდ დროშით მონიშნული ფოსტა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -12696,13 +12719,15 @@ msgstr "საკუთარი დომენის მისამართ�
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail that came this week"
-msgstr ""
+msgstr "მხოლოდ ამ კვირაში მიღებული ფოსტა"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail with files"
-msgstr ""
+msgstr "მხოლოდ ფაილებიანი ფოსტა"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12802,8 +12827,9 @@ msgstr "მხოლოდ თქვენს მოსახსენიებ�
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only unread mail"
-msgstr ""
+msgstr "მხოლოდ წაუკითხავი ფოსტა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -12961,8 +12987,9 @@ msgstr "გაგზავნილი წერილის ახალი წ
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Open a shared mailbox under this account"
-msgstr ""
+msgstr "საერთო საფოსტო ყუთის გახსნა ამ ანგარიშში"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -13188,8 +13215,9 @@ msgstr "ხსნის მისი მისამართით, მხო�
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Opens the pages of Options"
-msgstr ""
+msgstr "ხსნის პარამეტრების გვერდებს"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -13199,8 +13227,9 @@ msgstr "არასავალდებულო"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Optional attendees"
-msgstr ""
+msgstr "არასავალდებულო მონაწილეები"
 
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
@@ -14188,8 +14217,9 @@ msgstr "კითხვის პანელი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Reading pane"
-msgstr ""
+msgstr "კითხვის პანელი"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -14371,13 +14401,15 @@ msgstr "ხელახლა შესრულება: {what}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Refine"
-msgstr ""
+msgstr "დაზუსტება"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Refine Search"
-msgstr ""
+msgstr "ძიების დაზუსტება"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -15043,8 +15075,9 @@ msgstr "დანართის წინასწარი ნახვის 
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Results"
-msgstr ""
+msgstr "შედეგები"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15664,18 +15697,21 @@ msgstr "აჩვენებს, რისი გაკეთება შე�
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Scales the ribbon, panes and dialogs."
-msgstr ""
+msgstr "ცვლის ლენტის, პანელებისა და დიალოგების ზომას."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Scheduling"
-msgstr ""
+msgstr "დაგეგმვა"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Scope"
-msgstr ""
+msgstr "ფარგლები"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15765,13 +15801,15 @@ msgstr "კონტაქტების ძიება"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every account's mail"
-msgstr ""
+msgstr "ძიება ყველა ანგარიშის ფოსტაში"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every folder of this account"
-msgstr ""
+msgstr "ძიება ამ ანგარიშის ყველა საქაღალდეში"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
@@ -15811,8 +15849,9 @@ msgstr "მისამართების სიაში ძიება"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search the folder in view"
-msgstr ""
+msgstr "ძიება ნაჩვენებ საქაღალდეში"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -16570,8 +16609,9 @@ msgstr "გაზიარებული კალენდრები"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Shared Mailboxes"
-msgstr ""
+msgstr "საერთო საფოსტო ყუთები"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -17531,8 +17571,9 @@ msgstr "სორტირება"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Sort, flag or move mail as it arrives, or answer it"
-msgstr ""
+msgstr "ფოსტის დალაგება, დროშით მონიშვნა ან გადატანა მიღებისას, ან მასზე პასუხი"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -18028,8 +18069,9 @@ msgstr "სისტემის ნაგულისხმევი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "System follows your computer's light or dark setting."
-msgstr ""
+msgstr "სისტემის პარამეტრი მიჰყვება თქვენი კომპიუტერის ღია ან მუქ პარამეტრს."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -19533,8 +19575,9 @@ msgstr "სახელი, რომელსაც კალენდარი
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
-msgstr ""
+msgstr "სახელი, რომელსაც საქაღალდეების პანელი ამ საერთო საფოსტო ყუთისთვის აჩვენებს, და მისი ფერი. მისი წაშლა მას დახურავს და აქ მისთვის შენახულ ფოსტასაც წაშლის."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -22947,8 +22990,9 @@ msgstr "სიტყვები"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Words in the subject: type them after subject:"
-msgstr ""
+msgstr "სიტყვები თემაში: აკრიფეთ ისინი subject:-ის შემდეგ"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23398,8 +23442,9 @@ msgstr "თქვენი სახელი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
-msgstr ""
+msgstr "თქვენი სახელი და მონაცემები თქვენ მიერ დაწერილი ფოსტის ქვეშ: ერთი ახალი ფოსტისთვის და ერთი პასუხებისა და გადაგზავნებისთვის"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -27620,13 +27665,15 @@ msgstr "{h} სთ {m} წთ"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {selected}"
-msgstr ""
+msgstr "{items} · {selected}"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {unread}"
-msgstr ""
+msgstr "{items} · {unread}"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -28370,10 +28417,11 @@ msgstr[1] "საქაღალდე: {n}"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{n} found"
 msgid_plural "{n} found"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ნაპოვნია: {n}"
+msgstr[1] "ნაპოვნია: {n}"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs

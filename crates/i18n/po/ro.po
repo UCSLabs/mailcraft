@@ -951,8 +951,9 @@ msgstr "Culoare de accent"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent color"
-msgstr ""
+msgstr "Culoare de accent"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -1032,8 +1033,9 @@ msgstr "Setări cont"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Account information"
-msgstr ""
+msgstr "Informații despre cont"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1215,8 +1217,9 @@ msgstr "Adăugați o sarcină la {address} (așteaptă aici până când To Do e
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add a title"
-msgstr ""
+msgstr "Adăugați un titlu"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
@@ -2737,8 +2740,9 @@ msgstr "Din nou online"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Back to File"
-msgstr ""
+msgstr "Înapoi la Fișier"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -3440,8 +3444,9 @@ msgstr "Modificat: se salvează când alegeți altă semnătură sau părăsiți
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Changes apply right away."
-msgstr ""
+msgstr "Modificările se aplică imediat."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -3743,8 +3748,9 @@ msgstr "Alegeți semnăturile implicite"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Choose the account this page is about"
-msgstr ""
+msgstr "Alegeți contul la care se referă această pagină"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -3916,10 +3922,13 @@ msgstr "Închidere"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Close\n"
 "Search"
 msgstr ""
+"Închidere\n"
+"căutare"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4717,8 +4726,9 @@ msgstr "Pagină închisă în tema închisă"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
-msgstr ""
+msgstr "Griurile temei întunecate"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6453,8 +6463,9 @@ msgstr "Găsire următorul"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "Find Related"
-msgstr ""
+msgstr "Găsire elemente asociate"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
@@ -7734,8 +7745,9 @@ msgstr "Câte mesaje are fiecare dosar și cât spațiu ocupă"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "How the dark theme is drawn."
-msgstr ""
+msgstr "Cum este desenată tema întunecată."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -8384,8 +8396,9 @@ msgstr "Invitați participanți"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Invite people"
-msgstr ""
+msgstr "Invitați persoane"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -8641,18 +8654,21 @@ msgstr "Mesajele, atașamentele, setările și conectarea memorată pleacă odat
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name and address. Removing it takes its mail off this computer."
-msgstr ""
+msgstr "Numele și adresa. Eliminarea contului îi șterge e-mailurile de pe acest computer."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "Numele, serverele și conectarea. Eliminarea contului îi șterge e-mailurile de pe acest computer; pe server nu se schimbă nimic."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
-msgstr ""
+msgstr "Numele, conectarea și e-mailurile pe care le păstrează offline. Eliminarea contului îi șterge e-mailurile de pe acest computer; pe server nu se schimbă nimic."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9487,8 +9503,9 @@ msgstr "E-mailurile din altă cutie poștală nu pot intra în Mesaje de trimis:
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Mail from someone: type their name after from:"
-msgstr ""
+msgstr "E-mailuri de la cineva: tastați numele după from:"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -9528,8 +9545,9 @@ msgstr "E-mailurile se mută și se copiază doar între o cutie poștală parta
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail on This Computer"
-msgstr ""
+msgstr "E-mail pe acest computer"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -9938,8 +9956,9 @@ msgstr "Creează un element dintr-un mesaj"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Make and change your signatures"
-msgstr ""
+msgstr "Creați și modificați semnăturile"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10244,8 +10263,9 @@ msgstr "Mesaje de la expeditor"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Messages in the dark theme"
-msgstr ""
+msgstr "Mesajele în tema întunecată"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10525,8 +10545,9 @@ msgstr "Mai multe"
 
 #. interface
 #: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
 msgid "More Actions"
-msgstr ""
+msgstr "Mai multe acțiuni"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
@@ -12481,8 +12502,9 @@ msgstr "Mai vechi"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
-msgstr ""
+msgstr "E-mailurile mai vechi își păstrează antetele și o previzualizare și se descarcă atunci când le deschideți. Rămân pe server."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -12684,8 +12706,9 @@ msgstr "Confirmați doar dacă cunoașteți aceste servere."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only flagged mail"
-msgstr ""
+msgstr "Doar e-mailuri marcate"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -12713,13 +12736,15 @@ msgstr "Păstrați adresa cu domeniu personalizat doar dacă ambele adrese sunt 
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail that came this week"
-msgstr ""
+msgstr "Doar e-mailuri sosite săptămâna aceasta"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only mail with files"
-msgstr ""
+msgstr "Doar e-mailuri cu fișiere"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12819,8 +12844,9 @@ msgstr "Doar ca să vă menționăm dacă facem raportul public pe GitHub."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Only unread mail"
-msgstr ""
+msgstr "Doar e-mailuri necitite"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -12978,8 +13004,9 @@ msgstr "Deschideți ca mesaj nou un mesaj pe care l-ați trimis"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Open a shared mailbox under this account"
-msgstr ""
+msgstr "Deschideți o cutie poștală partajată sub acest cont"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -13205,8 +13232,9 @@ msgstr "Îl deschide după adresa persoanei, doar pe acest computer: nu va apăr
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Opens the pages of Options"
-msgstr ""
+msgstr "Deschide paginile Opțiuni"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -13216,8 +13244,9 @@ msgstr "Opțional"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Optional attendees"
-msgstr ""
+msgstr "Participanți opționali"
 
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
@@ -14205,8 +14234,9 @@ msgstr "Panou de citire"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Reading pane"
-msgstr ""
+msgstr "Panou de citire"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -14388,13 +14418,15 @@ msgstr "Refacere {what}"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Refine"
-msgstr ""
+msgstr "Rafinare"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Refine Search"
-msgstr ""
+msgstr "Rafinare căutare"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -15060,8 +15092,9 @@ msgstr "Restabilire avertismente de previzualizare a atașamentelor"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "Results"
-msgstr ""
+msgstr "Rezultate"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15683,18 +15716,21 @@ msgstr "Arată ce puteți face dvs. și administratorul organizației și îi pe
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Scales the ribbon, panes and dialogs."
-msgstr ""
+msgstr "Scalează panglica, panourile și ferestrele de dialog."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Scheduling"
-msgstr ""
+msgstr "Programare"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Scope"
-msgstr ""
+msgstr "Domeniu"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15784,13 +15820,15 @@ msgstr "Căutare contacte"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every account's mail"
-msgstr ""
+msgstr "Căutare în e-mailurile tuturor conturilor"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search every folder of this account"
-msgstr ""
+msgstr "Căutare în toate dosarele acestui cont"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
@@ -15830,8 +15868,9 @@ msgstr "Căutare în lista de adrese"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Search the folder in view"
-msgstr ""
+msgstr "Căutare în dosarul afișat"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -16591,8 +16630,9 @@ msgstr "Calendare partajate"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Shared Mailboxes"
-msgstr ""
+msgstr "Cutii poștale partajate"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -17552,8 +17592,9 @@ msgstr "Sortare după"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Sort, flag or move mail as it arrives, or answer it"
-msgstr ""
+msgstr "Sortați, marcați sau mutați e-mailurile la sosire ori răspundeți la ele"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -18049,8 +18090,9 @@ msgstr "Implicit sistem"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "System follows your computer's light or dark setting."
-msgstr ""
+msgstr "Setarea sistemului urmează modul luminos sau întunecat al computerului."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -19557,8 +19599,9 @@ msgstr "Numele pe care și-l dă calendarul"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
-msgstr ""
+msgstr "Numele afișat în panoul de dosare pentru această cutie poștală partajată și culoarea ei. Eliminarea ei o închide și șterge e-mailurile păstrate aici pentru ea."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -22991,8 +23034,9 @@ msgstr "Cuvinte"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Words in the subject: type them after subject:"
-msgstr ""
+msgstr "Cuvinte din subiect: tastați-le după subject:"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -23442,8 +23486,9 @@ msgstr "Numele dvs."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
-msgstr ""
+msgstr "Numele și datele dvs. sub e-mailurile pe care le scrieți: una pentru e-mailurile noi și una pentru răspunsuri și redirecționări"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -27669,13 +27714,15 @@ msgstr "{h} h {m} min"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {selected}"
-msgstr ""
+msgstr "{items} · {selected}"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{items} · {unread}"
-msgstr ""
+msgstr "{items} · {unread}"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -28459,11 +28506,12 @@ msgstr[2] "{n} de dosare"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "{n} found"
 msgid_plural "{n} found"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "{n} găsit"
+msgstr[1] "{n} găsite"
+msgstr[2] "{n} găsite"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
