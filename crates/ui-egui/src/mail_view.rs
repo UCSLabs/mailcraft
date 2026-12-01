@@ -1364,12 +1364,13 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             FlagStatus::None => {}
         }
     }
-    // In a single line the time comes before the marks, and the quick actions take its place
-    // while the pointer is over the row.
+    // In a single line, and in the card look (as the design has it), the time is on the sender's
+    // line, before the marks; the quick actions take its place while the pointer is over the row.
+    let date_first = one || t.cards;
     let mut one_date_w = 0.0;
-    if one && quick.is_none() {
+    if date_first && quick.is_none() {
         one_date_w = p.text(pos2(sender_line_end, line1), Align2::RIGHT_CENTER, &date, date_font.clone(), date_color).width();
-        x = sender_line_end - one_date_w - 10.0;
+        x = sender_line_end - one_date_w - if one { 10.0 } else { 8.0 };
     }
     // The server says its sender's checks failed, or its name hides another address (#508): the
     // first of the marks, where it is seen.
@@ -1449,18 +1450,25 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         who_x += w + 5.0;
     }
     // An unread sender is in the accent's text colour as well as heavier, so that unread mail
-    // stands out from read mail down the list (#1657).
+    // stands out from read mail down the list (#1657); in the card look, as the design has it, in
+    // the text's, the dot and the weight saying it is unread.
     let who_color = match (overdue, unread) {
         (true, _) => ink(t.overdue),
-        (false, true) => ink(t.accent_text),
-        (false, false) => t.text,
+        (false, true) if !t.cards => ink(t.accent_text),
+        (false, _) => t.text,
     };
     let w = paint_clipped(p, pos2(who_x, line1), (who_end - who_x).max(0.0), &who, who_font, who_color);
     app.hit.add("messageSender", row.id, Rect::from_min_max(pos2(left, line1 - 7.0), pos2(who_x + w, line1 + 7.0)));
 
-    // The subject's line, with the time at its end.
-    let date_w = if one { one_date_w } else { p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, date_font, date_color).width() };
-    let mut subject_end = if one { time_end } else { text_end.min(time_end - date_w - 8.0) };
+    // The subject's line, with the time at its end (unless it is on the sender's).
+    let date_w = if date_first { one_date_w } else { p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, date_font, date_color).width() };
+    let mut subject_end = if one {
+        time_end
+    } else if date_first {
+        text_end
+    } else {
+        text_end.min(time_end - date_w - 8.0)
+    };
 
     // The size; in a search of every mailbox the folder it is in; then category marks and the
     // size of a conversation: at the right of the preview's first line, under the time, before
@@ -1472,6 +1480,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         (x, line1)
     } else if !tail_on_subject {
         (time_end, preview_y)
+    } else if date_first {
+        (time_end, line2)
     } else {
         (time_end - date_w - 8.0, line2)
     };
@@ -2320,13 +2330,22 @@ mod tests {
             assert!(size.width() < FOLDER_W, "row {}: the time's column", row.id);
         }
 
-        // With no preview, on the subject's line before the time.
-        harness.state_mut().execute("view.previewLines", json!({"value": 0})).unwrap();
-        harness.run_steps(3);
-        for (row, rect, size) in sizes(&mut harness).into_iter().filter(|(row, _, _)| row.id != marked) {
-            let size = size.unwrap_or_else(|| panic!("row {} says no size", row.id));
-            assert!(size.max.x < rect.max.x - TIME_RIGHT - 20.0, "row {}: before the time", row.id);
-            assert!(size.center().y > rect.center().y, "row {}: on the subject's line", row.id);
+        // With no preview, on the subject's line: before the time, where that is on it (Classic
+        // Light); at its end in the card look, whose time is on the sender's line.
+        for theme in ["classicLight", "light"] {
+            harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            harness.state_mut().execute("view.previewLines", json!({"value": 0})).unwrap();
+            harness.run_steps(3);
+            let cards = crate::theme::Tokens::get(&harness.ctx).cards;
+            for (row, rect, size) in sizes(&mut harness).into_iter().filter(|(row, _, _)| row.id != marked) {
+                let size = size.unwrap_or_else(|| panic!("{theme}: row {} says no size", row.id));
+                if cards {
+                    assert!((size.max.x - (rect.max.x - TIME_RIGHT)).abs() <= 1.0, "{theme}: row {}: at the line's end", row.id);
+                } else {
+                    assert!(size.max.x < rect.max.x - TIME_RIGHT - 20.0, "{theme}: row {}: before the time", row.id);
+                }
+                assert!(size.center().y > rect.center().y, "{theme}: row {}: on the subject's line", row.id);
+            }
         }
         harness.state_mut().execute("view.previewLines", json!({"value": 1})).unwrap();
 

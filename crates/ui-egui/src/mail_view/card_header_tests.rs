@@ -98,3 +98,41 @@ fn the_counts_say_how_many_are_listed_and_unread() {
     assert_eq!(card_list_title(h.state()), "Results");
     assert!(card_list_counts(h.state_mut()).ends_with("found"));
 }
+
+/// Where the text `text` is drawn in the last frame, and in which colour (the first of them).
+fn painted(h: &Window, text: &str) -> Option<(Rect, Color32)> {
+    fn find(shapes: &[egui::Shape], text: &str) -> Option<(Rect, Color32)> {
+        shapes.iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == text => Some((t.galley.rect.translate(t.pos.to_vec2()), t.fallback_color)),
+            egui::Shape::Vec(v) => find(v, text),
+            _ => None,
+        })
+    }
+    let shapes: Vec<egui::Shape> = h.output().shapes.iter().map(|c| c.shape.clone()).collect();
+    find(&shapes, text)
+}
+
+/// A row in the card look, as the design has it: the time on the sender's line (Classic Light
+/// keeps it on the subject's), and an unread sender in the text's colour, not the accent's.
+#[test]
+fn a_rows_time_is_on_the_senders_line_and_an_unread_sender_in_the_texts_colour() {
+    for theme in ["light", "classicLight"] {
+        let mut h = window();
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.run_steps(4);
+        let t = Tokens::get(&h.ctx);
+        let ids: Vec<u64> = h.state_mut().session.rows().iter().map(|r| r.id).collect();
+        let s = &h.state().session;
+        let m = ids.iter().filter_map(|id| s.mailbox.message(*id)).find(|m| !m.read && !m.pinned).cloned().expect("an unread message");
+        let date = crate::dates::list_label(mailcraft_engine::list::when(&m), s.now(), s.offset_at(m.date), s.prefs.twelve_hour);
+        let (time, _) = painted(&h, &date).expect("its time");
+        let (sender, ink) = painted(&h, m.from.display()).expect("its sender");
+        let same_line = (time.center().y - sender.center().y).abs() < 3.0;
+        assert_eq!(same_line, t.cards, "{theme}: time {time:?}, sender {sender:?}");
+        if t.cards {
+            assert_eq!(ink, t.text, "{theme}: an unread sender in the text's colour");
+        } else {
+            assert_ne!(ink, t.text, "{theme}: an unread sender in the accent's");
+        }
+    }
+}
