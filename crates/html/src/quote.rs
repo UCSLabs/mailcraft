@@ -211,13 +211,13 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()])
+    quote(html, None, &[Env::default()], None)
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs)
+    quote(html, None, envs, None)
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -237,10 +237,16 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs)
+    quote(html, Some(written), envs, None)
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> String {
+/// Quote with the caller's additional picture visibility decision, after the usual
+/// style and visibility checks. Original HTML is never rewritten before those checks.
+pub fn quotable_with_picture_filter(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env], keep: &dyn Fn(&str) -> bool) -> String {
+    quote(html, Some(written), envs, Some(keep))
+}
+
+fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], keep: Option<&dyn Fn(&str) -> bool>) -> String {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -282,7 +288,13 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
         }
         while drawn.next_if(|(i, _)| *i < at).is_some() {}
         q.drawn = drawn.next_if(|(i, _)| *i == at).map(|(_, drew)| drew.clone());
-        q.token(token);
+        let excluded = match (&token, keep) {
+            (Token::Open(tag), Some(keep)) if tag.name == "img" => picture_src(tag.attr("src")).is_some_and(|src| !keep(&src)),
+            _ => false,
+        };
+        if !excluded {
+            q.token(token);
+        }
         q.drawn = None;
         while let Some((_, text)) = after.next_if(|(i, _)| *i == at) {
             q.token(Token::Text(text));

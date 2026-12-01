@@ -750,6 +750,7 @@ mod tests {
                 ..Attachment::default()
             },
             Attachment {
+                body_preview: false,
                 name: "logo.png".into(),
                 mime: "image/png".into(),
                 content_id: "logo@example.org".into(),

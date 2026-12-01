@@ -23,6 +23,7 @@ crates/model/src/message.rs 9  # sizes, looks_hollow, body_is_kept, PGP armour t
 crates/model/src/shown.rs 3  # shown itself: the text part given to shown_of / shown_html (and shown_within) when the pane shows it
 crates/model/src/sync/drafts.rs 1  # a draft's own body, fingerprinted to send it up
 crates/mime/src/mbox.rs 5  # writing a message out whole
+crates/mime/src/parse.rs 7  # MIME decoding: the reader's own BodyParts plain alternative and TNEF fallback, constructing the two stored body versions before display
 crates/mime/src/write.rs 8  # writing a message out whole (send, save, export)
 crates/mime-model/src/lib.rs 5  # the mailbox's message to and from mime's, as it is; mime's message taken apart
 crates/ews/src/standin_write.rs 2  # the EWS stand-in server's own XML (a test server)

@@ -59,6 +59,7 @@ fn written_attachment_survives_hostile_names() {
             mime: "application/pdf".into(),
             content_id: String::new(),
             inline: false,
+            body_preview: false,
             data: Arc::new(vec![1, 2, 3]),
         }];
         let out = write(&m, &WriteOptions::default());

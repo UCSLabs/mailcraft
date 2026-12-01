@@ -152,3 +152,13 @@ fn every_way_in_carries_the_cut_mark_and_the_lines_read() {
     let back = parse(&crate::write(&cut, &crate::WriteOptions::default()));
     assert!(!back.read_header.contains("keep-this") && back.read_header.contains("Subject: offer\n"));
 }
+
+#[test]
+fn original_html_picture_stays_inline_and_older_attachment_records_default_to_no_preview() {
+    let old: Attachment = serde_json::from_str(r#"{"name":"old.png","inline":true}"#).unwrap();
+    assert!(!old.body_preview);
+    let wire = b"Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:photo\">\r\n--m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=photo.png\r\nContent-ID: <photo>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--m--\r\n";
+    let m = parse(wire);
+    assert!(!m.attachments[0].body_preview);
+    assert_eq!(m.listed_attachments().count(), 0);
+}

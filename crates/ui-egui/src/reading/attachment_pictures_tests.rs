@@ -436,3 +436,37 @@ fn file_options_has_the_choice_as_a_checkbox() {
     h.run_steps(3);
     assert!(h.state().ui.attachment_pictures);
 }
+
+#[test]
+fn synthesized_body_pictures_keep_openable_chips_and_follow_the_picture_setting() {
+    let wire = b"From: sender@example.org\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nPhone photo\r\n--m\r\nContent-Type: image/png; name=photo.png\r\nContent-Disposition: inline; filename=photo.png\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwSDjwHwAEZAJQVm34EgAAAABJRU5ErkJggg==\r\n--m--\r\n";
+    let mut h = testing::window("view.mail");
+    let app = h.state_mut();
+    let _ = app.execute("ui.dismissReminder", json!({"all": true}));
+    let existing = app.session.mailbox.message(ID).unwrap();
+    let mut parsed = mailcraft_mime_model::parse(wire);
+    parsed.id = ID;
+    parsed.account = existing.account;
+    parsed.folder = existing.folder;
+    *app.session.mailbox.message_mut(ID).unwrap() = parsed;
+    app.run("mail.select", json!({"id": ID})).unwrap();
+    let opened: Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let sink = opened.clone();
+    app.services.open_file = Some(Box::new(move |name, _| {
+        sink.lock().unwrap().push(name.to_string());
+        Ok(())
+    }));
+    for show in [true, false, true] {
+        h.state_mut().execute("ui.attachmentPictures", json!({"value": show})).unwrap();
+        h.run_steps(6);
+        assert!(item(&h, 0).height() < 40.0, "body preview keeps its file chip");
+        assert!(h.state().hit.rect_in(0, "attachmentMenu", attachment_key(ID, 0)).is_some());
+        let pictures = super::view::kept(&h.ctx, ID, |laid, _| laid.stats.pictures).unwrap();
+        assert_eq!(pictures, usize::from(show));
+        assert_eq!(h.state().session.mailbox.message(ID).unwrap().listed_attachments().count(), 1);
+        let center = item(&h, 0).center();
+        click(&mut h, center, PointerButton::Primary, 2);
+        h.run_steps(3);
+    }
+    assert_eq!(opened.lock().unwrap().as_slice(), ["photo.png", "photo.png", "photo.png"]);
+}

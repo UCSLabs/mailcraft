@@ -16,7 +16,15 @@ fn a(name: &str, email: &str) -> Address {
 }
 
 fn file(name: &str, mime: &str, data: &[u8]) -> Attachment {
-    Attachment { name: name.into(), mime: mime.into(), content_id: String::new(), inline: false, data: Arc::new(data.to_vec()), kept: None }
+    Attachment {
+        body_preview: false,
+        name: name.into(),
+        mime: mime.into(),
+        content_id: String::new(),
+        inline: false,
+        data: Arc::new(data.to_vec()),
+        kept: None,
+    }
 }
 
 fn picture(name: &str, mime: &str, content_id: &str, data: &[u8]) -> Attachment {
@@ -212,9 +220,65 @@ fn an_inline_image_round_trips() {
     let names: Vec<&str> = back.attachments.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(names, ["logo.png", "second.gif", "notes.txt"]);
     round_trip(&m);
-    // Without HTML an inline picture is still marked inline, and the order stays.
+    // Without HTML, explicitly inline pictures become part of the reading body.
     m.body.html = None;
-    round_trip(&m);
+    let back = parse(&write(&m, &WriteOptions::default()));
+    let mut expected = m.attachments.clone();
+    for part in &mut expected {
+        part.body_preview = part.inline;
+    }
+    assert_eq!(back.attachments, expected, "bytes, ids, inline flags and order survive; MIME-order pictures retain their file controls");
+    assert_eq!(back.listed_attachments().count(), 3);
+    assert_eq!(back.body.text, m.body.text);
+    let html = back.body.html.as_deref().unwrap();
+    assert!(html.contains("cid:logo@example.org") && html.contains("cid:second@example.org"));
+    assert_eq!(mailcraft_html::images(&mailcraft_html::parse(html)).len(), 2);
+    assert!(html.find("Ada").unwrap() < html.find("cid:logo@example.org").unwrap());
+    assert!(html.find("cid:logo@example.org").unwrap() < html.find("cid:second@example.org").unwrap());
+    // Writing this parsed message now sends actual HTML references. Local MIME-order
+    // provenance belongs to the mailbox, not the Internet message format.
+    let mut exported = back.clone();
+    for part in &mut exported.attachments {
+        part.body_preview = false;
+    }
+    round_trip(&exported);
+}
+
+#[test]
+fn mixed_cid_fallbacks_resolve_each_distinct_picture_in_the_reader() {
+    for reversed in [false, true] {
+        for reference in ["logo%40example.org", "LOGO%40EXAMPLE.ORG", "logo@example.org"] {
+            let mut ids = ["logo%40example.org", "logo@example.org"];
+            if reversed {
+                ids.reverse();
+            }
+            let picture = |id| {
+                format!(
+                    "Content-Type: image/png\r\nContent-Disposition: inline\r\nContent-ID: <{id}>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo="
+                )
+            };
+            let wire = format!(
+                "Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/html\r\n\r\n<p>Both<img src=\"cid:{reference}\"></p>\r\n--m\r\n{}\r\n--m\r\n{}\r\n--m--\r\n",
+                picture(ids[0]),
+                picture(ids[1])
+            );
+            let message = parse(wire.as_bytes());
+            let html = message.body.html.as_deref().unwrap();
+            let blocks = mailcraft_html::parse(html);
+            let images = mailcraft_html::images(&blocks);
+            assert_eq!(images.len(), 2, "{html}");
+            let mut resolved = images
+                .iter()
+                .filter_map(|image| {
+                    let mailcraft_html::BlockKind::Image { src, .. } = &image.kind else { return None };
+                    Some(mailcraft_model::shown::part_for(&message.attachments, src).unwrap().0)
+                })
+                .collect::<Vec<_>>();
+            resolved.sort_unstable();
+            assert_eq!(resolved, [0, 1], "{reference}: {html}");
+            assert_eq!(message.attachments.iter().map(|part| part.content_id.as_str()).collect::<Vec<_>>(), ids);
+        }
+    }
 }
 
 #[test]
@@ -476,6 +540,7 @@ fn attachment() -> impl Strategy<Value = Attachment> {
         mime: mime.to_string(),
         content_id,
         inline,
+        body_preview: false,
         data: Arc::new(data),
         kept: None,
     })

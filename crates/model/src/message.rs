@@ -112,9 +112,13 @@ pub struct Attachment {
     /// `Content-ID` without angle brackets, for pictures the HTML body shows (`cid:`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub content_id: String,
-    /// Shown inside the body rather than in the attachment list.
+    /// Shown inside the body rather than in the attachment list, except local body previews.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inline: bool,
+    /// A picture placed in the body from MIME part order, rather than requested by
+    /// the sender's HTML. It remains a normal, openable attachment.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub body_preview: bool,
     /// The bytes, when they are in memory. Empty for a file that is kept outside (`kept`) until
     /// something asks for it.
     #[serde(with = "crate::b64")]
@@ -128,7 +132,15 @@ pub struct Attachment {
 
 impl Attachment {
     pub fn new(name: impl Into<String>, mime: impl Into<String>, data: Vec<u8>) -> Attachment {
-        Attachment { name: name.into(), mime: mime.into(), content_id: String::new(), inline: false, data: Arc::new(data), kept: None }
+        Attachment {
+            body_preview: false,
+            name: name.into(),
+            mime: mime.into(),
+            content_id: String::new(),
+            inline: false,
+            data: Arc::new(data),
+            kept: None,
+        }
     }
 
     /// Whether it is a calendar part (an invitation, an answer to one).
@@ -792,6 +804,7 @@ impl Message {
     /// attachment`, or one Graph calls `isInline: false`), so the mark goes with the body to disk.
     /// A file merely marked "inline" by the sending program, which no `<img>` of the body asks
     /// for, is still listed, and so is a file of any other kind, whatever the body says of it.
+    /// Pictures synthesized from MIME part order (`body_preview`) stay listed and saveable.
     /// While the HTML is kept outside memory ([`Message::kept`]), an inline picture with a
     /// `Content-ID` is taken to be one it shows, until the HTML is read and says; a file that is
     /// no picture is listed all the same.
@@ -804,7 +817,7 @@ impl Message {
             let shown = a.inline
                 && !a.content_id.is_empty()
                 && if html_kept { crate::shown::is_picture_part(a) } else { crate::shown::shown_in_place(&ids, a) };
-            !shown
+            a.body_preview || !shown
         })
     }
 
