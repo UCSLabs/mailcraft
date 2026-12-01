@@ -309,7 +309,7 @@ pub(crate) fn open_with<'a>(
     log::debug!("connecting to {host}:{} ({service:?}, {})", port(server, service), server.security.code());
     let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT), patience.io.min(IO_TIMEOUT));
     let tcp = dial(&host, port(server, service), server.security == Security::None, connect, io)?;
-    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls)? } else { Stream::over(Io::Plain(tcp)) };
+    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, None)? } else { Stream::over(Io::Plain(tcp)) };
     stream.patience = patience.command.min(COMMAND_TIMEOUT);
     Ok((stream, host))
 }
@@ -337,15 +337,7 @@ pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Durati
         let host = checked_host(server).ok()?;
         let wait = wait.min(IO_TIMEOUT);
         let mut tcp = dial(&host, port(server, service), server.security == Security::None, connect.min(CONNECT_TIMEOUT), wait).ok()?;
-        let name = ServerName::try_from(host).ok()?;
-        let mut hello = ClientConnection::new(tls_config().ok()?, name).ok()?;
-        let mut first = Vec::new();
-        // The hello is all there is to write before the server answers (a few hundred bytes).
-        while hello.wants_write() && first.len() < 64 * 1024 {
-            if hello.write_tls(&mut first).ok()? == 0 {
-                break;
-            }
-        }
+        let first = probe_hello(&*tls_config().ok()?, host)?;
         if stopped() {
             return None;
         }
@@ -375,6 +367,24 @@ pub(crate) fn answer_to_hello(server: &Server, service: Service, connect: Durati
     if stopped() { Vec::new() } else { answer }
 }
 
+/// The TLS hello [`answer_to_hello`] sends to `host`, made with the settings `shared` gives but
+/// resuming nothing: a session (or its ticket) an earlier connection left would tell the server
+/// whose it is.
+pub(crate) fn probe_hello(shared: &ClientConfig, host: String) -> Option<Vec<u8>> {
+    let mut config = shared.clone();
+    config.resumption = rustls::client::Resumption::disabled();
+    let name = ServerName::try_from(host).ok()?;
+    let mut hello = ClientConnection::new(Arc::new(config), name).ok()?;
+    let mut first = Vec::new();
+    // The hello is all there is to write before the server answers (a few hundred bytes).
+    while hello.wants_write() && first.len() < 64 * 1024 {
+        if hello.write_tls(&mut first).ok()? == 0 {
+            break;
+        }
+    }
+    Some(first)
+}
+
 /// The first bytes of a reply, as `read` brings them: one read, and more while it has only the
 /// first byte of what could be a TLS record (one read may bring a single byte, and a record is
 /// told by its first two). Empty when the first read fails.
@@ -396,11 +406,12 @@ pub(crate) fn is_tls_record(bytes: &[u8]) -> bool {
     matches!(bytes, [0x15 | 0x16, 0x03, ..])
 }
 
-/// Wrap a connection in TLS after the server agreed to STARTTLS. It goes on as it was set up.
+/// Wrap a connection in TLS after the server agreed to STARTTLS. It goes on as it was set up,
+/// and a stop it [watches](Stream::watch) for is seen during the handshake too.
 pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, NetError> {
     let Stream { io, cancel, patience, .. } = stream;
     let mut secured = match io {
-        Io::Plain(tcp) => secure(tcp, host, None)?,
+        Io::Plain(tcp) => secure(tcp, host, None, cancel)?,
         tls @ Io::Tls(_) => Stream::over(tls),
     };
     (secured.cancel, secured.patience) = (cancel, patience);
@@ -480,8 +491,9 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
     crate::tls::client_config(crate::tls::Purpose::Mail)
 }
 
-/// Shake hands over `tcp` and check the server's certificate against `host`.
-fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Arc<ClientConfig>>) -> Result<Stream<'a>, NetError> {
+/// Shake hands over `tcp` and check the server's certificate against `host`; given up as
+/// [`STOPPED`] once `cancel` is set (looked at every [`STOP_CHECK`] while the server is waited for).
+fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Arc<ClientConfig>>, cancel: Option<&AtomicBool>) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     let config = match tls {
         Some(config) => config,
@@ -499,13 +511,24 @@ fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Arc<ClientConfig>>) ->
         tcp.set_read_timeout(wait).and_then(|()| tcp.set_write_timeout(wait)).map_err(|_| failed(said!("the connection couldn't be set up")))
     };
     let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
+    let stopped = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+    // Since when the server has said nothing: `io` of that is too long, as for any read.
+    let mut quiet = Instant::now();
     while connection.is_handshaking() {
-        let left = deadline.saturating_duration_since(Instant::now());
+        if stopped() {
+            return Err(NetError::Proto(mailcraft_proto::ProtoError::Io(STOPPED.into())));
+        }
+        let left = deadline.saturating_duration_since(Instant::now()).min(io.saturating_sub(quiet.elapsed()));
         if left.is_zero() {
             return Err(failed(said!("the server took too long")));
         }
-        waits(&tcp, io.min(left))?;
-        connection.complete_io(&mut tcp).map_err(|e| failed(handshake_problem(&e)))?;
+        // In slices when a stop is to be seen; the handshake goes on where it was after one.
+        waits(&tcp, if cancel.is_some() { left.min(STOP_CHECK) } else { left })?;
+        match connection.complete_io(&mut tcp) {
+            Ok(_) => quiet = Instant::now(),
+            Err(e) if cancel.is_some() && matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+            Err(e) => return Err(failed(handshake_problem(&e))),
+        }
     }
     waits(&tcp, io)?;
     Ok(Stream::over(Io::Tls(Box::new(StreamOwned::new(connection, tcp)))))
@@ -646,7 +669,7 @@ mod tests {
         // A name no certificate could be for is refused before anything is sent.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let tcp = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        assert!(matches!(secure(tcp, "not a host name", None), Err(NetError::Tls { .. })));
+        assert!(matches!(secure(tcp, "not a host name", None, None), Err(NetError::Tls { .. })));
     }
 
     /// A server on this machine that does with its one connection what `serve` says.

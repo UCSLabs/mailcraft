@@ -213,10 +213,12 @@ fn a_response_over_its_size_is_refused() {
 
 #[test]
 fn server_text_with_secrets_or_control_characters_is_tidied() {
-    let server = format!("{GREETING}NO \"pw hunter2\\r\\nis\x07wrong\"\r\n");
+    // A literal, so that the line break and the bell reach the refusal as they are.
+    let words = "pw hunter2\r\nis\x07wrong";
+    let server = format!("{GREETING}NO {{{n}}}\r\n{words}\r\n", n = words.len());
     let mut sieve = ManageSieve::connect(Script::new(server)).unwrap();
-    let err = sieve.authenticate_plain("ada", "hunter2").unwrap_err().to_string();
-    assert!(!err.contains("hunter2") && !err.contains('\x07'), "{err}");
+    let err = sieve.authenticate_plain("ada", "hunter2").unwrap_err();
+    assert_eq!(err, ProtoError::Auth("pw *** is wrong".to_string().into()));
 }
 
 proptest! {
