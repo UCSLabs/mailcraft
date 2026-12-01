@@ -4480,6 +4480,11 @@ msgid "Download"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "Download Contacts Again"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/ews_mail.rs
 msgid "Download Exchange Messages in Full"
 msgstr ""

@@ -5396,6 +5396,12 @@ msgid "Download"
 msgstr "Baixar"
 
 #. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Baixar contatos novamente"
+
+#. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "Download Exchange Messages in Full"

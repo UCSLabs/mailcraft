@@ -1022,3 +1022,72 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
 }
+
+/// A list of changes that left most of a folder out was taken for all of it, and kept as where
+/// the folder was read up to (#2214): a whole read brings every contact back and notes when it
+/// was read whole; Download Contacts Again makes the next round whole.
+#[test]
+fn a_whole_read_brings_back_what_a_list_of_changes_left_out_and_resync_asks_for_one() {
+    let (mut s, account) = session();
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    let mine = |s: &Session| s.mailbox.contacts.values().filter(|c| c.origin.account == account).count();
+    // What a list of changes said was all of it: Bo alone, with its position.
+    let partial = ContactsDownload { delta: "d-1".into(), read_at: NOW, ..download(account, vec![person("c-bo", "Bo")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": partial}));
+    assert_eq!(mine(&s), 1);
+    // The folder read whole from its plain list: every contact is back.
+    let all: Vec<RemoteContact> = (0..40).map(|n| person(&format!("c-{n}"), &format!("P{n}"))).chain([person("c-bo", "Bo")]).collect();
+    let whole = ContactsDownload { delta: "d-2".into(), read_at: NOW + 60, ..download(account, all) };
+    run(&mut s, "sync.applyContacts", json!({"download": whole}));
+    assert_eq!(mine(&s), 41);
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((folder.delta.as_str(), folder.whole_at), ("d-2", NOW + 60));
+    // A round of changes that brings nothing loses nothing, and isn't a whole read.
+    let nothing = ContactsDownload { delta: "d-3".into(), complete: false, read_at: NOW + 120, ..download(account, vec![]) };
+    run(&mut s, "sync.applyContacts", json!({"download": nothing}));
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((mine(&s), folder.delta.as_str(), folder.whole_at), (41, "d-3", NOW + 60));
+    // Download Contacts Again: the position and the time are forgotten; the contacts and the
+    // changes waiting to go up stay.
+    let changes = s.mailbox.contact_changes.clone();
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"account": account}))["folders"], 1);
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((mine(&s), folder.delta.as_str(), folder.whole_at), (41, "", 0));
+    assert_eq!(s.mailbox.contact_changes, changes);
+    // Every account's, and one folder by its id.
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({}))["folders"], 1);
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"folder": main}))["folders"], 1);
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"account": account, "folder": main}))["folders"], 1);
+}
+
+#[test]
+fn resync_refuses_what_names_nothing() {
+    let (mut s, account) = session();
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    for params in [
+        json!({"account": 0}),
+        json!({"account": "1"}),
+        json!({"account": null}),
+        json!({"account": -1}),
+        json!({"account": 999_999}),
+        json!({"folder": 999_999}),
+        json!({"folder": 1.5}),
+        json!({"account": account + 1, "folder": main}),
+    ] {
+        let before = s.mailbox.contact_folders.clone();
+        assert!(s.run("sync.resyncContacts", &params).is_err(), "{params}");
+        assert_eq!(s.mailbox.contact_folders, before, "{params}");
+    }
+}
+
+#[test]
+fn a_folder_kept_before_whole_reads_were_noted_loads_as_never_read_whole() {
+    let folder: mailcraft_model::contact_sync::ContactFolder =
+        serde_json::from_value(json!({"id": 3, "account": 2, "name": "Contacts", "writable": true, "delta": "d-1"})).unwrap();
+    assert_eq!((folder.delta.as_str(), folder.whole_at), ("d-1", 0));
+    assert!(!serde_json::to_string(&folder).unwrap().contains("wholeAt"));
+    let noted = mailcraft_model::contact_sync::ContactFolder { whole_at: NOW, ..folder };
+    let back: mailcraft_model::contact_sync::ContactFolder = serde_json::from_str(&serde_json::to_string(&noted).unwrap()).unwrap();
+    assert_eq!(back, noted);
+    assert_eq!(mailcraft_model::contact_sync::ContactFolder { whole_at: -9, ..noted }.tidied().unwrap().whole_at, 0);
+}

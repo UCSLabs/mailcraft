@@ -98,6 +98,11 @@ pub struct ContactFolder {
     /// Where the server's list of changes was last read up to; empty until it was.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub delta: String,
+    /// When the folder was last read whole from its server (Unix seconds, this computer's clock);
+    /// 0 when never. A list of changes can leave out contacts older than it (#2214), so a host
+    /// reads the folder whole again when this is old, whatever position it has.
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub whole_at: Timestamp,
 }
 
 /// The name a main contacts folder is given until its server says another.
@@ -129,6 +134,7 @@ impl ContactFolder {
         }
         self.owner = self.owner.tidied()?;
         self.delta = delta(&self.delta);
+        self.whole_at = self.whole_at.max(0);
         Some(self)
     }
 }

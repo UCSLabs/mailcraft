@@ -537,6 +537,9 @@ const ACCOUNTS: &[&str] = &[
     "account.remove",
     // An Exchange server account stops trusting the certificate its owner chose to trust (#252).
     "account.forgetEwsCertificate",
+    // Every contact of an account's folders read again from its server (#2214): the owner's call,
+    // as it costs that account a whole read.
+    "sync.resyncContacts",
     // Who the owner's mail can say it is from (#797).
     "account.setSenderAddresses",
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
