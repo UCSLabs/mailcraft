@@ -103,7 +103,7 @@ fn a_certificate_the_archives_run_meets_is_noted_on_its_owners_card() {
     let (mut a, _, owner) = app();
     let archive = a.session.mailbox.add_archive(owner).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
-    a.sync_rx = Some(crate::MailRun::Ews { account: archive, opening: a.session.openings(), pieces: rx });
+    a.sync_rx = Some(crate::MailRun::Ews { account: archive, signer: owner, opening: a.session.openings(), pieces: rx });
     let piece = mailcraft_model::sync::EwsMailResult {
         account: archive,
         email: "ada@exchange.example".into(),

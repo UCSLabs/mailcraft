@@ -3631,6 +3631,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "בודק את הכתובת מול Microsoft…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -13012,6 +13017,11 @@ msgstr "נפתחה באמצעות המפתח שלכם. תוכנה נשמר בז�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "נפתח באמצעות ההתחברות של {owner}. נדרשת הרשאת גישה מלאה לתיבת הדואר, שאותה מעניק מנהל המערכת של הארגון. Microsoft תבקש ממך פעם אחת לאפשר ל־MailCraft לקרוא ולשנות תיבות דואר משותפות. כל שינוי שתבצע בה יישמר בתיבה עצמה. דואר שתכתוב מתוכה יישלח מכתובתה, ושליחה ממנה מחייבת הרשאת \"שלח בשם\" או \"שלח מטעם\": Microsoft תבקש אישור נוסף בשליחה הראשונה."
@@ -19953,6 +19963,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "לא ניתן היה להוסיף את תיבת הדואר המשותפת"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -23690,6 +23705,11 @@ msgstr "לתיבת דואר משותפת אין תיקיית הודעות שנד
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "תיבת דואר משותפת שומרת במצב לא מקוון את אותה כמות דואר כמו החשבון שדרכו היא נפתחת: יש לשנות את ההגדרה של אותו חשבון"
@@ -23771,6 +23791,16 @@ msgstr "יש להוסיף נמען אחד לפחות"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "הודעה מוצפנת פתוחה בחלון: הטקסט שלה לא מוצג לסוכנים, ולכן אין צילום מסך עד שתיסגר"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25287,15 +25317,13 @@ msgstr "תיבת דואר משותפת"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "תיבות דואר משותפות נפתחות תחת חשבון המסונכרן באמצעות Microsoft Graph"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "תיבות דואר משותפות נפתחות תחת חשבון שמסונכרן באמצעות Microsoft Graph"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27612,10 +27640,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name} הוא חשבון JMAP, וגרסה זו עדיין אינה שולחת ומקבלת דואר עם חשבון כזה"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} היא תיבת דואר משותפת שהחשבון שלה אינו קיים עוד: יש להסיר אותה ולהוסיף אותה מחדש"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -29208,6 +29241,13 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "תיבות דואר משותפות נפתחות תחת חשבון המסונכרן באמצעות Microsoft Graph"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "תיבות דואר משותפות נפתחות תחת חשבון שמסונכרן באמצעות Microsoft Graph"
+
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
 #~ msgstr "הוא נשמר בזיכרון עד לסגירת MailCraft, ולעולם אינו נשמר בדיסק. 'שליחה חוזרת' שולחת את ההודעה שממתינה לו."
 

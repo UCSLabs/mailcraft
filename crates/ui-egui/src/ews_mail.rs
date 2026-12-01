@@ -64,11 +64,49 @@ impl MailApp {
     /// the one typed this session, or else the one the operating system was asked to remember (what
     /// the background read of the store brought, never the store itself, #613).
     pub(crate) fn ews_secret(&self, account: Id) -> Option<String> {
+        // (A shared mailbox is read with the password of the account it was opened through, #482,
+        // and an online archive with its owner's, #1818.)
         let account = self.ews_credential_account(account);
         if let Some(typed) = self.passwords.get(&account) {
             return Some(typed.clone());
         }
         self.remembered("password", account)
+    }
+
+    /// `account` and what is reached with its server and password: the shared mailboxes opened
+    /// through it (#482) and its online archive (#1818).
+    fn ews_reached_with(&self, account: Id) -> Vec<Id> {
+        let mailbox = &self.session.mailbox;
+        std::iter::once(account)
+            .chain(mailbox.accounts.iter().filter(|a| a.id != account && self.ews_credential_account(a.id) == account).map(|a| a.id))
+            .collect()
+    }
+
+    /// `signer`'s password went through: what is reached with it and was held by its being turned
+    /// down (#482: the shared mailboxes too, whose runs sign in with it) is read by itself again.
+    /// One whose own run waits on the certificate question still waits.
+    fn ews_password_accepted(&mut self, signer: Id) {
+        for id in self.ews_reached_with(signer) {
+            if !self.ews_certificate.contains_key(&id) {
+                self.jmap_refused.remove(&id);
+            }
+        }
+    }
+
+    /// The owner has had their say on the certificate of `account`'s server (it is trusted now, or
+    /// the server shows one that needs no say): nothing waits on it any more, for the account and
+    /// for the shared mailboxes opened through it (#482), which are reached with its settings. The
+    /// run that stopped at the question goes on at once (the first, when more than one did: the
+    /// others go with the next round); the account's own when none did.
+    pub(crate) fn ews_certificate_settled(&mut self, account: Id) {
+        let mut waited = None;
+        for id in self.ews_reached_with(account) {
+            self.jmap_refused.remove(&id);
+            if self.ews_certificate.remove(&id).is_some() {
+                waited = waited.or(Some(id));
+            }
+        }
+        let _ = self.execute("ui.sync", json!({"account": waited.unwrap_or(account)}));
     }
 
     /// Reads the online archive `archive` from its server when it is opened, and each time one of
@@ -163,19 +201,33 @@ impl MailApp {
         self.status(tl!("This mailbox's online archive is kept in Microsoft 365, which needs a Microsoft sign-in, so it isn't shown").to_string());
     }
 
-    /// The account whose password a job of `account` goes with: an online archive's owner's
-    /// (#1818: it has none of its own), else its own.
+    /// The account whose password signs a job of `account` in: an online archive's owner's (#1818:
+    /// it has none of its own), a shared mailbox's opened through an Exchange server account (#482),
+    /// that account's, else its own. Its password is the only one there is: the shared mailbox's own
+    /// address has none, and is never offered the owner's anywhere else.
     pub(crate) fn ews_credential_account(&self, account: Id) -> Id {
-        self.session.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
+        let mailbox = &self.session.mailbox;
+        mailbox.archive_owner(account).or_else(|| mailbox.ews_owner_of(account)).map_or(account, |owner| owner.id)
     }
 
     /// The server of `account` turned its password down: the next Send/Receive asks for it again,
     /// and no round by itself goes back until then. What the system remembered is no good either.
+    /// For a shared mailbox (#482) that is its owner's password, and neither goes back by itself.
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
-        let account = self.ews_credential_account(account);
-        self.passwords.remove(&account);
-        self.jmap_refused.insert(account);
-        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
+        self.ews_password_refused_by(account, self.ews_credential_account(account));
+    }
+
+    /// [`Self::ews_password_refused`] with the account whose password it was, `signer`, as it was
+    /// when the run went: a shared mailbox being added is removed again before its run's end is
+    /// taken in, and its owner can't be found from it then.
+    fn ews_password_refused_by(&mut self, account: Id, signer: Id) {
+        self.passwords.remove(&signer);
+        // (A shared mailbox's own runs wait too, #482; an online archive's wait on its owner's, #1818.)
+        if !self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_archive) {
+            self.jmap_refused.insert(account);
+        }
+        self.jmap_refused.insert(signer);
+        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(signer)) {
             let key = Self::secret_key("password", a);
             store.delete(&key);
             self.secret_cache.remove(&key);
@@ -191,6 +243,23 @@ impl MailApp {
         }
     }
 
+    /// The Sign In dialog for `account` was answered: `typed` is the password, or `None` when it was
+    /// closed. The Send/Receive it asked for goes on with it: for a shared mailbox opened through an
+    /// Exchange server account (#482), whose owner's password it is, the shared mailbox's own run,
+    /// so that one being added is read. Closed, a shared mailbox being added isn't kept.
+    pub(crate) fn sign_in_answered(&mut self, account: Id, typed: Option<&str>) -> Result<Value, String> {
+        let then = self.ews_password_then.take().filter(|shared| self.session.mailbox.ews_owner_of(*shared).is_some_and(|owner| owner.id == account));
+        match typed {
+            Some(password) => self.execute("ui.sync", json!({"account": then.unwrap_or(account), "password": password})),
+            None => {
+                if let Some(shared) = then.filter(|shared| self.shared_checking.contains(shared)) {
+                    self.finish_shared_check(shared, Err(tl!("The shared mailbox couldn't be read.").to_string()));
+                }
+                Ok(Value::Null)
+            }
+        }
+    }
+
     /// A Send/Receive of the Exchange server account `account`; `p` may carry the password the owner
     /// has just typed, and `inboxPass` asks for the Inbox alone. Asks for the password the first time.
     pub(crate) fn start_ews_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
@@ -198,10 +267,11 @@ impl MailApp {
         if self.ews_extra_for(account) {
             return Err(tl!("Send/Receive is already running").to_string());
         }
-        // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
-        let holder = self.ews_credential_account(account);
+        // (A shared mailbox signs in as the account it was opened through, #482, and an online archive
+        // as its owner, #1818: the password asked for is that one's.)
+        let signer = self.ews_credential_account(account);
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(holder, typed.to_string());
+            self.passwords.insert(signer, typed.to_string());
         }
         // An online archive whose read failed is read again only when the owner asks, never by a
         // round by itself (#1834 review).
@@ -213,12 +283,16 @@ impl MailApp {
             self.jmap_refused.remove(&account);
             // (An archive's sign-in is its owner's, and so is a password turned down for it, #1818;
             // a read of it that failed is tried again too.)
-            self.jmap_refused.remove(&holder);
+            self.jmap_refused.remove(&signer);
             self.archive_failed.remove(&account);
         }
         let Some(secret) = self.ews_secret(account) else {
-            let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
+            let dialog = dialogs::Dialog::open("password", self, &json!({"account": signer}));
             self.set_dialog(dialog);
+            // (The owner's password is asked for; what is typed goes with the shared mailbox's run,
+            // which was the one asked for: a shared mailbox being added is read then. An online
+            // archive's is its owner's Send/Receive, as before #482.)
+            self.ews_password_then = self.session.mailbox.ews_owner_of(account).is_some().then_some(account);
             return Ok(json!({"pending": "password"}));
         };
         let inbox_pass = p.get("inboxPass").and_then(Value::as_bool).unwrap_or(false);
@@ -240,7 +314,7 @@ impl MailApp {
         self.ews_run_said = false;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
-        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
+        self.sync_rx = Some(MailRun::Ews { account, signer, opening: self.session.openings(), pieces });
         // (Send/Receive Progress: under way from now, the server's folders first.)
         self.session.sync_progress.phase(account, if inbox_pass { SyncPhase::Inbox } else { SyncPhase::Folders });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
@@ -271,8 +345,8 @@ impl MailApp {
     /// [`MailApp::poll_sync`].
     pub(crate) fn poll_ews(&mut self) {
         for _ in 0..4 {
-            let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
-            let (account, opening) = (*account, *opening);
+            let Some(MailRun::Ews { account, signer, opening, pieces }) = &self.sync_rx else { return };
+            let (account, signer, opening) = (*account, *signer, *opening);
             let piece = match pieces.try_recv() {
                 Ok(piece) => piece,
                 Err(TryRecvError::Empty) => return,
@@ -311,7 +385,7 @@ impl MailApp {
             self.ews_run_trouble |= untrusted;
             // The server answered with its folders or its mail: it took the password (#802).
             if piece.server_answered() {
-                self.keep_accepted_password(self.ews_credential_account(account));
+                self.keep_accepted_password(signer);
             }
             // What File › Info says: how this run signed in, and a certificate that needs a say.
             if !piece.signed_in_with.is_empty() {
@@ -320,7 +394,7 @@ impl MailApp {
             if untrusted {
                 // (Under the mailbox an online archive is of: File › Info shows the owner's card,
                 // and the archive signs in with the owner's trust, #1834 review.)
-                self.ews_certificate.insert(self.ews_credential_account(account), piece.untrusted.clone());
+                self.ews_certificate.insert(signer, piece.untrusted.clone());
             }
             match apply_ews_mail(&mut self.session, piece) {
                 Ok(said) => {
@@ -331,6 +405,16 @@ impl MailApp {
                     // first run's own: a run beside it keeps its own, `crate::ews_push_lane`.)
                     self.ews_run_trouble |= said["readFailed"].as_bool().unwrap_or(true);
                     self.ews_run_said |= said["errors"].as_array().is_some_and(|errors| !errors.is_empty());
+                    // A shared mailbox being added (#482): kept once its Inbox is read, or removed again
+                    // with the reason, as for a Microsoft account's.
+                    if self.shared_checking.contains(&account) {
+                        self.shared_check_piece(account, last);
+                        if last && self.shared_checking.contains(&account) {
+                            let first = said["errors"].as_array().and_then(|all| all.iter().find_map(Value::as_str));
+                            let words = first.map_or_else(|| tl!("The shared mailbox couldn't be read.").to_string(), str::to_string);
+                            self.finish_shared_check(account, Err(words));
+                        }
+                    }
                 }
                 Err(e) => {
                     self.ews_run_trouble = true;
@@ -359,15 +443,17 @@ impl MailApp {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
             if std::mem::take(&mut self.sync_refused) {
-                self.ews_password_refused(account);
+                self.ews_password_refused_by(account, signer);
             } else if untrusted {
                 // The certificate question comes first (File › Info): no round by itself tries again.
                 self.jmap_refused.insert(account);
             } else if whole {
                 // It went through: that password is worth remembering (when the owner lets it be,
                 // and no piece said so before), and nothing is left of the last run's problems.
-                self.keep_accepted_password(account);
-                self.ews_certificate.remove(&account);
+                self.keep_accepted_password(signer);
+                // (Under the account it signed in as, where the question was noted.)
+                self.ews_certificate.remove(&signer);
+                self.ews_password_accepted(signer);
                 self.note_sync_problems(account, &[], true);
             }
             // (Stopped to make way for something that goes first, and started again after it, a
