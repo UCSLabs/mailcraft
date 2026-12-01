@@ -15,6 +15,11 @@ mailcraft-cli mcp --connect 127.0.0.1:7991 # …(clicks and keys need --allow in
 mailcraft-cli mcp --sample --files ~/agent-files --allow send   # what the owner allows, below
 ```
 
+`--file` is for one client only: it takes the lock the window takes on the mailbox file (the one
+beside it, `<mailbox>.lock`), so a file already open in MailCraft or in another MCP server is
+refused at once, and the lock is let go of when the server ends. For several MCP clients at once,
+start one app with `--control` and have each client run `mcp --connect`.
+
 With `--connect`, the bridge sends the app's control key, which it reads from
 `MAILCRAFT_CONTROL_KEY` or from the key file the app writes at start. It sends the key only to
 loopback addresses; see [Keys](control-protocol.md#keys). A request is sent again on a new

@@ -4349,6 +4349,12 @@ msgid "Could not open Google sign-in"
 msgstr "Google のサインインを開けませんでした"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "どのフォルダーが他のユーザーのものかをサーバーに問い合わせできませんでした"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16105,7 +16111,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "送受信を開始できませんでした。もう一度お試しください。"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "送受信はすでに実行中です"
@@ -20852,6 +20858,12 @@ msgstr "このファイルにはパスワードが設定されています。パ
 #, fuzzy
 msgid "This folder"
 msgstr "このフォルダー"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25837,6 +25849,11 @@ msgstr "このメッセージのあるフォルダーは、もうこのコンピ
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "読み取り中にフォルダーの番号が振り直されました"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "the folders of this account haven't been read yet"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

@@ -4347,6 +4347,12 @@ msgid "Could not open Google sign-in"
 msgstr "无法打开 Google 登录"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "无法向服务器查询哪些文件夹属于其他人"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16098,7 +16104,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "无法开始发送/接收。请重试。"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "发送/接收已在进行中"
@@ -20841,6 +20847,12 @@ msgstr "此文件受密码保护。没有密码就无法导入。"
 #, fuzzy
 msgid "This folder"
 msgstr "此文件夹"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25832,6 +25844,12 @@ msgstr "此邮件所在的文件夹已不在此计算机上"
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "文件夹在读取过程中被重新编号"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "尚未读取此账户的文件夹"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
