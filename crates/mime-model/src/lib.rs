@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use mailcraft_model::shown::{PartIndex, is_picture_part};
 use mailcraft_model::{Address, Attachment, Body, FlagStatus, Importance, Message, Original};
 
-pub use mailcraft_mime::{NOT_SIGNED, WriteOptions};
+pub use mailcraft_mime::{NOT_ENCRYPTED, NOT_SIGNED, WriteOptions, is_encrypted, multipart_encrypted, smime_enveloped};
 
 /// Read an Internet message (an `.eml` file, or what a server hands over) as a message of the
 /// mailbox: [`mailcraft_mime::parse`], with `received` the `Date` as well. Never fails.
@@ -79,6 +79,12 @@ pub fn signable(message: &Message) -> Vec<u8> {
 pub fn signature_missing(message: &Message) -> bool {
     use mailcraft_model::digital_signature::SignatureFormat;
     let Some(key) = &message.sign_with else { return false };
+    // Signed and then Encrypted: the signed body is inside the encryption (the host signs first and
+    // stops if it can't, `apps/mailcraft`'s `encrypting`), so what shows here is the encrypted body;
+    // that it is one is [`encryption_missing`]'s to say.
+    if message.encrypt_with.is_some() && !encryption_missing(message) {
+        return false;
+    }
     let wanted = match key.format {
         SignatureFormat::Smime => mime::SignedKind::SmimeDetached,
         SignatureFormat::OpenPgp => mime::SignedKind::PgpDetached,
@@ -296,10 +302,43 @@ fn addresses(list: Vec<mime::Address>) -> Vec<Address> {
     list.into_iter().map(address).collect()
 }
 
+/// Whether `message` was to be Encrypted at Send ([`Message::encrypt_with`]) and what it would
+/// be written as isn't an Encrypted message: no encrypted body kept, or one that isn't S/MIME's
+/// enveloped data or PGP/MIME's `multipart/encrypted`; or a Bcc recipient has no message of their
+/// own that is ([`Message::blind_copies`]: one message for everybody would name them in its key
+/// lines). Every path that sends mail refuses such a message (#30 part 7).
+pub fn encryption_missing(message: &Message) -> bool {
+    match &message.encrypt_with {
+        Some(_) => {
+            body_not_encrypted(message)
+                || message.blind_addresses().iter().any(|address| {
+                    !message.blind_copies.iter().any(|c| c.address == *address && c.original.is_loaded() && is_encrypted(c.original.data.as_slice()))
+                })
+        }
+        // Encrypt asked for and nothing decided (a message put in the Outbox otherwise than with
+        // Send, a recipient's key gone since): it isn't sent in the clear.
+        None => message.encrypt == Some(true) && !message.draft,
+    }
+}
+
+/// Whether `message`, to be Encrypted ([`Message::encrypt_with`]), has a body that isn't an Encrypted
+/// message: the check for one message of its own ([`Message::blind_messages`]).
+pub fn body_not_encrypted(message: &Message) -> bool {
+    message.encrypt_with.is_some() && !(writes_original(message) && message.original_bytes().is_some_and(is_encrypted))
+}
+
+/// The entity that is encrypted for `message` (#30 part 7, [`mailcraft_mime::entity_to_encrypt`]):
+/// the signed body when it was Digitally signed first, else its own content.
+pub fn entity_to_encrypt(message: &Message) -> Vec<u8> {
+    mime::entity_to_encrypt(&from_model(message))
+}
+
 #[cfg(test)]
 mod adapter_tests;
 #[cfg(test)]
 mod drawn_tests;
+#[cfg(test)]
+mod encrypting_tests;
 #[cfg(test)]
 mod signing_tests;
 #[cfg(test)]

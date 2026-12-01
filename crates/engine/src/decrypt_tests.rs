@@ -665,3 +665,43 @@ fn a_signature_verdict_inside_is_not_kept_past_the_trust_it_rested_on() {
     open(&mut s, id, Plain { data: Zeroizing::new(DETACHED.to_vec()), inline: false, signatures: Vec::new(), authenticated: true });
     assert_ne!(s.digital_signature(id).unwrap().verdict, Verdict::Verified);
 }
+
+/// A file in the clear beside the encrypted part of message `id`.
+fn add_clear_file(s: &mut Session, id: Id) {
+    let mut extra = mailcraft_model::Attachment { name: "price list.pdf".into(), mime: "application/pdf".into(), ..Default::default() };
+    extra.data = std::sync::Arc::new(b"%PDF".to_vec());
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
+}
+
+/// CodeRabbit and review of #1116: a signature inside an S/MIME message with a file in the clear
+/// beside what was encrypted covers only part of what the message shows: never Verified.
+#[test]
+fn an_smime_signature_inside_with_a_clear_file_beside_is_only_partly_signed() {
+    let (mut s, ids) = session_with(&[&smime("alice@smime.example", "Signed minutes")]);
+    s.set_trust_anchors([CA]);
+    add_clear_file(&mut s, ids[0]);
+    open(&mut s, ids[0], Plain { data: Zeroizing::new(DETACHED.to_vec()), inline: false, signatures: Vec::new(), authenticated: true });
+    let d = s.digital_signature(ids[0]).expect("the signature inside");
+    assert_eq!((d.verdict, d.why), (Verdict::NotVerified, Some(mailcraft_model::digital_signature::Why::PartlySigned)), "{d:?}");
+}
+
+/// The same for a PGP/MIME signed message inside an OpenPGP one.
+#[test]
+fn an_openpgp_signature_inside_with_a_clear_file_beside_is_only_partly_signed() {
+    use crate::openpgp_signature_tests::{ALICE_ASC, ALICE_FPR, SIGNED};
+    let signed = SIGNED.replace('\n', "\r\n").into_bytes();
+    let check = |clear_file: bool| {
+        let (mut s, ids) = session_with(&[&pgp_mime("Alice <alice@example.org>")]);
+        s.clock.now = Some(1_794_400_000);
+        s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
+        s.set_key_verified("alice@example.org", ALICE_FPR, true).unwrap();
+        if clear_file {
+            add_clear_file(&mut s, ids[0]);
+        }
+        open(&mut s, ids[0], Plain { data: Zeroizing::new(signed.clone()), inline: false, signatures: Vec::new(), authenticated: true });
+        let d = s.digital_signature(ids[0]).expect("the signature inside");
+        (d.verdict, d.why)
+    };
+    assert_eq!(check(false).0, Verdict::Verified);
+    assert_eq!(check(true), (Verdict::NotVerified, Some(mailcraft_model::digital_signature::Why::PartlySigned)));
+}

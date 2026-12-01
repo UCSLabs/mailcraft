@@ -385,7 +385,9 @@ fn late_google_sign_in_cannot_restore_a_removed_account_or_its_credential() {
     a.execute("account.remove", json!({"id": first})).unwrap();
     assert!(!a.signing_in());
     assert!(observed.lock().unwrap().as_ref().unwrap().load(Ordering::Relaxed));
-    assert!(pending.lock().unwrap().take().unwrap().send(Ok(google_tokens("one@example.org", "late-access", "late-refresh"))).is_err());
+    // (The answer is still listened to, to be revoked at Google, never adopted: #2196.)
+    assert!(pending.lock().unwrap().take().unwrap().send(Ok(google_tokens("one@example.org", "late-access", "late-refresh"))).is_ok());
+    a.poll_revoking();
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first) && store.get(&key).is_none());
 

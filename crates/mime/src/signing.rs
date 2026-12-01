@@ -129,7 +129,7 @@ Content-Disposition: attachment; filename=\"signature.asc\"\r\n\r\n"
             ("application/pgp-signature", part)
         }
     };
-    let boundary = boundary(&[signed, &second]).ok_or(LayoutError::Boundary)?;
+    let boundary = boundary(&[signed, &second], "signed").ok_or(LayoutError::Boundary)?;
     let mut out = Vec::with_capacity(signed.len() + second.len() + 512);
     out.extend_from_slice(b"MIME-Version: 1.0\r\n");
     out.extend_from_slice(
@@ -154,7 +154,7 @@ const MAX_BOUNDARY_TRIES: u32 = 1024;
 
 /// A boundary in neither part: an FNV-1a hash of them, with a counter that moves on while a
 /// part holds it.
-fn boundary(parts: &[&[u8]]) -> Option<String> {
+pub(crate) fn boundary(parts: &[&[u8]], kind: &str) -> Option<String> {
     const PRIME: u64 = 0x0000_0100_0000_01b3;
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
@@ -163,12 +163,12 @@ fn boundary(parts: &[&[u8]]) -> Option<String> {
         }
         hash = (hash ^ 0x1ff).wrapping_mul(PRIME);
     }
-    boundary_from(hash, parts)
+    boundary_from(hash, parts, kind)
 }
 
 /// The first of the boundaries made from `hash` that is in neither part.
-pub(crate) fn boundary_from(hash: u64, parts: &[&[u8]]) -> Option<String> {
+pub(crate) fn boundary_from(hash: u64, parts: &[&[u8]], kind: &str) -> Option<String> {
     (0..MAX_BOUNDARY_TRIES)
-        .map(|counter| format!("=_mc_signed_{hash:016x}_{counter}"))
+        .map(|counter| format!("=_mc_{kind}_{hash:016x}_{counter}"))
         .find(|candidate| !parts.iter().any(|p| p.windows(candidate.len()).any(|w| w == candidate.as_bytes())))
 }

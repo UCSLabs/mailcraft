@@ -578,7 +578,9 @@ impl Session {
         // (Certificates and keys other checks found are kept first, so that this check rests on
         // them, a revoked key among them included.)
         self.keep_found_certificates();
-        let signature = self.signature_inside(stored, format, entity, plain, !outside.text);
+        // (The whole message is what was signed only when nothing is beside it: text or files in
+        // the clear, which the view lists too, are outside the signature, CodeRabbit on #1116.)
+        let signature = self.signature_inside(stored, format, entity, plain, !outside.any());
         // The signature file isn't one of the files, as in a message that was not encrypted.
         let mut attachments = read.attachments;
         attachments.retain(|a| {
@@ -624,7 +626,7 @@ impl Session {
         plain: &Plain,
         whole: bool,
     ) -> Option<Arc<DigitalSignature>> {
-        match format {
+        let found = match format {
             SignatureFormat::Smime => self.check_signed_bytes(stored, entity).result,
             SignatureFormat::OpenPgp => {
                 let outer = self.content(stored.id, Part::Original).ok()?;
@@ -634,8 +636,16 @@ impl Session {
                     self.check_signed_bytes(stored, entity).result
                 }
             }
-        }
+        };
+        // Text or files in the clear beside what was encrypted: whatever was signed inside is
+        // only part of what the message shows, in every format (CodeRabbit and review of #1116).
+        found.map(|d| if whole { d } else { Arc::new(partly(&d)) })
     }
+}
+
+/// `d` for a signature that covers only part of what the message shows.
+pub(crate) fn partly(d: &DigitalSignature) -> DigitalSignature {
+    d.clone().covering(mailcraft_model::digital_signature::Coverage::Part)
 }
 
 /// What `stored` had beside what was encrypted. Inline: any text but white space outside the
