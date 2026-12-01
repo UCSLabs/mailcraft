@@ -328,10 +328,11 @@ pub(crate) fn read_with(
 ) -> Result<SieveState, SieveError> {
     let run = || {
         let mut sieve = open(account, server, secret, patience, cancel)?;
-        // (A server that refuses CAPABILITY once signed in has said what it can do already.)
-        let capabilities = match sieve.refresh_capabilities() {
-            Ok(capabilities) => capabilities.clone(),
-            Err(ProtoError::Rejected(_)) => sieve.capabilities().clone(),
+        // (A server that refuses CAPABILITY once signed in has said what it can do already; one
+        // that ended the session, with a referral or without, is an error as it said it.)
+        let capabilities = match sieve.refresh_capabilities().cloned() {
+            Ok(capabilities) => capabilities,
+            Err(ProtoError::Rejected(_)) if !sieve.is_broken() => sieve.capabilities().clone(),
             Err(e) => return Err(e.into()),
         };
         let scripts = sieve.list_scripts()?;
@@ -352,10 +353,11 @@ pub(crate) fn read_with(
 /// written; RFC 5804 has no conditional write, so a change another program makes in between can
 /// still be written over.
 ///
-/// Before the script is made active the listing is read again, after the write: a script another
-/// program made active meanwhile stays active ([`Written::AnotherActive`]). SETACTIVE isn't
-/// conditional either, so one made active in the one round trip between that listing and
-/// SETACTIVE is still made inactive; it stays on the server, and can be made active again.
+/// After the write the listing is read again: it says whether the script is the active one, and
+/// a script another program made active meanwhile stays active ([`Written::AnotherActive`]).
+/// SETACTIVE isn't conditional either, so one made active in the one round trip between that
+/// listing and SETACTIVE is still made inactive; it stays on the server, and can be made active
+/// again.
 pub fn write(account: &Account, server: &Server, secret: &str, change: &ScriptChange<'_>) -> Result<Written, SieveError> {
     write_with(account, server, secret, change, &Patience::default(), None)
 }
@@ -381,18 +383,16 @@ pub(crate) fn write_with(
             return Ok(Written::ChangedElsewhere { now });
         }
         let warnings = if now.as_deref() == Some(change.text) { None } else { sieve.put_script(change.name, change.text)? };
-        // To make it active, the listing as it is after the write decides, whatever it was before.
-        let written = match scripts.iter().find(|s| s.active).map(|s| s.name.as_str()) {
-            Some(other) if other == change.name && !change.activate => Written::Done { active: true, warnings },
-            _ if change.activate => match sieve.list_scripts()?.into_iter().find(|s| s.active) {
-                Some(other) if other.name != change.name => Written::AnotherActive { active: other.name, warnings },
-                Some(_) => Written::Done { active: true, warnings },
-                None => {
-                    sieve.set_active(change.name)?;
-                    Written::Done { active: true, warnings }
-                }
-            },
-            _ => Written::Done { active: false, warnings },
+        // The listing as it is after the write decides, whatever it was before: what is said of
+        // the active script, and whether ours is to be made active.
+        let written = match sieve.list_scripts()?.into_iter().find(|s| s.active) {
+            Some(other) if other.name != change.name && change.activate => Written::AnotherActive { active: other.name, warnings },
+            Some(other) => Written::Done { active: other.name == change.name, warnings },
+            None if change.activate => {
+                sieve.set_active(change.name)?;
+                Written::Done { active: true, warnings }
+            }
+            None => Written::Done { active: false, warnings },
         };
         let _ = sieve.logout();
         Ok(written)
@@ -471,13 +471,25 @@ pub(crate) fn write_own_with(
         // room.)
         let room = match sieve.have_space(change.name, change.text.len()) {
             Ok(room) => Some(room),
-            Err(ProtoError::Rejected(_)) => None,
+            Err(ProtoError::Rejected(_)) if !sieve.is_broken() => None,
             Err(e) => return Err(e.into()),
         };
         // Its text (none when it is gone), then whether it is still the active one: the listing
-        // comes last, just before PUTSCRIPT.
-        let now = sieve.get_script(change.name)?;
-        let active = sieve.list_scripts()?.iter().any(|s| s.active && s.name == change.name);
+        // comes last, just before PUTSCRIPT. (Each is read in a round trip of its own: a change
+        // to the text after it was read is written over, as any change before PUTSCRIPT is.)
+        // A server need not say NONEXISTENT when there is no such script (RFC 5804 §2.9): a plain
+        // refusal is taken for "gone" when the listing doesn't have it either.
+        let read = match sieve.get_script(change.name) {
+            Err(ProtoError::Rejected(why)) if !sieve.is_broken() => Err(ProtoError::Rejected(why)),
+            other => Ok(other?),
+        };
+        let listing = sieve.list_scripts()?;
+        let now = match read {
+            Ok(now) => now,
+            Err(refused) if listing.iter().any(|s| s.name == change.name) => return Err(refused.into()),
+            Err(_) => None,
+        };
+        let active = listing.iter().any(|s| s.active && s.name == change.name);
         // Already as it is to be, and still the active one: a save the server took whose answer
         // was lost, tried again (#2058).
         if active && now.as_deref() == Some(change.text) {
@@ -558,14 +570,23 @@ pub(crate) fn check_with(
         let _ = sieve.logout();
         Ok(checked)
     };
-    // (The server's words could repeat the secret: it is blanked out of them too.)
-    let hide = |text: String| if secret.is_empty() { text } else { text.replace(secret, "***") };
+    let hide = |text: String| hidden(&text, secret);
     match run() {
         Ok(Checked::Warnings(text)) => Ok(Checked::Warnings(hide(text))),
         Ok(Checked::Errors(text)) => Ok(Checked::Errors(hide(text))),
         Ok(other) => Ok(other),
         Err(e) => Err(SieveError::without(e, secret)),
     }
+}
+
+/// The server's words about a script with `secret` blanked out (they could repeat it), still at
+/// most [`mailcraft_proto::managesieve::MAX_CHECK_TEXT`] bytes: blanked out, a short secret takes
+/// more room than it did.
+fn hidden(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_string();
+    }
+    mailcraft_proto::managesieve::kept_text(&text.replace(secret, "***"))
 }
 
 /// Leave the server with no active script, if `name` is the active one: MailCraft's own script
