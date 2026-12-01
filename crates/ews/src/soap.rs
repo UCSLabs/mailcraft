@@ -171,11 +171,6 @@ impl Element {
         Self { name: clean_name(name), ..Self::default() }
     }
 
-    /// Its name, as it is written (`m:MoveItem`).
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-
     /// With the attribute `name` set to `value`.
     #[must_use]
     pub fn attr(mut self, name: &str, value: &str) -> Self {
