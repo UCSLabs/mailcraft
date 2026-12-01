@@ -72,9 +72,9 @@ impl State {
             return refused("invalid_request", "The request body must be a form.");
         }
         let form = asked.body.as_str();
-        if field(form, "client_id").is_none_or(|id| id.trim().is_empty()) {
+        let Some(client_id) = field(form, "client_id").filter(|id| !id.trim().is_empty()) else {
             return refused("invalid_request", "The request body must contain the 'client_id' parameter.");
-        }
+        };
         let given = |name: &str| field(form, name).is_some_and(|value| !value.is_empty());
         match field(form, "grant_type").as_deref() {
             Some("authorization_code") if given("code") && given("code_verifier") => {}
@@ -83,7 +83,17 @@ impl State {
             Some("refresh_token") => return refused("invalid_grant", "The refresh token is required."),
             _ => return refused("unsupported_grant_type", "The grant type is not one this endpoint takes."),
         }
-        let claims = json!({"email": self.owner, "name": "Stand-in Owner", "tid": TENANT_ID});
+        // Issued by the directory it names, for the client that asked, as Microsoft's are.
+        let now = mailcraft_time::now();
+        let claims = json!({
+            "iss": format!("https://login.microsoftonline.com/{TENANT_ID}/v2.0"),
+            "aud": client_id,
+            "iat": now,
+            "exp": now.saturating_add_unsigned(LIFETIME),
+            "email": self.owner,
+            "name": "Stand-in Owner",
+            "tid": TENANT_ID,
+        });
         let id_token = format!("e30.{}.c3RhbmQtaW4", URL_SAFE_NO_PAD.encode(claims.to_string().as_bytes()));
         let scope = field(form, "scope").unwrap_or_default();
         (
