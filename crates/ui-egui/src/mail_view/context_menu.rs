@@ -9,8 +9,8 @@ use egui::{Rect, Sense, Ui, pos2, vec2};
 use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::json;
 
-use crate::theme::{Tokens, paint_clipped, regular, semibold};
-use crate::widgets::{menu_icon_row, mi_icon, shortcut_text, sub_menu};
+use crate::theme::{Tokens, paint_clipped, regular};
+use crate::widgets::{menu_heading, menu_icon_row, mi_icon, shortcut_text, sub_menu};
 use crate::{MailApp, icons};
 
 /// The width of the menu with its frame, and of a submenu's, as the design has them.
@@ -144,17 +144,6 @@ fn more(ui: &mut Ui, app: &mut MailApp, m: &Message, id: Id) {
 /// Whether the message is in a Sent Items folder (its menu offers Resend Message).
 fn in_sent(app: &MailApp, m: &Message) -> bool {
     app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Sent)
-}
-
-/// A small heading over the items of a menu (Categorize's Categories), set in as its rows' names
-/// are, as the design has it.
-fn menu_heading(ui: &mut Ui, text: &str) {
-    let t = Tokens::get(ui.ctx());
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.add_space(9.0);
-        ui.label(egui::RichText::new(text).font(semibold(11.0)).color(t.text_dim));
-    });
 }
 
 /// The row of quick actions at the top of the menu, as the design has it: each an icon over its

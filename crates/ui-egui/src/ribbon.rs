@@ -1548,6 +1548,8 @@ pub(crate) struct FolderRow {
     /// Its place in its account (`Inbox/Projects`), shown for a search's matches.
     pub(crate) path: String,
     pub(crate) depth: usize,
+    /// What kind of folder it is, for its icon.
+    pub(crate) kind: FolderKind,
     /// What a search reads: its place and its mailbox, folded once.
     pub(crate) fold: String,
     /// The account it is in, as a search's match names it (`Name (address)`).
@@ -1630,7 +1632,7 @@ fn walk_folders(
         let path = if above.is_empty() { name.clone() } else { format!("{above}/{name}") };
         // (A search finds a folder by its place, by the mailbox it is in, or by its address.)
         let fold = mailcraft_model::words::fold(&format!("{path} - {label} - {email}"));
-        out.push(FolderRow { id: f.id, name, path: path.clone(), depth, fold, account: account_name.clone(), heading: None });
+        out.push(FolderRow { id: f.id, name, path: path.clone(), depth, kind: f.kind, fold, account: account_name.clone(), heading: None });
         walk_folders(under, account, Some(f.id), &path, depth + 1, out);
     }
 }
@@ -1725,7 +1727,8 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
     let many = list.many;
     let list = &list.rows;
 
-    let edit = ui.add(egui::TextEdit::singleline(&mut st.text).hint_text(tl!("Search folders")).desired_width(200.0).char_limit(FOLDER_SEARCH_MAX));
+    let t = Tokens::get(ui.ctx());
+    let edit = crate::widgets::menu_search(ui, &mut st.text, tl!("Search folders"), FOLDER_SEARCH_MAX, 200.0);
     let edit = crate::text_menu::field(edit);
     if fresh {
         edit.request_focus();
@@ -1760,26 +1763,39 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
     let marked = if searching { choosable.get(st.at).copied() } else { None };
     let mut chosen = if enter { marked.and_then(|i| list.get(i)).map(|row| row.id) } else { None };
 
-    ui.add_space(2.0);
+    ui.add_space(if t.cards { 4.0 } else { 2.0 });
     egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
         if shown.is_empty() {
-            ui.label(egui::RichText::new(tl!("No folders match")).color(Tokens::get(ui.ctx()).text_dim));
+            let none = egui::RichText::new(tl!("No folders match")).color(t.text_dim);
+            if t.cards {
+                // (Set in as the rows' names are.)
+                ui.horizontal(|ui| {
+                    ui.add_space(9.0);
+                    ui.label(none);
+                });
+            } else {
+                ui.label(none);
+            }
         }
         for i in shown {
             let Some(row) = list.get(i) else { continue };
             // (Above each account's tree: its name, which a search's matches show instead.)
             if !searching && let Some(heading) = &row.heading {
-                ui.add_space(2.0);
-                ui.label(egui::RichText::new(heading).small().color(Tokens::get(ui.ctx()).text_dim));
+                if t.cards {
+                    crate::widgets::menu_heading(ui, heading);
+                } else {
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new(heading).small().color(t.text_dim));
+                }
             }
-            let label = if searching {
+            let (label, depth) = if searching {
                 // (A search's matches name their mailbox: the same place exists in each.)
-                if many { format!("{} - {}", row.path, row.account) } else { row.path.clone() }
+                (if many { format!("{} - {}", row.path, row.account) } else { row.path.clone() }, 0)
             } else {
-                format!("{}{name}", "    ".repeat(row.depth), name = row.name)
+                (row.name.clone(), row.depth)
             };
-            let button = egui::Button::new(label).selected(marked == Some(i)).min_size(vec2(200.0, 0.0));
-            let response = ui.add_enabled(row.id != current, button);
+            let icon = crate::nav::folder_icon(row.kind);
+            let response = crate::widgets::folder_menu_row(ui, row.id != current, marked == Some(i), icon, depth, &label);
             if marked == Some(i) && (down || up) {
                 response.scroll_to_me(None);
             }
@@ -1955,7 +1971,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 }),
             }
             ui.separator();
-            crate::widgets::sub_menu(ui, None, None, tl!("Copy to Folder"), |ui| {
+            crate::widgets::sub_menu(ui, Some("copy"), None, tl!("Copy to Folder"), |ui| {
                 folder_menu_copy(ui, app, |app, folder| {
                     let _ = app.run("mail.copy", json!({"folder": folder}));
                 });

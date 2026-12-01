@@ -326,6 +326,56 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     });
 }
 
+/// A small heading over the items of a menu (Categorize's Categories, an account's folders in
+/// Move), set in as its rows' names are, as the design has it.
+pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {
+    let t = Tokens::get(ui.ctx());
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(MENU_PAD);
+        ui.label(egui::RichText::new(text).font(crate::theme::semibold(11.0)).color(t.text_dim));
+    });
+}
+
+/// The search field at the top of a menu (Move's and Copy to Folder's folders): in the card look
+/// as wide as the menu's rows, a magnifier in it and room round what is typed; elsewhere egui's
+/// own, `classic_w` wide.
+pub(crate) fn menu_search(ui: &mut Ui, text: &mut String, hint: &str, limit: usize, classic_w: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let edit = egui::TextEdit::singleline(text).hint_text(hint).char_limit(limit);
+    if !t.cards {
+        return ui.add(edit.desired_width(classic_w));
+    }
+    let edit = edit.desired_width(MENU_W).margin(egui::Margin { left: 30, right: 8, top: 7, bottom: 7 }).font(regular(13.0));
+    let resp = ui.add(edit);
+    let glass = Rect::from_center_size(pos2(resp.rect.min.x + 16.0, resp.rect.center().y), vec2(15.0, 15.0));
+    icons::paint(ui.painter(), glass, "search", t.text_dim, t.text_dim);
+    resp
+}
+
+/// A folder's row of a menu (Move's, Copy to Folder's), in the card look: its icon and its name,
+/// set in by `depth` under the folder it is in, as the menu's other rows; `marked` while the keys
+/// have chosen it. Elsewhere a plain row with the name set in by spaces.
+pub(crate) fn folder_menu_row(ui: &mut Ui, enabled: bool, marked: bool, icon: &'static str, depth: usize, label: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        let button = egui::Button::new(format!("{}{label}", "    ".repeat(depth))).selected(marked).min_size(vec2(200.0, 0.0));
+        return ui.add_enabled(enabled, button);
+    }
+    let ink = if enabled { t.icon } else { t.text_disabled };
+    let button = if depth == 0 {
+        egui::Button::new((icon_atom(icon, ink), label))
+    } else {
+        // (The gap after it is the rows' own: so many steps of 16 in, less that.)
+        let indent = egui::Atom::paint(vec2((depth as f32 * FOLDER_STEP - MENU_GAP).max(1.0), 16.0), |_, _| {});
+        egui::Button::new((indent, icon_atom(icon, ink), label))
+    };
+    menu_row(ui, enabled, button.selected(marked))
+}
+
+/// How far a folder's row of a menu is set in under the folder it is in.
+const FOLDER_STEP: f32 = 16.0;
+
 /// A row of a menu for a colour (a category, a calendar's colour): in the card look its swatch
 /// before its name and, when `on`, a check mark at its end, as the design's Categorize has them;
 /// elsewhere the swatch beside the row, with a check mark on it when `on`.
