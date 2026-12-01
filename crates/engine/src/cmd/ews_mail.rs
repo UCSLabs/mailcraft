@@ -293,6 +293,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     if !request.inbox_pass && !request.push_only {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
+        s.ews_directory_said.remove(&account);
     }
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
 }
@@ -625,12 +626,26 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     if let Some(directory) = &result.directory {
         match super::ews_directory::apply_ews_directory(s, directory) {
             Ok(applied) => {
-                if let Some(lines) = applied.get("errors").and_then(Value::as_array) {
-                    errors.extend(lines.iter().filter_map(Value::as_str).map(str::to_owned));
-                }
+                let lines: Vec<String> = applied
+                    .get("errors")
+                    .and_then(Value::as_array)
+                    .map(|all| all.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                    .unwrap_or_default();
+                // A failed directory read comes as a partial piece and leaves the mail whole:
+                // its first line waits for the run's last piece, which says it in the status —
+                // a clean mail piece alone would read "Up to date" over it.
+                match lines.first().cloned() {
+                    Some(first) => s.ews_directory_said.insert(account, first),
+                    None => s.ews_directory_said.remove(&account),
+                };
+                errors.extend(lines);
                 directory_auth = applied.get("authRefused").and_then(Value::as_bool).unwrap_or(false);
             }
-            Err(e) => errors.push(e.to_string()),
+            Err(e) => {
+                let line = e.to_string();
+                s.ews_directory_said.insert(account, line.clone());
+                errors.push(line);
+            }
         }
     }
     if directory_auth {
@@ -720,6 +735,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         timings: Some(&result.timings),
     };
     s.sync_progress.take(account, piece);
+    // A directory read that failed earlier in this run is said in the end too: its mail stayed
+    // whole and is swept as such, but the status must not read "Up to date" over the failure.
+    if !result.partial
+        && let Some(line) = s.ews_directory_said.remove(&account)
+    {
+        errors.push(line);
+    }
     let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if !result.partial {
         // What the server refused in this run, said once, ahead of anything else.

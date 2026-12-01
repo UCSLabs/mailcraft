@@ -1386,3 +1386,42 @@ fn mail_moved_back_from_the_archive_is_no_new_mail() {
     assert!(crate::arrivals::arrivals(&s.mailbox, &mark).is_empty(), "no new mail to tell of");
     assert!(s.mailbox.moved_across.is_empty());
 }
+
+/// The directory read (calendars, contacts and to-dos) comes in as a partial piece and leaves
+/// the mail whole: a failed read is still said by the run's end, which a clean mail piece alone
+/// would otherwise write over with "Up to date".
+#[test]
+fn a_failed_directory_read_is_said_in_the_end_and_the_mail_stays_whole() {
+    use mailcraft_model::sync::EwsDirectoryResult;
+    let (mut s, account) = session();
+    list(&mut s, account);
+    let dir = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        errors: vec!["the contacts of this account couldn't be read from the server".into()],
+        ..Default::default()
+    };
+    apply_ews_mail(&mut s, EwsMailResult { directory: Some(Box::new(dir)), ..piece(account) }).unwrap();
+    let said = end(&mut s, account, true);
+    assert!(!said["readFailed"].as_bool().unwrap(), "the mail itself was read whole");
+    assert!(
+        said["errors"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|line| line.as_str() == Some("the contacts of this account couldn't be read from the server"))),
+        "the end carries the directory failure: {said}"
+    );
+    assert!(s.sync_status.starts_with("the contacts of this account couldn't be read"), "{}", s.sync_status);
+    // A later run that reads everything cleanly says so again.
+    apply_ews_mail(
+        &mut s,
+        EwsMailResult {
+            directory: Some(Box::new(EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() })),
+            ..piece(account)
+        },
+    )
+    .unwrap();
+    let clean = end(&mut s, account, true);
+    assert_eq!(clean["summary"].as_str(), Some("Up to date"));
+    assert!(s.sync_status.starts_with("Up to date"), "{}", s.sync_status);
+}
