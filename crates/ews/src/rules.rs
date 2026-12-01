@@ -478,7 +478,7 @@ fn rule_of(node: &Node, names: &Names) -> Option<RemoteRule> {
                     true
                 }
                 "MarkImportance" => Importance::parse(&part.text).map(|i| rule.actions.push(Action::SetImportance(i))).is_some(),
-                // (To Deleted Items: `PermanentDelete` is another part, not known here.)
+                // (To Deleted Items: deleting it for good is another action, not known here.)
                 "Delete" if yes => {
                     rule.actions.push(Action::Delete);
                     true
