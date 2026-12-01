@@ -165,6 +165,14 @@ pub struct Folder {
     /// file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
+    /// An IMAP folder that only holds other people's folders (#1863): one of the levels above
+    /// another user's or a shared folder that the server lists as no mailbox of its own, or not
+    /// at all (Dovecot's `shared` and `shared/alice` above `shared/alice/INBOX`), as the listing
+    /// says ([`crate::sync::ListedFolder::holds_only`]). No mail goes into it and no folder is
+    /// made or moved into it here ([`HOLDS_ONLY`]): its server would refuse them, so they would
+    /// never get there. The folders the server lists under it still come into it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub holds_only: bool,
 }
 
 const LEAD: [FolderKind; 4] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted];
@@ -587,6 +595,10 @@ pub struct Account {
     /// Inbox is told of, as for any account.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub alert_primary_only: bool,
+    /// How it Digitally signs its mail (#30 R16): the key it signs with and whether always.
+    /// Nothing set for a new account and in a file from before there was any.
+    #[serde(skip_serializing_if = "crate::signing::AccountSigning::is_default", deserialize_with = "crate::sync::lenient_or_default")]
+    pub signing: crate::signing::AccountSigning,
     /// Suppress desktop new-mail alerts for this account, including alerts requested by rules.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub mute_desktop_mail: bool,
@@ -1553,6 +1565,11 @@ const MAX_TASKS_AWAITING: usize = 10_000;
 /// in another mailbox without saying where, and it would come twice.
 pub const COPY_OUT_OF_ARCHIVE: &str = "Mail in an online archive is copied within the archive: move it out instead";
 
+/// Why nothing goes into a folder that only holds other people's folders ([`Folder::holds_only`],
+/// #1863): no mail, and no folder made or moved there. Its server keeps no mail in it and takes no
+/// new folder there, so the change would wait for a server that never takes it.
+pub const HOLDS_ONLY: &str = "This folder only holds other people's folders: mail and new folders go into the folders inside it";
+
 /// Why mail from another mailbox doesn't go into an Outbox that sends what lies in it, as a
 /// Microsoft account's does (#451); an IMAP account's holds it ([`MOVED_INTO_OUTBOX`], #607).
 pub const INTO_OUTBOX: &str = "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it";
@@ -2279,6 +2296,11 @@ impl Mailbox {
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't be made in {}", pf.name)));
             }
+            // Nor, by the owner, in one that only holds others' folders (the folders its server
+            // lists in it are made with `check_taken` off, by a caller that knows their names).
+            if check_taken && pf.holds_only {
+                return Err(invalid(HOLDS_ONLY));
+            }
         }
         if check_taken && self.name_taken(account, parent, &name, None) {
             return Err(invalid(format!("a folder named \"{name}\" already exists here")));
@@ -2334,6 +2356,12 @@ impl Mailbox {
             // the server wouldn't take it. (The special folders, Inbox and Archive, do.)
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't move into {}", pf.name)));
+            }
+            // Nor one only here into a folder that only holds others' folders: its mail would
+            // wait for a mailbox the server won't make there. (A folder the server has goes into
+            // the place its listing gives it.)
+            if pf.holds_only && f.remote.is_empty() {
+                return Err(invalid(HOLDS_ONLY));
             }
             if self.subtree(id).contains(&p) {
                 return Err(invalid("a folder can't move into itself"));
@@ -2713,13 +2741,17 @@ impl Mailbox {
     /// [`Mailbox::move_message_anyway`]; `waits`: what waited for `id` when the command that
     /// moves it started ([`Mailbox::move_each`]).
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
-        let (account, remote) = {
+        let (account, remote, holds_only) = {
             let f = self.folder(folder).ok_or(not_found("folder", folder))?;
-            (f.account, f.remote.clone())
+            (f.account, f.remote.clone(), f.holds_only)
         };
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.folder == folder {
             return Ok(());
+        }
+        // Not into a folder that only holds others' folders: its server would never take the move.
+        if holds_only {
+            return Err(invalid(HOLDS_ONLY));
         }
         // Into an online archive only what its server moves there (#1818).
         if !self.moves_into(m, account) {
@@ -3200,7 +3232,11 @@ impl Mailbox {
     /// ([`Queued::PlaceMessage`]). Copying a message that isn't fetched yet out of a Microsoft
     /// account is refused: its copy would never be whole.
     pub fn copy_message_marked(&mut self, id: Id, folder: Id, stamp: u64) -> Result<Id, ModelError> {
-        let to_account = self.folder(folder).ok_or(not_found("folder", folder))?.account;
+        let to = self.folder(folder).ok_or(not_found("folder", folder))?;
+        if to.holds_only {
+            return Err(invalid(HOLDS_ONLY));
+        }
+        let to_account = to.account;
         let m = self.message(id).ok_or(not_found("message", id))?;
         let from_account = m.account;
         if from_account != to_account && self.sends_from(folder) {

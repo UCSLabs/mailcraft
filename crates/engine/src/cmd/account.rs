@@ -1030,7 +1030,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let (ops, _) = remote_ops(s, account, MAX_OPS);
     let (places, _) = place_ops(s, account, MAX_PLACES);
     // What is sent goes whole: the files a message keeps on disk are read for it.
-    let outbox = s.loaded_outbox(outbox);
+    let outbox = s.loaded_outbox(outbox).into_iter().map(|m| super::signing::decided(&s.mailbox, m)).collect();
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest { account: a.clone(), folders, outbox, max_per_folder: s.prefs.sync_limit, ops, places, gmail_moves, ..Default::default() })
 }
@@ -1593,6 +1593,11 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
+    // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
+    // told among the run's problems (never only in passing: nothing else says it wasn't sent).
+    let mut unsigned = Vec::new();
+    super::signing::hold_unsigned(mb, account, &result.unsigned, s.interface_language, &mut unsigned);
+    result.errors.extend(unsigned);
     for made in &result.created {
         // A folder that only existed here has its mailbox on the server now.
         let free = !made.remote.is_empty() && !mb.folders.iter().any(|f| f.account == account && f.remote == made.remote);
@@ -1716,6 +1721,10 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         }
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
+            // Sent: it isn't to be signed again (its signed copy is the server's, #30).
+            if let Ok(m) = mb.message_mut(*id) {
+                m.sign_with = None;
+            }
             // Sent, it is no draft any more, however it got into the Outbox: a draft moved in
             // and let go with Send Again was one still (#1748), and the server's copy isn't one.
             if mb.message(*id).is_some_and(|m| m.draft)
@@ -2318,6 +2327,7 @@ fn move_under_leaf(mb: &mut Mailbox, id: Id, parent: Id, leaf: &str, taken: &Has
 /// and repair an automatically derived label using the server's leaf name for a nested folder.
 fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed: &[mailcraft_model::sync::ListedFolder]) {
     let listed = listed.get(..listed.len().min(mailcraft_model::sync::MAX_LISTED_FOLDERS)).unwrap_or_default();
+    let (freed, made) = jobs_given_up(mb, account, listed);
     // Each folder's parent by the folder's path, the first listed of a path being the one: one
     // pass, not a search of the whole list at every step up (#991).
     let mut parents: HashMap<&str, &str> = HashMap::with_capacity(listed.len());
@@ -2352,6 +2362,11 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
             Some(id) => {
+                // Whether it only holds others' folders is as the listing says now (a level
+                // that becomes a mailbox of its own takes mail from then on).
+                if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                    here.holds_only = f.holds_only;
+                }
                 let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get(i)) else { continue };
                 if here.kind != FolderKind::Custom {
                     continue;
@@ -2369,7 +2384,19 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                                 .is_some());
                     if moved {
                         local_parent = Some(p);
-                        names.entry(local_parent).or_default().insert(local_name.to_lowercase());
+                        let taken = names.entry(local_parent).or_default();
+                        // A name given a number only because another folder at the top had it (an
+                        // earlier version put other users' shared folders there: `INBOX (2)`), or
+                        // the name of a job it has given up, is the server's name again in its own
+                        // place, when that is free there.
+                        if let Some(name) = clean_name(&f.name)
+                            .filter(|name| !name.contains('/') && *name != local_name && (is_numbered(&local_name, name) || freed.contains(&id)))
+                            .filter(|name| !taken.contains(&name.to_lowercase()))
+                            && mb.rename_folder(id, &name).is_ok()
+                        {
+                            local_name = name;
+                        }
+                        taken.insert(local_name.to_lowercase());
                     }
                 }
                 // A flat folder keeps the path for context. A nested one has that context in
@@ -2429,12 +2456,113 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                 if let Some(id) = made {
                     if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
                         here.remote = f.remote.clone();
+                        here.holds_only = f.holds_only;
                     }
                     on_server.by_remote.insert(f.remote.clone(), id);
                 }
             }
         }
     }
+    // A job's new folder has the job's own name, once the folder that had it has moved away (a
+    // standard folder is not renamed by the owner: here, only when that name is free beside it).
+    for (id, name) in made {
+        let taken = |f: &mailcraft_model::Folder| f.account == account && f.parent.is_none() && f.id != id && f.name.eq_ignore_ascii_case(&name);
+        if !mb.folders.iter().any(taken)
+            && let Ok(f) = mb.folder_mut(id)
+        {
+            f.name = name;
+        }
+    }
+}
+
+/// The standard folders (Sent Items, Drafts, Deleted Items, Junk Email, Archive) that follow a
+/// server mailbox the listing gives no such job (#1863: an earlier version tied them to another
+/// user's shared `\Sent` or `\Trash`, so the owner's sent, deleted and archived mail went to
+/// that person's mailbox). Each gives its job up and is an ordinary folder from now on: it keeps
+/// its mail and follows the same mailbox, and [`adopt_listed`] moves it into that mailbox's place
+/// in the tree, under its name there. Its job goes to the folder of the account's own mailbox
+/// the listing gives that job, when that is an ordinary folder (moved to the top when it is
+/// under another, as a standard folder is at the top, the folder giving the job up stepping
+/// aside when it has the same name there); else to a new, empty
+/// folder, which the account's own mailbox of that kind, when it has none yet, then fills. A
+/// job that can't be handed on (no name is free for the new folder) stays where it is. Returns
+/// the folders that gave theirs up, and the new folders with the jobs and the names they are to
+/// have once the folders that had them have moved away.
+fn jobs_given_up(mb: &mut Mailbox, account: Id, listed: &[mailcraft_model::sync::ListedFolder]) -> (HashSet<Id>, Vec<(Id, String)>) {
+    let (mut freed, mut made) = (HashSet::new(), Vec::new());
+    let tied: Vec<(Id, FolderKind, String)> = mb
+        .folders
+        .iter()
+        .filter(|f| f.account == account && !f.remote.is_empty() && !matches!(f.kind, FolderKind::Custom | FolderKind::Inbox | FolderKind::Outbox))
+        .map(|f| (f.id, f.kind, f.remote.clone()))
+        .collect();
+    if tied.is_empty() {
+        return (freed, made);
+    }
+    // The kind the listing gives each path, the first listed of a path being the one, and the
+    // path it gives each standard kind.
+    let mut kinds: HashMap<&str, FolderKind> = HashMap::with_capacity(listed.len());
+    let mut doing: HashMap<FolderKind, &str> = HashMap::new();
+    for f in listed {
+        kinds.entry(f.remote.as_str()).or_insert(f.kind);
+        if f.kind != FolderKind::Custom {
+            doing.entry(f.kind).or_insert(f.remote.as_str());
+        }
+    }
+    for (id, kind, remote) in tied {
+        if kinds.get(remote.as_str()) != Some(&FolderKind::Custom) {
+            continue;
+        }
+        // It gives its job up first: as an ordinary folder it can step aside below.
+        let was = mb.folder(id).map(|f| f.name.clone()).unwrap_or_default();
+        if let Ok(f) = mb.folder_mut(id) {
+            f.kind = FolderKind::Custom;
+        }
+        // The account's own mailbox's folder, wherever it is: one under the Inbox (`INBOX.Sent`
+        // on a server whose own folders are under `INBOX.`) moves to the top first, where a
+        // standard folder is ([`Mailbox::folder_of_kind`]) and where a first run would have put
+        // the job's folder for that mailbox. When its name is taken there by the folder giving
+        // the job up (`INBOX.Sent Items` beside the old Sent Items), that one, which moves into
+        // the other user's tree anyway, steps aside under a numbered name ([`adopt_listed`]
+        // gives it the server's name there). A name still taken leaves it where it is, the
+        // other's name as it was, and the job goes to a new folder.
+        let own = doing
+            .get(&kind)
+            .and_then(|own| mb.folders.iter().find(|f| f.account == account && f.remote == *own))
+            .filter(|f| f.kind == FolderKind::Custom)
+            .map(|f| (f.id, f.parent.is_none(), f.name.to_lowercase()));
+        let heir = own.and_then(|(own, at_top, name)| {
+            if at_top || mb.move_folder(own, None).is_ok() {
+                return Some(own);
+            }
+            if name != was.to_lowercase() || !(2..=50).any(|n| mb.rename_folder(id, &format!("{was} ({n})")).is_ok()) {
+                return None;
+            }
+            if mb.move_folder(own, None).is_ok() {
+                return Some(own);
+            }
+            // Its old name is free again: nothing took it in between.
+            let _ = mb.rename_folder(id, &was);
+            None
+        });
+        let heir = heir.or_else(|| {
+            let base = kind.default_name();
+            let id = (1..=50).find_map(|n| mb.add_folder(account, None, &if n == 1 { base.to_string() } else { format!("{base} ({n})") }).ok())?;
+            made.push((id, base.to_string()));
+            Some(id)
+        });
+        let Some(heir) = heir else {
+            if let Ok(f) = mb.folder_mut(id) {
+                f.kind = kind;
+            }
+            continue;
+        };
+        if let Ok(f) = mb.folder_mut(heir) {
+            f.kind = kind;
+        }
+        freed.insert(id);
+    }
+    (freed, made)
 }
 
 /// Take in what changed in one server mailbox. `gmail_moves`: moves between Gmail's categories
