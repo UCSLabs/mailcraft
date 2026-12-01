@@ -4732,6 +4732,12 @@ msgid "Could not open Google sign-in"
 msgstr "Prijave z Google ni bilo mogoče odpreti"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't ask the server which folders are other people's"
+msgstr "Strežnika ni bilo mogoče vprašati, katere mape pripadajo drugim osebam"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
 msgid "Couldn't bring \"{name}\" up to date"
@@ -16940,7 +16946,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Pošlji/prejmi se ni mogel začeti. Poskusite znova."
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Pošlji/prejmi že teče"
@@ -21978,6 +21984,12 @@ msgstr "Tega filtra vaše spletne pošte tukaj ni mogoče spremeniti: {why}."
 #, fuzzy
 msgid "This folder"
 msgstr "Ta mapa"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgstr "Ta mapa vsebuje samo mape drugih oseb: pošta in nove mape gredo v mape v njej"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -27555,6 +27567,12 @@ msgstr "mape, v kateri je to sporočilo, ni več na tem računalniku"
 #, fuzzy
 msgid "the folder was numbered anew while it was being read"
 msgstr "mapa je bila med branjem na novo oštevilčena"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "the folders of this account haven't been read yet"
+msgstr "mape tega računa še niso bile prebrane"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
