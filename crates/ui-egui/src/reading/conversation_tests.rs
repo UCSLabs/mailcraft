@@ -273,54 +273,49 @@ fn every_open_message_in_a_long_column_keeps_its_unreadable_answer() {
 }
 
 #[test]
-fn selecting_a_message_reads_its_whole_conversation_when_the_pane_shows_it() {
+fn selecting_reads_the_selected_message_alone_stacked_or_not() {
     let (mut w, newer, older, reply) = release_checklist_as_outlook();
     let read = |w: &testing::Window, id: Id| w.state().session.mailbox.message(id).unwrap().read;
     // Read alone (the default), only the selected one is read.
     w.state_mut().execute("mail.markUnread", json!({"ids": [newer, older, reply]})).unwrap();
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
     assert!(read(&w, newer) && !read(&w, older) && !read(&w, reply));
-    // Stacked, the whole conversation is read with it.
+    // Stacked, the same: the others wait for the owner to open them or scroll to them.
     w.state_mut().execute("mail.markUnread", json!({"ids": [newer]})).unwrap();
     w.state_mut().execute("view.conversationSettings", json!({"wholeConversation": true})).unwrap();
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
-    assert!(read(&w, newer) && read(&w, older) && read(&w, reply));
-    // Unless File › Options says opening a message doesn't read it.
-    w.state_mut().execute("mail.markUnread", json!({"ids": [newer, older, reply]})).unwrap();
+    w.run_steps(FRAMES_TO_OPEN);
+    assert!(read(&w, newer) && !read(&w, older) && !read(&w, reply));
+    assert!(drawn(&w, "conversationCard", older) && drawn(&w, "conversationCard", reply), "a message not read yet is closed");
+    // And File › Options can say opening a message doesn't read it.
+    w.state_mut().execute("mail.markUnread", json!({"ids": [newer]})).unwrap();
     w.state_mut().execute("file.options", json!({"markReadOnOpen": false})).unwrap();
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
-    assert!(!read(&w, newer) && !read(&w, older) && !read(&w, reply));
+    assert!(!read(&w, newer));
 }
 
 #[test]
-fn a_message_selecting_read_is_shown_whole_as_one_not_read_yet_is() {
+fn arrowing_past_a_conversation_leaves_its_other_messages_unread() {
     let (mut w, newer, older, reply) = release_checklist();
-    // Another message, then back to this conversation with its older message not read yet.
-    let other = w.state_mut().session.rows().iter().find(|r| r.id != newer && r.size() == 1).map(|r| r.id).unwrap();
-    click(&mut w, "message", other);
-    w.state_mut().execute("mail.markUnread", json!({"ids": [older]})).unwrap();
-    click(&mut w, "message", newer);
-    assert!(w.state().session.mailbox.message(older).unwrap().read);
-    assert!(drawn(&w, "conversationCard", older), "the message read on opening is closed");
-    assert!(drawn(&w, "conversationRow", reply));
-}
-
-#[test]
-fn selecting_the_same_message_again_opens_what_it_reads_and_keeps_what_the_owner_closed() {
-    let (mut w, newer, older, reply) = release_checklist();
-    assert!(drawn(&w, "conversationRow", older));
-    // Marked unread, then the same message selected again: it reads the older one, which opens.
-    w.state_mut().execute("mail.markUnread", json!({"ids": [older]})).unwrap();
-    w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
+    let read = |w: &testing::Window, id: Id| w.state().session.mailbox.message(id).unwrap().read;
+    w.state_mut().execute("mail.markUnread", json!({"ids": [newer, older, reply]})).unwrap();
+    // The list's rows, top to bottom: the key that goes from a neighbour onto the conversation,
+    // and on past it.
+    let rows: Vec<Id> = w.state_mut().session.rows().iter().filter(|r| r.copy == 0 && r.under.is_none()).map(|r| r.id).collect();
+    let at = rows.iter().position(|id| *id == newer).unwrap();
+    let (from, toward) = if at > 0 { (rows[at - 1], egui::Key::ArrowDown) } else { (rows[at + 1], egui::Key::ArrowUp) };
+    click(&mut w, "message", from);
+    testing::key(&mut w, toward);
+    w.run_steps(FRAMES_TO_OPEN);
+    assert_eq!(w.state().session.sel.focus(), Some(newer));
+    // Its other messages are shown, not read yet, and stay so.
+    assert!(drawn(&w, "conversationCard", older) && drawn(&w, "conversationCard", reply));
+    assert!(read(&w, newer) && !read(&w, older) && !read(&w, reply), "a message shown but not opened was read");
+    testing::key(&mut w, toward);
     w.run_steps(3);
-    assert!(w.state().session.mailbox.message(older).unwrap().read);
-    assert!(drawn(&w, "conversationCard", older), "the message read again is closed");
-    // Closed by the owner, it stays closed in the frames after.
-    click(&mut w, "conversationHeader", older);
-    w.run_steps(3);
-    assert!(drawn(&w, "conversationRow", older) && drawn(&w, "conversationRow", reply));
+    assert_ne!(w.state().session.sel.focus(), Some(newer));
+    assert!(!read(&w, older) && !read(&w, reply), "passing over the conversation read it");
 }
-
 #[test]
 fn the_selected_message_is_listed_however_long_its_conversation() {
     use super::conversation_state::{MAX_STACKED, listed};
@@ -360,27 +355,20 @@ fn the_layouts_of_many_stacked_messages_are_kept_from_frame_to_frame() {
 #[test]
 fn the_column_state_follows_its_rules_without_a_window() {
     use super::conversation_state::{MAX_OPEN, Open};
-    // The selections' log, as the engine keeps it: (number, message selected, what it read).
-    let log = |entries: &[(u64, Id, &[Id])]| -> std::collections::VecDeque<mailcraft_engine::ReadOnOpen> {
-        entries.iter().map(|(count, focus, ids)| mailcraft_engine::ReadOnOpen { count: *count, focus: *focus, ids: ids.to_vec() }).collect()
-    };
     let read = |id: Id| mailcraft_model::Message { id, read: true, ..Default::default() };
     let unread = |id: Id| mailcraft_model::Message { id, read: false, ..Default::default() };
     let messages: Vec<mailcraft_model::Message> = (1..=60).map(|id| if id == 3 { unread(id) } else { read(id) }).collect();
     let find = |id: Id| messages.iter().find(|m| m.id == id);
     let thread: Vec<Id> = (1..=60).collect();
-    // Afresh for message 60: it and the unread one are shown whole; what selecting read too.
-    let open = Open::for_frame(None, 60, 1, &log(&[(1, 60, &[10])]), &thread);
-    let whole = open.shown_whole(&thread, find);
-    assert!(whole.contains(&60) && whole.contains(&3) && whole.contains(&10) && whole.len() == 3);
-    // Kept into the next frame; the same reads aren't taken in twice, so a close stays.
-    let mut open = Open::for_frame(Some(open), 60, 2, &log(&[(1, 60, &[10])]), &thread);
-    open.close(10);
-    let mut open = Open::for_frame(Some(open), 60, 3, &log(&[(1, 60, &[10])]), &thread);
-    assert!(!open.shown_whole(&thread, find).contains(&10));
-    // A newer selection of the same message that reads it again opens it again.
-    open = Open::for_frame(Some(open), 60, 4, &log(&[(1, 60, &[10]), (2, 60, &[10])]), &thread);
+    // Afresh for message 60: it and the unread one are shown whole.
+    let mut open = Open::for_frame(None, 60, 1);
+    assert_eq!(open.shown_whole(&thread, find), std::collections::HashSet::from([60, 3]));
+    // Opened by the owner, then closed, kept into the next frames.
+    open.open(10);
     assert!(open.shown_whole(&thread, find).contains(&10));
+    open.close(10);
+    let mut open = Open::for_frame(Some(open), 60, 2);
+    assert!(!open.shown_whole(&thread, find).contains(&10));
     // Expand All: the selected one and MAX_OPEN others, the newest.
     open.expand_all(&thread);
     let whole = open.shown_whole(&thread, find);
@@ -394,12 +382,20 @@ fn the_column_state_follows_its_rules_without_a_window() {
     assert!(open.quoted(60));
     open.toggle_quoted(60);
     assert!(!open.quoted(60));
-    // Off screen for a frame: afresh, with what the selections of the message read open again,
-    // what the owner closed forgotten.
-    let open = Open::for_frame(Some(open), 60, 9, &log(&[(1, 60, &[10]), (2, 60, &[10]), (3, 60, &[])]), &thread);
-    assert_eq!(open.shown_whole(&thread, find), std::collections::HashSet::from([60, 3, 10]));
-    // Another message selected since: afresh, with nothing of what 60's selections read.
-    let open = Open::for_frame(Some(open), 59, 10, &log(&[(1, 60, &[10]), (2, 60, &[10]), (3, 59, &[])]), &thread);
+    // Scrolled by the owner: only when the column moves after it was scrolled to the selected
+    // message, and not by a fraction of a point.
+    assert!(!open.scrolled_by_owner());
+    open.note_offset(400.0);
+    open.note_offset(400.3);
+    assert!(!open.scrolled_by_owner());
+    open.note_offset(250.0);
+    assert!(open.scrolled_by_owner());
+    // Off screen for a frame: afresh, what the owner closed and scrolled forgotten.
+    let open = Open::for_frame(Some(open), 60, 9);
+    assert_eq!(open.shown_whole(&thread, find), std::collections::HashSet::from([60, 3]));
+    assert!(!open.scrolled_by_owner());
+    // Another message selected: afresh.
+    let open = Open::for_frame(Some(open), 59, 10);
     assert_eq!(open.shown_whole(&thread, find), std::collections::HashSet::from([59, 3]));
 }
 
@@ -442,39 +438,51 @@ fn long_conversation(n: u64, long: Option<u64>) -> (testing::Window, Vec<Id>) {
 }
 
 #[test]
-fn selecting_reads_only_what_the_pane_shows_whole_and_a_row_opened_is_read() {
+fn a_message_scrolled_into_view_is_read_and_one_out_of_view_is_not() {
     use super::conversation_state::MAX_OPEN;
     let (mut w, ids) = long_conversation(60, None);
     let newest = *ids.last().unwrap();
     w.state_mut().execute("mail.select", json!({"id": newest})).unwrap();
-    w.run_steps(3);
+    w.run_steps(FRAMES_TO_OPEN);
     let read = |w: &testing::Window, id: Id| w.state().session.mailbox.message(id).unwrap().read;
-    // The selected one and the newest MAX_OPEN others are read and shown whole; the oldest stay
-    // unread rows.
-    let (left, shown) = ids.split_at(ids.len() - MAX_OPEN - 1);
-    assert!(shown.iter().all(|id| read(&w, *id)), "a message shown whole isn't read");
-    assert!(left.iter().all(|id| !read(&w, *id)), "a message left a row was read");
-    assert!(left.iter().all(|id| drawn(&w, "conversationRow", *id) || w.state().hit.rect("conversationRow", *id).is_some()));
-    // A row opened reads its message.
-    let oldest = ids[0];
-    // The column scrolled to its top, where the oldest messages are.
+    let in_view = |w: &testing::Window| -> Vec<Id> { ids.iter().copied().filter(|id| *id != newest && drawn(w, "conversationCard", *id)).collect() };
+    // Selected, the newest alone is read, though others are in view above it.
+    assert!(read(&w, newest));
+    assert!(!in_view(&w).is_empty(), "nothing else in view to begin with");
+    assert!(ids.iter().filter(|id| **id != newest).all(|id| !read(&w, *id)), "a message only shown was read");
+    // The owner scrolls up a little: what is in view then is read, and stays open.
     let pane = w.state().hit.rect("conversationExpandAll", 0).unwrap().center() + egui::vec2(0.0, 200.0);
     w.event(egui::Event::PointerMoved(pane));
+    wheel(&mut w, 300.0);
+    w.run_steps(3);
+    let seen = in_view(&w);
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|id| read(&w, *id)), "a message in view after scrolling isn't read");
+    assert!(seen.iter().all(|id| drawn(&w, "conversationCard", *id)), "a message read in view was closed");
+    // What the owner hasn't scrolled to stays unread: the oldest of those shown whole, and the
+    // rows above them.
+    assert!(!read(&w, ids[ids.len() - MAX_OPEN - 1]) && !read(&w, ids[0]));
+    // A row opened is read too: the oldest, at the top of the column.
     for _ in 0..40 {
-        w.event(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, 2_000.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: egui::Modifiers::NONE,
-            source: egui::MouseWheelSource::Unknown,
-        });
-        w.run_steps(1);
+        wheel(&mut w, 2_000.0);
     }
     w.run_steps(3);
-    click(&mut w, "conversationRow", oldest);
-    assert!(read(&w, oldest));
+    assert!(!read(&w, ids[0]), "a row was read before it was opened");
+    click(&mut w, "conversationRow", ids[0]);
+    assert!(read(&w, ids[0]));
 }
 
+/// The mouse wheel turned over the window, `up` points towards the top, then a frame.
+fn wheel(w: &mut testing::Window, up: f32) {
+    w.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, up),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    w.run_steps(1);
+}
 #[test]
 fn a_stacked_body_longer_than_a_frame_lays_out_to_its_end_with_many_open() {
     use super::conversation_state::MAX_OPEN;
@@ -518,20 +526,6 @@ fn a_selection_holds_in_every_body_with_49_open() {
     }
     // And the pane's own message is still selectable.
     w.state_mut().execute("ui.selectAllInMessage", json!({"pane": true})).unwrap();
-}
-
-#[test]
-fn two_selections_before_a_frame_open_what_each_read() {
-    let (mut w, newer, older, reply) = release_checklist();
-    // The same message selected twice before the next frame, each time reading another.
-    w.state_mut().execute("mail.markUnread", json!({"ids": [older]})).unwrap();
-    w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
-    w.state_mut().execute("mail.markUnread", json!({"ids": [reply]})).unwrap();
-    w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
-    w.run_steps(3);
-    let read = |id: Id| w.state().session.mailbox.message(id).unwrap().read;
-    assert!(read(older) && read(reply));
-    assert!(drawn(&w, "conversationCard", older) && drawn(&w, "conversationCard", reply), "a message one of the selections read is closed");
 }
 
 #[test]

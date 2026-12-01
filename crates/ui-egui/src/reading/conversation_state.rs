@@ -5,8 +5,8 @@
 //!
 //! The rules, all here:
 //!
-//! - **Starting again.** The state is of one selected message. Another selection, or the same
-//!   one after the column was off screen, starts afresh ([`Open::for_frame`]).
+//! - **Starting again.** The state is of one selected message. Another selection of another
+//!   message, or the same one after the column was off screen, starts afresh ([`Open::for_frame`]).
 //! - **Shown whole.** A message is shown whole when the owner didn't close it and it is the
 //!   selected one, one the owner opened, or one not read yet ([`Open::would_show`]). Of those, the
 //!   selected one always, and at most [`MAX_OPEN`] others: those the owner opened last first, then
@@ -15,20 +15,20 @@
 //!   Expand All opens every message listed (the newest last, so they come first), Collapse All
 //!   closes all but the selected one ([`Open::open`], [`Open::close`], [`Open::expand_all`],
 //!   [`Open::collapse_all`]).
-//! - **Read by selecting.** The messages a selection marked read weren't read until then, so they
-//!   are opened, once per selection, even of the same message, and what the owner closed after
-//!   stays closed ([`Open::take_in_reads`]). A selection reads only what is shown whole
-//!   ([`mailcraft_engine::stack::read_by_selecting`]); opening a row reads its message too
-//!   (`super::conversation`), so what is read and what was shown agree.
+//! - **Read.** Selecting reads the selected message alone, as it does read alone (`mail.select`),
+//!   so a selection that only passes over a conversation (the arrow keys down the list) leaves
+//!   the rest of it as it was. Another message of the column is read when the owner opens it (its
+//!   row, Expand All), or when it is in view once the owner has scrolled the column
+//!   ([`Open::note_offset`], [`Open::scrolled_by_owner`]); one read so stays open
+//!   (`super::conversation`).
 //! - **Quoted text.** Each message's quoted earlier messages are hidden until the owner asks for
 //!   them ([`Open::toggle_quoted`]).
 //!
 //! Nothing here changes the mailbox or the selection.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
-use mailcraft_engine::ReadOnOpen;
 use mailcraft_model::{Id, Message};
 
 /// Most messages listed in the column (the selected one and the newest).
@@ -43,58 +43,50 @@ pub(crate) struct Open {
     focus: Id,
     /// The frame it was last shown in.
     frame: u64,
-    /// Opened by the owner or read by selecting, the last last; at most [`MAX_STACKED`].
+    /// Opened by the owner, or read in the column, the last last; at most [`MAX_STACKED`].
     opened: Vec<Id>,
-    /// The number of the last selection taken in ([`mailcraft_engine::Session::reads_on_open`]).
-    read_count: u64,
     /// Closed by the owner, though not read yet, or selected.
     closed: BTreeSet<Id>,
     /// Messages whose quoted earlier messages the owner asked to see.
     quoted: BTreeSet<Id>,
     /// The column was scrolled to the selected message once.
     pub(crate) scrolled: bool,
+    /// Where the column was scrolled to at the end of the last frame, once it was scrolled to the
+    /// selected message ([`Open::note_offset`]).
+    offset: Option<f32>,
+    /// The owner scrolled the column since ([`Open::scrolled_by_owner`]).
+    by_owner: bool,
     /// The beginnings of the closed messages' text, by the message they were made of.
     pub(crate) previews: HashMap<Id, (Weak<Message>, Arc<str>)>,
 }
 
 impl Open {
-    /// The state for frame `frame` of the column of `focus` listing `listed`, from what was kept
-    /// (`kept`): kept when it is of the same selection, shown in the frame before; else afresh,
-    /// with what the selections of `focus` at the end of `reads` read open (the last selection,
-    /// and the ones of the same message just before it, in the same frame). Then the reads of
-    /// newer selections are taken in ([`Open::take_in_reads`]).
-    pub(crate) fn for_frame(kept: Option<Open>, focus: Id, frame: u64, reads: &VecDeque<ReadOnOpen>, listed: &[Id]) -> Open {
+    /// The state for frame `frame` of the column of `focus`, from what was kept (`kept`): kept
+    /// when it is of the same message, shown in the frame before; else afresh.
+    pub(crate) fn for_frame(kept: Option<Open>, focus: Id, frame: u64) -> Open {
         let mut open = match kept {
             Some(kept) if kept.focus == focus && kept.frame.saturating_add(1) >= frame => kept,
-            _ => {
-                // From before the trailing selections of this message.
-                let before = reads.iter().rev().take_while(|r| r.focus == focus).last().map_or(u64::MAX, |r| r.count.wrapping_sub(1));
-                let latest = reads.back().map_or(0, |r| r.count);
-                Open { focus, read_count: if before == u64::MAX { latest } else { before }, ..Open::default() }
-            }
+            _ => Open { focus, ..Open::default() },
         };
-        open.take_in_reads(reads, listed);
         open.frame = frame;
         open
     }
 
-    /// What the selections of the column's message newer than the last taken in read (`reads`)
-    /// is opened, once: of the messages the column lists (`listed`), at most as many as it lists.
-    pub(crate) fn take_in_reads(&mut self, reads: &VecDeque<ReadOnOpen>, listed: &[Id]) {
-        let newer: Vec<&ReadOnOpen> = reads.iter().filter(|r| r.count > self.read_count).collect();
-        let Some(last) = newer.last() else { return };
-        self.read_count = last.count;
-        let listed: HashSet<Id> = listed.iter().copied().collect();
-        let opened: Vec<Id> = newer
-            .iter()
-            .filter(|r| r.focus == self.focus)
-            .flat_map(|r| r.ids.iter().copied())
-            .filter(|id| listed.contains(id))
-            .take(MAX_STACKED)
-            .collect();
-        for id in opened {
-            self.open(id);
+    /// Where the column is scrolled to at the end of a frame after the one that scrolled it to the
+    /// selected message (`offset`, in points from its top). The column scrolls itself only to the
+    /// selected message, at once, so a later change is the owner's: the wheel, its scroll bar, the
+    /// keys that scroll it.
+    pub(crate) fn note_offset(&mut self, offset: f32) {
+        if self.offset.is_some_and(|before| (before - offset).abs() > 0.5) {
+            self.by_owner = true;
         }
+        self.offset = Some(offset);
+    }
+
+    /// Whether the owner scrolled the column since it was scrolled to the selected message: what
+    /// is in view then is read ([`super::conversation`]).
+    pub(crate) fn scrolled_by_owner(&self) -> bool {
+        self.by_owner
     }
 
     /// `id` is opened (last), and no longer closed.

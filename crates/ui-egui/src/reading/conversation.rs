@@ -12,9 +12,11 @@
 //! with a selection and a layout of its own. Every other is one row (who sent it, when, the
 //! beginning of its text) that opens it when clicked; a click on the line of who sent an open one
 //! and when closes it again. Expand All and Collapse All open and close them all, but the
-//! selected one. Selecting a message reads its whole conversation with it, when File › Options
-//! marks what is opened as read (`mail.select`); opening or closing a
-//! message of the column changes nothing of the mailbox, nor what is selected.
+//! selected one. When File › Options marks what is opened as read, selecting reads the selected
+//! message alone (`mail.select`), so passing over a conversation with the arrow keys leaves the
+//! rest of it unread; another message of the column is read when the owner opens it, or when it
+//! is in view once the owner has scrolled the column ([`read_in_column`]). Opening or closing a
+//! message of the column changes nothing else of the mailbox, nor what is selected.
 //!
 //! The earlier messages a message quotes under its own text (the conversation, which is all here
 //! already) are left out of it, with a line under its text that shows them, and hides them again
@@ -63,9 +65,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     let kept = ui.data(|d| d.get_temp::<Open>(key()));
-    let reads = app.session.reads_on_open();
     let listed = listed(thread, focus.id);
-    let mut open = Open::for_frame(kept, focus.id, ui.ctx().cumulative_frame_nr(), reads, &listed);
+    let mut open = Open::for_frame(kept, focus.id, ui.ctx().cumulative_frame_nr());
+    // Scrolled to the selected message in a frame before this one: from here on, the column moves
+    // only when the owner scrolls it.
+    let settled = open.scrolled;
     title(app, ui, focus, &listed, thread.len(), &t, &mut open);
     let older = thread.len().saturating_sub(listed.len());
     let whole = open.shown_whole(&listed, |id| app.session.mailbox.message(id));
@@ -73,11 +77,14 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
     // frame (it will push the selected message down when it comes).
     let mut fresh = 0usize;
     let mut waited_above = false;
+    // The messages not read yet shown whole besides the selected one, in view this frame.
+    let mut in_view: Vec<Id> = Vec::new();
     let room = ui.available_rect_before_wrap().intersect(ui.clip_rect());
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("conversation", thread.first().copied().unwrap_or_default())).show(
-            ui,
-            |ui| {
+    let offset = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .id_salt(("conversation", thread.first().copied().unwrap_or_default()))
+            .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 ui.set_width(ui.available_width());
                 if older > 0 {
@@ -108,16 +115,21 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
                         }
                         let shown = Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().min.y.max(top + 1.0));
                         if place != Place::Pane {
-                            app.hit.add("conversationCard", m.id, shown.intersect(ui.clip_rect()));
+                            let seen = shown.intersect(ui.clip_rect());
+                            app.hit.add("conversationCard", m.id, seen);
+                            if !wait && seen.height() > 0.0 && !m.read && !m.draft {
+                                in_view.push(m.id);
+                            }
                         }
                         if m.id == focus.id && !open.scrolled {
-                            ui.scroll_to_rect(shown.with_max_y(top + 1.0), Some(egui::Align::TOP));
+                            // At once, not over a few frames: the column moves by itself only here.
+                            ui.scroll_to_rect_animation(shown.with_max_y(top + 1.0), Some(egui::Align::TOP), egui::style::ScrollAnimation::none());
                             // Again at the next frame while what is above it is still coming.
                             open.scrolled = !waited_above;
                         }
                     } else if row(app, ui, &m, &t, &mut open).clicked() {
                         open.open(m.id);
-                        read_opened(app, &[m.id]);
+                        read_in_column(app, &mut open, &[m.id]);
                     }
                     rule(ui, &t);
                 }
@@ -128,9 +140,17 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
                 if let Some(place) = app.text_selection.focus().filter(ours) {
                     super::keyed_scroll(app, ui, place);
                 }
-            },
-        );
+            })
+            .state
+            .clamped_offset()
+            .y
     });
+    if settled {
+        open.note_offset(offset.inner);
+    }
+    if open.scrolled_by_owner() {
+        read_in_column(app, &mut open, &in_view);
+    }
     ui.data_mut(|d| d.insert_temp(key(), open));
 }
 
@@ -168,7 +188,7 @@ fn title(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, listed: &[Id], to
             if expand.clicked() {
                 open.expand_all(listed);
                 let whole: Vec<Id> = open.shown_whole(listed, |id| app.session.mailbox.message(id)).into_iter().collect();
-                read_opened(app, &whole);
+                read_in_column(app, open, &whole);
             }
             let collapse = ui.link(egui::RichText::new(tl!("Collapse All")).font(regular(11.5)));
             app.hit.add("conversationCollapseAll", 0, collapse.rect);
@@ -253,16 +273,23 @@ fn preview(open: &mut Open, m: &Arc<Message>) -> Arc<str> {
     line
 }
 
-/// The messages the owner opened in the column (`ids`) are read, as a selection reads what it
-/// shows whole, when File › Options marks what is opened as read: what is read is what was shown.
-fn read_opened(app: &mut MailApp, ids: &[Id]) {
+/// The messages of the column the owner opened (`ids`: a row clicked, Expand All, or in view
+/// after the owner scrolled the column) are read, when File › Options marks what is opened as
+/// read: what is read is what the owner looked at, never what a selection only passed over. Each
+/// stays open once read, as it was while it wasn't. Selecting reads the selected message by
+/// itself (`mail.select`).
+fn read_in_column(app: &mut MailApp, open: &mut Open, ids: &[Id]) {
     if !app.session.prefs.mark_read_on_open {
         return;
     }
     let unread: Vec<Id> = ids.iter().copied().filter(|id| app.session.mailbox.message(*id).is_some_and(|m| !m.read && !m.draft)).collect();
-    if !unread.is_empty() {
-        let _ = app.run("mail.markRead", json!({"ids": unread}));
+    if unread.is_empty() {
+        return;
     }
+    for id in &unread {
+        open.open(*id);
+    }
+    let _ = app.run("mail.markRead", json!({"ids": unread}));
 }
 
 /// The line between two parts of the column.
