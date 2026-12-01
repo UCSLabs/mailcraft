@@ -39,9 +39,11 @@ const DAY_HEAD_H: f32 = 52.0;
 /// Height of one row of the hours: half an hour at the usual time scale, an hour or five
 /// minutes at the others ([`Scale`]).
 const ROW_H: f32 = 24.0;
-/// Height of an hour at the usual time scale.
+/// The card look's, a little lower, as the design has it.
+const CARD_ROW_H: f32 = 23.0;
+/// Height of an hour at the usual time scale, in the card look the tests are drawn in.
 #[cfg(test)]
-const HOUR_H: f32 = 48.0;
+const HOUR_H: f32 = 2.0 * CARD_ROW_H;
 /// The least height of an event block, however short the event.
 const MIN_BLOCK_H: f32 = 18.0;
 /// Height of an all-day bar and of a month chip, and the gap under each.
@@ -63,6 +65,8 @@ const MINI_TITLE_H: f32 = 26.0;
 const MINI_MONTH_H: f32 = MINI_TITLE_H + MINI_HEAD_H + 6.0 * MINI_ROW_H + 6.0;
 const MINI_MARGIN: f32 = 18.0;
 const MAX_MINI_MONTHS: usize = 6;
+/// The card look's most: two, as the design has it.
+const CARD_MINI_MONTHS: usize = 2;
 const DAY_MINUTES: i64 = 24 * 60;
 /// Dragging an event snaps to this many minutes, or to the time scale's row when that is finer.
 const DRAG_STEP: i64 = 15;
@@ -185,10 +189,27 @@ pub(crate) struct Scale {
 }
 
 impl Scale {
-    /// The scale of `minutes` a row; one that isn't offered is the usual one.
+    /// The scale of `minutes` a row in the classic look; one that isn't offered is the usual one.
+    #[cfg(test)]
     pub(crate) fn of(minutes: u8) -> Scale {
+        Scale::in_look(minutes, false)
+    }
+
+    /// The scale of `minutes` a row in the card look (`cards`), whose rows are a little lower.
+    pub(crate) fn in_look(minutes: u8, cards: bool) -> Scale {
         let slot = i64::from(if TIME_SCALES.contains(&minutes) { minutes } else { DEFAULT_TIME_SCALE });
-        Scale { slot, hour_h: ROW_H * 60.0 / slot as f32 }
+        let row = if cards { CARD_ROW_H } else { ROW_H };
+        Scale { slot, hour_h: row * 60.0 / slot as f32 }
+    }
+
+    /// The scale the owner chose, in the look the app is in.
+    pub(crate) fn of_app(app: &MailApp) -> Scale {
+        Scale::in_look(time_scale(&app.session), app.card_look())
+    }
+
+    /// Height of a row of the hours.
+    fn row_h(self) -> f32 {
+        self.hour_h * self.slot as f32 / 60.0
     }
 
     /// What dragging an event snaps to: a quarter of an hour, or the row when that is finer.
@@ -1169,11 +1190,18 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
         let extras = extras_account(app);
         let foot = if extras.is_some() { EXTRAS_H } else { 0.0 };
         let room = ui.available_height() - list_h - foot - 28.0;
-        let months = if room.is_finite() { ((room / MINI_MONTH_H).floor().max(1.0) as usize).min(MAX_MINI_MONTHS) } else { 1 };
+        let most = if t.cards { CARD_MINI_MONTHS } else { MAX_MINI_MONTHS };
+        let months = if room.is_finite() { ((room / MINI_MONTH_H).floor().max(1.0) as usize).min(most) } else { 1 };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(8.0);
             date_navigator(app, ui, months);
-            ui.add_space(12.0);
+            if t.cards {
+                // The design's rule between the months and the calendars.
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 13.0), Sense::hover());
+                ui.painter().hline(r.x_range().shrink(14.0), r.min.y + 4.5, Stroke::new(1.0, t.border_faint));
+            } else {
+                ui.add_space(12.0);
+            }
             calendar_list(app, ui, groups);
             if let Some(account) = extras {
                 extras_line(app, ui, account);
@@ -1816,15 +1844,28 @@ fn group_title(title: &str) -> &str {
 
 /// The heading of a group of calendars: a click folds the group away, or brings it back.
 fn group_heading(app: &mut MailApp, ui: &mut Ui, t: &Tokens, n: usize, group: &ListGroup) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    // (The card look's in the design's size: a little taller, its words smaller.)
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), if t.cards { 30.0 } else { 24.0 }), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with(("calendar_group", n)), Sense::click());
     app.hit.add("calendarGroup", n as u64, r);
     if resp.hovered() {
         ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, t.hover);
     }
     let icon = if group.folded { "collapsed" } else { "expanded" };
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(12.0, 12.0)), icon, t.icon, t.accent);
-    paint_clipped(ui.painter(), pos2(r.min.x + 24.0, r.center().y), r.width() - 30.0, group_title(&group.title), regular(14.667), t.text);
+    if t.cards {
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 20.0, r.center().y), vec2(13.0, 13.0)), icon, t.text_dim, t.accent);
+        paint_clipped(
+            ui.painter(),
+            pos2(r.min.x + 33.0, r.center().y),
+            r.width() - 40.0,
+            group_title(&group.title),
+            crate::theme::medium(14.0),
+            t.text,
+        );
+    } else {
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(12.0, 12.0)), icon, t.icon, t.accent);
+        paint_clipped(ui.painter(), pos2(r.min.x + 24.0, r.center().y), r.width() - 30.0, group_title(&group.title), regular(14.667), t.text);
+    }
     let tip = if group.folded { tl!("Show the calendars of this group") } else { tl!("Fold the calendars of this group away") };
     if resp.on_hover_text(tip).clicked() {
         let _ = app.run("ui.toggleCalendarGroup", json!({"group": group.title}));
@@ -3144,7 +3185,7 @@ impl Frame {
             ui.ctx().data_mut(|d| d.remove::<Drag>(id));
             return;
         }
-        let scale = Scale::of(time_scale(&app.session));
+        let scale = Scale::of_app(app);
         // Ctrl as the keyboard holds it, or as the button that was let go came with it (which
         // is all a script's drag says).
         let copy = ui.input(|i| {
@@ -3394,7 +3435,7 @@ fn key_pressed(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: e
 /// day. Returns whether the days in view changed.
 fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egui::Key, shift: bool) -> bool {
     use egui::Key;
-    let scale = Scale::of(time_scale(&app.session));
+    let scale = Scale::of_app(app);
     let month = app.session.view.calendar == CalView::Month;
     let (from, to) = calendar_range(&app.session);
     // Home and End go to the ends of the working day: the mailbox's own, or the local options'.
@@ -3448,7 +3489,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
         let step = scale.slot;
         let at = i64::from(slot.cursor.minutes_of_day());
         // A screen of rows, less one so the eye keeps its place.
-        let screen = frame.before.hours.map_or(8, |hours| ((hours.seen.height() / ROW_H).floor() as i64 - 1).clamp(1, 24 * 60));
+        let screen = frame.before.hours.map_or(8, |hours| ((hours.seen.height() / scale.row_h()).floor() as i64 - 1).clamp(1, 24 * 60));
         let target = match key {
             // Up out of the hours: the row of whole days.
             Key::ArrowUp if at == 0 && !shift => return place(app, ctx, frame, Slot::day(day).in_calendar(slot.calendar)),
@@ -3574,7 +3615,7 @@ fn step_selection(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, ite
 /// Shift it ends a row earlier or later instead. A series goes as a whole, as when it is dragged.
 fn nudge_event(app: &mut MailApp, frame: &mut Frame, later: bool, end_only: bool) {
     let Some(ev) = app.session.sel.event.and_then(|id| app.session.mailbox.events.get(&id).cloned()) else { return };
-    let scale = Scale::of(time_scale(&app.session));
+    let scale = Scale::of_app(app);
     let day = app.session.sel.event_day.unwrap_or(ev.start.date);
     let sign = if later { 1 } else { -1 };
     let (at, length) = (i64::from(ev.start.minutes_of_day()), ev.duration_minutes());
@@ -4136,7 +4177,7 @@ fn time_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to: 
     let gutter = GUTTER_W + second_zone_width(app);
     let blocks = Blocks::of(full.min.x + gutter, full.width() - gutter, n, panes.len());
     let count = blocks.count;
-    let scale = Scale::of(time_scale(&app.session));
+    let scale = Scale::of_app(app);
     frame.zones.from = from;
     frame.zones.fronts = fronts(panes);
 
@@ -5403,7 +5444,7 @@ mod tests {
     #[test]
     fn minutes_and_points() {
         // The usual scale: half an hour a row, two rows to the hour.
-        let scale = Scale::of(30);
+        let scale = Scale::in_look(30, true);
         assert_eq!((scale.slot, scale.hour_h, scale.step()), (30, HOUR_H, 15));
         assert_eq!(scale.y(0), 0.0);
         assert_eq!(scale.y(60), HOUR_H);
@@ -5435,8 +5476,10 @@ mod tests {
         }
         // A scale nobody offers is the usual one.
         for odd in [0, 1, 7, 45, 255] {
-            assert_eq!(Scale::of(odd), scale);
+            assert_eq!(Scale::of(odd), Scale::of(DEFAULT_TIME_SCALE));
         }
+        // The card look's rows are a little lower, as the design has them.
+        assert_eq!((Scale::of(30).hour_h, Scale::in_look(30, true).hour_h, Scale::in_look(15, true).row_h()), (2.0 * ROW_H, HOUR_H, CARD_ROW_H));
         let _ = Scale { slot: 0, hour_h: 0.0 }.minute(10.0);
         assert_eq!(Scale { slot: i64::MAX, hour_h: f32::NAN }.minute(10.0), 0);
     }
@@ -7622,6 +7665,9 @@ mod tests {
     #[test]
     fn the_date_navigator_shows_months_and_takes_clicks_and_drags() {
         let mut rig = Rig::sample();
+        // (In Classic Light, which shows as many months as there is room for; the card look
+        // shows two at the most, below.)
+        rig.run("ui.theme", json!({"value": "classicLight"}));
         rig.run("view.week", json!({}));
         let month = |rig: &Rig, m: u8| rig.day("miniMonth", d(2026, m, 1));
         let january = |rig: &Rig| rig.day("miniMonth", d(2027, 1, 1));
@@ -7713,6 +7759,21 @@ mod tests {
     }
 
     #[test]
+    fn the_card_looks_side_pane_is_the_designs() {
+        let mut rig = Rig::sample();
+        rig.run("view.week", json!({}));
+        // Two months at the most, however tall the pane, as the design has it.
+        let month = |rig: &Rig, m: u8| rig.day("miniMonth", d(2026, m, 1));
+        assert!(month(&rig, 10).is_some() && month(&rig, 11).is_some() && month(&rig, 12).is_none());
+        // The heading of the calendars in the design's height, under the months.
+        let heading = rig.app.hit.rect("calendarGroup", 0).expect("the heading of my calendars");
+        let november = month(&rig, 11).unwrap();
+        assert!((heading.height() - 30.0).abs() < 0.5 && heading.min.y > november.max.y + 6.0 * MINI_ROW_H, "{heading:?} {november:?}");
+        // An hour of the grid is the design's height.
+        assert!((rig.at("Design review").height() - (HOUR_H - 2.0)).abs() < 1.0);
+    }
+
+    #[test]
     fn the_time_scale_sets_the_rows_and_what_a_click_picks() {
         use egui::Key;
         let mut rig = Rig::sample();
@@ -7723,7 +7784,7 @@ mod tests {
         rig.run("view.week", json!({}));
         let wednesday = d(2026, 10, 14);
         let tall = |rig: &Rig| rig.at("Design review").height();
-        assert!((tall(&rig) - (HOUR_H - 2.0)).abs() < 1.0);
+        assert!((tall(&rig) - (2.0 * ROW_H - 2.0)).abs() < 1.0);
         // The time bar's menu offers the scales.
         let bar = rig.app.hit.rect("timeBar", 0).expect("the time bar");
         assert!(bar.max.x <= rig.at("Team stand-up").min.x && bar.height() > 300.0, "{bar:?}");
