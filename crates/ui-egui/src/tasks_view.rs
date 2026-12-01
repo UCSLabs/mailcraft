@@ -643,12 +643,12 @@ fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Imp
     mi(ui, app, if done { "Mark Incomplete" } else { "Mark Complete" }, "tasks.complete", json!({"id": id}));
     mi(ui, app, "Edit", "tasks.edit", json!({}));
     ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Due"), |ui| {
         for (label, due) in due_choices(today) {
             mi(ui, app, label, "tasks.edit", json!({"id": id, "due": due.map(Date::iso)}));
         }
     });
-    ui.menu_button(tl!("Categorize"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Categorize"), |ui| {
         let task = app.session.mailbox.task(id);
         let (account, carried) = (task.map(|t| t.origin.account), task.map(|t| t.categories.clone()).unwrap_or_default());
         crate::ribbon::category_menu(

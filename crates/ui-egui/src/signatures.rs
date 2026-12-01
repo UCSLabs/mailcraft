@@ -403,7 +403,7 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // The font menu holds a field to search in: a click inside it is for the field, not a way
         // out of the menu (#1493).
         keeps_clicks(ui, tl!("Font"), |ui| crate::ribbon::font_menu(ui, app));
-        ui.menu_button(tl!("Size"), |ui| crate::ribbon::size_menu(ui, app));
+        crate::widgets::sub_menu(ui, None, None, tl!("Size"), |ui| crate::ribbon::size_menu(ui, app));
         // The colour menu holds a field for a colour of the owner's own: a click in it is for the
         // field, not a way out of the menu, as on the ribbon (#1493, #1464).
         let colour = ui.button(tl!("Colour"));

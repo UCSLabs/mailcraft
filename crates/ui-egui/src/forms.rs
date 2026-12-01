@@ -1187,11 +1187,8 @@ pub(crate) mod kit {
                         }
                         before = Some(item.section);
                         if item.menu {
-                            ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
-                        } else if ui
-                            .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
-                            .clicked()
-                        {
+                            crate::widgets::sub_menu(ui, None, None, item.tip.as_str(), |ui| menu(ui, item.key));
+                        } else if crate::widgets::menu_row(ui, item.on, egui::Button::new(item.tip.as_str()).selected(item.checked)).clicked() {
                             clicked = Some(item.key);
                             ui.close();
                         }
@@ -1600,7 +1597,7 @@ mod event {
         // An invisible mark keeps the unchecked labels aligned with the checked one.
         let mark = egui::RichText::new("✓");
         let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        let chosen = ui.add(egui::Button::new((mark, label)).selected(checked).min_size(vec2(190.0, 0.0))).clicked();
+        let chosen = crate::widgets::menu_row(ui, true, egui::Button::new((mark, label)).selected(checked)).clicked();
         if chosen {
             ui.close();
         }
@@ -3055,30 +3052,17 @@ mod event {
                     }
                     for (name, color) in &categories {
                         let on = self.categories.iter().any(|c| mailcraft_model::sync::same_category(c, name));
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                            ui.painter().rect_filled(r.shrink(1.0), 3.0, *color);
-                            if on {
-                                ui.painter().text(
-                                    r.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    "✓",
-                                    crate::theme::medium(10.0),
-                                    Tokens::get(ui.ctx()).on_swatch,
-                                );
+                        if crate::widgets::swatch_row(ui, *color, &kit::shown(name, 60), on).clicked() {
+                            self.categories.retain(|c| !mailcraft_model::sync::same_category(c, name));
+                            if !on {
+                                self.categories.push(name.clone());
                             }
-                            if ui.add(egui::Button::new(kit::shown(name, 60)).selected(on).min_size(vec2(170.0, 0.0))).clicked() {
-                                self.categories.retain(|c| !mailcraft_model::sync::same_category(c, name));
-                                if !on {
-                                    self.categories.push(name.clone());
-                                }
-                                ui.close();
-                            }
-                        });
+                            ui.close();
+                        }
                     }
                     if !self.categories.is_empty() {
                         ui.separator();
-                        if ui.add(egui::Button::new(tl!("Clear All Categories")).min_size(vec2(190.0, 0.0))).clicked() {
+                        if crate::widgets::menu_row(ui, true, egui::Button::new(tl!("Clear All Categories"))).clicked() {
                             self.categories.clear();
                             ui.close();
                         }

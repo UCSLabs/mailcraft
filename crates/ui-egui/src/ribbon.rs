@@ -15,7 +15,7 @@ use mailcraft_engine::{CalView, Filter, Module, Pane, PeopleSort, SortBy, TaskFi
 use mailcraft_model::{Account, Folder, FolderKind, Id, Importance};
 use serde_json::{Value, json};
 
-use crate::theme::{Tokens, medium, paint_clipped, regular, semibold};
+use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::{self, CONTENT_H, LABEL_H, bg, big_frame, command_tooltip, group, mi, mi_check, shortcut_text, small_frame, stack};
 use crate::{MailApp, icons};
 
@@ -330,7 +330,7 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
                 app.hit.add("ribbonPopup", 0, ui.min_rect());
             });
         } else {
-            ui.menu_button(name, |ui| {
+            crate::widgets::sub_menu(ui, None, None, &name, |ui| {
                 menu_contents(ui, app, menu);
                 app.hit.add("ribbonPopup", 0, ui.min_rect());
             });
@@ -338,7 +338,7 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
         return;
     }
     let reason = menu.command().and_then(|c| app.session.registry.get(c)).and_then(|spec| (spec.enabled)(&app.session));
-    let entry = ui.add_enabled(false, egui::Button::new(name).min_size(vec2(190.0, 0.0)));
+    let entry = crate::widgets::menu_row(ui, false, egui::Button::new(name));
     if let Some(reason) = reason {
         entry.on_disabled_hover_text(crate::i18n::fmt(tl!("Not available: {reason}"), &[("reason", tl!(reason))]));
     }
@@ -1864,24 +1864,17 @@ pub fn category_menu(
         category_rows(&app.session.mailbox, accounts, carried).into_iter().map(|c| (c.name, crate::theme::c32(c.color))).collect();
     for (name, color) in cats {
         let on = has(app, &name);
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            ui.painter().rect_filled(r.shrink(1.0), 3.0, color);
-            if on {
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "✓", medium(10.0), Tokens::get(ui.ctx()).on_swatch);
-            }
-            if ui.add(egui::Button::new(crate::i18n::category_label(&name)).selected(on).min_size(vec2(170.0, 0.0))).clicked() {
-                let _ = app.run(command, json!({"category": name}));
-                ui.close();
-            }
-        });
+        if crate::widgets::swatch_row(ui, color, &crate::i18n::category_label(&name), on).clicked() {
+            let _ = app.run(command, json!({"category": name}));
+            ui.close();
+        }
     }
     if let Some(clear) = clear {
         ui.separator();
-        mi(ui, app, "Clear All Categories", clear, json!({}));
+        crate::widgets::mi_icon(ui, app, "close", None, "Clear All Categories", clear, json!({}));
     }
     ui.separator();
-    if ui.add(egui::Button::new(tl!("All Categories…")).min_size(vec2(190.0, 0.0))).clicked() {
+    if crate::widgets::menu_icon_row(ui, true, "settings", None, tl!("All Categories…"), "").clicked() {
         let _ = app.run("ui.dialog", json!({"name": "categories", "account": accounts.first()}));
         ui.close();
     }
@@ -1899,7 +1892,7 @@ fn new_items(ui: &mut Ui, app: &mut MailApp) {
 
 /// A menu item that isn't a command of its own: `true` when it is chosen.
 fn plain_item(ui: &mut Ui, label: &str) -> bool {
-    let chosen = ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).clicked();
+    let chosen = crate::widgets::menu_row(ui, true, egui::Button::new(label)).clicked();
     if chosen {
         ui.close();
     }
@@ -1910,7 +1903,7 @@ fn plain_item(ui: &mut Ui, label: &str) -> bool {
 /// message's context menu.
 pub(crate) fn follow_up_items(ui: &mut Ui, app: &mut MailApp) {
     let selected = !app.session.sel.messages.is_empty();
-    if ui.add_enabled(selected, egui::Button::new(tl!("Add Reminder…")).min_size(vec2(190.0, 0.0))).clicked() {
+    if crate::widgets::menu_row(ui, selected, egui::Button::new(tl!("Add Reminder…"))).clicked() {
         let _ = app.run("ui.dialog", json!({"name": "addReminder"}));
         ui.close();
     }
@@ -1962,7 +1955,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 }),
             }
             ui.separator();
-            ui.menu_button(tl!("Copy to Folder"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Copy to Folder"), |ui| {
                 folder_menu_copy(ui, app, |app, folder| {
                     let _ = app.run("mail.copy", json!({"folder": folder}));
                 });
@@ -1975,10 +1968,10 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 let mb = &app.session.mailbox;
                 let shared = app.session.sel.focus().and_then(|m| mb.message(m)).and_then(|m| mb.account(m.account)).is_some_and(|a| a.is_shared());
                 if shared {
-                    ui.add_enabled(false, egui::Button::new(tl!("Always Move Messages From This Sender")).min_size(vec2(190.0, 0.0)))
+                    crate::widgets::menu_row(ui, false, egui::Button::new(tl!("Always Move Messages From This Sender")))
                         .on_disabled_hover_text(tl!("A shared mailbox's rules are its own: this version doesn't make them"));
                 } else {
-                    ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
+                    crate::widgets::sub_menu(ui, None, None, tl!("Always Move Messages From This Sender"), |ui| {
                         folder_menu(ui, app, |app, folder| {
                             // The New rule filled in, for the owner to see and add, where it is kept too.
                             let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder}));
@@ -2210,7 +2203,7 @@ pub(crate) fn size_menu(ui: &mut Ui, app: &mut MailApp) {
         // A number reads the same in every language.
         let mark = egui::RichText::new("✓");
         let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        if ui.add_enabled(enabled, egui::Button::new((mark, size.to_string())).selected(checked).min_size(vec2(190.0, 0.0))).clicked() {
+        if crate::widgets::menu_row(ui, enabled, egui::Button::new((mark, size.to_string())).selected(checked)).clicked() {
             let _ = app.run("format.size", json!({"size": size}));
             ui.close();
         }
@@ -2265,8 +2258,8 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
             let checked = chosen.as_deref() == Some(family.folded.as_str());
             let mark = egui::RichText::new("✓");
             let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-            let button = egui::Button::new((mark, family.name.as_str())).selected(checked).min_size(vec2(190.0, 0.0));
-            if ui.add_enabled(enabled, button).clicked() {
+            let button = egui::Button::new((mark, family.name.as_str())).selected(checked);
+            if crate::widgets::menu_row(ui, enabled, button).clicked() {
                 // The family as it is named here, with a font of its kind after it for whoever
                 // doesn't have it: what its own file says it is (#1493).
                 let value = format!("{}, {}", family.name, crate::fonts::generic_family(&ctx, &family.folded));
@@ -2381,11 +2374,11 @@ pub(crate) fn highlight_menu(ui: &mut Ui, app: &mut MailApp) {
 fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     let Some((id, params)) = &item.command else { return };
     let (key, enabled) = (shortcut_text(app, id), usable(app, ui.ctx(), item));
-    let mut button = egui::Button::new(item.name()).selected(item.checked).min_size(vec2(190.0, 0.0));
+    let mut button = egui::Button::new(item.name()).selected(item.checked);
     if !key.is_empty() {
         button = button.shortcut_text(key);
     }
-    if ui.add_enabled(enabled, button).clicked() {
+    if crate::widgets::menu_row(ui, enabled, button).clicked() {
         run_ribbon_command(app, ui, id, params);
         ui.close();
     }
@@ -2550,7 +2543,7 @@ fn drop_menu(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
 /// A button that is behind `…`, as entries of that menu.
 fn more_entries(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
     if b.item.pending {
-        let entry = ui.add_enabled(false, egui::Button::new(b.item.name()).min_size(vec2(190.0, 0.0)));
+        let entry = crate::widgets::menu_row(ui, false, egui::Button::new(b.item.name()));
         entry.on_disabled_hover_text(tl!("Pending development"));
         return;
     }
@@ -2558,7 +2551,7 @@ fn more_entries(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
         match b.item.menu {
             Some(menu) if b.drops.is_empty() => submenu(ui, app, b.item.name(), menu),
             _ => {
-                ui.menu_button(b.item.name(), |ui| {
+                crate::widgets::sub_menu(ui, None, None, &b.item.name(), |ui| {
                     drop_menu(ui, app, b);
                     app.hit.add("ribbonPopup", 0, ui.min_rect());
                 });
@@ -2961,7 +2954,7 @@ fn group_entries(ui: &mut Ui, app: &mut MailApp, group: &Group) {
     ui.set_min_width(200.0);
     for item in fit::shown(group) {
         if item.pending {
-            let entry = ui.add_enabled(false, egui::Button::new(item.name()).min_size(vec2(190.0, 0.0)));
+            let entry = crate::widgets::menu_row(ui, false, egui::Button::new(item.name()));
             entry.on_disabled_hover_text(tl!("Pending development"));
         } else if item.menu == Some(Menu::RecentAttachments) && crate::recent_attachments::available(app) {
             submenu(ui, app, item.name(), Menu::RecentAttachments);
@@ -3029,7 +3022,7 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
             ui.set_min_width(200.0);
             for i in &plan.behind {
                 if let Some(group_of) = groups.get(*i) {
-                    ui.menu_button(tl!(group_of.title), |ui| {
+                    crate::widgets::sub_menu(ui, None, None, tl!(group_of.title), |ui| {
                         group_entries(ui, app, group_of);
                         app.hit.add("ribbonPopup", 0, ui.min_rect());
                     });

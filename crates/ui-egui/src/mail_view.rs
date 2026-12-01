@@ -17,6 +17,7 @@ use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
 
+mod context_menu;
 mod server_rows;
 
 /// What a drag out of the message list carries: the messages to file in the folder they are
@@ -1612,6 +1613,11 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
     let (read, flagged, pinned) = (m.read, m.flag == FlagStatus::Flagged, m.pinned);
     let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent);
     resp.context_menu(|ui| {
+        // The card look's, as the design has it; the classic look's below.
+        if Tokens::get(ui.ctx()).cards {
+            context_menu::show(ui, app, context_menu::About { m, id, read, pinned });
+            return;
+        }
         ui.set_min_width(200.0);
         use crate::widgets::mi;
         if m.draft {
@@ -1701,6 +1707,8 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
 mod account_stripe_tests;
 #[cfg(test)]
 mod card_header_tests;
+#[cfg(test)]
+mod context_menu_tests;
 #[cfg(test)]
 mod density_tests;
 #[cfg(test)]
