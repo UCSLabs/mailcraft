@@ -326,6 +326,37 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     });
 }
 
+/// The words a search in view looks for, folded, to mark where a message it found shows: in the
+/// card look, as the design marks them; nothing in Classic Light or without a search.
+pub(crate) fn search_found_words(app: &MailApp, t: &Tokens) -> Vec<String> {
+    let query = app.session.view.search.trim();
+    if !t.cards || query.is_empty() {
+        return Vec::new();
+    }
+    mailcraft_model::search::Query::parse(query).found_words()
+}
+
+/// `text` as a layout of sections in `format`, what `found` finds of it ([`search_found_words`],
+/// [`mailcraft_model::words::found_spans`]) on the find highlight.
+pub(crate) fn found_job(text: &str, found: &[String], format: egui::text::TextFormat, t: &Tokens) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut at = 0;
+    for r in mailcraft_model::words::found_spans(text, found) {
+        if r.start < at || r.end > text.len() {
+            continue;
+        }
+        if r.start > at {
+            job.append(&text[at..r.start], 0.0, format.clone());
+        }
+        job.append(&text[r.clone()], 0.0, egui::text::TextFormat { background: t.find_highlight, ..format.clone() });
+        at = r.end;
+    }
+    if at < text.len() {
+        job.append(&text[at..], 0.0, format);
+    }
+    job
+}
+
 /// A small heading over the items of a menu (Categorize's Categories, an account's folders in
 /// Move), set in as its rows' names are, as the design has it.
 pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {

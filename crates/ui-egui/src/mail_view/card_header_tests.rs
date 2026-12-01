@@ -136,3 +136,38 @@ fn a_rows_time_is_on_the_senders_line_and_an_unread_sender_in_the_texts_colour()
         }
     }
 }
+
+/// The texts drawn in the last frame that have a part on `fill`.
+fn marked(h: &Window, fill: Color32) -> Vec<String> {
+    fn find(shapes: &[egui::Shape], fill: Color32, out: &mut Vec<String>) {
+        for s in shapes {
+            match s {
+                egui::Shape::Text(t) if t.galley.job.sections.iter().any(|s| s.format.background == fill) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => find(v, fill, out),
+                _ => {}
+            }
+        }
+    }
+    let shapes: Vec<egui::Shape> = h.output().shapes.iter().map(|c| c.shape.clone()).collect();
+    let mut out = Vec::new();
+    find(&shapes, fill, &mut out);
+    out
+}
+
+/// In the card look what a search found is marked, as the design has it: in the subjects and
+/// previews of the list and in the reading pane's subject. Classic Light marks nothing.
+#[test]
+fn what_a_search_found_is_marked_in_the_card_look() {
+    let mut h = window();
+    h.state_mut().execute("view.search", json!({"query": "atlas"})).unwrap();
+    h.state_mut().execute("mail.first", json!({})).unwrap();
+    h.run_steps(4);
+    let t = Tokens::get(&h.ctx);
+    let found = marked(&h, t.find_highlight);
+    assert!(found.iter().any(|s| s == "Welcome to the Atlas project"), "{found:?}");
+    assert!(found.iter().filter(|s| s.as_str() == "Welcome to the Atlas project").count() >= 2, "the list's and the reading pane's: {found:?}");
+    h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    h.run_steps(4);
+    let t = Tokens::get(&h.ctx);
+    assert!(marked(&h, t.find_highlight).is_empty());
+}

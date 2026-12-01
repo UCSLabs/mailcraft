@@ -903,6 +903,17 @@ impl Query {
         }
     }
 
+    /// The words the search looks for in a message's subject or its text, folded, but for those
+    /// taken out with `-`: what to mark where a message it found is shown
+    /// ([`words::found_spans`]).
+    pub fn found_words(&self) -> Vec<String> {
+        let wanted = self.terms.iter().filter(|t| !t.negate).filter_map(|t| match &t.kind {
+            Kind::Words { fields, words, .. } if fields & (SUBJECT | BODY) != 0 => Some(words.iter().cloned()),
+            _ => None,
+        });
+        wanted.flatten().collect()
+    }
+
     /// Whether term `i` is a whole address (`from:ada@example.org`): its words only narrow the
     /// messages, and the address itself is looked at on each.
     pub fn is_address_term(&self, i: usize) -> bool {

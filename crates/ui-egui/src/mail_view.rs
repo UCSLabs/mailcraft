@@ -1542,7 +1542,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         (false, _) => (regular(subject_size), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
-    paint_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, sfont, scolor);
+    // What a search found is marked, in the card look as the design has it.
+    let found = crate::widgets::search_found_words(app, &t);
+    let subject_w = (subject_end - subject_x).max(0.0);
+    if found.is_empty() || mailcraft_model::words::found_spans(subject, &found).is_empty() {
+        paint_clipped(p, pos2(subject_x, line2), subject_w, subject, sfont, scolor);
+    } else {
+        let format = egui::text::TextFormat { font_id: sfont, color: scolor, ..Default::default() };
+        let mut job = crate::widgets::found_job(subject, &found, format, &t);
+        job.wrap = egui::text::TextWrapping { max_width: subject_w.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+        let galley = p.layout_job(job);
+        p.galley(pos2(subject_x, line2 - galley.size().y / 2.0), galley, scolor);
+    }
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
     let preview_end = text_end.min(sx - 6.0);
@@ -1551,8 +1562,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     {
         let format =
             egui::text::TextFormat { font_id: regular(small_size), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
-        let mut job = egui::text::LayoutJob::default();
-        job.append(&said, 0.0, format);
+        let mut job = crate::widgets::found_job(&said, &found, format, &t);
         job.wrap =
             egui::text::TextWrapping { max_width: preview_end - left, max_rows: usize::from(lines), break_anywhere: false, overflow_character: None };
         let galley = p.layout_job(job);

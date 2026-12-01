@@ -188,6 +188,64 @@ pub fn each(text: &str, mut f: impl FnMut(&str) -> bool) -> bool {
     !word.is_empty() && f(&word)
 }
 
+/// Where in `text` the search words `wanted` (folded, as [`words`] makes them) stand: each word
+/// of `text` that starts with one of them, as [`starts_in`] finds a word, its bytes from its start
+/// to as far as the longest of them reaches. For marking what a search found where it is shown.
+pub fn found_spans(text: &str, wanted: &[String]) -> Vec<std::ops::Range<usize>> {
+    let wanted: Vec<&str> = wanted.iter().map(String::as_str).filter(|w| !w.is_empty()).collect();
+    let mut out = Vec::new();
+    if wanted.is_empty() {
+        return out;
+    }
+    // The word being read, folded; for each of its characters, how long the fold was after it
+    // and where the character ends in `text`; and where the word began.
+    let mut word = String::new();
+    let mut ends: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    for (i, c) in text.char_indices() {
+        let next = i + c.len_utf8();
+        if is_mark(c) || mailcraft_names::is_format(c) {
+            // (Part of the word it is in: shown with it.)
+            if let Some(last) = ends.last_mut() {
+                last.1 = next;
+            }
+            continue;
+        }
+        if stands_alone(c) {
+            found_in(&mut word, &mut ends, start, &wanted, &mut out);
+            start = i;
+            push_folded(c, &mut word);
+            ends.push((word.len(), next));
+            found_in(&mut word, &mut ends, start, &wanted, &mut out);
+        } else if c.is_alphanumeric() {
+            if word.is_empty() {
+                start = i;
+            }
+            if word.len() < MAX_WORD * 4 {
+                push_folded(c, &mut word);
+            }
+            ends.push((word.len(), next));
+        } else {
+            found_in(&mut word, &mut ends, start, &wanted, &mut out);
+        }
+    }
+    found_in(&mut word, &mut ends, start, &wanted, &mut out);
+    out
+}
+
+/// The end of a word for [`found_spans`]: its span, when it starts with one of `wanted`, goes in
+/// `out`; and it is cleared for the next.
+fn found_in(word: &mut String, ends: &mut Vec<(usize, usize)>, start: usize, wanted: &[&str], out: &mut Vec<std::ops::Range<usize>>) {
+    if let Some(len) = wanted.iter().filter(|w| word.starts_with(**w)).map(|w| w.len()).max() {
+        let end = ends.iter().find(|(folded, _)| *folded >= len).or(ends.last()).map_or(start, |(_, end)| *end);
+        if end > start {
+            out.push(start..end);
+        }
+    }
+    word.clear();
+    ends.clear();
+}
+
 /// The words of `text`, folded, in order.
 pub fn words(text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -228,6 +286,23 @@ pub fn starts_in(text: &str, wanted: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn found_spans_mark_the_words_a_search_finds_as_shown() {
+        let w = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        let text = "Q4 Roadmap review: the roadmap's draft";
+        let spans = found_spans(text, &w(&["roadmap"]));
+        assert_eq!(spans.iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(), ["Roadmap", "roadmap"]);
+        // From the start of a word, as far as the longest wanted word reaches.
+        assert_eq!(found_spans("Reviewed and review", &w(&["rev", "review"])).len(), 2);
+        assert_eq!(&"Reviewed"[found_spans("Reviewed", &w(&["review"]))[0].clone()], "Review");
+        assert!(found_spans("preview", &w(&["view"])).is_empty(), "not inside a word");
+        // Accents and case as typed: the text's own letters are marked.
+        let text = "Café Straße";
+        let spans = found_spans(text, &w(&["cafe", "strasse"]));
+        assert_eq!(spans.iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(), ["Café", "Straße"]);
+        assert!(found_spans("anything", &[]).is_empty());
+    }
 
     #[test]
     fn words_split_on_what_isnt_a_letter_or_digit() {
