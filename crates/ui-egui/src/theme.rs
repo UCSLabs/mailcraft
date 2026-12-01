@@ -1234,6 +1234,62 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// [`install_fonts`], with Figtree in front of the interface's faces when `figtree` (the card
+/// look, [`Tokens::cards`]).
+pub fn install_fonts_for(ctx: &egui::Context, figtree: bool) {
+    ctx.set_fonts(font_definitions_for(&SystemFont::load(), figtree));
+}
+
+/// The card look's typeface, Figtree, put in front of the interface's four families (or taken
+/// out of them) in the fonts already installed, which keeps whatever else is in them (a message's
+/// faces, a language's): a change of theme to or from Classic Light. Nothing is set when nothing
+/// changes.
+pub fn use_figtree(ctx: &egui::Context, on: bool) {
+    // Before the first frame there are no fonts to read yet: they are installed whole.
+    if ctx.cumulative_pass_nr() == 0 {
+        install_fonts_for(ctx, on);
+        return;
+    }
+    let mut defs = ctx.fonts(|f| f.definitions().clone());
+    if figtree_front(&mut defs, on) {
+        ctx.set_fonts(defs);
+    }
+}
+
+/// The faces of Figtree, under their names, by the interface family each heads.
+const FIGTREE: [(&str, &str); 4] = [("", "Figtree"), ("medium", "FigtreeMedium"), ("semibold", "FigtreeSemiBold"), ("bold", "FigtreeBold")];
+
+/// Figtree's faces (the card look's typeface, OFL, `assets/fonts`), in `fonts` for whenever they are
+/// put in front.
+fn add_figtree(fonts: &mut FontDefinitions) {
+    for (name, bytes) in [
+        ("Figtree", &include_bytes!("../../../assets/fonts/Figtree-Regular.ttf")[..]),
+        ("FigtreeMedium", &include_bytes!("../../../assets/fonts/Figtree-Medium.ttf")[..]),
+        ("FigtreeSemiBold", &include_bytes!("../../../assets/fonts/Figtree-SemiBold.ttf")[..]),
+        ("FigtreeBold", &include_bytes!("../../../assets/fonts/Figtree-Bold.ttf")[..]),
+    ] {
+        fonts.font_data.entry(name.into()).or_insert_with(|| Arc::new(FontData::from_static(bytes)));
+    }
+}
+
+/// Figtree in front of the interface's four families when `on`, out of them when not; whether
+/// anything changed.
+fn figtree_front(fonts: &mut FontDefinitions, on: bool) -> bool {
+    add_figtree(fonts);
+    let mut changed = false;
+    for (family, face) in FIGTREE {
+        let key = if family.is_empty() { FontFamily::Proportional } else { FontFamily::Name(family.into()) };
+        let Some(chain) = fonts.families.get_mut(&key) else { continue };
+        let before = chain.clone();
+        chain.retain(|name| !name.starts_with("Figtree"));
+        if on {
+            chain.insert(0, face.to_string());
+        }
+        changed |= *chain != before;
+    }
+    changed
+}
+
 /// [`install_fonts`] with a system font of the caller's choosing ([`SystemFont::none`] draws the
 /// interface in MailCraft's own fonts).
 pub fn install_fonts_with(ctx: &egui::Context, system: &SystemFont) {
@@ -1264,6 +1320,18 @@ pub fn with_extra_face(mut fonts: FontDefinitions, name: &str, bytes: Vec<u8>) -
 
 /// The interface fonts with `system` in front of the bundled ones.
 pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
+    font_definitions_for(system, false)
+}
+
+/// [`font_definitions_with`], with Figtree in front of the interface's faces when `figtree` (the
+/// card look): the system's faces and Inter stay behind it for the letters it lacks.
+pub fn font_definitions_for(system: &SystemFont, figtree: bool) -> FontDefinitions {
+    let mut fonts = font_definitions_base(system);
+    figtree_front(&mut fonts, figtree);
+    fonts
+}
+
+fn font_definitions_base(system: &SystemFont) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));

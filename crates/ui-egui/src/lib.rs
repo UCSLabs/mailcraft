@@ -2055,6 +2055,8 @@ pub struct MailApp {
     /// The interface language last told the host ([`Services::on_language`]).
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
+    /// Whether the fonts installed put Figtree in front (the card look); `None` until installed.
+    fonts_figtree: Option<bool>,
     pub frame_ms: f64,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
@@ -2361,6 +2363,7 @@ impl MailApp {
             motion: motion::Tracker::default(),
             applied_language: None,
             fonts_frames: 0,
+            fonts_figtree: None,
             frame_ms: 0.0,
             sent_title: String::new(),
             shown_zone: None,
@@ -5612,7 +5615,6 @@ impl MailApp {
             }
         }
         if !self.styled {
-            theme::install_fonts(ctx);
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
@@ -5642,6 +5644,15 @@ impl MailApp {
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;
         }
+        // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
+        // once, then only put in front or taken out when the theme goes to or from Classic Light.
+        let figtree = self.ui.theme != theme::Appearance::ClassicLight;
+        match self.fonts_figtree {
+            None => theme::install_fonts_for(ctx, figtree),
+            Some(was) if was != figtree => theme::use_figtree(ctx, figtree),
+            Some(_) => {}
+        }
+        self.fonts_figtree = Some(figtree);
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());
         let plays = software::animations_play(self.ui.animations, plays, software::is_software());
         self.motion.apply(ctx, plays);
