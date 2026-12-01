@@ -16,6 +16,8 @@ use crate::session::{enum_code, parse_enum};
 use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, TaskFilter, ViewState, p};
 
 pub mod display;
+#[cfg(test)]
+mod tasks_calendar_bar_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     let mut specs = vec![
@@ -36,6 +38,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(two_mailboxes)
             .params(r#"{"kind"?: "inbox"|"drafts"|"sent"|"deleted"|"archive" (default inbox)} — lists every account's folder of that kind together, newest first, each message in its own account (#625): what is done to one (read, flag, move, delete, reply) is done in that account, as from its own folder. Shared mailboxes are listed with the accounts. The window opens on it again at the next start when it was open at quit. Opening one account's folder (folder.select) leaves it. Answers {"kind", "folders": [id] (the accounts' folders it lists), "messages": n, "unread": n}"#),
         CommandSpec::new("view.folderPane", "Folder Pane", "View › Layout", folder_pane).reads().params(TOGGLE),
+        CommandSpec::new("view.tasksCalendarBar", "Tasks and Calendar Bar", "View › Layout", tasks_calendar_bar).reads().params(
+            r#"{"part": "calendar"|"people"|"tasks"|"off", "value"?: bool (default: toggle), "module"?: "mail"|"calendar"|"people"|"tasks" (default: the one in front)} — the Tasks and Calendar Bar beside that module: its date navigator and next appointments, its favourite contacts, its tasks, each on or off; "off" closes it. Each module keeps its own. Answers what that module's bar shows"#,
+        ),
         CommandSpec::new("view.navigationBar", "Navigation Bar", "View › Layout", navigation_bar)
             .reads()
             .params(r#"{"value": "bar"|"foot"} — the switch between Mail, Calendar, People and Tasks as the bar of icons down the window's left edge, or as a row of names at the foot of the pane on the left, where older mail programs had it (#1174)"#),
@@ -175,6 +180,34 @@ fn navigation_bar(s: &mut Session, v: &Value) -> CmdResult {
 fn folder_pane(s: &mut Session, v: &Value) -> CmdResult {
     s.view.folder_pane = p::bool(v, "value").unwrap_or(!s.view.folder_pane);
     Ok(json!({"value": s.view.folder_pane}))
+}
+
+/// What the Tasks and Calendar Bar of `module` shows, as `view.tasksCalendarBar` answers it.
+pub fn tasks_calendar_bar_json(s: &Session, module: Module) -> Value {
+    let parts = s.view.tasks_calendar_bar.of(module);
+    json!({"module": module, "calendar": parts.calendar, "people": parts.people, "tasks": parts.tasks, "open": parts.any()})
+}
+
+fn tasks_calendar_bar(s: &mut Session, v: &Value) -> CmdResult {
+    let module = match v.get("module") {
+        None | Some(Value::Null) => s.view.module,
+        Some(m) => m.as_str().and_then(parse_enum::<Module>).ok_or_else(|| bad("`module` is mail, calendar, people or tasks"))?,
+    };
+    let part = p::req_str(v, "part")?.trim().to_ascii_lowercase();
+    let value = p::opt_bool(v, "value")?;
+    let parts = s.view.tasks_calendar_bar.of_mut(module);
+    let flag = match part.as_str() {
+        "calendar" => &mut parts.calendar,
+        "people" => &mut parts.people,
+        "tasks" => &mut parts.tasks,
+        "off" => {
+            *parts = crate::BarParts::default();
+            return Ok(tasks_calendar_bar_json(s, module));
+        }
+        _ => return Err(bad("`part` is calendar, people, tasks or off")),
+    };
+    *flag = value.unwrap_or(!*flag);
+    Ok(tasks_calendar_bar_json(s, module))
 }
 
 fn conversations(s: &mut Session, v: &Value) -> CmdResult {
@@ -432,9 +465,11 @@ fn people_folder(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn reset(s: &mut Session, _: &Value) -> CmdResult {
-    let keep = (s.view.module, s.view.folder, s.view.date);
+    // The Tasks and Calendar Bar is the window's layout, not the view's arrangement: it stays as it is, as
+    // in Outlook (#831).
+    let keep = (s.view.module, s.view.folder, s.view.date, s.view.tasks_calendar_bar);
     s.view = ViewState::default();
-    (s.view.module, s.view.folder, s.view.date) = keep;
+    (s.view.module, s.view.folder, s.view.date, s.view.tasks_calendar_bar) = keep;
     done()
 }
 
