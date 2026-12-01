@@ -57,6 +57,9 @@ mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
 pub mod edit;
+pub mod encrypting;
+#[cfg(test)]
+mod encrypting_tests;
 pub mod ews_directory;
 mod ews_down;
 pub mod ews_mail;
@@ -284,6 +287,7 @@ pub fn registry() -> Registry {
     v.extend(react::specs());
     v.extend(signature::specs());
     v.extend(signing::specs());
+    v.extend(encrypting::specs());
     v.extend(senders::specs());
     v.extend(graph_mail::specs());
     v.extend(jmap_mail::specs());

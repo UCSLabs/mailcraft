@@ -103,6 +103,12 @@ pub mod dates;
 mod dav_job;
 #[cfg(test)]
 mod dav_job_tests;
+mod dav_password_ask;
+#[cfg(test)]
+mod dav_password_ask_tests;
+mod dav_secret_read;
+#[cfg(test)]
+mod dav_secret_read_tests;
 #[cfg(test)]
 mod dav_secrets_tests;
 pub mod decrypting;
@@ -123,6 +129,9 @@ mod draft_selection_tests;
 mod drag_pointer;
 #[cfg(test)]
 mod drag_pointer_tests;
+pub mod encryption;
+#[cfg(test)]
+mod encryption_tests;
 pub mod ews_calendar;
 #[cfg(test)]
 mod ews_info_tests;
@@ -1787,6 +1796,9 @@ pub struct MailApp {
     pub(crate) row_checks_wanted: bool,
     /// The owner's own keys and the work on them under way (#30, File › Options › Security).
     pub(crate) security: security::State,
+    /// What Encrypt will do to the message being written, worked out for the lines and keys it
+    /// was (`encryption::shown`): the keys aren't read again every frame.
+    pub(crate) encryption_shown: Option<(u64, mailcraft_engine::cmd::encrypting::Will)>,
     pub ui: UiState,
     /// Words ignored for this run (Ignore All). Not saved. Capped at the custom dictionary's limit.
     pub(crate) spelling_ignored: std::collections::BTreeSet<String>,
@@ -1857,6 +1869,9 @@ pub struct MailApp {
     dav_forgetting: Vec<(Receiver<(Vec<String>, Option<StoreTrouble>)>, Vec<String>)>,
     /// Names waiting for one of those threads.
     dav_forget_queue: Vec<String>,
+    /// Of those, the names of a remembered password a server refused: removed although the
+    /// settings still give them.
+    dav_forget_refused: std::collections::HashSet<String>,
     /// The folders of an Exchange server account the last run could not read (named as the owner
     /// knows them; no id), for File › Info. Not saved.
     pub(crate) ews_unreadable: std::collections::HashMap<Id, Vec<String>>,
@@ -2248,6 +2263,7 @@ impl MailApp {
             row_checks_left: 1,
             row_checks_wanted: false,
             security: security::State::default(),
+            encryption_shown: None,
             ui: UiState::default(),
             spelling_ignored: Default::default(),
             spelling_rev: 0,
@@ -2281,6 +2297,7 @@ impl MailApp {
             dav_passwords: Default::default(),
             dav_forgetting: Vec::new(),
             dav_forget_queue: Vec::new(),
+            dav_forget_refused: Default::default(),
             ews_unreadable: Default::default(),
             ews_signed_in: Default::default(),
             ews_certificate: Default::default(),
@@ -2646,6 +2663,22 @@ impl MailApp {
         if dialogs::leaves_message(self, id, &params) {
             self.set_dialog(Some(dialogs::leaving(id, params)));
             return Ok(json!({"pending": "discardDraft"}));
+        }
+        // Input the control channel injected never turns Encrypt off for the owner (#30 part 7); a
+        // command it runs directly is refused the same in `control`.
+        if let Some(refused) = encryption::refused_when_driven(self, id, &params) {
+            return Err(refused);
+        }
+        // Send with Encrypt on and a recipient with no Public key stops, naming them: Send
+        // unencrypted, Remove or Cancel (#30 R18). The owner's press only; the engine refuses it for
+        // everybody else.
+        if id == "compose.send"
+            && self.dialog.is_none()
+            && self.by_hand
+            && let Some(stop) = encryption::before_send(self)
+        {
+            self.set_dialog(Some(dialogs::Dialog::EncryptStop(Box::new(stop))));
+            return Ok(json!({"pending": "encryptStop"}));
         }
         // What is selected is what the reading pane shows (#727): the message being written there
         // goes to Drafts first, as leaving it does.
@@ -3685,9 +3718,23 @@ impl MailApp {
         if self.services.secrets.is_none() {
             return;
         }
+        // (A read of the store under way brought these from before the forget: not taken in.)
+        if self.dav.secrets.is_reading() {
+            self.dav.secrets.forgotten.extend(keys.iter().cloned());
+        }
         let room = QUEUED.saturating_sub(self.dav_forget_queue.len());
         self.dav_forget_queue.extend(keys.into_iter().take(room));
         self.dispatch_dav_forgetting();
+    }
+
+    /// Remove from the credential store the remembered passwords a server refused, under these
+    /// names, so that a later start doesn't send them again ([`Self::forget_dav_entries`]).
+    pub(crate) fn forget_refused_dav_entries(&mut self, keys: Vec<String>) {
+        if keys.is_empty() || self.services.secrets.is_none() {
+            return;
+        }
+        self.dav_forget_refused.extend(keys.iter().cloned());
+        self.forget_dav_entries(keys);
     }
 
     /// Start threads for the names waiting, while fewer than [`Self::DAV_FORGETTERS`] are under way.
@@ -3699,8 +3746,10 @@ impl MailApp {
             let mut keys: Vec<String> = self.dav_forget_queue.drain(..BATCH.min(self.dav_forget_queue.len())).collect();
             // A name the settings give again, or a password is held under, since it was queued is
             // not forgotten: it stays noted, and is never removed from the store.
+            // (A refused one goes all the same: the settings give its name, but what is under it
+            // is no good.)
             let in_use = self.dav_keys_in_use();
-            keys.retain(|key| !in_use.contains(key));
+            keys.retain(|key| !in_use.contains(key) || self.dav_forget_refused.contains(key));
             if keys.is_empty() {
                 continue;
             }
@@ -3720,9 +3769,14 @@ impl MailApp {
                 let _ = send.send((confirmed, store.take_trouble()));
             });
             match job {
-                Ok(_) => self.dav_forgetting.push((receive, started)),
+                Ok(_) => {
+                    for key in &started {
+                        self.dav_forget_refused.remove(key);
+                    }
+                    self.dav_forgetting.push((receive, started));
+                }
                 Err(e) => {
-                    // (Put back: tried again when a thread can be had.)
+                    // (Put back, refused marks and all: tried again when a thread can be had.)
                     log::warn!("couldn't start forgetting a credential: {e}");
                     self.dav_forget_queue.splice(0..0, retry);
                     return;
@@ -3873,6 +3927,11 @@ impl MailApp {
         }
         keys.sort();
         keys.dedup();
+        // A read of the store under way brought these from before the forget: not taken in, as
+        // `forget_dav_entries` has it.
+        if self.dav.secrets.is_reading() {
+            self.dav.secrets.forgotten.extend(keys.iter().cloned());
+        }
         let Some(store) = &self.services.secrets else { return Vec::new() };
         let mut left = Vec::new();
         for key in keys {
@@ -3923,6 +3982,11 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return };
         let mut gone = Vec::new();
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
+        // A read of the store under way brought these from before the forget: not taken in, as
+        // `forget_dav_entries` has it (an Undo of the removal would otherwise bring them back).
+        if self.dav.secrets.is_reading() {
+            self.dav.secrets.forgotten.extend(dav.iter().cloned());
+        }
         let named = ["password", "refresh"].into_iter().flat_map(|kind| Self::secret_keys_of(kind, a)).chain(dav);
         for key in named {
             store.delete(&key);
@@ -4437,8 +4501,11 @@ impl MailApp {
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
             // A question about the mailbox that was open goes with it: it names messages and
-            // accounts by ids, which the other mailbox may have too (#503).
-            if matches!(self.dialog, Some(dialogs::Dialog::Confirm { .. })) {
+            // accounts by ids, which the other mailbox may have too (#503). So does a calendar
+            // server's password being typed: it would be held for the other mailbox's account.
+            // (And the stop before an Encrypted send, which names its message the same way:
+            // CodeRabbit on #1116.)
+            if matches!(self.dialog, Some(dialogs::Dialog::Confirm { .. } | dialogs::Dialog::DavPassword(..) | dialogs::Dialog::EncryptStop(_))) {
                 self.set_dialog(None);
             }
             // An agent's too.
@@ -4763,6 +4830,13 @@ impl MailApp {
             if let Some(first) = said.first().or(unsigned.first()) {
                 self.status(first.clone());
             }
+        }
+        let mut noted = false;
+        for (id, addresses) in &result.blind_sent {
+            noted |= mailcraft_engine::cmd::graph_send::note_blind_sent(&mut self.session.mailbox, account, *id, addresses);
+        }
+        if noted {
+            self.session.mailbox_changed();
         }
         // Not Digitally signed as it was to be (#30): kept among the run's problems, so that the
         // account says it until the owner has seen it, not only in passing; an IMAP leg of the
@@ -5627,8 +5701,13 @@ impl MailApp {
                 self.set_dialog(Some(dialogs::Dialog::ImportPst(d)));
             }
         }
-        if !self.styled {
-            theme::install_fonts(ctx);
+        // Kanji in their Japanese shapes when the interface is in Japanese (#1870), from the first
+        // frame and whenever the language changes to or from it.
+        let japanese = self.language() == i18n::Lang::Japanese;
+        if self.styled {
+            theme::set_japanese_preferred(ctx, japanese);
+        } else {
+            theme::install_fonts_preferring(ctx, japanese);
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits

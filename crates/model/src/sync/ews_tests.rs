@@ -130,6 +130,10 @@ fn whole_result() -> EwsMailResult {
     }
 }
 
+fn cleared() -> crate::sync::ClearCopies {
+    crate::sync::ClearCopies { marker: "mailcraft-draft-ab12cd34-7-9".into(), taken: vec!["AAMk-1".into()], ..Default::default() }
+}
+
 /// The caps are checked, one at a time: each of these results is refused, and the sound one is not.
 #[test]
 fn a_result_beyond_the_caps_is_refused() {
@@ -162,9 +166,19 @@ fn a_result_beyond_the_caps_is_refused() {
         ("a long problem", Box::new(|r| r.errors[0] = "e".repeat(MAX_EWS_ERROR + 1))),
         ("a fingerprint that is none", Box::new(|r| r.untrusted = "nope".into())),
         ("a long url", Box::new(|r| r.url = "u".repeat(3000))),
+        ("too many looks for clear copies", Box::new(|r| r.cleared = vec![cleared(); crate::sync::MAX_CLEAR_MARKERS + 1])),
+        ("too many clear copies taken", Box::new(|r| r.cleared[0].taken = vec!["T".into(); MAX_EWS_PAGE_MESSAGES + 1])),
+        ("a long marker", Box::new(|r| r.cleared[0].marker = "m".repeat(257))),
+        ("an empty marker", Box::new(|r| r.cleared[0].marker = String::new())),
+        ("a long id of a copy taken", Box::new(|r| r.cleared[0].taken = vec![long_id.clone()])),
     ];
+    // (A sound look is taken in.)
+    let mut sound = whole_result();
+    sound.cleared = vec![cleared()];
+    assert_eq!(sound.check(), Ok(()));
     for (what, change) in refused {
         let mut r = whole_result();
+        r.cleared = vec![cleared()];
         change(&mut r);
         assert!(r.check().is_err(), "{what}");
     }

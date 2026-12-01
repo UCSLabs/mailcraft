@@ -31,7 +31,7 @@
 //! id of a draft goes into a log line or an error; what the server answers is hostile JSON.
 
 use mailcraft_charset::base64::STANDARD;
-use mailcraft_model::sync::{AttachmentUp, DraftDone, DraftKind, DraftUp, MAX_DRAFTS, SyncedAttachment};
+use mailcraft_model::sync::{AttachmentUp, ClearCopies, DraftDone, DraftKind, DraftUp, MAX_DRAFTS, SyncedAttachment};
 use mailcraft_model::{Address, Importance};
 use serde_json::{Map, Value, json};
 
@@ -201,6 +201,214 @@ pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Resul
         }
     }
     Ok(())
+}
+
+/// A draft a listing found.
+struct Found {
+    id: String,
+    internet_id: String,
+    /// When it was made, if the server said.
+    created: Option<mailcraft_time::Timestamp>,
+    /// The folder it was listed in (Drafts), if the server said.
+    folder: String,
+}
+
+/// How many pages of a list of drafts are read (fifty each) before it is said to be unfinished.
+const MAX_LIST_PAGES: usize = 20;
+
+/// How old a Bcc copy's draft is before it is taken for one left behind.
+const ORPHAN_AFTER_SECONDS: i64 = 15 * 60;
+
+/// The marker of the drafts the copies for Bcc recipients are made as (every one the same).
+pub(super) const BCC_COPY_MARKER: &str = "mailcraft-bcc-copy";
+
+/// The filter for the messages with `marker`.
+fn marker_filter(marker: &str) -> String {
+    format!("singleValueExtendedProperties/any(ep: ep/id eq '{MARKER}' and ep/value eq '{marker}')")
+}
+
+/// The filter for the messages that carry the Message-ID `id` (a Message-ID this program made:
+/// anything else is not looked for).
+pub(super) fn by_internet_id(id: &str) -> Option<String> {
+    let id = id.trim().trim_start_matches('<').trim_end_matches('>');
+    let plain = !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'\'' | b'<' | b'>' | b'"' | b'\\'));
+    plain.then(|| format!("internetMessageId eq '<{id}>'"))
+}
+
+/// The drafts in Drafts that `filter` finds: the earlier copies of a draft, which are all there is to
+/// take away. A message that is no draft (sent from another device since, which keeps its id), or is
+/// not in Drafts (moved), is not among them, and is never touched. Whether the whole list was read
+/// (it is followed page by page, within bounds) is said with it.
+fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), NetError> {
+    let query = http::form(&[("$filter", filter), ("$select", "id,isDraft,internetMessageId,createdDateTime,parentFolderId"), ("$top", "50")]);
+    let mut url = graph.url(&format!("{}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
+    let (mut drafts, mut left) = (Vec::new(), 0usize);
+    let mut whole = false;
+    for _ in 0..MAX_LIST_PAGES {
+        let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+        if reply.status != 200 {
+            return Err(graph.refusal(Doing::Mail, &reply, ""));
+        }
+        // (An answer that isn't a list is no list read to its end: CodeRabbit on #1116.)
+        let json = serde_json::from_slice::<Value>(&reply.body)
+            .map_err(|_| super::super::nonsense("Microsoft Graph's answer isn't the JSON it should be"))?;
+        let listed =
+            json.get("value").and_then(Value::as_array).ok_or_else(|| super::super::nonsense("Microsoft Graph's answer has no list in it"))?;
+        for m in listed {
+            match (m.get("isDraft").and_then(Value::as_bool), id_of(text(m, "id"))) {
+                (Some(true), Some(id)) => drafts.push(Found {
+                    id,
+                    internet_id: text(m, "internetMessageId").to_string(),
+                    created: super::super::instant(text(m, "createdDateTime")),
+                    folder: text(m, "parentFolderId").to_string(),
+                }),
+                _ => left += 1,
+            }
+        }
+        match super::down::link_of(graph, &json, "@odata.nextLink") {
+            Some((_, next)) => url = next,
+            None => {
+                // (A link that can't be followed is an unfinished list, not a finished one.)
+                whole = json.get("@odata.nextLink").is_none_or(Value::is_null);
+                break;
+            }
+        }
+    }
+    if left > 0 {
+        log::info!("graph drafts: {left} messages found with a draft's marker are no draft any more and are left alone");
+    }
+    Ok((drafts, whole))
+}
+
+/// Whether the message `at` is a draft right now (asked just before it is taken away: a draft sent
+/// from another device since the list was read keeps its id, and is no draft any more). There is a
+/// window of a few milliseconds between this answer and the delete that nothing here can close.
+///
+/// Read in Drafts, as the list was, and still in the folder the list found it in (`folder`, when it
+/// said): one moved out since (its id stays the same, and an immutable id may be found by any path)
+/// is no draft to take away, and is left alone (CodeRabbit on #1116).
+pub(super) fn still_a_draft(graph: &Graph<'_>, at: &str, folder: &str) -> Result<bool, NetError> {
+    let query = http::form(&[("$select", "isDraft,parentFolderId")]);
+    let url = graph.url(&format!("{}/{at}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
+    let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    match reply.status {
+        200 => {
+            let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+            let draft = json.get("isDraft").and_then(Value::as_bool) == Some(true);
+            Ok(draft && (folder.is_empty() || text(&json, "parentFolderId") == folder))
+        }
+        404 => Ok(false),
+        _ => Err(graph.refusal(Doing::Mail, &reply, "")),
+    }
+}
+
+/// Take away, beyond recovery, every draft in Drafts that `filter` finds but `keep` (the one it has
+/// now, or none), each checked to be a draft still just before. Whether the whole list was read.
+pub(super) fn purge_matching(graph: &Graph<'_>, filter: &str, keep: &str) -> Result<bool, NetError> {
+    let keep = id_of(keep).unwrap_or_default();
+    let (found, whole) = drafts_where(graph, filter)?;
+    for Found { id, folder, .. } in found {
+        if id == keep {
+            continue;
+        }
+        let Some(at) = piece(&id) else { continue };
+        if !still_a_draft(graph, &at, &folder)? {
+            log::info!("graph drafts: a message found with a draft's marker is no draft any more and is left alone");
+            continue;
+        }
+        remove_for_good(graph, &at)?;
+    }
+    Ok(whole)
+}
+
+/// Take away every draft in Drafts that carries `marker`, each checked to be a draft in Drafts
+/// still just before: the clear copy a save made of a message that was sent Encrypted since (#30
+/// part 7, review of #1116). A plain delete, which moves it to Deleted Items, never beyond
+/// recovery: an edit the owner made to it elsewhere is never lost for good. The ids of those taken
+/// away, how many the server refused to, and whether the list was read to its end (when not, the
+/// marker is looked for again next run); nothing is looked for with a marker of no shape this
+/// program makes (it is answered as looked for, nothing found).
+pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str) -> Result<ClearCopies, NetError> {
+    let mut out = ClearCopies { marker: marker.to_string(), ..Default::default() };
+    if !marker_ok(marker) {
+        return Ok(out);
+    }
+    let (found, whole) = drafts_where(graph, &marker_filter(marker))?;
+    out.unfinished = !whole;
+    for Found { id, folder, .. } in found {
+        let Some(at) = piece(&id) else { continue };
+        if !still_a_draft(graph, &at, &folder)? {
+            continue;
+        }
+        let url = graph.url(&format!("{}/{at}", messages(graph)));
+        let reply = graph.call(Kind::Same, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+        super::refusing(graph, &reply)?;
+        match reply.status {
+            200..=299 => out.taken.push(id),
+            404 | 410 => {}
+            400 | 403 => {
+                refused(graph, &reply, "taking away a clear copy of a message sent Encrypted");
+                out.refused = out.refused.saturating_add(1);
+            }
+            _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
+        }
+    }
+    Ok(out)
+}
+
+/// Take away, beyond recovery, the drafts the copies for Bcc recipients left behind (a send that was
+/// stopped, the owner's message deleted from the Outbox since) whose message is not in `keep` (the
+/// Message-IDs of what waits in the Outbox). Found by the marker they carry and a Message-ID of the
+/// shape only this program makes; each checked to be a draft, in Drafts, just before. One listing,
+/// within bounds; what is left is looked for by the next run.
+pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<(), NetError> {
+    let keep: Vec<String> = keep.iter().map(|id| format!("<{}>", id.trim().trim_start_matches('<').trim_end_matches('>'))).collect();
+    let (found, _) = drafts_where(graph, &marker_filter(BCC_COPY_MARKER))?;
+    // (Not those made in the last quarter of an hour: another computer of the owner's may be sending
+    // one this moment, and its Outbox is not this one's.)
+    let before = mailcraft_time::now().saturating_sub(ORPHAN_AFTER_SECONDS);
+    for Found { id, internet_id, created, folder } in found {
+        if created.is_none_or(|at| at > before) {
+            continue;
+        }
+        let Some(base) = mailcraft_model::encrypting::blind_copy_base_message_id(&internet_id) else { continue };
+        if keep.contains(&base) {
+            continue;
+        }
+        let Some(at) = piece(&id) else { continue };
+        if !still_a_draft(graph, &at, &folder)? {
+            continue;
+        }
+        remove_for_good(graph, &at)?;
+    }
+    Ok(())
+}
+
+/// Take a draft away so that it can't be had back: Microsoft's permanent delete of a message (it goes
+/// to the purges folder, which no mail client reads, for the retention period alone). Only a mailbox
+/// that doesn't offer it (400, 403, 405, 501) gets the plain `DELETE`, which keeps the copy
+/// recoverable for the retention period; that is logged, without the id. Any other answer (the
+/// server busy, throttled) is an error for the run, which tries again with the next: a copy that may
+/// hold the text in the clear is never soft-deleted for that.
+fn remove_for_good(graph: &Graph<'_>, id: &str) -> Result<(), NetError> {
+    let url = graph.url(&format!("{}/{id}/permanentDelete", messages(graph)));
+    let reply = graph.call(Kind::Same, &url, "POST", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    super::refusing(graph, &reply)?;
+    match reply.status {
+        200..=299 | 404 | 410 => return Ok(()),
+        400 | 403 | 405 | 501 => log::info!("graph drafts: a permanent delete isn't offered (status {}); the plain delete is used", reply.status),
+        _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
+    }
+    let url = graph.url(&format!("{}/{id}", messages(graph)));
+    let reply = graph.call(Kind::Same, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    match reply.status {
+        200..=299 | 404 | 410 => Ok(()),
+        400 | 403 => {
+            refused(graph, &reply, "taking away an earlier copy of a draft");
+            Ok(())
+        }
+        _ => Err(graph.refusal(Doing::Mail, &reply, "")),
+    }
 }
 
 fn change_key(json: &Value) -> String {

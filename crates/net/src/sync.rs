@@ -29,7 +29,7 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 
 use crate::kinds::Others;
 use crate::push::push;
-use crate::send::{Envelope, dated, deliver, open_smtp_with, relay_hint};
+use crate::send::{dated, deliver_all, open_smtp_with, relay_hint};
 use crate::transport::{self, Patience, Service, Stream};
 use crate::{NetError, kinds, not_signed_in, scrub};
 use mailcraft_i18n::{Arg, Text, said};
@@ -389,13 +389,21 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
         let message = dated(message);
         // To be Digitally signed and not (the host couldn't): held, never sent unsigned (#30).
         if mailcraft_mime_model::signature_missing(&message) {
-            run.out.unsigned.push(mailcraft_model::signing::Unsigned { message: message.id, why: "the signature wasn't made".into() });
+            run.out.unsigned.push(mailcraft_model::signing::Unsigned {
+                message: message.id,
+                why: "the signature wasn't made".into(),
+                encrypting: false,
+            });
+            continue;
+        }
+        // To be Encrypted and not: held, never sent in the clear (#30 part 7).
+        if mailcraft_mime_model::encryption_missing(&message) {
+            run.out.unsigned.push(mailcraft_model::signing::Unsigned { message: message.id, why: "it wasn't encrypted".into(), encrypting: true });
             continue;
         }
         run.asked = run.asked.saturating_add(1);
-        let outcome = Envelope::of(&request.account, &message)
-            .and_then(|envelope| deliver(&mut smtp, &envelope, &message))
-            .map_err(|e| relay_hint(&request.account, e));
+        let mut went = Vec::new();
+        let outcome = deliver_all(&mut smtp, &request.account, &message, &mut went).map_err(|e| relay_hint(&request.account, e));
         match outcome {
             Ok(()) => {
                 run.out.sent.push(message.id);
@@ -406,6 +414,10 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
             }
             Err(e) => {
+                // The Bcc recipients whose message went stay told: the next try sends only the rest.
+                if !went.is_empty() {
+                    run.out.blind_sent.push((message.id, went));
+                }
                 run.note_auth_error(&e);
                 run.out.problem(said!("Couldn't send \"{subject}\": {error}", subject = subject_said(&message), error = Arg::said(e.said())));
                 // Cut off once it was handed over: whether it went is not known (AU3-26). A
@@ -594,7 +606,7 @@ fn open_initial_imap<'a>(
 ) -> Result<Imap<Stream<'a>>, NetError> {
     let mut refused = None;
     match open_imap_attempt(&request.account, request.secret(), &limits.patience, cancel, None, &mut refused) {
-        Err(_) if refused.is_some() && request.account.oauth.is_none() && limits.password_retry_delay.is_some() => {
+        Err(first_refusal) if refused.is_some() && request.account.oauth.is_none() && limits.password_retry_delay.is_some() => {
             let start = Instant::now();
             let delay = limits.password_retry_delay.unwrap_or_default().min(PASSWORD_RETRY_DELAY);
             loop {
@@ -607,8 +619,7 @@ fn open_initial_imap<'a>(
                 }
                 std::thread::sleep(remaining.min(Duration::from_millis(50)));
             }
-            let mut final_refusal = None;
-            let result = open_imap_attempt(&request.account, request.secret(), &limits.patience, Some(stop_retry), refused, &mut final_refusal);
+            let result = open_imap_attempt(&request.account, request.secret(), &limits.patience, Some(stop_retry), refused, &mut None);
             // Connection and TLS setup use their existing bounded network waits, before
             // a Stream can watch cancellation. A canceled retry is still stopped when
             // setup finishes or fails, rather than surfacing its connection error.
@@ -622,10 +633,10 @@ fn open_initial_imap<'a>(
                     imap.get_mut().watch(cancel);
                     Ok(imap)
                 }
-                // A mechanism disappearing or a malformed challenge is not a second
-                // password refusal. Keep the saved credential and report the real problem.
-                Err(NetError::Proto(ProtoError::Auth(reason))) if final_refusal.is_none() => Err(NetError::Proto(ProtoError::Rejected(reason))),
-                result => result,
+                // Only an authenticated replacement supersedes the explicit refusal.
+                // Otherwise the desktop must ask before another round can submit this
+                // password again, including when a throttled server drops the retry.
+                Err(_) => Err(first_refusal),
             }
         }
         result => result,
