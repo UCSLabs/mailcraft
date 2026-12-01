@@ -1027,6 +1027,11 @@ msgstr ""
 "アカウント\n"
 "設定"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+msgid "Account Problems"
+msgstr ""
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -9382,6 +9387,11 @@ msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file 
 msgstr "メールは読み取りながら取り込まれます。キャンセルすると、取り込み済みのものは保持されます。ファイルをもう一度インポートすると、残りが取り込まれます。"
 
 #. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Mail folder"
@@ -16869,7 +16879,7 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "自動応答のために再サインイン"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "再サインイン"
@@ -20429,6 +20439,11 @@ msgstr "このアカウントには、返答を送信するメール サーバ�
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "このアカウントには Microsoft のサインインがありません"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27812,6 +27827,12 @@ msgstr[0] "アカウント {n} 件"
 msgid "{n} account has one"
 msgid_plural "{n} accounts have one"
 msgstr[0] "{n} 件のアカウントにあります"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

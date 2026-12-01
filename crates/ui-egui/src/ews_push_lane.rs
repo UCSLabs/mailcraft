@@ -339,6 +339,10 @@ impl MailApp {
         if !push_only {
             self.logged_problems.end_run(account, "mail");
         }
+        // A piece said the password was turned down before it stopped (#1556): as at a run's end.
+        if self.ews_extra[at].refused {
+            self.ews_password_refused(account);
+        }
         self.note_pushed(account);
     }
 
@@ -346,10 +350,17 @@ impl MailApp {
     fn take_in_extra(&mut self, at: usize, piece: EwsMailResult) {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         let (last, whole) = (!piece.partial, piece.whole);
-        self.ews_extra[at].refused |= piece.auth_refused;
-        // The server answered with its folders or its mail: it took the password (#802).
+        // (A piece for the address or server the account had before says nothing of its sign-in,
+        // as for the first run's, #1556.)
+        let ours = mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url);
+        self.ews_extra[at].refused |= ours && piece.auth_refused;
+        // The server answered with its folders or its mail: it took the password (#802), and the
+        // sign-in went through (#1556).
         if piece.server_answered() {
             self.keep_extra_password(at);
+            if ours && !self.ews_extra[at].refused {
+                self.note_sign_in_needed(self.ews_credential_account(account), false);
+            }
         }
         if !push_only {
             self.note_read_piece(at, &piece);

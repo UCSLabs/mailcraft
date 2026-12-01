@@ -142,6 +142,15 @@ impl MailApp {
         waits && !self.can_send_jmap_quietly(account) && self.start_sync(&json!({"account": account})).is_ok()
     }
 
+    /// A JMAP run of `account` was turned down: the next Send/Receive asks for the secret again
+    /// (the host for its own), and no round by itself goes back until then. The window says so
+    /// until a sign-in goes through (#1556).
+    fn jmap_sign_in_refused(&mut self, account: Id) {
+        self.note_sign_in_needed(account, true);
+        self.passwords.remove(&account);
+        self.jmap_refused.insert(account);
+    }
+
     /// Take in what the JMAP run under way has brought so far, a few pieces a frame (each one
     /// redraws the lists, and the window should stay quick); the last one ends the run. Called by
     /// [`MailApp::poll_sync`].
@@ -155,7 +164,12 @@ impl MailApp {
                 Err(TryRecvError::Disconnected) => {
                     log::warn!("jmap mail: the run stopped without its last piece (its task ended early)");
                     self.session.end_run_unfinished(account);
-                    (self.sync_rx, self.sync_refused) = (None, false);
+                    self.sync_rx = None;
+                    // (A piece that said the sign-in was turned down still counts: as at the end
+                    // of a run, the account is marked and the secret asked for again.)
+                    if std::mem::take(&mut self.sync_refused) {
+                        self.jmap_sign_in_refused(account);
+                    }
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -178,8 +192,14 @@ impl MailApp {
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();
             }
+            // The server answered with its mailboxes or its mail: the sign-in went through (#1556).
+            let answered = piece.listing.is_some() || !piece.pages.is_empty();
             match apply_jmap_mail(&mut self.session, piece) {
                 Ok(said) => {
+                    // (Once the piece is this account's, as the engine took it in.)
+                    if answered && !self.sync_refused {
+                        self.note_sign_in_needed(account, false);
+                    }
                     let errors = said["errors"].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
                     self.note_sync_problems(account, &errors.unwrap_or_default(), false);
                     // What the server wouldn't do in a run that went well otherwise (a change it
@@ -208,13 +228,11 @@ impl MailApp {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
             if std::mem::take(&mut self.sync_refused) {
-                // Turned down: the next Send/Receive asks for it again (the host for its own), and
-                // no round by itself goes back until then.
-                self.passwords.remove(&account);
-                self.jmap_refused.insert(account);
+                self.jmap_sign_in_refused(account);
             } else if whole {
-                // And nothing is left of the last run's problems.
+                // And nothing is left of the last run's problems, nor of a sign-in turned down.
                 self.note_sync_problems(account, &[], true);
+                self.note_sign_in_needed(account, false);
             }
             self.note_pushed(account);
             // What still waits after a run whose changes were all made never went with it (a
