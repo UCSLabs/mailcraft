@@ -4684,7 +4684,7 @@ msgid "Draft"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 msgid "Draft saved"
 msgstr ""
 
@@ -8756,7 +8756,7 @@ msgid "More about this"
 msgstr ""
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/people_view.rs
 msgid "More actions"
 msgstr ""
 
@@ -13299,7 +13299,7 @@ msgid "Send Later"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 msgid "Send Later…"
 msgstr ""
 
