@@ -249,12 +249,13 @@ fn the_mail_row_is_in_order() {
     assert!(follow_up.item.command.is_none() && !follow_up.is_split());
 }
 
-/// Calendar › View has the four views, the one in use marked, in place of the messages'
-/// sorting and preview, which mean nothing there; Mail › View keeps those and has no views.
+/// Calendar › View has the five views, the one in use marked, in place of the messages'
+/// sorting and preview, which mean nothing there, and the List view's Arrange By while it is
+/// in use; Mail › View keeps those and has no views.
 #[test]
 fn the_calendar_view_tab_has_its_views() {
     let mail_only = ["view.conversations", "preview", "arrangeBy", "view.reverseSort"];
-    let views = ["view.day", "view.workWeek", "view.week", "view.month"];
+    let views = ["view.day", "view.workWeek", "view.week", "view.month", "view.list"];
     let checked_view =
         |a: &MailApp| -> Vec<&str> { describe(a).items().filter(|item| views.contains(&item.key) && item.checked).map(|item| item.key).collect() };
     let mut a = app();
@@ -263,7 +264,16 @@ fn the_calendar_view_tab_has_its_views() {
     let tab = describe(&a);
     assert_eq!(tab.groups.iter().map(|g| g.title).collect::<Vec<_>>(), ["Layout", "Arrangement", "Calendar", "Window"]);
     let arrangement: Vec<(&str, bool, u8, u8)> = tab.groups[1].items.iter().map(|item| (item.key, item.checked, item.section, item.rank)).collect();
-    assert_eq!(arrangement, [("view.day", false, 1, 2), ("view.workWeek", false, 1, 2), ("view.week", true, 1, 2), ("view.month", false, 1, 2)]);
+    assert_eq!(
+        arrangement,
+        [
+            ("view.day", false, 1, 2),
+            ("view.workWeek", false, 1, 2),
+            ("view.week", true, 1, 2),
+            ("view.month", false, 1, 2),
+            ("view.list", false, 1, 2)
+        ]
+    );
     // The calendar's own group is as it was.
     let calendar: Vec<&str> = tab.groups[2].items.iter().map(|item| item.key).collect();
     assert_eq!(calendar, ["timeScale", "view.overlay", "view.sideBySide"]);
@@ -272,6 +282,8 @@ fn the_calendar_view_tab_has_its_views() {
     for view in views {
         a.execute(view, json!({})).unwrap();
         assert_eq!(checked_view(&a), [view]);
+        let arrange = describe(&a).items().any(|item| item.key == "arrangeBy" && item.menu == Some(Menu::ArrangeBy));
+        assert_eq!(arrange, view == "view.list", "{view}");
     }
     a.execute("view.mail", json!({})).unwrap();
     let tab = describe(&a);
