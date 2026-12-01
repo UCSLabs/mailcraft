@@ -19,11 +19,15 @@ use crate::{Catalogue, Lang, fmt};
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /// The months, short (`Oct 3`).
 const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/// Months in the genitive case in the Russian language
+const RU_MONTHS_GENITIVE: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 /// The days of the week, Monday first.
 const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /// The days of the week, short (`Wed 3:05 PM`).
 const WEEKDAYS_SHORT: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/// The long date  Russian language (weekday, day month year г.) `воскресенье, 11 октября 2026 г.`
+const RU_LONG: &str = "{weekday}, {day} {month} {year} г.";
 /// `Sunday, October 11, 2026`: full names.
 const LONG: &str = "{weekday}, {month} {day}, {year}";
 /// `Oct 11, 2026`: the month short (or in full: `October 11, 2026`).
@@ -138,6 +142,10 @@ pub trait Words {
     /// The form of `one` / `other` a count of `n` takes, placeholders unfilled.
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str;
     fn conventions(&self) -> Conventions;
+    /// Russian language: a full date requires the month to be in the genitive case, followed by the suffix "г." (abbreviation for "year").
+    fn is_russian(&self) -> bool {
+        false
+    }
 }
 
 impl Words for Lang {
@@ -149,6 +157,9 @@ impl Words for Lang {
     }
     fn conventions(&self) -> Conventions {
         Lang::conventions(*self)
+    }
+    fn is_russian(&self) -> bool {
+      *self == Lang::Russian
     }
 }
 
@@ -188,6 +199,9 @@ impl Words for Dated {
     }
     fn conventions(&self) -> Conventions {
         self.conventions
+    }
+    fn is_russian(&self) -> bool {
+      self.lang == Lang::Russian
     }
 }
 
@@ -240,8 +254,18 @@ fn name<'a, W: Words + ?Sized>(w: &'a W, names: &'static [&'static str], i: usiz
     names.get(i).map_or("", |n| w.t(n))
 }
 
-/// `Sunday, October 11, 2026`.
+/// `Sunday, October 11, 2026`. Russian — `воскресенье, 11 октября 2026 г.`.
 pub fn long<W: Words + ?Sized>(w: &W, d: Day) -> String {
+    if w.is_russian() {
+        let month = RU_MONTHS_GENITIVE
+            .get(usize::from(d.month).wrapping_sub(1))
+            .copied()
+            .unwrap_or("");
+        return fmt(
+            RU_LONG,
+            &[("weekday", weekday_name(w, d.weekday)), ("day", &d.day.to_string()), ("month", month), ("year", &d.year.to_string()),],
+        );
+    }
     fmt(
         w.t(LONG),
         &[("weekday", weekday_name(w, d.weekday)), ("month", month_name(w, d.month)), ("day", &d.day.to_string()), ("year", &d.year.to_string())],

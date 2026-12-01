@@ -7114,13 +7114,13 @@ msgstr "Категории в Gmail"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Gmail and Google Workspace"
-msgstr "Категории Gmail"
+msgstr "Gmail и Google Workspace"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Gmail categories"
-msgstr "Gmail и Google Workspace"
+msgstr "Категории Gmail"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -15302,7 +15302,7 @@ msgstr "Сохранить черновик"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Save or discard changes here before choosing how this account signs."
-msgstr "Сохраните или отмените здесь изменения, прежде чем выбрать способ входа для этой учетной записи."
+msgstr "Сохраните или отмените здесь изменения, прежде чем выбрать способ подписания сообщений для этой учетной записи."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17378,7 +17378,7 @@ msgstr "Параметры проверки правописания"
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Spelling is off for this message"
-msgstr "В этом сообщении есть ошибки в написании слов."
+msgstr "Проверка орфографии для этого сообщения отключена."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -17690,7 +17690,7 @@ msgstr "Вс"
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
 msgid "Sunday"
-msgstr "Воскресенье"
+msgstr "воскресенье"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -21415,7 +21415,7 @@ msgstr "Чт"
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
 msgid "Thursday"
-msgstr "Четверг"
+msgstr "четверг"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -21799,7 +21799,7 @@ msgstr "Вт"
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
 msgid "Tuesday"
-msgstr "Вторник"
+msgstr "вторник"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -22419,7 +22419,7 @@ msgstr "Ср"
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 #, fuzzy
 msgid "Wednesday"
-msgstr "Среда"
+msgstr "среда"
 
 #. android, command label, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
@@ -27398,7 +27398,7 @@ msgstr "{h} ч {m} мин"
 #: crates/i18n/src/lib.rs
 #, fuzzy
 msgid "{language} (preview)"
-msgstr "{language} (предварительная версия)"
+msgstr "{language} (предпросмотр)"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -29206,7 +29206,7 @@ msgstr "{weekday}, {month} {day}"
 #: crates/i18n/src/date.rs
 #, fuzzy
 msgid "{weekday}, {month} {day}, {year}"
-msgstr "{weekday}, {month} {day}, {year}"
+msgstr "{weekday}, {day} {month} {year} г."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

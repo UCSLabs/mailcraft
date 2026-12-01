@@ -13,10 +13,7 @@ fn russian_is_offered_by_its_own_name_and_chosen_for_its_locales() {
         return;
     }
     assert!(Lang::available().contains(&Lang::Russian));
-    // Если язык помечен как preview:
-    // assert_eq!(Lang::Russian.picker_name(), "Русский (предпросмотр)");
-    // Если нет:
-    assert_eq!(Lang::Russian.picker_name(), "Русский");
+    assert_eq!(Lang::Russian.picker_name(), "Русский (предпросмотр)");
     assert_eq!(Lang::from_pref("auto", Some("ru_RU.UTF-8")), Lang::Russian);
     assert_eq!(Lang::from_pref("ru", None), Lang::Russian);
     assert_eq!(Lang::from_code("ru-RU"), Some(Lang::Russian));

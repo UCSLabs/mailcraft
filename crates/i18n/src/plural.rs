@@ -64,7 +64,7 @@ impl Rule {
                 _ => 2,
             },
             Rule::Russian => match n {
-                1 => 0,
+                n if n % 10 == 1 && n % 100 != 11 => 0,
                 n if (2..=4).contains(&(n % 10)) && !(10..20).contains(&(n % 100)) => 1,
                 _ => 2,
             },
