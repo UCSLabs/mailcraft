@@ -43,6 +43,9 @@ fn recent_file_menu_is_hidden_from_captures_and_attaches_to_the_composer() {
     std::fs::write(&other, b"other recent file").unwrap();
     let name = file.file_name().unwrap().to_str().unwrap();
     let mut h = testing::window("view.mail");
+    // (Classic Light's bar has Attach and its recent files: the card look's has the design's,
+    // Attach behind `…` and on the ribbon.)
+    h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     let calls = Rc::new(Cell::new(0));
     let count = Rc::clone(&calls);
     let recent = file.clone();

@@ -622,6 +622,10 @@ fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, ind
 /// icons when their labels don't fit, and the status can have a line below them.
 fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
     use crate::widgets::{icon_button, icon_text_button, icon_text_width, primary_button, primary_button_width};
+    if Tokens::get(ui.ctx()).cards && window.is_none() {
+        designed_action_bar(app, ui, c);
+        return;
+    }
 
     const ACTION_ICON: f32 = 16.0;
     const WINDOW_ICON: f32 = 14.0;
@@ -715,6 +719,60 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
     ui.painter().line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], Stroke::new(1.0, lines(&t).rule));
 }
 
+/// The card look's bar over a message being written in the reading pane, as the design has it:
+/// Send and Discard at its left; at its right what it is (Draft saved, Not saved, when it is
+/// delayed to), Pop Out, and `…` with the rest (Send Later, Attach, Save draft, Close).
+fn designed_action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown) {
+    use crate::widgets::{icon_button, icon_text_button, primary_icon_button};
+    let t = Tokens::get(ui.ctx());
+    let state = if c.dirty {
+        tl!("Not saved")
+    } else if c.draft {
+        tl!("Draft saved")
+    } else {
+        ""
+    };
+    let status = match c.send_at.filter(|at| *at > app.session.now()) {
+        Some(at) => format!("{state}  {}", crate::i18n::fmt(tl!("Delayed until {when}"), &[("when", &crate::send_later::label(app, at))])),
+        None => state.to_string(),
+    };
+    let send = tl!("Send");
+    let bar = egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 14, top: 10, bottom: 10 }).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            let shortcut = crate::widgets::shortcut_text(app, "compose.send");
+            if primary_icon_button(ui, "send", send, 30.0).on_hover_text(format!("{send} ({shortcut})")).clicked() {
+                let _ = app.run("compose.send", json!({}));
+            }
+            if icon_text_button(ui, "discard", tl!("Discard"), true).clicked() {
+                let _ = app.run("compose.discard", json!({}));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let more = icon_button(ui, "more", tl!("More actions"), 16.0, true);
+                app.hit.add("composeMore", 0, more.rect);
+                egui::Popup::menu(&more).show(|ui| {
+                    crate::widgets::mi_icon(ui, app, "clock", None, "Send Later…", "compose.sendLater", json!({}));
+                    crate::widgets::mi_icon(ui, app, "attach", None, "Attach", "ui.attach", json!({}));
+                    crate::widgets::mi_icon(ui, app, "saveDraft", None, "Save draft", "compose.saveDraft", json!({}));
+                    ui.separator();
+                    crate::widgets::mi_icon(ui, app, "close", None, "Close", "compose.close", json!({}));
+                });
+                let pop = icon_button(ui, "popOut", tl!("Pop Out"), 14.0, true);
+                app.hit.add("composePopOut", 0, pop.rect);
+                if pop.clicked() {
+                    let _ = app.run("compose.popOut", json!({}));
+                }
+                if !status.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(&status).font(regular(12.0)).color(t.text_dim)).truncate()).on_hover_text(&status);
+                }
+            });
+        });
+    });
+    let r = bar.response.rect;
+    ui.painter().line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], Stroke::new(1.0, lines(&t).rule));
+}
+
 /// Send, beside the lines of a message in a window of its own, as tall as To and Cc.
 fn send_beside(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -767,8 +825,18 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(m.label), t.text_dim).size().x + 8.0)
         .fold(MIN_LABEL_WIDTH, f32::max)
         .min(label_limit);
-    // From, when there is a choice: another account, or another address of one (#797).
+    // From, when there is a choice: another account, or another address of one (#797); in the
+    // card look always, as the design has it (a choice only when there is one).
     let choice = from_list::has_choice(&app.session.mailbox);
+    let from_shown = choice || t.cards;
+    if from_shown && !choice {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.h), Sense::hover());
+        paint_clipped(ui.painter(), pos2(r.min.x + m.left, r.center().y), (label_width - 8.0).max(0.0), from, regular(m.label), t.text_dim);
+        let current = from_list::current(&app.session.mailbox, c.account, &c.from);
+        let x = (r.min.x + m.left + label_width).min(r.max.x - m.right);
+        paint_clipped(ui.painter(), pos2(x, r.center().y), (r.max.x - m.right - x).max(0.0), &current, regular(13.5), t.text);
+        ui.painter().line_segment([pos2(r.min.x + m.left, r.max.y), pos2(r.max.x - m.right, r.max.y)], Stroke::new(1.0, m.rule));
+    }
     if choice {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.h), Sense::hover());
         paint_clipped(ui.painter(), pos2(r.min.x + m.left, r.center().y), (label_width - 8.0).max(0.0), from, regular(m.label), t.text_dim);
@@ -814,7 +882,7 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     }
     subject_field(app, ui, subject, &c.subject, label_width);
     // (In the middle of the To line, under From when there is one.)
-    let to_middle = top + if choice { m.h } else { 0.0 } + m.h / 2.0;
+    let to_middle = top + if from_shown { m.h } else { 0.0 } + m.h / 2.0;
     if cc_link {
         // The card look's quiet way to get the Cc line, left of Bcc's: it comes with the keyboard.
         let last = ui.min_rect();
