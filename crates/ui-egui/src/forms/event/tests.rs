@@ -149,6 +149,30 @@ fn a_new_appointment_sends_every_field() {
 }
 
 #[test]
+fn the_card_looks_bar_is_the_designs() {
+    let s = session();
+    let keys = |items: &[bar::Item]| items.iter().map(|item| item.key).collect::<Vec<_>>();
+    // An appointment: Save & Close with its tick, Recurrence before Show As and the reminder, which
+    // say what they are as long as Delete does (Recurrence's arrows go first); Invite Attendees'
+    // people say what it is.
+    let f = EventForm::new(&s, &json!({"start": "2026-10-16T15:00", "title": "Dentist"}), false);
+    let items = f.bar_items_for(true);
+    let item = |key: &str| items.iter().find(|item| item.key == key).cloned().unwrap();
+    assert_eq!((item("save").icon, item("showAs").icon), ("check", "clock"));
+    assert_eq!(&keys(&items)[..5], ["save", "delete", "recurrence", "showAs", "reminder"]);
+    assert_eq!((item("delete").rank, item("showAs").rank, item("reminder").rank, item("recurrence").rank), (3, 3, 3, 4));
+    assert!(item("invite").plain);
+    // The classic look keeps its own.
+    let classic = f.bar_items();
+    assert!(classic.iter().any(|item| item.key == "save" && item.icon == "save"));
+    assert_eq!(&keys(&classic)[..5], ["save", "delete", "showAs", "reminder", "recurrence"]);
+    // A meeting: its camera and Cancel Invitation say what they are by their icons.
+    let f = EventForm::new(&s, &json!({"start": "2026-10-16T15:00", "title": "Sync"}), true);
+    let items = f.bar_items_for(true);
+    assert!(items.iter().filter(|item| ["teams", "invite"].contains(&item.key)).all(|item| item.plain));
+}
+
+#[test]
 fn importance_response_options_and_teams_are_in_the_bar_and_in_what_is_saved() {
     let mut s = session();
     let key = |f: &EventForm, key: &str| f.bar_items().into_iter().find(|item| item.key == key);

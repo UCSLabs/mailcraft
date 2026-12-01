@@ -2420,6 +2420,31 @@ mod tests {
         assert!(windows(&mut harness).as_array().is_some_and(Vec::is_empty), "closed: nothing in it to save");
     }
 
+    /// The card look's meeting window, as the design has it: Optional and Find a time are links at
+    /// the end of the line of people; the line for optional attendees waits for Optional, and
+    /// Find a time is the Scheduling page; Show As and the reminder say what they are.
+    #[test]
+    fn the_card_looks_meeting_window_has_the_designs_links() {
+        use egui::accesskit::Role;
+        let mut harness = window(app());
+        let w = open(&mut harness, json!({"new": "meeting", "start": "2026-10-16T10:00", "attendees": "maya@lumen.example"}));
+        let lines = |harness: &Harness| harness.query_all_by_role(Role::TextInput).count();
+        let before = lines(&harness);
+        // Show As and the reminder with their words, not their icons alone.
+        for key in ["showAs", "reminder"] {
+            assert!(bar_rect(&harness, w, key).is_some_and(|r| r.width() > 60.0), "{key} says what it is");
+        }
+        // Optional: the line for optional attendees, with the keyboard; the link is gone.
+        harness.get_by_role_and_label(Role::Link, "Optional").click();
+        harness.run_steps(3);
+        assert_eq!(lines(&harness), before + 1);
+        assert!(harness.query_by_role_and_label(Role::Link, "Optional").is_none());
+        // Find a time: the Scheduling page.
+        harness.get_by_role_and_label(Role::Link, "Find a time").click();
+        harness.run_steps(3);
+        assert_eq!(windows(&mut harness)[0]["page"], "scheduling");
+    }
+
     #[test]
     fn inviting_people_makes_it_a_meeting_and_send_makes_the_meeting() {
         // (In Classic Light, whose bar has room for every button named below at this width: the

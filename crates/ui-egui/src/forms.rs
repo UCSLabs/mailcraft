@@ -268,7 +268,7 @@ pub(crate) mod kit {
     }
 
     /// A row's height for its icon ([`icon_row`]): the card look's fields are taller.
-    fn icon_row_h(ui: &Ui) -> f32 {
+    pub(super) fn icon_row_h(ui: &Ui) -> f32 {
         if Tokens::get(ui.ctx()).cards { ROW_H + 8.0 } else { ROW_H }
     }
 
@@ -1308,7 +1308,7 @@ mod event {
     };
     use super::{Ask, Verdict};
     use crate::MailApp;
-    use crate::theme::{Tokens, c32, semibold};
+    use crate::theme::{Tokens, c32, medium, semibold};
 
     /// The reminders offered, in minutes before the start (`None`: no reminder).
     const REMINDERS: [Option<u32>; 9] = [None, Some(0), Some(5), Some(10), Some(15), Some(30), Some(60), Some(120), Some(1440)];
@@ -1644,7 +1644,7 @@ mod event {
             let name_of = |who: &Address| {
                 s.mailbox.contact_by_email(&who.email).map(|c| c.name()).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| who.display().to_string())
             };
-            if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, &name_of) {
+            if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, hint, &name_of) {
                 *text = rest;
             }
             return;
@@ -2243,6 +2243,9 @@ mod event {
         last_start: Option<Date>,
         required: String,
         optional: String,
+        /// The card look's Optional link was clicked: the line for optional attendees, which it
+        /// leaves out while it is empty, is shown.
+        optional_wanted: bool,
         repeat: Repeat,
         reminder: Option<u32>,
         /// The reminder was chosen here, so ticking All day leaves it alone.
@@ -2316,6 +2319,7 @@ mod event {
                 location: text("location"),
                 required: text("attendees"),
                 optional: text("optional"),
+                optional_wanted: false,
                 reminder: match p.get("reminder") {
                     Some(Value::Null) => None,
                     Some(v) => v.as_u64().map(|m| u32::try_from(m.min(40_320)).unwrap_or(0)).or(s.prefs.default_reminder),
@@ -2379,6 +2383,7 @@ mod event {
                 location: e.location.clone(),
                 required: line(false),
                 optional: line(true),
+                optional_wanted: false,
                 repeat: Repeat::of(e.recurrence.as_ref(), e.start.date),
                 reminder: e.reminder_minutes,
                 reminder_set: true,
@@ -3053,7 +3058,9 @@ mod event {
                 let label = if sent { tl!("Send Update") } else { tl!("Send") };
                 items.push(bar::Item { primary: true, ..item("send", "send", label, 0, 1) });
             } else {
-                items.push(bar::Item { primary: true, ..item("save", "save", tl!("Save & Close"), 0, 1) });
+                // (With the design's tick in the card look.)
+                let icon = if cards { "check" } else { "save" };
+                items.push(bar::Item { primary: true, ..item("save", icon, tl!("Save & Close"), 0, 1) });
             }
             items.push(bar::Item { plain: !cards, ..item("delete", "delete", if sent { tl!("Cancel Meeting") } else { tl!("Delete") }, 0, 3) });
             // (Sending it on is for an item that is saved: what goes is what the calendar has.)
@@ -3073,15 +3080,30 @@ mod event {
                     ..item("scheduling", "scheduling", tl!("Find a Time"), 1, 2)
                 });
             }
-            items.push(bar::Item { menu: true, tip: tl!("Show As").to_string(), ..item("showAs", "showAs", tl!(self.show_as.label()), 2, 5) });
+            // In the card look Recurrence comes first, as the design has it, and its repeat
+            // arrows say what it is when the row is short of room.
+            let one = matches!(self.scope, Some(Scope::One(_)));
+            let recurrence = (!self.guest && !one).then(|| bar::Item {
+                checked: self.repeat.freq.is_some(),
+                ..item("recurrence", "recurrence", tl!("Recurrence"), 2, if cards { 4 } else { 3 })
+            });
+            let recurrence = if cards {
+                items.extend(recurrence);
+                None
+            } else {
+                recurrence
+            };
+            // (In the card look they say what they are as long as Delete does, with the design's
+            // clock for Show As.)
+            let (show_icon, said) = if cards { ("clock", 3) } else { ("showAs", 5) };
+            items.push(bar::Item { menu: true, tip: tl!("Show As").to_string(), ..item("showAs", show_icon, tl!(self.show_as.label()), 2, said) });
             items.push(bar::Item {
                 menu: true,
                 tip: tl!("Reminder").to_string(),
-                ..item("reminder", "reminder", &reminder_label(self.reminder), 2, 5)
+                ..item("reminder", "reminder", &reminder_label(self.reminder), 2, said)
             });
-            let one = matches!(self.scope, Some(Scope::One(_)));
-            if !self.guest && !one {
-                items.push(bar::Item { checked: self.repeat.freq.is_some(), ..item("recurrence", "recurrence", tl!("Recurrence"), 2, 3) });
+            if !cards && let Some(recurrence) = recurrence {
+                items.push(recurrence);
             }
             // (Whole days have no zones.)
             items.push(bar::Item {
@@ -3113,6 +3135,8 @@ mod event {
                 items.push(bar::Item {
                     checked: self.online,
                     on: !self.online_made,
+                    // (Its camera says what it is: in the card look its words go first.)
+                    plain: cards,
                     tip: if self.online_made {
                         tl!("The account's server has made this a Teams meeting, and it stays one").to_string()
                     } else {
@@ -3129,9 +3153,10 @@ mod event {
                     ..item("responseOptions", "responseOptions", tl!("Response Options"), 4, 7)
                 });
                 items.push(bar::Item { plain: true, minor: cards, ..item("checkNames", "checkNames", tl!("Check Names"), 4, 6) });
-                items.push(item("invite", "cancel", tl!("Cancel Invitation"), 4, 4));
+                items.push(bar::Item { plain: cards, ..item("invite", "cancel", tl!("Cancel Invitation"), 4, 4) });
             } else if !self.guest {
-                items.push(item("invite", "meeting", tl!("Invite Attendees"), 4, 2));
+                // (In the card look its people say what it is: its words go first.)
+                items.push(bar::Item { plain: cards, ..item("invite", "meeting", tl!("Invite Attendees"), 4, 2) });
             }
             items
         }
@@ -3225,10 +3250,59 @@ mod event {
                 let hint = tl!("Names or addresses, separated by ;");
                 // (With no label beside them in the card look, their hints tell the two apart.)
                 let (need, may) = if t.cards { (tl!("Invite people"), tl!("Optional attendees")) } else { (hint, hint) };
+                // The card look's quiet links at the end of the line of people, as the design has
+                // them: Optional brings the line for optional attendees, which is left out while
+                // it is empty; Find a time is the Scheduling page (in a window, which has it).
+                let optional_id = kit::field_id("optional");
+                let optional_line = !t.cards || self.optional_wanted || !self.optional.trim().is_empty() || ui.memory(|m| m.has_focus(optional_id));
+                let links: Vec<(&'static str, &str, &str)> = if t.cards && !self.guest {
+                    let optional = (!optional_line).then_some(("optional", tl!("Optional"), tl!("Add a line for optional attendees")));
+                    let find = windowed.then_some(("scheduling", tl!("Find a time"), tl!("Find a time that suits everyone")));
+                    [optional, find].into_iter().flatten().collect()
+                } else {
+                    Vec::new()
+                };
+                let mut picked = None;
                 ui.add_enabled_ui(!self.guest, |ui| {
-                    icon_row(ui, "people", tl!("Required"), |ui| attendee_line(ui, pass, s, "required", &mut self.required, need));
-                    icon_row(ui, "", tl!("Optional"), |ui| attendee_line(ui, pass, s, "optional", &mut self.optional, may));
+                    icon_row(ui, "people", tl!("Required"), |ui| {
+                        if links.is_empty() {
+                            attendee_line(ui, pass, s, "required", &mut self.required, need);
+                            return;
+                        }
+                        let gap = ui.spacing().item_spacing.x;
+                        let widths: Vec<f32> = links
+                            .iter()
+                            .map(|(_, label, _)| ui.painter().layout_no_wrap((*label).to_owned(), medium(13.0), t.text).size().x + 8.0)
+                            .collect();
+                        let room: f32 = widths.iter().map(|w| w + gap).sum();
+                        let h = kit::icon_row_h(ui);
+                        let line_w = (ui.available_width() - room).max(40.0);
+                        ui.allocate_ui_with_layout(vec2(line_w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            attendee_line(ui, pass, s, "required", &mut self.required, need);
+                        });
+                        // (After the line, so the keyboard comes to them after it.)
+                        for ((key, label, tip), w) in links.iter().zip(widths) {
+                            let (r, resp) = ui.allocate_exact_size(vec2(w, h), egui::Sense::click());
+                            let color = if resp.hovered() { t.accent } else { t.accent_text };
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, medium(13.0), color);
+                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, *label));
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(*tip).clicked() {
+                                picked = Some(*key);
+                            }
+                        }
+                    });
+                    if optional_line {
+                        icon_row(ui, "", tl!("Optional"), |ui| attendee_line(ui, pass, s, "optional", &mut self.optional, may));
+                    }
                 });
+                match picked {
+                    Some("optional") => {
+                        self.optional_wanted = true;
+                        ui.memory_mut(|m| m.request_focus(optional_id));
+                    }
+                    Some("scheduling") => asked = Some("scheduling"),
+                    _ => {}
+                }
             }
             self.time_rows(ui, pass, s);
             icon_row(ui, "location", tl!("Location"), |ui| {

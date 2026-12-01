@@ -1182,6 +1182,12 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Microsoft アカウントを追加すると、ここでメールを読めます。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "任意出席者の行を追加"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -6565,6 +6571,18 @@ msgstr "日時の検索"
 #, fuzzy
 msgid "Find a font"
 msgstr "フォントを検索"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time"
+msgstr "時間を探す"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "全員の都合が合う時間を探す"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs

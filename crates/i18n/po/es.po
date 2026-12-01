@@ -1179,6 +1179,12 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Agregue una cuenta de Microsoft para leer aquí su correo."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "Añadir una línea para asistentes opcionales"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -6573,6 +6579,18 @@ msgstr "Buscar una hora"
 #, fuzzy
 msgid "Find a font"
 msgstr "Find a font"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time"
+msgstr "Buscar una hora"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "Buscar una hora que convenga a todos"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs

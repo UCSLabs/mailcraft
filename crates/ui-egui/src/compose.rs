@@ -296,7 +296,7 @@ const CHIP_AVATAR: f32 = 9.0;
 fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: Rect, text: &str) {
     let hint = tl!("Names or addresses, separated by ;");
     let name_of = |who: &mailcraft_model::Address| who.display().to_string();
-    if let Some(rest) = chips_line(ui, Some((&mut app.hit, crate::ribbon::hit_id(key))), id, at, text, hint, &name_of) {
+    if let Some(rest) = chips_line(ui, Some((&mut app.hit, crate::ribbon::hit_id(key))), id, at, text, hint, "", &name_of) {
         let _ = app.execute("compose.set", json!({ key: rest }));
     }
 }
@@ -304,9 +304,11 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
 /// A line of recipients without the keyboard (`text`, its field `id`, laid out in `at`), as the
 /// card look's design has it: each recipient a chip with its initials, its name (`name_of`; its
 /// address under the pointer) and an × that takes it off the line; those that don't fit counted
-/// at the end, the `hint` when there are none. A click on the line gives it the keyboard, and it
-/// is its text again. It is read out as its text. `hit`: the map its parts go in, and the line's
-/// id there. The line's text without the chip taken off, when one was.
+/// at the end, the `hint` when there are none, and `after` (when it isn't empty) after them all
+/// where it has room. A click on the line gives it the keyboard, and it is its text again. It is
+/// read out as its text. `hit`: the map its parts go in, and the line's id there. The line's text
+/// without the chip taken off, when one was.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chips_line(
     ui: &mut Ui,
     mut hit: Option<(&mut crate::control::HitMap, u64)>,
@@ -314,6 +316,7 @@ pub(crate) fn chips_line(
     at: Rect,
     text: &str,
     hint: &str,
+    after: &str,
     name_of: &dyn Fn(&mailcraft_model::Address) -> String,
 ) -> Option<String> {
     let t = Tokens::get(ui.ctx());
@@ -336,6 +339,7 @@ pub(crate) fn chips_line(
     let more_w = |n: usize| painter.layout_no_wrap(format!("+{n}"), regular(12.5), t.text_dim).size().x + 4.0;
     let mut x = at.min.x;
     let mut removed = None;
+    let mut counted = false;
     for (n, part) in parts.iter().enumerate() {
         let who = mailcraft_model::Address::parse(part).unwrap_or_else(|| mailcraft_model::Address::new("", part.as_str()));
         let name = name_of(&who);
@@ -346,6 +350,7 @@ pub(crate) fn chips_line(
         let room = at.max.x - x - if left > 1 { more_w(left - 1) + CHIP_GAP } else { 0.0 };
         if w > room && n > 0 {
             painter.text(pos2(x, mid), Align2::LEFT_CENTER, format!("+{left}"), regular(12.5), t.text_dim);
+            counted = true;
             break;
         }
         let chip = Rect::from_min_size(pos2(x, mid - CHIP_H / 2.0), vec2(w.min(at.max.x - x), CHIP_H));
@@ -374,6 +379,11 @@ pub(crate) fn chips_line(
             removed = Some(n);
         }
         x = chip.max.x + CHIP_GAP;
+    }
+    // (Where the design has it: the way to invite more, after the people invited.)
+    let room = at.max.x - x - 4.0;
+    if !counted && !after.is_empty() && room > 40.0 {
+        paint_clipped(&painter, pos2(x + 4.0, mid), room, after, regular(13.0), t.text_disabled);
     }
     removed.map(|gone| {
         let rest: Vec<&str> = parts.iter().enumerate().filter(|(n, _)| *n != gone).map(|(_, p)| p.as_str()).collect();

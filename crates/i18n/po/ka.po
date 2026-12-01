@@ -1180,6 +1180,12 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "დაამატეთ Microsoft-ის ანგარიში, რომ ფოსტა აქ წაიკითხოთ."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "არასავალდებულო მონაწილეების ხაზის დამატება"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -6578,6 +6584,18 @@ msgstr "დროის ძებნა"
 #, fuzzy
 msgid "Find a font"
 msgstr "შრიფტის ძებნა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time"
+msgstr "დროის პოვნა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "ყველასთვის მოსახერხებელი დროის პოვნა"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs

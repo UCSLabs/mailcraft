@@ -1183,6 +1183,12 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Adjon hozzá egy Microsoft-fiókot, hogy itt olvashassa a leveleit."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "Sor hozzáadása a nem kötelező résztvevőknek"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -6565,6 +6571,18 @@ msgstr "Időpont keresése"
 #, fuzzy
 msgid "Find a font"
 msgstr "Find a font"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time"
+msgstr "Időpont keresése"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "Mindenkinek megfelelő időpont keresése"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs

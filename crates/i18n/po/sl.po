@@ -1180,6 +1180,12 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Dodajte Microsoftov račun, da tukaj berete svojo pošto."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "Dodaj vrstico za neobvezne udeležence"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -6604,6 +6610,18 @@ msgstr "Najdi termin"
 #, fuzzy
 msgid "Find a font"
 msgstr "Poišči pisavo"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time"
+msgstr "Poišči čas"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "Poišči čas, ki ustreza vsem"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
