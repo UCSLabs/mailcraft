@@ -638,6 +638,30 @@ fn a_folder_is_dragged_and_moved_with_its_menu() {
     assert!(harness.query_by_label("Move Up").is_none());
 }
 
+#[test]
+fn a_deep_folders_reorder_indicator_stays_inside_the_row() {
+    let mut h = window();
+    h.set_size(vec2(1280.0, 1300.0));
+    let account = h.state().session.mailbox.accounts[0].id;
+    let mut make = |name, parent| {
+        h.state_mut().session.run("folder.new", &json!({"name": name, "account": account, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+    };
+    let mut parent = None;
+    for _ in 0..16 {
+        parent = Some(make("Nested", parent));
+    }
+    let first = make("Alpha", parent);
+    let second = make("Beta", parent);
+    h.run_steps(3);
+    let row = h.state().hit.rect("folder", first).unwrap();
+    let from = h.state().hit.rect("folder", second).unwrap().center();
+    let to = pos2(row.center().x, row.min.y + 4.0);
+    press_and_move(&mut h, from, to);
+    let gap = h.state().hit.rect("folderGap", first).expect("a drop indicator");
+    assert!(row.min.x <= gap.min.x && gap.min.x < gap.max.x && gap.max.x <= row.max.x, "{gap:?} inside {row:?}");
+    let_go(&mut h, to);
+}
+
 /// #1514: the Favorites kept in MailCraft move with their menu too.
 #[test]
 fn a_favorite_is_moved_with_its_menu() {

@@ -207,6 +207,10 @@ pub struct Query {
 /// double quote and `\\` a backslash ([`keyword_value`]). Each token with where it stands in `s`
 /// (bytes, its quotes included).
 fn tokens(s: &str) -> Vec<(String, Range<usize>)> {
+    tokens_with_quote(s).0
+}
+
+fn tokens_with_quote(s: &str) -> (Vec<(String, Range<usize>)>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -244,12 +248,14 @@ fn tokens(s: &str) -> Vec<(String, Range<usize>)> {
     if any || !cur.is_empty() {
         out.push((cur, start..end));
     }
-    out
+    (out, quoted)
 }
 
-/// Byte ranges of the search tokens as typed, including quotes and escapes.
-pub fn token_ranges(s: &str) -> impl Iterator<Item = Range<usize>> {
-    tokens(s).into_iter().map(|(_, range)| range)
+/// Byte ranges of the search tokens as typed, including quotes and escapes, and whether a quote
+/// is still open at the end.
+pub fn token_ranges(s: &str) -> (impl Iterator<Item = Range<usize>>, bool) {
+    let (tokens, quoted) = tokens_with_quote(s);
+    (tokens.into_iter().map(|(_, range)| range), quoted)
 }
 
 /// A keyword and its value as they stand in the text of a query (bytes): what the search box

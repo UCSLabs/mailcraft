@@ -13,6 +13,7 @@ fn a_keyword_is_added_once_and_taken_out_again() {
     assert_eq!(with_keyword("", "is:unread"), "is:unread");
     assert_eq!(with_keyword("roadmap", "is:unread"), "roadmap is:unread");
     assert_eq!(with_keyword("roadmap IS:UNREAD", "is:unread"), "roadmap");
+    assert_eq!(with_keyword("roadmap IS:UNREAD is:unread", "is:unread"), "roadmap");
     assert!(has_keyword("roadmap Is:Unread", "is:unread") && !has_keyword("roadmap is:unreadish", "is:unread"));
     // A phrase of two words is one keyword.
     let week = "received:\"this week\"";
@@ -61,6 +62,15 @@ fn a_quoted_keyword_is_not_the_keyword() {
     assert!(!has_keyword(escaped, "is:unread"));
     assert_eq!(with_keyword(escaped, "is:unread"), format!("{escaped} is:unread"));
     assert!(has_keyword("roadmap is:unread", "is:unread"));
+}
+
+#[test]
+fn applying_a_refinement_closes_the_open_quote_first() {
+    let query = r#"subject:"roadmap"#;
+    assert_eq!(with_keyword(query, "is:unread"), r#"subject:"roadmap" is:unread"#);
+    assert_eq!(with_keyword(r#"subject:"roadmap\"#, "is:unread"), r#"subject:"roadmap\\" is:unread"#);
+    assert_eq!(with_keyword(r#"subject:"roadmap \" review"#, "is:unread"), r#"subject:"roadmap \" review" is:unread"#);
+    assert_eq!(with_keyword(r#"is:unread subject:"roadmap"#, "is:unread"), query);
 }
 
 /// While the box has the keyboard (when it follows the engine's search only once it is left), a

@@ -1438,26 +1438,40 @@ pub(crate) fn follow_search(app: &mut MailApp, ctx: &egui::Context) {
 /// typed after), and the ones that stand alone.
 pub(crate) const SEARCH_KEYWORDS: [&str; 6] = ["from:", "subject:", "has:attachment", "is:unread", "is:flagged", "received:\"this week\""];
 
-fn search_tokens(query: &str) -> impl Iterator<Item = &str> {
-    mailcraft_model::search::token_ranges(query).filter_map(|range| query.get(range))
+fn search_tokens(query: &str) -> (impl Iterator<Item = &str>, bool) {
+    let (ranges, quoted) = mailcraft_model::search::token_ranges(query);
+    (ranges.filter_map(|range| query.get(range)), quoted)
 }
 
 /// Whether `query` has `keyword` in it, as whole words (not inside quotes).
 pub(crate) fn has_keyword(query: &str, keyword: &str) -> bool {
-    search_tokens(query).any(|token| token.eq_ignore_ascii_case(keyword))
+    search_tokens(query).0.any(|token| token.eq_ignore_ascii_case(keyword))
 }
 
 /// `query` with `keyword` taken out when it is there and stands alone, or added at its end.
 pub(crate) fn with_keyword(query: &str, keyword: &str) -> String {
-    let mut tokens: Vec<_> = search_tokens(query).collect();
-    if !keyword.ends_with(':')
-        && let Some(index) = tokens.iter().position(|token| token.eq_ignore_ascii_case(keyword))
-    {
-        tokens.remove(index);
-    } else {
-        tokens.push(keyword);
+    let (tokens, quoted) = search_tokens(query);
+    let mut tokens: Vec<_> = tokens.collect();
+    if !keyword.ends_with(':') {
+        let before = tokens.len();
+        tokens.retain(|token| !token.eq_ignore_ascii_case(keyword));
+        if tokens.len() != before {
+            return tokens.join(" ");
+        }
     }
-    tokens.join(" ")
+    let mut refined = tokens.join(" ");
+    if quoted {
+        // Escape a literal trailing backslash so it cannot consume the closing quote.
+        if !refined.bytes().rev().take_while(|&b| b == b'\\').count().is_multiple_of(2) {
+            refined.push('\\');
+        }
+        refined.push('"');
+    }
+    if !refined.is_empty() {
+        refined.push(' ');
+    }
+    refined.push_str(keyword);
+    refined
 }
 
 /// The Search tab, while a search is in the box: Close Search; where it looks (the folder, and
