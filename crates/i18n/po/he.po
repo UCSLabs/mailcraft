@@ -219,7 +219,7 @@ msgid "(no recipients)"
 msgstr "(ללא נמענים)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/conversation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(ללא נושא)"
@@ -4038,6 +4038,12 @@ msgstr "סגרת את הדף? פעולה זו תפתח מחדש את דף הכנ
 msgid "Closes this window. Nothing is kept."
 msgstr "סגירת חלון זה. דבר לא יישמר."
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Collapse All"
+msgstr "כווץ הכול"
+
 #. command label
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
@@ -4257,6 +4263,22 @@ msgstr "תורמים"
 #, fuzzy
 msgid "Contributors choose their own names; see docs/contributors.md."
 msgstr "תורמים בוחרים את שמם בעצמם; ראו docs/contributors.md."
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Conversation\n"
+"Settings"
+msgstr ""
+"הגדרות\n"
+"שיחה"
+
+#. command label, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Conversation Settings"
+msgstr "הגדרות שיחה"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -6280,6 +6302,12 @@ msgstr "שרת Exchange {host}"
 msgid "Exchange server · no usable server address"
 msgstr "שרת Exchange · אין כתובת שרת שמישה"
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Expand All"
+msgstr "הרחב הכול"
+
 #. command label
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
@@ -7673,6 +7701,12 @@ msgstr "הסתרת פרטים"
 #, fuzzy
 msgid "Hide password"
 msgstr "הסתרת סיסמה"
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Hide quoted text"
+msgstr "הסתר טקסט מצוטט"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -16753,6 +16787,12 @@ msgstr "הצגת משימות של"
 #, fuzzy
 msgid "Show Training"
 msgstr "הצגת הדרכה"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Whole Conversation in Reading Pane"
+msgstr "הצג את כל השיחה בחלונית הקריאה"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28664,6 +28704,14 @@ msgstr[0] "{n} הודעה בשיחה"
 msgstr[1] "{n} הודעות בשיחה"
 
 #. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} message in this conversation"
+msgid_plural "{n} messages in this conversation"
+msgstr[0] "{n} הודעה בשיחה זו"
+msgstr[1] "{n} הודעות בשיחה זו"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{n} message in this conversation:"
@@ -28928,6 +28976,14 @@ msgstr "{n} מתוך {total}"
 #, fuzzy
 msgid "{n} of {total} so far."
 msgstr "{n} מתוך {total} עד כה."
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} older message of this conversation isn't shown"
+msgid_plural "{n} older messages of this conversation aren't shown"
+msgstr[0] "{n} הודעה ישנה יותר בשיחה זו אינה מוצגת"
+msgstr[1] "{n} הודעות ישנות יותר בשיחה זו אינן מוצגות"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -29452,6 +29508,12 @@ msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCra
 #, fuzzy
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים במחשב הזה."
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "··· Show quoted text"
+msgstr "··· הצג טקסט מצוטט"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
