@@ -516,6 +516,13 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
     ("delete", "Delete", "mail.delete"),
 ];
 
+/// Whether the actions go on a line of their own over the subject: beside them (`actions` wide,
+/// in a row `row` wide) the subject would have no room for its widest word (`widest`), or for a
+/// few words at the least, and would break inside its words.
+pub(crate) fn header_actions_apart(row: f32, actions: f32, widest: f32) -> bool {
+    row - actions < widest.max(140.0)
+}
+
 /// Whether the date goes on a line of its own: the pane is too narrow to give the sender a
 /// useful row beside it.
 pub(crate) fn header_date_on_own_line(row: f32, date: f32) -> bool {
@@ -535,22 +542,41 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        // Subject, with the actions on the right (a window has them in its toolbar).
-        ui.horizontal(|ui| {
-            let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                if place == Place::Pane {
-                    for (icon, tip, id) in ACTIONS.iter().rev() {
-                        let sc = crate::widgets::shortcut_text(app, id);
-                        if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
-                            let _ = app.run(id, json!({}));
-                        }
-                        // React sits between Forward and Delete (#1544).
-                        if *id == "mail.delete" {
-                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
-                        }
+        // Subject, with the actions on the right (a window has them in its toolbar). A pane too
+        // narrow for the subject's longest word beside them puts them on a line of their own
+        // over it, so that the subject breaks between its words, not in them.
+        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let actions = |app: &mut MailApp, ui: &mut Ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+            if place == Place::Pane {
+                for (icon, tip, id) in ACTIONS.iter().rev() {
+                    let sc = crate::widgets::shortcut_text(app, id);
+                    if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
+                        let _ = app.run(id, json!({}));
                     }
+                    // React sits between Forward and Delete (#1544).
+                    if *id == "mail.delete" {
+                        ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
+                    }
+                }
+            }
+        };
+        let apart = place == Place::Pane && {
+            // (Each a button of 17 and its room, with React's beside them.)
+            let actions_w = (ACTIONS.len() + 1) as f32 * (17.0 + 8.0 + 2.0);
+            let widest = subject
+                .split_whitespace()
+                .map(|word| ui.painter().layout_no_wrap(word.to_owned(), semibold(17.0), t.text).size().x)
+                .fold(0.0, f32::max);
+            header_actions_apart(ui.available_width(), actions_w, widest)
+        };
+        if apart {
+            ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| actions(app, ui)));
+        }
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                if !apart {
+                    actions(app, ui);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     // What a search found is marked in the reading pane's subject too, in the card

@@ -88,6 +88,9 @@ const PREVIEW_FIRST: f32 = 15.0;
 const AVATAR_RADIUS: f32 = 16.0;
 const AVATAR_Y: f32 = 29.0;
 const AVATAR_GAP: f32 = 10.0;
+/// The narrowest card-look row that has a sender's picture: a narrower one gives its room to the
+/// text.
+const PICTURED_MIN_W: f32 = 260.0;
 
 /// While messages are being dragged: a small label by the pointer saying how many.
 fn drag_ghost(ui: &Ui) {
@@ -1310,8 +1313,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         m.from.display().to_string()
     };
     // The picture (or the initials) of who wrote it, or of who it went to: the initials always in
-    // the card look, a picture only when the owner turned sender images on.
-    let pictured = (app.ui.sender_images || t.cards) && !one;
+    // the card look, a picture only when the owner turned sender images on. A card-look row too
+    // narrow for them gives their room to the sender and the subject.
+    let pictured = (app.ui.sender_images || t.cards) && !one && (!t.cards || rect.width() >= PICTURED_MIN_W);
     // A message under its open conversation starts a step further in (#503).
     let text_left = TEXT_LEFT + if row.under.is_some() { UNDER_INDENT } else { 0.0 };
     if pictured {
