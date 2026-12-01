@@ -97,6 +97,9 @@ fn a_reminder_day_picked_brings_a_time() {
 #[test]
 fn a_contacts_birthday_has_its_calendar() {
     let mut h = window("view.people", json!({"name": "contact"}));
+    // (Tall enough for the birthday to be in view: the card look's fields are taller.)
+    h.set_size(egui::vec2(1280.0, 1100.0));
+    h.run_steps(3);
     calendar(&mut h, 0);
     pick(&mut h, tl!("Today"));
     h.run_steps(3);
@@ -105,4 +108,19 @@ fn a_contacts_birthday_has_its_calendar() {
     pick(&mut h, tl!("None"));
     h.run_steps(3);
     assert_eq!(field(&h, "birthday"), "");
+}
+
+/// The card look's All day is a switch, as the design has it, and so is its name beside it: a
+/// click on either turns it on, and again off. Classic Light keeps its check box.
+#[test]
+fn all_day_is_a_switch_in_the_card_look() {
+    let all_day = |h: &Window| fields(h)["allDay"].as_bool().unwrap_or(false);
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning"}));
+    assert!(!all_day(&h));
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, tl!("All day")).click();
+    h.run_steps(3);
+    assert!(all_day(&h), "the switch");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, tl!("All day")).click();
+    h.run_steps(3);
+    assert!(!all_day(&h), "its name");
 }

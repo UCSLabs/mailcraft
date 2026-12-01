@@ -257,6 +257,21 @@ pub(crate) mod kit {
     /// Height of a one-line row.
     pub const ROW_H: f32 = 24.0;
 
+    /// The room round the text of a field in the card look: the design's fields are boxes about
+    /// 32 high, not low pills.
+    pub const CARD_FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(10, 8);
+
+    /// `edit` as a field of a form is in the window's look: in the card look with
+    /// [`CARD_FIELD_MARGIN`] round its text.
+    pub fn boxed<'a>(ui: &Ui, edit: egui::TextEdit<'a>) -> egui::TextEdit<'a> {
+        if Tokens::get(ui.ctx()).cards { edit.margin(CARD_FIELD_MARGIN) } else { edit }
+    }
+
+    /// A row's height for its icon ([`icon_row`]): the card look's fields are taller.
+    fn icon_row_h(ui: &Ui) -> f32 {
+        if Tokens::get(ui.ctx()).cards { ROW_H + 8.0 } else { ROW_H }
+    }
+
     /// Where a form is laid out when that isn't the dialog: a window of its own
     /// ([`crate::windows`]). Forms in different windows don't share their fields, and a form that
     /// has a window of the system to itself fills it. (Which of them an Enter is for is
@@ -356,7 +371,7 @@ pub(crate) mod kit {
     /// The icon of an [`icon_row`], in the quieter ink; its row's name said under the pointer.
     fn icon_cell(ui: &mut Ui, icon: &str, label: &str) {
         let t = Tokens::get(ui.ctx());
-        let (r, resp) = ui.allocate_exact_size(vec2(ICON_CELL_W, ROW_H), Sense::hover());
+        let (r, resp) = ui.allocate_exact_size(vec2(ICON_CELL_W, icon_row_h(ui)), Sense::hover());
         if !icon.is_empty() {
             crate::icons::paint(
                 ui.painter(),
@@ -558,7 +573,8 @@ pub(crate) mod kit {
         }
 
         pub fn text(&mut self, ui: &mut Ui, key: impl Hash + Debug, value: &mut String, width: f32, hint: &str) -> Response {
-            let resp = ui.add(egui::TextEdit::singleline(value).id(field_id(key)).desired_width(width.max(16.0)).hint_text(hint.to_owned()));
+            let edit = egui::TextEdit::singleline(value).id(field_id(key)).desired_width(width.max(16.0)).hint_text(hint.to_owned());
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             resp
@@ -567,13 +583,14 @@ pub(crate) mod kit {
         /// A date typed as `YYYY-MM-DD`, outlined in red while the text isn't a date. An empty
         /// field is wrong only when `required`.
         pub fn date_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool) -> Response {
-            let resp = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id(field_id(key))
-                    .desired_width(100.0)
-                    .char_limit(10)
-                    .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5)),
-            );
+            // (Wider in the card look, by the room round its text.)
+            let width = if self.t.cards { 120.0 } else { 100.0 };
+            let edit = egui::TextEdit::singleline(text)
+                .id(field_id(key))
+                .desired_width(width)
+                .char_limit(10)
+                .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5));
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if !date_ok(text, required) {
@@ -624,11 +641,10 @@ pub(crate) mod kit {
         pub fn time(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool, after: Option<u32>) -> bool {
             let before = text.clone();
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 2.0);
-            let resp = ui.add(egui::TextEdit::singleline(text).id(field_id(key)).desired_width(64.0).char_limit(11).hint_text(time_short(
-                9,
-                0,
-                self.twelve,
-            )));
+            let width = if self.t.cards { 84.0 } else { 64.0 };
+            let edit =
+                egui::TextEdit::singleline(text).id(field_id(key)).desired_width(width).char_limit(11).hint_text(time_short(9, 0, self.twelve));
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if crate::text_menu::left(&resp)
@@ -748,7 +764,7 @@ pub(crate) mod kit {
     /// A multi-line text field of `rows` lines; a longer text scrolls inside it.
     pub fn multiline(ui: &mut Ui, key: impl Hash + Debug + Copy, value: &mut String, rows: usize) -> Response {
         let room = rows as f32 * 36.0 + 12.0;
-        let edit = egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(rows).desired_width(f32::INFINITY);
+        let edit = boxed(ui, egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(rows).desired_width(f32::INFINITY));
         // Its own room, also when the field is below what the form shows without scrolling.
         ui.allocate_ui(vec2(ui.available_width().max(0.0), room), |ui| {
             egui::ScrollArea::vertical().id_salt(("form_lines", key)).max_height(room).show(ui, |ui| crate::text_menu::field(ui.add(edit))).inner
@@ -768,8 +784,10 @@ pub(crate) mod kit {
         let left = left.min(4000.0);
         // Down to the last point of it: whole lines first, then the rest of the height.
         let lines = (((left - 12.0) / line).floor() as usize).clamp(rows, 400);
-        let edit =
-            egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(lines).desired_width(f32::INFINITY).min_size(vec2(0.0, left - 8.0));
+        let edit = boxed(
+            ui,
+            egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(lines).desired_width(f32::INFINITY).min_size(vec2(0.0, left - 8.0)),
+        );
         ui.allocate_ui(vec2(ui.available_width().max(0.0), left), |ui| {
             egui::ScrollArea::vertical().id_salt(("form_lines", key)).max_height(left).show(ui, |ui| crate::text_menu::field(ui.add(edit))).inner
         })
@@ -1573,7 +1591,7 @@ mod event {
             }
         });
         let mut as_names = |ui: &Ui, _: &dyn egui::TextBuffer, _: f32| ui.painter().layout_job(names.clone().unwrap_or_default());
-        let mut edit = egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).hint_text(hint.to_owned());
+        let mut edit = kit::boxed(ui, egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).hint_text(hint.to_owned()));
         if reading {
             edit = edit.layouter(&mut as_names);
         }
@@ -3269,7 +3287,18 @@ mod event {
                 date_note(ui, &self.start_date, true);
                 ui.add_space(8.0);
                 let mut all_day = self.all_day;
-                if ui.checkbox(&mut all_day, tl!("All day")).changed() {
+                // (The card look's is a switch, as the design has it.)
+                let flipped = if pass.t.cards {
+                    let flip = crate::widgets::switch(ui, all_day, tl!("All day")).clicked();
+                    let named = ui.add(egui::Label::new(tl!("All day")).sense(egui::Sense::click())).clicked();
+                    if flip || named {
+                        all_day = !all_day;
+                    }
+                    flip || named
+                } else {
+                    ui.checkbox(&mut all_day, tl!("All day")).changed()
+                };
+                if flipped {
                     self.set_all_day(all_day, default_reminder, twelve);
                 }
             });
