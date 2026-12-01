@@ -2254,6 +2254,12 @@ pub(crate) enum MailRun {
 }
 
 impl MailApp {
+    /// Whether the window is in the card look ([`theme::Tokens::cards`]): the light and dark
+    /// themes, not Classic Light.
+    pub(crate) fn card_look(&self) -> bool {
+        self.ui.theme != theme::Appearance::ClassicLight
+    }
+
     pub fn new(session: Session, services: Services) -> Self {
         let saved_rev = session.rev();
         let own_mailbox = session.path.as_ref().map(|p| unconfirmed::kept_path(&p.to_string_lossy()));
@@ -3156,6 +3162,10 @@ impl MailApp {
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
+                // (Review names Format in the card look's message being written, which has its
+                // proofing.)
+                let shown = ribbon::tabs(self);
+                let tab = if tab == "Review" && !shown.contains(&"Review") && shown.contains(&"Format Text") { "Format Text" } else { tab };
                 if tab == "File" {
                     if !self.ui.backstage {
                         self.ui.backstage_page = "info".into();
@@ -5700,7 +5710,7 @@ impl MailApp {
         // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
         // with the rest at the start (above), then only put in front or taken out, in the fonts as
         // they are, when the theme goes to or from Classic Light.
-        let figtree = self.ui.theme != theme::Appearance::ClassicLight;
+        let figtree = self.card_look();
         if self.fonts_figtree != Some(figtree) {
             theme::use_figtree(ctx, figtree);
         }

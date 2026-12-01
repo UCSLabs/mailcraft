@@ -6811,7 +6811,7 @@ msgstr "信頼済み証明書を消去"
 msgid "Forget the pictures that are kept; they are downloaded again when you ask."
 msgstr "保持している画像を消去します。要求すると再度ダウンロードされます。"
 
-#. ribbon, ribbon location
+#. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Format"
@@ -14730,8 +14730,8 @@ msgstr "この例外を削除"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "このコンピューターから{who}の{format}鍵を削除しますか? 鍵はシステムの資格情報ストアから削除され、MailCraft では署名できなくなります。再び必要になる可能性がある場合は、ファイルのコピーを保管しておいてください。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "{name}を削除"

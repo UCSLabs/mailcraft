@@ -77,16 +77,24 @@ fn click(harness: &mut Window, pos: egui::Pos2) {
 /// What brings up every tab of every module, and the tab a message being written has.
 fn every_tab() -> Vec<(String, Vec<(&'static str, Value)>)> {
     let mut out = Vec::new();
+    // The tabs of a message being written first; the window's own after them, from putting it
+    // away (in the card look it has the design's tabs alone, without these).
+    // (One reply, written while the next tabs are shown: each reply is a message of its own.)
+    for tab in ["Message", "Insert", "Options", "Format Text", "Review"] {
+        let mut steps = vec![("ui.tab", json!({"tab": tab}))];
+        if out.is_empty() {
+            steps.splice(0..0, [("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({}))]);
+        }
+        out.push((tab.to_string(), steps));
+    }
     for module in ["view.mail", "view.calendar", "view.people", "view.tasks"] {
         for tab in ["Home", "Send / Receive", "Folder", "View", "Help"] {
-            out.push((format!("{module} › {tab}"), vec![(module, json!({})), ("ui.tab", json!({"tab": tab}))]));
+            let mut steps = vec![(module, json!({})), ("ui.tab", json!({"tab": tab}))];
+            if out.len() == 5 {
+                steps.insert(0, ("compose.discard", json!({})));
+            }
+            out.push((format!("{module} › {tab}"), steps));
         }
-    }
-    for tab in ["Message", "Insert", "Options", "Format Text", "Review"] {
-        out.push((
-            tab.to_string(),
-            vec![("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({})), ("ui.tab", json!({"tab": tab}))],
-        ));
     }
     out
 }
@@ -397,6 +405,7 @@ fn the_simplified_row_fits_at_every_width() {
         }
         // Mail › Home has the most to show: all of it at 1200, some of it behind … at 800.
         harness.state_mut().run("compose.discard", json!({})).ok();
+        harness.state_mut().run("view.mail", json!({})).unwrap();
         harness.state_mut().run("ui.tab", json!({"tab": "Home"})).unwrap();
         harness.run_steps(3);
         let more = check_row(&harness, "mail home");
@@ -548,7 +557,10 @@ fn the_ribbon_has_room_under_the_tabs_and_over_the_group_names() {
             let name = format!("{name} ({mode})");
             let app = harness.state();
             let band = app.hit.rect("ribbonBand", 0).unwrap();
-            let strip = app.hit.rect("ribbonTab", hit_id("Home")).unwrap();
+            // (The first tab after File: Home, or Message while a message is being written in the
+            // card look, which has no Home then.)
+            let first = crate::ribbon::tabs(app)[1];
+            let strip = app.hit.rect("ribbonTab", hit_id(first)).unwrap();
             assert!(band.min.y - strip.max.y >= 4.0, "{name}: tabs end at {}, the ribbon starts at {}", strip.max.y, band.min.y);
             if mode != "classic" {
                 continue;

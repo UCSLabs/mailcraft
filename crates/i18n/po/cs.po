@@ -6833,7 +6833,7 @@ msgstr "Zapomenout důvěryhodný certifikát"
 msgid "Forget the pictures that are kept; they are downloaded again when you ask."
 msgstr "Zapomenout uchované obrázky; znovu se stáhnou, až o ně požádáte."
 
-#. ribbon, ribbon location
+#. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Format"
@@ -14770,8 +14770,8 @@ msgstr "Odebrat tuto výjimku"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "Odebrat z tohoto počítače váš klíč {format} pro {who}? Odstraní se z úložiště přihlašovacích údajů systému a MailCraft jím už nebude moci podepisovat. Pokud ho můžete znovu potřebovat, ponechte si kopii souboru."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Odebrat {name}"

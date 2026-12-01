@@ -6821,7 +6821,7 @@ msgstr "Esquecer Certificado Confiável"
 msgid "Forget the pictures that are kept; they are downloaded again when you ask."
 msgstr "Esquecer as imagens guardadas; elas são baixadas de novo quando você pedir."
 
-#. ribbon, ribbon location
+#. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Format"
@@ -14749,8 +14749,8 @@ msgstr "Remover esta exceção"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "Remover sua chave {format} de {who} deste computador? É excluída do armazenamento de credenciais do sistema, e o MailCraft não poderá mais assinar com ela. Guarde uma cópia do arquivo se puder precisar de novo."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Remover {name}"

@@ -11,6 +11,8 @@ use crate::{MailApp, icons};
 
 #[cfg(test)]
 mod attachment_tests;
+#[cfg(test)]
+mod chips_tests;
 pub(crate) mod editor;
 #[cfg(test)]
 mod font_tests;
@@ -204,6 +206,12 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     // text stops short of it (a long To line was otherwise impossible to click at its end).
     let right = if key == "to" && bcc_link(app, ui) { bcc_width(ui) + 4.0 } else { 0.0 };
     let at = line(ui, label, label_width, right);
+    // In the card look a line without the keyboard shows its recipients as chips, as the design
+    // has them; with the keyboard it is its text, to edit.
+    if Tokens::get(ui.ctx()).cards && !focus && !ui.memory(|m| m.has_focus(id)) {
+        recipient_chips(app, ui, key, id, at, text);
+        return;
+    }
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, tl!("Names or addresses, separated by ;"), at.width());
     let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -217,6 +225,111 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     // (A suggestion taken changes the text after the line has said whether it changed.)
     if out.accepted.is_some() || out.text_edit.response.changed() {
         let _ = app.execute("compose.set", json!({ key: buf }));
+    }
+}
+
+/// The parts of a line of recipients, as typed, split on `;` and `,` outside quotes and angle
+/// brackets (as [`mailcraft_model::Address::parse_list`] splits them), empty ones left out.
+pub(crate) fn recipient_parts(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut part = String::new();
+    let (mut quoted, mut angle) = (false, false);
+    let mut prev = '\0';
+    for c in text.chars() {
+        match c {
+            '"' if prev != '\\' => quoted = !quoted,
+            '<' if !quoted => angle = true,
+            '>' if !quoted => angle = false,
+            ',' | ';' if !quoted && !angle => {
+                if !part.trim().is_empty() {
+                    out.push(part.trim().to_string());
+                }
+                part.clear();
+                prev = c;
+                continue;
+            }
+            _ => {}
+        }
+        part.push(c);
+        prev = c;
+    }
+    if !part.trim().is_empty() {
+        out.push(part.trim().to_string());
+    }
+    out
+}
+
+/// A recipient chip's height, the room between two, the widest its name is shown, and its
+/// avatar's radius.
+const CHIP_H: f32 = 24.0;
+const CHIP_GAP: f32 = 6.0;
+const CHIP_NAME_MAX: f32 = 200.0;
+const CHIP_AVATAR: f32 = 9.0;
+
+/// The card look's line of recipients without the keyboard (`text`, the line `key`, its field
+/// `id`, laid out in `at`), as the design has it: each recipient a chip with its initials, its
+/// name (its address under the pointer) and an × that takes it off the line; those that don't fit
+/// counted at the end. A click on the line gives it the keyboard, and it is its text again. It
+/// is read out as the line's text.
+fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: Rect, text: &str) {
+    let t = Tokens::get(ui.ctx());
+    let hint = tl!("Names or addresses, separated by ;");
+    let line = ui.interact(at, id.with("chips"), Sense::click()).on_hover_cursor(egui::CursorIcon::Text);
+    line.widget_info(|| egui::WidgetInfo::text_edit(true, text, text, hint));
+    app.hit.add("recipientChips", crate::ribbon::hit_id(key), at);
+    if line.clicked() {
+        ui.memory_mut(|m| m.request_focus(id));
+        ui.ctx().request_repaint();
+    }
+    let parts = recipient_parts(text);
+    let mid = at.center().y;
+    if parts.is_empty() {
+        paint_clipped(ui.painter(), pos2(at.min.x, mid), at.width(), hint, regular(13.0), t.text_disabled);
+        return;
+    }
+    let painter = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
+    let more_w = |n: usize| painter.layout_no_wrap(format!("+{n}"), regular(12.5), t.text_dim).size().x + 4.0;
+    let mut x = at.min.x;
+    let mut removed = None;
+    for (n, part) in parts.iter().enumerate() {
+        let who = mailcraft_model::Address::parse(part).unwrap_or_else(|| mailcraft_model::Address::new("", part.as_str()));
+        let name = who.display().to_string();
+        let name_w = painter.layout_no_wrap(name.clone(), regular(13.0), t.text).size().x.min(CHIP_NAME_MAX);
+        let w = 3.0 + 2.0 * CHIP_AVATAR + 6.0 + name_w + 6.0 + 16.0 + 4.0;
+        // The rest are counted when this one would leave no room for the count.
+        let left = parts.len() - n;
+        let room = at.max.x - x - if left > 1 { more_w(left - 1) + CHIP_GAP } else { 0.0 };
+        if w > room && n > 0 {
+            painter.text(pos2(x, mid), Align2::LEFT_CENTER, format!("+{left}"), regular(12.5), t.text_dim);
+            break;
+        }
+        let chip = Rect::from_min_size(pos2(x, mid - CHIP_H / 2.0), vec2(w.min(at.max.x - x), CHIP_H));
+        painter.rect(chip, CHIP_H / 2.0, t.surface_sunken, Stroke::new(1.0, t.border_faint), egui::StrokeKind::Inside);
+        let face = pos2(chip.min.x + 3.0 + CHIP_AVATAR, mid);
+        painter.circle_filled(face, CHIP_AVATAR, crate::theme::avatar_color(if who.email.is_empty() { &who.name } else { &who.email }, &t));
+        let initials = who.initials();
+        painter.text(face, Align2::CENTER_CENTER, if initials.is_empty() { "?".into() } else { initials }, crate::theme::semibold(7.5), t.on_avatar);
+        paint_clipped(&painter, pos2(face.x + CHIP_AVATAR + 6.0, mid), name_w, &name, regular(13.0), t.text);
+        // Its address (or what was typed) under the pointer.
+        let body = Rect::from_min_max(chip.min, pos2(chip.max.x - 20.0, chip.max.y));
+        let _ = ui.interact(body, id.with(("chip", n)), Sense::hover()).on_hover_text(part);
+        let x_at = Rect::from_center_size(pos2(chip.max.x - 4.0 - 8.0, mid), vec2(16.0, 16.0));
+        let remove = ui.interact(x_at, id.with(("chipRemove", n)), Sense::click());
+        if remove.hovered() {
+            painter.circle_filled(x_at.center(), 8.0, t.hover);
+        }
+        icons::paint(&painter, x_at.shrink(4.0), "close", t.text_dim, t.text_dim);
+        let label = crate::i18n::fmt(tl!("Remove {name}"), &[("name", &name)]);
+        remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+        app.hit.add("recipientChipRemove", n as u64, x_at);
+        if remove.on_hover_text(&label).clicked() {
+            removed = Some(n);
+        }
+        x = chip.max.x + CHIP_GAP;
+    }
+    if let Some(gone) = removed {
+        let rest: Vec<&str> = parts.iter().enumerate().filter(|(n, _)| *n != gone).map(|(_, p)| p.as_str()).collect();
+        let _ = app.execute("compose.set", json!({ key: rest.join("; ") }));
     }
 }
 
