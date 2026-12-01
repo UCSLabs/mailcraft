@@ -43,8 +43,9 @@ mod japanese_tests;
 #[cfg(test)]
 mod polish_tests;
 #[cfg(test)]
-mod russian_tests;
 mod portuguese_tests;
+#[cfg(test)]
+mod russian_tests;
 #[cfg(test)]
 mod said_tests;
 #[cfg(test)]
