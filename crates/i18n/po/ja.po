@@ -28302,6 +28302,12 @@ msgid "{n} message that came back empty after a refused delete is being download
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
 msgstr[0] "削除が拒否された後に空の状態で戻ってきたメッセージ {n} 通を、再ダウンロードしています。"
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
