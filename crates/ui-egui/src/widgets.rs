@@ -621,14 +621,14 @@ pub fn primary_icon_button(ui: &mut Ui, icon: &str, label: &str, height: f32) ->
     let fill = if resp.hovered() { t.accent_text } else { t.accent };
     ui.painter().rect_filled(r, f32::from(t.control_radius), fill);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0 + 8.0, r.center().y), vec2(16.0, 16.0)), icon, t.on_accent, t.on_accent);
-    ui.painter().text(pos2(r.min.x + 12.0 + 16.0 + 6.0, r.center().y), Align2::LEFT_CENTER, label, crate::theme::semibold(13.0), t.on_accent);
+    ui.painter().text(pos2(r.min.x + 12.0 + 16.0 + 6.0, r.center().y), Align2::LEFT_CENTER, label, crate::theme::medium(13.0), t.on_accent);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 
 /// How wide [`primary_icon_button`] is with this label.
 pub(crate) fn primary_icon_button_width(ui: &Ui, label: &str) -> f32 {
-    text_w_font(ui, label, &crate::theme::semibold(13.0)) + 12.0 + 16.0 + 6.0 + 14.0
+    text_w_font(ui, label, &crate::theme::medium(13.0)) + 12.0 + 16.0 + 6.0 + 14.0
 }
 
 /// A button with an outline, for what leaves a dialog without committing anything (Close).

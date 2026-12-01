@@ -540,7 +540,7 @@ const CHOICE_H: f32 = 52.0;
 fn account_choice(app: &mut MailApp, ui: &mut Ui, t: &Tokens, current: &mailcraft_model::Account, accounts: &[mailcraft_model::Account]) {
     let width = ui.available_width().min(PAGE_MAX_W);
     let add_label = tl!("Add account");
-    let add_w = ui.painter().layout_no_wrap(add_label.to_string(), semibold(13.5), egui::Color32::WHITE).size().x + 16.0 + 8.0 + 32.0;
+    let add_w = ui.painter().layout_no_wrap(add_label.to_string(), crate::theme::medium(13.5), egui::Color32::WHITE).size().x + 16.0 + 8.0 + 32.0;
     let (row, _) = ui.allocate_exact_size(vec2(width, CHOICE_H), Sense::hover());
     let choice = Rect::from_min_max(row.min, pos2((row.max.x - add_w - 10.0).max(row.min.x), row.max.y));
     let add = Rect::from_min_max(pos2((choice.max.x + 10.0).min(row.max.x), row.min.y), row.max);
@@ -586,7 +586,7 @@ fn account_choice(app: &mut MailApp, ui: &mut Ui, t: &Tokens, current: &mailcraf
         t.on_accent,
         t.on_accent,
     );
-    ui.painter().text(pos2(add.min.x + 16.0 + 16.0 + 8.0, add.center().y), Align2::LEFT_CENTER, add_label, semibold(13.5), t.on_accent);
+    ui.painter().text(pos2(add.min.x + 16.0 + 16.0 + 8.0, add.center().y), Align2::LEFT_CENTER, add_label, crate::theme::medium(13.5), t.on_accent);
     add_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, add_label));
     let add_resp = add_resp.on_hover_text(tl!(
         "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"

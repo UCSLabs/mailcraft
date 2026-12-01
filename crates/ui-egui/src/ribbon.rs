@@ -2706,7 +2706,8 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
     icons::paint(ui.painter(), icon, item.icon, ink, accent);
     if labelled {
-        let font = if filled { semibold(sizes.label) } else { regular(sizes.label) };
+        // (The filled button's name in the medium weight: a heavier one crowds its colour.)
+        let font = if filled { crate::theme::medium(sizes.label) } else { regular(sizes.label) };
         ui.painter().text(pos2(icon.max.x + sizes.label_gap, rect.center().y), Align2::LEFT_CENTER, item.name(), font, text);
     }
     let Some((command, params)) = &item.command else {
