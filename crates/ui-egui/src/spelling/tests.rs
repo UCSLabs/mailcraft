@@ -161,19 +161,23 @@ fn find_next_restarts_when_ignore_uppercase_changes() {
 }
 
 #[test]
-fn spelling_off_preserves_the_selected_writing_language() {
-    let app = MailApp::new(
+fn spelling_off_preserves_selected_and_saved_writing_languages() {
+    let mut app = MailApp::new(
         mailcraft_engine::Session::at(mailcraft_engine::sample::mailbox(0, 0), 0, 0),
         crate::Services { spelling: Some(Box::new(Italian)), ..Default::default() },
     );
     let ctx = Context::default();
     let editor = editor::id(&app);
+    app.ui.spelling_language = "it-IT".to_owned();
+    ctx.data_mut(|d| d.insert_temp(editor.with("spelling-off"), true));
+    assert_eq!(locale(&app, &ctx), None);
+    assert_eq!(writing_locale(&app, &ctx).as_deref(), Some("it-IT"));
     ctx.data_mut(|d| {
         d.insert_temp(editor.with("spelling-language"), "tr-TR".to_owned());
         d.insert_temp(editor.with("spelling-off"), true);
     });
     assert_eq!(locale(&app, &ctx), None);
-    assert_eq!(preference(&app, &ctx), "tr-TR");
+    assert_eq!(writing_locale(&app, &ctx).as_deref(), Some("tr-TR"));
 }
 
 #[test]

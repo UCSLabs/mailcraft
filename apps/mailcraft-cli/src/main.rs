@@ -96,6 +96,19 @@ fn open_or_new(path: &str) -> Result<Session, String> {
     Ok(s)
 }
 
+/// The lock the window takes on a mailbox file (#517): held by what is returned, for as long as
+/// it lives. A file another MailCraft or MCP server holds is refused (#2184).
+fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
+    mailcraft_engine::mailbox_lock::lock(std::path::Path::new(path)).map_err(|_| {
+        format!("{path} is open in MailCraft or in another MCP server. To share it, start the app with `mailcraft --control <port>` and use `mailcraft-cli mcp --connect 127.0.0.1:<port>`")
+    })
+}
+
+/// `a` and `b` name one file (whatever the spelling or link), as `file.saveAs` takes them.
+fn same_file(a: &str, b: &str) -> bool {
+    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
 fn sample() -> Session {
     let now = mailcraft_time::now();
     trusting(Session::new(mailcraft_engine::sample::mailbox(now, mailcraft_time::local_offset_minutes(now))))
@@ -538,6 +551,11 @@ fn run(args: &[String]) -> Result<(), Failure> {
         }
         "run" => {
             positionals("run", &rest, &[value("--file"), flag("--sample"), value("--cmd"), value("--save"), flag("--print")])?;
+            // Saving over the file it opened takes its lock (#2184), as the window does.
+            let _held = match (arg_value(&rest, "--file"), arg_value(&rest, "--save")) {
+                (Some(f), Some(out)) if same_file(&f, &out) => hold(&f)?,
+                _ => None,
+            };
             let mut s = match (arg_value(&rest, "--file"), rest.iter().any(|a| a == "--sample")) {
                 (Some(f), _) => open(&f)?,
                 (None, true) => sample(),
@@ -719,6 +737,11 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "mcp" => {
             positionals("mcp", &rest, &[value("--connect"), value("--file"), flag("--sample"), value("--files"), value("--allow")])?;
             let allow = allow_classes(&rest)?;
+            // Held until the server ends (a client that hangs up included).
+            let _held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
+                (None, Some(f)) => hold(&f)?,
+                _ => None,
+            };
             let files = match arg_value(&rest, "--files") {
                 Some(dir) => Some(mailcraft_mcp::files::FilesDir::new(std::path::Path::new(&dir)).map_err(|e| format!("mcp: {e}"))?),
                 None => None,

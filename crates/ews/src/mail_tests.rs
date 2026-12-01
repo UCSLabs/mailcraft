@@ -652,6 +652,54 @@ fn a_message_is_fetched_whole_and_the_missing_and_the_refused_are_told() {
     assert!(got.fetched.is_empty() && got.failed.len() == 2);
 }
 
+/// A server whose answer for one message is longer than the request's limit.
+struct TooBigFor<'a>(&'a StandIn, String);
+
+impl HttpExchange for TooBigFor<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl std::future::Future<Output = Result<HttpResponse, TransportError>> {
+        let big = String::from_utf8_lossy(request.body()).contains(&self.1);
+        let done = block_on(self.0.exchange(request)).unwrap();
+        std::future::ready(if big { Err(TransportError::BodyTooLarge) } else { done })
+    }
+}
+
+#[test]
+fn a_message_past_the_size_limit_is_passed_over_and_the_rest_is_fetched() {
+    let standin = StandIn::new();
+    let big = standin.state().deliver("inbox", "Huge attachment", false);
+    let small = standin.state().deliver("inbox", "Kickoff", false);
+    let fetch = EwsFetchRequest { email: "ada@example.org".into(), url: URL.into(), ids: vec![big.clone(), small.clone()], ..Default::default() };
+    let got = block_on(fetch_messages(&client(), &TooBigFor(&standin, big.clone()), &fetch, &AtomicBool::new(false), &mut |_| true)).unwrap();
+    // The one answer past the limit is that message's own trouble: not "can't reach the server".
+    assert_eq!(got.failed, vec![big]);
+    assert_eq!(got.fetched.len(), 1);
+    assert_eq!(got.fetched[0].id, small);
+    assert!(!got.offline && got.errors.is_empty(), "{:?}", got.errors);
+}
+
+#[test]
+fn a_fetch_stops_asking_once_the_batch_holds_as_much_as_it_may_and_leaves_the_rest_for_the_next() {
+    let standin = StandIn::new();
+    let ids: Vec<String> = (0..5).map(|n| standin.state().deliver("inbox", &format!("Message {n}"), false)).collect();
+    let fetch = |ids: &[String]| EwsFetchRequest { email: "ada@example.org".into(), url: URL.into(), ids: ids.to_vec(), ..Default::default() };
+    let cancel = AtomicBool::new(false);
+    let all = block_on(crate::run::fetch_batch(&client(), &standin, &fetch(&ids), &cancel, &mut |_| true, usize::MAX, 0)).unwrap();
+    assert_eq!(all.fetched.len(), 5);
+    // Room for the two first messages and one more of that size: it stops before the fourth.
+    let one = all.fetched[0].mime.len();
+    let got = block_on(crate::run::fetch_batch(&client(), &standin, &fetch(&ids), &cancel, &mut |_| true, 3 * one, one)).unwrap();
+    let taken = got.fetched.len();
+    assert!((2..5).contains(&taken), "{taken}");
+    // What it holds is within the limit, and one more answer of that size would not have fitted.
+    let held: usize = got.fetched.iter().map(|f| f.mime.len()).sum();
+    assert!(held <= 3 * one, "{held} held, limit {}", 3 * one);
+    assert!(held + one > 3 * one, "{held} held: one more would still fit");
+    assert!(got.missing.is_empty() && got.failed.is_empty() && !got.offline && got.errors.is_empty(), "{:?}", got.errors);
+    // The ids it didn't ask for are in no list: the next fetch takes them.
+    let next = block_on(crate::run::fetch_batch(&client(), &standin, &fetch(&ids[taken..]), &cancel, &mut |_| true, usize::MAX, 0)).unwrap();
+    assert_eq!(next.fetched.len(), 5 - taken);
+}
+
 #[test]
 fn a_fetch_with_a_refused_sign_in_says_so() {
     let standin = StandIn::new();

@@ -58,6 +58,10 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   `xtask/text-part-readers.txt` says why), workflows, layers, wasm-clock (no std clock in code the browser runs),
   i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
   installed. Commits carry the task id (`R3.2: messages come down by delta`).
+- **No AI co-author lines.** Commits and pull requests carry no `Co-Authored-By` (or
+  `Co-authored-by`) trailer naming an AI tool or model, and no commit is authored as one: the
+  person who opens the pull request is its author and signs the CLA. If AI helped, end the commit
+  message with the line `Human-reviewed, AI-assisted, nobody's mailbox harmed.` instead.
 - **Rows of the documents' tables and lines of the release notes are files of their own.** A row
   of a document's revision history goes in `docs/log.d/<document without .md>/revisions/<issue>.md`,
   a row of `ROADMAP.md`'s progress log in `docs/log.d/ROADMAP/progress/<issue>.md`
