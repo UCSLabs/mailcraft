@@ -4390,7 +4390,9 @@ fn day_headers(ui: &mut Ui, g: &Grid) -> Rect {
             let name = if cell.width() >= 96.0 { day.weekday().name() } else { day.weekday().short() };
             let figures = if cell.width() >= 44.0 { 20.0 } else { 13.0 };
             let inset = if cell.width() >= 44.0 { 10.0 } else { 4.0 };
-            let (name_font, number_font) = if is_today { (semibold(11.5), semibold(figures)) } else { (regular(11.5), regular(figures)) };
+            // (In the card look every day's figures are in semibold, as the design has them.)
+            let number_font = if is_today || t.cards { semibold(figures) } else { regular(figures) };
+            let name_font = if is_today { semibold(11.5) } else { regular(11.5) };
             paint_clipped(
                 &p,
                 pos2(cell.min.x + inset, cell.min.y + 16.0),
@@ -4747,6 +4749,12 @@ fn paint_hour(p: &Painter, at: egui::Pos2, hour: u8, twelve: bool, t: &Tokens) {
     } else {
         (format!("{hour:02}"), "00")
     };
+    // The card look says the hour plainly and small, as the design has it: "8 AM", "08:00".
+    if t.cards {
+        let said = if twelve { format!("{figures} {small}") } else { format!("{figures}:{small}") };
+        p.text(pos2(at.x, at.y + 1.0), Align2::RIGHT_TOP, said, regular(10.5), t.text_dim);
+        return;
+    }
     let suffix = p.text(pos2(at.x, at.y + 1.0), Align2::RIGHT_TOP, small, regular(9.0), t.text_dim);
     p.text(pos2(suffix.min.x - 2.0, at.y), Align2::RIGHT_TOP, figures, regular(14.0), t.text_dim);
 }
@@ -5048,6 +5056,10 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
     let today = app.session.today();
     let twelve = app.session.prefs.twelve_hour;
     let shown = app.session.view.date;
+    // The days outside the working week, shaded in the card look as the design has them (as the
+    // time grid shades them).
+    let work_days = calendar_settings::work_hours(&app.session).days;
+    let off_day = |day: Date| t.cards && !work_days.contains(&day.weekday());
 
     // With week numbers, a narrow column of them left of the days; then a month for every
     // block of calendars, side by side.
@@ -5168,7 +5180,7 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                 let is_today = day == today;
                 if is_today {
                     p.rect_filled(cell, 0.0, t.today);
-                } else if day.month != shown.month || day.year != shown.year {
+                } else if day.month != shown.month || day.year != shown.year || off_day(day) {
                     p.rect_filled(cell, 0.0, t.off_hours);
                 }
                 if let Some(picked) = picked.as_ref().filter(|s| picked_in == Some(k) && (s.start.date..=s.last()).contains(&day)) {
