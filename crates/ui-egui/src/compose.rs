@@ -232,7 +232,7 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     let at = line(ui, label, label_width, right);
     // In the card look a line without the keyboard shows its recipients as chips, as the design
     // has them; with the keyboard it is its text, to edit.
-    if Tokens::get(ui.ctx()).cards && !focus && !ui.memory(|m| m.has_focus(id)) {
+    if Tokens::get(ui.ctx()).cards && !focus && !ui.memory(|m| m.has_focus(id)) && !crate::text_menu::menu_up(ui.ctx(), id) {
         recipient_chips(app, ui, key, id, at, text);
         return;
     }
@@ -291,16 +291,37 @@ const CHIP_NAME_MAX: f32 = 200.0;
 const CHIP_AVATAR: f32 = 9.0;
 
 /// The card look's line of recipients without the keyboard (`text`, the line `key`, its field
-/// `id`, laid out in `at`), as the design has it: each recipient a chip with its initials, its
-/// name (its address under the pointer) and an × that takes it off the line; those that don't fit
-/// counted at the end. A click on the line gives it the keyboard, and it is its text again. It
-/// is read out as the line's text.
+/// `id`, laid out in `at`), as the design has it ([`chips_line`]); a chip taken off changes the
+/// message.
 fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: Rect, text: &str) {
-    let t = Tokens::get(ui.ctx());
     let hint = tl!("Names or addresses, separated by ;");
+    let name_of = |who: &mailcraft_model::Address| who.display().to_string();
+    if let Some(rest) = chips_line(ui, Some((&mut app.hit, crate::ribbon::hit_id(key))), id, at, text, hint, &name_of) {
+        let _ = app.execute("compose.set", json!({ key: rest }));
+    }
+}
+
+/// A line of recipients without the keyboard (`text`, its field `id`, laid out in `at`), as the
+/// card look's design has it: each recipient a chip with its initials, its name (`name_of`; its
+/// address under the pointer) and an × that takes it off the line; those that don't fit counted
+/// at the end, the `hint` when there are none. A click on the line gives it the keyboard, and it
+/// is its text again. It is read out as its text. `hit`: the map its parts go in, and the line's
+/// id there. The line's text without the chip taken off, when one was.
+pub(crate) fn chips_line(
+    ui: &mut Ui,
+    mut hit: Option<(&mut crate::control::HitMap, u64)>,
+    id: egui::Id,
+    at: Rect,
+    text: &str,
+    hint: &str,
+    name_of: &dyn Fn(&mailcraft_model::Address) -> String,
+) -> Option<String> {
+    let t = Tokens::get(ui.ctx());
     let line = ui.interact(at, id.with("chips"), Sense::click()).on_hover_cursor(egui::CursorIcon::Text);
     line.widget_info(|| egui::WidgetInfo::text_edit(true, text, text, hint));
-    app.hit.add("recipientChips", crate::ribbon::hit_id(key), at);
+    if let Some((map, key)) = hit.as_mut() {
+        map.add("recipientChips", *key, at);
+    }
     if line.clicked() {
         ui.memory_mut(|m| m.request_focus(id));
         ui.ctx().request_repaint();
@@ -309,7 +330,7 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
     let mid = at.center().y;
     if parts.is_empty() {
         paint_clipped(ui.painter(), pos2(at.min.x, mid), at.width(), hint, regular(13.0), t.text_disabled);
-        return;
+        return None;
     }
     let painter = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
     let more_w = |n: usize| painter.layout_no_wrap(format!("+{n}"), regular(12.5), t.text_dim).size().x + 4.0;
@@ -317,7 +338,7 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
     let mut removed = None;
     for (n, part) in parts.iter().enumerate() {
         let who = mailcraft_model::Address::parse(part).unwrap_or_else(|| mailcraft_model::Address::new("", part.as_str()));
-        let name = who.display().to_string();
+        let name = name_of(&who);
         let name_w = painter.layout_no_wrap(name.clone(), regular(13.0), t.text).size().x.min(CHIP_NAME_MAX);
         let w = 3.0 + 2.0 * CHIP_AVATAR + 6.0 + name_w + 6.0 + 16.0 + 4.0;
         // The rest are counted when this one would leave no room for the count.
@@ -330,8 +351,9 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
         let chip = Rect::from_min_size(pos2(x, mid - CHIP_H / 2.0), vec2(w.min(at.max.x - x), CHIP_H));
         painter.rect(chip, CHIP_H / 2.0, t.surface_sunken, Stroke::new(1.0, t.border_faint), egui::StrokeKind::Inside);
         let face = pos2(chip.min.x + 3.0 + CHIP_AVATAR, mid);
-        painter.circle_filled(face, CHIP_AVATAR, crate::theme::avatar_color(if who.email.is_empty() { &who.name } else { &who.email }, &t));
-        let initials = who.initials();
+        let named = mailcraft_model::Address::new(name.as_str(), who.email.as_str());
+        painter.circle_filled(face, CHIP_AVATAR, crate::theme::avatar_color(if who.email.is_empty() { &named.name } else { &who.email }, &t));
+        let initials = named.initials();
         painter.text(face, Align2::CENTER_CENTER, if initials.is_empty() { "?".into() } else { initials }, crate::theme::semibold(7.5), t.on_avatar);
         paint_clipped(&painter, pos2(face.x + CHIP_AVATAR + 6.0, mid), name_w, &name, regular(13.0), t.text);
         // Its address (or what was typed) under the pointer.
@@ -345,16 +367,18 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
         icons::paint(&painter, x_at.shrink(4.0), "close", t.text_dim, t.text_dim);
         let label = crate::i18n::fmt(tl!("Remove {name}"), &[("name", &name)]);
         remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-        app.hit.add("recipientChipRemove", n as u64, x_at);
+        if let Some((map, _)) = hit.as_mut() {
+            map.add("recipientChipRemove", n as u64, x_at);
+        }
         if remove.on_hover_text(&label).clicked() {
             removed = Some(n);
         }
         x = chip.max.x + CHIP_GAP;
     }
-    if let Some(gone) = removed {
+    removed.map(|gone| {
         let rest: Vec<&str> = parts.iter().enumerate().filter(|(n, _)| *n != gone).map(|(_, p)| p.as_str()).collect();
-        let _ = app.execute("compose.set", json!({ key: rest.join("; ") }));
-    }
+        rest.join("; ")
+    })
 }
 
 /// What the window shows of the message being written besides its body (copied out of the

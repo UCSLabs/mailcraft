@@ -2332,7 +2332,10 @@ mod tests {
     /// window (whatever is selected in the main one), and what they change is saved with it.
     #[test]
     fn the_bar_acts_on_the_appointment_of_its_window() {
-        let mut harness = window(app());
+        // (Classic Light's bar and rows: the card look's are the design's.)
+        let mut classic = app();
+        classic.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+        let mut harness = window(classic);
         let (dentist, review) = (id_of(&harness, "Dentist"), id_of(&harness, "Design review: homepage"));
         run(&mut harness, "calendar.select", json!({"id": review}));
         let other = event_named(&harness, "Design review: homepage").unwrap();
@@ -2850,7 +2853,10 @@ mod tests {
     #[test]
     fn the_recurrence_dialog_opens_from_the_bar_and_its_rule_is_saved_with_the_appointment() {
         use mailcraft_model::{Freq, Recurrence};
-        let mut harness = window(app());
+        // (Classic Light's bar and rows: the card look's are the design's.)
+        let mut classic = app();
+        classic.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+        let mut harness = window(classic);
         // Thursday the 15th, half past twelve; it happens once.
         let lunch = id_of(&harness, "Lunch with Dev");
         let rule = |harness: &Harness| harness.state().session.mailbox.event(lunch).unwrap().recurrence.clone();
@@ -2919,6 +2925,9 @@ mod tests {
 
         use crate::calendar_sync::testing::{event, microsoft_account, serve};
         let mut a = app();
+        // (Classic Light's bar, which has Find a Time in it: the card look's has the pages as a
+        // segmented control instead.)
+        a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         let server = serve(&mut a);
         microsoft_account(&mut a);
         server.lock().unwrap().events = vec![event("e-1", "Budget review", NOW - 3 * 3600)];

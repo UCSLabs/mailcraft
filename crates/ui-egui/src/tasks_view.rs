@@ -902,12 +902,8 @@ fn designed_details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
             }
             let reminder = task.reminder.map(|at| crate::dates::medium_time(app.session.local(at), app.session.prefs.twelve_hour));
             row(ui, "reminder", tl!("Reminder"), reminder.as_deref().unwrap_or(none), if reminder.is_some() { t.text } else { t.text_dim });
-            let importance_icon = match task.importance {
-                Importance::High => "highImportance",
-                Importance::Normal => "minus",
-                Importance::Low => "lowImportance",
-            };
-            row(ui, importance_icon, tl!("Importance"), tl!(importance_label(task.importance)), t.text);
+            // (A ring with `!` whatever it is, as the design has it: the value says which.)
+            row(ui, "importance", tl!("Importance"), tl!(importance_label(task.importance)), t.text);
             if task.categories.is_empty() {
                 row(ui, "categorize", tl!("Categories"), none, t.text_dim);
             } else {

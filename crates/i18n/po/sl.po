@@ -5323,6 +5323,12 @@ msgstr "Ne dostavi pred datumom in uro"
 msgid "Do not deliver before:"
 msgstr "Ne dostavi pred:"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Does not repeat"
+msgstr "Se ne ponavlja"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy

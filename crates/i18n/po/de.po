@@ -5052,6 +5052,12 @@ msgstr "Nicht vor einem Datum und einer Uhrzeit zustellen"
 msgid "Do not deliver before:"
 msgstr "Nicht zustellen vor:"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Does not repeat"
+msgstr "Keine Wiederholung"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy

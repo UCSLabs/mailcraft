@@ -5311,6 +5311,12 @@ msgstr "指定した日時より前に配信しない"
 msgid "Do not deliver before:"
 msgstr "配信しない日時:"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Does not repeat"
+msgstr "繰り返しなし"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy

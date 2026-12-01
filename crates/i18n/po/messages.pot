@@ -4411,6 +4411,11 @@ msgstr ""
 msgid "Do not deliver before:"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Does not repeat"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 msgid "Doesn't repeat"

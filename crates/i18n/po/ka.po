@@ -5315,6 +5315,12 @@ msgstr "მიწოდება არა უადრეს მითითე
 msgid "Do not deliver before:"
 msgstr "არ მიეწოდოს ამაზე ადრე:"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Does not repeat"
+msgstr "არ მეორდება"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy

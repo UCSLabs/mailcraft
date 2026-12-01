@@ -1071,6 +1071,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.rounded(&outline, true, 0.4, c);
             pen.circle(10.0, 10.0, 2.6, a);
         }
+        // How much something matters: a ring with an exclamation mark in it.
+        "importance" => {
+            pen.circle(10.0, 10.0, 7.5, c);
+            pen.line_c(&[(10.0, 5.75), (10.0, 11.0)], a);
+            pen.fcircle(10.0, 14.0, 1.0, a);
+        }
         "info" | "about" => {
             pen.circle(10.0, 10.0, 7.5, c);
             pen.fcircle(10.0, 6.25, 1.0, a);
@@ -1488,6 +1494,7 @@ pub const NAMES: &[&str] = &[
     "options",
     "settings",
     "gear",
+    "importance",
     "info",
     "about",
     "help",

@@ -124,3 +124,20 @@ fn all_day_is_a_switch_in_the_card_look() {
     h.run_steps(3);
     assert!(!all_day(&h), "its name");
 }
+
+/// The card look's appointment, as the design has it: its people as chips, its day said as people
+/// say it with the start and the end on one line, and how it repeats on a line of its own.
+#[test]
+fn the_card_looks_appointment_is_the_designs() {
+    let h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": "maya@lumen.example"}));
+    assert!(h.query_by_label("Remove Maya Okafor").is_some(), "the attendee as a chip, by the contact's name");
+    assert!(h.query_by_label_contains(tl!("Does not repeat")).is_some());
+    let day = today(&h);
+    let said = crate::dates::weekday_medium(day);
+    let shown = h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == said));
+    assert!(shown, "the day said as {said}");
+    // One day: the end's date has no field of its own, only its calendar.
+    let dates = h.query_all_by_role(egui::accesskit::Role::TextInput).filter(|n| n.value().as_deref() == Some(day.iso().as_str())).count();
+    assert_eq!(dates, 1, "the start's day alone");
+    assert_eq!(h.get_all_by_label(tl!("Pick a date")).count(), 2, "the start's calendar and the end's");
+}
