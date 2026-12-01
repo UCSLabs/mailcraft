@@ -47,6 +47,8 @@ pub enum Dialog {
     /// Delay Delivery, Send Later and Change Send Time (#950): a date and a time; runs
     /// `compose.delay`, `compose.sendLater` or `mail.setSendTime`.
     SendLater(crate::send_later::Ask),
+    /// The password of an account's calendar servers (#209).
+    DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
     /// Direct Replies To: where replies to the message being written go; runs `compose.replyTo`.
     ReplyTo {
         text: String,
@@ -169,6 +171,8 @@ pub enum Dialog {
     DigitalSignatures(Box<crate::digital_signatures::DigitalSignatures>),
     /// A smartcard's PIN, asked when a signature wanted it (#30).
     SigningPin(Box<crate::digital_signatures::SigningPin>),
+    /// Send with Encrypt on, and recipients with no Public key: Send unencrypted, Remove, Cancel (#30).
+    EncryptStop(Box<crate::encryption::Stop>),
     /// Move to Contacts Folder… (#1144, [`crate::move_contacts`]): it only chooses the folder
     /// (and asks about somebody there already), then runs `people.moveToFolder`.
     MoveContacts(Box<crate::move_contacts::MoveContacts>),
@@ -321,6 +325,7 @@ impl Dialog {
             Dialog::AddReminder(d) => d.name(),
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
+            Dialog::DavPassword(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
             Dialog::OpenCalendar { .. } => "openCalendar",
             Dialog::Subscribe { .. } => "subscribe",
@@ -346,6 +351,7 @@ impl Dialog {
             Dialog::MergeContacts(_) => "mergeContacts",
             Dialog::DigitalSignatures(_) => "digitalSignatures",
             Dialog::SigningPin(_) => "signingPin",
+            Dialog::EncryptStop(_) => "encryptStop",
             Dialog::MoveContacts(_) => "moveContacts",
             Dialog::Pick(p) => match p.kind {
                 crate::pick_item::PickKind::Message => "attachItem",
@@ -408,6 +414,7 @@ impl Dialog {
                     .filter(|id| app.session.mailbox.message(*id).is_some_and(|m| crate::send_later::waits(app, m)))?;
                 Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Change(queued))?)
             }
+            "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {
                 // Under the account named, else the first that can open one.
@@ -2557,6 +2564,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 close = true;
             }
         }
+        Dialog::DavPassword(d) => {
+            if matches!(crate::dav_password_ask::show(ctx, d, app, &t, enter), crate::dav_password_ask::Outcome::Close) {
+                close = true;
+            }
+        }
         Dialog::ReplyTo { text, error } => {
             let mut submit = false;
             let open = window(ctx, tl!("Direct Replies To"), 420.0, |ui| {
@@ -3194,6 +3206,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             if (close || !open) && !done {
                 dialog.close(app);
             }
+            close |= !open || done;
+        }
+        Dialog::EncryptStop(dialog) => {
+            let mut done = false;
+            let open = window(ctx, tl!("Can't encrypt for everybody"), crate::encryption::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
         }
         Dialog::NameChoice(dialog) => {

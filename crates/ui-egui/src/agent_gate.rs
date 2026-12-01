@@ -304,6 +304,11 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
 fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+    // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
+    // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
+    if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
+        return err(e);
+    }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
     let owners = match &app.dialog {
