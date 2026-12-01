@@ -63,6 +63,9 @@ struct Job {
     account: Id,
     /// The mailbox opening it started under: an answer for another mailbox is nobody's.
     opening: u64,
+    /// The password it started with: a refusal turns that one down, not one the owner gave
+    /// meanwhile ([`crate::MailApp::ews_password_refused_with`]). Never logged.
+    used: String,
     stretch: (Timestamp, Timestamp),
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
@@ -146,8 +149,8 @@ impl MailApp {
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
-            let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, used: secret, cancel, rx });
             return true;
         }
         false
@@ -228,8 +231,9 @@ impl MailApp {
         }
         let account = job.account;
         if result.auth_refused {
-            // As a Send/Receive does: the next one asks for the password again.
-            self.ews_password_refused(account);
+            // As a Send/Receive does: the next one asks for the password again — and only the one
+            // this read went with is forgotten, not one the owner gave in the meantime.
+            self.ews_password_refused_with(account, &job.used);
             return;
         }
         if !result.untrusted.is_empty() {

@@ -195,6 +195,18 @@ fn a_password_turned_down_is_forgotten_and_a_failed_read_waits() {
     assert!(a.passwords.contains_key(&account));
 }
 
+/// A new password typed while the read was in flight: the refusal turns down the one the read
+/// went with, and leaves the newer one in place for the next try.
+#[test]
+fn a_refusal_does_not_forget_a_password_the_owner_gave_while_the_read_was_in_flight() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.adopt_password(account, "typed in settings".into());
+    a.poll_ews_calendar(1.0);
+    assert_eq!(a.passwords.get(&account).map(String::as_str), Some("typed in settings"));
+    assert!(!a.jmap_refused.contains(&account), "the old password's refusal is not the new one's");
+}
+
 /// What another mailbox's read brings is nobody's.
 #[test]
 fn an_answer_for_a_mailbox_no_longer_open_is_dropped() {
