@@ -135,7 +135,7 @@ impl From<Mode> for String {
 pub fn tabs(app: &MailApp) -> Vec<&'static str> {
     let mut tabs = vec!["File", "Home", "Send / Receive", "Folder", "View", "Help"];
     if crate::windows::compose_window::pane_compose(app).is_some() {
-        tabs.splice(1..1, ["Message", "Insert", "Format Text", "Review"]);
+        tabs.splice(1..1, ["Message", "Insert", "Options", "Format Text", "Review"]);
     }
     if crate::attachment_preview::pane_target(app).is_some() {
         tabs.push("Attachments");
@@ -518,6 +518,7 @@ pub(crate) fn describe_tab(app: &MailApp, name: &str) -> Tab {
     let (mut tab, which) = match name {
         "Message" => (message(app), "Message"),
         "Insert" => (insert(), "Insert"),
+        "Options" => (options(app), "Options"),
         "Format Text" => (format_text(app), "Format Text"),
         "Review" => (review(), "Review"),
         "Attachments" => {
@@ -1022,6 +1023,42 @@ fn message(app: &MailApp) -> Tab {
     ])
 }
 
+/// Options, while a message is being written, in classic Outlook's groups: Sign (#30), which is
+/// on when the message will go Digitally signed (the owner's choice for it, else its account's
+/// Always add a Digital signature), the message's tracking and where replies go, and the rest
+/// still to be built.
+fn options(app: &MailApp) -> Tab {
+    let compose = app.session.compose.as_ref();
+    let read_receipt = compose.is_some_and(|c| c.read_receipt);
+    let delayed = crate::send_later::delay_is_on(app);
+    let sign = compose
+        .is_some_and(|c| app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)));
+    Tab::of(vec![
+        g(
+            "Encrypt",
+            vec![Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1), Item::pending("compose.encrypt", "Encrypt", 0)],
+        ),
+        g(
+            "Tracking",
+            vec![
+                Item::pending("compose.voting", "Use Voting Buttons", 1),
+                Item::pending("compose.deliveryReceipt", "Request a Delivery Receipt", 1),
+                Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
+                    .checked(read_receipt)
+                    .at(1, 3),
+            ],
+        ),
+        g(
+            "More Options",
+            vec![
+                Item::pending("compose.saveSentTo", "Save Sent Item To", 2),
+                Item::small("clock", "Delay Delivery", "Do not deliver before a date and time", "compose.delay", no()).checked(delayed).at(2, 3),
+                Item::small("reply", "Direct Replies To", "Have replies sent to other addresses", "compose.replyTo", no()).at(2, 3),
+            ],
+        ),
+    ])
+}
+
 /// Format Text, in a window of a message being written (#286): the message's format, and the
 /// text's font and paragraphs, in classic Outlook's groups.
 fn format_text(app: &MailApp) -> Tab {
@@ -1390,9 +1427,14 @@ fn folder_matches(list: &[FolderRow], query: &str) -> Vec<usize> {
 pub(crate) enum FolderScope {
     /// The account in view's folders, as rules, Move Folder and a message file's menu take them.
     ThisAccount,
-    /// Every account's folders, for Move to Folder and Copy to Folder: mail reaches another
-    /// account's server too (#451).
+    /// Every account's folders, for Move to Folder: mail reaches another account's server too
+    /// (#451). Not an online archive's, unless every message selected may go there (#1834
+    /// review: [`mailcraft_model::Mailbox::moves_into`]).
     EveryAccount,
+    /// Every account's folders, for Copy to Folder: those that every message selected may be
+    /// copied into ([`mailcraft_model::Mailbox::copies_into`]): not an online archive's from
+    /// elsewhere, nor another account's for mail in one.
+    CopyTargets,
 }
 
 /// The account in view, else the default one.
@@ -1445,8 +1487,13 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
     let in_view = account_in_view(app);
     let mut accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
-        FolderScope::EveryAccount => {
-            let mut all = mb.accounts_in_order();
+        FolderScope::EveryAccount | FolderScope::CopyTargets => {
+            let mut all = mb.pane_order();
+            // (Only where the mail selected may go, by the rule a move or a copy is refused by,
+            // so the menu offers nothing that is then refused, #1834 review.)
+            let selected: Vec<&mailcraft_model::Message> = app.session.sel.messages.iter().filter_map(|id| mb.message(*id)).collect();
+            let copy = scope == FolderScope::CopyTargets;
+            all.retain(|a| selected.iter().all(|m| if copy { mb.copies_into(m, a.id) } else { mb.moves_into(m, a.id) }));
             if let Some(at) = all.iter().position(|a| Some(a.id) == in_view) {
                 let a = all.remove(at);
                 all.insert(0, a);
@@ -1595,10 +1642,15 @@ pub fn folder_menu(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp
     folder_menu_scope(ui, app, FolderScope::ThisAccount, pick);
 }
 
-/// The same for Move to Folder and Copy to Folder, whose folders are every account's: a message
-/// moved from one mailbox into another is what the target accepts (#451).
+/// The same for Move to Folder, whose folders are every account's: a message moved from one
+/// mailbox into another is what the target accepts (#451).
 pub fn folder_menu_all(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
     folder_menu_scope(ui, app, FolderScope::EveryAccount, pick);
+}
+
+/// The same for Copy to Folder: the folders the mail selected may be copied into (#1834 review).
+pub(crate) fn folder_menu_copy(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
+    folder_menu_scope(ui, app, FolderScope::CopyTargets, pick);
 }
 
 /// The accounts of the selected messages, each once.
@@ -1752,7 +1804,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             }
             ui.separator();
             ui.menu_button(tl!("Copy to Folder"), |ui| {
-                folder_menu_all(ui, app, |app, folder| {
+                folder_menu_copy(ui, app, |app, folder| {
                     let _ = app.run("mail.copy", json!({"folder": folder}));
                 });
             });

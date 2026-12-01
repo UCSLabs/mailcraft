@@ -42,6 +42,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("ber", Class::Standalone),
     ("link", Class::Layer(0)),
     ("names", Class::Standalone),
+    // US English spelling, no workspace crate: the bundled list and a clean-room affix reader.
+    ("spell", Class::Standalone),
     ("i18n", Class::Standalone),
     ("model", Class::Layer(1)),
     ("html", Class::Layer(1)),
@@ -93,10 +95,11 @@ pub const TABLE: &[(&str, Class)] = &[
 /// and written by the reader that knows nothing of a mailbox (`mime`), and that reader opens the
 /// TNEF streams (`tnef`) Outlook wraps files in, read with the code pages and rich text of `.pst`
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
-/// builds without any (#209), and the Zimbra protocol crate (`zimbra`) shares the web-service
-/// transport (`ews`).
+/// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
+/// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
+/// protocol crate (`zimbra`) shares the web-service transport (`ews`).
 pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["ews", "zimbra"]];
+    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));

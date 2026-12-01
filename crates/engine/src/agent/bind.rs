@@ -120,6 +120,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.davOff"
         | "account.graphSwitch"
         | "account.addSharedMailbox"
+        | "account.archive.hide"
+        | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
         | "account.thinOffline"
@@ -148,7 +150,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "junk.list" => Account,
         "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" => Rule,
         _ if id.starts_with("signature.") => Signature,
-        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" => Compose,
+        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
         "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,
@@ -156,6 +158,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sync.offline"
         | "sync.waitBeforeSending"
         | "ui.downloadPicturesAutomatically"
+        | "ui.downloadPicturesFromContacts"
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
@@ -172,7 +175,11 @@ pub fn object(id: &str) -> Option<Object> {
         | "view.timeZone"
         // The Public keys kept (File › Options › Security, #30): the question names the key.
         | "keys.import"
-        | "keys.remove" => Options,
+        | "keys.remove"
+        // The custom dictionary (File › Options › Spelling).
+        | "ui.dictionary.add"
+        | "ui.dictionary.remove"
+        | "ui.dictionary.list" => Options,
         _ => return None,
     })
 }

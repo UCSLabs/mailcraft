@@ -20,6 +20,9 @@
 use mailcraft_model::{FolderKind, Id, Mailbox, Task};
 use serde_json::{Value, json};
 
+#[cfg(test)]
+#[path = "agent_signing_tests.rs"]
+mod agent_signing_tests;
 pub mod bind;
 #[cfg(test)]
 mod contact_move_tests;
@@ -205,6 +208,9 @@ const SAFE: &[&str] = &[
     "compose.set",
     "compose.replyTo",
     "compose.readReceipt",
+    // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning
+    // Sign off is asked about every time (`sign_turns_off`).
+    "compose.sign",
     // Delay Delivery: a time on the message being written; nothing goes until Send, which is asked about (#950).
     "compose.delay",
     // A message waiting in the Outbox goes back to Drafts and is not sent (#950).
@@ -230,6 +236,7 @@ const SAFE: &[&str] = &[
     "compose.select",
     "compose.type",
     "compose.replaceText",
+    "compose.replaceSubject",
     "compose.delete",
     "compose.undo",
     "compose.redo",
@@ -258,6 +265,8 @@ const SAFE: &[&str] = &[
     "insert.symbol",
     "insert.dateTime",
     "review.wordCount",
+    // The message's own words, checked: data, never instructions. Nothing is fetched or changed.
+    "review.spelling",
     // Folders.
     "folder.select",
     "folder.list",
@@ -436,6 +445,9 @@ const SAFE: &[&str] = &[
     "ui.dialog",
     "ui.closeDialog",
     "ui.theme",
+    "ui.spelling",
+    // Ignore All: kept until MailCraft quits, never saved.
+    "ui.dictionary.ignore",
     "ui.highContrast",
     "ui.animations",
     "ui.accent",
@@ -535,6 +547,10 @@ const ACCOUNTS: &[&str] = &[
     "account.graphSwitch",
     "account.addSharedMailbox",
     "account.removeSharedMailbox",
+    // An Exchange server account's online archive (#1818): whether it is shown and asked about,
+    // and so whether mail is read from it, is the owner's.
+    "account.archive.hide",
+    "account.archive.show",
     // Another person's calendar, opened by address (#70): it reaches that person's mailbox with
     // the owner's sign-in, and removing one removes what is kept of it here.
     "calendar.openShared",
@@ -577,6 +593,10 @@ const ACCOUNTS: &[&str] = &[
 const MAILBOX: &[&str] = &["file.new", "file.open", "file.save", "file.saveAs"];
 
 const SETTINGS: &[&str] = &[
+    // A message must not change the owner's custom dictionary, or read it back.
+    "ui.dictionary.add",
+    "ui.dictionary.remove",
+    "ui.dictionary.list",
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",
@@ -619,6 +639,7 @@ const SETTINGS: &[&str] = &[
     "signature.close",
     "ui.alwaysDownloadPictures",
     "ui.downloadPicturesAutomatically",
+    "ui.downloadPicturesFromContacts",
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
@@ -633,6 +654,12 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
+    "mail.decryptAgain",
+    // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
+    "account.setSigning",
+    "ui.signatureFile",
+    "ui.chooseSignatureFile",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",
@@ -726,6 +753,9 @@ const NEVER: &[&str] = &[
     // Another program (the file manager) started on the owner's screen, as for an attachment
     // (#460): only ever the owner's own click.
     "ui.openDataFolder",
+    // The mailbox kept in the browser's storage, replaced or downloaded: only the owner's click.
+    "ui.replaceStoredMailbox",
+    "ui.downloadStoredMailbox",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its
@@ -915,6 +945,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             if ids.iter().any(|m| deletes_for_good(&s.mailbox, *m)) { Access::Owner(Class::Delete) } else { Access::Safe }
         }
         "ui.sync" if params.get("password").is_some_and(|v| !v.is_null()) => Access::Owner(Class::Accounts),
+        // A message that was to go Digitally signed going without: the owner says so in the
+        // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
+        "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
         "mail.unsubscribe" if sends => Access::Owner(Class::Send),
         // A command that closes the message being written, or puts another in its place, saves
         // what isn't saved of it first (#442). Letting that go instead (`discard`) is throwing it
@@ -2752,6 +2785,41 @@ fn item_text(s: &Session, item: &crate::SelectedEvent) -> String {
     }
 }
 
+/// Whether `compose.sign` with `params` turns Sign off for the message being written that it names
+/// (`compose`, else the current one): it would be Digitally signed now, and `value` is false, or
+/// absent (the other way round).
+fn sign_turns_off(s: &Session, params: &Value) -> bool {
+    let Some(c) = s.compose_named(params) else { return false };
+    let now = s.mailbox.account(c.account).or(s.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign));
+    let on = match params.get("value") {
+        None | Some(Value::Null) => !now,
+        Some(Value::Bool(b)) => *b,
+        // (The command refuses it.)
+        Some(_) => return false,
+    };
+    now && !on
+}
+
+/// What the message being written will be at Send, for the question about sending it: Digitally
+/// signed and with what, without a Digital signature, or to be signed and refused for now.
+fn signing_text(s: &Session, c: &crate::Compose) -> String {
+    use mailcraft_model::digital_signature::SignatureFormat;
+    match crate::cmd::signing::will_sign(s, c) {
+        Ok(None) => ", without a Digital signature".to_string(),
+        Ok(Some(key)) => {
+            let kind = match key.format {
+                SignatureFormat::Smime => "S/MIME certificate",
+                SignatureFormat::OpenPgp => "OpenPGP key",
+            };
+            let fp = crate::digital_signature::fingerprint_digits(&key.fingerprint);
+            let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
+            let name = if key.label.is_empty() { String::new() } else { format!("{} ", quoted(&clip(&key.label, 80))) };
+            format!(", Digitally signed with the {kind} {name}(…{tail})")
+        }
+        Err(_) => ", which is to be Digitally signed and can't be yet, so Send refuses it".to_string(),
+    }
+}
+
 /// What a call would do, in a sentence that follows "An agent wants to …" (for the owner's
 /// question; never trusted for anything else).
 pub fn describe(s: &Session, id: &str, params: &Value) -> String {
@@ -2845,9 +2913,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 };
                 // From a sender address other than the account's own, said (#797).
                 let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                format!("send {}{from} to {to}{files}", quoted(&c.subject))
+                format!("send {}{from} to {to}{files}{}", quoted(&c.subject), signing_text(s, c))
             }
             None => "send the message being written".to_string(),
+        },
+        "compose.sign" => match s.compose_named(params) {
+            Some(c) if sign_turns_off(s, params) => {
+                format!("turn Sign off for {}: it will be sent without a Digital signature", quoted(&c.subject))
+            }
+            _ => "turn Sign on for the message being written".to_string(),
         },
         // Not before a time (#950): said in the owner's zone, as what it sends is said as Send says it.
         "compose.sendLater" => {
@@ -3453,6 +3527,17 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }
         "account.addSharedMailbox" => format!("open the shared mailbox {}", clip(st("address"), 80)),
+        // An Exchange server account's online archive (#1818), named by the account's address.
+        "account.archive.hide" | "account.archive.show" => {
+            let a = p::id(params, "account")
+                .and_then(|a| s.mailbox.account(a))
+                .map_or_else(|| "an account that isn't there".to_string(), |a| clip(&a.email, 80));
+            if id == "account.archive.hide" {
+                format!("hide the online archive of {a} from the folder pane, and stop reading it from the server")
+            } else {
+                format!("show the online archive of {a} again, reading it from the server")
+            }
+        }
         "account.setSenderAddresses" => {
             let a = p::id(params, "id")
                 .and_then(|a| s.mailbox.account(a))
@@ -3831,6 +3916,38 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         }
     }
     None
+}
+
+/// Marks the contacts an agent's command made, or gave an address the contact didn't have
+/// (#891), as the agent's ([`mailcraft_model::Contact::by_agent`]): "Download pictures in mail
+/// from people in my contacts" doesn't trust them until the owner edits them. Whatever path the
+/// command took there (`people.new`, `people.edit`, `people.fromMessage`, a vCard or .pst import,
+/// a merge). A merge also preserves any existing mark, even when the owner runs it.
+/// [`Session::run`](crate::Session::run) checks what agents do.
+pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox) {
+    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+    let marked: Vec<Id> = after
+        .contacts
+        .iter()
+        .filter(|(_, c)| !c.by_agent)
+        .filter(|(id, c)| match before.contacts.get(id) {
+            // (Not touched: most commands touch no contact, and the copy shares what they leave.)
+            Some(old) if std::sync::Arc::ptr_eq(old, c) => false,
+            None => c.emails.iter().any(|e| !e.value.trim().is_empty()),
+            // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
+            // (the same file opened a second time brings it back unmarked, with the same addresses).
+            // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
+            // toward not trusting.
+            Some(old) if old.by_agent => true,
+            Some(old) => c.emails.iter().any(|e| !e.value.trim().is_empty() && !old.emails.iter().any(|o| same(&o.value, &e.value))),
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    for id in marked {
+        if let Ok(c) = after.contact_mut(id) {
+            c.by_agent = true;
+        }
+    }
 }
 
 #[cfg(test)]

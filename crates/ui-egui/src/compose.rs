@@ -37,6 +37,24 @@ pub(crate) fn focused_header(ctx: &egui::Context, compose: u64) -> Option<egui::
     ["to", "cc", "bcc", "replyTo", "subject"].iter().any(|key| header_id(compose, key) == focus).then_some(focus)
 }
 
+/// The Subject line. The text is the same single-line editor as To and Cc, shown so its galley
+/// is available for spelling. Its id is [`header_id`], so the ribbon acts on it while it has the
+/// keyboard. To and Cc stay on [`recipient_field`].
+fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_width: f32) {
+    let at = line(ui, label, label_width, 0.0);
+    let id = header_id(app.session.compose_id().unwrap_or_default(), "subject");
+    let mut buf = text.to_string();
+    let edit = line_edit(&mut buf, id, "", at.width());
+    // `Ui::put` is this scope with the text centred in the line. `show` keeps that and yields the galley.
+    let out = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)), |ui| edit.show(ui))
+        .inner;
+    let replaced = crate::spelling_subject::decorate(app, ui, &out, &buf);
+    if !replaced && out.response.changed() {
+        let _ = app.execute("compose.set", json!({"subject": buf}));
+    }
+}
+
 /// A labelled line, with the rule under it; where its text goes. `right` is room kept free at
 /// the line's right end for something drawn there (the Bcc link).
 fn line(ui: &mut Ui, label: &str, label_width: f32, right: f32) -> Rect {
@@ -197,6 +215,9 @@ struct Shown {
     /// Each attachment's name, as it is written to a file (a forward carries the sender's), and size.
     attachments: Vec<(String, String)>,
     quote: bool,
+    /// What it will be at Send (#30 R16a): signed with the key named, unsigned (`Ok(None)`), or
+    /// to be signed and it can't be yet (why).
+    signing: Result<Option<String>, &'static str>,
     /// Delay Delivery: not sent before this time.
     send_at: Option<i64>,
 }
@@ -223,6 +244,8 @@ impl Shown {
                 .map(|a| (mailcraft_engine::opening::file_name(&a.name), mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64)))
                 .collect(),
             quote: c.quote.is_some(),
+            signing: mailcraft_engine::cmd::signing::will_sign(&app.session, c)
+                .map(|key| key.as_ref().map(mailcraft_model::signing::SigningKey::shown)),
         })
     }
 }
@@ -240,6 +263,18 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     let t = Tokens::get(ui.ctx());
     let Some(c) = Shown::of(app) else { return };
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+
+    if let Some(warning) = app.session.compose.as_ref().map(|c| c.signature_file_warning.clone()).filter(|w| !w.is_empty()) {
+        ui.colored_label(t.orange, warning);
+    }
+    if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
+            if ui.button(tl!("Switch to HTML")).clicked() {
+                let _ = app.run("compose.formatHtml", json!({}));
+            }
+        });
+    }
 
     // In the reading pane, what this is and the actions; a window of its own has them in its
     // ribbon, and Send beside the lines, as a message's window has it (#286).
@@ -268,6 +303,8 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     } else {
         header(app, ui, &c, focus_to);
     }
+
+    signing_line(app, ui, &c);
 
     // Attachments, with separate targets to open and remove each one.
     if !c.attachments.is_empty() {
@@ -306,6 +343,34 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
             }
         });
     });
+}
+
+/// What the message will be at Send, shown before it (#30 R16a): Digitally signed, with which
+/// key and in which form, or why it can't be yet, with a way to choose the key. Nothing for a
+/// message that goes unsigned.
+fn signing_line(app: &mut MailApp, ui: &mut Ui, c: &Shown) {
+    let t = Tokens::get(ui.ctx());
+    let (text, problem) = match &c.signing {
+        Ok(None) => return,
+        Ok(Some(key)) => (crate::i18n::fmt(tl!("Digitally signed at Send with {key} (clear-signed)"), &[("key", key)]), false),
+        // (The line itself opens Digital Signatures: it says so, rather than where else it is.)
+        Err(why) if *why == mailcraft_engine::cmd::signing::NO_KEY => {
+            (tl!("Click here to choose the certificate or key to sign with, or turn Sign off").to_string(), true)
+        }
+        Err(why) => (crate::i18n::t(why).to_string(), true),
+    };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    let icon = Rect::from_center_size(pos2(r.min.x + 24.0, r.center().y), vec2(16.0, 16.0));
+    icons::paint(ui.painter(), icon, "digitalSign", if problem { t.red } else { t.icon }, t.accent);
+    let resp = ui.interact(r, ui.scope_id().with("compose_signing"), Sense::click());
+    // Read out as what it says, a button that opens Digital Signatures.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    let colour = if problem { t.red } else { t.text_dim };
+    paint_clipped(ui.painter(), pos2(r.min.x + 40.0, r.center().y), (r.width() - 52.0).max(0.0), &text, regular(12.0), colour);
+    if resp.on_hover_text(tl!("Digital Signatures")).clicked() {
+        let _ = app.run("ui.dialog", json!({"name": "digitalSignatures", "account": c.account}));
+    }
+    ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
 }
 
 fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, index: usize, name: &str, size: &str) {
@@ -552,12 +617,7 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     if !c.reply_to.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "replyTo"))) {
         recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false);
     }
-    let id = header_id(compose, "subject");
-    let at = line(ui, subject, label_width, 0.0);
-    let mut new = c.subject.clone();
-    if crate::text_menu::field(ui.put(at, line_edit(&mut new, id, "", at.width()))).changed() {
-        let _ = app.execute("compose.set", json!({"subject": new}));
-    }
+    subject_field(app, ui, subject, &c.subject, label_width);
     if bcc_link {
         // A quiet way to get the Bcc line.
         let last = ui.min_rect();
@@ -620,6 +680,13 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     });
     let shown = Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y));
     app.hit.add("composeSignature", 0, shown);
+    // From a linked file it is read again for each message: edits made here would be lost.
+    let from_file = app.session.compose.as_ref().is_some_and(|c| {
+        c.signature_file_warning.is_empty() && c.signature.as_ref().is_some_and(|s| crate::signature_files::setting_for_name(app, &s.name).enabled)
+    });
+    if from_file {
+        return;
+    }
     let edit = ui
         .link(tl!("Edit signature as text"))
         .on_hover_text(tl!("The signature is then sent as the simpler text shown here, not as it was designed"));

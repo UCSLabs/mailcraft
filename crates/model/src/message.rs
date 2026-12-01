@@ -338,6 +338,10 @@ pub struct Message {
     pub answered: bool,
     pub forwarded: bool,
     pub draft: bool,
+    /// A local draft saved with HTML to retain editable pictures, but composed as plain text.
+    /// Sending rebuilds the message in its chosen format; this flag never becomes a MIME header.
+    #[serde(skip_serializing_if = "is_false")]
+    pub draft_plain: bool,
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.
@@ -380,6 +384,24 @@ pub struct Message {
     /// believed: one saved before may be a sender's own, carried in from another account.
     #[serde(skip_serializing_if = "is_false")]
     pub fresh_stamps: bool,
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps the topmost `Received`
+    /// hops on the message, down to the one at which the receiving server took it in
+    /// ([`crate::headers::split`], #2059). Only then is a server of the account's own believed by
+    /// where its verdict stands among them: a version before kept a hop too long for its block on
+    /// the message and put the server's own in the block, so a sender's hop could stand in for it.
+    /// False for mail split before, and for a file from before, and it stays so when such mail is
+    /// split again here ([`Message::split_headers`]): its block may be one lost (damaged, or
+    /// named by a name that isn't one) with the server's hop in it, which no later split can
+    /// tell. Set as a message is read (`mailcraft_mime_model`) and kept only for mail read from a
+    /// server of the owner's (IMAP, Microsoft Graph, JMAP, Exchange): mail from a file (opened,
+    /// imported from .eml, mbox or .pst, or only looked at) leaves it false, since its hops may
+    /// all be the file's giver's. Carried after that. A mailbox file (one opened from elsewhere
+    /// too) or a result given to `sync.apply` can say true, but whoever writes one writes its
+    /// header lines too, in any order, so it can say nothing a forged header can't. Mail it is
+    /// false for is written out as an Internet message (an export, a copy put on a server)
+    /// without its verdicts (`Session::loaded_to_write` in the engine).
+    #[serde(skip_serializing_if = "is_false")]
+    pub hops_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]
@@ -519,6 +541,15 @@ pub struct Message {
     /// stopped mid-send.
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
+    /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
+    /// the account's Always add a Digital signature holds. Kept with a draft.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign: Option<bool>,
+    /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
+    /// decided at Send. The host signs it on its way out ([`Message::original`] then holds what
+    /// goes), and nothing sends it unsigned. `None` for every other message.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign_with: Option<crate::signing::SigningKey>,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
     /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
@@ -803,11 +834,19 @@ impl Message {
     /// while its server is asked to delete it: the content kept on disk for it is named by
     /// nothing once the mailbox file no longer has the message, and goes with the next sweep.
     pub fn to_fetch_again(&mut self) {
+        /// How much HTML its preview is worked out of (bytes, each look counting once).
+        const PREVIEW_WORK: u64 = 256 << 10;
         let had_files = self.has_attachments();
         // (The text in memory, when there is one: a short text stays in the mailbox file while
         // its HTML is kept on disk. Not the words that say the text couldn't be read.)
+        // What the reading pane shows of it (`Message::shown_text`), never a text part beside
+        // HTML it doesn't show: none when its HTML is kept on disk, whose words aren't here.
         let failed = self.kept.as_deref().is_some_and(|k| k.failed);
-        let preview = if failed { String::new() } else { self.body.text.chars().take(PREVIEW_CHARS).collect() };
+        // (Within a small budget: a copy is written so at every save, and a body that costs more
+        // to work out is fetched again with no preview, as one whose HTML is on disk.)
+        let mut budget = crate::shown::ShownBudget::of(PREVIEW_WORK);
+        let shown = if failed { None } else { self.shown_within(&mut budget) };
+        let preview = shown.map(|shown| shown.text.chars().take(PREVIEW_CHARS).collect()).unwrap_or_default();
         self.body = Body { text: preview, html: None };
         self.hidden_text = String::new();
         self.attachments.clear();

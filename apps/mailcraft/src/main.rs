@@ -39,6 +39,9 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+mod decrypting;
+#[cfg(test)]
+mod decrypting_tests;
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 mod desktop_icons;
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -46,6 +49,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(test)]
+mod ews_archive_flow;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
@@ -104,8 +109,12 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+mod signing;
+#[cfg(test)]
+mod signing_interop_tests;
+#[cfg(test)]
+mod signing_tests;
 mod single_instance;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
 mod spelling;
 mod system_locale;
 mod system_motion;
@@ -955,6 +964,17 @@ fn favorites_refusal(refusal: mailcraft_net::oauth::FavoritesRefusal) -> String 
     }
 }
 
+/// Microsoft Graph's run, with what is to go Digitally signed signed first (#30): what can't be
+/// is held and never sent unsigned.
+fn signed_graph(mut request: GraphRequest) -> mailcraft_ui_egui::GraphResult {
+    let mut unsigned = signing::sign_outbox(&mut request.outbox);
+    // (A run kept in step through Graph says them here too: its mail may come back in pieces.)
+    unsigned.extend(request.mail.as_mut().map(|mail| signing::sign_sends(&mut mail.sends, &|| false)).unwrap_or_default());
+    let mut out = mailcraft_host::graph::graph(request);
+    out.unsigned.extend(unsigned);
+    out
+}
+
 /// Keep an account's list of categories in step with its server (#661): a token that may change
 /// it (a sign-in that doesn't cover it gets none: the answer says so, and nothing is sent), what
 /// waits told to the server, then the list read back. Nothing of a category is logged.
@@ -1224,8 +1244,7 @@ fn services(
     Services {
         platform_calls,
         file_dialog: Some(file_dialog),
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        spelling: Some(Box::new(spelling::NativeChecker::default())),
+        spelling: Some(spelling::host()),
         #[cfg(windows)]
         recent_attachments: Some(Box::new(|ctx| background(ctx, "recent attachments", recent_attachments::list))),
         // Mail arrives in pieces as the run goes (what was sent, then folder by folder), through a
@@ -1236,13 +1255,23 @@ fn services(
             let (wake, cancel) = (sync_ctx.clone(), cancel.clone());
             cancel.store(false, Ordering::Relaxed);
             let spawned = std::thread::Builder::new().name("send/receive".into()).spawn(move || {
-                mailcraft_net::sync_with(&request, &cancel, &mut |piece| {
+                // What is to go Digitally signed is signed first; what can't be is held (#30).
+                let mut deliver = |piece| {
                     // Nobody is listening any more (the window closed): stop.
-                    if tx.send(piece).is_err() {
+                    let listening = tx.send(piece).is_ok();
+                    if !listening {
                         cancel.store(true, Ordering::Relaxed);
                     }
                     wake.request_repaint();
-                });
+                    listening
+                };
+                signing::signed_run(
+                    request,
+                    &signing::sign_now,
+                    &|| cancel.load(Ordering::Relaxed),
+                    |request, deliver| mailcraft_net::sync_with_password_retry(request, &cancel, deliver),
+                    &mut deliver,
+                );
             });
             // A dropped sender reads as "stopped unexpectedly" in the app.
             if let Err(e) = spawned {
@@ -1283,7 +1312,7 @@ fn services(
         })),
         graph: Some(Box::new({
             let host = host.clone();
-            move |request: GraphRequest| host_job(host.as_ref(), &graph_ctx, "microsoft graph", move || mailcraft_host::graph::graph(request))
+            move |request: GraphRequest| host_job(host.as_ref(), &graph_ctx, "microsoft graph", move || signed_graph(request))
         })),
         // Messages of a Microsoft account fetched whole, a few at a time (R3.2).
         graph_fetch: Some(Box::new({
@@ -1296,6 +1325,10 @@ fn services(
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
+        // Digital signatures (#30): the owner's keys, and a smartcard's PIN.
+        signing: Some(signing::host()),
+        // Encrypted messages opened with the same keys (#30 part 6).
+        decrypting: Some(signing::host()),
         // Names looked up in its address list, on the owner's Check Names (#1262).
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
@@ -1767,6 +1800,14 @@ fn main() -> eframe::Result {
     let apple_events = &apple_events;
     // For the window, to take the lock of another mailbox file before it opens it (#517).
     let claimer = guard.as_ref().map(single_instance::Guard::claimer);
+    // The bundled spelling list is large. Parse it off the frame thread so the first check
+    // does not wait on it. A thread the system will not start is ignored: the list still loads
+    // on first use, and this never panics.
+    if let Err(e) = std::thread::Builder::new().name("spelling".into()).spawn(|| {
+        let _ = mailcraft_spell::en_us();
+    }) {
+        log::debug!("the spelling list was not parsed ahead of the window: {e}");
+    }
     run_window(
         options,
         Box::new(move |cc| {

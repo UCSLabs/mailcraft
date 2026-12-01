@@ -111,6 +111,8 @@ enum Setup {
     None,
     /// A message being written, with recipients and an attachment, that the owner wrote in.
     Writing,
+    /// [`Setup::Writing`], from an account that always Digitally signs (#30): it would go signed.
+    Signed,
     /// A meeting in a window of its own.
     Meeting,
     /// A message in a window of its own.
@@ -137,6 +139,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     // Send.
     ("compose.send", "{}", Setup::Writing),
     ("compose.sendLater", r#"{"at": 1900000000}"#, Setup::Writing),
+    // Turning Sign off for a message that would go Digitally signed (#30).
+    ("compose.sign", r#"{"value": false}"#, Setup::Signed),
     ("mail.setSendTime", r#"{"id": $message, "at": 1900000000}"#, Setup::None),
     ("account.setAutomaticReplies", r#"{"status": "disabled"}"#, Setup::None),
     ("mail.sendAgain", r#"{"id": $message}"#, Setup::None),
@@ -171,6 +175,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("account.davOff", r#"{"id": $account}"#, Setup::None),
     ("account.graphSwitch", r#"{"account": $account}"#, Setup::None),
     ("account.addSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
+    ("account.archive.hide", r#"{"account": $account}"#, Setup::None),
+    ("account.archive.show", r#"{"account": $account}"#, Setup::None),
     ("account.removeSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
     ("account.setSenderAddresses", r#"{"id": $account, "addresses": [{"email": "help@example.org"}]}"#, Setup::None),
     ("account.thinOffline", r#"{"account": $account}"#, Setup::None),
@@ -237,6 +243,11 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("junk.list", r#"{"list": "safe"}"#, Setup::None),
     ("keys.import", r#"{"data": "AAAA"}"#, Setup::None),
     ("keys.remove", r#"{"address": "a@example.org", "fingerprint": "00"}"#, Setup::None),
+    // The custom dictionary (File › Options › Spelling). A yes is refused once the window has
+    // changed, so remove never needs the word to be there already.
+    ("ui.dictionary.add", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.remove", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.list", "{}", Setup::None),
     ("signature.set", r#"{"name": "x", "text": "y"}"#, Setup::None),
     ("signature.remove", r#"{"name": "Standard"}"#, Setup::None),
     ("signature.rename", r#"{"from": "Standard", "to": "y"}"#, Setup::None),
@@ -252,6 +263,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("signature.close", "{}", Setup::None),
     ("ui.alwaysDownloadPictures", "{}", Setup::None),
     ("ui.downloadPicturesAutomatically", "{}", Setup::None),
+    ("ui.downloadPicturesFromContacts", "{}", Setup::None),
     ("ui.senderImages", "{}", Setup::None),
     ("ui.desktopAlerts", r#"{"newMail": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
@@ -342,6 +354,13 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
         Setup::Writing => {
             a.execute("mail.new", json!({"to": "alice@example.org", "subject": "Audit lunch"})).unwrap();
             a.execute("compose.attach", json!({"name": "notes.txt", "data": "AAAA"})).unwrap();
+        }
+        Setup::Signed => {
+            // (The sample's account is a local one, which signs nothing.)
+            a.session.mailbox.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+            let key = json!({"format": "smime", "fingerprint": "AB".repeat(32), "label": "Ada"});
+            a.execute("account.setSigning", json!({"account": i.account, "key": key, "always": true})).unwrap();
+            set_up(a, Setup::Writing, i);
         }
         Setup::Meeting => {
             a.execute("ui.openWindow", json!({"new": "meeting", "title": "Review", "attendees": "alice@example.org"})).unwrap();
