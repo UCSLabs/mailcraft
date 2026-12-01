@@ -745,15 +745,16 @@ impl State {
             &["BaseShape", "IncludeMimeContent", "BodyType", "FilterHtmlContent", "ConvertHtmlCodePageToUTF8", "AdditionalProperties"],
         )?;
         Check::required(shape, inside.first().copied().flatten(), "BaseShape")?;
-        // An Exchange 2010 schema knows neither `item:Body` nor `item:TextBody`: a request that
-        // names them is a fault there, not something to answer with an empty page. (The
-        // directory read asks for them only when the version has them — see `Run::takes_body`.)
+        // An Exchange 2010 schema has `item:Body` but no `item:TextBody` ([MS-OXWSCORE] Appendix
+        // C): a request that names the latter is a fault there, not something to answer with an
+        // empty page. (The directory read asks for it only when the version has it — see
+        // `Run::takes_text_body`.)
         if self.exchange2010
             && inside
                 .get(5)
                 .copied()
                 .flatten()
-                .is_some_and(|extra| extra.children.iter().any(|f| matches!(f.attribute("FieldURI"), Some("item:Body" | "item:TextBody"))))
+                .is_some_and(|extra| extra.children.iter().any(|f| matches!(f.attribute("FieldURI"), Some("item:TextBody"))))
         {
             return Err(invalid("the schema has no such property"));
         }

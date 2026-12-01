@@ -558,10 +558,10 @@ fn a_rule_every_other_year_is_refused_rather_than_sent_annual() {
 }
 
 /// A server that only knows the Exchange 2010 schema: the client steps its version down and the
-/// directory read must then leave `item:Body` and `item:TextBody` out — that schema has neither,
-/// and a read naming them fails whole.
+/// directory read must then leave `item:TextBody` out — that schema hasn't it, and a read naming
+/// it fails whole. `item:Body` it has and the read keeps naming it.
 #[test]
-fn a_2010_server_reads_the_directory_without_the_body_properties() {
+fn a_2010_server_reads_the_directory_without_the_plain_text_body() {
     let standin = crate::standin::StandIn::new();
     standin.state().exchange2010 = true;
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();

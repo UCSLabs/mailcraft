@@ -116,8 +116,9 @@ pub struct FindItems {
     /// another mailbox's folder with nothing when it is asked for added properties (Grommunio
     /// does) still gives the items.
     plain: bool,
-    /// Leave the body properties out: a server answering in a schema older than Exchange 2013
-    /// refuses a request naming `item:Body` or `item:TextBody` (see [`crate::Version::has_body`]).
+    /// Leave the plain text body out: a server answering in a schema older than Exchange 2013
+    /// refuses a request naming `item:TextBody` (see [`crate::Version::has_text_body`]). `item:Body`
+    /// is in the schema from Exchange 2007 on and is always asked for.
     no_body: bool,
 }
 
@@ -133,10 +134,11 @@ impl FindItems {
         Self { kind, folder: folder.to_owned(), view: None, offset, max: max.clamp(1, MAX_PAGE), plain: false, no_body: false }
     }
 
-    /// Whether to ask for the body properties (`item:Body`, `item:TextBody`): only when the
-    /// server answers in a schema that has them ([`crate::Version::has_body`]) — a server below
-    /// Exchange 2013 refuses the whole read that names them. Their notes and bodies stay empty
-    /// there; everything else comes through.
+    /// Whether to ask for the plain text body (`item:TextBody`): only when the server answers in
+    /// a schema that has it ([`crate::Version::has_text_body`]) — a server below Exchange 2013
+    /// refuses the whole read that names it. `item:Body` is named whatever the version: the
+    /// schema has had it since Exchange 2007. A plain body comes through on every version; where
+    /// the item only kept an HTML one its text stays empty.
     #[must_use]
     pub fn body(mut self, wants: bool) -> Self {
         self.no_body = !wants;
@@ -208,7 +210,7 @@ impl FindItems {
                 "task:CompleteDate",
             ],
         };
-        let fields = chosen.iter().copied().filter(|uri| !(self.no_body && matches!(*uri, "item:Body" | "item:TextBody")));
+        let fields = chosen.iter().copied().filter(|uri| !(self.no_body && matches!(*uri, "item:TextBody")));
         if !chosen.is_empty() && !self.plain {
             shape = shape
                 .child(fields.fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri))));

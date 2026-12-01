@@ -454,17 +454,19 @@ fn a_page_hands_on_the_servers_next_offset() {
     assert_eq!(bare.next, None, "a server that says nothing leaves the count to us");
 }
 
-/// The body properties came with Exchange 2013's schema; a read that names them against an
-/// older server fails whole, so they may only be asked for when the version has them.
+/// The plain text body came with Exchange 2013's schema; a read that names it against an older
+/// server fails whole, so it is only asked for when the version has it. `item:Body` is in the
+/// schema from Exchange 2007 on and is named either way ([MS-OXWSCORE] Appendix C).
 #[test]
-fn the_body_properties_come_only_with_a_schema_that_has_them() {
+fn the_plain_text_body_comes_only_with_a_schema_that_has_it() {
     let with = FindItems::new(Kind::Tasks, "folder", 0, 100).body(true).element().write();
     assert!(with.contains("FieldURI=\"item:Body\"") && with.contains("FieldURI=\"item:TextBody\""), "{with}");
     let without = FindItems::new(Kind::Tasks, "folder", 0, 100).body(false).element().write();
-    assert!(!without.contains("item:Body"), "no body property for a 2010 schema: {without}");
+    assert!(without.contains("FieldURI=\"item:Body\""), "the body is in the 2007 schema and stays asked for: {without}");
+    assert!(!without.contains("item:TextBody"), "no plain text body for a 2010 schema: {without}");
     assert!(without.contains("item:ReminderIsSet") && without.contains("task:CompleteDate"), "the rest is still asked for: {without}");
     let calendar = FindItems::new(Kind::Calendar, "folder", 0, 100).body(false).element().write();
-    assert!(!calendar.contains("item:Body"), "{calendar}");
+    assert!(calendar.contains("FieldURI=\"item:Body\"") && !calendar.contains("item:TextBody"), "{calendar}");
     assert!(calendar.contains("calendar:Recurrence"), "{calendar}");
 }
 

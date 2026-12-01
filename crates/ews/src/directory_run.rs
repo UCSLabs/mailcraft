@@ -103,11 +103,11 @@ fn stop_line(stop: Stop, out: &mut mailcraft_model::sync::EwsDirectoryResult) {
 }
 
 impl<E: HttpExchange> Run<'_, E> {
-    /// Whether this run may ask for the body properties. Whatever the first request of a run is,
+    /// Whether this run may ask for the plain text body. Whatever the first request of a run is,
     /// the client steps the version down when the server doesn't know it, so by the time any
     /// listing is built the version asked for now is the one the server answers in.
-    fn takes_body(&self) -> bool {
-        self.client.version().has_body()
+    fn takes_text_body(&self) -> bool {
+        self.client.version().has_text_body()
     }
 
     async fn directory(
@@ -374,7 +374,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut masters_complete = false;
         let mut unreadable = false;
         for _ in 0..MAX_PAGES {
-            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), offset, 512).body(self.takes_body());
+            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), offset, 512).body(self.takes_text_body());
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let before = page.items.len();
@@ -431,7 +431,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut seen = std::collections::HashSet::new();
         for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
-            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), 0, 512).view(start, end).body(self.takes_body());
+            let find = directory::FindItems::new(Kind::Calendar, folder.id.as_str(), 0, 512).view(start, end).body(self.takes_text_body());
             let find = if plain { find.plain() } else { find };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             if page.dropped {
@@ -515,7 +515,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut finished = false;
             let mut unreadable = false;
             for _ in 0..MAX_PAGES {
-                let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512).body(self.takes_body());
+                let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512).body(self.takes_text_body());
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();
@@ -561,7 +561,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut finished = false;
             let mut unreadable = false;
             for _ in 0..MAX_PAGES {
-                let find = directory::FindItems::new(Kind::Tasks, folder.id.as_str(), offset, 512).body(self.takes_body());
+                let find = directory::FindItems::new(Kind::Tasks, folder.id.as_str(), offset, 512).body(self.takes_text_body());
                 let find = if mailbox.is_some() { find.plain() } else { find };
                 let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
                 let before = page.items.len();

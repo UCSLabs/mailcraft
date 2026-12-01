@@ -86,10 +86,12 @@ impl Version {
         self >= Self::Exchange2013
     }
 
-    /// Whether a server answering in this version has an item's body among its properties
-    /// (`item:Body`, `item:TextBody`): the schema gained both with Exchange 2013 (the element
-    /// remarks say so), and older ones refuse a request naming them.
-    pub fn has_body(self) -> bool {
+    /// Whether a server answering in this version has an item's plain text body among its
+    /// properties (`item:TextBody`): [MS-OXWSCORE] Appendix C says Exchange 2007 and 2010 do not
+    /// support it, and they refuse a request naming it. `item:Body` itself is in the schema from
+    /// Exchange 2007 on — the appendix names no exception for it — so reads ask for it whatever
+    /// the version.
+    pub fn has_text_body(self) -> bool {
         self >= Self::Exchange2013
     }
 
@@ -192,19 +194,9 @@ impl Element {
         self
     }
 
-    /// The elements directly inside it.
-    pub fn parts(&self) -> &[Element] {
-        &self.children
-    }
-
     /// Its name, with its prefix.
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    /// Its text, as it was set.
-    pub fn text_value(&self) -> &str {
-        &self.text
     }
 
     /// The element as text.
