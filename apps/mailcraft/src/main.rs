@@ -222,12 +222,10 @@ impl eframe::App for App {
         }
         self.3.show(frame);
         let prev = self.0.ui.window;
-        let tracked = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
-        // Started hidden in the tray: don't record the hidden window's default geometry, so it
-        // can't overwrite the user's saved geometry on quit.
-        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
-        let tracked = if self.7 { prev } else { tracked };
-        self.0.ui.window = tracked;
+        // Started hidden in the tray and not shown yet: a hidden window reports no rectangles of
+        // its own, so what would be saved is the size it is drawn at, over the owner's own.
+        let not_shown = self.6.started_hidden();
+        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(not_shown, prev, i.viewport(), i.viewport_rect().size()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
@@ -1894,7 +1892,7 @@ fn main() -> eframe::Result {
                 dialogs,
                 guard,
                 updates,
-                tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc)),
+                tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc), start_hidden),
                 #[cfg(target_os = "macos")]
                 apple_events.connect(&cc.egui_ctx),
                 #[cfg(target_os = "macos")]

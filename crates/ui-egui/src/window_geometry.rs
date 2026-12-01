@@ -57,6 +57,13 @@ impl WindowGeometry {
         Self { position, width: size.x, height: size.y, maximized, monitor }.sanitized().or(prev)
     }
 
+    /// [`Self::track`], except that a window which started hidden and has not been shown yet keeps
+    /// the geometry saved before. Such a window reports no rectangles of its own, so tracking it
+    /// would save the content size it is drawn at and the owner's saved size would be lost.
+    pub fn track_unless_hidden(started_hidden: bool, prev: Option<Self>, info: &egui::ViewportInfo, content_size: egui::Vec2) -> Option<Self> {
+        if started_hidden { prev } else { Self::track(prev, info, content_size) }
+    }
+
     /// `None` for a size that isn't positive and finite. Otherwise the size is clamped to
     /// [`MIN_SIZE`]..=16384, and a position or monitor size that can't be real is dropped.
     pub fn sanitized(self) -> Option<Self> {

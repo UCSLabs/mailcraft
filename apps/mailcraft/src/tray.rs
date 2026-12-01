@@ -148,17 +148,25 @@ pub struct Tray {
     signals: Arc<Signals>,
     hidden: bool,
     can_hide: bool,
+    /// Started hidden in the tray and not shown since: the window's own geometry is not tracked
+    /// and the saved one is kept.
+    started_hidden: bool,
 }
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
-    pub fn new(ctx: &Context, can_hide: bool) -> Self {
+    pub fn new(ctx: &Context, can_hide: bool, started_hidden: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide }
+        Self { backend: None, signals, hidden: false, can_hide, started_hidden }
     }
 
     pub fn available(&self) -> bool {
         self.can_hide && self.signals.online.load(Ordering::Relaxed) && self.backend.as_ref().is_some_and(backend::Backend::ready)
+    }
+
+    /// Whether the window has been hidden since starting and has not been shown yet.
+    pub fn started_hidden(&self) -> bool {
+        self.started_hidden
     }
 
     pub fn show(&mut self, ctx: &Context) {
@@ -169,6 +177,7 @@ impl Tray {
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         ctx.request_repaint();
         self.hidden = false;
+        self.started_hidden = false;
     }
 
     /// After the app's logic: tray actions and existing requests to focus the window (a

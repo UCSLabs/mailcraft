@@ -41,6 +41,19 @@ fn records_the_window_and_restores_it() {
 }
 
 #[test]
+fn a_window_started_hidden_keeps_the_saved_geometry_until_it_is_shown() {
+    // A hidden window reports no rectangles: the content size it is drawn at is all there is.
+    let nothing = egui::ViewportInfo::default();
+    let content = egui::vec2(1440.0, 920.0);
+    assert_eq!(WindowGeometry::track(None, &nothing, content).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
+    // Started hidden and not shown yet: what was saved before stays, default or not.
+    assert_eq!(WindowGeometry::track_unless_hidden(true, Some(saved()), &nothing, content), Some(saved()));
+    assert_eq!(WindowGeometry::track_unless_hidden(true, None, &nothing, content), None);
+    // Shown, so the window's own geometry is tracked again.
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(saved()), &nothing, content).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
+}
+
+#[test]
 fn maximized_keeps_the_normal_size_and_position() {
     let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1040.0));
     let mut i = info(full, egui::vec2(1920.0, 1080.0));

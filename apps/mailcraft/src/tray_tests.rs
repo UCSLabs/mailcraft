@@ -135,7 +135,7 @@ fn badge_is_a_red_circle_in_the_top_left_and_does_not_change_the_rest_of_the_ico
 #[test]
 fn hidden_tray_updates_without_notifications_and_reopening_does_not_acknowledge_unread_mail() {
     let ctx = Context::default();
-    let mut tray = Tray::new(&ctx, true);
+    let mut tray = Tray::new(&ctx, true, false);
     tray.configure(true, |signals| {
         signals.online(true);
         backend::Backend::stand_in()
@@ -180,7 +180,7 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
     for action in ["click", "quit", "trayLost", "optionOff", "notification", "idle"] {
         let ctx = Context::default();
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: ctx.clone() });
-        let mut tray = Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true };
+        let mut tray = Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true, started_hidden: false };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
         match action {
@@ -217,7 +217,7 @@ fn x11_is_only_probed_and_selected_when_the_option_is_on() {
 #[test]
 fn tray_lifetime_follows_the_option_and_discards_old_callbacks() {
     let ctx = Context::default();
-    let mut tray = Tray::new(&ctx, true);
+    let mut tray = Tray::new(&ctx, true, false);
     assert!(tray.backend.is_none());
     tray.configure(false, |_| panic!("disabled must not start a tray"));
     tray.configure(true, |signals| {
@@ -241,7 +241,7 @@ fn tray_lifetime_follows_the_option_and_discards_old_callbacks() {
 #[test]
 fn appkit_hide_tracks_only_tray_closes_and_dock_unhide_ends_them() {
     let ctx = Context::default();
-    let mut tray = Tray::new(&ctx, true);
+    let mut tray = Tray::new(&ctx, true, false);
     // The app hidden through Cmd+H isn't a tray hide, even with the option off.
     tray.after_frame_with_visibility(&ctx, Some(true));
     assert!(!tray.hidden);
@@ -253,4 +253,23 @@ fn appkit_hide_tracks_only_tray_closes_and_dock_unhide_ends_them() {
     assert!(tray.hidden, "the native hide wins over a viewport command queued before it");
     tray.after_frame_with_visibility(&ctx, Some(false));
     assert!(!tray.hidden, "the Dock's unhide ends the tray hide");
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_hidden_start_is_over_once_the_window_is_shown() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true, true);
+    assert!(tray.started_hidden(), "a run started hidden keeps the saved geometry until shown");
+    tray.configure(true, |signals| {
+        signals.online(true);
+        backend::Backend::stand_in()
+    });
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    app.ui.close_to_tray = true;
+    tray.pump(&ctx, &mut app);
+    assert!(tray.started_hidden(), "an available tray leaves the window hidden");
+    tray.signals.send(SHOW);
+    tray.pump(&ctx, &mut app);
+    assert!(!tray.started_hidden(), "showing the window ends the hidden start");
 }
