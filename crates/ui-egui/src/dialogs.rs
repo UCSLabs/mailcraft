@@ -2360,28 +2360,41 @@ pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width:
             .frame(egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 }))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                ui.horizontal(|ui| {
-                    if titled {
-                        ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
-                        if resp.hovered() {
-                            ui.painter().rect_filled(
-                                r,
-                                f32::from(t.control_radius),
-                                if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
-                            );
+                // Its first line: its title (when it has one), as high as the button that closes it.
+                let head = ui
+                    .horizontal(|ui| {
+                        ui.allocate_exact_size(vec2(0.0, 24.0), egui::Sense::hover());
+                        if titled {
+                            ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
                         }
-                        crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
-                        if resp.on_hover_text(tl!("Close")).clicked() {
-                            open = false;
-                        }
-                    });
-                });
+                    })
+                    .response
+                    .rect;
+                // The button that closes it, at the end of that line: as far right as what it holds
+                // reached the frame before (a form wider than it was asked to be moves it). Laid out
+                // first, so that the keyboard comes to it first.
+                let reach = ui.scope_id().with("dialog_reach");
+                let right = ui.data(|d| d.get_temp::<f32>(reach)).unwrap_or(head.max.x).max(head.max.x);
+                let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, head.center().y), vec2(24.0, 24.0));
+                let resp = ui.interact(r, ui.scope_id().with("dialog_close"), egui::Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(r, f32::from(t.control_radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
+                crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+                if resp.on_hover_text(tl!("Close")).clicked() {
+                    open = false;
+                }
                 ui.set_max_width(width);
                 add(ui);
+                let reached = ui.min_rect().max.x;
+                if (reached - right).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(reach, reached));
+                    ui.ctx().request_repaint();
+                }
             });
         return open;
     }
