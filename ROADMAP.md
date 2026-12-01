@@ -123,6 +123,8 @@ Ready and hours left are estimated ([how](#methodology)); the hours come from [`
 | **Agents** | 100% | 0 | Ahead of Outlook: every action is a command with a documented id and parameters, reachable from a CLI, a keyed local control channel and MCP, with a headless mode; what an agent may do is the owner's to allow, an agent names the messages it acts on (#620, #553) and never changes a message the owner is writing (#577) |
 | **Privacy and safety** | 70% | 40–80 | Ahead of Outlook by default: nothing in a message runs or is fetched unless the owner asks for its pictures; passwords and sign-ins are kept only by the operating system's credential store; unencrypted connections to servers are refused. Missing: signing and encrypting mail (gap 16; an OpenPGP signature is already checked where a message is read) |
 
+For writing mail, automatic sentence capitals can be switched off in File › Options › Mail (#1717).
+
 ## Where it is strong
 
 - The engine: every action a command, undoable, with a failed command leaving nothing behind and

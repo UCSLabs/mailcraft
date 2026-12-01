@@ -25,7 +25,7 @@ use crate::MAX_MESSAGE;
 use crate::keys::{self, Budget, Fingerprint, KeyId, PublicKey};
 
 /// The most bytes [`signing_keys`] reads: a large keyring's export.
-const MAX_INPUT: usize = 32 << 20;
+pub(crate) const MAX_INPUT: usize = 32 << 20;
 /// How many certificates (transferable public keys) one call looks at.
 const MAX_CERTIFICATES: usize = 1_024;
 /// How many signing keys one call gives back.

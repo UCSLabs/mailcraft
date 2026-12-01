@@ -140,8 +140,12 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         // holds it again, and never lets it go unsigned, whatever the account's setting has
         // become since (turning Always off doesn't release it; reopening it and turning Sign off
         // does). A message with Sign off is never given one.
-        let required =
-            mb.message(u.message).filter(|m| m.sign != Some(false)).map(|m| decided(mb, m.clone()).sign_with.unwrap_or_else(no_usable_key));
+        // (One held for its encryption is given no signing requirement it didn't have: review of
+        // #1116.)
+        let required = mb
+            .message(u.message)
+            .filter(|m| m.sign != Some(false))
+            .and_then(|m| signing_decided(mb, m.clone()).sign_with.or_else(|| (!u.encrypting).then(no_usable_key)));
         let Ok(m) = mb.message_mut(u.message) else { continue };
         if m.account != account || Some(m.folder) != outbox {
             continue;
@@ -155,14 +159,20 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         // One held already keeps the reason it has; the owner is told all the same, as it
         // didn't go this time either.
         if m.held.is_empty() {
-            m.held = mailcraft_i18n::fmt(lang.t("It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)]);
+            m.held = if u.encrypting {
+                mailcraft_i18n::fmt(lang.t("It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])
+            } else {
+                mailcraft_i18n::fmt(lang.t("It couldn't be Digitally signed: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])
+            };
         }
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
         let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
-        said.push(mailcraft_i18n::fmt(
-            lang.t("'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."),
-            &[("subject", &subject), ("why", &why)],
-        ));
+        let template = if u.encrypting {
+            lang.t("'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held in the Outbox.")
+        } else {
+            lang.t("'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox.")
+        };
+        said.push(mailcraft_i18n::fmt(template, &[("subject", &subject), ("why", &why)]));
     }
     changed
 }
@@ -178,7 +188,13 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
 /// A message with Sign on from an account that can't sign (a JMAP account's, moved into its
 /// Outbox from another account) carries [`no_usable_key`]'s too: its run refuses it, held with
 /// why, rather than sending it unsigned.
-pub fn decided(mb: &Mailbox, mut m: mailcraft_model::Message) -> mailcraft_model::Message {
+pub fn decided(mb: &Mailbox, m: mailcraft_model::Message, now: i64) -> mailcraft_model::Message {
+    // (And, once it is known whom it goes to, what it is Encrypted to.)
+    super::encrypting::decided(mb, signing_decided(mb, m), now)
+}
+
+/// [`decided`]'s signing half alone: the key `m` goes signed with.
+fn signing_decided(mb: &Mailbox, mut m: mailcraft_model::Message) -> mailcraft_model::Message {
     if m.sign_with.is_none()
         && let Some(account) = mb.account(m.account).filter(|a| a.signing.signs(m.sign))
     {

@@ -994,3 +994,182 @@ fn a_draft_asks_for_a_read_receipt_where_the_schema_puts_it() {
     let xml = UpdateItem::draft("ID1", "CK", update).element().write();
     assert!(xml.contains("message:IsReadReceiptRequested") && xml.contains("<t:IsReadReceiptRequested>false<"), "{xml}");
 }
+
+/// An Encrypted message as the host hands it to a run: its body for everybody but the Bcc recipients,
+/// and the message each Bcc recipient has of their own (bodies of a stand-in's: the server reads no
+/// encryption). The recipients of the Bcc line are `bcc`; `to` is who the message itself is for.
+fn encrypted_bcc(to: &[&str], bcc: &[&str]) -> Box<Message> {
+    use mailcraft_model::encrypting::{BlindCopy, EncryptTo, Encryption};
+    let body = |tag: u8| mailcraft_model::Original::new(mailcraft_mime_model::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, tag]).unwrap()).unwrap();
+    let people = |all: &[&str]| all.iter().map(|a| Address::new("", *a)).collect::<Vec<_>>();
+    Box::new(Message {
+        subject: "Rota".into(),
+        from: Address::new("Ada", "ada@example.org"),
+        to: people(to),
+        bcc: people(bcc),
+        date: 1_791_993_600,
+        message_id: "rota@example.org".into(),
+        encrypt: Some(true),
+        encrypt_with: Some(Encryption {
+            format: mailcraft_model::digital_signature::SignatureFormat::Smime,
+            recipients: vec![EncryptTo {
+                address: "zoe@example.org".into(),
+                fingerprint: "AB".into(),
+                key: std::sync::Arc::new(vec![1]),
+                own: false,
+            }],
+            own_address: "ada@example.org".into(),
+        }),
+        original: Some(body(0xAA)),
+        blind_copies: bcc
+            .iter()
+            .enumerate()
+            .map(|(at, a)| BlindCopy { address: (*a).to_string(), original: body(0xB0 + u8::try_from(at).unwrap_or(0)) })
+            .collect(),
+        ..Default::default()
+    })
+}
+
+fn bcc_send(message: Box<Message>) -> EwsMailRequest {
+    EwsMailRequest { sends: vec![SendUp { message: 3, draft: None, mime: Some(message), discard: String::new() }], ..base() }
+}
+
+/// Answers a send that stops the run (the server busy, and nobody to wait for it) from the `after`th
+/// `CreateItem` on.
+struct BusyFrom<'a> {
+    inner: &'a StandIn,
+    after: u32,
+    seen: Cell<u32>,
+}
+
+impl HttpExchange for BusyFrom<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:CreateItem ") || body.contains("<m:CreateItem>") {
+            let at = self.seen.get();
+            self.seen.set(at + 1);
+            if at >= self.after {
+                return std::future::ready(Ok(fault_answer("CreateItem", "ErrorServerBusy")));
+            }
+        }
+        std::future::ready(block_on(self.inner.exchange(request)).unwrap())
+    }
+}
+
+/// A run whose waits are refused: what the server's busy answers stop.
+fn run_refusing_waits<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) -> EwsMailResult {
+    let mut pieces = Vec::new();
+    let cancel = AtomicBool::new(false);
+    let _ = block_on(sync_mail(&client(), exchange, request, &cancel, &mut |_| false, &mut |piece| pieces.push(piece)));
+    let mut all = EwsMailResult::default();
+    for piece in pieces {
+        all.absorb(piece);
+    }
+    all
+}
+
+#[test]
+fn an_encrypted_message_to_bcc_recipients_goes_theirs_first_and_only_the_message_itself_is_filed() {
+    let standin = StandIn::new();
+    let result = run(&standin, &bcc_send(encrypted_bcc(&["zoe@example.org"], &["erin@example.org", "finn@example.org"])));
+    assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
+    assert_eq!(result.sent[0].blind_sent, ["erin@example.org", "finn@example.org"]);
+    let state = standin.state();
+    assert_eq!(state.outgoing.len(), 3);
+    // Erin's, Finn's, then the message itself, each told by its own Encrypted part (CodeRabbit on
+    // #1116): never the message before a Bcc recipient's that may fail.
+    // (Each is one Encrypted part: its body, read back from base64, carries the tag.)
+    let tag_of = |mime: &Vec<u8>| {
+        let text = String::from_utf8_lossy(mime);
+        let body: String = text.split_once("\r\n\r\n").map_or("", |(_, b)| b).chars().filter(|c| !c.is_whitespace()).collect();
+        let bytes = mailcraft_charset::base64::STANDARD.decode(body).unwrap_or_default();
+        [0xB0u8, 0xB1, 0xAA].into_iter().find(|t| bytes.windows(5).any(|w| w == [0x30, 0x03, 0x02, 0x01, *t])).unwrap_or(0)
+    };
+    let order: Vec<u8> = state.outgoing.iter().map(tag_of).collect();
+    assert_eq!(order, [0xB0, 0xB1, 0xAA]);
+    let sent_items = state.folder_id("sentitems").unwrap();
+    assert_eq!(state.items.iter().filter(|i| i.folder == sent_items).count(), 1, "one copy in Sent Items");
+}
+
+#[test]
+fn a_run_stopped_after_a_bcc_message_never_reports_the_message_sent() {
+    // Stopped at the second of three: Erin's went, and the message is neither Sent nor lost.
+    for after in [1, 2] {
+        let standin = StandIn::new();
+        let busy = BusyFrom { inner: &standin, after, seen: Cell::new(0) };
+        let request = bcc_send(encrypted_bcc(&["zoe@example.org"], &["erin@example.org", "finn@example.org"]));
+        let result = run_refusing_waits(&busy, &request);
+        assert!(!result.sent.iter().any(|d| d.outcome == SendOutcome::Sent), "stopped after {after}: {:?}", result.sent);
+        let went: Vec<&String> = result.sent.iter().flat_map(|d| &d.blind_sent).collect();
+        assert_eq!(went.len(), after as usize, "{:?}", result.sent);
+        assert_eq!(standin.state().outgoing.len(), after as usize);
+    }
+}
+
+#[test]
+fn a_send_again_gives_those_who_had_theirs_nothing_more() {
+    let standin = StandIn::new();
+    let mut message = encrypted_bcc(&["zoe@example.org"], &["erin@example.org", "finn@example.org"]);
+    // Erin's went in a run that was stopped: only Finn's is made now, and the message is sent without Erin.
+    message.blind_sent = vec!["erin@example.org".into()];
+    message.blind_copies.retain(|c| c.address != "erin@example.org");
+    let result = run(&standin, &bcc_send(message));
+    assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
+    assert_eq!(result.sent[0].blind_sent, ["finn@example.org"]);
+    let state = standin.state();
+    assert_eq!(state.outgoing.len(), 2, "Finn's and the message itself");
+    let text: Vec<String> = state.outgoing.iter().map(|o| String::from_utf8_lossy(o).into_owned()).collect();
+    assert!(!text.iter().any(|t| t.contains("erin@example.org")), "{text:?}");
+}
+
+#[test]
+fn an_encrypted_message_to_bcc_recipients_alone_goes_and_the_last_of_theirs_is_filed() {
+    let standin = StandIn::new();
+    let result = run(&standin, &bcc_send(encrypted_bcc(&[], &["erin@example.org", "finn@example.org"])));
+    assert_eq!(result.sent[0].outcome, SendOutcome::Sent, "{:?}", result.sent);
+    assert_eq!(result.sent[0].blind_sent.len(), 2);
+    let state = standin.state();
+    assert_eq!(state.outgoing.len(), 2);
+    let sent_items = state.folder_id("sentitems").unwrap();
+    assert_eq!(state.items.iter().filter(|i| i.folder == sent_items).count(), 1);
+}
+
+/// #30 part 7, CodeRabbit on #1116: the clear copies a save whose answer was lost left in Drafts,
+/// found by their marker, are each moved to Deleted Items (never deleted for good); a look that
+/// can't be made is said to be unfinished, to be made again.
+#[test]
+fn the_clear_copies_of_a_marker_are_moved_to_deleted_items() {
+    let standin = StandIn::new();
+    let first = run(&standin, &EwsMailRequest { drafts: vec![draft("mark-7", "Hello")], ..base() });
+    let one = first.drafts[0].id.clone();
+    let two = {
+        let mut state = standin.state();
+        let mut copy = state.item(&one).unwrap().clone();
+        copy.id = state.next_id("item");
+        let id = copy.id.clone();
+        state.items.push(copy);
+        id
+    };
+    let result = run(&standin, &EwsMailRequest { clear_copies: vec!["mark-7".into(), "mark-none".into(), "bad marker".into()], ..base() });
+    assert_eq!(result.cleared.len(), 3);
+    let mut taken = result.cleared[0].taken.clone();
+    taken.sort();
+    let mut both = vec![one, two];
+    both.sort();
+    assert_eq!(taken, both);
+    assert!(!result.cleared[0].unfinished && result.cleared[0].refused == 0);
+    assert!(result.cleared[1].taken.is_empty() && !result.cleared[1].unfinished, "none there");
+    let state = standin.state();
+    let deleted = state.folder_id("deleteditems").unwrap();
+    assert!(state.items.iter().filter(|i| i.marker == "mark-7").all(|i| i.folder == deleted));
+    assert!(state.deletes.iter().all(|d| d == "MoveToDeletedItems"));
+    drop(state);
+    // An answer that doesn't say it holds the last is not taken for all of them.
+    let body = crate::standin::response(
+        "FindItem",
+        &crate::standin_mail::ok_message("FindItem", "<m:RootFolder TotalItemsInView=\"1\"><t:Items/></m:RootFolder>"),
+    );
+    let reply = crate::Reply::parse(body.as_bytes()).unwrap();
+    let (found, whole) = crate::compose::FindDraft::new(None, "mark-7").all(&reply).unwrap();
+    assert!(found.is_empty() && !whole);
+}

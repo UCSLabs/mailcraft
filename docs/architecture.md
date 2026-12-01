@@ -249,8 +249,11 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   the host with sockets does the authorization and passes session tokens in. New Google accounts
   prefer OAuth when the application's registration is configured. A legacy account changes only
   through a successful, explicit same-address conversion; canceled/failed conversion retains its
-  credential and mail. The Google identity token's email must match the account's primary address;
-  Workspace aliases are not resolved and never cause an automatic account rebind. The Desktop
+  credential and mail. An identity token that comes with a Microsoft or Google sign-in or renewal
+  must name the provider as issuer, MailCraft's client id as audience, and be unexpired (five
+  minutes allowed for a fast clock), or the tokens are refused; its signature isn't checked, as it comes
+  straight from the token endpoint over TLS. The Google identity token's email must match the
+  account's primary address; Workspace aliases are not resolved and never cause an automatic account rebind. The Desktop
   registration is application configuration, not a user password or refresh token: its secret
   comes only from the build or process environment and is paired with the effective client ID.
   Only the public client ID has a File → Options override. Registration precedence and the

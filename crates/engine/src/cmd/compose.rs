@@ -761,6 +761,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         attachments,
         in_reply_to: if mode == ComposeMode::Forward { String::new() } else { m.message_id.clone() },
         references: if mode == ComposeMode::Forward { Vec::new() } else { references },
+        // A reply to or forward of an Encrypted message is Encrypted too, unless the owner turns it off (#30 R16).
+        encrypt: super::encrypting::was_encrypted(&m).then_some(true),
         ..Default::default()
     };
     if let Some(sig) = &sig {
@@ -887,12 +889,16 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
     };
     let from = reply_from(s, m);
     let sig = chosen_signature(s, account, &from, None, true);
+    // A forward of an Encrypted message is Encrypted too, as one attachment or several, as a reply
+    // or forward of one is (#30 R16, CodeRabbit on #1116).
+    let encrypt = ids.iter().any(|id| s.mailbox.message(*id).is_some_and(super::encrypting::was_encrypted));
     let mut c = Compose {
         mode: ComposeMode::Forward,
         signature_file_warning: signature_file_warning(s),
         source: Some(focus),
         also: ids.iter().copied().filter(|id| *id != focus).collect(),
         as_attachment: true,
+        encrypt: encrypt.then_some(true),
         account,
         from,
         subject,
@@ -1011,6 +1017,15 @@ fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
     if not_downloaded(&m) {
         return Err(too_large_to_download(&m));
     }
+    // Kept as Encrypted with no bytes of it here (a draft kept Encrypted, or a message sent
+    // Encrypted whose Encrypted bytes didn't come back): what it holds is a note, never the
+    // message, so it is not attached as one (CodeRabbit on #1116).
+    if m.sealed_draft && m.original_bytes().is_none() {
+        return Err(failed!(
+            "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment",
+            subject = subject_of(&m)
+        ));
+    }
     // What is attached goes to other people: a draft's Bcc, the owner's own marks on the
     // message (read, answered, flagged, categorised), and every header kept with it but those
     // known to come from the sender or the servers on the way, stay here.
@@ -1097,11 +1112,13 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if !m.draft {
         return Err(fail("that message isn't a draft"));
     }
-    // Only its headers are here: written over, the server's whole draft would be lost.
-    if m.unfetched {
-        return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
+    // (Some Bcc recipients had theirs from a run that stopped half way: sent again as written anew,
+    // it would go to them a second time, CodeRabbit on #1116.)
+    if !m.blind_sent.is_empty() {
+        return Err(failed!("some Bcc recipients have their copy of this message already, so it can't be written again"));
     }
-    // Open already, it is that one: two of it would each save over the other.
+    // Open already, it is that one: two of it would each save over the other. (One kept Encrypted
+    // and still being written holds what the owner wrote: it is shown.)
     let open = s.all_composing().find(|c| c.draft == Some(m.id)).map(|c| c.id);
     if let Some(open) = open {
         // (An agent's call doesn't take it from behind the owner's.)
@@ -1109,6 +1126,14 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
             s.show_compose(open);
         }
         return Ok(json!({"composing": true, "draft": m.id, "compose": open}));
+    }
+    // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
+    if m.sealed_draft {
+        return Err(fail(super::encrypting::SEALED_DRAFT));
+    }
+    // Only its headers are here: written over, the server's whole draft would be lost.
+    if m.unfetched {
+        return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
     let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m) })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
@@ -1130,6 +1155,11 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     }
     if !is_owners(s, &m.from.email) {
         return Err(fail("only a message you sent can be sent again"));
+    }
+    // An Encrypted message that was sent is kept as the Encrypted message: its text can't be had
+    // here until decrypting is built (part 6), and a new message made of it would be empty.
+    if super::encrypting::was_encrypted(&m) {
+        return Err(fail("this message was Encrypted when it was sent, and can't be sent again from here until MailCraft can decrypt"));
     }
     if m.unfetched || m.incomplete || not_downloaded(&m) {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
@@ -1272,6 +1302,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         follow_up: m.follow_up.filter(|f| f.if_no_reply).map(|f| if f.days > 0 { FollowUpPlan::Days(f.days) } else { FollowUpPlan::At(f.at) }),
         read_receipt: asked_receipt(m),
         sign: m.sign,
+        encrypt: m.encrypt,
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -1309,6 +1340,18 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         _ => None,
     };
     let warning = swap.as_ref().map(|_| signature_file_warning(s));
+    // A message that would go Encrypted by its account's own setting stays to be Encrypted when it
+    // is moved to another account: never sent in the clear by a change of From alone, whoever
+    // made it (review of #1116). The owner turns Encrypt off themselves if they mean to.
+    // (Not when the new account would encrypt it by its own setting too: that setting goes on
+    // governing it. Judged on the message as this call leaves it, its recipients changed too.)
+    let encrypts = |s: &Session, c: &Compose| {
+        matches!(
+            crate::cmd::encrypting::will_encrypt(s, c),
+            crate::cmd::encrypting::Will::Encrypted { .. } | crate::cmd::encrypting::Will::Conflict { .. } | crate::cmd::encrypting::Will::Refused(_)
+        )
+    };
+    let was_encrypted = account.is_some_and(|a| a != was_account) && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
     let c = compose_mut(s)?;
     let before = c.clone();
     if let Some(sig) = swap {
@@ -1346,6 +1389,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(from) = from {
         c.from = from;
     }
+    if was_encrypted {
+        let after = c.clone();
+        if !encrypts(s, &after) {
+            compose_mut(s)?.encrypt = Some(true);
+        }
+    }
+    let c = compose_mut(s)?;
     if *c != before {
         c.dirty = true;
     }
@@ -1878,6 +1928,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
         importance: c.importance,
         read_receipt: c.read_receipt,
         sign: c.sign,
+        encrypt: c.encrypt,
         follow_up: c.follow_up.map(|plan| {
             let (at, days) = match plan {
                 FollowUpPlan::Days(d) => (now.saturating_add(i64::from(d).saturating_mul(86_400)), d),
@@ -2069,6 +2120,21 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // choice for this message (#30 R16a): signed with the key the account signs with, or refused
     // here, never sent unsigned.
     m.sign_with = super::signing::will_sign(s, &c).map_err(super::signing::send_refused)?;
+    // And what it is Encrypted to, or why it can't be: a recipient with no key stops the send and
+    // is named, never sent in the clear (R18).
+    match super::encrypting::will_encrypt(s, &c) {
+        super::encrypting::Will::Encrypted { to, .. } => {
+            m.encrypt_with = Some(to);
+            // Decided: a change of the account's setting before it goes doesn't take it back, and
+            // a key gone by then holds it rather than sending it in the clear.
+            m.encrypt = Some(true);
+        }
+        other => {
+            if let Some(e) = super::encrypting::send_refused(&other) {
+                return Err(e);
+            }
+        }
+    }
     // An account that sends its mail queues the message for the next Send/Receive; a local one
     // has nowhere to send it, so it is filed as sent (and delivered to local accounts it names).
     let queued = account.kind.sends_mail();
@@ -2099,10 +2165,11 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // saved here does, so that it is the owner's to send and never taken for mail the server
     // itself put in the Outbox (`graph_send::from_server`).
     let now = u64::try_from(s.now()).unwrap_or_default();
+    let tag = s.mailbox.draft_tag();
     if let Ok(going) = s.mailbox.message_mut(id)
         && let Some(sd) = going.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
-        sd.marker = super::graph_drafts::marker(id, now);
+        sd.marker = super::graph_drafts::marker(&tag, id, now);
     }
     if !queued {
         s.mailbox.mark_answered(id);
@@ -2173,7 +2240,35 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         (m.server, m.server_draft, m.uid, m.synced) = (old.server.clone(), old.server_draft.clone(), old.uid, old.synced);
         (m.read, m.flag, m.flag_due, m.categories, m.pinned) = (old.read, old.flag, old.flag_due, old.categories.clone(), old.pinned);
     }
-    let graph = s.mailbox.keeps_drafts_on_server(m.account);
+    // A draft that is to be Encrypted stays on this computer, on every kind of account: what a
+    // server would be given of it is its clear text (R20). Here it is kept Encrypted to the owner's
+    // own key (what is kept of it is the Encrypted message, which can't be opened to edit until
+    // decrypting is built, part 6); where the host can't, it is kept as it was written, and the
+    // window says so. A clear copy an earlier save put on a server (in this account or the one it
+    // was written from before) is deleted there as a discarded draft is, and the draft made here
+    // again as a draft of this computer's alone; should it not be taken out here, it stays in Drafts
+    // as it is, and the window says so: never forgotten here while the server still has it.
+    m.local_only = super::encrypting::keeps_draft_here(s, &c);
+    let graph = s.mailbox.keeps_drafts_on_server(m.account) && !m.local_only;
+    let mut away_from_server = false;
+    let mut sealed = None;
+    if m.local_only {
+        away_from_server = old.as_ref().is_some_and(|o| !o.local_only && (o.server.is_some() || o.uid != 0));
+        // (Its marker stays when the server may have a copy this computer never heard of, a save
+        // whose answer never came: that copy is looked for by it, across a restart too, until it is
+        // found and taken away or found not to be there. Nothing else of the server's is kept.
+        // CodeRabbit on #1116.)
+        let leftover = m
+            .server_draft
+            .take()
+            .filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty())
+            .map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
+        (m.server_draft, m.sealed_draft) = (leftover, false);
+        if away_from_server {
+            (m.server, m.uid, m.synced) = (None, 0, None);
+        }
+        sealed = Some(super::encrypting::seal_draft(s, &mut m).is_ok());
+    }
     if graph {
         // Begun as an answer to, or a forward of, a message its server has: made there as one.
         // Not a forward as an attachment: made as a forward, it would have the source's files
@@ -2190,6 +2285,25 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
                 Some(DraftOf { id, kind })
             });
         let mut sd = m.server_draft.take().unwrap_or_else(|| ServerDraft { of, ..Default::default() });
+        // Kept here until now, its marker still finding a clear copy an earlier save may have left:
+        // saved in the clear, it goes up with a marker of its own, the old one looked for by the
+        // mailbox's list (this draft never taken for that copy, CodeRabbit on #1116).
+        if let Some(was) = old.as_ref().filter(|o| o.local_only && !sd.marker.is_empty()).map(|o| o.id) {
+            let now = s.now();
+            super::graph_drafts::add_marker(
+                &mut s.mailbox,
+                m.account,
+                std::mem::take(&mut sd.marker),
+                now.saturating_add(mailcraft_model::sync::LATE_SAVE),
+            );
+            // (Made from the time, which may be the same second: never one still looked for.)
+            let (tag, seed) = (s.mailbox.draft_tag(), u64::try_from(now).unwrap_or_default());
+            let listed = |marker: &String| s.mailbox.clear_markers.iter().any(|c| c.marker == *marker);
+            sd.marker = (1..=mailcraft_model::sync::MAX_CLEAR_MARKERS as u64 + 1)
+                .map(|n| super::graph_drafts::marker(&tag, was, seed.wrapping_add(n)))
+                .find(|marker| !listed(marker))
+                .unwrap_or_default();
+        }
         // A draft the server had from elsewhere, edited here for the first time: what the server
         // had is what it was before.
         if sd.synced.is_none()
@@ -2199,28 +2313,47 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         sd.pending = true;
         sd.saves = sd.saves.saturating_add(1);
+        // Saved again: a clear copy is looked for afresh once it goes Encrypted again.
+        sd.clear_looked = false;
         m.server_draft = Some(sd);
     }
+    // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
+    // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
+    // beside the new one.)
+    let replaced = match old.as_ref().map(|o| o.id) {
+        Some(d) if away_from_server => s.mailbox.remove_message(d).is_ok(),
+        _ => false,
+    };
+    let earlier_copy = away_from_server.then_some(replaced);
     let id = match old.as_ref().map(|o| o.id) {
-        Some(d) => {
+        Some(d) if !replaced && !away_from_server => {
             m.id = d;
             *s.mailbox.message_mut(d)? = m;
             d
         }
-        None => s.mailbox.add_message(m)?,
+        _ => s.mailbox.add_message(m)?,
     };
     let now = u64::try_from(s.now()).unwrap_or_default();
+    let tag = s.mailbox.draft_tag();
     if let Ok(m) = s.mailbox.message_mut(id)
         && let Some(sd) = m.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
-        sd.marker = super::graph_drafts::marker(id, now);
+        sd.marker = super::graph_drafts::marker(&tag, id, now);
     }
     let c = compose_mut(s)?;
     c.draft = Some(id);
+    c.draft_sealed = sealed;
+    if earlier_copy.is_some() {
+        c.clear_copy_deleted = earlier_copy;
+    }
     c.autosaved = autosaved;
     // (Whoever saved it, what the owner wrote in it stays theirs until it is closed, #494.)
     c.dirty = false;
-    Ok(json!({"draft": id}))
+    match earlier_copy {
+        // A copy saved before Encrypt was on, in the clear, is still on the server (#30 part 7).
+        Some(false) => Ok(json!({"draft": id, "clearCopyLeft": true})),
+        _ => Ok(json!({"draft": id})),
+    }
 }
 
 fn close(s: &mut Session, v: &Value) -> CmdResult {

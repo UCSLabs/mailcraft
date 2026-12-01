@@ -131,6 +131,10 @@ pub struct ServerDraft {
     /// (#611), wherever it lies.
     #[serde(skip_serializing_if = "is_false")]
     pub theirs: bool,
+    /// A clear copy of it in the server's Drafts, made by a save whose answer never came back, was
+    /// looked for once, after it was sent or queued Encrypted (#30 part 7): not looked for again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub clear_looked: bool,
 }
 
 impl ServerDraft {
@@ -386,4 +390,8 @@ pub struct SendDone {
     /// takeaway is queued as an ordinary delete; the send is not made again.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub draft_left: String,
+    /// The Bcc recipients of an Encrypted message whose message of their own went in this run
+    /// (#30 part 7), whatever became of the rest: a send again gives them nothing more.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blind_sent: Vec<String>,
 }
