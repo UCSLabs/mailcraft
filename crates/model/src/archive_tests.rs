@@ -335,3 +335,16 @@ fn moves_awaiting_their_copy_are_forgotten_with_the_account_they_went_into() {
     mb.remove_account(owner).unwrap();
     assert!(mb.moved_across.is_empty());
 }
+
+/// The archive lives on its owner's server and its owner's run reads its directory: nothing of
+/// its own is kept there, so it must not pass the predicates that make an account a place for
+/// to-dos or contacts — an Exchange server kind would otherwise offer it as one and the entries
+/// would stay on this computer, since no run uploads an archive's (#2109 review).
+#[test]
+fn the_archive_keeps_no_tasks_and_no_contacts() {
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    assert!(mb.account(owner).is_some_and(|a| a.keeps_tasks()), "the owner's server keeps to-dos");
+    assert!(mb.account(archive).is_some_and(|a| a.kind == AccountKind::Exchange && !a.keeps_tasks()));
+    assert!(mb.account(archive).is_some_and(|a| !a.keeps_contacts()));
+}

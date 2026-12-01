@@ -41,6 +41,7 @@ mod compose_subject_tests;
 #[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
+pub mod contacts_opened;
 pub mod contacts_remote;
 #[cfg(test)]
 mod conversation_thread_tests;
@@ -59,6 +60,7 @@ pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
 mod encrypting_tests;
+pub mod ews_directory;
 mod ews_down;
 pub mod ews_mail;
 mod ews_up;
@@ -153,6 +155,7 @@ pub mod picture;
 mod picture_tests;
 #[cfg(test)]
 mod protected_moves_tests;
+pub mod public_folders;
 #[cfg(test)]
 mod quote_tests;
 #[cfg(test)]
@@ -261,6 +264,8 @@ pub fn registry() -> Registry {
     v.extend(calendar_extra::specs());
     v.extend(calendar_opened::specs());
     v.extend(calendar_subscribed::specs());
+    v.extend(contacts_opened::specs());
+    v.extend(public_folders::specs());
     v.extend(calendar_settings::specs());
     v.extend(zones::specs());
     v.extend(people::specs());
@@ -292,6 +297,7 @@ pub fn registry() -> Registry {
     v.extend(ews_mail::specs());
     v.extend(dav_account::specs());
     v.extend(dav_sync::specs());
+    v.extend(ews_directory::specs());
     v.extend(zimbra_mail::specs());
     v.extend(shared::specs());
     v.extend(graph_switch::specs());

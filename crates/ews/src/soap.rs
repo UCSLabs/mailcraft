@@ -86,6 +86,15 @@ impl Version {
         self >= Self::Exchange2013
     }
 
+    /// Whether a server answering in this version has an item's plain text body among its
+    /// properties (`item:TextBody`): [MS-OXWSCORE] Appendix C says Exchange 2007 and 2010 do not
+    /// support it, and they refuse a request naming it. `item:Body` itself is in the schema from
+    /// Exchange 2007 on — the appendix names no exception for it — so reads ask for it whatever
+    /// the version.
+    pub fn has_text_body(self) -> bool {
+        self >= Self::Exchange2013
+    }
+
     /// Its place in [`Version::ALL`].
     pub(crate) fn index(self) -> u8 {
         match self {
@@ -164,11 +173,6 @@ impl Element {
         Self { name: clean_name(name), ..Self::default() }
     }
 
-    /// Its name, as it is written (`m:MoveItem`).
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-
     /// With the attribute `name` set to `value`.
     #[must_use]
     pub fn attr(mut self, name: &str, value: &str) -> Self {
@@ -188,6 +192,11 @@ impl Element {
     pub fn child(mut self, child: Element) -> Self {
         self.children.push(child);
         self
+    }
+
+    /// Its name, with its prefix.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// The element as text.

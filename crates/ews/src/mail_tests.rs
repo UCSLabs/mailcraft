@@ -738,3 +738,74 @@ fn a_run_is_called_off_before_its_next_request() {
     assert_eq!(pieces.len(), 1);
     assert!(last(&pieces).stopped && standin.state().requests.is_empty());
 }
+
+/// The stand-in, with the directory's item reads turned down. Mail never asks `FindItem`, so
+/// only the calendar, contacts and to-do part of a run sees this answer.
+struct BrokenDirectoryItems(StandIn);
+
+impl crate::http::HttpExchange for BrokenDirectoryItems {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if String::from_utf8_lossy(request.body()).contains("<m:FindItem") {
+            let body = crate::standin::response(
+                "FindItem",
+                r#"<m:FindItemResponseMessage ResponseClass="Error"><m:MessageText>no</m:MessageText><m:ResponseCode>ErrorInvalidRequest</m:ResponseCode></m:FindItemResponseMessage>"#,
+            );
+            return Ok(crate::http::HttpResponse::new(200, body.into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// A directory read that came back with a problem is said with the directory; the mail read of
+/// the same run keeps its "whole" — it is what lets the mailbox drop what the server lacks — and
+/// carries none of the directory's errors.
+#[test]
+fn a_failed_directory_read_leaves_the_mail_read_whole() {
+    let request = EwsMailRequest {
+        directory: Some(Box::new(mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() })),
+        ..request()
+    };
+    let server = BrokenDirectoryItems(StandIn::new());
+    let mut pieces = Vec::new();
+    block_on(sync_mail(&client(), &server, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    let directory = pieces.iter().find(|piece| piece.directory.is_some()).expect("a piece with the directory result");
+    let nested = directory.directory.as_ref().unwrap();
+    assert!(!nested.whole() && !nested.errors.is_empty(), "the directory tells its own problem: {:?}", nested.errors);
+    let last = pieces.last().unwrap();
+    assert!(!last.partial, "the mail's own result comes last");
+    assert!(last.errors.is_empty(), "none of the directory's errors reach the mail result: {:?}", last.errors);
+    assert!(last.whole, "a failed directory read must not hold back the mail sweep");
+}
+
+/// The stand-in, pressing the stop button the moment the directory's first folder read arrives.
+struct CancelDuringDirectory {
+    standin: StandIn,
+    cancel: std::sync::Arc<AtomicBool>,
+}
+
+impl crate::http::HttpExchange for CancelDuringDirectory {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        // Mail reads folders by id; only the directory asks for the contacts folder by name.
+        if String::from_utf8_lossy(request.body()).contains("Id=\"contacts\"") {
+            self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.standin.exchange(request).await
+    }
+}
+
+/// A stop pressed while the directory was being read: the directory run just ends there, and the
+/// terminal result must say the run was stopped — not that it finished.
+#[test]
+fn a_stop_pressed_during_the_directory_part_stops_the_run() {
+    let request = EwsMailRequest {
+        directory: Some(Box::new(mailcraft_model::sync::EwsDirectoryRequest { contacts: true, from: 1, to: 2_000_000_000, ..Default::default() })),
+        ..request()
+    };
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let server = CancelDuringDirectory { standin: StandIn::new(), cancel: cancel.clone() };
+    let mut pieces = Vec::new();
+    block_on(sync_mail(&client(), &server, &request, &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    let last = pieces.last().unwrap();
+    assert!(!last.partial, "the terminal result still comes");
+    assert!(last.stopped, "a run called off during its directory part says so: {last:?}");
+}

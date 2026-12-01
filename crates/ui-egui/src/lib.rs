@@ -132,6 +132,7 @@ mod drag_pointer_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+pub mod ews_calendar;
 #[cfg(test)]
 mod ews_info_tests;
 pub mod ews_mail;
@@ -248,6 +249,7 @@ pub mod platform;
 #[cfg(test)]
 mod platform_tests;
 mod problem_log;
+mod public_folders;
 pub mod reading;
 mod recent_attachments;
 mod reminder_dialog;
@@ -496,6 +498,10 @@ pub struct Services {
     /// thread, waking the UI with the answer. Absent where no host does (the browser): Check
     /// Names then matches the contacts alone ([`check_names`]).
     pub ews_resolve: Option<Box<dyn Fn(check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
+    /// The same host: read an Exchange server account's calendars alone, for the days the owner
+    /// went to (`mailcraft_ews::sync_directory` with a calendar-only request, #1274). Absent where
+    /// no host does: the calendar is then read at Send/Receive only ([`ews_calendar`]).
+    pub ews_calendar: Option<Box<dyn Fn(ews_calendar::EwsCalendarJob) -> Receiver<mailcraft_model::sync::EwsDirectoryResult>>>,
     /// Desktop: set an Exchange server account up on a background thread (#252, E7), once the owner
     /// has pressed Connect and not before: find the server unless its address is given, ask the
     /// owner (through the job's answers) before the sign-in goes to a host outside the domain, and
@@ -1940,6 +1946,8 @@ pub struct MailApp {
     pub(crate) server_searching: server_search::ServerSearching,
     /// Keeping the calendar current between Send/Receive runs ([`calendar_sync`]).
     calendar: calendar_sync::CalendarSync,
+    /// Reading an Exchange server account's calendar for the days on screen ([`ews_calendar`]).
+    ews_calendar: ews_calendar::EwsCalendar,
     /// The next sign-in for Microsoft Graph also asks for the Favorites' permissions.
     favorites_next: bool,
     /// With `sync_next`: the shared mailbox that is read once the page is answered
@@ -2332,6 +2340,7 @@ impl MailApp {
             fetching: Default::default(),
             server_searching: Default::default(),
             calendar: Default::default(),
+            ews_calendar: Default::default(),
             favorites_next: false,
             shared_next: None,
             sync_next: false,
@@ -3096,6 +3105,12 @@ impl MailApp {
         // given to the new (#209).
         if let (Ok(_), Some(before)) = (&r, &edited) {
             self.drop_changed_dav_secrets(before);
+            // The Exchange calendar server is such a server too: the days its old endpoint
+            // answered with say nothing about the new one's, and a read in flight was asked of
+            // the old server.
+            if self.session.mailbox.account(before.id).is_some_and(|after| before.ews != after.ews) {
+                self.ews_calendar_endpoint_changed(before.id);
+            }
         }
         // End a request as soon as its credential identity changes, using the same check as
         // poll_sign_in even when the storage key remains the same.
@@ -3130,6 +3145,11 @@ impl MailApp {
                 // What it had for a calendar and contacts server that it doesn't now (or not for
                 // long): the same clean-up as the change that made it.
                 self.drop_changed_dav_secrets(&was_account);
+                // The Exchange calendar server too: the days the other endpoint answered with
+                // are not this one's, and a read in flight was asked of the other server.
+                if self.session.mailbox.account(account).is_some_and(|after| was_account.ews != after.ews) {
+                    self.ews_calendar_endpoint_changed(account);
+                }
                 if self.session.mailbox.account(account).map(keys) != Some(was) {
                     self.passwords.remove(&account);
                     self.tokens.remove(&account);
@@ -4541,6 +4561,11 @@ impl MailApp {
             // called off (`graph_fetch`), and a switch to Graph (its copy, its backup) is
             // forgotten.
             self.clear_jobs_on_replace();
+            // Reading an Exchange server account's calendar is the old mailbox's too: its read
+            // cache is keyed by account id, which another mailbox may reuse (#503), and a read
+            // in flight was asked under the old one.
+            self.ews_calendar_stop();
+            self.ews_calendar = Default::default();
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();
@@ -5835,6 +5860,8 @@ impl MailApp {
             self.subscribed_tick();
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
+            // An Exchange server account's calendar for the days the owner went to (#1274).
+            self.ews_calendar_tick(ctx);
             // The tasks by themselves, after the calendar ([`task_sync`]).
             self.tasks_tick(ctx);
             // The rules on the servers by themselves, after the tasks ([`rule_sync`]).

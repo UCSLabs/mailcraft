@@ -312,7 +312,13 @@ fn local_times(start: Timestamp, end: Timestamp, all_day: bool, offset_at: &dyn 
             }
             // A server that names a midnight somewhere instead: the midnight nearest to it here.
             let here = local(instant);
-            if here.hour >= 12 { here.date.add_days(1) } else { here.date }
+            if here.seconds_of_day() == 0 {
+                here.date
+            } else if here.hour >= 12 {
+                here.date.add_days(1)
+            } else {
+                here.date
+            }
         };
         let first = day(start);
         // At least one day; the end is the midnight after the last.
@@ -737,6 +743,7 @@ pub fn contact_from_remote(remote: &RemoteContact) -> Contact {
         birthday: remote.birthday,
         notes: remote.notes.clone(),
         categories: remote.categories.clone().unwrap_or_default(),
+        uid: remote.uid.clone(),
         origin: Origin { account: 0, id: remote.id.clone(), change_key: remote.change_key.clone(), ..Default::default() },
         ..Default::default()
     }
@@ -842,7 +849,7 @@ pub(crate) fn room_for_change(mailbox: &Mailbox) -> Result<(), CmdError> {
 
 /// A mark for a new event ([`EventChange::token`]), in the shape of a GUID: no two the same,
 /// whenever and wherever they were made.
-fn new_token(event: Id, salt: u64) -> String {
+pub(crate) fn new_token(event: Id, salt: u64) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let mix = |mut x: u64| {
         x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -1439,7 +1446,13 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
             calendar,
             cancel,
             response: if change.kind == EventChangeKind::Respond { change.response } else { Response::None },
-            send: (change.kind == EventChangeKind::Respond || forwards) && change.send,
+            // The owner said to tell people: with an answer, a forwarded meeting, and with any
+            // change to a meeting that has people invited — a new one gets its invitations, an
+            // update its updates, when the owner wants them sent (as Graph does by its own rules).
+            send: change.send
+                && (change.kind == EventChangeKind::Respond
+                    || forwards
+                    || (matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update) && meeting)),
             comment: if said { change.comment.clone() } else { String::new() },
             proposed: change.proposed.filter(|_| proposes),
             to: if forwards && change.send { change.to.clone() } else { Vec::new() },

@@ -31,11 +31,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, LONGEST_WAIT,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, wait_after,
+    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, keep_ews_overflow, keep_graph_overflow, wait_after,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
-use mailcraft_model::{AccountChoice, Contact, Id, Mailbox, Origin};
+use mailcraft_model::{AccountChoice, AccountKind, Contact, Id, Mailbox, Origin};
 use serde_json::{Value, json};
 
 use super::remote::{Merged, contact_from_remote, owner};
@@ -416,8 +416,13 @@ fn retry_state(change: &ContactChange) -> (u32, i64, bool, String) {
 ///   it twice changes nothing the second time. Nothing is changed when this returns an error.
 pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Result<Merged, CmdError> {
     let owner = owner(mailbox, download.account, &download.email)?;
-    // (Microsoft Graph keeps only so many of a contact's addresses and numbers.)
-    let (account, graph) = (owner.id, owner.contacts_in_graph());
+    // (Microsoft Graph and an Exchange server keep only so many of a contact's addresses and
+    // numbers; what has no place stays here — [`keep_graph_overflow`], [`keep_ews_overflow`].)
+    let (account, overflow) = match (owner.id, owner.contacts_in_graph(), owner.kind) {
+        (id, true, _) => (id, Some(keep_graph_overflow as fn(&mut Contact, &Contact) -> Contact)),
+        (id, false, AccountKind::Exchange) => (id, Some(keep_ews_overflow as fn(&mut Contact, &Contact) -> Contact)),
+        (id, _, _) => (id, None),
+    };
     let (folder, folder_changed) = take_folder(mailbox, account, download.folder.as_ref())?;
     let mut merged = Merged { checked: folder_changed, ..Merged::default() };
     let queue = mailbox.contact_changes.clone();
@@ -457,10 +462,10 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 // it had.
                 let had = waiting.and_then(|c| c.base.as_deref()).map_or(&old.categories, |base| &base.categories).clone();
                 keep_local(&mut fresh, &old, false);
-                // What Graph has no place for (a fourth address, another mobile number) stays here.
-                // (The server's copy then has those that still have no place there: one that has
-                // a place now is a change to send.)
-                let mut server = graph.then(|| mailcraft_model::contact_sync::keep_graph_overflow(&mut fresh, &old));
+                // What the server has no place for (a fourth address, another mobile number)
+                // stays here. (The server's copy then has those that still have no place there:
+                // one that has a place now is a change to send.)
+                let mut server = overflow.map(|keep| keep(&mut fresh, &old));
                 if remote.categories.is_none() {
                     fresh.categories.clone_from(&had);
                     if let Some(server) = server.as_mut() {
@@ -526,8 +531,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                     merged.skipped += 1;
                 }
                 Some(twin) => {
-                    let server = match mailbox.contact(twin).cloned() {
-                        Some(here) if graph => mailcraft_model::contact_sync::keep_graph_overflow(&mut fresh, &here),
+                    let server = match mailbox.contact(twin).cloned().zip(overflow) {
+                        Some((here, keep)) => keep(&mut fresh, &here),
                         _ => fresh,
                     };
                     let _ = note_contact(mailbox, twin, Some(server));
