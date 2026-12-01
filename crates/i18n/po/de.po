@@ -7571,8 +7571,8 @@ msgstr "Wichtigkeit ist"
 msgid "Importance:"
 msgstr "Wichtigkeit:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Important"
 msgstr "Wichtig"
@@ -11298,6 +11298,12 @@ msgstr "Normal"
 #, fuzzy
 msgid "Normal Importance"
 msgstr "Normale Wichtigkeit"
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "Not Important"
+msgstr "Nicht wichtig"
 
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
