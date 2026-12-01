@@ -1705,7 +1705,9 @@ fn main() -> eframe::Result {
     let start_hidden = false;
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
     let close_to_tray = close_to_tray || start_hidden;
-    let restored = if start_hidden { None } else { prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized) };
+    // Restored even when starting hidden: the window is made at the size and place the owner left
+    // it, so the first show from the tray opens there rather than at a default size.
+    let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
     }
