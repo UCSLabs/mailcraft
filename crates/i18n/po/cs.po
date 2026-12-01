@@ -1025,10 +1025,15 @@ msgstr ""
 "účtu"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Nastavení účtu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Account information"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1213,8 +1218,8 @@ msgstr "Přidat úkol do {address} (počká zde, dokud nebude povolen To Do)"
 msgid "Add a title"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Přidat účet"
@@ -3735,6 +3740,11 @@ msgstr "Vyberte absolutní místní cestu k souboru podpisu."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "Zvolit výchozí podpisy"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Choose the account this page is about"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8621,6 +8631,21 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "Odstraní se s ním jeho zprávy, přílohy, nastavení a zapamatované přihlášení a také kalendář, kontakty, úkoly a pracovní doba, které přišly z jeho serveru."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -9493,6 +9518,11 @@ msgid "Mail moves and copies between a shared mailbox and its own account's mail
 msgstr "Pošta se přesouvá a kopíruje jen mezi sdílenou poštovní schránkou a poštovními schránkami jejího vlastního účtu: přesuňte ji tam, nebo do složky v tomto počítači"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Mail on This Computer"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Mail on the servers is not touched."
@@ -9896,6 +9926,11 @@ msgstr "Podpis vytvoříte tlačítkem Nový."
 #, fuzzy
 msgid "Make an Item from a Message"
 msgstr "Vytvořit položku ze zprávy"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Make and change your signatures"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12431,6 +12466,11 @@ msgid "Older"
 msgstr "Starší"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -12921,6 +12961,11 @@ msgstr "Pod tímto účtem otevřít poštovní schránku vaší organizace, ke 
 #, fuzzy
 msgid "Open a message you sent as a new one"
 msgstr "Otevřít odeslanou zprávu jako novou"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Open a shared mailbox under this account"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -15127,7 +15172,7 @@ msgid "Rule Changes to Send"
 msgstr "Změny pravidel k odeslání"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Pravidla"
@@ -16531,6 +16576,11 @@ msgid "Shared Calendars"
 msgstr "Sdílené kalendáře"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Shared Mailboxes"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -17199,7 +17249,7 @@ msgid "Signature from File"
 msgstr "Podpis ze souboru"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "Podpisy"
@@ -17485,6 +17535,11 @@ msgstr "Seřadit"
 #, fuzzy
 msgid "Sort by"
 msgstr "Řadit podle"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19485,6 +19540,11 @@ msgstr "Jméno, které příjemci vidí; když je prázdné, vaše vlastní"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "Název, který si kalendář dává sám"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -23361,6 +23421,11 @@ msgstr "Vaše poštovní schránka byla opravena"
 #, fuzzy
 msgid "Your name"
 msgstr "Vaše jméno"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

@@ -646,7 +646,7 @@ fn file_info_shows_the_server_the_user_name_the_sign_in_and_the_trusted_certific
     let (mut a, id) = trusting(&host);
     a.session.mailbox.account_mut(id).unwrap().ews.as_mut().unwrap().username = "CORP\\ada".into();
     a.ews_signed_in.insert(id, "ntlm".into());
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "info", "account": id})).unwrap();
     let mut h = window(a);
     // (The card's own line is painted, not a label: read it as the card does.)
     let card = crate::backstage::account_detail(h.state(), h.state().session.mailbox.account(id).unwrap());
@@ -674,7 +674,7 @@ fn file_info_before_any_run_and_with_a_certificate_waiting() {
     let (mut a, id) = trusting(&host);
     a.session.mailbox.account_mut(id).unwrap().ews.as_mut().unwrap().trusted.clear();
     a.ews_certificate.insert(id, "cd".repeat(32));
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "info", "account": id})).unwrap();
     let mut h = window(a);
     assert!(says(&h, "User name: ada@example.org") && says(&h, "Signs in with: not known until the first Send/Receive"));
     let card = crate::backstage::account_detail(h.state(), h.state().session.mailbox.account(id).unwrap());

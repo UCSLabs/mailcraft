@@ -962,6 +962,9 @@ pub struct UiState {
     /// The page of File › Options in view in the card look (`general`, `mail`, `appearance`…:
     /// [`backstage::OPTION_PAGES`]).
     pub options_page: String,
+    /// The account File › Info shows in the card look, which shows one at a time (`None`: the
+    /// first; one since removed is the first too: [`backstage::info_account`]).
+    pub info_account: Option<mailcraft_model::Id>,
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
@@ -1140,6 +1143,7 @@ impl Default for UiState {
             backstage: false,
             backstage_page: "info".into(),
             options_page: "general".into(),
+            info_account: None,
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
             theme: theme::Appearance::default(),
@@ -1254,7 +1258,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.backstage",
         "File",
         "Ribbon",
-        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced"} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all). Answers {"value", "page", "section"}"#,
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all); `account` opens File › Info on that account (the card look shows one account at a time; Classic Light lists them all). Answers {"value", "page", "section", "account"}"#,
     ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     (
@@ -3176,8 +3180,17 @@ impl MailApp {
                     self.ui.options_page = section.to_string();
                     self.ui.backstage_page = "options".into();
                 }
+                // The account File › Info shows: it opens there.
+                if let Some(account) = p.get("account") {
+                    let Some(id) = account.as_u64().filter(|id| self.session.mailbox.account(*id).is_some()) else {
+                        return Some(Err(format!("no account {account}")));
+                    };
+                    self.ui.info_account = Some(id);
+                    self.ui.backstage_page = "info".into();
+                }
                 let section = backstage::options_page(self);
-                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page, "section": section}))
+                let account = backstage::info_account(self);
+                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page, "section": section, "account": account}))
             }
             "ui.swipeAction" => {
                 let Some(action) = s("action").and_then(swipe::Action::from_code) else {

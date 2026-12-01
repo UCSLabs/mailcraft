@@ -1024,10 +1024,15 @@ msgstr ""
 "account"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Impostazioni account"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Account information"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1212,8 +1217,8 @@ msgstr "Aggiungi un’attività a {address} (resta qui finché To Do non è cons
 msgid "Add a title"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Aggiungi account"
@@ -3726,6 +3731,11 @@ msgstr "Scegli un percorso locale assoluto per il file di firma."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "Scegli firme predefinite"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Choose the account this page is about"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8587,6 +8597,21 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "Con esso se ne vanno i suoi messaggi, allegati, impostazioni e l'accesso memorizzato, così come calendario, contatti, attività e orari di lavoro provenienti dal suo server."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -9458,6 +9483,11 @@ msgid "Mail moves and copies between a shared mailbox and its own account's mail
 msgstr "La posta si sposta e si copia solo tra una cassetta postale condivisa e le cassette postali del suo account: spostarla lì, o in una cartella su questo computer"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Mail on This Computer"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Mail on the servers is not touched."
@@ -9860,6 +9890,11 @@ msgstr "Creare una firma con Nuovo."
 #, fuzzy
 msgid "Make an Item from a Message"
 msgstr "Crea un elemento da un messaggio"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Make and change your signatures"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12389,6 +12424,11 @@ msgid "Older"
 msgstr "Meno recenti"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -12879,6 +12919,11 @@ msgstr "Apri sotto questo account una cassetta postale dell'organizzazione per c
 #, fuzzy
 msgid "Open a message you sent as a new one"
 msgstr "Apri come nuovo un messaggio inviato"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Open a shared mailbox under this account"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -15075,7 +15120,7 @@ msgid "Rule Changes to Send"
 msgstr "Modifiche alle regole da inviare"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Regole"
@@ -16471,6 +16516,11 @@ msgid "Shared Calendars"
 msgstr "Calendari condivisi"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Shared Mailboxes"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -17134,7 +17184,7 @@ msgid "Signature from File"
 msgstr "Firma da file"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "Firme"
@@ -17419,6 +17469,11 @@ msgstr "Ordina"
 #, fuzzy
 msgid "Sort by"
 msgstr "Ordina per"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19412,6 +19467,11 @@ msgstr "Il nome che vedono i destinatari; il tuo se vuoto"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "Il nome che il calendario si dà"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -23255,6 +23315,11 @@ msgstr "La cassetta postale è stata riparata"
 #, fuzzy
 msgid "Your name"
 msgstr "Il proprio nome"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

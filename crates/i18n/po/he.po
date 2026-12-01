@@ -1024,10 +1024,15 @@ msgstr ""
 "חשבון"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "הגדרות חשבון"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Account information"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1212,8 +1217,8 @@ msgstr "הוספת משימה לחשבון {address} (תמתין כאן עד ש�
 msgid "Add a title"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "הוספת חשבון"
@@ -3733,6 +3738,11 @@ msgstr "יש לבחור נתיב מקומי מוחלט עבור קובץ החת�
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "בחירת חתימות ברירת מחדל"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Choose the account this page is about"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8605,6 +8615,21 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "ההודעות, הקבצים המצורפים, ההגדרות ופרטי הכניסה השמורים שלו יוסרו יחד איתו, וכך גם לוח השנה, אנשי הקשר, המשימות ושעות העבודה שהגיעו מהשרת שלו."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -9476,6 +9501,11 @@ msgid "Mail moves and copies between a shared mailbox and its own account's mail
 msgstr "אפשר להעביר ולהעתיק דואר רק בין תיבת דואר משותפת לתיבות הדואר של החשבון שלה: יש להעביר אותו לשם, או לתיקייה במחשב זה"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Mail on This Computer"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Mail on the servers is not touched."
@@ -9878,6 +9908,11 @@ msgstr "כדי ליצור חתימה, יש לבחור ב״חדש״."
 #, fuzzy
 msgid "Make an Item from a Message"
 msgstr "יצירת פריט מהודעה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Make and change your signatures"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12411,6 +12446,11 @@ msgid "Older"
 msgstr "ישן יותר"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -12901,6 +12941,11 @@ msgstr "פתיחת תיבת דואר של הארגון שלך שיש לך אלי
 #, fuzzy
 msgid "Open a message you sent as a new one"
 msgstr "פתיחת הודעה ששלחת כהודעה חדשה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Open a shared mailbox under this account"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -15107,7 +15152,7 @@ msgid "Rule Changes to Send"
 msgstr "שינויים בכללים הממתינים לשליחה"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "כללים"
@@ -16507,6 +16552,11 @@ msgid "Shared Calendars"
 msgstr "לוחות שנה משותפים"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Shared Mailboxes"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -17175,7 +17225,7 @@ msgid "Signature from File"
 msgstr "חתימה מקובץ"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "חתימות"
@@ -17461,6 +17511,11 @@ msgstr "מיון"
 #, fuzzy
 msgid "Sort by"
 msgstr "מיון לפי"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19458,6 +19513,11 @@ msgstr "השם שהנמענים רואים; שמך שלך כאשר השדה רי
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "השם שלוח השנה נותן לעצמו"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -23313,6 +23373,11 @@ msgstr "תיבת הדואר שלך תוקנה"
 #, fuzzy
 msgid "Your name"
 msgstr "השם שלך"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Backstage (File): accounts and the mailbox, opening and exporting, options, About.
 
+use std::sync::Arc;
+
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{AccountKind, Security};
 use mailcraft_time::Weekday;
@@ -257,41 +259,183 @@ fn section(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(egui::RichText::new(text).font(semibold(size)).color(ink));
 }
 
-/// A wide button with an icon, a title and a line of explanation; `true` when clicked.
+/// The widest File's pages and their tiles grow, as the design's column: up to it they take the
+/// page's width, and a wider window leaves the rest empty at the right.
+pub(crate) const PAGE_MAX_W: f32 = 760.0;
+
+/// Where a tile's parts go: the room around its text, where the text starts (after the icon),
+/// between its title and its explanation, and the least it is high.
+struct TileMetrics {
+    pad_x: f32,
+    pad_y: f32,
+    text_left: f32,
+    gap: f32,
+    min_h: f32,
+}
+
+/// The card look's tiles, as the design has them: its icon in a square of 40 on the accent's wash.
+const TILE_CARDS: TileMetrics = TileMetrics { pad_x: 18.0, pad_y: 16.0, text_left: 74.0, gap: 3.0, min_h: 72.0 };
+
+/// Classic Light's: a plain icon.
+const TILE_CLASSIC: TileMetrics = TileMetrics { pad_x: 12.0, pad_y: 9.0, text_left: 52.0, gap: 2.0, min_h: 52.0 };
+
+/// A tile's title and its explanation laid out to `width`: the title on one line (cut with an
+/// ellipsis), the explanation on as many as it needs.
+fn tile_text(ui: &Ui, t: &Tokens, title: &str, detail: &str, width: f32) -> (Arc<egui::Galley>, Arc<egui::Galley>) {
+    let (title_size, detail_size) = if t.cards { (14.5, 13.0) } else { (13.0, 11.5) };
+    let laid = |text: &str, font_id: egui::FontId, color: egui::Color32, max_rows: usize, line_height: Option<f32>| {
+        let mut job =
+            egui::text::LayoutJob::single_section(text.to_string(), egui::text::TextFormat { font_id, color, line_height, ..Default::default() });
+        job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows, break_anywhere: false, overflow_character: Some('…') };
+        ui.painter().layout_job(job)
+    };
+    let explanation = laid(detail, regular(detail_size), t.text_dim, usize::MAX, t.cards.then_some(detail_size * 1.45));
+    (laid(title, semibold(title_size), t.text, 1, None), explanation)
+}
+
+/// The card look's tile background and its icon on the accent's wash, centred down its left.
+fn paint_card_tile(ui: &Ui, t: &Tokens, r: Rect, fill: egui::Color32, icon: &str) {
+    ui.painter().rect(r, f32::from(crate::theme::CARD_RADIUS), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let square = Rect::from_center_size(pos2(r.min.x + TILE_CARDS.pad_x + 20.0, r.center().y), vec2(40.0, 40.0));
+    ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
+    icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
+}
+
+/// A wide button with an icon, a title and an explanation; `true` when clicked. It is as wide as
+/// the page up to [`PAGE_MAX_W`], and as high as its explanation needs, wrapped to that width.
 fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool {
-    let width = ui.available_width().min(560.0);
-    // The detail wraps (two lines at most) rather than eliding.
-    let mut job = egui::text::LayoutJob::single_section(
-        detail.to_string(),
-        egui::text::TextFormat { font_id: regular(11.5), color: t.text_dim, ..Default::default() },
-    );
-    let text_left = if t.cards { 84.0 } else { 64.0 };
-    job.wrap =
-        egui::text::TextWrapping { max_width: (width - text_left).max(8.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
-    let galley = ui.painter().layout_job(job);
+    let width = ui.available_width().min(PAGE_MAX_W);
+    let m = if t.cards { &TILE_CARDS } else { &TILE_CLASSIC };
+    let (title_g, detail_g) = tile_text(ui, t, title, detail, width - m.text_left - m.pad_x);
+    let text_h = title_g.size().y + m.gap + detail_g.size().y;
+    let (r, resp) = ui.allocate_exact_size(vec2(width, (text_h + 2.0 * m.pad_y).max(m.min_h)), Sense::click());
     if t.cards {
-        // The card look's: a card with its icon on the accent's wash in a square of its own.
-        let (r, resp) = ui.allocate_exact_size(vec2(width, 64.0f32.max(36.0 + galley.size().y)), Sense::click());
-        ui.painter().rect(
-            r,
-            f32::from(crate::theme::CARD_RADIUS),
-            if resp.hovered() { t.hover_subtle } else { t.surface },
-            Stroke::new(1.0, t.border),
-            egui::StrokeKind::Inside,
-        );
-        let square = Rect::from_center_size(pos2(r.min.x + 36.0, r.center().y), vec2(40.0, 40.0));
-        ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
-        icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
-        ui.painter().text(pos2(r.min.x + 70.0, r.min.y + 22.0), Align2::LEFT_CENTER, title, semibold(14.0), t.text);
-        ui.painter().galley(pos2(r.min.x + 70.0, r.min.y + 33.0), galley, t.text_dim);
-        return resp.clicked();
+        paint_card_tile(ui, t, r, if resp.hovered() { t.hover_subtle } else { t.surface }, icon);
+    } else {
+        ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
     }
-    let (r, resp) = ui.allocate_exact_size(vec2(width, 52.0f32.max(30.0 + galley.size().y)), Sense::click());
-    ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
-    ui.painter().text(pos2(r.min.x + 52.0, r.min.y + 18.0), Align2::LEFT_CENTER, title, semibold(13.0), t.text);
-    ui.painter().galley(pos2(r.min.x + 52.0, r.min.y + 29.0), galley, t.text_dim);
+    // The text is centred down the tile, as its icon is.
+    let top = r.center().y - text_h / 2.0;
+    let below = top + title_g.size().y + m.gap;
+    ui.painter().galley(pos2(r.min.x + m.text_left, top), title_g, t.text);
+    ui.painter().galley(pos2(r.min.x + m.text_left, below), detail_g, t.text_dim);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     resp.clicked()
+}
+
+/// The height of a card tile's buttons ([`action_tile`]), and the room between two of them.
+const TILE_BUTTON_H: f32 = 32.0;
+const TILE_BUTTON_GAP: f32 = 8.0;
+
+/// The least room a card tile's text keeps beside its buttons: in a narrower page they go under it.
+const TILE_TEXT_MIN: f32 = 220.0;
+
+/// The least a card tile's button may take beside its text before its label is cut.
+const TILE_BUTTON_CAP: f32 = 140.0;
+
+/// How wide a card tile's button is with `label`: as its label needs, up to `cap`, past which the
+/// label is cut with an ellipsis (and named whole in its tip).
+fn tile_button_w(ui: &Ui, label: &str, cap: f32) -> f32 {
+    let text = ui.painter().layout_no_wrap(label.to_string(), crate::theme::medium(13.0), egui::Color32::WHITE).size().x;
+    (text + 24.0).min(cap.max(48.0))
+}
+
+/// A card tile's outlined button at `r`, its label cut to fit and then named whole in its tip.
+fn tile_button(ui: &mut Ui, t: &Tokens, r: Rect, id: egui::Id, label: &str, tip: &str) -> egui::Response {
+    let resp = ui.interact(r, id, Sense::click());
+    let fill = match (resp.hovered(), resp.is_pointer_button_down_on()) {
+        (true, true) => t.pressed,
+        (true, false) => t.hover,
+        _ => t.surface,
+    };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let mut job = egui::text::LayoutJob::single_section(
+        label.to_string(),
+        egui::text::TextFormat { font_id: crate::theme::medium(13.0), color: t.text, ..Default::default() },
+    );
+    job.wrap =
+        egui::text::TextWrapping { max_width: (r.width() - 24.0).max(8.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let galley = ui.painter().layout_job(job);
+    let cut = galley.elided;
+    ui.painter().galley(r.center() - galley.size() / 2.0, galley, t.text);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp.on_hover_text(if cut { format!("{label}: {tip}") } else { tip.to_owned() })
+}
+
+/// A tile of File › Info in the card look, as the design has them: its icon on the accent's wash,
+/// a title, what it is about, whatever `extra` adds under them (a control of its own), and its
+/// `actions` (a label and a tip each) as outlined buttons at its right, or under the text when the
+/// page is too narrow for them beside it. It is as wide as the page up to [`PAGE_MAX_W`] and as
+/// high as what is in it. Which of the actions was clicked.
+fn action_tile(
+    ui: &mut Ui,
+    t: &Tokens,
+    icon: &str,
+    title: &str,
+    detail: &str,
+    actions: &[(&str, &str)],
+    extra: impl FnOnce(&mut Ui),
+) -> Option<usize> {
+    let m = &TILE_CARDS;
+    let width = ui.available_width().min(PAGE_MAX_W);
+    let origin = ui.cursor().min;
+    // Beside the text a button takes a fifth of the tile at most (140 pt at least); under it, the
+    // text's width.
+    let measure = |cap: f32| -> Vec<f32> { actions.iter().map(|(label, _)| tile_button_w(ui, label, cap)).collect() };
+    let mut widths = measure((width * CARD_BUTTON_SHARE).max(TILE_BUTTON_CAP));
+    let buttons_w = widths.iter().sum::<f32>() + TILE_BUTTON_GAP * widths.len().saturating_sub(1) as f32;
+    // (Some room for the text even in a window too small for the tile.)
+    let room = (width - m.text_left - m.pad_x).max(1.0);
+    let beside = !actions.is_empty() && room - buttons_w - 16.0 >= TILE_TEXT_MIN;
+    let text_w = if beside { room - buttons_w - 16.0 } else { room };
+    if !beside {
+        widths = measure(room);
+    }
+    // The tile goes under what is laid out on it, whose height is known only afterwards.
+    let background = ui.painter().add(egui::Shape::Noop);
+    let (title_g, detail_g) = tile_text(ui, t, title, detail, text_w);
+    let text = Rect::from_min_size(pos2(origin.x + m.text_left, origin.y + m.pad_y), vec2(text_w, f32::INFINITY));
+    let mut column = ui.new_child(egui::UiBuilder::new().max_rect(text));
+    let (words, _) = column.allocate_exact_size(vec2(text_w, title_g.size().y + m.gap + detail_g.size().y), Sense::hover());
+    let below = words.min.y + title_g.size().y + m.gap;
+    column.painter().galley(words.min, title_g, t.text);
+    column.painter().galley(pos2(words.min.x, below), detail_g, t.text_dim);
+    extra(&mut column);
+    let mut clicked = None;
+    let mut place = |ui: &mut Ui, r: Rect, n: usize| {
+        let (label, tip) = actions[n];
+        if tile_button(ui, t, r, ui.scope_id().with(("tileAction", title, n)), label, tip).clicked() {
+            clicked = Some(n);
+        }
+    };
+    if !beside && !actions.is_empty() {
+        column.add_space(6.0);
+        column.horizontal_wrapped(|ui| {
+            for (n, w) in widths.iter().enumerate() {
+                let (r, _) = ui.allocate_exact_size(vec2(*w, TILE_BUTTON_H), Sense::hover());
+                place(ui, r, n);
+            }
+        });
+    }
+    let used = column.min_rect().height();
+    let r = Rect::from_min_size(origin, vec2(width, (used + 2.0 * m.pad_y).max(m.min_h)));
+    ui.allocate_rect(r, Sense::hover());
+    let shape =
+        egui::epaint::RectShape::new(r, f32::from(crate::theme::CARD_RADIUS), t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ui.painter().set(background, shape);
+    let square = Rect::from_center_size(pos2(r.min.x + m.pad_x + 20.0, r.center().y), vec2(40.0, 40.0));
+    ui.painter().rect_filled(square, f32::from(t.control_radius) + 2.0, t.accent_soft);
+    icons::paint(ui.painter(), Rect::from_center_size(square.center(), vec2(20.0, 20.0)), icon, t.accent_soft_text, t.accent_soft_text);
+    if beside {
+        // Right-aligned, centred down the tile.
+        let mut x = r.max.x - m.pad_x - buttons_w;
+        for (n, w) in widths.iter().enumerate() {
+            place(ui, Rect::from_min_size(pos2(x, r.center().y - TILE_BUTTON_H / 2.0), vec2(*w, TILE_BUTTON_H)), n);
+            x += w + TILE_BUTTON_GAP;
+        }
+    }
+    clicked
 }
 
 /// The line under an account's name on its card in File › Info: what kind of account it is, and
@@ -375,17 +519,249 @@ pub(crate) fn card_button_w(ui: &Ui, label: &str, cap: f32) -> f32 {
 /// box's scope button does.
 const CARD_BUTTON_SHARE: f32 = 0.2;
 
+/// The account File › Info shows in the card look, which shows one at a time: the one chosen
+/// ([`crate::UiState::info_account`]) while it is there, else the first.
+pub(crate) fn info_account(app: &MailApp) -> Option<mailcraft_model::Id> {
+    let accounts = app.session.mailbox.accounts_in_order();
+    app.ui.info_account.filter(|id| accounts.iter().any(|a| a.id == *id)).or_else(|| accounts.first().map(|a| a.id))
+}
+
+/// The name an account goes by on File › Info: its address, or what a mailbox without one is.
+fn account_title(a: &mailcraft_model::Account) -> String {
+    if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.address().full() }
+}
+
+/// The height of the card look's choice of account on File › Info, and of Add account beside it.
+const CHOICE_H: f32 = 52.0;
+
+/// The card look's choice of the account File › Info is about (a menu of them all when there is
+/// more than one, each shared mailbox a little in under the account it is opened through), with
+/// Add account beside it, as the design has them.
+fn account_choice(app: &mut MailApp, ui: &mut Ui, t: &Tokens, current: &mailcraft_model::Account, accounts: &[mailcraft_model::Account]) {
+    let width = ui.available_width().min(PAGE_MAX_W);
+    let add_label = tl!("Add account");
+    let add_w = ui.painter().layout_no_wrap(add_label.to_string(), semibold(13.5), egui::Color32::WHITE).size().x + 16.0 + 8.0 + 32.0;
+    let (row, _) = ui.allocate_exact_size(vec2(width, CHOICE_H), Sense::hover());
+    let choice = Rect::from_min_max(row.min, pos2((row.max.x - add_w - 10.0).max(row.min.x), row.max.y));
+    let add = Rect::from_min_max(pos2((choice.max.x + 10.0).min(row.max.x), row.min.y), row.max);
+    let more = accounts.len() > 1;
+    let title = account_title(current);
+    let resp = ui.interact(choice, ui.scope_id().with("infoAccount"), if more { Sense::click() } else { Sense::hover() });
+    app.hit.add("infoAccount", current.id, choice);
+    let fill = if more && resp.hovered() { t.hover_subtle } else { t.surface };
+    ui.painter().rect(choice, f32::from(crate::theme::CARD_RADIUS), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let mid = choice.center().y;
+    crate::widgets::avatar(ui, pos2(choice.min.x + 30.0, mid), 16.0, &current.address());
+    let text_x = choice.min.x + 58.0;
+    let text_w = (choice.max.x - if more { 40.0 } else { 14.0 } - text_x).max(0.0);
+    crate::theme::paint_clipped(ui.painter(), pos2(text_x, mid - 9.0), text_w, &title, semibold(14.0), t.text);
+    let detail = account_detail(app, current);
+    crate::theme::paint_clipped(ui.painter(), pos2(text_x, mid + 10.0), text_w, &detail, regular(12.0), t.text_dim);
+    if more {
+        crate::nav::chevron(ui.painter(), pos2(choice.max.x - 22.0, mid), 4.5, true, t.text_dim);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &title));
+        let resp = resp.on_hover_text(tl!("Choose the account this page is about"));
+        egui::Popup::menu(&resp).show(|ui| {
+            ui.set_min_width(choice.width().min(420.0));
+            for a in accounts {
+                ui.horizontal(|ui| {
+                    if a.is_shared() {
+                        ui.add_space(16.0);
+                    }
+                    if ui.selectable_label(a.id == current.id, account_title(a)).clicked() {
+                        let _ = app.run("ui.backstage", json!({"value": true, "page": "info", "account": a.id}));
+                    }
+                });
+            }
+        });
+    }
+    // Add account: the app colour's filled button.
+    let add_resp = ui.interact(add, ui.scope_id().with("infoAddAccount"), Sense::click());
+    let fill = if add_resp.hovered() { t.accent_text } else { t.accent };
+    ui.painter().rect_filled(add, f32::from(t.control_radius), fill);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(add.min.x + 16.0 + 8.0, add.center().y), vec2(16.0, 16.0)),
+        "plus",
+        t.on_accent,
+        t.on_accent,
+    );
+    ui.painter().text(pos2(add.min.x + 16.0 + 16.0 + 8.0, add.center().y), Align2::LEFT_CENTER, add_label, semibold(13.5), t.on_accent);
+    add_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, add_label));
+    let add_resp = add_resp.on_hover_text(tl!(
+        "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
+    ));
+    if add_resp.clicked() {
+        let _ = app.run("ui.dialog", json!({"name": "account"}));
+    }
+}
+
+/// The card look's File › Info, as the design has it: one account at a time, chosen above (with
+/// Add account beside), what it says about itself under that, then its tiles (its settings, the
+/// mail kept on this device, shared mailboxes, rules, signatures and categories).
+fn info_cards(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
+    heading(ui, tl!("Account information"), t);
+    ui.add_space(4.0);
+    let Some(a) = info_account(app).and_then(|id| accounts.iter().find(|a| a.id == id)).cloned() else { return };
+    account_choice(app, ui, t, &a, accounts);
+    ui.add_space(4.0);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        consent_link(app, ui, &a);
+        account_lines(app, ui, t, &a, 4.0);
+    });
+    ui.add_space(8.0);
+    // (With the page's own spacing, the design's 14 between tiles.)
+    let gap = 14.0 - ui.spacing().item_spacing.y;
+    // Its settings, and Remove. The only account can be removed too, leaving an empty mailbox
+    // (#313); the empty mailbox's own placeholder can't. (A shared mailbox has both: its settings
+    // are its name and colour, #1385.)
+    let removable = a.is_shared() || app.session.mailbox.placeholder() != Some(a.id);
+    let mut actions = Vec::new();
+    if !a.email.is_empty() {
+        actions.push((tl!("Settings"), settings_tip(&a)));
+    }
+    if removable {
+        actions.push((tl!("Remove"), remove_tip(&a)));
+    }
+    if !actions.is_empty() {
+        let detail = if a.is_shared() {
+            tl!("The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here.")
+        } else if a.kind == AccountKind::Local {
+            tl!("Its name and address. Removing it takes its mail off this computer.")
+        } else if a.kind == AccountKind::Microsoft {
+            tl!("Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes.")
+        } else {
+            tl!("Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes.")
+        };
+        // (Settings comes first when there is one.)
+        let settings = !a.email.is_empty();
+        match action_tile(ui, t, "settings", tl!("Account Settings"), detail, &actions, |_| {}) {
+            Some(0) if settings => {
+                let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
+            }
+            Some(_) if a.is_shared() => {
+                let _ = app.run("account.removeSharedMailbox", json!({"id": a.id}));
+            }
+            Some(_) => {
+                let _ = app.run("account.remove", json!({"id": a.id}));
+            }
+            None => {}
+        }
+        ui.add_space(gap);
+    }
+    // Which messages are kept whole on this computer (R3.2) and how far back (#143); a shared
+    // mailbox keeps as much as its owner's account (#70).
+    if a.kind.has_offline_window() && !a.is_shared() {
+        let detail = tl!("Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server.");
+        action_tile(ui, t, "archive", tl!("Mail on This Computer"), detail, &[], |ui| keep_offline_rows(app, ui, &a, 0.0));
+        ui.add_space(gap);
+    }
+    // A mailbox of the organisation that the owner was given Full Access to (#70).
+    if crate::shared_mailboxes::can_open_shared(&a) {
+        let detail = tl!("Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account");
+        let open = [(tl!("Add Shared Mailbox…"), tl!("Open a shared mailbox under this account"))];
+        if action_tile(ui, t, "people", tl!("Shared Mailboxes"), detail, &open, |_| {}).is_some() {
+            let _ = app.run("ui.dialog", json!({"name": "sharedMailbox", "account": a.id}));
+        }
+        ui.add_space(gap);
+    }
+    let rules = [(tl!("Manage Rules"), tl!("What happens to mail as it arrives"))];
+    if action_tile(ui, t, "rules", tl!("Rules"), tl!("Sort, flag or move mail as it arrives, or answer it"), &rules, |_| {}).is_some() {
+        let _ = app.run("ui.dialog", json!({"name": "rules"}));
+    }
+    ui.add_space(gap);
+    let signatures = [(tl!("Signatures"), tl!("Make and change your signatures"))];
+    let detail = tl!("Your name and details under the mail you write: one for new mail and one for replies and forwards");
+    if action_tile(ui, t, "signature", tl!("Signatures"), detail, &signatures, |_| {}).is_some() {
+        let _ = app.run("ui.backstage", json!({"value": true, "page": "signatures"}));
+    }
+    ui.add_space(gap);
+    let categories = [(tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"))];
+    if action_tile(ui, t, "categorize", tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"), &categories, |_| {})
+        .is_some()
+    {
+        let _ = app.run("ui.dialog", json!({"name": "categories"}));
+    }
+    crate::auto_replies::info_tiles(app, ui, t, Some(a.id));
+}
+
+/// The tip of an account's Settings: what can be changed for this kind of account.
+fn settings_tip(a: &mailcraft_model::Account) -> &'static str {
+    if a.is_shared() {
+        // (Its sign-in is its owner's, #70: only its name and colour are its own, #1385.)
+        tl!("Change the name the folder pane shows for this shared mailbox, and its colour")
+    } else if a.kind == AccountKind::Microsoft {
+        // (An account kept in step through Graph has no servers to change, #312.)
+        tl!("Change this account's name, sign-in and mail to keep offline")
+    } else {
+        tl!("Change this account's name, servers and sign-in")
+    }
+}
+
+/// The tip of an account's Remove.
+fn remove_tip(a: &mailcraft_model::Account) -> &'static str {
+    if a.is_shared() {
+        tl!("Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes.")
+    } else {
+        tl!("Remove this account and the mail kept for it here")
+    }
+}
+
+/// Sending, calendar and contacts through Microsoft wait for the owner's say-so: the link that
+/// asks for it.
+fn consent_link(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
+    if !app.graph_consent_needed(a.id) {
+        return;
+    }
+    // An account kept in step through Graph gets its mail that way too: without it, none.
+    let link = if a.kind == AccountKind::Microsoft {
+        ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
+            "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
+        ))
+    } else {
+        ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
+            "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
+        ))
+    };
+    if link.clicked() {
+        let _ = app.run("ui.connectMicrosoft", json!({"account": a.id}));
+    }
+}
+
+/// How much of an account's mail is downloaded whole and how far back it is kept (R3.2, #143),
+/// `indent` in.
+fn keep_offline_rows(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account, indent: f32) {
+    download_in_full(app, ui, a, indent);
+    ui.horizontal(|ui| {
+        ui.add_space(indent);
+        ui.label(tl!("Mail to keep offline:"));
+        crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
+    });
+}
+
 fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    heading(ui, tl!("Info"), t);
-    section(ui, tl!("Accounts"), t);
     // (Each shared mailbox right under the account it is opened through, a little in: #70.)
     let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
-    for a in &accounts {
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
+    if t.cards {
+        info_cards(app, ui, t, &accounts);
+    } else {
+        info_accounts(app, ui, t, &accounts);
+    }
+    info_rest(app, ui, t, &accounts);
+}
+
+/// Classic Light's File › Info: every account on a card of its own, with what it says about itself
+/// and its controls under it, then Add Account and the automatic replies.
+fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
+    heading(ui, tl!("Info"), t);
+    section(ui, tl!("Accounts"), t);
+    for a in accounts {
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(PAGE_MAX_W), 58.0), Sense::hover());
         let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
         ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
         crate::widgets::avatar(ui, pos2(r.min.x + 30.0, r.center().y), 17.0, &a.address());
-        let title = if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.address().full() };
+        let title = account_title(a);
         // The text runs up to the buttons at the right: Settings, and Remove. The only account can
         // be removed too, leaving an empty mailbox (#313); the empty mailbox's own placeholder
         // can't. (A shared mailbox has both: its settings are its name and colour, #1385.)
@@ -402,22 +778,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 20.0), text_w, &title, semibold(13.0), t.text);
         let detail = account_detail(app, a);
         crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 39.0), text_w, &detail, regular(11.5), t.text_dim);
-        // Sending, calendar and contacts through Microsoft wait for the owner's say-so.
-        if app.graph_consent_needed(a.id) {
-            // An account kept in step through Graph gets its mail that way too: without it, none.
-            let link = if a.kind == AccountKind::Microsoft {
-                ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
-                ))
-            } else {
-                ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
-                ))
-            };
-            if link.clicked() {
-                let _ = app.run("ui.connectMicrosoft", json!({"account": a.id}));
-            }
-        }
+        consent_link(app, ui, a);
         // The buttons sit on the card: placed without moving the page's layout on (`ui.put` would
         // take it back up into the card, and what follows was drawn over it).
         let on_card = |ui: &mut Ui, right: f32, w: f32, button: egui::Button<'_>| {
@@ -427,16 +788,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // Right-aligned, 12 from the card's edge, 8 between them.
         let remove_at = remove_w + 12.0;
         let settings_at = settings_w + 12.0 + if removable { remove_w + 8.0 } else { 0.0 };
-        // (An account kept in step through Graph has no servers to change, #312.)
-        let settings_tip = if a.is_shared() {
-            // (Its sign-in is its owner's, #70: only its name and colour are its own, #1385.)
-            tl!("Change the name the folder pane shows for this shared mailbox, and its colour")
-        } else if a.kind == AccountKind::Microsoft {
-            tl!("Change this account's name, sign-in and mail to keep offline")
-        } else {
-            tl!("Change this account's name, servers and sign-in")
-        };
-        let settings_tip = tip(tl!("Settings"), settings_cut, settings_tip);
+        let settings_tip = tip(tl!("Settings"), settings_cut, settings_tip(a));
         if !a.email.is_empty()
             && on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate()).on_hover_text(settings_tip).clicked()
         {
@@ -444,109 +796,24 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         if a.is_shared() {
             if on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
-                .on_hover_text(tip(
-                    tl!("Remove"),
-                    remove_cut,
-                    tl!("Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."),
-                ))
+                .on_hover_text(tip(tl!("Remove"), remove_cut, remove_tip(a)))
                 .clicked()
             {
                 let _ = app.run("account.removeSharedMailbox", json!({"id": a.id}));
             }
         } else if removable
             && on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
-                .on_hover_text(tip(tl!("Remove"), remove_cut, tl!("Remove this account and the mail kept for it here")))
+                .on_hover_text(tip(tl!("Remove"), remove_cut, remove_tip(a)))
                 .clicked()
         {
             let _ = app.run("account.remove", json!({"id": a.id}));
         }
-        // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
-        // again is on the line of the account it is opened through.
-        if a.is_shared()
-            && let Some(line) = app.shared_calendar_line(a.id)
-        {
-            ui.horizontal(|ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-            });
-            ui.add_space(4.0);
-        }
-        // An Exchange server account: its server, user name, sign-in and certificate (#252).
-        if a.kind == AccountKind::Exchange {
-            crate::ews_setup::info_rows(app, ui, t, a);
-        }
-        // Where keeping the to-dos, the rules, the automatic replies and the categories in step
-        // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
-        // is its tip.
-        if let Some((line, details, again)) = app.sync_line(a.id) {
-            ui.horizontal(|ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).on_hover_text(&details);
-                let tip = app.sync_tip(a.id);
-                if again && ui.link(tl!("Ask again")).on_hover_text(tip).clicked() {
-                    app.ask_sync_again(a.id);
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // To-dos that exist only here, with the way to send them to To Do (#248).
-        if app.tasks_line(a.id).is_some()
-            && let Some((line, _)) = app.local_tasks_line().filter(|_| app.tasks_working_first() == Some(a.id))
-        {
-            ui.horizontal(|ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                let tip = tl!("Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so.");
-                if ui.link(tl!("Send to To Do…")).on_hover_text(tip).clicked() {
-                    app.ui.backstage = false;
-                    app.offer_local_tasks();
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // Where the automatic replies stand, and whether MailCraft may change them, with a way
-        // to sign in again or to ask for that permission again.
-        if let Some((line, again)) = app.auto_replies_line(a.id) {
-            ui.horizontal(|ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                match again {
-                    Some(crate::auto_replies::Again::SignIn) => {
-                        let tip = tl!("Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile.");
-                        if ui.link(tl!("Sign In Again")).on_hover_text(tip).clicked() {
-                            let _ = app.run("ui.automaticRepliesSignIn", json!({"account": a.id}));
-                        }
-                    }
-                    None => {}
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // Messages that failed to download in several runs and were left out, with a way to try
-        // them again (#1581).
-        if let Some(line) = app.left_out_line(a.id) {
-            ui.horizontal(|ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                let tip = tl!(
-                    "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
-                );
-                if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
-                    app.retry_left_out(a.id);
-                }
-            });
-            ui.add_space(4.0);
-        }
+        account_lines(app, ui, t, a, 36.0);
         // Which messages are kept whole on this computer (R3.2); a shared mailbox keeps as much
         // as its owner's account (#70).
         if a.kind.has_offline_window() && !a.is_shared() {
-            download_in_full(app, ui, a);
-            // How far back mail is kept in full (#143), beside it.
-            ui.horizontal(|ui| {
-                ui.add_space(12.0);
-                ui.label(tl!("Mail to keep offline:"));
-                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
-            });
+            ui.add_space(4.0);
+            keep_offline_rows(app, ui, a, 12.0);
             ui.add_space(8.0);
         }
         // A mailbox of the organisation that the owner was given Full Access to (#70).
@@ -575,7 +842,97 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ) {
         let _ = app.run("ui.dialog", json!({"name": "account"}));
     }
-    crate::auto_replies::info_tiles(app, ui, t);
+    crate::auto_replies::info_tiles(app, ui, t, None);
+}
+
+/// What an account says about itself on File › Info, under its card (or the card look's choice of
+/// it), `indent` in: a shared mailbox's calendars, an Exchange account's server and certificate,
+/// keeping things in step with Outlook, to-dos kept only here, the automatic replies, and messages
+/// left out, each with what the owner can do about it.
+fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model::Account, indent: f32) {
+    // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
+    // again is on the line of the account it is opened through.
+    if a.is_shared()
+        && let Some(line) = app.shared_calendar_line(a.id)
+    {
+        ui.horizontal(|ui| {
+            ui.add_space(indent);
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+        });
+        ui.add_space(4.0);
+    }
+    // An Exchange server account: its server, user name, sign-in and certificate (#252).
+    if a.kind == AccountKind::Exchange {
+        crate::ews_setup::info_rows(app, ui, t, a);
+    }
+    // Where keeping the to-dos, the rules, the automatic replies and the categories in step
+    // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
+    // is its tip.
+    if let Some((line, details, again)) = app.sync_line(a.id) {
+        ui.horizontal(|ui| {
+            ui.add_space(indent);
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).on_hover_text(&details);
+            let tip = app.sync_tip(a.id);
+            if again && ui.link(tl!("Ask again")).on_hover_text(tip).clicked() {
+                app.ask_sync_again(a.id);
+            }
+        });
+        ui.add_space(4.0);
+    }
+    // To-dos that exist only here, with the way to send them to To Do (#248).
+    if app.tasks_line(a.id).is_some()
+        && let Some((line, _)) = app.local_tasks_line().filter(|_| app.tasks_working_first() == Some(a.id))
+    {
+        ui.horizontal(|ui| {
+            ui.add_space(indent);
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+            let tip = tl!("Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so.");
+            if ui.link(tl!("Send to To Do…")).on_hover_text(tip).clicked() {
+                app.ui.backstage = false;
+                app.offer_local_tasks();
+            }
+        });
+        ui.add_space(4.0);
+    }
+    // Where the automatic replies stand, and whether MailCraft may change them, with a way
+    // to sign in again or to ask for that permission again.
+    if let Some((line, again)) = app.auto_replies_line(a.id) {
+        ui.horizontal(|ui| {
+            ui.add_space(indent);
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+            match again {
+                Some(crate::auto_replies::Again::SignIn) => {
+                    let tip = tl!("Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile.");
+                    if ui.link(tl!("Sign In Again")).on_hover_text(tip).clicked() {
+                        let _ = app.run("ui.automaticRepliesSignIn", json!({"account": a.id}));
+                    }
+                }
+                None => {}
+            }
+        });
+        ui.add_space(4.0);
+    }
+    // Messages that failed to download in several runs and were left out, with a way to try
+    // them again (#1581).
+    if let Some(line) = app.left_out_line(a.id) {
+        ui.horizontal(|ui| {
+                ui.add_space(indent);
+                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+                let tip = tl!(
+                    "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
+                );
+                if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
+                    app.retry_left_out(a.id);
+                }
+            });
+        ui.add_space(4.0);
+    }
+}
+
+/// What follows the accounts on File › Info in either look: checking the calendar's connection,
+/// the calendars subscribed to, the mailbox, the rules and categories (Classic Light's; the card
+/// look has them as tiles of the account) and the data kept here.
+fn info_rest(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
     // The calendar of an account that signs in with Microsoft is kept on its server: the owner
     // can see for himself that what is changed here arrives there.
     let microsoft = |a: &&mailcraft_model::Account| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft);
@@ -630,12 +987,14 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         app.status(e);
     }
-    section(ui, tl!("Rules and Categories"), t);
-    if tile(ui, "rules", tl!("Manage Rules"), tl!("What happens to mail as it arrives"), t) {
-        let _ = app.run("ui.dialog", json!({"name": "rules"}));
-    }
-    if tile(ui, "categorize", tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"), t) {
-        let _ = app.run("ui.dialog", json!({"name": "categories"}));
+    if !t.cards {
+        section(ui, tl!("Rules and Categories"), t);
+        if tile(ui, "rules", tl!("Manage Rules"), tl!("What happens to mail as it arrives"), t) {
+            let _ = app.run("ui.dialog", json!({"name": "rules"}));
+        }
+        if tile(ui, "categorize", tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"), t) {
+            let _ = app.run("ui.dialog", json!({"name": "categories"}));
+        }
     }
     // Everything MailCraft keeps here, gone (#177).
     crate::data_removal::section(app, ui, t);
@@ -751,7 +1110,7 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 /// "Download messages in full" for a Microsoft account: everything, or up to a size (larger ones
 /// download when opened).
-fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
+fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account, indent: f32) {
     use mailcraft_model::DownloadInFull;
     let choices = [
         (DownloadInFull::UpTo10Mb, "upTo10Mb", tl!("Up to 10 MB")),
@@ -760,9 +1119,8 @@ fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account
         (DownloadInFull::Everything, "everything", tl!("Everything")),
     ];
     let now = choices.iter().find(|(c, _, _)| *c == a.download_in_full).map_or("", |(_, _, label)| *label);
-    ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.add_space(12.0);
+        ui.add_space(indent);
         ui.label(tl!("Download messages in full:"));
         egui::ComboBox::from_id_salt(("download-in-full", a.id))
             .selected_text(now)
@@ -777,7 +1135,6 @@ fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account
             .response
             .on_hover_text(tl!("Larger messages download when you open them. Choosing less removes nothing already downloaded."));
     });
-    ui.add_space(8.0);
 }
 
 fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -1758,3 +2115,7 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 #[cfg(test)]
 #[path = "options_pages_tests.rs"]
 mod options_pages_tests;
+
+#[cfg(test)]
+#[path = "info_cards_tests.rs"]
+mod info_cards_tests;
