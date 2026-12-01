@@ -1071,6 +1071,16 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.rounded(&outline, true, 0.4, c);
             pen.circle(10.0, 10.0, 2.6, a);
         }
+        // The navigation to the foot of the pane, and to the side: a window with a band along
+        // its foot, or down its left.
+        "navBottom" => {
+            pen.rounded(&[(2.5, 3.5), (17.5, 3.5), (17.5, 16.5), (2.5, 16.5)], true, 1.5, c);
+            pen.line_c(&[(2.5, 12.5), (17.5, 12.5)], a);
+        }
+        "navSide" => {
+            pen.rounded(&[(2.5, 3.5), (17.5, 3.5), (17.5, 16.5), (2.5, 16.5)], true, 1.5, c);
+            pen.line_c(&[(7.5, 3.5), (7.5, 16.5)], a);
+        }
         // How much something matters: a ring with an exclamation mark in it.
         "importance" => {
             pen.circle(10.0, 10.0, 7.5, c);
@@ -1495,6 +1505,8 @@ pub const NAMES: &[&str] = &[
     "settings",
     "gear",
     "importance",
+    "navBottom",
+    "navSide",
     "info",
     "about",
     "help",

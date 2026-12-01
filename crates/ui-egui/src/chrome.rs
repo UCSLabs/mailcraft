@@ -500,7 +500,8 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             // and Ctrl+Y stay), so that the search box keeps a usable width.
             let mark = crate::nav::foot_in_use(&app.session);
             let room_for = |tabs: f32, right: f32| full.width() - tabs - right - if mark { 32.0 } else { 0.0 } - 24.0 >= CARD_SEARCH_MIN;
-            let right_full = CARD_AVATAR + 12.0 + 4.0 * CARD_BUTTON + 12.0;
+            // (Options is a button there too while the modules are at the foot of the pane.)
+            let right_full = CARD_AVATAR + 12.0 + if mark { 5.0 } else { 4.0 } * CARD_BUTTON + 12.0;
             let (wide, narrow) = (
                 crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD),
                 crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD_NARROW),
@@ -521,7 +522,12 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     if let Some(icon) = title_icon(ui.ctx()) {
                         ui.painter().image(icon.id(), mark, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
                     }
-                    ui.add_space(8.0);
+                    // And its name, as the design has it, where the window is wide enough.
+                    if !short {
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("MailCraft").font(crate::theme::semibold(14.0)).color(t.text));
+                    }
+                    ui.add_space(14.0);
                 }
                 crate::ribbon::title_tabs(app, ui, pad);
                 tabs_end = ui.min_rect().max.x;
@@ -529,6 +535,24 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     account_button(app, ui, CARD_AVATAR);
                     ui.add_space(6.0);
                     ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+                    // Options, which the module bar has at its foot, while it is at the foot of the
+                    // pane instead.
+                    if mark {
+                        let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                r,
+                                f32::from(t.control_radius),
+                                if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                            );
+                        }
+                        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "gear", t.icon, t.icon);
+                        app.hit.add("moduleOptions", 0, r);
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+                        if resp.on_hover_text(tl!("Options")).clicked() {
+                            let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+                        }
+                    }
                     card_button(ui, app, "report", tl!("Report a Problem"), "ui.reportProblem");
                     if !short {
                         let redo = crate::i18n::fmt(tl!("Redo {what}"), &[("what", tl!(app.session.redo_label().unwrap_or("")))]);

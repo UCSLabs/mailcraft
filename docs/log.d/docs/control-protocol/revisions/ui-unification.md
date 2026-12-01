@@ -5,3 +5,4 @@
 | 2026-12-01 | patch | `windowClose`: in the card look an appointment's, a task's or a contact's window inside the main one has its × at the end of its bar, without a line for its title |
 | 2026-12-01 | patch | `peopleBook`: in the card look People's books (all accounts, each account and its contacts folders, this computer, the address lists) are a pane of their own left of the list, in place of the drop-down above it |
 | 2026-12-01 | patch | `composeMore`: in the card look the `…` of a message being written in the reading pane, with Send Later, Attach, Save draft and Close |
+| 2026-12-01 | patch | `moduleNavFoot`, `moduleNavSide`: in the card look the buttons that move the modules to the foot of the pane and back (`view.navigationBar`) |

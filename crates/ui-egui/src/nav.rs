@@ -290,6 +290,23 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     let _ = app.run(id, json!({}));
                 }
             }
+            // The navigation to the foot of the pane instead, over Options, as the design has it.
+            let move_to_foot =
+                Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS * 1.5 - 4.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
+            let resp = ui.interact(move_to_foot, ui.scope_id().with("module_nav_foot"), Sense::click());
+            app.hit.add("moduleNavFoot", 0, move_to_foot);
+            if resp.hovered() {
+                ui.painter().rect_filled(
+                    move_to_foot,
+                    f32::from(t.control_radius),
+                    if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                );
+            }
+            icons::paint(ui.painter(), Rect::from_center_size(move_to_foot.center(), vec2(19.0, 19.0)), "navBottom", t.text_dim, t.text_dim);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to bottom")));
+            if resp.on_hover_text(tl!("Move navigation to bottom")).clicked() {
+                let _ = app.run("view.navigationBar", json!({"value": "foot"}));
+            }
             // File › Options, at the foot.
             let foot = Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS / 2.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
             let resp = ui.interact(foot, ui.scope_id().with("module_options"), Sense::click());
@@ -426,6 +443,10 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_module_foot(app, ui, &t);
+        return;
+    }
     egui::Panel::bottom("modules_foot").exact_size(FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(
         ui,
         |ui| {
@@ -475,6 +496,53 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
         },
     );
 }
+
+/// The card look's modules at the foot of the pane, as the design has them: an icon each (the
+/// module in view on the accent's wash, its name under the pointer), and at the row's end the
+/// button that moves them back to the side.
+fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    egui::Panel::bottom("modules_foot").exact_size(CARD_FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+        let room = ui.max_rect();
+        let size = vec2(34.0, 32.0);
+        let mid = room.center().y;
+        for (i, (m, icon, id)) in module_buttons().into_iter().enumerate() {
+            let r = Rect::from_center_size(pos2(room.min.x + 8.0 + size.x / 2.0 + i as f32 * (size.x + 4.0), mid), size);
+            let resp = ui.interact(r, ui.scope_id().with(("module_foot", icon)), Sense::click());
+            let active = app.session.view.module == m;
+            if active {
+                ui.painter().rect_filled(r, f32::from(t.control_radius), t.accent_soft);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+            }
+            if resp.has_focus() {
+                ui.painter().rect_stroke(r, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+            }
+            let ink = if active { t.accent_soft_text } else { t.icon };
+            icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(18.0, 18.0)), icon, ink, ink);
+            app.hit.add("moduleFoot", i as u64, r);
+            let name = tl!(m.label());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
+            let sc = crate::widgets::shortcut_text(app, id);
+            if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
+                let _ = app.run(id, json!({}));
+            }
+        }
+        let back = Rect::from_center_size(pos2(room.max.x - 8.0 - size.x / 2.0, mid), size);
+        let resp = ui.interact(back, ui.scope_id().with("module_nav_side"), Sense::click());
+        app.hit.add("moduleNavSide", 0, back);
+        let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.hover_subtle };
+        ui.painter().rect_filled(back, f32::from(t.control_radius), fill);
+        icons::paint(ui.painter(), Rect::from_center_size(back.center(), vec2(18.0, 18.0)), "navSide", t.icon, t.icon);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to side")));
+        if resp.on_hover_text(tl!("Move navigation to side")).clicked() {
+            let _ = app.run("view.navigationBar", json!({"value": "bar"}));
+        }
+    });
+}
+
+/// The height of the card look's row of modules at the foot of the pane.
+const CARD_FOOT_H: f32 = 48.0;
 
 /// How deep the pane follows subfolders, and how many rows it lists for one account: a mailbox
 /// may come from anywhere, and the pane is laid out again every frame. As many rows as a mailbox
@@ -1709,6 +1777,9 @@ pub(crate) fn heading_name(app: &MailApp, a: &mailcraft_model::Account) -> Strin
     if app.shared_refused.contains_key(&a.id) { crate::i18n::fmt(tl!("{account} · No access"), &[("account", &a.name)]) } else { a.name.clone() }
 }
 
+#[cfg(test)]
+#[path = "nav_place_tests.rs"]
+mod nav_place_tests;
 #[cfg(test)]
 #[path = "nav_tests.rs"]
 pub(crate) mod tests;
