@@ -4479,6 +4479,13 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 msgid "Download Contacts Again"
@@ -9518,6 +9525,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
 msgid "No completed tasks yet."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "No contacts folder is kept in step with a server"
 msgstr ""
 
 #. interface
@@ -23303,6 +23315,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/move_contacts.rs
 msgid "{n} contact wasn't moved, as it is still being sent to its server: {names}. Try again shortly."
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
 msgstr[0] ""
 msgstr[1] ""
 

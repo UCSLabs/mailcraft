@@ -5403,6 +5403,16 @@ msgstr "Dvokliknite za odpiranje {name}"
 msgid "Download"
 msgstr "Prenos"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Znova prenesi\n"
+"stike"
+
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -11536,6 +11546,12 @@ msgstr "Noben ukaz se ne ujema."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Še ni dokončanih opravil."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Nobena mapa s stiki ni usklajena s strežnikom"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -28241,6 +28257,16 @@ msgstr[0] "{n} stik ni bil premaknjen, ker se še vedno pošilja na svoj strežn
 msgstr[1] "{n} stika nista bila premaknjena, ker se še vedno pošiljata na svoja strežnika: {names}. Poskusite znova čez trenutek."
 msgstr[2] "{n} stiki niso bili premaknjeni, ker se še vedno pošiljajo na svoje strežnike: {names}. Poskusite znova čez trenutek."
 msgstr[3] "{n} stikov ni bilo premaknjenih, ker se še vedno pošiljajo na svoje strežnike: {names}. Poskusite znova čez trenutek."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} mapa s stiki bo znova v celoti prebrana s strežnika"
+msgstr[1] "{n} mapi s stiki bosta znova v celoti prebrani s strežnikov"
+msgstr[2] "{n} mape s stiki bodo znova v celoti prebrane s strežnikov"
+msgstr[3] "{n} map s stiki bo znova v celoti prebranih s strežnikov"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

@@ -5390,6 +5390,16 @@ msgstr "双击打开 {name}"
 msgid "Download"
 msgstr "下载"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"重新下载\n"
+"联系人"
+
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -11468,6 +11478,12 @@ msgstr "没有匹配的命令。"
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "还没有完成的任务。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "没有与服务器同步的联系人文件夹"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -27999,6 +28015,13 @@ msgstr[0] "{n} 个联系人未撤消：等待发送到其服务器的更改过�
 msgid "{n} contact wasn't moved, as it is still being sent to its server: {names}. Try again shortly."
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} 个联系人未移动，因为仍在发送到其服务器：{names}。请稍后重试。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "将从服务器重新完整读取 {n} 个联系人文件夹"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

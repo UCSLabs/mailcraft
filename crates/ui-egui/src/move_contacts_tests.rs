@@ -110,3 +110,68 @@ fn one_still_being_sent_is_left_out_and_named() {
     let said = app.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
     assert!(said.contains("8 contacts weren't moved") && said.contains("P3") && !said.contains("P4") && said.contains("and 3 more"), "{said}");
 }
+
+/// Where Download Contacts Again is in the ribbon (#2214): the commands of tab `name` as the window
+/// stands, and what the button would run.
+fn resync_button(app: &MailApp, name: &str) -> Option<serde_json::Value> {
+    crate::ribbon::describe_tab(app, name)
+        .items()
+        .find_map(|item| item.command.as_ref().filter(|(command, _)| *command == "sync.resyncContacts").map(|(_, params)| params.clone()))
+}
+
+#[test]
+fn download_contacts_again_is_only_on_peoples_home_tab_and_reads_what_people_shows() {
+    use mailcraft_engine::Module;
+    use mailcraft_model::AccountChoice;
+    let (mut app, _) = app();
+    let account = app.session.mailbox.accounts.iter().find(|a| a.email == ADA).unwrap().id;
+    let main = app.session.mailbox.main_contact_folder(account).unwrap();
+    // Only People's Home tab has it: not Mail's, the Calendar's, Tasks' or any other tab.
+    for module in [Module::Mail, Module::Calendar, Module::Tasks] {
+        app.session.view.module = module;
+        assert_eq!(resync_button(&app, "Home"), None, "{module:?}");
+    }
+    app.session.view.module = Module::People;
+    for tab in ["Send / Receive", "Folder", "View", "Help"] {
+        assert_eq!(resync_button(&app, tab), None, "{tab}");
+    }
+    // Every account's, the account shown, and the folder shown alone.
+    app.session.view.people_account = AccountChoice::All;
+    assert_eq!(resync_button(&app, "Home"), Some(json!({})));
+    app.session.view.people_account = AccountChoice::Account(account);
+    assert_eq!(resync_button(&app, "Home"), Some(json!({"account": account})));
+    app.session.view.people_folder = Some(main);
+    assert_eq!(resync_button(&app, "Home"), Some(json!({"account": account, "folder": main})));
+    // (A folder of another account isn't the one shown.)
+    app.session.view.people_folder = Some(main + 10_000);
+    assert_eq!(resync_button(&app, "Home"), Some(json!({"account": account})));
+    // On this computer, and an account no server keeps contacts for: no button.
+    app.session.view.people_account = AccountChoice::Here;
+    assert_eq!(resync_button(&app, "Home"), None);
+    let local = app.session.mailbox.accounts.iter().find(|a| a.id != account).map(|a| a.id).unwrap_or(account + 1);
+    app.session.view.people_account = AccountChoice::Account(local);
+    assert_eq!(resync_button(&app, "Home"), None);
+    // The sample alone has no contacts kept by a server: no button at all.
+    let mut bare = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    bare.autosave = false;
+    bare.session.view.module = Module::People;
+    assert_eq!(resync_button(&bare, "Home"), None);
+}
+
+#[test]
+fn download_contacts_again_from_the_window_forgets_the_positions_and_says_so() {
+    let (mut app, _) = app();
+    let account = app.session.mailbox.accounts.iter().find(|a| a.email == ADA).unwrap().id;
+    for f in app.session.mailbox.contact_folders.iter_mut() {
+        (f.delta, f.whole_at) = ("https://graph.microsoft.com/v1.0/me/contactFolders/x/contacts/delta?$deltatoken=1".into(), NOW);
+    }
+    let contacts = app.session.mailbox.contacts.len();
+    // (This window has no servers to reach: nothing is started, and nothing fails for it.)
+    let done = app.execute("sync.resyncContacts", json!({"account": account})).unwrap();
+    assert_eq!(done["folders"], 2);
+    assert!(app.session.mailbox.contact_folders.iter().all(|f| f.delta.is_empty() && f.whole_at == 0));
+    assert_eq!(app.session.mailbox.contacts.len(), contacts);
+    let said = crate::feedback("sync.resyncContacts", &done).unwrap();
+    assert!(said.contains('2'), "{said}");
+    assert_eq!(crate::feedback("sync.resyncContacts", &json!({"folders": 0})).as_deref(), Some("No contacts folder is kept in step with a server"));
+}

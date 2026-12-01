@@ -2992,6 +2992,15 @@ impl MailApp {
         send_receive::after(self, id, &r);
         // A subscribed calendar's address, which only this window keeps (#209).
         self.subscribed_after(id, &params, &r);
+        // Download Contacts Again (#2214): read at once where this window can reach the servers;
+        // else (offline, a run under way) at the next Send/Receive, which the command arranged.
+        if r.is_ok() && id == "sync.resyncContacts" && self.services.can_sync() && !self.offline() {
+            let mut sync = json!({"quiet": true});
+            if let Some(account) = params.get("account").and_then(Value::as_u64) {
+                sync["account"] = json!(account);
+            }
+            let _ = self.start_sync(&sync);
+        }
         // Asked for the reminders: their window comes up, due or not.
         if r.is_ok() && id == "view.reminders" {
             self.reminders.asked_for = true;
@@ -6638,6 +6647,15 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
             }
             (!line.is_empty()).then_some(line)
         }
+        // Download Contacts Again (#2214): what will be read whole.
+        "sync.resyncContacts" => Some(match n("folders")? {
+            0 => tl!("No contacts folder is kept in step with a server").to_string(),
+            folders => tln!(
+                folders,
+                "{n} contacts folder will be read again in full from its server",
+                "{n} contacts folders will be read again in full from their servers"
+            ),
+        }),
         "calendar.selectAll" => {
             let selected = tln!(n("selected")?, "{n} calendar item selected", "{n} calendar items selected");
             Some(if v.get("capped").and_then(Value::as_bool) == Some(true) {

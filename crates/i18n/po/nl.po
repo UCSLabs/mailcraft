@@ -5218,6 +5218,16 @@ msgstr "Dubbelklik om {name} te openen"
 msgid "Download"
 msgstr "Downloaden"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Contactpersonen\n"
+"opnieuw downloaden"
+
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -11095,6 +11105,12 @@ msgstr "Geen opdracht komt overeen."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Nog geen voltooide taken."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Geen map met contactpersonen wordt met een server gesynchroniseerd"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -27418,6 +27434,14 @@ msgid "{n} contact wasn't moved, as it is still being sent to its server: {names
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} contact is niet verplaatst, omdat het nog naar de server wordt verzonden: {names}. Probeer het zo opnieuw."
 msgstr[1] "{n} contacten zijn niet verplaatst, omdat ze nog naar hun servers worden verzonden: {names}. Probeer het zo opnieuw."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} map met contactpersonen wordt opnieuw volledig van de server gelezen"
+msgstr[1] "{n} mappen met contactpersonen worden opnieuw volledig van hun servers gelezen"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
