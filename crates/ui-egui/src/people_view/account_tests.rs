@@ -128,10 +128,18 @@ fn without_an_account_that_keeps_contacts_nothing_changes() {
 
 #[test]
 fn the_choice_is_at_the_top_of_the_list() {
+    // Classic Light: a drop-down at the top of the list.
     let mut w = testing::window("view.people");
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     add(&mut w, "work@example.org");
     show(&mut w, json!("all"));
     assert_eq!(w.query_all_by_role(Role::ComboBox).count(), 1);
+    // The card look: a pane of their own instead, every account, this computer and all of them.
+    w.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    w.run();
+    assert_eq!(w.query_all_by_role(Role::ComboBox).count(), 0);
+    let rows = (0..8).take_while(|n| w.state().hit.rect("peopleBook", *n).is_some()).count();
+    assert_eq!(rows, 3, "All accounts, work@example.org, On this computer");
 }
 
 #[test]

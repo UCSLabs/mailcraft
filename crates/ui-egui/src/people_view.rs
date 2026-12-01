@@ -31,6 +31,11 @@ const NOTES_MAX: usize = 20_000;
 const PLACE_W: f32 = 200.0;
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
+    // In the card look the books (whose contacts, or an address list) are a pane of their own,
+    // left of the list, as the design has them.
+    if Tokens::get(ui.ctx()).cards {
+        crate::address_book::books_pane(app, ui);
+    }
     // The organisation's address list, chosen in place of the contacts (#1262).
     if app.address_book_shown().is_some() {
         crate::address_book::show(app, ui);
