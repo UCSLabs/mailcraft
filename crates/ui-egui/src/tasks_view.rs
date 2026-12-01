@@ -24,6 +24,9 @@ use crate::{MailApp, icons, widgets};
 const TASK_ROW: &str = "task_list_row";
 
 const ROW_H: f32 = 36.0;
+
+/// The card look's row of a task: its title and, under it, when it is due and what it came from.
+const CARD_ROW_H: f32 = 54.0;
 /// Height of the quick-add row above the list.
 const ADD_H: f32 = 44.0;
 /// Where a row's title starts, right of the check box.
@@ -181,7 +184,9 @@ fn shown_title(task: &Task) -> String {
 
 /// The check box's click target inside a row: larger than the circle drawn in it.
 fn check_rect(row: Rect) -> Rect {
-    Rect::from_center_size(pos2(row.min.x + 24.0, row.center().y), vec2(30.0, row.height().min(30.0)))
+    // (Level with the title in the card look's taller rows.)
+    let y = if row.height() > 44.0 { row.min.y + 18.0 } else { row.center().y };
+    Rect::from_center_size(pos2(row.min.x + 24.0, y), vec2(30.0, row.height().min(30.0)))
 }
 
 fn filter_icon(filter: TaskFilter) -> &'static str {
@@ -231,6 +236,8 @@ impl Heading {
 /// The counts beside the filters and the list in view. Sorting every task five times is the slow
 /// part, so the result is kept until the mailbox, the day or the filter changes.
 fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
+    // The card look's rows have two lines, as the design has them.
+    let row_h = if Tokens::get(ctx).cards { CARD_ROW_H } else { ROW_H };
     let slot = egui::Id::unique("task_lists");
     let today = app.session.today();
     let filter = app.session.view.task_filter;
@@ -242,7 +249,7 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     }
     let s = &app.session;
     let mut counts = [0usize; 5];
-    let mut layout = Layout::new(ROW_H, []);
+    let mut layout = Layout::new(row_h, []);
     let mut names: Vec<String> = Vec::new();
     for (count, f) in counts.iter_mut().zip(TaskFilter::ALL) {
         let ids = tasks::sorted(s, f);
@@ -252,13 +259,13 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
         }
         let shown = ids.iter().filter_map(|id| s.mailbox.task(*id));
         layout = match sort {
-            TaskSort::DueDate => Layout::new(ROW_H, shown.map(|x| (x.id, Heading::Due(Bucket::of(x.due, x.is_complete(), today, week_start))))),
+            TaskSort::DueDate => Layout::new(row_h, shown.map(|x| (x.id, Heading::Due(Bucket::of(x.due, x.is_complete(), today, week_start))))),
             // As Outlook lists them: a task under each of its categories, those with none first,
             // then the categories A to Z, by when each is due under each (the order they come in).
             TaskSort::Categories => {
                 let (rows, filed) = by_category(s, shown.map(|x| (x.id, x.origin.account, x.categories.as_slice())));
                 names = filed;
-                Layout::new(ROW_H, rows.into_iter().map(|(id, i)| (id, i.map_or(Heading::NoCategory, Heading::Category))))
+                Layout::new(row_h, rows.into_iter().map(|(id, i)| (id, i.map_or(Heading::NoCategory, Heading::Category))))
             }
         };
     }
@@ -440,18 +447,27 @@ fn quick_add(app: &mut MailApp, ui: &mut Ui) {
     let field = Rect::from_min_max(pos2(r.min.x + 10.0, r.min.y + 4.0), pos2(r.max.x - 10.0, r.max.y - 8.0));
     let id = egui::Id::unique("task_quick_add");
     let focused = ui.memory(|m| m.has_focus(id));
-    ui.painter().rect(
-        field,
-        6.0,
-        if focused { t.input } else { t.panel },
-        Stroke::new(1.0, if focused { t.accent } else { t.border }),
-        egui::StrokeKind::Inside,
-    );
+    if t.cards && !focused {
+        // The card look's, as the design has it: a dashed outline, the + in the accent.
+        let r = field.shrink(0.5);
+        let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+        for edge in corners.windows(2) {
+            ui.painter().extend(Shape::dashed_line(edge, Stroke::new(1.0, t.border), 4.0, 3.0));
+        }
+    } else {
+        ui.painter().rect(
+            field,
+            if t.cards { f32::from(t.control_radius) } else { 6.0 },
+            if focused { t.input } else { t.panel },
+            Stroke::new(1.0, if focused { t.accent } else { t.border }),
+            egui::StrokeKind::Inside,
+        );
+    }
     icons::paint(
         ui.painter(),
         Rect::from_center_size(pos2(field.min.x + 16.0, field.center().y), vec2(12.0, 12.0)),
         "plus",
-        if focused { t.accent_text } else { t.text_dim },
+        if focused || t.cards { t.accent_text } else { t.text_dim },
         t.accent,
     );
     let edit_rect = Rect::from_min_max(pos2(field.min.x + 30.0, field.min.y + 1.0), pos2(field.max.x - 6.0, field.max.y - 1.0));
@@ -594,11 +610,100 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
         );
     }
     paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    if t.cards {
+        designed_row_text(app, p, &task, rect, today, labelled, selected, &t);
+    } else {
+        row_text(app, p, &task, rect, today, labelled, selected, &t);
+    }
+    if check_resp.clicked() {
+        let _ = app.run("tasks.complete", json!({"id": id}));
+    } else if resp.clicked() {
+        let _ = app.run("tasks.select", json!({"id": id}));
+    }
+    if resp.double_clicked() {
+        let _ = app.execute("tasks.select", json!({"id": id}));
+        let _ = app.run("tasks.edit", json!({}));
+    }
+    // A right click acts on the row under the pointer.
+    if (resp.secondary_clicked() || check_resp.secondary_clicked()) && !selected {
+        let _ = app.execute("tasks.select", json!({"id": id}));
+    }
+    let importance = task.importance;
+    resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+    check_resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+}
+
+/// The card look's text of a task's row, as the design has it: its title, with how much it
+/// matters at the row's end; under it when it is due (in red when that is today or past), that
+/// it came from a message, its categories and where it is kept.
+#[allow(clippy::too_many_arguments)]
+fn designed_row_text(app: &MailApp, p: &egui::Painter, task: &Task, rect: Rect, today: Date, labelled: bool, selected: bool, t: &Tokens) {
+    let done = task.is_complete();
+    let (title_y, meta_y) = (rect.min.y + 18.0, rect.min.y + 37.0);
+    let left = rect.min.x + TITLE_X;
+    let mut right = rect.max.x - 14.0;
+    match task.importance {
+        Importance::High => {
+            icons::paint(p, Rect::from_center_size(pos2(right - 7.0, title_y), vec2(14.0, 14.0)), "highImportance", t.red, t.red);
+            right -= 20.0;
+        }
+        Importance::Low => {
+            icons::paint(p, Rect::from_center_size(pos2(right - 7.0, title_y), vec2(14.0, 14.0)), "lowImportance", t.icon, t.accent);
+            right -= 20.0;
+        }
+        Importance::Normal => {}
+    }
+    let (font, color) = if done {
+        (regular(14.0), t.text_dim)
+    } else if selected {
+        (semibold(14.0), t.text)
+    } else {
+        (regular(14.0), t.text)
+    };
+    paint_title(p, pos2(left, title_y), (right - left - 8.0).max(0.0), &shown_title(task), font, color, done);
+    // The line under it.
+    let mut x = left;
+    let end = rect.max.x - 14.0;
+    let due = due_text(task, today);
+    if !due.is_empty() {
+        let hot = !done && task.due.is_some_and(|d| d <= today);
+        let ink = if hot { t.red } else { t.text_dim };
+        icons::paint(p, Rect::from_center_size(pos2(x + 6.0, meta_y), vec2(12.0, 12.0)), "calendar", ink, ink);
+        x += 16.0;
+        x += paint_clipped(p, pos2(x, meta_y), (end - x).max(0.0), &due, regular(12.0), ink) + 12.0;
+    }
+    if task.message.is_some() && x < end {
+        icons::paint(p, Rect::from_center_size(pos2(x + 6.0, meta_y), vec2(12.0, 12.0)), "mail", t.text_dim, t.text_dim);
+        x += 16.0;
+        x += paint_clipped(p, pos2(x, meta_y), (end - x).max(0.0), tl!("From mail"), regular(12.0), t.text_dim) + 12.0;
+    }
+    for c in task.categories.iter().take(3) {
+        if x + 10.0 > end {
+            break;
+        }
+        p.rect_filled(
+            Rect::from_center_size(pos2(x + 4.0, meta_y), vec2(8.0, 8.0)),
+            2.0,
+            crate::theme::c32(app.session.mailbox.category_color_of(task.origin.account, c)),
+        );
+        x += 13.0;
+    }
+    if labelled && x < end {
+        let place = widgets::place_name(&app.session.mailbox, task.origin.account);
+        paint_clipped(p, pos2(x + 4.0, meta_y), (end - x - 4.0).max(0.0), &place, regular(12.0), t.text_dim);
+    }
+}
+
+/// The text of a task's row on one line: its title; from the right, when it is due, then the
+/// markers, then where it is.
+#[allow(clippy::too_many_arguments)]
+fn row_text(app: &MailApp, p: &egui::Painter, task: &Task, rect: Rect, today: Date, labelled: bool, selected: bool, t: &Tokens) {
+    let done = task.is_complete();
 
     // From the right: when it is due, then the markers, then where it is.
     let y = rect.center().y;
     let mut x = rect.max.x - 12.0;
-    let due = due_text(&task, today);
+    let due = due_text(task, today);
     if !due.is_empty() {
         let color = if task.is_overdue(today) { t.red } else { t.text_dim };
         x -= p.text(pos2(x, y), Align2::RIGHT_CENTER, &due, regular(11.5), color).width() + 8.0;
@@ -636,24 +741,7 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     } else {
         (regular(13.0), t.text)
     };
-    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(&task), font, color, done);
-
-    if check_resp.clicked() {
-        let _ = app.run("tasks.complete", json!({"id": id}));
-    } else if resp.clicked() {
-        let _ = app.run("tasks.select", json!({"id": id}));
-    }
-    if resp.double_clicked() {
-        let _ = app.execute("tasks.select", json!({"id": id}));
-        let _ = app.run("tasks.edit", json!({}));
-    }
-    // A right click acts on the row under the pointer.
-    if (resp.secondary_clicked() || check_resp.secondary_clicked()) && !selected {
-        let _ = app.execute("tasks.select", json!({"id": id}));
-    }
-    let importance = task.importance;
-    resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
-    check_resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(task), font, color, done);
 }
 
 fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Importance, today: Date) {

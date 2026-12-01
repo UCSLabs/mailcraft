@@ -7007,6 +7007,12 @@ msgid "From contains"
 msgstr "发件人包含"
 
 #. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "From mail"
+msgstr "来自邮件"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "From outside your organisation."

@@ -7024,6 +7024,12 @@ msgid "From contains"
 msgstr "„ვისგან“ შეიცავს"
 
 #. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "From mail"
+msgstr "ფოსტიდან"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "From outside your organisation."

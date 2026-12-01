@@ -5824,6 +5824,11 @@ msgid "From contains"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/tasks_view.rs
+msgid "From mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "From outside your organisation."
 msgstr ""
