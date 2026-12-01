@@ -1132,6 +1132,26 @@ fn messages_can_stay_light_in_the_dark_theme() {
     assert_eq!(light_pages(&harness).len(), 0);
 }
 
+/// A message open while the interface changes to Japanese or back is laid out again with the
+/// faces then in use (#1870); on a system with no Japanese face the faces don't change.
+#[test]
+fn a_message_open_while_the_language_changes_is_laid_out_again() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "outlook reply");
+    let mut harness = window(app, (1280.0, 800.0));
+    select(&mut harness, id);
+    for language in ["ja", "en"] {
+        let (begun, japanese) = (super::view::layouts_begun(&harness.ctx), crate::theme::japanese_preferred(&harness.ctx));
+        harness.state_mut().execute("ui.language", json!({"language": language})).unwrap();
+        harness.run_steps(6);
+        let changed = crate::theme::japanese_preferred(&harness.ctx) != japanese;
+        assert_eq!(changed, crate::theme::japanese_face().is_some(), "{language}");
+        if changed {
+            assert!(super::view::layouts_begun(&harness.ctx) > begun, "{language}: the faces changed, the message wasn't laid out again");
+        }
+    }
+}
+
 /// A message still being laid out when the owner keeps messages light and turns the window dark
 /// at once is laid out again: its page is still light, but what was begun without the light page
 /// must not go on in the dark window's colours.
