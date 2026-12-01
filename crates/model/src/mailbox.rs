@@ -918,9 +918,11 @@ impl Account {
     }
 
     /// Whether its server keeps its to-dos: it signs in with Microsoft or is an Exchange server
-    /// account, and is not a shared mailbox.
+    /// account, and is neither a shared mailbox nor an online archive — an archive has no
+    /// directory of its own, and its owner's run reads the one the archive lives in.
     pub fn keeps_tasks(&self) -> bool {
         !self.is_shared()
+            && !self.is_archive()
             && self.kind != AccountKind::Jmap
             && (self.kind == AccountKind::Exchange || self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft))
     }
