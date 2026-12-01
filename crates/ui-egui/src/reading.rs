@@ -545,7 +545,8 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         // Subject, with the actions on the right (a window has them in its toolbar). A pane too
         // narrow for the subject's longest word beside them puts them on a line of their own
         // over it, so that the subject breaks between its words, not in them.
-        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let has_subject = !m.subject.trim().is_empty();
+        let subject = if has_subject { m.subject.as_str() } else { tl!("(no subject)") };
         let actions = |app: &mut MailApp, ui: &mut Ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
             if place == Place::Pane {
@@ -581,7 +582,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     // What a search found is marked in the reading pane's subject too, in the card
                     // look as the design has it.
-                    let found = if place == Place::Pane && subject == m.subject {
+                    let found = if place == Place::Pane && has_subject {
                         crate::widgets::search_found_query(app, &t).found_spans(subject, mailcraft_model::words::SUBJECT)
                     } else {
                         Vec::new()
