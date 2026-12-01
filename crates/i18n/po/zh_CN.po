@@ -24316,8 +24316,8 @@ msgstr "它有两个查找不同内容的同类例外，而服务器只接受一
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "这是无法显示的图像类型（SVG）"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "这是一个已损坏或无法显示的矢量图 (SVG)"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -29341,6 +29341,9 @@ msgstr "−行"
 #~ msgstr "草稿保留在“草稿”中。{why}"
 
 #, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "这是无法显示的图像类型（SVG）"
+
 #~ msgid "Click to preview {name}; double-click to open it"
 #~ msgstr "单击可预览 {name}；双击可打开"
 

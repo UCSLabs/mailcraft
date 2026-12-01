@@ -24245,8 +24245,8 @@ msgstr "elle a deux exceptions du même type qui cherchent des choses différent
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "c'est un dessin d'un type qui n'est pas affiché (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "c'est un dessin (SVG) endommagé ou qui ne peut pas être affiché"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -29557,6 +29557,9 @@ msgstr "−Lignes"
 #~ msgstr[1] "{n} messages seront définitivement supprimés."
 
 #, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "c'est un dessin d'un type qui n'est pas affiché (SVG)"
+
 #~ msgid "Double-click to open {name}; right-click to save it"
 #~ msgstr "Double-cliquez pour ouvrir {name} ; clic droit pour l'enregistrer"
 
