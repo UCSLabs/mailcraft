@@ -282,9 +282,10 @@ impl Deref for AccountRow<'_> {
 
 impl Mailbox {
     /// The accounts in the order the folder pane lists them ([`Mailbox::accounts_in_order`]), as
-    /// rows. Each account is listed once, whatever it is or can do: a caller filters the rows.
-    /// (Where two accounts have one id, until [`Mailbox::repair`] gives them their own, one may be
-    /// missing or listed twice.)
+    /// rows. Each account is listed once, whatever it is or can do: a caller filters the rows. An
+    /// online archive is not listed: the folder pane shows it under its account, and
+    /// [`Mailbox::account_row`] gives a row for it. (Where two accounts have one id, until
+    /// [`Mailbox::repair`] gives them their own, one may be missing or listed twice.)
     pub fn account_rows(&self) -> Vec<AccountRow<'_>> {
         self.accounts_in_order().into_iter().map(|a| AccountRow::new(self, a)).collect()
     }
@@ -294,7 +295,8 @@ impl Mailbox {
         self.default_account().map(|a| AccountRow::new(self, a))
     }
 
-    /// The account `id` ([`Mailbox::account`]) as a row.
+    /// The account `id` ([`Mailbox::account`]) as a row: an online archive too, which
+    /// [`Mailbox::account_rows`] leaves out.
     pub fn account_row(&self, id: Id) -> Option<AccountRow<'_>> {
         self.account(id).map(|a| AccountRow::new(self, a))
     }
@@ -346,7 +348,8 @@ impl Mailbox {
 
     /// The account to do something with when none is named: `preferred` (the account in view, say)
     /// when `is_suitable` says yes of it, else the first down the folder pane
-    /// ([`Mailbox::account_rows`]) of which it does. `None` when it says yes of none.
+    /// ([`Mailbox::account_rows`]) of which it does. `None` when it says yes of none. An online
+    /// archive comes back only as `preferred`.
     pub fn suitable_account<'a>(&'a self, preferred: Option<Id>, is_suitable: impl Fn(&AccountRow<'a>) -> bool) -> Option<AccountRow<'a>> {
         let preferred = preferred.and_then(|id| self.account_row(id)).filter(|row| is_suitable(row));
         preferred.or_else(|| self.account_rows().into_iter().find(|row| is_suitable(row)))
