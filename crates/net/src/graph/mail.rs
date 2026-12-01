@@ -461,6 +461,32 @@ fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, m
             return out;
         }
     }
+    // The drafts that copies for Bcc recipients left behind, of messages no longer in the Outbox
+    // (#30 part 7): best effort, once a run.
+    if let Some(keep) = &request.bcc_keep
+        && let Err(e) = drafts::purge_orphan_copies(graph, keep)
+    {
+        log::info!("graph drafts: the drafts left by Bcc copies couldn't be looked for ({e})");
+    }
+    // The clear copies in Drafts of messages sent Encrypted since (#30 part 7): best effort; one
+    // not looked for to its end is looked for again next run. One that fails is no reason to leave
+    // the others (CodeRabbit on #1116); a refused sign-in or a busy server ends the run.
+    for marker in request.clear_copies.iter().take(MAX_CLEAR_COPIES) {
+        match drafts::purge_clear_copies(graph, marker) {
+            Ok(looked) => out.cleared.push(looked),
+            Err(e) => {
+                log::info!("graph drafts: a clear copy of a message sent Encrypted couldn't be looked for ({e})");
+                if e.is_refused_sign_in() || matches!(e, NetError::Busy { .. }) {
+                    if let NetError::Busy { retry_after, .. } = &e {
+                        out.busy_for =
+                            Some(retry_after.unwrap_or(0).max(gate.paused_for().map_or(0, |left| u32::try_from(left.as_secs()).unwrap_or(u32::MAX))));
+                    }
+                    out.errors.push(format!("Couldn't look in Drafts on Microsoft's server: {e}"));
+                    return out;
+                }
+            }
+        }
+    }
     marks.sent = Some((started.elapsed(), graph.requests_asked()));
     match listing(graph, &known) {
         Ok(listing) => {
@@ -1042,17 +1068,23 @@ fn child_named(graph: &Graph<'_>, known: &Known, parent: &str, name: &str) -> Re
 
 mod delete_check;
 mod down;
+/// How many messages' clear copies are looked for in one run ([`GraphMailRequest::clear_copies`]).
+const MAX_CLEAR_COPIES: usize = 10;
+
 mod drafts;
 mod fetch;
 mod place;
 mod search;
 mod send;
+pub(in crate::graph) use send::{MAY_NOT_SEND, send_unfiled};
 mod threads;
 mod up;
 
 pub use fetch::fetch_messages;
 pub use search::search_messages;
 
+#[cfg(test)]
+mod bcc_send_tests;
 #[cfg(test)]
 mod delete_check_tests;
 #[cfg(test)]

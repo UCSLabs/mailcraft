@@ -1622,6 +1622,9 @@ fn forwarding_exporting_and_sending_carry_what_is_on_disk() {
     let loaded = s.loaded_outbox(outbox.clone());
     assert!(loaded[0].is_loaded());
     assert_eq!(loaded[0].attachments[0].data, was.attachments[0].data);
+    // What the host makes of the copy, Encrypted, reaches the message itself (CodeRabbit on #1116).
+    loaded[0].sealed.put(mailcraft_model::Original::new(b"sealed".to_vec()).unwrap());
+    assert!(s.mailbox.message(id).unwrap().sealed.take().is_some(), "one slot");
     fs::remove_file(blob_file(&path, &was.attachments[0].data)).unwrap();
     clear_cache();
     assert!(s.loaded_outbox(outbox).is_empty());
