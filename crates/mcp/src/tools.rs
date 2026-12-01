@@ -269,6 +269,7 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "from",
     "email",
     "address",
+    "addresses",
     "sender",
     "domain",
     "entry",
@@ -418,7 +419,7 @@ pub fn tool_definitions() -> Value {
         tool(
             "list_messages",
             "List messages",
-            "The message list of a folder, newest first, optionally narrowed by a search (from:, subject:, has:attachment, is:unread, before:/after:YYYY-MM-DD…). The folder is an id, a standard folder's kind (inbox, sent, drafts, deleted, junk, archive, outbox), which works whatever the mailbox's language calls it, or a path of the folders' names as list_folders shows them (framed or not), such as \"Inbox/Projects\". A kind is of the account that account names, else of the account the window shows, and comes before a folder of the owner's own called that, which is still reached by its id or by its full path.",
+            "The message list of a folder, newest first, optionally narrowed by a search (from:, subject:, has:attachment, is:unread, before:/after:YYYY-MM-DD…). The folder is an id, a standard folder's kind (inbox, sent, drafts, deleted, junk, archive, outbox), which works whatever the mailbox's language calls it, or a path of the folders' names as list_folders shows them (framed or not), such as \"Inbox/Projects\". A kind is of the account that account names, else of the account the window shows, and comes before a folder of the owner's own called that, which is still reached by its id or by its full path. `unsearched` counts the messages a search had no time to read the text of (a body that is costly to work out, or kept on disk and not brought in in time): they are not listed, and are not known not to match; a narrower search (one folder, a date range) reads them.",
             obj(
                 json!({"folder": s("Folder id, kind (inbox, sent, drafts, deleted, junk, archive, outbox) or path (default: the folder in view)"), "account": n("Whose folder `folder` means, and only with it: an account that is there, and the folder has to be that account's. Without it, a kind is of the account in view, and a path is looked for there before any other account. list_folders says each account's id"), "query": s("Search"), "limit": n("Most messages to return (default 50)")}),
                 &[]
@@ -446,7 +447,10 @@ pub fn tool_definitions() -> Value {
             "list_events",
             "List events",
             "What is on the calendar between two days (inclusive), recurring events expanded.",
-            obj(json!({"from": s("YYYY-MM-DD"), "to": s("YYYY-MM-DD")}), &[]),
+            obj(
+                json!({"from": s("YYYY-MM-DD"), "to": s("YYYY-MM-DD"), "calendars": {"type": "array", "items": {"type": "integer"}, "description": "Calendar ids (from calendar.calendars) to list, shown or not; default: the calendars shown"}}),
+                &[]
+            ),
             true
         ),
         tool(
@@ -674,7 +678,15 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             }
             wrap(r)
         }
-        "list_events" => wrap(exec(b, "calendar.list", pick(a, &["from", "to"]))),
+        "list_events" => {
+            // An explicit null list of calendars goes through as it is, for the engine to refuse
+            // (`pick` leaves nulls out, which would turn it into "the shown calendars").
+            let mut params = pick(a, &["from", "to"]);
+            if let (Some(c), Some(fields)) = (a.get("calendars"), params.as_object_mut()) {
+                fields.insert("calendars".into(), c.clone());
+            }
+            wrap(exec(b, "calendar.list", params))
+        }
         "list_contacts" => {
             // What the window shows is the owner's view of them, not the agent's.
             // (A missing or null account is left out, as `list_tasks` leaves it, and means every

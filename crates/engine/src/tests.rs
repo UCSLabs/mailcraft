@@ -603,7 +603,10 @@ fn previews_say_what_a_message_says() {
     let before = newsletter.clone();
     let id = s.mailbox.add_message(Message { folder: s.view.folder, ..newsletter }).unwrap();
     let listed = run(&mut s, "mail.get", json!({"id": id}));
-    assert_eq!(listed["snippet"], "Members get first pick this weekend. Wool layers are back");
+    // An agent's `snippet` is what the reading pane shows (`list::shown_preview`): not the line the
+    // sender hid for message lists, which is in `hiddenText` (GHSA-xh67-66vf-wmp6). Its picture
+    // names no part of it, so the pane shows its stand-in with the alt text, and so does this.
+    assert_eq!(listed["snippet"], "[Fernhollow] Wool layers are back");
     assert_eq!(s.mailbox.message(id).unwrap().body, before.body);
     // The sample's own mail reads as one clean line, every message of it.
     for m in s.mailbox.messages.values() {
@@ -3289,6 +3292,7 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         kind,
         parent: parent.into(),
         name: name.into(),
+        holds_only: false,
     };
     let tree = vec![
         // Children before their parents, as a server may list them.

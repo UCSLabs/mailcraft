@@ -15,6 +15,28 @@ use crate::MailApp;
 pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_PAGES: u32 = 10_000;
 pub const MAX_SIDE: u32 = 3_072;
+
+/// A rendered page scaled down so that no side passes `max_side`, the largest texture the
+/// graphics card takes (less than [`MAX_SIDE`] on a small one, #2069); unchanged when it fits.
+fn fit_texture(page: egui::ColorImage, max_side: usize) -> egui::ColorImage {
+    let [w, h] = page.size;
+    let max_side = max_side.max(1);
+    if w <= max_side && h <= max_side {
+        return page;
+    }
+    let scale = max_side as f64 / w.max(h) as f64;
+    let side = |v: usize| ((v as f64 * scale).round() as u32).clamp(1, u32::try_from(max_side).unwrap_or(u32::MAX));
+    // Premultiplied pixels, as egui keeps them, are the right ones to average.
+    let rgba = u32::try_from(w)
+        .ok()
+        .zip(u32::try_from(h).ok())
+        .and_then(|(width, height)| image::RgbaImage::from_raw(width, height, page.pixels.iter().flat_map(|c| c.to_array()).collect()));
+    let Some(rgba) = rgba else { return egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT) };
+    let small = image::imageops::thumbnail(&rgba, side(w), side(h));
+    let size = [small.width() as usize, small.height() as usize];
+    egui::ColorImage::from_rgba_premultiplied(size, small.as_raw())
+}
+
 const RETRY_DELAY: Duration = Duration::from_millis(25);
 const MAX_RETRIES: u8 = 120;
 
@@ -411,7 +433,8 @@ impl Preview {
         match result {
             Ok(page) if (self.page..=MAX_PAGES).contains(&page.pages) => {
                 self.pages = Some(page.pages);
-                self.texture = Some(ctx.load_texture("attachment-preview", page.image, egui::TextureOptions::LINEAR));
+                let image = fit_texture(page.image, ctx.input(|i| i.max_texture_side));
+                self.texture = Some(ctx.load_texture("attachment-preview", image, egui::TextureOptions::LINEAR));
             }
             Ok(_) => self.error = Some(Error::Invalid),
             Err(Error::Busy) if self.retries < MAX_RETRIES => {
@@ -617,3 +640,7 @@ fn show_page(app: &mut MailApp, ui: &mut egui::Ui, id: Id, index: usize) {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "attachment_preview_tests.rs"]
+mod attachment_preview_tests;

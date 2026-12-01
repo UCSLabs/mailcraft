@@ -20,6 +20,9 @@
 use mailcraft_model::{FolderKind, Id, Mailbox, Task};
 use serde_json::{Value, json};
 
+#[cfg(test)]
+#[path = "agent_signing_tests.rs"]
+mod agent_signing_tests;
 pub mod bind;
 #[cfg(test)]
 mod contact_move_tests;
@@ -205,6 +208,14 @@ const SAFE: &[&str] = &[
     "compose.set",
     "compose.replyTo",
     "compose.readReceipt",
+    // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning
+    // Sign off is asked about every time (`sign_turns_off`).
+    "compose.sign",
+    // Encrypt (#30 part 7): an agent may turn it on, never off (`classify`: sending in the clear is
+    // the owner's choice alone); only Public keys are used, and the message is sent only at Send,
+    // which an agent asks the owner about. Taking recipients off is a local edit, as `compose.set`.
+    "compose.encrypt",
+    "compose.removeRecipients",
     // Delay Delivery: a time on the message being written; nothing goes until Send, which is asked about (#950).
     "compose.delay",
     // A message waiting in the Outbox goes back to Drafts and is not sent (#950).
@@ -651,6 +662,12 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
+    "mail.decryptAgain",
+    // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
+    "account.setSigning",
+    // Whether an account Encrypts when every recipient has a key (#30): the owner's alone.
+    "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
@@ -677,6 +694,10 @@ const NEVER: &[&str] = &[
     "sync.applyDav",
     "sync.davChanges",
     "sync.applyDavUploaded",
+    // A Zimbra account's mail, likewise.
+    "sync.zimbraRequest",
+    "sync.applyZimbra",
+    "sync.zimbraFetchRequest",
     // A search of the server goes only on the owner's own click (R6.2).
     "sync.graphSearchRequest",
     "sync.applyGraphSearch",
@@ -741,6 +762,9 @@ const NEVER: &[&str] = &[
     // Another program (the file manager) started on the owner's screen, as for an attachment
     // (#460): only ever the owner's own click.
     "ui.openDataFolder",
+    // The mailbox kept in the browser's storage, replaced or downloaded: only the owner's click.
+    "ui.replaceStoredMailbox",
+    "ui.downloadStoredMailbox",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its
@@ -899,6 +923,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     // appointment that aren't saved (`unsaved`, from `agent_gate`) loses them; another mailbox in
     // view closes the message without saving it, and the windows of its appointments.
     let writing = owner_writing(s, params);
+    // A message going in the clear that was to be Encrypted is the owner's choice alone (#30 R18): an
+    // agent may turn Encrypt on, never off, and a toggle may turn it off.
+    if id == "compose.encrypt" && p::bool(params, "value") != Some(true) {
+        return Access::Never;
+    }
     // A draft opened in a window opens where messages are written, as `mail.editDraft`.
     if let Some(draft) = draft_in_window(s, id, params) {
         return classify(s, "mail.editDraft", &json!({"id": draft}));
@@ -930,6 +959,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             if ids.iter().any(|m| deletes_for_good(&s.mailbox, *m)) { Access::Owner(Class::Delete) } else { Access::Safe }
         }
         "ui.sync" if params.get("password").is_some_and(|v| !v.is_null()) => Access::Owner(Class::Accounts),
+        // A message that was to go Digitally signed going without: the owner says so in the
+        // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
+        "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
         "mail.unsubscribe" if sends => Access::Owner(Class::Send),
         // A command that closes the message being written, or puts another in its place, saves
         // what isn't saved of it first (#442). Letting that go instead (`discard`) is throwing it
@@ -2767,6 +2799,68 @@ fn item_text(s: &Session, item: &crate::SelectedEvent) -> String {
     }
 }
 
+/// Whether `compose.sign` with `params` turns Sign off for the message being written that it names
+/// (`compose`, else the current one): it would be Digitally signed now, and `value` is false, or
+/// absent (the other way round).
+fn sign_turns_off(s: &Session, params: &Value) -> bool {
+    let Some(c) = s.compose_named(params) else { return false };
+    let now = s.mailbox.account(c.account).or(s.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign));
+    let on = match params.get("value") {
+        None | Some(Value::Null) => !now,
+        Some(Value::Bool(b)) => *b,
+        // (The command refuses it.)
+        Some(_) => return false,
+    };
+    now && !on
+}
+/// How the message being written `c` will go, as far as Encrypt goes, for an approval of its send
+/// (#30 part 7): an owner who approves a send is told when it goes unencrypted, which an agent
+/// adding a recipient without a key would have brought about.
+fn encryption_text(s: &Session, c: &crate::Compose) -> String {
+    // How it will go (#30 part 7): an owner who approves a send is told when it goes
+    // unencrypted, which an agent adding a recipient without a key would have brought about.
+    match crate::cmd::encrypting::will_encrypt(s, c) {
+        crate::cmd::encrypting::Will::Encrypted { .. } => " (Encrypted)".to_string(),
+        crate::cmd::encrypting::Will::ClearBecause { addresses } => {
+            format!(" (goes UNENCRYPTED: no single Public key for {})", some(&addresses, 6))
+        }
+        crate::cmd::encrypting::Will::Missing { addresses, .. } => {
+            format!(" (it will be stopped: no Public key for {})", some(&addresses, 6))
+        }
+        crate::cmd::encrypting::Will::Conflict { .. } => " (it will be stopped: several keys for a recipient)".to_string(),
+        // Not Encrypted while the owner encrypts some mail and didn't turn it off for this
+        // one: said, as an agent may have brought it about (moving it to an account that
+        // doesn't encrypt, review of #1116).
+        // Encrypt asked for and not to be had (an account that can't encrypt): Send
+        // refuses it, so it isn't sent at all (review of #1116).
+        crate::cmd::encrypting::Will::Refused(why) => format!(" (it will be stopped: {why})"),
+        crate::cmd::encrypting::Will::Clear if c.encrypt != Some(false) && s.mailbox.accounts.iter().any(|a| a.encryption.when_possible) => {
+            " (goes UNENCRYPTED)".to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+/// What the message being written will be at Send, for the question about sending it: Digitally
+/// signed and with what, without a Digital signature, or to be signed and refused for now.
+fn signing_text(s: &Session, c: &crate::Compose) -> String {
+    use mailcraft_model::digital_signature::SignatureFormat;
+    match crate::cmd::signing::will_sign(s, c) {
+        Ok(None) => ", without a Digital signature".to_string(),
+        Ok(Some(key)) => {
+            let kind = match key.format {
+                SignatureFormat::Smime => "S/MIME certificate",
+                SignatureFormat::OpenPgp => "OpenPGP key",
+            };
+            let fp = crate::digital_signature::fingerprint_digits(&key.fingerprint);
+            let tail = fp.get(fp.len().saturating_sub(16)..).unwrap_or(&fp);
+            let name = if key.label.is_empty() { String::new() } else { format!("{} ", quoted(&clip(&key.label, 80))) };
+            format!(", Digitally signed with the {kind} {name}(…{tail})")
+        }
+        Err(_) => ", which is to be Digitally signed and can't be yet, so Send refuses it".to_string(),
+    }
+}
+
 /// What a call would do, in a sentence that follows "An agent wants to …" (for the owner's
 /// question; never trusted for anything else).
 pub fn describe(s: &Session, id: &str, params: &Value) -> String {
@@ -2858,11 +2952,18 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     let names: Vec<String> = c.attachments.iter().take(5).map(|a| clip(&a.name, 40)).collect();
                     format!(" with {} ({})", plural(c.attachments.len(), "{n} attachment", "{n} attachments"), names.join(", "))
                 };
+                let how = encryption_text(s, c);
                 // From a sender address other than the account's own, said (#797).
                 let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
-                format!("send {}{from} to {to}{files}", quoted(&c.subject))
+                format!("send {}{from} to {to}{files}{}{how}", quoted(&c.subject), signing_text(s, c))
             }
             None => "send the message being written".to_string(),
+        },
+        "compose.sign" => match s.compose_named(params) {
+            Some(c) if sign_turns_off(s, params) => {
+                format!("turn Sign off for {}: it will be sent without a Digital signature", quoted(&c.subject))
+            }
+            _ => "turn Sign on for the message being written".to_string(),
         },
         // Not before a time (#950): said in the owner's zone, as what it sends is said as Send says it.
         "compose.sendLater" => {
@@ -2876,7 +2977,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .flat_map(|l| addresses(Some(&Value::String(l.to_string()))))
                         .collect();
                     let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
-                    format!("send {} to {to}, not before {when}", quoted(&c.subject))
+                    // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116.)
+                    format!("send {} to {to}, not before {when}{}", quoted(&c.subject), encryption_text(s, c))
                 }
                 None => format!("send the message being written, not before {when}"),
             }

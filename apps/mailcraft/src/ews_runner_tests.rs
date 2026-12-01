@@ -70,6 +70,16 @@ fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
     assert!(matches!(transport.problem(), Some(CertificateProblem::Changed(_))));
 }
 
+/// An answer past the size limit of its request is that request's own trouble, not a server out of
+/// reach; any other garbled answer is still told no more than it was.
+#[test]
+fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
+    let transport = Transport::new(" ");
+    let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
+    assert_eq!(transport.judged(said("the server's answer is longer than 64 KB")), TransportError::BodyTooLarge);
+    assert_eq!(transport.judged(said("the server's answer is garbled")), TransportError::Other);
+}
+
 #[test]
 fn the_count_of_requests_stops_at_the_most_it_holds() {
     let transport = Transport::new(" ");
