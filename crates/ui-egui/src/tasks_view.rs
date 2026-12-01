@@ -204,7 +204,7 @@ fn filter_icon(filter: TaskFilter) -> &'static str {
 /// What the panes show, kept between frames with what it was made from.
 #[derive(Clone)]
 struct Lists {
-    key: (u64, usize, i64, TaskFilter, Weekday, TaskSort, AccountChoice),
+    key: (u64, usize, i64, TaskFilter, Weekday, TaskSort, AccountChoice, bool),
     /// How many tasks each filter shows, in `TaskFilter::ALL` order.
     counts: [usize; 5],
     /// The list for the filter in view.
@@ -237,13 +237,15 @@ impl Heading {
 /// part, so the result is kept until the mailbox, the day or the filter changes.
 fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     // The card look's rows have two lines, as the design has them.
-    let row_h = if Tokens::get(ctx).cards { CARD_ROW_H } else { ROW_H };
+    let cards = Tokens::get(ctx).cards;
+    let row_h = if cards { CARD_ROW_H } else { ROW_H };
     let slot = egui::Id::unique("task_lists");
     let today = app.session.today();
     let filter = app.session.view.task_filter;
     let week_start = app.session.prefs.week_start;
     let sort = app.session.view.task_sort;
-    let key = (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), filter, week_start, sort, tasks::shown_account(&app.session));
+    let key =
+        (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), filter, week_start, sort, tasks::shown_account(&app.session), cards);
     if let Some(cached) = ctx.data(|d| d.get_temp::<Lists>(slot)).filter(|c| c.key == key) {
         return cached;
     }
@@ -995,10 +997,13 @@ fn designed_details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
             if task.categories.is_empty() {
                 row(ui, "categorize", tl!("Categories"), none, t.text_dim);
             } else {
-                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+                let at = ui.available_rect_before_wrap();
+                let chips_at = Rect::from_min_max(pos2(at.min.x + DESIGNED_LABEL_W, at.min.y + 13.0), at.max);
+                let mut chip_ui = ui.new_child(egui::UiBuilder::new().max_rect(chips_at));
+                chips(app, &mut chip_ui, task.origin.account, &task.categories);
+                let height = (13.0 + chip_ui.min_rect().height() + 8.0).max(44.0);
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
                 designed_row_label(ui, r, "categorize", tl!("Categories"));
-                let at = Rect::from_min_max(pos2(r.min.x + DESIGNED_LABEL_W, r.min.y + 13.0), r.max);
-                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| chips(app, ui, task.origin.account, &task.categories));
             }
             // The message it was made from, which a click opens, while it exists.
             if let Some(m) = task.message.and_then(|m| app.session.mailbox.messages.get(&m).cloned()) {

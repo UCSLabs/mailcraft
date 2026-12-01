@@ -3491,11 +3491,11 @@ mod event {
                         if pass.time(ui, "end_time", &mut self.end_time, true, after) {
                             self.end_moved();
                         }
-                        let mut end = self.end_date.clone();
-                        if pass.calendar(ui, "end_date", &mut end, true) {
-                            self.end_date = end;
-                            self.end_moved();
-                        }
+                    }
+                    let mut end = self.end_date.clone();
+                    if pass.calendar(ui, "end_date", &mut end, true) {
+                        self.end_date = end;
+                        self.end_moved();
                     }
                     ui.add_space(8.0);
                     self.all_day_switch(ui, t, default_reminder, twelve);

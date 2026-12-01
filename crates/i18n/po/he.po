@@ -966,6 +966,12 @@ msgstr "כ־{size} של דואר שגילו עולה על {window} יוסר מה
 msgid "Above the status bar"
 msgstr "מעל שורת המצב"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "צבע הדגשה"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4803,6 +4809,12 @@ msgstr "דף כהה בערכת הנושא הכהה"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "ערכת נושא כהה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "גוני האפור של ערכת הנושא הכהה"
 
@@ -8503,6 +8515,12 @@ msgid "Interface size"
 msgstr "גודל הממשק"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "ערכת הנושא של הממשק"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9649,12 +9667,6 @@ msgstr "תיקיית דואר: {folder} של החשבון"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "דואר מתיבת דואר אחרת אינו יכול לעבור לתיבת דואר יוצא: פעולת השליחה והקבלה הבאה תשלח אותו"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "דואר מאדם מסוים: יש להקליד את שמו אחרי from:"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13235,8 +13247,8 @@ msgstr "קוד פתוח תחת רישיון MIT או רישיון Apache 2.0, ל
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "קוד פתוח תחת רישיון MIT או רישיון Apache 2.0, לבחירתך. גופני הממשק הם Inter, וכן Source Sans 3 ו־JetBrains Mono (ברישיון SIL Open Font License). כל סמל מצויר בקוד."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "קוד פתוח תחת רישיון MIT או רישיון Apache 2.0, לבחירתך. גופני הממשק הם Figtree, Inter, וכן Source Sans 3 ו־JetBrains Mono (ברישיון SIL Open Font License). כל סמל מצויר בקוד."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19479,6 +19491,12 @@ msgid "The full report is in:"
 msgstr "הדוח המלא נמצא כאן:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19505,8 +19523,8 @@ msgstr "שרת הדואר הנכנס אינו שם מארח תקין (אותיו
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "גופני הממשק הם Inter, Source Sans 3 ו־JetBrains Mono (רישיון SIL Open Font License 1.1). כל סמל מצויר בקוד והוא יצירה מקורית. לא נכללו גרפיקה, גופנים או טקסטים מתוכנות דואר אחרות."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "גופני הממשק הם Figtree, Inter, Source Sans 3 ו־JetBrains Mono (רישיון SIL Open Font License 1.1). כל סמל מצויר בקוד והוא יצירה מקורית. לא נכללו גרפיקה, גופנים או טקסטים מתוכנות דואר אחרות."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22381,6 +22399,12 @@ msgstr "סוג"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשימת הכתובות של הארגון"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "דואר מאדם מסוים: יש להקליד את שמו אחרי from: (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29946,22 +29970,6 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "צבע הדגשה"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "ערכת נושא כהה"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "ערכת הנושא של הממשק"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

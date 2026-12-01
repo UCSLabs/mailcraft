@@ -638,45 +638,47 @@ pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) {
     egui::Panel::left("people_books").default_size(220.0).size_range(160.0..=340.0).resizable(true).show_separator_line(false).frame(frame).show(
         ui,
         |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            ui.add_space(6.0);
-            widgets::pane_heading(ui, tl!("Contacts"));
-            let mailbox = &app.session.mailbox;
-            for (n, book) in books.iter().copied().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-                app.hit.add("peopleBook", n as u64, r);
-                let on = book == current;
-                let row = r.shrink2(vec2(8.0, 1.0));
-                if on {
-                    ui.painter().rect_filled(row, f32::from(t.control_radius), t.accent_soft);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(row, f32::from(t.control_radius), t.hover);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                ui.add_space(6.0);
+                widgets::pane_heading(ui, tl!("Contacts"));
+                let mailbox = &app.session.mailbox;
+                for (n, book) in books.iter().copied().enumerate() {
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+                    app.hit.add("peopleBook", n as u64, r);
+                    let on = book == current;
+                    let row = r.shrink2(vec2(8.0, 1.0));
+                    if on {
+                        ui.painter().rect_filled(row, f32::from(t.control_radius), t.accent_soft);
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(row, f32::from(t.control_radius), t.hover);
+                    }
+                    let ink = if on { t.accent_soft_text } else { t.text };
+                    let indent = if matches!(book, Book::Folder(_)) { 16.0 } else { 0.0 };
+                    let icon = match book {
+                        Book::List(_) => "people",
+                        Book::Folder(_) => "folder",
+                        Book::Contacts(_) => "contact",
+                    };
+                    let icon_at = Rect::from_center_size(pos2(r.min.x + 24.0 + indent, r.center().y), vec2(16.0, 16.0));
+                    icons::paint(ui.painter(), icon_at, icon, if on { ink } else { t.icon }, if on { ink } else { t.accent });
+                    let lock = read_only(mailbox, book);
+                    let name = book_label(mailbox, book);
+                    let end = r.max.x - 14.0 - if lock { 18.0 } else { 0.0 };
+                    let font = if on { crate::theme::semibold(13.5) } else { regular(13.5) };
+                    let name_x = r.min.x + 40.0 + indent;
+                    crate::theme::paint_clipped(ui.painter(), pos2(name_x, r.center().y), (end - name_x).max(0.0), &name, font, ink);
+                    if lock {
+                        let at = Rect::from_center_size(pos2(r.max.x - 22.0, r.center().y), vec2(14.0, 14.0));
+                        icons::paint(ui.painter(), at, "lock", t.text_dim, t.accent);
+                    }
+                    let resp = if lock { resp.on_hover_text(tl!("Can only be read")) } else { resp };
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &name));
+                    if resp.clicked() {
+                        picked = Some(book);
+                    }
                 }
-                let ink = if on { t.accent_soft_text } else { t.text };
-                let indent = if matches!(book, Book::Folder(_)) { 16.0 } else { 0.0 };
-                let icon = match book {
-                    Book::List(_) => "people",
-                    Book::Folder(_) => "folder",
-                    Book::Contacts(_) => "contact",
-                };
-                let icon_at = Rect::from_center_size(pos2(r.min.x + 24.0 + indent, r.center().y), vec2(16.0, 16.0));
-                icons::paint(ui.painter(), icon_at, icon, if on { ink } else { t.icon }, if on { ink } else { t.accent });
-                let lock = read_only(mailbox, book);
-                let name = book_label(mailbox, book);
-                let end = r.max.x - 14.0 - if lock { 18.0 } else { 0.0 };
-                let font = if on { crate::theme::semibold(13.5) } else { regular(13.5) };
-                let name_x = r.min.x + 40.0 + indent;
-                crate::theme::paint_clipped(ui.painter(), pos2(name_x, r.center().y), (end - name_x).max(0.0), &name, font, ink);
-                if lock {
-                    let at = Rect::from_center_size(pos2(r.max.x - 22.0, r.center().y), vec2(14.0, 14.0));
-                    icons::paint(ui.painter(), at, "lock", t.text_dim, t.accent);
-                }
-                let resp = if lock { resp.on_hover_text(tl!("Can only be read")) } else { resp };
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &name));
-                if resp.clicked() {
-                    picked = Some(book);
-                }
-            }
+            });
         },
     );
     if let Some(book) = picked.filter(|book| *book != current) {

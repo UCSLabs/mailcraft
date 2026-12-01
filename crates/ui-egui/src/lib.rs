@@ -3315,6 +3315,13 @@ impl MailApp {
                 if let Err(e) = self.execute("view.search", json!({"query": query})) {
                     return Some(Err(e));
                 }
+                // The box says the search as it now is, the caret at its end, even while it has the
+                // keyboard (when it follows the engine's search only once it is left): what is typed
+                // next goes on after the keyword.
+                self.search_text.clone_from(&self.session.view.search);
+                if let Some(ctx) = &self.ctx {
+                    chrome::caret_at_end(ctx, &self.search_text);
+                }
                 // The name or the words go after from: and subject:, typed in the box.
                 if keyword.ends_with(':') {
                     self.search_focus = true;
@@ -6428,7 +6435,7 @@ impl MailApp {
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
             chrome::sync_bar_rest(self, ui.ctx());
-            if !t.cards {
+            if chrome::shows_status_bar(self, &t) {
                 chrome::status_bar(self, ui);
             }
             // The question about checking for new versions, at the first starts: above the status bar.

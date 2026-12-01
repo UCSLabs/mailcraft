@@ -49,6 +49,40 @@ fn the_tab_comes_with_a_search_and_goes_with_it() {
     assert_eq!(w.state().ui.tab, "Home");
 }
 
+/// A keyword inside quotes is part of what is searched for, not the keyword: the button is off,
+/// and adds the keyword without touching the quoted words.
+#[test]
+fn a_quoted_keyword_is_not_the_keyword() {
+    let query = r#"subject:"notes is:unread today""#;
+    assert!(!has_keyword(query, "is:unread"));
+    assert_eq!(with_keyword(query, "is:unread"), r#"subject:"notes is:unread today" is:unread"#);
+    assert_eq!(with_keyword(r#"subject:"a  b" is:unread"#, "is:unread"), r#"subject:"a  b""#);
+    let escaped = r#"subject:"notes \" is:unread today""#;
+    assert!(!has_keyword(escaped, "is:unread"));
+    assert_eq!(with_keyword(escaped, "is:unread"), format!("{escaped} is:unread"));
+    assert!(has_keyword("roadmap is:unread", "is:unread"));
+}
+
+/// While the box has the keyboard (when it follows the engine's search only once it is left), a
+/// keyword added from outside it is in the box too, the caret after it.
+#[test]
+fn a_keyword_added_while_typing_is_in_the_box() {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
+    w.run_steps(3);
+    w.ctx.memory_mut(|m| m.request_focus(crate::chrome::search_box_id()));
+    w.run_steps(1);
+    w.state_mut().run("ui.searchKeyword", json!({"keyword": "from:"})).unwrap();
+    w.run_steps(3);
+    assert_eq!(w.state().search_text, "roadmap from:");
+    let state = egui::TextEdit::load_state(&w.ctx, crate::chrome::search_box_id()).expect("the box's state");
+    let caret = state.cursor.char_range().map(|r| r.primary.index.0);
+    assert_eq!(caret, Some("roadmap from:".chars().count()));
+    w.input_mut().events.push(egui::Event::Text("maya".into()));
+    w.run_steps(2);
+    assert_eq!(w.state().session.view.search, "roadmap from:maya");
+}
+
 #[test]
 fn no_search_tab_outside_mail() {
     let mut w = testing::window("view.mail");

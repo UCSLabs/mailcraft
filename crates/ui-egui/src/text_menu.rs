@@ -364,7 +364,7 @@ pub(crate) fn left(resp: &Response) -> bool {
 pub(crate) fn hold(resp: &Response) {
     let ctx = &resp.ctx;
     let other_text = || ctx.memory(|m| m.focused()).is_some_and(|f| f != resp.id && egui::TextEdit::load_state(ctx, f).is_some());
-    if !resp.has_focus() && !busy(ctx, resp.id) && !other_text() {
+    if !resp.has_focus() && !busy(ctx, resp.id) && !other_text() && !crate::dialogs::close_has_focus(ctx) {
         resp.request_focus();
     }
 }

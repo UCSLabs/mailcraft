@@ -2332,6 +2332,14 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+fn close_id() -> egui::Id {
+    egui::Id::unique("dialog_close")
+}
+
+pub(crate) fn close_has_focus(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.has_focus(close_id()))
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
@@ -2379,7 +2387,7 @@ pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width:
                 let reach = ui.scope_id().with("dialog_reach");
                 let right = ui.data(|d| d.get_temp::<f32>(reach)).unwrap_or(head.max.x).max(head.max.x);
                 let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, head.center().y), vec2(24.0, 24.0));
-                let resp = ui.interact(r, ui.scope_id().with("dialog_close"), egui::Sense::click());
+                let resp = ui.interact(r, close_id(), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
                 if resp.hovered() {
                     ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
@@ -2390,6 +2398,7 @@ pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width:
                 crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
                 if resp.on_hover_text(tl!("Close")).clicked() {
                     open = false;
+                    return;
                 }
                 ui.set_max_width(width);
                 add(ui);
@@ -2472,7 +2481,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // the boxes of several lines that type them.)
     let layer = crate::keys::dialog_layer();
     let escape = crate::keys::escape(ctx, layer);
-    let enter = crate::keys::enter(ctx, layer);
+    let enter = !close_has_focus(ctx) && crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
     let screen = ctx.content_rect();
@@ -3200,7 +3209,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     ui.label(egui::RichText::new(tl!("Made by UCS Labs")).color(t.text_dim));
                 });
                 crate::backstage::contributors(ui);
-                ui.label(tl!("Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."));
+                ui.label(tl!("Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."));
                 ui.label(tl!("The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."));
                 let parity = mailcraft_engine::catalog::parity(&app.session.registry);
                 ui.label(

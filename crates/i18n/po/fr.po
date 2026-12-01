@@ -964,6 +964,12 @@ msgstr "Environ {size} de courrier datant de plus de {window} seront supprimés 
 msgid "Above the status bar"
 msgstr "Au-dessus de la barre d'état"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "Accent"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4785,6 +4791,12 @@ msgstr "Page sombre dans le thème sombre"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "Thème sombre"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "Gris du thème sombre"
 
@@ -8455,6 +8467,12 @@ msgid "Interface size"
 msgstr "Taille de l'interface"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "Thème de l'interface"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9597,12 +9615,6 @@ msgstr "Dossier de courrier : {folder} du compte"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "Le courrier d'une autre boîte aux lettres ne peut pas aller dans une Boîte d'envoi : le prochain Envoyer/Recevoir l'enverrait"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "Courrier d'une personne : tapez son nom après from:"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13171,8 +13183,8 @@ msgstr "Open source sous licence MIT ou licence Apache 2.0, au choix."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Open source sous licence MIT ou licence Apache 2.0, au choix. Les polices de l'interface sont Inter, Source Sans 3 et JetBrains Mono (SIL Open Font License). Chaque icône est dessinée par le code."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Open source sous licence MIT ou licence Apache 2.0, au choix. Les polices de l'interface sont Figtree, Inter, Source Sans 3 et JetBrains Mono (SIL Open Font License). Chaque icône est dessinée par le code."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19370,6 +19382,12 @@ msgid "The full report is in:"
 msgstr "Le rapport complet se trouve dans :"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "Les gris dans lesquels le thème sombre est dessiné : neutres, ou teintés de bleu. Le thème clair reste inchangé."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19396,8 +19414,8 @@ msgstr "Le serveur de courrier entrant n'est pas un nom d'hôte (lettres, chiffr
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Les polices de l'interface sont Inter, Source Sans 3 et JetBrains Mono (SIL Open Font License 1.1). Chaque icône est dessinée en code et constitue une œuvre originale. Aucune illustration, police ou texte provenant d'autres programmes de messagerie n'est inclus."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Les polices de l'interface sont Figtree, Inter, Source Sans 3 et JetBrains Mono (SIL Open Font License 1.1). Chaque icône est dessinée en code et constitue une œuvre originale. Aucune illustration, police ou texte provenant d'autres programmes de messagerie n'est inclus."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22267,6 +22285,12 @@ msgstr "Saisir"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Tapez un nom dans la zone de recherche pour rechercher dans la liste d'adresses de l'organisation"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "Courrier d'une personne : tapez son nom après from: (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29808,22 +29832,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Lignes"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "Accent"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "Thème sombre"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "Thème de l'interface"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "Les gris dans lesquels le thème sombre est dessiné : neutres, ou teintés de bleu. Le thème clair reste inchangé."
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

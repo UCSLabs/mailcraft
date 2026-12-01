@@ -41,3 +41,21 @@ fn the_title_row_is_compact_and_the_tabs_follow_it() {
         }
     }
 }
+
+/// macOS' integrated title bar keeps its own row in the light and dark themes, which then has no
+/// room for what the status bar says: the status bar stays at the window's foot. Classic Light
+/// always has it; the card look's own title bar says what it would.
+#[test]
+fn the_integrated_title_bar_keeps_the_status_bar() {
+    for (theme, integrated, shown) in [("light", false, false), ("light", true, true), ("dark", true, true), ("classicLight", false, true)] {
+        let mut h = testing::window("view.mail");
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.state_mut().integrated_titlebar = integrated;
+        h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+        h.run_steps(2);
+        let t = crate::theme::Tokens::get(&h.ctx);
+        assert_eq!(crate::chrome::shows_status_bar(h.state(), &t), shown, "{theme}, integrated title bar {integrated}");
+        let offline = h.state().hit.rect("workingOffline", 0).expect("Working Offline remains visible");
+        assert_eq!(offline.center().y > h.ctx.content_rect().center().y, shown);
+    }
+}

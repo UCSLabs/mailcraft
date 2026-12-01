@@ -120,6 +120,9 @@ fn all_day_is_a_switch_in_the_card_look() {
     h.get_by_role_and_label(egui::accesskit::Role::CheckBox, tl!("All day")).click();
     h.run_steps(3);
     assert!(all_day(&h), "the switch");
+    calendar(&mut h, 1);
+    egui::Popup::close_all(&h.ctx);
+    h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Label, tl!("All day")).click();
     h.run_steps(3);
     assert!(!all_day(&h), "its name");

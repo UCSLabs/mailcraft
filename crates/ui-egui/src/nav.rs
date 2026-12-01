@@ -510,6 +510,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
 fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::bottom("modules_foot").exact_size(CARD_FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
         let room = ui.max_rect();
+        app.hit.add("moduleFootBar", 0, room);
         // The design's size where the pane has room for the four and the button back; narrower,
         // never over each other, where it hasn't (Tasks' filters, a pane drawn in).
         let gap = 4.0;
@@ -1036,7 +1037,11 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         // Quieter than on the ribbon: the pane is darker, and the selected row must stay the one that stands out.
         ui.painter().rect_filled(row, m.radius, t.hover_nav);
     }
-    let x = r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * m.indent;
+    let name_end = count_pill(ui, &t, r, count, selected);
+    let indent = depth.min(MAX_INDENT_DEPTH) as f32 * m.indent;
+    let (_, name_start) = m.name_at(r.min.x, has_children);
+    let indent = if m.icons { indent.min((name_end - name_start - 36.0).max(0.0)) } else { indent };
+    let x = r.min.x + indent;
     let (icon_x, name_x) = m.name_at(x, has_children);
     // The chevron has its own click target, only on a folder with something under it.
     if has_children {
@@ -1049,7 +1054,6 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         }
     }
     let y = r.center().y;
-    let name_end = count_pill(ui, &t, r, count, selected);
     let ink = if selected { t.accent_soft_text } else { t.text };
     if m.icons {
         icons::paint(

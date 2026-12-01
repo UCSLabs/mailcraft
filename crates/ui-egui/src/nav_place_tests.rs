@@ -48,8 +48,6 @@ fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
             assert!(!a.intersects(*b), "{a:?} over {b:?}");
         }
     }
-    let pane = w.state().hit.rect("taskFilters", 0).or_else(|| w.state().hit.rect("folderPaneHide", 0));
-    if let Some(pane) = pane {
-        assert!(rects.iter().all(|r| r.max.x <= pane.max.x + 40.0), "{rects:?} in {pane:?}");
-    }
+    let footer = w.state().hit.rect("moduleFootBar", 0).expect("the Tasks navigation footer");
+    assert!(rects.iter().all(|r| footer.contains_rect(*r)), "{rects:?} in {footer:?}");
 }

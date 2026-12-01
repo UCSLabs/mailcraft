@@ -247,6 +247,11 @@ fn tokens(s: &str) -> Vec<(String, Range<usize>)> {
     out
 }
 
+/// Byte ranges of the search tokens as typed, including quotes and escapes.
+pub fn token_ranges(s: &str) -> impl Iterator<Item = Range<usize>> {
+    tokens(s).into_iter().map(|(_, range)| range)
+}
+
 /// A keyword and its value as they stand in the text of a query (bytes): what the search box
 /// draws as one piece (#196). `key` is the keyword and its colon (after a `-`, when there is one).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -903,15 +908,13 @@ impl Query {
         }
     }
 
-    /// The words the search looks for in a message's subject or its text, folded, but for those
-    /// taken out with `-`: what to mark where a message it found is shown
-    /// ([`words::found_spans`]).
-    pub fn found_words(&self) -> Vec<String> {
+    /// What to highlight in the displayed text of one field of a result.
+    pub fn found_spans(&self, text: &str, field: u8) -> Vec<Range<usize>> {
         let wanted = self.terms.iter().filter(|t| !t.negate).filter_map(|t| match &t.kind {
-            Kind::Words { fields, words, .. } if fields & (SUBJECT | BODY) != 0 => Some(words.iter().cloned()),
+            Kind::Words { fields, words, .. } if fields & field != 0 => Some(words.as_slice()),
             _ => None,
         });
-        wanted.flatten().collect()
+        words::found_spans(text, wanted)
     }
 
     /// Whether term `i` is a whole address (`from:ada@example.org`): its words only narrow the
@@ -1123,6 +1126,10 @@ impl Query {
         (!unknown).then_some(true)
     }
 }
+
+#[cfg(test)]
+#[path = "search_highlight_tests.rs"]
+mod highlight_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1468,7 +1468,8 @@ fn options_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens, page: &str) {
         "mail" => mail_options(app, ui, t),
         "calendar" => calendar_options(app, ui, t),
         "accounts" => accounts_options(app, ui, t),
-        "appearance" => appearance_options(app, ui, t),
+        "appearance" if t.cards => appearance_options(app, ui, t),
+        "appearance" => classic_appearance_options(app, ui, t),
         "language" => language_options(app, ui, t),
         "security" => crate::security::options(app, ui, t),
         "privacy" => privacy_options(app, ui, t),
@@ -1596,6 +1597,68 @@ fn appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     );
 }
 
+fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    row(ui, tl!("Interface theme"), |ui| {
+        let cur = app.ui.theme;
+        egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
+            for a in crate::theme::Appearance::ALL {
+                if ui.selectable_label(a == cur, tl!(a.label())).clicked() {
+                    let _ = app.run("ui.theme", json!({"value": a.code()}));
+                }
+            }
+        });
+    });
+    // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
+    let mut dark_style = egui::Rect::NOTHING;
+    row(ui, tl!("Dark theme"), |ui| {
+        let cur = app.ui.dark_style;
+        let combo = egui::ComboBox::from_id_salt("opt_dark_style").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
+            for s in crate::theme::DarkStyle::ALL {
+                if ui.selectable_label(s == cur, tl!(s.label())).clicked() {
+                    let _ = app.run("ui.darkStyle", json!({"value": s.code()}));
+                }
+            }
+        });
+        let shown = tl!(cur.label()).to_string();
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dark theme"));
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        dark_style = combo.response.rect;
+        combo.response.on_hover_text(tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."));
+    });
+    app.hit.add("optionDarkStyle", 0, dark_style);
+    let mut strong = app.ui.high_contrast;
+    if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
+        let _ = app.run("ui.highContrast", json!({"on": strong}));
+    }
+    // The swatches wrap under the label in a narrow window rather than widening the page.
+    ui.horizontal_wrapped(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(210.0, 24.0), Sense::hover());
+        ui.painter().text(pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, tl!("Accent"), regular(12.5), t.text);
+        accent_swatches(app, ui, t);
+    });
+    let mut light = app.ui.light_messages;
+    if ui
+        .checkbox(&mut light, tl!("Show messages on a light background in the dark theme"))
+        .on_hover_text(tl!("Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."))
+        .changed()
+    {
+        let _ = app.run("ui.lightMessages", json!({"value": light}));
+    }
+    row(ui, tl!("Interface size"), |ui| {
+        let cur = app.ui.interface_size.percent();
+        egui::ComboBox::from_id_salt("opt_size").selected_text(format!("{cur}%")).show_ui(ui, |ui| {
+            for p in crate::theme::InterfaceSize::PRESETS {
+                if ui.selectable_label(p == cur, format!("{p}%")).clicked() {
+                    let _ = app.run("ui.interfaceSize", json!({"value": p}));
+                }
+            }
+        });
+    });
+}
+
 /// A setting of the card look's Options: its name and what it does in a column of their own, its
 /// control beside them, and a faint line under it.
 fn setting(ui: &mut Ui, t: &Tokens, label: &str, detail: &str, add: impl FnOnce(&mut Ui)) {
@@ -1693,6 +1756,45 @@ fn theme_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let resp = resp.on_hover_text(name);
         if resp.clicked() && !on {
             let _ = app.run("ui.theme", json!({"value": a.code()}));
+        }
+    }
+}
+
+fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let cur = app.ui.accent;
+    let custom = app.ui.custom_accent;
+    for (i, a) in crate::theme::Accent::ALL.into_iter().enumerate() {
+        let name = accent_name(a);
+        let ink = a.ink(t.dark, app.ui.high_contrast, custom);
+        // The swatch of a custom colour shows the colour itself, not the shade the theme fits it to.
+        let disc_color = if a == crate::theme::Accent::Custom { app.ui.custom_accent_color() } else { ink.accent };
+        // The tick reads on the disc: the ink of a preset is made for its accent, while a custom
+        // colour as chosen gets black or white, whichever stands out more on it.
+        let tick_color = if a == crate::theme::Accent::Custom { crate::theme::black_or_white_on(disc_color) } else { ink.on_accent };
+        let w = ui.fonts_mut(|f| f.layout_no_wrap(name.to_string(), regular(12.5), t.text).size().x) + 40.0;
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::click());
+        app.hit.add("optionAccent", i as u64, r);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, a == cur, name));
+        let on = a == cur;
+        if on || resp.hovered() {
+            ui.painter().rect_filled(r, 4.0, if on { t.checked } else { t.hover });
+        }
+        let disc = pos2(r.min.x + 14.0, r.center().y);
+        ui.painter().circle_filled(disc, 7.0, disc_color);
+        if on {
+            ui.painter().circle_stroke(disc, 9.5, Stroke::new(1.5, t.text));
+            let tick = [disc + vec2(-3.5, 0.0), disc + vec2(-1.0, 3.0), disc + vec2(3.5, -3.0)];
+            ui.painter().add(egui::Shape::line(tick.to_vec(), Stroke::new(1.8, tick_color)));
+        }
+        ui.painter().text(pos2(r.min.x + 28.0, r.center().y), Align2::LEFT_CENTER, name, regular(12.5), t.text);
+        if resp.has_focus() {
+            ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+        }
+        if resp.clicked() {
+            let _ = app.run("ui.accent", json!({"accent": a.code()}));
+        }
+        if a == crate::theme::Accent::Custom {
+            custom_accent_picker(app, ui, &resp);
         }
     }
 }
@@ -2122,7 +2224,7 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let _ = app.run("ui.dialog", json!({"name": "contributors"}));
     }
     section(ui, tl!("What it is made of"), t);
-    ui.label(tl!("The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."));
+    ui.label(tl!("The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."));
     section(ui, tl!("Your mail stays yours"), t);
     ui.label(tl!("Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."));
     section(ui, tl!("Scripts and agents"), t);

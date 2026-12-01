@@ -967,6 +967,12 @@ msgstr "Aproximativ {size} de e-mail mai vechi de {window} vor fi eliminate de p
 msgid "Above the status bar"
 msgstr "Deasupra barei de stare"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "Accent"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4805,6 +4811,12 @@ msgstr "Pagină închisă în tema închisă"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "Temă întunecată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "Griurile temei întunecate"
 
@@ -8518,6 +8530,12 @@ msgid "Interface size"
 msgstr "Dimensiunea interfeței"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "Tema interfeței"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9665,12 +9683,6 @@ msgstr "Dosar de e-mail: {folder} al contului"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "E-mailurile din altă cutie poștală nu pot intra în Mesaje de trimis: următoarea Trimitere/primire le-ar trimite"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "E-mailuri de la cineva: tastați numele după from:"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13254,8 +13266,8 @@ msgstr "Open source sub licența MIT sau licența Apache 2.0, la alegere."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Open source sub licența MIT sau licența Apache 2.0, la alegere. Fonturile interfeței sunt Inter, Source Sans 3 și JetBrains Mono (SIL Open Font License). Fiecare pictogramă este desenată din cod."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Open source sub licența MIT sau licența Apache 2.0, la alegere. Fonturile interfeței sunt Figtree, Inter, Source Sans 3 și JetBrains Mono (SIL Open Font License). Fiecare pictogramă este desenată din cod."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19505,6 +19517,12 @@ msgid "The full report is in:"
 msgstr "Raportul complet este în:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19531,8 +19549,8 @@ msgstr "Serverul de e-mail de intrare nu este un nume de gazdă (litere, cifre, 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Fonturile interfeței sunt Inter, Source Sans 3 și JetBrains Mono (SIL Open Font License 1.1). Fiecare pictogramă este desenată din cod și este o lucrare originală. Nu sunt incluse grafică, fonturi sau texte din alte programe de e-mail."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Fonturile interfeței sunt Figtree, Inter, Source Sans 3 și JetBrains Mono (SIL Open Font License 1.1). Fiecare pictogramă este desenată din cod și este o lucrare originală. Nu sunt incluse grafică, fonturi sau texte din alte programe de e-mail."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22424,6 +22442,12 @@ msgstr "Tip"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Tastați un nume în caseta de căutare pentru a căuta în lista de adrese a organizației"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "E-mailuri de la cineva: tastați numele după from: (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30129,22 +30153,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "Accent"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "Temă întunecată"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "Tema interfeței"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "Griurile în care este desenată tema întunecată: neutre sau cu nuanță albastră. Tema luminoasă rămâne neschimbată."
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

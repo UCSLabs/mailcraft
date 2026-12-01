@@ -1438,33 +1438,26 @@ pub(crate) fn follow_search(app: &mut MailApp, ctx: &egui::Context) {
 /// typed after), and the ones that stand alone.
 pub(crate) const SEARCH_KEYWORDS: [&str; 6] = ["from:", "subject:", "has:attachment", "is:unread", "is:flagged", "received:\"this week\""];
 
-/// Where `keyword` stands in `query`, as whole words (any case): the first word of it and how many.
-fn keyword_at(words: &[&str], keyword: &str) -> Option<usize> {
-    let wanted: Vec<&str> = keyword.split_whitespace().collect();
-    if wanted.is_empty() || words.len() < wanted.len() {
-        return None;
-    }
-    (0..=words.len() - wanted.len())
-        .find(|at| wanted.iter().enumerate().all(|(i, w)| words.get(at + i).is_some_and(|word| word.eq_ignore_ascii_case(w))))
+fn search_tokens(query: &str) -> impl Iterator<Item = &str> {
+    mailcraft_model::search::token_ranges(query).filter_map(|range| query.get(range))
 }
 
-/// Whether `query` has `keyword` in it, as whole words.
+/// Whether `query` has `keyword` in it, as whole words (not inside quotes).
 pub(crate) fn has_keyword(query: &str, keyword: &str) -> bool {
-    keyword_at(&query.split_whitespace().collect::<Vec<_>>(), keyword).is_some()
+    search_tokens(query).any(|token| token.eq_ignore_ascii_case(keyword))
 }
 
 /// `query` with `keyword` taken out when it is there and stands alone, or added at its end.
 pub(crate) fn with_keyword(query: &str, keyword: &str) -> String {
-    let mut words: Vec<&str> = query.split_whitespace().collect();
+    let mut tokens: Vec<_> = search_tokens(query).collect();
     if !keyword.ends_with(':')
-        && let Some(at) = keyword_at(&words, keyword)
+        && let Some(index) = tokens.iter().position(|token| token.eq_ignore_ascii_case(keyword))
     {
-        let n = keyword.split_whitespace().count();
-        words.drain(at..(at + n).min(words.len()));
-        return words.join(" ");
+        tokens.remove(index);
+    } else {
+        tokens.push(keyword);
     }
-    words.push(keyword);
-    words.join(" ")
+    tokens.join(" ")
 }
 
 /// The Search tab, while a search is in the box: Close Search; where it looks (the folder, and
@@ -1528,7 +1521,8 @@ fn search(app: &MailApp) -> Tab {
         g(
             "Refine",
             vec![
-                narrow("contact", tl_later!("From"), tl_later!("Mail from someone: type their name after from:"), "searchFrom", "from:").at(2, 2),
+                narrow("contact", tl_later!("From"), tl_later!("Type a sender name, for example from:\"Maya Okafor\"."), "searchFrom", "from:")
+                    .at(2, 2),
                 narrow("font", tl_later!("Subject"), tl_later!("Words in the subject: type them after subject:"), "searchSubject", "subject:")
                     .at(2, 3),
                 narrow("attach", tl_later!("Has Attachments"), tl_later!("Only mail with files"), "searchFiles", "has:attachment").at(2, 2),

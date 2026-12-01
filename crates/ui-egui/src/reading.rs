@@ -581,12 +581,16 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     // What a search found is marked in the reading pane's subject too, in the card
                     // look as the design has it.
-                    let found = if place == Place::Pane { crate::widgets::search_found_words(app, &t) } else { Vec::new() };
+                    let found = if place == Place::Pane && subject == m.subject {
+                        crate::widgets::search_found_query(app, &t).found_spans(subject, mailcraft_model::words::SUBJECT)
+                    } else {
+                        Vec::new()
+                    };
                     let label = if found.is_empty() {
                         egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text))
                     } else {
                         let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
-                        egui::Label::new(crate::widgets::found_job(subject, &found, format, &t))
+                        egui::Label::new(crate::widgets::found_job(subject, found, format, &t))
                     };
                     fields.add(ui, select::Field::Subject, label.wrap());
                 });

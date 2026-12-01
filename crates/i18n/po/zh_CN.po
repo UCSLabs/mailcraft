@@ -967,6 +967,12 @@ msgstr "早于 {window} 的邮件中约有 {size} 将从此计算机中删除；
 msgid "Above the status bar"
 msgstr "状态栏上方"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "强调色"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4799,6 +4805,12 @@ msgstr "深色主题下使用深色页面"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "深色主题"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "深色主题的灰色"
 
@@ -8483,6 +8495,12 @@ msgid "Interface size"
 msgstr "界面大小"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "界面主题"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9628,12 +9646,6 @@ msgstr "邮件文件夹：账户的 {folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "不能将其他邮箱的邮件放入发件箱：下次发送/接收时会将其发送"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "来自某人的邮件：在 from: 后输入其姓名"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13209,8 +13221,8 @@ msgstr "本软件可按您的选择使用 MIT 许可证或 Apache 许可证 2.0�
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "根据您的选择，在 MIT 许可证或 Apache 许可证 2.0 下开源。界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL 开放字体许可证）。每个图标都是用代码绘制的。"
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "根据您的选择，在 MIT 许可证或 Apache 许可证 2.0 下开源。界面字体为 Figtree、Inter、Source Sans 3 和 JetBrains Mono（SIL 开放字体许可证）。每个图标都是用代码绘制的。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19440,6 +19452,12 @@ msgid "The full report is in:"
 msgstr "完整报告位于："
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19466,8 +19484,8 @@ msgstr "接收邮件服务器不是有效的主机名（应使用字母、数字
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL Open Font License 1.1）。所有图标均由代码绘制，为原创作品。未包含其他邮件软件的图像、字体或文本。"
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "界面字体为 Figtree、Inter、Source Sans 3 和 JetBrains Mono（SIL Open Font License 1.1）。所有图标均由代码绘制，为原创作品。未包含其他邮件软件的图像、字体或文本。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22325,6 +22343,12 @@ msgstr "类型"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "在搜索框中输入姓名以搜索组织的地址列表"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "来自某人的邮件：在 from: 后输入其姓名 (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29747,22 +29771,6 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "强调色"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "深色主题"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "界面主题"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

@@ -970,6 +970,12 @@ msgstr "Erről a számítógépről körülbelül {size} méretű, a(z) {window}
 msgid "Above the status bar"
 msgstr "Az állapotsor felett"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "Kiemelőszín"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4799,6 +4805,12 @@ msgstr "Sötét oldal a sötét témában"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "Sötét téma"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "Sötét téma szürkeárnyalatai"
 
@@ -7592,7 +7604,7 @@ msgstr "HTML- aláírás"
 #: crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Has Attachments"
-msgstr "A mellékleteket"
+msgstr "Mellékletet tartalmaz"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -8483,6 +8495,12 @@ msgstr "Felület témája"
 #, fuzzy
 msgid "Interface size"
 msgstr "Felület mérete"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "Felület témája"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -9631,12 +9649,6 @@ msgstr "Levelezési mappa a fiókban: {folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "Egy másik postafiókából nem lehet bemenni egy Outboxba: a következő Küldés/fogadó küldené el"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "Valakitől érkezett levelek: írja be a nevét a from: után"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13213,8 +13225,8 @@ msgstr "Nyitott forrás az MIT licenc vagy az Apache License 2.0 alatt, az Ön o
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Nyitott forráskód az MIT licenc vagy az Apache License 2.0 alatt, az Ön opcióján. Az interfész betűtípusok Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License). Minden ikon kódolva van."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Nyitott forráskód az MIT licenc vagy az Apache License 2.0 alatt, az Ön opcióján. Az interfész betűtípusok Figtree, Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License). Minden ikon kódolva van."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19447,6 +19459,12 @@ msgid "The full report is in:"
 msgstr "A teljes jelentés a következő:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "A szürke a sötét téma rajzolva: semleges, vagy színezett kék. A fény téma marad, ahogy van."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19473,8 +19491,8 @@ msgstr "A bejövő levelező szerver nem egy gazdanév (betűk, számjegyek, pon
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "A felület betűtípusok Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License 1.1). Minden ikon kódolva van és eredeti munka. Nincs benne semmilyen műalkotás, betűtípus vagy szöveg más levelezőprogramokból."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "A felület betűtípusok Figtree, Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License 1.1). Minden ikon kódolva van és eredeti munka. Nincs benne semmilyen műalkotás, betűtípus vagy szöveg más levelezőprogramokból."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22347,6 +22365,12 @@ msgstr "Típus"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Írjon be egy nevet a keresőmezőbe a szervezet címlistájában való kereséshez"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "Valakitől érkezett levelek: írja be a nevét a from: után (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29906,22 +29930,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "Kiemelőszín"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "Sötét téma"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "Felület témája"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "A szürke a sötét téma rajzolva: semleges, vagy színezett kék. A fény téma marad, ahogy van."
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

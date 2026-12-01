@@ -326,22 +326,19 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     });
 }
 
-/// The words a search in view looks for, folded, to mark where a message it found shows: in the
-/// card look, as the design marks them; nothing in Classic Light or without a search.
-pub(crate) fn search_found_words(app: &MailApp, t: &Tokens) -> Vec<String> {
-    let query = app.session.view.search.trim();
-    if !t.cards || query.is_empty() {
-        return Vec::new();
+/// The current search used for highlights in the card look.
+pub(crate) fn search_found_query(app: &MailApp, t: &Tokens) -> mailcraft_model::search::Query {
+    if !t.cards {
+        return mailcraft_model::search::Query::default();
     }
-    mailcraft_model::search::Query::parse(query).found_words()
+    mailcraft_model::search::Query::parse(&app.session.view.search)
 }
 
-/// `text` as a layout of sections in `format`, what `found` finds of it ([`search_found_words`],
-/// [`mailcraft_model::words::found_spans`]) on the find highlight.
-pub(crate) fn found_job(text: &str, found: &[String], format: egui::text::TextFormat, t: &Tokens) -> egui::text::LayoutJob {
+/// Lay out text with the matching ranges on the find highlight.
+pub(crate) fn found_job(text: &str, spans: Vec<std::ops::Range<usize>>, format: egui::text::TextFormat, t: &Tokens) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let mut at = 0;
-    for r in mailcraft_model::words::found_spans(text, found) {
+    for r in spans {
         if r.start < at || r.end > text.len() {
             continue;
         }

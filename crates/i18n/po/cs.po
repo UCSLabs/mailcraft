@@ -967,6 +967,12 @@ msgstr "Z tohoto počítače bude odstraněno asi {size} pošty starší než {w
 msgid "Above the status bar"
 msgstr "Nad stavovým řádkem"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "Zvýraznění"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4805,6 +4811,12 @@ msgstr "Tmavá stránka v tmavém motivu"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "Tmavý motiv"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "Odstíny šedé v tmavém motivu"
 
@@ -8520,6 +8532,12 @@ msgid "Interface size"
 msgstr "Velikost rozhraní"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "Motiv rozhraní"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9667,12 +9685,6 @@ msgstr "Poštovní složka: {folder} účtu"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "Pošta z jiné poštovní schránky nemůže jít do složky Pošta k odeslání: další Odeslat/přijmout by ji odeslalo"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "Pošta od určité osoby: napište její jméno za from:"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13256,8 +13268,8 @@ msgstr "Open source pod licencí MIT nebo Apache 2.0, podle vaší volby."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Open source pod licencí MIT nebo Apache 2.0, podle vaší volby. Písma rozhraní jsou Inter, Source Sans 3 a JetBrains Mono (SIL Open Font License). Každá ikona je nakreslena v kódu."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Open source pod licencí MIT nebo Apache 2.0, podle vaší volby. Písma rozhraní jsou Figtree, Inter, Source Sans 3 a JetBrains Mono (SIL Open Font License). Každá ikona je nakreslena v kódu."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19507,6 +19519,12 @@ msgid "The full report is in:"
 msgstr "Úplná zpráva je v:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "Odstíny šedé, kterými se kreslí tmavý motiv: neutrální, nebo do modra. Světlý motiv zůstává beze změny."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19533,8 +19551,8 @@ msgstr "Server příchozí pošty není název hostitele (písmena, číslice, t
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Písma rozhraní jsou Inter, Source Sans 3 a JetBrains Mono (SIL Open Font License 1.1). Každá ikona je nakreslena v kódu a je původním dílem. Nejsou zahrnuty žádné grafiky, písma ani texty z jiných poštovních programů."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Písma rozhraní jsou Figtree, Inter, Source Sans 3 a JetBrains Mono (SIL Open Font License 1.1). Každá ikona je nakreslena v kódu a je původním dílem. Nejsou zahrnuty žádné grafiky, písma ani texty z jiných poštovních programů."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22426,6 +22444,12 @@ msgstr "Typ"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Zadejte jméno do vyhledávacího pole a prohledejte seznam adres organizace"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "Pošta od určité osoby: napište její jméno za from: (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30134,22 +30158,6 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "Zvýraznění"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "Tmavý motiv"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "Motiv rozhraní"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "Odstíny šedé, kterými se kreslí tmavý motiv: neutrální, nebo do modra. Světlý motiv zůstává beze změny."
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

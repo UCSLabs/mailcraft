@@ -969,6 +969,12 @@ msgstr "約{size}の、{window}より古いメールがこのコンピュータ�
 msgid "Above the status bar"
 msgstr "ステータス バーの上"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Accent"
+msgstr "アクセント"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4801,6 +4807,12 @@ msgstr "ダーク テーマではメッセージも暗い背景"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Dark theme"
+msgstr "ダーク テーマ"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Dark theme greys"
 msgstr "ダーク テーマのグレー"
 
@@ -8486,6 +8498,12 @@ msgid "Interface size"
 msgstr "インターフェイスのサイズ"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Interface theme"
+msgstr "インターフェイスのテーマ"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Into your contacts on this computer, each marked as imported from the file."
@@ -9631,12 +9649,6 @@ msgstr "メール フォルダー: アカウントの{folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "別のメールボックスのメールを送信トレイに入れることはできません。次回の送受信で送信されてしまいます"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "Mail from someone: type their name after from:"
-msgstr "特定の人からのメール: from: の後に名前を入力します"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13214,8 +13226,8 @@ msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0 のいずれかを選択できます。インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License) です。アイコンはすべてコードで描画しています。"
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0 のいずれかを選択できます。インターフェイスのフォントは Figtree、Inter、Source Sans 3、JetBrains Mono (SIL Open Font License) です。アイコンはすべてコードで描画しています。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -19451,6 +19463,12 @@ msgid "The full report is in:"
 msgstr "完全なレポートの場所:"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+msgstr "ダーク テーマで使うグレーを、ニュートラルまたは青みがかったものから選びます。ライト テーマは変わりません。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The import gave back something that isn't a key's name in the credential store."
@@ -19477,8 +19495,8 @@ msgstr "受信メール サーバーがホスト名ではありません (英字
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License 1.1) です。アイコンはすべてコードで描画したオリジナルです。他のメール ソフトのアートワーク、フォント、テキストは含まれていません。"
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "インターフェイスのフォントは Figtree、Inter、Source Sans 3、JetBrains Mono (SIL Open Font License 1.1) です。アイコンはすべてコードで描画したオリジナルです。他のメール ソフトのアートワーク、フォント、テキストは含まれていません。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22336,6 +22354,12 @@ msgstr "種類"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "検索ボックスに名前を入力すると、組織のアドレス一覧を検索できます"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "特定の人からのメール: from: の後に名前を入力します (from:\"Maya Okafor\")."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29752,22 +29776,6 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
-
-#, fuzzy
-#~ msgid "Accent"
-#~ msgstr "アクセント"
-
-#, fuzzy
-#~ msgid "Dark theme"
-#~ msgstr "ダーク テーマ"
-
-#, fuzzy
-#~ msgid "Interface theme"
-#~ msgstr "インターフェイスのテーマ"
-
-#, fuzzy
-#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-#~ msgstr "ダーク テーマで使うグレーを、ニュートラルまたは青みがかったものから選びます。ライト テーマは変わりません。"
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

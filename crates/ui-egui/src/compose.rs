@@ -325,7 +325,7 @@ pub(crate) fn chips_line(
     if let Some((map, key)) = hit.as_mut() {
         map.add("recipientChips", *key, at);
     }
-    if line.clicked() {
+    if line.clicked() || line.has_focus() {
         ui.memory_mut(|m| m.request_focus(id));
         ui.ctx().request_repaint();
     }
@@ -360,7 +360,9 @@ pub(crate) fn chips_line(
         painter.circle_filled(face, CHIP_AVATAR, crate::theme::avatar_color(if who.email.is_empty() { &named.name } else { &who.email }, &t));
         let initials = named.initials();
         painter.text(face, Align2::CENTER_CENTER, if initials.is_empty() { "?".into() } else { initials }, crate::theme::semibold(7.5), t.on_avatar);
-        paint_clipped(&painter, pos2(face.x + CHIP_AVATAR + 6.0, mid), name_w, &name, regular(13.0), t.text);
+        let name_x = face.x + CHIP_AVATAR + 6.0;
+        let room = (chip.max.x - 26.0 - name_x).max(0.0);
+        paint_clipped(&painter, pos2(name_x, mid), name_w.min(room), &name, regular(13.0), t.text);
         // Its address (or what was typed) under the pointer.
         let body = Rect::from_min_max(chip.min, pos2(chip.max.x - 20.0, chip.max.y));
         let _ = ui.interact(body, id.with(("chip", n)), Sense::hover()).on_hover_text(part);

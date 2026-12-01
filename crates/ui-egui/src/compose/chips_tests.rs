@@ -58,6 +58,17 @@ fn the_to_line_shows_chips_and_a_click_makes_it_text_again() {
 }
 
 #[test]
+fn keyboard_focus_on_the_chips_opens_the_recipient_editor() {
+    let mut h = written("light");
+    h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(TO)).expect("the To line").focus();
+    h.run_steps(3);
+    let field = h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(TO)).expect("the To editor");
+    assert!(field.children().any(|c| c.accesskit_node().role() == Role::TextRun));
+    crate::people_view::testing::text(&mut h, "; test@example.org");
+    assert!(to(&h).contains("test@example.org"));
+}
+
+#[test]
 fn a_chips_x_takes_its_recipient_off_the_line() {
     let mut h = written("dark");
     h.get_by_label("Remove Rivera, Tomás").click();

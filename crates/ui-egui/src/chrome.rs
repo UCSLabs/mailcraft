@@ -361,6 +361,13 @@ pub(crate) fn tabs_in_title(app: &MailApp, t: &Tokens) -> bool {
     t.cards && !app.integrated_titlebar
 }
 
+/// Whether the window has a status bar at its foot: not where the card look's title bar says what
+/// it would; macOS' integrated title bar, which the card look leaves as it is, doesn't, so there it
+/// stays.
+pub(crate) fn shows_status_bar(app: &MailApp, t: &Tokens) -> bool {
+    !tabs_in_title(app, t)
+}
+
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     if tabs_in_title(app, &t) {
@@ -594,9 +601,18 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 /// right to left: what the status bar said at its right end, and before it a message just said
 /// (for six seconds) or when delayed mail goes (#950).
 fn card_status(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    status_right(app, ui, t, false);
-    if let Some((msg, at)) = &app.status_msg
-        && crate::now_ms() - at < 6000.0
+    let recent = app.status_msg.as_ref().is_some_and(|(_, at)| crate::now_ms() - at < 6000.0);
+    if recent {
+        let room = ui.available_width() * (1.0 - STATUS_MSG_SHARE) - 10.0;
+        ui.scope(|ui| {
+            ui.set_max_width(room.max(0.0));
+            status_right(app, ui, t, false);
+        });
+    } else {
+        status_right(app, ui, t, false);
+    }
+    if let Some((msg, _)) = &app.status_msg
+        && recent
     {
         ui.add_space(10.0);
         let shown = status_text(ui, msg, t.accent_text);

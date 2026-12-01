@@ -1084,16 +1084,19 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             ui.add_space(cell_h + 4.0);
         }
     }
+    let mut row_h = cell_h;
     // Its categories, as chips under their name.
     if has_categories {
         let r = cell_at(ui, n);
         paint_clipped(ui.painter(), pos2(r.min.x, r.min.y + 8.0), column, tl!("Categories"), regular(12.0), t.text_dim);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(r.min.x, r.min.y + 18.0), vec2(column, cell_h))), |ui| {
-            chips(app, ui, c.origin.account, &c.categories);
-        });
+        let at = Rect::from_min_size(pos2(r.min.x, r.min.y + 18.0), vec2(column, cell_h));
+        let mut chip_ui = ui.new_child(egui::UiBuilder::new().max_rect(at));
+        chips(app, &mut chip_ui, c.origin.account, &c.categories);
+        row_h = row_h.max(18.0 + chip_ui.min_rect().height());
         n += 1;
         if n.is_multiple_of(2) || n == total {
-            ui.add_space(cell_h + 4.0);
+            ui.add_space(row_h + 4.0);
+            row_h = cell_h;
         }
     }
     // Where it is kept, and whether its folder can only be read.
@@ -1111,7 +1114,7 @@ fn designed_grid(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         }
         n += 1;
         if n.is_multiple_of(2) || n == total {
-            ui.add_space(cell_h + 4.0);
+            ui.add_space(row_h + 4.0);
         }
     }
     ui.add_space(6.0);
