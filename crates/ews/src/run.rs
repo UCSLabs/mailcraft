@@ -59,6 +59,9 @@ use crate::soap::Element;
 /// How many changes one page of a folder asks for: enough that a large folder is a few hundred
 /// requests, few enough that a page is quick to take in.
 pub const PAGE: u32 = 200;
+
+/// The smallest a folder's page shrinks to: the least `MaxChangesReturned` the schema takes.
+const MIN_PAGE: u32 = 1;
 /// How many times one request is made again for a busy server.
 const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
@@ -89,9 +92,13 @@ pub(crate) enum Asked {
     Lost,
     /// A page of a folder holds a change that can't be taken in: the folder stays where it was.
     Unreadable,
+    /// An answer heavier than any this program reads. Where a folder's pages are asked, they are
+    /// asked again with fewer changes at a time ([`MIN_PAGE`]) rather than failing the run.
+    TooLarge,
 }
 
 /// What ends a run.
+#[derive(Debug)]
 pub(crate) enum Stop {
     Cancelled,
     Auth,
@@ -164,6 +171,12 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
+    /// How many changes one page of a folder asks for: [`PAGE`] until a server answers a page
+    /// heavier than this program reads, and half as many every time it does — measured to be
+    /// honoured by servers that pick their own page size, Kerio Connect among them (#964).
+    pub(crate) page: u32,
+    /// The pages were shrunk this run: said once, with no folder named.
+    pub(crate) page_said: bool,
 }
 
 impl<'a, E: HttpExchange> Run<'a, E> {
@@ -181,6 +194,8 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             store: Store::Primary,
+            page: PAGE,
+            page_said: false,
         }
     }
 }
@@ -236,14 +251,20 @@ impl<E: HttpExchange> Run<'_, E> {
                 Error::Transport(TransportError::Aborted) => return Err(Asked::Stop(Stop::Cancelled)),
                 Error::Transport(TransportError::Tls) => return Err(Asked::Stop(Stop::Tls)),
                 Error::Transport(TransportError::Unreachable) => return Err(Asked::Stop(Stop::Unreachable)),
-                // (An answer past the limit is that request's own trouble: the run goes on without it.)
-                Error::Transport(TransportError::BodyTooLarge) if !once => return Err(Asked::Bad),
+                // (An answer past the limit is that request's own trouble: the run goes on without
+                // it — a folder's page excepted (#1783): that is asked smaller, and asked again.
+                // A mutation's answer stays main's: lost, outcome unknown, never a plain failure.)
+                Error::Transport(TransportError::BodyTooLarge) if !once && operation.name() != SyncFolderItems::NAME => return Err(Asked::Bad),
+                Error::Transport(TransportError::BodyTooLarge) if !once && operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
                 Error::Transport(_) if once => return Err(Asked::Lost),
                 Error::Transport(_) => return Err(Asked::Stop(Stop::Unreachable)),
                 Error::Server(code) => return Err(Asked::Code(code)),
                 // (An answer that is none the service gives, to a request that may have been done.)
                 Error::Status(_) | Error::Malformed | Error::TooLarge | Error::Unexpected if once => return Err(Asked::Lost),
                 Error::Unreadable => return Err(Asked::Unreadable),
+                // (The browser reader's own too-heavy answer: the page is asked smaller, and
+                // any other read is told as main tells it (#1783).)
+                Error::TooLarge if operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
                 _ => return Err(Asked::Bad),
             }
         }
@@ -547,7 +568,7 @@ pub(crate) async fn sync_store<E: HttpExchange>(
     if let Err(stop) = run.all(request, &mut out, emit).await {
         match stop {
             Asked::Stop(why) => out.stop(why),
-            Asked::Code(_) | Asked::Bad | Asked::Lost | Asked::Unreadable => {
+            Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable => {
                 out.incomplete = true;
                 out.line("The server's answer couldn't be used");
             }
@@ -709,7 +730,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 Ok(true) => failed_in_a_row = 0,
                 // (A folder the server doesn't have: the folder list takes it away.)
                 Ok(false) => {}
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) => {
+                    // (Which folder did the server die on? The line the user sees doesn't say,
+                    // and a stop on folder seven of eight is a different story from a stop on
+                    // folder one. One INFO, every stop, #1784.)
+                    log::info!("ews mail: the server stopped answering on folder {number} of {folders} ({folder}): {stop:?}");
+                    return Err(Asked::Stop(stop));
+                }
                 // A folder that is blocked is not a server that is failing: the other folders go on,
                 // and it doesn't count towards the folders in a row (the engine says which it was).
                 Err(Asked::Unreadable) => {
@@ -718,8 +745,19 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.blocked.push(folder.clone());
                     }
                 }
-                Err(_) => {
+                Err(other) => {
                     out.incomplete = true;
+                    // Say which folder and what the server answered with: without it the owner
+                    // has one line for the whole run and nothing to chase (#1784's Kerio names
+                    // one folder of eight, every five minutes, forever).
+                    log::warn!(
+                        "ews mail: the changes of a folder couldn't be read: {} ({})",
+                        folder,
+                        match &other {
+                            Asked::Code(code) => code.to_string(),
+                            _ => "an answer this program can't read".to_string(),
+                        }
+                    );
                     out.line("Some folders couldn't be read from the server");
                     failed_in_a_row = failed_in_a_row.saturating_add(1);
                     if failed_in_a_row >= MAX_IN_A_ROW {
@@ -743,13 +781,17 @@ impl<E: HttpExchange> Run<'_, E> {
     ) -> Result<bool, Asked> {
         let (mut state, mut afresh, mut lost) = (state.to_owned(), state.is_empty(), false);
         let mut read = 0u32;
+        // (The shrink of a heavy folder is that folder's own lesson: the next one is asked at
+        // the full page again, rather than reading its server through the page size some other
+        // folder's answer taught (#1783, the review).)
+        self.page = PAGE;
         // (A server older than Exchange 2013 is asked for what its schema has from the start, #1349.)
         if self.shape != Shape::Bare && !self.client.version().has_preview() {
             self.shape = Shape::Bare;
             log::info!("ews mail: the server is older than Exchange 2013; the recipients are asked message by message");
         }
         for _ in 0..MAX_PAGES {
-            let op = SyncFolderItems::new(folder, &state, PAGE, self.shape);
+            let op = SyncFolderItems::new(folder, &state, self.page, self.shape);
             let page = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
                     if page.read_unsaid > 0 && !self.read_unsaid {
@@ -778,6 +820,18 @@ impl<E: HttpExchange> Run<'_, E> {
                 {
                     self.shape = Shape::Bare;
                     log::info!("ews mail: the server won't list the recipients with the changes; they are asked message by message");
+                    continue;
+                }
+                // (A server that answers the page with more than any answer this program reads —
+                // Kerio Connect's servlet among them, which sends whole messages when only the
+                // list was asked for (#964)) — is asked for fewer changes at a time, and stays
+                // asked that way for the rest of the run.)
+                Err(Asked::TooLarge) if self.page > MIN_PAGE => {
+                    self.page = (self.page / 2).max(MIN_PAGE);
+                    if !self.page_said {
+                        self.page_said = true;
+                        log::info!("ews mail: the server's answers are too big to read; asking for fewer changes at a time");
+                    }
                     continue;
                 }
                 Err(other) => return Err(other),
@@ -917,7 +971,7 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Asked::Code(ResponseCode::ItemNotFound)) => out.missing.push(id.clone()),
-            Err(Asked::Code(_) | Asked::Bad | Asked::Lost | Asked::Unreadable) => out.failed.push(id.clone()),
+            Err(Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable) => out.failed.push(id.clone()),
             Err(Asked::Stop(stop)) => {
                 if let Stop::Busy(seconds) = stop {
                     out.busy_for = Some(seconds.max(1));
@@ -992,7 +1046,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (A fault that names the schema, the version or the request: this server has no archive.)
             Err(Asked::Code(code)) if says_no_archive(&code) => ArchiveProbe::Absent,
             Err(Asked::Code(_)) => ArchiveProbe::Unknown,
-            Err(Asked::Stop(_) | Asked::Bad | Asked::Lost | Asked::Unreadable) => ArchiveProbe::Unknown,
+            Err(Asked::Stop(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable) => ArchiveProbe::Unknown,
         };
         log::info!("ews: online archive probe: {probe:?}");
         probe
