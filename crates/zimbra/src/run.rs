@@ -192,16 +192,6 @@ pub async fn sync_mail<E: HttpExchange>(
 ) -> Trust {
     let mut last = blank(request);
     let mut trust = Trust::default();
-    // What is to go up is not sent by this run yet. Asked to, it says so before the server is
-    // asked anything: read down and called whole, it would move the token past changes it left
-    // unsent, and the server's state would be read back over them.
-    if !(request.changes.is_empty() && request.messages.is_empty() && request.drafts.is_empty() && request.sends.is_empty()) {
-        last.errors.push(
-            "Couldn't send and receive with the Zimbra server: what was changed or written here can't be sent to a Zimbra server yet".to_string(),
-        );
-        emit(last);
-        return trust;
-    }
     let mut kept = Vec::new();
     match run(exchange, request, credentials, cancel, emit, &mut trust, keep, &mut kept).await {
         Ok(done) => {

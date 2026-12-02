@@ -342,24 +342,17 @@ fn what_is_left_out_of_a_listed_message_is_said() {
 }
 
 #[test]
-fn what_is_to_go_up_is_refused_not_passed_over() {
-    // Nothing here sends a change made on this computer, a draft or a message: a run asked to
-    // must say so and move no token, not read mail down over what it left unsent. (Refused before
-    // the server is asked anything: the wrong password is never tried.)
-    let up = [
-        ZimbraMailRequest { messages: vec![mailcraft_model::sync::MessageChange::Delete { id: "257".into() }], ..request("") },
-        ZimbraMailRequest { drafts: vec![Default::default()], ..request("") },
-        ZimbraMailRequest { sends: vec![Default::default()], ..request("") },
-    ];
-    for request in up {
-        let server = StandIn::new();
-        server.deliver(2, "Kept", "");
-        let pieces = run(&server, &request, "not the password");
-        let all = whole(&pieces);
-        assert_eq!(pieces.len(), 1);
-        assert!(all.errors.iter().any(|e| e.contains("can't be sent to a Zimbra server yet")), "{:?}", all.errors);
-        assert!(!all.whole && all.token.is_empty() && all.pages.is_empty() && all.listing.is_none() && !all.auth_refused);
-    }
+fn drafts_are_not_written_to_a_server_that_holds_none() {
+    // A draft of this program's is not written to a Zimbra account's server yet: one asked to be
+    // sent up is passed over, not made of nothing, while the run goes on and reads the mailbox
+    // down. (What a draft became is said of it by the piece the run makes of its sends.)
+    let request = ZimbraMailRequest { drafts: vec![Default::default()], ..request("") };
+    let server = StandIn::new();
+    server.deliver(2, "Kept", "");
+    let pieces = run(&server, &request, PASSWORD);
+    let all = whole(&pieces);
+    assert!(all.errors.is_empty() && !all.auth_refused, "{:?}", all.errors);
+    assert!(!all.token.is_empty() && all.whole && all.drafts.is_empty());
 }
 
 struct Edited {

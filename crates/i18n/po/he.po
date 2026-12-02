@@ -2785,7 +2785,7 @@ msgid "Available formats:"
 msgstr "תבניות זמינות:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "חזרה"
@@ -2849,6 +2849,12 @@ msgstr "יש לנקוט זהירות בהודעה זו."
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "לפני שמשתנה דבר, עותק של תיבת הדואר כולה נשמר לצידה, עם התאריך של היום בשמו."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Beside its name and on its mail"
+msgstr "לצד שמו ובדואר שלו"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -4231,7 +4237,7 @@ msgid "Confirm servers"
 msgstr "אישור שרתים"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Connect"
 msgstr "התחברות"
@@ -8154,6 +8160,12 @@ msgstr "אם יש לך חשבון מנהל מערכת משלך, האפשרות �
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "אם יש לך מזהה יישום (לקוח), יש להדביק אותו כאן. הוא מתקבל מרישום יישום ב־Microsoft Entra: לקוח ציבורי עם כתובת ההפניה (redirect URI) http://localhost, עבור חשבונות בכל ספרייה וחשבונות אישיים."
 
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "If your account signs in with a second step, MailCraft asks for the code of your authenticator app when it first connects."
+msgstr "אם החשבון שלך מתחבר בשלב שני, MailCraft יבקש את הקוד מאפליקציית האימות בעת החיבור הראשון."
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
@@ -9963,6 +9975,12 @@ msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשי
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft כולל את רכיבי התוכנה שלהלן. ספריות ה־Rust שבליבתו מפורטות עם גרסאותיהן במאגר קוד המקור."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "MailCraft connects to Zimbra through its own web service over HTTPS: the SOAP API (in JSON) and REST, not IMAP or SMTP. It needs Zimbra Collaboration 8.8 or later."
+msgstr "MailCraft מתחבר ל-Zimbra דרך שירות ה-web שלו ב-HTTPS: ממשק SOAP (ב-JSON) ו-REST, לא IMAP או SMTP. נדרש Zimbra Collaboration 8.8 ומעלה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -19147,7 +19165,7 @@ msgid "The account could not be removed. It and its sign-in are still here. Try 
 msgstr "לא ניתן היה להסיר את החשבון. החשבון ופרטי הכניסה שלו עדיין שמורים כאן. יש לנסות שוב."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
 msgid "The account couldn't be added"
 msgstr "לא ניתן להוסיף את החשבון"
@@ -19265,6 +19283,12 @@ msgstr "ברשימת הכתובות יש יותר אנשים בשם זה מכפ�
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "כתובת לוח השנה"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The address your browser opens Zimbra's web client at. It must begin with https://."
+msgstr "הכתובת שבה הדפדפן פותח את לקוח ה-web של Zimbra. היא חייבת להתחיל ב-https://."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -20803,6 +20827,12 @@ msgid "The server's address or the user name can't be used. Check them in Server
 msgstr "לא ניתן להשתמש בכתובת השרת או בשם המשתמש. יש לבדוק אותם בהגדרות שרת."
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The server's address {why}"
+msgstr "כתובת השרת: {why}"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server's answer couldn't be read, or led somewhere that isn't followed. Type the server's address."
@@ -21209,6 +21239,12 @@ msgstr "לא ניתן היה לרשום את המשימות שנשלחו: {error
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
 msgstr "שם המשתמש ארוך מדי או מכיל תו שאינו מותר בשם"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The user name {why}"
+msgstr "שם המשתמש: {why}"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
@@ -22945,6 +22981,12 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשימת הכתובות של הארגון"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Type the address of your Zimbra server, as your browser opens its web client"
+msgstr "הקלד את כתובת שרת ה-Zimbra שלך, כפי שהדפדפן פותח את לקוח ה-web שלו"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
@@ -23317,7 +23359,7 @@ msgid "Use {address}"
 msgstr "שימוש ב־{address}"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "שם משתמש"
@@ -23339,6 +23381,12 @@ msgstr "שם משתמש"
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "בדרך כלל הכתובת המלאה"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Usually the whole address; empty for your address"
+msgstr "בדרך כלל הכתובת המלאה; ריק לכתובת שלך"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -24442,6 +24490,24 @@ msgstr "הכרטיס החכם שלכם צריך את ה-PIN שלו כדי לפת
 msgid "Z on top"
 msgstr "ת׳ בראש הרשימה"
 
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra Collaboration 8.8 or later, through its web service"
+msgstr "Zimbra Collaboration 8.8 ומעלה, דרך שירות ה-web שלה"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra account"
+msgstr "חשבון Zimbra"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
@@ -24454,11 +24520,11 @@ msgstr "חשבונות Zimbra נמצאים בבדיקה: יש להפעיל את 
 msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
 msgstr "חשבונות Zimbra שולחים ומקבלים דרך שירות האינטרנט של Zimbra, ולא כמו חשבון IMAP"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
-msgid "Zimbra accounts can't send mail yet: that part is not built"
-msgstr "חשבונות Zimbra עדיין אינם יכולים לשלוח דואר: חלק זה עדיין לא נבנה"
+msgid "Zimbra server address (web client, HTTPS)"
+msgstr "כתובת שרת Zimbra (לקוח web, HTTPS)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24477,6 +24543,12 @@ msgstr "Zimbra {host} · לא מסונכרן: חשבונות Zimbra כבויים
 #, fuzzy
 msgid "Zimbra · no usable server address"
 msgstr "Zimbra · אין כתובת שרת שמישה"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra · signs in with a user name and password, and a code when the account asks for one"
+msgstr "Zimbra · מתחבר עם שם משתמש וסיסמה, ועם קוד כשהחשבון מבקש אחד"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -30563,12 +30635,6 @@ msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCra
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים במחשב הזה."
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
-#, fuzzy
-msgid "{why}: send this message from another account, or save it as a draft"
-msgstr "{why}: יש לשלוח הודעה זו מחשבון אחר, או לשמור אותה כטיוטה"
-
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -30654,6 +30720,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't send mail yet: that part is not built"
+#~ msgstr "חשבונות Zimbra עדיין אינם יכולים לשלוח דואר: חלק זה עדיין לא נבנה"
+
+#, fuzzy
+#~ msgid "{why}: send this message from another account, or save it as a draft"
+#~ msgstr "{why}: יש לשלוח הודעה זו מחשבון אחר, או לשמור אותה כטיוטה"
 
 #, fuzzy
 #~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"

@@ -162,8 +162,13 @@ fn bounded_up(result: &mut ZimbraMailResult) {
     // (A Zimbra account keeps no draft of this program's on its server yet.)
     result.drafts.clear();
     for done in result.sent.iter_mut().filter(|d| d.draft.is_some() || !d.draft_left.is_empty()) {
-        *done =
-            SendDone { message: done.message, outcome: SendOutcome::Held { lost: true, why: String::new() }, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+        *done = SendDone {
+            message: done.message,
+            outcome: SendOutcome::Held { lost: true, why: String::new() },
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+        };
     }
 }
 

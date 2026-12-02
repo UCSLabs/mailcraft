@@ -122,8 +122,8 @@ fn mail_is_sent_once_by_its_upload_and_a_bcc_is_held() {
     secret.id = 78;
     secret.bcc = vec![Address::new("", "hidden@example.org")];
     asked.sends = vec![
-        SendUp { message: 77, draft: None, mime: Some(Box::new(message("Hello from MailCraft"))) },
-        SendUp { message: 78, draft: None, mime: Some(Box::new(secret)) },
+        SendUp { message: 77, draft: None, mime: Some(Box::new(message("Hello from MailCraft"))), ..SendUp::default() },
+        SendUp { message: 78, draft: None, mime: Some(Box::new(secret)), ..SendUp::default() },
     ];
     let all = run(&server, &asked);
     assert_eq!(all.errors, Vec::<String>::new());
