@@ -54,8 +54,42 @@ fn the_integrated_title_bar_keeps_the_status_bar() {
         h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
         h.run_steps(2);
         let t = crate::theme::Tokens::get(&h.ctx);
-        assert_eq!(crate::chrome::shows_status_bar(h.state(), &t), shown, "{theme}, integrated title bar {integrated}");
+        assert_eq!(crate::chrome::shows_status_bar(h.state(), &t, &h.ctx), shown, "{theme}, integrated title bar {integrated}");
         let offline = h.state().hit.rect("workingOffline", 0).expect("Working Offline remains visible");
         assert_eq!(offline.center().y > h.ctx.content_rect().center().y, shown);
     }
+}
+
+/// A card-look title row too narrow for what the status bar would say: the status bar comes back
+/// at the window's foot, so that nothing it offers (Cancel, Working Offline) is out of reach.
+#[test]
+fn a_title_row_too_narrow_for_the_status_brings_the_status_bar_back() {
+    let mut h = testing::window("view.mail");
+    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.run_steps(3);
+    let t = crate::theme::Tokens::get(&h.ctx);
+    assert!(!crate::chrome::shows_status_bar(h.state(), &t, &h.ctx), "wide: the title row says it");
+    h.set_size(egui::vec2(640.0, 700.0));
+    h.run_steps(4);
+    assert!(crate::chrome::shows_status_bar(h.state(), &t, &h.ctx), "narrow: the status bar says it");
+}
+
+/// The tick before what Send/Receive says is for a run that finished without a problem, and only
+/// while that is what it says: not for words that came after it (a cancelled sign-in).
+#[test]
+fn the_tick_is_for_a_run_that_went_well() {
+    let mut h = testing::window("view.mail");
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().session.sync_status = "Sign-in cancelled".into();
+    super::sync_bar_rest(h.state(), &ctx);
+    assert!(!super::sync_went_well(h.state(), &ctx), "no run finished");
+    // A run was going on, and has finished without a problem.
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(super::SYNC_WELL), (true, None::<String>)));
+    h.state_mut().session.sync_status = "Done — 10:42".into();
+    super::sync_bar_rest(h.state(), &ctx);
+    assert!(super::sync_went_well(h.state(), &ctx));
+    h.state_mut().session.sync_status = "Sign-in cancelled".into();
+    super::sync_bar_rest(h.state(), &ctx);
+    assert!(!super::sync_went_well(h.state(), &ctx), "what came after it has no tick");
 }

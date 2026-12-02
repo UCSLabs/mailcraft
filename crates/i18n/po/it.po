@@ -20056,6 +20056,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "La ricerca del server Exchange è stata inoltrata a {host}, che non appartiene al dominio del tuo indirizzo."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "La ricerca è troppo lunga per aggiungervi questo."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

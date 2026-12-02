@@ -20131,6 +20131,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "Hledání vašeho serveru Exchange bylo předáno na {host}, který není ve vlastní doméně vaší adresy."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "Hledání je příliš dlouhé, než aby se do něj dalo přidat."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

@@ -56,6 +56,43 @@ fn an_account_opens_info_on_it_and_one_that_is_not_there_is_refused() {
     assert_eq!(crate::backstage::info_account(app), Some(first));
 }
 
+/// What `ui.backstage` is asked for is checked first: a refusal opens nothing and keeps the
+/// Options page. An Options page or an account opens File there though File is open already.
+#[test]
+fn a_destination_opens_file_and_a_refusal_changes_nothing() {
+    let (mut w, imap) = info(1280.0);
+    let app = w.state_mut();
+    app.execute("ui.backstage", json!({"value": false})).unwrap();
+    let section = app.ui.options_page.clone();
+    assert!(app.execute("ui.backstage", json!({"section": "appearance", "account": 999_999})).is_err());
+    assert!(!app.ui.backstage && app.ui.options_page == section, "nothing opened or chosen");
+    assert!(app.execute("ui.backstage", json!({"section": "nowhere"})).is_err());
+    assert!(!app.ui.backstage);
+    // Open on Info, then asked for Mail's page of Options: Options, not closed.
+    app.execute("ui.backstage", json!({"value": true})).unwrap();
+    let answer = app.execute("ui.backstage", json!({"section": "mail"})).unwrap();
+    assert_eq!((answer["value"].as_bool(), answer["page"].as_str(), answer["section"].as_str()), (Some(true), Some("options"), Some("mail")));
+    let answer = app.execute("ui.backstage", json!({"account": imap})).unwrap();
+    assert_eq!((answer["value"].as_bool(), answer["page"].as_str()), (Some(true), Some("info")));
+    // Without a place to go it still opens and closes, and `value` says which.
+    assert_eq!(app.execute("ui.backstage", json!({})).unwrap()["value"], false);
+    assert_eq!(app.execute("ui.backstage", json!({"value": false, "section": "mail"})).unwrap()["value"], false);
+}
+
+/// The account chosen for File › Info belongs to the mailbox it was chosen in: another mailbox
+/// opened in its place shows its own first account, though one there has the same number.
+#[test]
+fn the_account_chosen_for_info_stays_with_its_mailbox() {
+    let (mut w, imap) = info(1280.0);
+    let app = w.state_mut();
+    app.execute("ui.backstage", json!({"value": true, "account": imap})).unwrap();
+    assert_eq!(crate::backstage::info_account(app), Some(imap));
+    let same = app.session.mailbox.clone();
+    let first = same.accounts_in_order().first().map(|a| a.id);
+    app.session.replace_mailbox(same);
+    assert_eq!(crate::backstage::info_account(app), first, "a mailbox opened since: its first account");
+}
+
 #[test]
 fn the_choice_of_account_lists_them_all_and_shows_the_one_picked() {
     let (mut w, imap) = info(1280.0);

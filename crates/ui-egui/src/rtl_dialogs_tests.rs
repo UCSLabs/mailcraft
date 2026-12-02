@@ -230,3 +230,22 @@ fn a_wrapped_hebrew_detail_ends_every_row_at_the_right_edge() {
     assert!(ends.len() >= 2, "wraps: {ends:?}");
     assert!(ends.iter().all(|x| x.abs() < 1.0), "{ends:?}");
 }
+
+/// In the card look File's column is at the right in Hebrew, its Back arrow there too; and the
+/// pages of Options under it.
+#[test]
+fn hebrew_puts_files_column_at_the_right_in_the_card_look() {
+    let _language = RestoreLanguage::hold();
+    for page in ["info", "options"] {
+        let mut h = window("he", "light");
+        h.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
+        h.run_steps(6);
+        let width = h.ctx.content_rect().width();
+        let back = h.state().hit.rect("backstageBack", 0).expect("Back");
+        assert!(back.center().x > width / 2.0, "{page}: Back at {back:?} in a window {width} wide");
+        if page == "options" {
+            let general = h.state().hit.rect("optionsPage", 0).expect("General");
+            assert!(general.center().x > width / 2.0, "{general:?}");
+        }
+    }
+}

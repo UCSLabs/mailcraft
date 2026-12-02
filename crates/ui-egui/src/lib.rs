@@ -991,8 +991,13 @@ pub struct UiState {
     /// [`backstage::OPTION_PAGES`]).
     pub options_page: String,
     /// The account File › Info shows in the card look, which shows one at a time (`None`: the
-    /// first; one since removed is the first too: [`backstage::info_account`]).
+    /// first; one since removed is the first too: [`backstage::info_account`]). Only for the
+    /// mailbox it was chosen in (`info_opening`, [`Session::openings`]): another mailbox's account
+    /// of the same number is another account. Not kept between runs.
+    #[serde(skip)]
     pub info_account: Option<mailcraft_model::Id>,
+    #[serde(skip)]
+    pub info_opening: u64,
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
@@ -1172,6 +1177,7 @@ impl Default for UiState {
             backstage_page: "info".into(),
             options_page: "general".into(),
             info_account: None,
+            info_opening: 0,
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
             theme: theme::Appearance::default(),
@@ -1286,14 +1292,14 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.backstage",
         "File",
         "Ribbon",
-        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all); `account` opens File › Info on that account (the card look shows one account at a time; Classic Light lists them all). Answers {"value", "page", "section", "account"}"#,
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all); `account` opens File › Info on that account (the card look shows one account at a time; Classic Light lists them all); either opens File though it is open, and nothing changes when any of what is given is refused. Answers {"value", "page", "section", "account"}"#,
     ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     (
         "ui.searchKeyword",
         "Refine Search",
         "Search",
-        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words). Answers {"query"}"#,
+        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words); refused when it would take the search past 2,000 printable characters. Answers {"query"}, the search as it now is"#,
     ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
@@ -3251,32 +3257,47 @@ impl MailApp {
                 Ok(json!({"tab": self.ui.tab}))
             }
             "ui.backstage" => {
+                // What is asked for is checked first, all of it: a refusal changes nothing.
+                let page = s("page");
+                if let Some(page) = page
+                    && !backstage::PAGES.iter().any(|(code, _, _)| *code == page)
+                {
+                    return Some(Err(format!("no File page \"{page}\"")));
+                }
+                let section = s("section");
+                if let Some(section) = section
+                    && !backstage::OPTION_PAGES.iter().any(|(code, _, _)| *code == section)
+                {
+                    return Some(Err(format!("no Options page \"{section}\"")));
+                }
+                let account = match p.get("account") {
+                    Some(account) => match account.as_u64().filter(|id| self.session.mailbox.account(*id).is_some()) {
+                        Some(id) => Some(id),
+                        None => return Some(Err(format!("no account {account}"))),
+                    },
+                    None => None,
+                };
                 let was_open = self.ui.backstage;
-                self.ui.backstage = b("value").unwrap_or(!self.ui.backstage);
+                // An Options page or an account to show opens File there, though it is open; else
+                // File opens or closes (`value` says which, when it is given).
+                let destined = section.is_some() || account.is_some();
+                self.ui.backstage = b("value").unwrap_or(destined || !self.ui.backstage);
                 // As in Outlook, File opens on Info; a page is kept only while it stays open.
                 if self.ui.backstage && !was_open {
                     self.ui.backstage_page = "info".into();
                 }
-                if let Some(page) = s("page") {
-                    if !backstage::PAGES.iter().any(|(code, _, _)| *code == page) {
-                        return Some(Err(format!("no File page \"{page}\"")));
-                    }
+                if let Some(page) = page {
                     self.ui.backstage_page = page.to_string();
                 }
                 // Options' own page: it opens there.
-                if let Some(section) = s("section") {
-                    if !backstage::OPTION_PAGES.iter().any(|(code, _, _)| *code == section) {
-                        return Some(Err(format!("no Options page \"{section}\"")));
-                    }
+                if let Some(section) = section {
                     self.ui.options_page = section.to_string();
                     self.ui.backstage_page = "options".into();
                 }
-                // The account File › Info shows: it opens there.
-                if let Some(account) = p.get("account") {
-                    let Some(id) = account.as_u64().filter(|id| self.session.mailbox.account(*id).is_some()) else {
-                        return Some(Err(format!("no account {account}")));
-                    };
+                // The account File › Info shows, in the mailbox open now: it opens there.
+                if let Some(id) = account {
                     self.ui.info_account = Some(id);
+                    self.ui.info_opening = self.session.openings();
                     self.ui.backstage_page = "info".into();
                 }
                 let section = backstage::options_page(self);
@@ -3319,6 +3340,11 @@ impl MailApp {
                     return Some(Err(format!("`keyword` is one of {}", ribbon::SEARCH_KEYWORDS.join(", "))));
                 };
                 let query = ribbon::with_keyword(&self.session.view.search, keyword);
+                // The search keeps 2,000 printable characters: a filter that would go past them is
+                // refused rather than cut short (taking one out always fits).
+                if query.chars().filter(|c| !c.is_control()).count() > ribbon::SEARCH_MAX_CHARS {
+                    return Some(Err(tl!("The search is too long to add that to it.").to_string()));
+                }
                 if let Err(e) = self.execute("view.search", json!({"query": query})) {
                     return Some(Err(e));
                 }
@@ -3333,7 +3359,8 @@ impl MailApp {
                 if keyword.ends_with(':') {
                     self.search_focus = true;
                 }
-                Ok(json!({"query": query}))
+                // (What the search now is, as the engine took it.)
+                Ok(json!({"query": self.session.view.search}))
             }
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
@@ -6442,7 +6469,7 @@ impl MailApp {
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
             chrome::sync_bar_rest(self, ui.ctx());
-            if chrome::shows_status_bar(self, &t) {
+            if chrome::shows_status_bar(self, &t, ui.ctx()) {
                 chrome::status_bar(self, ui);
             }
             // The question about checking for new versions, at the first starts: above the status bar.

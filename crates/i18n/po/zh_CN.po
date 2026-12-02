@@ -20064,6 +20064,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "查找 Exchange 服务器的请求被重定向到 {host}，它不属于您地址所在的域。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "搜索内容太长，无法再添加此项。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

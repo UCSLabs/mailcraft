@@ -20071,6 +20071,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "Az Exchange-kiszolgáló keresését átirányították ide: {host}. Ez a kiszolgáló az e-mail-címétől eltérő tartományban van."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "A keresés túl hosszú ahhoz, hogy ezt hozzá lehessen adni."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

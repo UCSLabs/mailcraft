@@ -20162,6 +20162,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "Iskanje vašega strežnika Exchange je bilo preusmerjeno na {host}, ki ni v lastni domeni vašega naslova."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "Iskanje je predolgo, da bi mu to dodali."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

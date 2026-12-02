@@ -88,3 +88,29 @@ fn classic_light_shows_every_page_one_after_another() {
     assert!(w.query_by_label_contains("Close to system tray").is_some() || cfg!(target_arch = "wasm32"));
     assert!(w.query_by_label_contains("Animations").is_some());
 }
+
+/// In a window too short for all the pages of Options, they scroll under Back: the last of them,
+/// Advanced, can still be reached.
+#[test]
+fn the_pages_scroll_in_a_short_window() {
+    let mut w = options("general");
+    w.set_size(egui::vec2(1100.0, 400.0));
+    w.run_steps(4);
+    assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back is there");
+    let general = w.state().hit.rect("optionsPage", 0).expect("General");
+    assert!(w.state().hit.rect("optionsPage", 8).is_none(), "Advanced is below the window's foot at first");
+    for _ in 0..10 {
+        w.hover_at(general.center());
+        w.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -120.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        w.run_steps(2);
+    }
+    let advanced = w.state().hit.rect("optionsPage", 8).expect("Advanced, scrolled to");
+    assert!(advanced.max.y <= 400.0 + 0.5, "{advanced:?}");
+    assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back stays");
+}

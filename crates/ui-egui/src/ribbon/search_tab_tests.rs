@@ -93,6 +93,20 @@ fn a_keyword_added_while_typing_is_in_the_box() {
     assert_eq!(w.state().session.view.search, "roadmap from:maya");
 }
 
+/// A search with no room left for a filter is refused the filter rather than cut short, and the
+/// answer is the search as the engine has it.
+#[test]
+fn a_filter_that_does_not_fit_is_refused() {
+    let mut w = testing::window("view.mail");
+    let long = "a".repeat(crate::ribbon::SEARCH_MAX_CHARS - 3);
+    w.state_mut().execute("view.search", json!({"query": long})).unwrap();
+    assert!(w.state_mut().run("ui.searchKeyword", json!({"keyword": "is:unread"})).is_err());
+    assert_eq!(w.state().session.view.search, long, "the search as it was");
+    w.state_mut().execute("view.search", json!({"query": "roadmap"})).unwrap();
+    let answer = w.state_mut().run("ui.searchKeyword", json!({"keyword": "is:unread"})).unwrap();
+    assert_eq!(answer["query"].as_str(), Some(w.state().session.view.search.as_str()));
+}
+
 #[test]
 fn no_search_tab_outside_mail() {
     let mut w = testing::window("view.mail");

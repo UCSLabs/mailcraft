@@ -20075,6 +20075,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "Exchange サーバーの検索が {host}に転送されましたが、これはメール アドレス自身のドメインにありません。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "検索が長すぎるため、これを追加できません。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"

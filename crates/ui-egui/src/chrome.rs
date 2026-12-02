@@ -367,10 +367,13 @@ pub(crate) fn tabs_in_title(app: &MailApp, t: &Tokens) -> bool {
 
 /// Whether the window has a status bar at its foot: not where the card look's title bar says what
 /// it would; macOS' integrated title bar, which the card look leaves as it is, doesn't, so there it
-/// stays.
-pub(crate) fn shows_status_bar(app: &MailApp, t: &Tokens) -> bool {
-    !tabs_in_title(app, t)
+/// stays; nor does a title row too narrow for it (laid out before the status bar, this frame).
+pub(crate) fn shows_status_bar(app: &MailApp, t: &Tokens, ctx: &egui::Context) -> bool {
+    !tabs_in_title(app, t) || ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(STATUS_CRAMPED))).unwrap_or(false)
 }
+
+/// Where the card look's title bar says that it had no room for the status this frame.
+const STATUS_CRAMPED: &str = "card_status_cramped";
 
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -461,7 +464,12 @@ fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     crate::widgets::avatar(ui, r.center(), side / 2.0 - 1.0, &address);
     let tip = if address.email.is_empty() { tl!("No account yet: File › Add Account").to_string() } else { address.full() };
     if resp.on_hover_text(tip).clicked() {
-        let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
+        // File › Info on the account it shows, when there is one.
+        let params = match me.map(|a| a.id) {
+            Some(id) => json!({"value": true, "page": "info", "account": id}),
+            None => json!({"value": true, "page": "info"}),
+        };
+        let _ = app.run("ui.backstage", params);
     }
 }
 
@@ -577,6 +585,8 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     // What the status bar said, as wide as it needs and no wider than the search box
                     // leaves it: what doesn't fit ends in an ellipsis.
                     let room = (ui.available_width() - CARD_SEARCH_MIN - 24.0).clamp(0.0, CARD_STATUS_MAX);
+                    // (Too narrow for it: the status bar at the window's foot says it instead.)
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STATUS_CRAMPED), room <= 40.0));
                     if room > 40.0 {
                         ui.scope(|ui| {
                             ui.set_max_width(room);
@@ -858,7 +868,7 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
             SyncShown::Text(said) => {
                 let words = status_text(ui, said, t.text_dim);
                 // In the card look's title bar, a run that went well has a tick before what it said.
-                if !pane_switch && !app.has_sync_problems() && !app.syncing() {
+                if !pane_switch && sync_went_well(app, ui.ctx()) {
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     icons::paint(ui.painter(), r.shrink(1.0), "complete", t.text_dim, t.text_dim);
                 }
@@ -971,6 +981,34 @@ pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
     if !matches!(sync_shown(app), SyncShown::Bar { .. }) {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique("status_sync_bar")));
     }
+    // So does the bar of a mailbox read in the background, once no read is going on: every
+    // frame, whether the status is drawn or not (a narrow title row), so that the next read's
+    // bar doesn't start where the last one got to.
+    if crate::opening::ahead_label(app).is_none() {
+        ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
+    }
+    // Whether the run that last finished went well, and what it said then (the tick's).
+    let id = egui::Id::unique(SYNC_WELL);
+    let (was_syncing, said) = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(id)).unwrap_or_default();
+    let syncing = app.syncing();
+    let said = if syncing {
+        None
+    } else if was_syncing && !app.has_sync_problems() {
+        Some(app.session.sync_status.clone())
+    } else {
+        said
+    };
+    ctx.data_mut(|d| d.insert_temp(id, (syncing, said)));
+}
+
+/// Where what the last Send/Receive said is kept when it finished without a problem.
+const SYNC_WELL: &str = "sync_finished_well";
+
+/// Whether what Send/Receive says now is what a run said that finished without a problem: the
+/// card look's title bar puts a tick before it (not before a cancelled sign-in, say).
+fn sync_went_well(app: &MailApp, ctx: &egui::Context) -> bool {
+    let said = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(egui::Id::unique(SYNC_WELL))).and_then(|(_, said)| said);
+    !app.syncing() && !app.has_sync_problems() && said.is_some_and(|said| !said.is_empty() && said == app.session.sync_status)
 }
 
 /// A heading with a count beside it, for the tops of panes: in the card look as the message

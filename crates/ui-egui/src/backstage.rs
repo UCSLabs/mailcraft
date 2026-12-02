@@ -92,7 +92,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 
 /// The page in view, in a scrolling column no wider than 760.
 fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+    // Each page (and each page of Options) scrolls on its own: one opened for the first time
+    // starts at its top.
+    let section = if app.ui.backstage_page == "options" && t.cards { options_page(app) } else { "" };
+    let salt = ("backstage_page", app.ui.backstage_page.clone(), section);
+    egui::ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(ui, |ui| {
         // Never more than is on screen: egui would lay the page out wider and cut it off.
         ui.set_max_width(ui.available_width().min(760.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -116,12 +120,16 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Two cards, as the folder pane and the list are: File's column, and the page beside it.
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::same(gap))).show(ui, |ui| {
         {
-            egui::Panel::left("backstage_nav")
-                .exact_size(CARD_COLUMN_W + f32::from(gap))
-                .resizable(false)
-                .show_separator_line(false)
-                .frame(t.card(t.panel, egui::Margin { right: gap, ..Default::default() }))
-                .show(ui, |ui| {
+            // Hebrew: the column at the right, its rows from the right, Back pointing right.
+            let rtl = crate::rtl::is_rtl();
+            let (nav, margin) = if rtl {
+                (egui::Panel::right("backstage_nav"), egui::Margin { left: gap, ..Default::default() })
+            } else {
+                (egui::Panel::left("backstage_nav"), egui::Margin { right: gap, ..Default::default() })
+            };
+            nav.exact_size(CARD_COLUMN_W + f32::from(gap)).resizable(false).show_separator_line(false).frame(t.card(t.panel, margin)).show(
+                ui,
+                |ui| {
                     let full = ui.max_rect();
                     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
                     ui.add_space(16.0);
@@ -138,14 +146,7 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     if resp.hovered() {
                         ui.painter().rect_filled(back, f32::from(t.control_radius), t.hover);
                     }
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_center_size(pos2(back.min.x + 16.0, r.center().y), vec2(17.0, 17.0)),
-                        "previous",
-                        t.icon,
-                        t.icon,
-                    );
-                    ui.painter().text(pos2(back.min.x + 34.0, r.center().y), Align2::LEFT_CENTER, tl!("File"), semibold(15.0), t.text);
+                    back_heading(ui, t, back, tl!("File"));
                     if resp.on_hover_text(tl!("Back")).clicked() {
                         let _ = app.run("ui.backstage", json!({"value": false}));
                     }
@@ -167,7 +168,8 @@ fn card_show(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     if card_row(ui, t, "copy", tl!("Copy Diagnostics"), false, false) {
                         let _ = app.run("ui.copyDiagnostics", json!({}));
                     }
-                });
+                },
+            );
             egui::CentralPanel::default()
                 .frame(t.card(t.surface, egui::Margin::ZERO).inner_margin(egui::Margin { left: 40, right: 32, top: 28, bottom: 16 }))
                 .show(ui, |ui| page(app, ui, t));
@@ -198,20 +200,36 @@ fn options_column(app: &mut MailApp, ui: &mut Ui, t: &Tokens, full: Rect) {
     if resp.hovered() {
         ui.painter().rect_filled(back, f32::from(t.control_radius), t.hover);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(back.min.x + 16.0, r.center().y), vec2(17.0, 17.0)), "previous", t.icon, t.icon);
-    ui.painter().text(pos2(back.min.x + 34.0, r.center().y), Align2::LEFT_CENTER, tl!("Options"), semibold(15.0), t.text);
+    back_heading(ui, t, back, tl!("Options"));
     if resp.on_hover_text(tl!("Back to File")).clicked() {
         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
     }
     ui.add_space(12.0);
     let now = options_page(app);
-    for (n, (code, label, icon)) in OPTION_PAGES.iter().enumerate() {
-        let before = ui.cursor().min.y;
-        if card_row(ui, t, icon, tl!(label), *code == now, false) {
-            let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": code}));
+    // The pages scroll under Back when the window is too short for them all (a large interface
+    // size), so that the last of them can still be reached.
+    egui::ScrollArea::vertical().id_salt("options_pages").auto_shrink([false, false]).show(ui, |ui| {
+        for (n, (code, label, icon)) in OPTION_PAGES.iter().enumerate() {
+            let before = ui.cursor().min.y;
+            if card_row(ui, t, icon, tl!(label), *code == now, false) {
+                let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": code}));
+            }
+            // (Where it can be clicked: in view.)
+            let row = Rect::from_min_max(pos2(full.min.x + 10.0, before), pos2(full.max.x - 10.0, before + CARD_ROW_H));
+            if ui.is_rect_visible(row) {
+                app.hit.add("optionsPage", n as u64, row.intersect(ui.clip_rect()));
+            }
         }
-        app.hit.add("optionsPage", n as u64, Rect::from_min_max(pos2(full.min.x + 10.0, before), pos2(full.max.x - 10.0, before + CARD_ROW_H)));
-    }
+    });
+}
+
+/// The heading at the top of File's column in the card look (File, or Options): the arrow back,
+/// then its name, from the reading edge (the arrow pointing right in Hebrew).
+fn back_heading(ui: &Ui, t: &Tokens, back: Rect, name: &str) {
+    let arrow = if crate::rtl::is_rtl() { "next" } else { "previous" };
+    let y = back.center().y;
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(back, 16.0), y), vec2(17.0, 17.0)), arrow, t.icon, t.icon);
+    ui.painter().text(pos2(crate::rtl::x_at(back, 34.0), y), crate::rtl::anchor(), name, semibold(15.0), t.text);
 }
 
 /// The page of File › Options in view in the card look: the one last chosen, General at first.
@@ -234,18 +252,22 @@ fn card_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: bool, menu
         ui.painter().rect_filled(r, radius, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let ink = if active { t.accent_soft_text } else { t.text };
+    // (From the reading edge: from the right in Hebrew.)
+    let rtl = crate::rtl::is_rtl();
     icons::paint(
         ui.painter(),
-        Rect::from_center_size(pos2(r.min.x + 20.0, r.center().y), vec2(16.0, 16.0)),
+        Rect::from_center_size(pos2(crate::rtl::x_at(r, 20.0), r.center().y), vec2(16.0, 16.0)),
         icon,
         if active { ink } else { t.icon },
         ink,
     );
     let font = if active { semibold(13.5) } else { regular(13.5) };
     let room = if menu { 26.0 } else { 0.0 };
-    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 38.0, r.center().y), r.width() - 44.0 - room, label, font, ink);
+    let at = pos2(crate::rtl::x_at(r, 38.0), r.center().y);
+    crate::theme::paint_clipped_from(ui.painter(), at, r.width() - 44.0 - room, label, font, ink, rtl);
     if menu {
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 16.0, r.center().y), vec2(14.0, 14.0)), "next", t.text_dim, t.text_dim);
+        let (x, chevron) = if rtl { (r.min.x + 16.0, "previous") } else { (r.max.x - 16.0, "next") };
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(x, r.center().y), vec2(14.0, 14.0)), chevron, t.text_dim, t.text_dim);
         if resp.hovered() {
             resp.clone().on_hover_text(tl!("Opens the pages of Options"));
         }
@@ -570,7 +592,10 @@ const CARD_BUTTON_SHARE: f32 = 0.2;
 /// ([`crate::UiState::info_account`]) while it is there, else the first.
 pub(crate) fn info_account(app: &MailApp) -> Option<mailcraft_model::Id> {
     let accounts = app.session.mailbox.accounts_in_order();
-    app.ui.info_account.filter(|id| accounts.iter().any(|a| a.id == *id)).or_else(|| accounts.first().map(|a| a.id))
+    app.ui
+        .info_account
+        .filter(|id| app.ui.info_opening == app.session.openings() && accounts.iter().any(|a| a.id == *id))
+        .or_else(|| accounts.first().map(|a| a.id))
 }
 
 /// The name an account goes by on File › Info: its address, or what a mailbox without one is.

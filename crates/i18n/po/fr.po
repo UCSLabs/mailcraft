@@ -19993,6 +19993,12 @@ msgid "The search for your Exchange server was sent on to {host}, which isn't in
 msgstr "La recherche de votre serveur Exchange a été redirigée vers {host}, qui ne se trouve pas dans le domaine de votre adresse."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "La recherche est trop longue pour y ajouter cela."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected message, as .eml"
