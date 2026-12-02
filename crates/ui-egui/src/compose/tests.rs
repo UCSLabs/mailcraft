@@ -1272,3 +1272,25 @@ fn the_keyboard_puts_the_original_back_after_edit_or_remove() {
         assert_eq!(plain(&h), before, "{label}");
     }
 }
+
+/// With Edit the original on, a reply opens with the original already in the body:
+/// no links, not an edit, and undo does not put the read-only original back.
+#[test]
+fn a_reply_opens_with_the_original_in_the_body_when_edit_original_is_on() {
+    let mut a = app();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.as_deref().is_some_and(|h| h.contains("84.00"))).map(|m| m.id).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_none());
+    assert!(!h.state().session.compose.as_ref().unwrap().dirty);
+    assert!(plain(&h).contains("84.00"), "{:?}", plain(&h));
+    assert!(h.state().hit.rect("composeEditQuote", 0).is_none());
+    assert!(h.state().hit.rect("composeRemoveQuote", 0).is_none());
+    let before = plain(&h);
+    let _ = h.state_mut().execute("compose.undo", json!({}));
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_none());
+    assert_eq!(plain(&h), before);
+}
