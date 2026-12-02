@@ -78,3 +78,18 @@ fn a_provider_s_password_goes_to_its_own_dav_hosts_only() {
     assert!(fastmail.trusts("caldav.fastmail.com") && fastmail.trusts("carddav.fastmail.com"));
     assert!(!fastmail.trusts("p07-caldav.fastmail.com") && !fastmail.trusts("caldav.icloud.com") && !fastmail.trusts("imap.fastmail.com"));
 }
+
+#[test]
+fn web_de_has_a_preset_of_its_own() {
+    let tls = Security::Tls;
+    for domain in ["web.de", "WEB.DE", " web.de "] {
+        let p = by_domain(domain).unwrap();
+        assert_eq!((p.service, p.oauth), ("WEB.DE", None), "{domain}");
+        assert_eq!(p.incoming, server("imap.web.de", 993, tls), "{domain}");
+        assert_eq!(p.outgoing, server("smtp.web.de", 587, Security::StartTls), "{domain}");
+    }
+    // Someone else's domain that merely ends like it is not WEB.DE's.
+    for domain in ["evilweb.de", "web.de.example", "xweb.de"] {
+        assert_eq!(by_domain(domain), None, "{domain}");
+    }
+}
