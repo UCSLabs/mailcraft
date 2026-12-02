@@ -54,9 +54,9 @@ const MAX_FETCH: usize = 100;
 /// Most bytes of MIME one fetch hands back: at [`crate::http::RESPONSE_LIMIT`] a message, a
 /// hundred of them would be more than three gigabytes. What doesn't fit is fetched by the fetch
 /// that asks again for what this one left. (This is what is handed back, not all that is held
-/// meanwhile: the answer being read is held beside these, and so is the copy
-/// [`crate::fetch::answer`] makes of its text before the answer is let go, which is up to
-/// twice [`crate::http::RESPONSE_LIMIT`] more for as long as one message is taken over.)
+/// meanwhile: the answer being read is held beside these, which is up to
+/// [`crate::http::RESPONSE_LIMIT`] more for as long as one message is taken over —
+/// [`crate::fetch::answer`] moves its body out rather than copying it.)
 const MAX_FETCH_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Why a run stopped before its end.
@@ -199,7 +199,8 @@ pub async fn sync_mail<E: HttpExchange>(
         emit(last);
         return trust;
     }
-    match run(exchange, request, credentials, cancel, emit, &mut trust, keep).await {
+    let mut kept = Vec::new();
+    match run(exchange, request, credentials, cancel, emit, &mut trust, keep, &mut kept).await {
         Ok(done) => {
             (last.token, last.resume, last.whole) = (done.token, Some(done.resume), done.whole);
             if done.whole {
@@ -218,12 +219,20 @@ pub async fn sync_mail<E: HttpExchange>(
             last.errors.push(format!("Couldn't send and receive with the Zimbra server while {}: {e}", phase.text()));
         }
     }
+    // A stop inside the folders left half-read before hands back where each still goes on from —
+    // never with a token: the run's token is not advanced, and the cursors were made under the
+    // one it went on from, which stands.
+    if !kept.is_empty() {
+        last.resume = Some(kept);
+    }
     emit(last);
     trust
 }
 
 /// The run itself, up to the token to go on from and where each folder's unfinished fresh read
-/// goes on from (empty when none was left unfinished).
+/// goes on from (empty when none was left unfinished). A stop inside `resume_folders` fills
+/// `kept` with what is still to read — said on the last piece with no token, as the checkpoint
+/// that keeps the progress that run made.
 async fn run<E: HttpExchange>(
     exchange: &E,
     request: &ZimbraMailRequest,
@@ -232,6 +241,7 @@ async fn run<E: HttpExchange>(
     emit: &mut dyn FnMut(ZimbraMailResult),
     trust: &mut Trust,
     keep: &mut dyn FnMut(&Trust),
+    kept: &mut Vec<ZimbraResume>,
 ) -> Result<Finished, Stop> {
     let base = request.url.trim().trim_end_matches('/').to_string();
     let mut run = Run { exchange, cancel, base, token: Secret::new("") };
@@ -245,7 +255,7 @@ async fn run<E: HttpExchange>(
             Err(Stop::Failed(Error::MustResync, _)) => {}
             done => {
                 let (since, listing, complete) = done?;
-                let resume = resume_folders(&run, request, &listing, emit).await?;
+                let resume = resume_folders(&run, request, &listing, emit, kept).await?;
                 let whole = complete && resume.is_empty();
                 return Ok(Finished { token: since, resume, whole, listing });
             }
@@ -419,9 +429,11 @@ async fn folder_tail<E: HttpExchange>(
     folder: &str,
     start: Option<(String, u64)>,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    stopped_at: &mut Option<(String, u64)>,
 ) -> Result<Option<ZimbraResume>, Stop> {
     let fresh = start.is_none();
     let mut cursor = start;
+    *stopped_at = cursor.clone();
     // Every cursor this read has gone on from, the one it began at included.
     let mut seen: std::collections::HashSet<(String, u64)> = cursor.iter().cloned().collect();
     for page_number in 0..MAX_FOLDER_PAGES {
@@ -445,6 +457,7 @@ async fn folder_tail<E: HttpExchange>(
         }
         let last = !page.more;
         cursor = page.cursor;
+        *stopped_at = cursor.clone();
         let mut piece = blank(request);
         piece.pages.push(ZimbraMessagePage {
             folder: folder.to_string(),
@@ -469,22 +482,40 @@ async fn folder_tail<E: HttpExchange>(
 }
 
 /// The folders whose fresh read a run before this one had to stop in the middle of (`request`'s
-/// `resume`), read to their end — or to where they stop again, which is handed back.
+/// `resume`), read to their end — or to where they stop again, which is handed back. A stop part
+/// way through hands back, beside the error, what is still to read: the folders not reached yet,
+/// and the one it stopped in where its last page ended, so the run keeps that progress rather
+/// than reading it again next time (`kept`; its token still is the one the run went on from).
 async fn resume_folders<E: HttpExchange>(
     run: &Run<'_, E>,
     request: &ZimbraMailRequest,
     listing: &folders::Listing,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    kept: &mut Vec<ZimbraResume>,
 ) -> Result<Vec<ZimbraResume>, Stop> {
     let mut left = Vec::new();
-    for entry in request.resume.iter().take(MAX_LISTED_FOLDERS) {
+    let entries: Vec<_> = request.resume.iter().take(MAX_LISTED_FOLDERS).collect();
+    for (at, entry) in entries.iter().enumerate() {
         // A folder no longer in the listing is gone, and its read with it.
         if !listing.folders.iter().any(|f| f.id == entry.folder) {
             continue;
         }
         let start = if entry.cursor.is_empty() { None } else { Some((entry.cursor.clone(), entry.sort)) };
-        if let Some(again) = folder_tail(run, request, &entry.folder, start, emit).await? {
-            left.push(again);
+        let mut stopped_at = None;
+        match folder_tail(run, request, &entry.folder, start.clone(), emit, &mut stopped_at).await {
+            Ok(Some(again)) => left.push(again),
+            Ok(None) => {}
+            Err(stop) => {
+                let (cursor, sort) = stopped_at.or(start).unwrap_or_default();
+                left.push(ZimbraResume { folder: entry.folder.clone(), cursor, sort });
+                left.extend(entries.get(at + 1..).unwrap_or_default().iter().map(|e| ZimbraResume {
+                    folder: e.folder.clone(),
+                    cursor: e.cursor.clone(),
+                    sort: e.sort,
+                }));
+                *kept = left;
+                return Err(stop);
+            }
         }
     }
     Ok(left)
@@ -511,7 +542,8 @@ async fn afresh<E: HttpExchange>(run: &Run<'_, E>, request: &ZimbraMailRequest, 
             left.push(ZimbraResume { folder: folder.id.clone(), ..ZimbraResume::default() });
             continue;
         }
-        if let Some(again) = folder_tail(run, request, &folder.id, None, emit).await? {
+        let mut stopped_at = None;
+        if let Some(again) = folder_tail(run, request, &folder.id, None, emit, &mut stopped_at).await? {
             left.push(again);
             capped = true;
         }
@@ -559,7 +591,7 @@ pub async fn fetch_messages<E: HttpExchange>(
             continue;
         }
         let answer = match run.ask(Phase::Body, asked).await {
-            Ok(response) => fetch::answer(&response),
+            Ok(response) => fetch::answer(response),
             Err(Stop::Failed(Error::Transport(TransportError::BodyTooLarge), _)) => {
                 out.too_large.push(id.clone());
                 out.failed.push(id.clone());

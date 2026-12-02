@@ -2080,6 +2080,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Aplicare sarcini descărcate"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Aplică mesajele Zimbra descărcate"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -24492,6 +24498,12 @@ msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1
 msgstr "Conturile Zimbra sunt în curs de testare: pornește MailCraft cu MAILCRAFT_ZIMBRA=1 pentru a le încerca"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Conturile Zimbra trimit și primesc prin serviciul web Zimbra, nu ca un cont IMAP"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
@@ -28071,6 +28083,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "această Trimitere/primire era pentru serverul pe care {name} îl numea înainte"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "această Trimitere/primire a continuat de unde contul nu mai este: următoarea citește din nou"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -31190,23 +31208,4 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "Double-click to open {name}; right-click to save it"
 #~ msgstr "Dublu clic pentru a deschide {name}; clic dreapta pentru a-l salva"
-
-
-#. command label
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Apply Downloaded Zimbra Messages"
-msgstr "Aplică mesajele Zimbra descărcate"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
-msgstr "Conturile Zimbra trimit și primesc prin serviciul web Zimbra, nu ca un cont IMAP"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
-msgstr "această Trimitere/primire a continuat de unde contul nu mai este: următoarea citește din nou"
 

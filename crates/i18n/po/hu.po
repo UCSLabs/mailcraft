@@ -2081,6 +2081,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Letöltött feladatok alkalmazása"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "A letöltött Zimbra-üzenetek alkalmazása"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -24403,6 +24409,12 @@ msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1
 msgstr "A Zimbra-fiókok tesztelés alatt állnak: indítsa a MailCraftot MAILCRAFT_ZIMBRA=1 beállítással a kipróbálásukhoz"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "A Zimbra-fiókok a Zimbra webszolgáltatásán keresztül küldenek és fogadnak, nem úgy, mint egy IMAP-fiók"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
@@ -27980,6 +27992,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "Ez a Send/Receive a {name} nevű kiszolgálónak volt."
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "ez a küldés és fogadás onnan folytatódott, ahol a fiók már nem tart: a következő újra beolvas"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -30950,23 +30968,4 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "This build has no application id to sign in with."
 #~ msgstr "A MailCraft ezen verziójában nincs alkalmazásazonosító a bejelentkezéshez."
-
-
-#. command label
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Apply Downloaded Zimbra Messages"
-msgstr "A letöltött Zimbra-üzenetek alkalmazása"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
-msgstr "A Zimbra-fiókok a Zimbra webszolgáltatásán keresztül küldenek és fogadnak, nem úgy, mint egy IMAP-fiók"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
-msgstr "ez a küldés és fogadás onnan folytatódott, ahol a fiók már nem tart: a következő újra beolvas"
 

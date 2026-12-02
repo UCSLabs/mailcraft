@@ -2079,6 +2079,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "החלת משימות שהורדו"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "החלת הודעות Zimbra שהורדו"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -24443,6 +24449,12 @@ msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1
 msgstr "חשבונות Zimbra נמצאים בבדיקה: יש להפעיל את MailCraft עם MAILCRAFT_ZIMBRA=1 כדי לנסות אותם"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "חשבונות Zimbra שולחים ומקבלים דרך שירות האינטרנט של Zimbra, ולא כמו חשבון IMAP"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
@@ -28020,6 +28032,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "פעולת שלח/קבל זו הייתה עבור השרת {name} שצוין קודם לכן"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "פעולת שלח/קבל זו המשיכה מנקודה שבה החשבון כבר אינו נמצא: הפעולה הבאה תקרא מחדש"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -30717,23 +30735,4 @@ msgstr "−שורות"
 #~ msgid_plural "{n} messages matched"
 #~ msgstr[0] "נמצאה {n} הודעה תואמת"
 #~ msgstr[1] "נמצאו {n} הודעות תואמות"
-
-
-#. command label
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Apply Downloaded Zimbra Messages"
-msgstr "החלת הודעות Zimbra שהורדו"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
-msgstr "חשבונות Zimbra שולחים ומקבלים דרך שירות האינטרנט של Zimbra, ולא כמו חשבון IMAP"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
-msgstr "פעולת שלח/קבל זו המשיכה מנקודה שבה החשבון כבר אינו נמצא: הפעולה הבאה תקרא מחדש"
 

@@ -2878,6 +2878,12 @@ impl Mailbox {
         if holds_only {
             return Err(invalid(HOLDS_ONLY));
         }
+        // A message whose body only its own account's server can still give stays in that account
+        // until it is fetched whole: moved to another mailbox it would never be, as a copy to one
+        // is refused too (`Mailbox::copy_message`).
+        if m.unfetched && account != m.account && self.account(m.account).is_some_and(|a| a.kind.has_offline_window()) {
+            return Err(invalid(not_downloaded_yet(&subject_said(m))));
+        }
         // Into an online archive only what its server moves there (#1818).
         if !self.moves_into(m, account) {
             return Err(invalid(INTO_ARCHIVE));

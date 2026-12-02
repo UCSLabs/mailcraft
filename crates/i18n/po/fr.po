@@ -2076,6 +2076,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Appliquer les tâches téléchargées"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Appliquer les messages Zimbra téléchargés"
+
+#. command label
 #: crates/engine/src/cmd/search_server.rs
 #, fuzzy
 msgid "Apply Results from the Server"
@@ -24314,6 +24320,12 @@ msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1
 msgstr "Les comptes Zimbra sont en cours de test : démarrez MailCraft avec MAILCRAFT_ZIMBRA=1 pour les essayer"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Les comptes Zimbra envoient et reçoivent par le service web de Zimbra, pas comme un compte IMAP"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
@@ -27887,6 +27899,12 @@ msgid "this Send/Receive was for the server {name} named before"
 msgstr "cet Envoyer/Recevoir concernait le serveur {name} nommé précédemment"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "cet Envoyer/Recevoir est reparti d'où le compte n'est plus : le prochain relit tout"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "this account has no Drafts folder"
@@ -31008,23 +31026,4 @@ msgstr "−Lignes"
 #, fuzzy
 #~ msgid "Double-click to open {name}; right-click to save it"
 #~ msgstr "Double-cliquez pour ouvrir {name} ; clic droit pour l'enregistrer"
-
-
-#. command label
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Apply Downloaded Zimbra Messages"
-msgstr "Appliquer les messages Zimbra téléchargés"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
-msgstr "Les comptes Zimbra envoient et reçoivent par le service web de Zimbra, pas comme un compte IMAP"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
-msgstr "cet Envoyer/Recevoir est reparti d'où le compte n'est plus : le prochain relit tout"
 

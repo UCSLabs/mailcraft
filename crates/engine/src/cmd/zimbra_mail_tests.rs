@@ -154,6 +154,37 @@ fn an_incomplete_success_keeps_its_checkpoint_without_sweeping() {
 }
 
 #[test]
+fn a_failed_runs_checkpoint_narrows_the_half_read_folders() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // Two folders a run before left half-read, kept with the token they were made under.
+    let stored =
+        vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 1 }, ZimbraResume { folder: "5".into(), cursor: "300".into(), sort: 2 }];
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume = stored.clone();
+    // The next run finishes the Inbox and stops inside Sent: its last piece narrows the list to
+    // what is still to read, under the token it went on from — which is not moved.
+    let mut end = result(account, "4711");
+    end.errors.push("Couldn't send and receive with the Zimbra server while reading message headers: service.PERM_DENIED".into());
+    end.resume = Some(vec![stored[1].clone()]);
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+    assert_eq!(server.resume, [stored[1].clone()]);
+    // A checkpoint that names a folder never left half-read is no narrowing: nothing is taken.
+    let mut forged = result(account, "4711");
+    forged.errors.push("stopped".into());
+    forged.resume = Some(vec![ZimbraResume { folder: "3".into(), cursor: "1".into(), sort: 0 }]);
+    apply(&mut s, forged);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume, [stored[1].clone()]);
+    // And an empty one is no checkpoint at all: no run's piece carries it, so it says nothing.
+    let mut none = result(account, "4711");
+    none.errors.push("stopped".into());
+    none.resume = Some(Vec::new());
+    apply(&mut s, none);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume, [stored[1].clone()]);
+}
+
+#[test]
 fn a_completed_zimbra_round_sorts_later_inbox_arrivals() {
     for delta in [false, true] {
         let (mut s, account) = session();

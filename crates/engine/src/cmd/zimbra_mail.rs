@@ -258,7 +258,7 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     if result.from != at {
         return Err(fail("this Send/Receive went on from where the account no longer is: the next one reads again"));
     }
-    let (result, mut cut) = zimbra_down::bounded(result);
+    let (result, mut cut, mut malformed) = zimbra_down::bounded(result);
     if s.file_is_current() {
         s.note_saved();
     }
@@ -271,13 +271,18 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     }
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
-        cut |= !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        let took = zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        cut |= !took;
+        malformed |= !took;
     }
     s.graph_index = index;
     down.end_piece(s, account, result.partial);
     if down.left > 0 {
         s.forget_history();
     }
+    // Whether the run was already cut before this piece (a checkpoint it leaves is taken only
+    // when nothing of the run so far was suspect).
+    let run_cut_before = s.ews_run_cut.contains(&account);
     if cut {
         s.ews_run_cut.insert(account);
     }
@@ -292,7 +297,24 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     // (The folders half-read once the piece is in: its own, and the ones the account was left
     // at unless the piece replaces them, which only a piece that brings a token does. A list
     // with no folder in it and no token to go with it says nothing of those.)
-    let replaces = !result.token.is_empty() && result.resume.is_some();
+    // A piece with no token may still narrow where the half-read folders go on from — the
+    // checkpoint a stopped or failed run leaves — but only to folders the account already waits
+    // to finish, and only when it names at least one: an empty list without a token is nothing a
+    // run says (its own pieces never carry one), and taking it would wipe the marker a half-read
+    // folder's survival is still owed to. One it names that was never half-read is no progress a
+    // stop can claim either, nor is a piece of a run already cut or itself carrying content that
+    // had to be cut (`malformed`): suspect data narrows nothing.
+    let stored_resume: Vec<String> =
+        s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).map(|z| z.resume.iter().map(|e| e.folder.clone()).collect()).unwrap_or_default();
+    let checkpoint = !result.partial
+        && !run_cut_before
+        && !malformed
+        && result.token.is_empty()
+        && result
+            .resume
+            .as_ref()
+            .is_some_and(|resume| !resume.is_empty() && resume.iter().all(|e| stored_resume.iter().any(|folder| folder == &e.folder)));
+    let replaces = result.resume.is_some() && (!result.token.is_empty() || checkpoint);
     let half_read = result.resume.as_ref().is_some_and(|resume| !resume.is_empty())
         || (!replaces && s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).is_some_and(|z| !z.resume.is_empty()));
     if !result.partial && !run_cut {
@@ -310,6 +332,14 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
                 server.resume = resume.clone();
             }
         }
+    }
+    // The checkpoint, beside the token's move and independent of it: the failed or stopped run's
+    // own say of where its half-read folders still go on from, under the token it went on from.
+    if checkpoint
+        && let Some(resume) = &result.resume
+        && let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.zimbra.as_mut())
+    {
+        server.resume = resume.clone();
     }
     if taken != Taken::default() || down != Down::default() || !result.pages.is_empty() {
         s.mailbox_changed();

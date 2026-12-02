@@ -580,6 +580,44 @@ fn a_run_on_a_token_finishes_a_folder_left_half_read() {
 }
 
 #[test]
+fn a_failed_resume_run_keeps_where_each_folder_still_goes_on_from() {
+    let server = StandIn::new();
+    server.deliver(4, "In junk", "");
+    for n in 0..300 {
+        server.deliver(5, &format!("Sent {n}"), "");
+    }
+    server.deliver(14, "In chats", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    // Three folders left half-read: Junk is finished, Sent's second page fails, Chats is never
+    // reached. The run's last piece says where each still goes on from — with no token.
+    let mut req = request(&token);
+    req.resume = ["4", "5", "14"].iter().map(|f| mailcraft_model::sync::ZimbraResume { folder: (*f).to_string(), ..Default::default() }).collect();
+    let broken = FailsAfter {
+        inner: FailsAt { server, operation: "SearchRequest", failure: InjectedFailure::Fault("service.PERM_DENIED") },
+        nth: 3,
+        seen: std::cell::Cell::new(0),
+    };
+    let pieces = collect_request(&broken, &req);
+    let all = whole(&pieces);
+    assert!(!all.whole && !all.errors.is_empty() && all.token.is_empty());
+    let kept = all.resume.expect("the failed run says where the folders still go on from");
+    assert_eq!(kept.len(), 2);
+    // Sent goes on from where its last read page ended — past the 250 of the first page — and
+    // Chats, never reached, from where it was left before.
+    assert_eq!(kept[0].folder, "5");
+    assert!(!kept[0].cursor.is_empty());
+    assert_eq!(kept[1], mailcraft_model::sync::ZimbraResume { folder: "14".into(), ..Default::default() });
+    // Read so far: one page of Sent; the rest comes when the run goes on from the checkpoint.
+    let sent: usize = pieces.iter().flat_map(|piece| piece.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len())).sum();
+    assert_eq!(sent, 250);
+    let mut next = request(&token);
+    next.resume = kept;
+    let second = whole(&run(&broken.inner.server, &next, PASSWORD));
+    assert!(second.whole && !second.token.is_empty());
+    assert_eq!(second.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len()).sum::<usize>(), 50);
+}
+
+#[test]
 fn a_fetch_stops_taking_bodies_once_the_total_is_full() {
     let server = StandIn::new();
     let mut ids = Vec::new();
@@ -761,6 +799,29 @@ struct FailsAt {
     failure: InjectedFailure,
 }
 
+impl FailsAt {
+    /// Whether the request asks for the operation the failure is injected into.
+    fn hits(&self, request: &crate::http::HttpRequest) -> bool {
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let asks = |operation| body.get("Body").and_then(serde_json::Value::as_object).is_some_and(|b| b.contains_key(operation));
+        asks(self.operation) || (self.operation == "MIME" && request.method() == crate::http::Method::Get)
+    }
+
+    /// The failure's answer, as [`crate::http::HttpExchange::exchange`] returns it.
+    fn fail(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        match self.failure {
+            InjectedFailure::Unreadable => Ok(crate::http::HttpResponse::new(200, b"synthetic-private-marker".to_vec())),
+            InjectedFailure::Fault(code) => {
+                let fault = serde_json::json!({"Body":{"Fault":{"Reason":{"Text":"synthetic-private-marker"},"Detail":{"Error":{"Code":code}}}}});
+                let status = if request.method() == crate::http::Method::Get { 401 } else { 500 };
+                Ok(crate::http::HttpResponse::new(status, fault.to_string().into_bytes()))
+            }
+            InjectedFailure::Busy => Ok(crate::http::HttpResponse::new(503, Vec::new()).with_field("Retry-After", "120")),
+            InjectedFailure::Transport(error) => Err(error),
+        }
+    }
+}
+
 impl crate::http::HttpExchange for FailsAt {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
         let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
@@ -768,19 +829,29 @@ impl crate::http::HttpExchange for FailsAt {
         if self.operation == "GetMsgRequest" && asks("SearchRequest") {
             return Ok(crate::http::HttpResponse::new(200, br#"{"Body":{"SearchResponse":{"m":[]}}}"#.to_vec()));
         }
-        if asks(self.operation) || (self.operation == "MIME" && request.method() == crate::http::Method::Get) {
-            return match self.failure {
-                InjectedFailure::Unreadable => Ok(crate::http::HttpResponse::new(200, b"synthetic-private-marker".to_vec())),
-                InjectedFailure::Fault(code) => {
-                    let fault = serde_json::json!({"Body":{"Fault":{"Reason":{"Text":"synthetic-private-marker"},"Detail":{"Error":{"Code":code}}}}});
-                    let status = if request.method() == crate::http::Method::Get { 401 } else { 500 };
-                    Ok(crate::http::HttpResponse::new(status, fault.to_string().into_bytes()))
-                }
-                InjectedFailure::Busy => Ok(crate::http::HttpResponse::new(503, Vec::new()).with_field("Retry-After", "120")),
-                InjectedFailure::Transport(error) => Err(error),
-            };
+        if self.hits(request) {
+            return self.fail(request);
         }
         self.server.exchange(request).await
+    }
+}
+
+/// `FailsAt`, but only the `nth` request of the operation is failed; the ones before it pass.
+struct FailsAfter {
+    inner: FailsAt,
+    nth: usize,
+    seen: std::cell::Cell<usize>,
+}
+
+impl crate::http::HttpExchange for FailsAfter {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if self.inner.hits(request) {
+            self.seen.set(self.seen.get() + 1);
+            if self.seen.get() == self.nth {
+                return self.inner.fail(request);
+            }
+        }
+        self.inner.server.exchange(request).await
     }
 }
 
@@ -875,8 +946,12 @@ fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
 }
 
 fn collect(server: &impl crate::http::HttpExchange, token: &str) -> Vec<ZimbraMailResult> {
+    collect_request(server, &request(token))
+}
+
+fn collect_request(server: &impl crate::http::HttpExchange, req: &ZimbraMailRequest) -> Vec<ZimbraMailResult> {
     let mut pieces = Vec::new();
-    block_on(sync_mail(server, &request(token), &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_| {}, &mut |p| pieces.push(p))).unwrap();
+    block_on(sync_mail(server, req, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_| {}, &mut |p| pieces.push(p))).unwrap();
     pieces
 }
 

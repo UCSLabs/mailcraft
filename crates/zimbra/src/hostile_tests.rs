@@ -65,7 +65,7 @@ proptest! {
         let _ = items::probe_answer(&response, "257");
         let _ = delta::answer(&response, false);
         let _ = delta::answer(&response, true);
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response.clone());
         let wrapped = answer(status, &json!({"Body": {"GetFolderResponse": body.clone(), "SearchResponse": body.clone(), "SyncResponse": body}}));
         let _ = folders::answer(&wrapped);
         let _ = items::answer(&wrapped);
@@ -76,7 +76,7 @@ proptest! {
     fn bytes_that_are_no_json_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
         let response = HttpResponse::new(200, bytes);
         prop_assert!(folders::answer(&response).is_err());
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response);
     }
 }
 
@@ -385,9 +385,9 @@ fn a_page_in_place_of_a_message_is_no_message() {
     // Sent as a page, it is the sign-in that wasn't taken, whatever it holds.
     let html = b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec();
     for kind in ["text/html", "Text/HTML; charset=utf-8", " application/xhtml+xml"] {
-        assert_eq!(fetch::answer(&HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
         let typed = HttpResponse::new(200, b"Subject: x\r\n\r\nbody".to_vec()).with_field("Content-Type", kind);
-        assert_eq!(fetch::answer(&typed), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(typed), Err(Error::AuthRefused), "{kind}");
     }
     // One that only begins as a page does, sent as a message or as nothing, is no message
     // either, but says nothing of the sign-in: a stored message that is broken this way would
@@ -399,7 +399,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
                 Some(kind) => response.with_field("Content-Type", kind),
                 None => response,
             };
-            assert_eq!(fetch::answer(&response), Err(Error::Unreadable), "{kind:?}");
+            assert_eq!(fetch::answer(response), Err(Error::Unreadable), "{kind:?}");
         }
     }
     // A message whose own text is HTML is a message, whatever type the service sends it as.
@@ -410,7 +410,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
             Some(kind) => response.with_field("Content-Type", kind),
             None => response,
         };
-        assert_eq!(fetch::answer(&response), Ok(mail.clone()), "{kind:?}");
+        assert_eq!(fetch::answer(response), Ok(mail.clone()), "{kind:?}");
     }
 }
 
