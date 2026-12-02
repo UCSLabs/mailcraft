@@ -227,3 +227,87 @@ fn a_hostile_original_is_edited_without_hanging_or_copying_what_can_t_go() {
     assert!(c.attachments.iter().any(|a| a.name == "big.png"));
     assert!(answer["picturesLeftOut"].as_u64().unwrap_or(0) > 0, "{answer}");
 }
+
+/// Opening a reply converts the original into body text without an edit: not dirty, no undo step,
+/// and undo does not put the read-only original back. A forward's inline picture becomes a
+/// picture of the text; its file stays, and a draft keeps that text without the quote mark.
+#[test]
+fn opening_edit_quote_puts_the_original_in_text_without_dirtying_or_adding_undo() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    assert!(compose(&s).quote.is_some() && !compose(&s).dirty);
+
+    run(&mut s, "compose.editQuote", json!({"opening": true}));
+    let plain = {
+        let c = compose(&s);
+        assert!(c.quote.is_none());
+        assert!(!c.dirty);
+        assert_eq!(c.body.undo_len(), 0);
+        let plain = c.body.plain();
+        for words in ["Latest news first", "Older part of the thread", "Oldest part with a link"] {
+            assert!(plain.contains(words), "{words}: {plain}");
+        }
+        plain
+    };
+    let _ = s.run("compose.undo", &json!({}));
+    assert!(compose(&s).quote.is_none());
+    assert!(!compose(&s).dirty);
+    assert_eq!(compose(&s).body.undo_len(), 0);
+    assert_eq!(compose(&s).body.plain(), plain);
+
+    run(&mut s, "compose.close", json!({"discard": true}));
+    run(&mut s, "mail.forward", json!({"id": id}));
+    assert_eq!(names(&compose(&s).attachments), ["logo.png", "notes.pdf"]);
+    run(&mut s, "compose.editQuote", json!({"opening": true}));
+    {
+        let c = compose(&s);
+        assert!(!c.dirty && c.quote.is_none());
+        assert_eq!(c.body.undo_len(), 0);
+        assert_eq!(names(&c.attachments), ["notes.pdf"], "the picture is the text's now, not a file too");
+        assert_eq!(c.pictures.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["logo.png"]);
+    }
+    let d = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    let (html, text) = {
+        let saved = s.mailbox.message(d).unwrap();
+        (saved.body.html.clone().unwrap_or_default(), saved.body.text.clone())
+    };
+    assert!(!html.contains(QUOTE_MARK), "{html}");
+    assert!(text.contains("Latest news first") && text.contains("Older part of the thread"), "{text}");
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": d}));
+    let c = compose(&s);
+    assert!(c.quote.is_none());
+    let plain = c.body.plain();
+    assert!(plain.contains("Latest news first") && plain.contains("Older part of the thread") && !plain.contains(QUOTE_MARK), "{plain}");
+}
+
+/// Once the owner has typed, opening must not fold the original in: that would drop the undo
+/// steps already taken. A value that is not true or false is refused too.
+#[test]
+fn opening_edit_quote_is_refused_once_the_message_was_edited() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "compose.type", json!({"text": "Thanks"}));
+    assert!(compose(&s).dirty && compose(&s).quote.is_some());
+    assert!(compose(&s).body.undo_len() > 0);
+
+    assert!(s.run("compose.editQuote", &json!({"opening": true})).is_err());
+    assert!(compose(&s).quote.is_some());
+    assert!(s.run("compose.editQuote", &json!({"opening": "yes"})).is_err());
+    assert!(compose(&s).quote.is_some());
+}
+
+/// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
+#[test]
+fn edit_original_option_defaults_off_and_can_be_toggled() {
+    let mut s = session();
+    let res = run(&mut s, "file.options", json!({}));
+    assert_eq!(res["editOriginal"], json!(false));
+    let res = run(&mut s, "file.options", json!({"editOriginal": true}));
+    assert_eq!(res["editOriginal"], json!(true));
+    let res = run(&mut s, "file.options", json!({"editOriginal": false}));
+    assert_eq!(res["editOriginal"], json!(false));
+}
