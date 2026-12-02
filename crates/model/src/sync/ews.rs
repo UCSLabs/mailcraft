@@ -159,6 +159,10 @@ pub struct EwsMailRequest {
     /// What waits in the Outbox, sent after the drafts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
+    /// The markers whose clear copies are looked for in Drafts and moved to Deleted Items, as for
+    /// a Microsoft account ([`crate::sync::GraphMailRequest::clear_copies`], #30 part 7).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub clear_copies: Vec<String>,
     /// Messages to make in its folders, moved or copied here from another mailbox of the same
     /// owner's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -173,10 +177,86 @@ pub struct EwsMailRequest {
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
+    /// Only what was done here goes up (changes, drafts, what waits in the Outbox): nothing is read
+    /// afterwards. A run of this kind goes beside a long read of another account's mail, so that
+    /// a message deleted or sent meanwhile doesn't wait for it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub push_only: bool,
     /// Messages listed before their conversation ids were asked for, by server id: the server is
     /// asked for those ids after the rest of the run, at most [`MAX_THREAD_ASKS`] (#795).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<String>,
+    /// Ask for the signature the server keeps for the owner (Outlook on the web's, #484), after
+    /// the rest of the run. Asked with a run that lists the folders, never in the Inbox pass.
+    #[serde(skip_serializing_if = "is_false")]
+    pub signature: bool,
+    /// The run is of an online archive (#1818): its folders are those under the archive's top of
+    /// the mail, and `account` is the archive's; the address, the user name and the certificate
+    /// are its owner's ([`crate::Account::archive_of`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub archive: bool,
+    /// Ask the server, after the rest of the run, whether the mailbox has an online archive
+    /// ([`EwsMailResult::archive`]). Only in a run of the mailbox itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub probe_archive: bool,
+}
+
+/// What asking the server about an online archive found (#1818).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ArchiveSeen {
+    /// Nothing could be said (the server couldn't be reached, was busy, answered with nothing
+    /// that is an answer): what was known before stays.
+    #[default]
+    Unknown,
+    /// The mailbox has an online archive.
+    Present,
+    /// The server says it has none.
+    Absent,
+}
+
+/// The signature an Exchange server keeps for its owner (Outlook on the web's options, #484): the
+/// HTML one and the plain one, and whether the server adds it to new messages and to replies.
+/// Hostile input: it is held to [`MAX_SIGNATURE_HTML`] and [`MAX_SIGNATURE_TEXT`] and then shown
+/// through the same reader as any other signature (nothing in it runs).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EwsSignature {
+    /// The HTML signature; empty for none.
+    pub html: String,
+    /// The plain-text signature; empty for none.
+    pub text: String,
+    /// The server adds it to new messages.
+    pub on_new: bool,
+    /// The server adds it to replies and forwards.
+    pub on_reply: bool,
+}
+
+/// Longest HTML signature taken from a server, in bytes (a signature of the owner's own is held
+/// to the same size).
+pub const MAX_SIGNATURE_HTML: usize = 64 * 1024;
+/// Longest plain-text signature taken from a server, in characters.
+pub const MAX_SIGNATURE_TEXT: usize = 10_000;
+
+impl EwsSignature {
+    /// Neither an HTML nor a plain-text signature.
+    pub fn is_empty(&self) -> bool {
+        self.html.trim().is_empty() && self.text.trim().is_empty()
+    }
+}
+
+impl EwsSignature {
+    /// Whether it is within [`MAX_SIGNATURE_HTML`] and [`MAX_SIGNATURE_TEXT`].
+    pub fn within_bounds(&self) -> bool {
+        self.html.len() <= MAX_SIGNATURE_HTML && self.text.chars().take(MAX_SIGNATURE_TEXT + 1).count() <= MAX_SIGNATURE_TEXT
+    }
+}
+
+/// Only sizes: a signature is the owner's own text.
+impl std::fmt::Debug for EwsSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsSignature").field("html", &self.html.len()).field("text", &self.text.len()).finish()
+    }
 }
 
 /// Messages of an Exchange server account to fetch whole (their MIME content), by server id, in
@@ -287,6 +367,10 @@ pub struct EwsMailResult {
     /// ([`EwsMailRequest::threads`], #795).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<ThreadOf>,
+    /// The signature the server keeps for the owner, when the run asked for it
+    /// ([`EwsMailRequest::signature`], #484) and the server has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature: Option<EwsSignature>,
 
     /// The address of the account the run was for: an answer is not taken in by another account
     /// that happens to have the id.
@@ -296,6 +380,11 @@ pub struct EwsMailResult {
     /// the account names another server. Never logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
+    /// The name the run signed in as (its request's user name, or its address when it named none):
+    /// an answer is not taken in once the account signs in as another, which may open another
+    /// mailbox. Empty: not said. Never logged.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
     /// What became of the changes of folders sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FolderChangeDone>,
@@ -308,6 +397,9 @@ pub struct EwsMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// What became of each look for clear copies ([`EwsMailRequest::clear_copies`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cleared: Vec<crate::sync::ClearCopies>,
     /// What became of the messages put into its folders from another mailbox of the same owner's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub placed: Vec<PlaceDone>,
@@ -363,6 +455,10 @@ pub struct EwsMailResult {
     /// measured by the host, which makes the requests.
     #[serde(skip_serializing_if = "Timings::is_empty")]
     pub timings: Timings,
+    /// What the server said of an online archive, when the request asked
+    /// ([`EwsMailRequest::probe_archive`]): in the last piece.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ArchiveSeen>,
 }
 
 /// Whether `id` may be a server id of a folder or an item: not empty, at most [`MAX_EWS_ID`] bytes,
@@ -415,7 +511,10 @@ impl EwsMailResult {
     pub fn check(&self) -> Result<(), &'static str> {
         const TOO_MANY: &str = "has more in it than is taken in";
         const ODD_ID: &str = "has a server id that can't be one";
-        if self.email.len() > crate::EwsServer::MAX_USERNAME || self.url.len() > crate::EwsServer::MAX_URL {
+        // (Counted in characters, as the account's own settings are: a name they take is never
+        // one whose every run is refused.)
+        let too_long = |name: &str| name.chars().take(crate::EwsServer::MAX_USERNAME + 1).count() > crate::EwsServer::MAX_USERNAME;
+        if too_long(&self.email) || too_long(&self.username) || self.url.len() > crate::EwsServer::MAX_URL {
             return Err("names an account or a server that is too long");
         }
         if self.pages.len() > MAX_EWS_PAGES || self.errors.len() > MAX_EWS_ERRORS {
@@ -435,8 +534,23 @@ impl EwsMailResult {
         if self.threads.len() > MAX_THREAD_ASKS {
             return Err(TOO_MANY);
         }
+        // (The looks for clear copies: as many as are asked for, each marker as long as one made
+        // here, CodeRabbit on #1116.)
+        if self.cleared.len() > crate::sync::MAX_CLEAR_MARKERS || self.cleared.iter().any(|c| c.taken.len() > MAX_EWS_PAGE_MESSAGES) {
+            return Err(TOO_MANY);
+        }
+        if self
+            .cleared
+            .iter()
+            .any(|c| c.marker.is_empty() || c.marker.len() > 256 || c.marker.chars().any(char::is_control) || !c.taken.iter().all(|id| id_ok(id)))
+        {
+            return Err(ODD_ID);
+        }
         if !self.threads.iter().all(|t| id_ok(&t.id) && t.thread.len() <= super::MAX_THREAD_ID) {
             return Err(ODD_ID);
+        }
+        if self.signature.as_ref().is_some_and(|signature| !signature.within_bounds()) {
+            return Err(TOO_MANY);
         }
         if !state_ok(&self.hierarchy) {
             return Err("has a folder state that can't be one");
@@ -503,10 +617,14 @@ impl EwsMailResult {
         if !piece.url.is_empty() {
             self.url = piece.url;
         }
+        if !piece.username.is_empty() {
+            self.username = piece.username;
+        }
         self.changes.extend(piece.changes);
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
         if let Some(more) = piece.folders {
             let folders = self.folders.get_or_insert_with(EwsFolderDeltas::default);
@@ -523,6 +641,9 @@ impl EwsMailResult {
         self.pages.extend(piece.pages);
         self.blocked.extend(piece.blocked);
         self.threads.extend(piece.threads);
+        if piece.signature.is_some() {
+            self.signature = piece.signature;
+        }
         self.errors.extend(piece.errors);
         self.busy_for = piece.busy_for.or(self.busy_for);
         (self.partial, self.whole, self.stopped) = (piece.partial, piece.whole, piece.stopped);
@@ -532,6 +653,9 @@ impl EwsMailResult {
         self.auth_refused |= piece.auth_refused;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
+        }
+        if piece.archive.is_some() {
+            self.archive = piece.archive;
         }
     }
 }
@@ -574,6 +698,9 @@ impl std::fmt::Debug for EwsMailRequest {
             .field("inbox_pass", &self.inbox_pass)
             .field("full", &self.full)
             .field("background", &self.background)
+            .field("signature", &self.signature)
+            .field("archive", &self.archive)
+            .field("probe_archive", &self.probe_archive)
             .finish()
     }
 }
@@ -610,11 +737,13 @@ impl std::fmt::Debug for EwsMailResult {
             .field("partial", &self.partial)
             .field("whole", &self.whole)
             .field("stopped", &self.stopped)
+            .field("signature", &self.signature.is_some())
             .field("progress", &self.progress.is_some())
             .field("auth_refused", &self.auth_refused)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("signed_in_with", &self.signed_in_with)
             .field("timings", &self.timings)
+            .field("archive", &self.archive)
             .finish()
     }
 }

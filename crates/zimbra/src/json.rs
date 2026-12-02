@@ -96,8 +96,11 @@ pub(crate) fn checked_on(value: Option<&Value>) -> Option<bool> {
 /// the value as it was sent: [`text`] takes control characters out, and a cleaned-up copy of an
 /// id that isn't one could pass for a different id that is.
 pub(crate) fn own_id(value: Option<&Value>) -> Option<String> {
-    let text = raw(value)?;
-    let text = text.trim();
+    let raw = raw(value)?;
+    if raw.chars().any(char::is_control) {
+        return None;
+    }
+    let text = raw.trim();
     (digits(text)).then(|| text.to_string())
 }
 
@@ -112,14 +115,38 @@ fn digits(text: &str) -> bool {
 /// no id at all. The check is the value as it was sent: [`text`] takes control characters out, and
 /// a cleaned-up copy of an id that isn't one could pass for a different id that is.
 pub(crate) fn item_id(value: Option<&Value>) -> Option<String> {
-    let text = raw(value)?;
-    let text = text.trim();
+    let raw = raw(value)?;
+    if raw.chars().any(char::is_control) {
+        return None;
+    }
+    let text = raw.trim();
     if digits(text) {
         return Some(text.to_string());
     }
     let (zid, rid) = text.split_once(':')?;
     (text.len() <= 96 && digits(rid) && !zid.is_empty() && zid.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)))
         .then(|| text.to_string())
+}
+
+/// Whether `value` is an id of another mailbox (`<account>:<id>`): a folder or item shared with
+/// the owner, where [`own_id`] is `None` for the same reason. The same shapes [`own_id`] accepts
+/// are read, on the value as sent.
+#[cfg(test)]
+pub(crate) fn foreign_id(value: Option<&Value>) -> bool {
+    let Some(raw) = raw(value) else { return false };
+    if raw.chars().any(char::is_control) {
+        return false;
+    }
+    let raw = raw.trim();
+    match raw.split_once(':') {
+        Some((a, b)) => {
+            !a.is_empty()
+                && a.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+                && raw.len() <= 96
+                && own_id(Some(&Value::String(b.to_string()))).is_some()
+        }
+        None => false,
+    }
 }
 
 /// A list Zimbra may write as one object when there is one.
@@ -139,8 +166,9 @@ pub(crate) fn bad_list(value: Option<&Value>) -> bool {
 }
 
 /// The ids of a comma-separated list (`"257,258"`), own ids only, at most `most` of them. The
-/// raw text is split, never [`text`]'s cut copy: a list longer than the cap is no list at all
-/// (`None`), so that a token cut in two can never pass for an id the server didn't send.
+/// raw text is split, never [`text`]'s cut copy: a list longer than the cap, or of more own ids
+/// than `most`, is no list at all (`None`), so that a token cut in two can never pass for an id
+/// the server didn't send, nor the start of a list for the whole of it.
 pub(crate) fn ids(value: Option<&Value>, most: usize) -> Option<Vec<String>> {
     const MAX_LIST: usize = 64 * 1024;
     let raw = match value? {
@@ -163,10 +191,11 @@ pub(crate) fn ids(value: Option<&Value>, most: usize) -> Option<Vec<String>> {
         // A mounted share's item is deleted under its `<zid>:<rid>` id too, so [`item_id`] is
         // the shape asked for here; what is no id at all would be dropped while the page's
         // token is kept — a deletion the server did send, lost.
-        out.push(item_id(Some(&Value::String(id.to_string())))?);
+        // One more than the most asked for: no prefix of it is handed back as if it were all.
         if out.len() >= most {
-            break;
+            return None;
         }
+        out.push(item_id(Some(&Value::String(id.to_string())))?);
     }
     Some(out)
 }

@@ -31,7 +31,7 @@
 //! (`POST /me/calendars/{id}/events`), one changed here has what changed sent
 //! (`PATCH /me/events/{id}`), one deleted here is deleted (`DELETE /me/events/{id}`). Each is
 //! named by the id that came with it ([`mailcraft_model::Origin`]); a new one goes with a mark
-//! (`transactionId`) that keeps a second try from making a second event. Contacts are only read.
+//! (`transactionId`) that keeps a second try from making a second event.
 //!
 //! A series goes with its rule (`recurrence`) and its times by the clock in the owner's zone;
 //! one occurrence of a series is found by its time (`GET /me/events/{id}/instances`) and then
@@ -58,6 +58,9 @@
 //! it, with everything but letters, digits and `-._~` as `%XX` (an id may hold `=`, `/` and `+`).
 //! The ids are Graph's ordinary ones, which change when an item is moved to another calendar:
 //! a change that waits for such an item is answered "not found", and the mailbox says so.
+//!
+//! Contacts go both ways too, folder by folder, their changes read by Graph's lists of changes
+//! ([`read_contacts`], [`push_contacts`]; #1917).
 //!
 //! [`check_calendar`] makes, reads, changes, reads and deletes one appointment a year ahead, and
 //! says what Graph answered at each step: the one way to see for oneself that what is written
@@ -157,7 +160,7 @@ const NEAR: i64 = 90;
 const NEAR_DAY: i64 = 12 * 3_600 - 1;
 const CONTACT_FIELDS: &str = "id,changeKey,displayName,givenName,middleName,surname,nickName,companyName,jobTitle,department,emailAddresses,\
                               businessPhones,homePhones,mobilePhone,businessAddress,homeAddress,otherAddress,businessHomePage,birthday,\
-                              personalNotes,lastModifiedDateTime";
+                              personalNotes,lastModifiedDateTime,categories";
 /// How times and descriptions are asked for: in UTC, and as text rather than HTML.
 const EVENT_PREFERENCES: &str = "outlook.timezone=\"UTC\", outlook.body-content-type=\"text\"";
 /// The names UTC goes by in an answer.
@@ -216,6 +219,12 @@ pub struct SendOptions {
 /// before anything goes anywhere.
 pub fn send(token: &str, message: &Message, options: &SendOptions) -> Result<(), NetError> {
     send_at(&graph_base(), token, message, options)
+}
+
+/// [`send`], saying in `went` which Bcc recipients of an Encrypted message have had their message
+/// when it stops (a retry is then to send only the rest, #30 part 7).
+pub fn send_recorded(token: &str, message: &Message, options: &SendOptions, went: &mut Vec<String>) -> Result<(), NetError> {
+    send_recording_at(&graph_base(), token, message, options, went)
 }
 
 /// Whether an error from [`send`] leaves it unknown whether the message went (AU3-26): the
@@ -849,10 +858,73 @@ fn is_address(email: &str) -> bool {
 
 /// [`send`] through Graph at `base`.
 fn send_at(base: &str, token: &str, message: &Message, options: &SendOptions) -> Result<(), NetError> {
-    let body = mime_body_with(message, options)?;
+    send_recording_at(base, token, message, options, &mut Vec::new())
+}
+
+/// [`send_at`], saying in `went` which Bcc recipients have had their message.
+fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendOptions, went: &mut Vec<String>) -> Result<(), NetError> {
+    // Each of an Encrypted message's Bcc recipients is sent a message of their own first, to them
+    // alone (#30 part 7: one message for everybody would name their keys), then the message
+    // itself without them. Checked all before any goes; each is written out only as it goes, so
+    // that never more than one is held written (CodeRabbit on #1116). The whole message first, as
+    // SMTP and Exchange: a Bcc recipient with no Encrypted message of their own stops it (#2222).
+    if mailcraft_mime_model::encryption_missing(message) {
+        return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+    }
+    let mut parts: Vec<(Option<String>, Message)> = Vec::new();
+    for (address, copy) in message.blind_messages(true) {
+        if mailcraft_mime_model::body_not_encrypted(&copy) {
+            return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+        }
+        mime_body_with(&copy, options)?;
+        parts.push((Some(address), copy));
+    }
+    // (A message to Bcc recipients alone has no message but theirs; and when theirs have all gone
+    // already, nothing is left to send.)
+    if message.has_main_recipients() || (parts.is_empty() && message.blind_sent.is_empty()) {
+        let main = message.for_main();
+        mime_body_with(&main, options)?;
+        parts.push((None, main.into_owned()));
+    }
     let graph = Graph::at(base, token)?;
-    let reply = graph.ask(&graph.url(SEND_MAIL), "POST", &[("Content-Type", "text/plain")], Some(&body), SEND_TIMEOUT, http::MAX_BODY)?;
-    if reply.status == 202 { Ok(()) } else { Err(graph.refusal(Doing::Sending, &reply, &body)) }
+    let last = parts.len().saturating_sub(1);
+    for (at, (address, part)) in parts.iter().enumerate() {
+        let body = &mime_body_with(part, options)?;
+        let message_id = &part.message_id;
+        if at == last {
+            // The one that goes with `sendMail` files the one copy in Sent Items.
+            let reply = graph.ask(&graph.url(SEND_MAIL), "POST", &[("Content-Type", "text/plain")], Some(body), SEND_TIMEOUT, http::MAX_BODY)?;
+            if reply.status != 202 {
+                return Err(graph.refusal(Doing::Sending, &reply, body));
+            }
+        } else {
+            // The others are not filed: made a draft, marked to go without a copy, and sent.
+            let mut done = mailcraft_model::sync::SendDone {
+                message: message.id,
+                outcome: mailcraft_model::sync::SendOutcome::Waits,
+                draft: None,
+                draft_left: String::new(),
+                blind_sent: Vec::new(),
+            };
+            mail::send_unfiled(&graph, body, message_id, &mut done)?;
+            match done.outcome {
+                mailcraft_model::sync::SendOutcome::Sent => {}
+                mailcraft_model::sync::SendOutcome::Held { lost: true, .. } => {
+                    return Err(NetError::Proto(ProtoError::Rejected("Microsoft didn't say whether a message went".into())));
+                }
+                // Not allowed to send this way, before anybody had theirs: the mail server gets its
+                // turn, as for the message itself (CodeRabbit on #1116).
+                mailcraft_model::sync::SendOutcome::Held { lost: false, ref why } if went.is_empty() && why == mail::MAY_NOT_SEND => {
+                    return Err(NetError::Forbidden("Microsoft says this account may not send it".into()));
+                }
+                _ => return Err(NetError::Config("Microsoft didn't take a message for a Bcc recipient; it wasn't sent".into())),
+            }
+        }
+        if let Some(address) = address {
+            went.push(address.clone());
+        }
+    }
+    Ok(())
 }
 
 /// What `sendMail` is handed for `message`: its MIME, with its Bcc, in base64, after the checks
@@ -862,6 +934,14 @@ fn mime_body(message: &Message) -> Result<String, NetError> {
 }
 
 fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, NetError> {
+    // A message to be Digitally signed that isn't goes nowhere (#30 R19).
+    if mailcraft_mime_model::signature_missing(message) {
+        return Err(NetError::Config("it was to be Digitally signed and wasn't, so it wasn't sent".into()));
+    }
+    // And one to be Encrypted that isn't goes nowhere either (#30 part 7).
+    if mailcraft_mime_model::encryption_missing(message) {
+        return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+    }
     // Leaving someone out silently would be worse than not sending.
     let mut anyone = false;
     for address in message.recipients() {
@@ -1352,6 +1432,20 @@ fn push_events_at(base: &str, token: &str, upload: &EventsUpload, options: &Even
         }
     }
     log::debug!("calendar: {} of {} changes answered", uploaded.outcomes.len(), upload.ops.len());
+    // Then a renamed category, for the events that aren't kept here (#851): once every change was
+    // answered, in the owner's own calendars alone (never a shared mailbox's, nor a calendar
+    // opened by address).
+    let answered = uploaded.outcomes.len() >= upload.ops.len().min(MAX_EVENT_OPS) && !uploaded.token_refused;
+    if let Some(rename) = upload.rename.as_ref().filter(|_| answered && !graph.shared()) {
+        let mut lists = vec!["/v1.0/me/calendar/events".to_string()];
+        let own = rename.calendars.iter().map(|id| mailcraft_model::remote::clean_key(id));
+        for id in own.filter(|id| !id.is_empty() && people::address_of(id).is_none()).take(mailcraft_model::remote::MAX_RENAMED_CALENDARS) {
+            lists.push(format!("{CALENDARS}/{}/events", http::encode(&id)));
+        }
+        let came = recategorize::rename(&graph, &recategorize::Items { lists, item: "/me/events/".into() }, rename, None, &mut |_, _| {});
+        uploaded.token_refused = came.token_refused;
+        uploaded.renamed = Some(came.renamed);
+    }
     uploaded
 }
 
@@ -1978,6 +2072,11 @@ fn contact_of(entry: &Value) -> Option<RemoteContact> {
         birthday: Some(text(entry, "birthday")).filter(|day| day.len() <= MAX_DATE).and_then(mailcraft_time::parse_iso).map(|(day, _)| day.date),
         notes: text(entry, "personalNotes").to_string(),
         modified: instant(text(entry, "lastModifiedDateTime")).unwrap_or(0),
+        // (An answer that doesn't say leaves them as they are here.)
+        categories: entry
+            .get("categories")
+            .and_then(Value::as_array)
+            .map(|names| names.iter().take(MAX_ENTRIES).filter_map(Value::as_str).map(str::to_string).collect()),
     };
     // Entries with nothing in them (no mobile number, no home address) go here.
     contact.tidy();
@@ -2254,6 +2353,11 @@ mod people;
 pub use people::{Opened, open_calendar};
 
 mod tasks;
+
+mod contacts;
+pub use contacts::{ContactsRead, MAX_DEPTH, MAX_FOLDER_CONTACTS, push_contacts, read_contacts};
+#[cfg(test)]
+mod contacts_tests;
 pub use tasks::{push_tasks, tasks};
 
 mod rules;
@@ -2261,6 +2365,8 @@ pub use rules::{MAX_FOLDER_LOOKUPS, push_rules, rules};
 
 mod categories;
 pub use categories::push_categories;
+
+mod recategorize;
 
 mod settings;
 pub use settings::{MailboxSettings, WorkingHours, mailbox_settings};
@@ -2288,6 +2394,8 @@ mod auto_replies_tests;
 mod categories_tests;
 #[cfg(test)]
 mod people_tests;
+#[cfg(test)]
+mod recategorize_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

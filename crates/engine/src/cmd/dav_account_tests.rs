@@ -134,7 +134,7 @@ fn only_an_account_with_a_server_of_its_own_may_have_one() {
 }
 
 #[test]
-fn the_host_side_refuses_politely_until_it_is_built() {
+fn the_host_side_refuses_what_is_not_built_and_asks_what_is() {
     let (mut s, id) = session();
     // Switched on, but no account has a server yet: out of reach, with the reason.
     for command in ["sync.davRequest", "sync.davChanges"] {
@@ -143,9 +143,15 @@ fn the_host_side_refuses_politely_until_it_is_built() {
     set(&mut s, id);
     for command in SYNC {
         assert!(s.enabled(command), "{command}");
+    }
+    // (Calendars down is built, D5; changes going up are D6.)
+    assert!(s.run("sync.davRequest", &json!({"account": id})).is_ok());
+    for command in ["sync.davChanges", "sync.applyDavUploaded"] {
         let said = s.run(command, &json!({"account": id, "result": {}}));
         assert!(matches!(said, Err(CmdError::Failed(_))), "{command}: {said:?}");
     }
+    // A download that isn't for an account here is refused.
+    assert!(s.run("sync.applyDav", &json!({"result": {}})).is_err());
     // Junk of every shape is refused and changes nothing.
     let kept = s.mailbox.account(id).unwrap().dav.clone();
     for junk in [json!(null), json!([]), json!("x"), json!({"account": -1}), json!({"result": {"deep": [[[]]]}}), json!({"account": 1e300})] {
@@ -192,4 +198,14 @@ fn an_account_that_only_lives_here_has_no_server_to_keep() {
     let a = s.mailbox.account(id).unwrap();
     assert_eq!(a.kind, AccountKind::Local);
     assert!(a.dav.is_none());
+}
+
+/// An Exchange server account's calendar servers always have a password of their own: its mail
+/// password is never theirs, whatever the command was asked (#1971).
+#[test]
+fn an_exchange_server_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().kind = AccountKind::Exchange;
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
 }

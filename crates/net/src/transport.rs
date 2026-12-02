@@ -118,6 +118,15 @@ impl<'a> Stream<'a> {
         let _ = tcp.set_write_timeout(Some(FAREWELL_TIMEOUT));
     }
 
+    /// Close the connection now (both ways), so a server that counts sessions stops counting it.
+    pub(crate) fn close(&mut self) {
+        let tcp = match &self.io {
+            Io::Plain(tcp) => tcp,
+            Io::Tls(tls) => &tls.sock,
+        };
+        let _ = tcp.shutdown(std::net::Shutdown::Both);
+    }
+
     /// Wait `io` at most for any one read or write from now on (never more than [`IO_TIMEOUT`],
     /// never for ever): for a connection kept open ([`crate::kept`]) and taken up again by a
     /// request with patience of its own.

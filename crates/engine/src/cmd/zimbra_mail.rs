@@ -21,7 +21,7 @@
 //! sizes ([`mailcraft_model::sync::ZimbraMailResult::check`]), then [`super::zimbra_down::bounded`]
 //! cuts its text to what is shown and passes over what has an id that is no id.
 
-use mailcraft_model::sync::{GraphFetchResult, SyncPhase, ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult};
+use mailcraft_model::sync::{GraphFetchResult, SyncPhase, ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult, ZimbraResume};
 use mailcraft_model::{Account, AccountKind, FolderKind, Id, Mailbox, ZimbraServer};
 use serde_json::{Value, json};
 
@@ -93,14 +93,20 @@ fn zimbra_account(mb: &Mailbox, account: Id) -> Result<(&Account, &ZimbraServer)
 pub fn zimbra_mail_request(s: &Session, account: Id) -> Result<ZimbraMailRequest, CmdError> {
     let (a, server) = zimbra_account(&s.mailbox, account)?;
     // A token that may not be one is not gone on from: the mailbox is read afresh. The same holds
-    // for where a folder's fresh read stopped: an entry that can't be one is simply not gone on
-    // from, and the folder is read from its start.
+    // for where a folder's fresh read stopped: a cursor that can't be one is not gone on from, and
+    // the folder is read from its start (an entry for no folder there can be is left out).
     let token = if ZimbraServer::token_ok(&server.token) { server.token.clone() } else { String::new() };
     let resume = server
         .resume
         .iter()
-        .filter(|e| mailcraft_model::sync::zimbra_id_ok(&e.folder) && (e.cursor.is_empty() || mailcraft_model::sync::zimbra_id_ok(&e.cursor)))
-        .cloned()
+        .filter(|e| mailcraft_model::sync::zimbra_id_ok(&e.folder))
+        // (No more of them than a listing holds folders: the list comes from the mailbox's file.)
+        .take(mailcraft_model::sync::MAX_LISTED_FOLDERS)
+        .map(|e| match e.cursor.is_empty() || mailcraft_model::sync::zimbra_id_ok(&e.cursor) {
+            true => e.clone(),
+            // Left out, the folder's unread tail would never be read: it is read again whole.
+            false => ZimbraResume { folder: e.folder.clone(), ..ZimbraResume::default() },
+        })
         .collect();
     Ok(ZimbraMailRequest {
         account,
@@ -207,8 +213,18 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     }
     // What comes back is hostile: read as the type says, or refused, whatever it holds.
     let result = v.get("result").cloned().ok_or_else(|| bad("`result` is required"))?;
-    let result: ZimbraMailResult = serde_json::from_value(result).map_err(|_| fail("`result` isn't a Zimbra Send/Receive result"))?;
-    apply_zimbra_mail(s, result)
+    let account = p::id(&result, "account");
+    match serde_json::from_value::<ZimbraMailResult>(result) {
+        Ok(result) => apply_zimbra_mail(s, result),
+        Err(_) => {
+            // A piece that can't be read is a piece lost as much as one refused: its account's
+            // run removes nothing at its end, nor goes on from its token.
+            if let Some(account) = account.filter(|id| s.mailbox.account(*id).is_some_and(|a| a.kind == AccountKind::Zimbra)) {
+                s.ews_run_cut.insert(account);
+            }
+            Err(fail("`result` isn't a Zimbra Send/Receive result"))
+        }
+    }
 }
 
 fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
@@ -221,13 +237,20 @@ fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The account a result is for, when it may take it in: a Zimbra account, the one the run was for,
-/// at the server the run read when the result says which. Answers its name.
-fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str) -> Result<String, CmdError> {
+/// at the server the run read when the result says which (a Send/Receive piece always does: a
+/// fetch result names none). Answers its name.
+fn receiving(mb: &Mailbox, account: Id, email: &str, url: Option<&str>, username: Option<&str>) -> Result<String, CmdError> {
     let (a, server) = zimbra_account(mb, account)?;
-    if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
+    let login = if server.username.trim().is_empty() { a.email.trim() } else { server.username.trim() };
+    // A Send/Receive piece names both its account and its server (a run's pieces all carry its
+    // request's): one that names neither can't be told apart from one for another mailbox.
+    if (url.is_some() && email.trim().is_empty())
+        || (!email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()))
+        || username.is_some_and(|name| name.trim().to_lowercase() != login.to_lowercase())
+    {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
-    if !url.is_empty() && server.base() != url.trim().trim_end_matches('/') {
+    if url.is_some_and(|url| !server.same_server(url)) {
         return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
     }
     Ok(a.name.clone())
@@ -240,8 +263,10 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str) -> Result<String
 pub fn apply_zimbra_mail(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     let account = result.account;
     let taken = take_in(s, result);
-    // A piece that was refused is a piece lost: the end of its run removes nothing.
-    if taken.is_err() {
+    // A piece that was refused is a piece lost: the end of its run removes nothing. (A Zimbra
+    // account's run only: the set is the Exchange server accounts' too, and a piece sent to one
+    // of those, or to no account, cuts nothing of theirs.)
+    if taken.is_err() && s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
         s.ews_run_cut.insert(account);
     }
     taken
@@ -250,19 +275,26 @@ pub fn apply_zimbra_mail(s: &mut Session, result: ZimbraMailResult) -> CmdResult
 fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
     let account = result.account;
-    let name = receiving(&s.mailbox, account, &result.email, &result.url)?;
+    let name = receiving(&s.mailbox, account, &result.email, Some(&result.url), Some(&result.username))?;
     // A piece of a run that went on from another token than the account's: the mailbox has moved
     // on, or back, since the run began, and the piece would carry it past what was lost.
-    let at = s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).map(|z| z.token.clone()).unwrap_or_default();
+    let at = s
+        .mailbox
+        .account(account)
+        .and_then(|a| a.zimbra.as_ref())
+        .map(|z| &z.token)
+        .filter(|token| ZimbraServer::token_ok(token))
+        .cloned()
+        .unwrap_or_default();
     if result.from != at {
         return Err(fail("this Send/Receive went on from where the account no longer is: the next one reads again"));
     }
-    let (result, mut cut) = zimbra_down::bounded(result);
+    let (result, mut cut, mut malformed) = zimbra_down::bounded(result);
     if s.file_is_current() {
         s.note_saved();
     }
     let mut taken = Taken::default();
-    let mut down = Down::default();
+    let mut down = Down::of_run(s, account);
     // What became of what went up, as for a Microsoft account: the folders, the messages (a refusal
     // is said once per kind and reason), and what was sent.
     let mut errors = result.errors.clone();
@@ -293,7 +325,9 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     }
     errors.extend(refused.iter().cloned());
     if let Some(listing) = &result.listing {
-        down.removed = zimbra_down::take_folders(&mut s.mailbox, account, listing, &result.well_known, &mut taken);
+        let mut additions = listing.clone();
+        additions.complete = false;
+        zimbra_down::take_folders(&mut s.mailbox, account, &additions, &result.well_known, &mut taken);
     }
     // The server's tags are the categories its messages carry: taken in as the server's list has
     // them, a name and a colour each.
@@ -310,12 +344,18 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     }
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
-        cut |= !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        let took = zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        cut |= !took;
+        malformed |= !took;
     }
     s.graph_index = index;
+    down.end_piece(s, account, result.partial);
     if down.left > 0 {
         s.forget_history();
     }
+    // Whether the run was already cut before this piece (a checkpoint it leaves is taken only
+    // when nothing of the run so far was suspect).
+    let run_cut_before = s.ews_run_cut.contains(&account);
     if cut {
         s.ews_run_cut.insert(account);
     }
@@ -327,8 +367,34 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     // in one step, when it went well. With a folder left half-read (`resume`), nothing marked gone
     // is gone yet — the tail of that folder's read is still to come — so nothing is removed until
     // a run leaves no folder half-read.
-    if result.whole && !result.partial && !run_cut {
-        if result.resume.as_ref().is_none_or(Vec::is_empty) {
+    // (The folders half-read once the piece is in: its own, and the ones the account was left
+    // at unless the piece replaces them, which only a piece that brings a token does. A list
+    // with no folder in it and no token to go with it says nothing of those.)
+    // A piece with no token may still narrow where the half-read folders go on from — the
+    // checkpoint a stopped or failed run leaves — but only to folders the account already waits
+    // to finish, and only when it names at least one: an empty list without a token is nothing a
+    // run says (its own pieces never carry one), and taking it would wipe the marker a half-read
+    // folder's survival is still owed to. One it names that was never half-read is no progress a
+    // stop can claim either, nor is a piece of a run already cut or itself carrying content that
+    // had to be cut (`malformed`): suspect data narrows nothing.
+    let stored_resume: Vec<String> =
+        s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).map(|z| z.resume.iter().map(|e| e.folder.clone()).collect()).unwrap_or_default();
+    let checkpoint = !result.partial
+        && !run_cut_before
+        && !malformed
+        && result.token.is_empty()
+        && result
+            .resume
+            .as_ref()
+            .is_some_and(|resume| !resume.is_empty() && resume.iter().all(|e| stored_resume.iter().any(|folder| folder == &e.folder)));
+    let replaces = result.resume.is_some() && (!result.token.is_empty() || checkpoint);
+    let half_read = result.resume.as_ref().is_some_and(|resume| !resume.is_empty())
+        || (!replaces && s.mailbox.account(account).and_then(|a| a.zimbra.as_ref()).is_some_and(|z| !z.resume.is_empty()));
+    if !result.partial && !run_cut {
+        if result.whole && !half_read {
+            if let Some(listing) = &result.listing {
+                down.removed += zimbra_down::take_folders(&mut s.mailbox, account, listing, &result.well_known, &mut taken);
+            }
             graph_down::sweep(&mut s.mailbox, account, None, &mut down);
         }
         if !result.token.is_empty()
@@ -339,6 +405,14 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
                 server.resume = resume.clone();
             }
         }
+    }
+    // The checkpoint, beside the token's move and independent of it: the failed or stopped run's
+    // own say of where its half-read folders still go on from, under the token it went on from.
+    if checkpoint
+        && let Some(resume) = &result.resume
+        && let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.zimbra.as_mut())
+    {
+        server.resume = resume.clone();
     }
     if taken != Taken::default() || down != Down::default() || !result.pages.is_empty() {
         s.mailbox_changed();
@@ -372,17 +446,16 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     if let (Some(progress), true) = (&result.progress, result.partial) {
         s.sync_status = graph_down::progress_words(&s.mailbox, account, progress, lang);
     }
+    let summary = match errors.first() {
+        Some(first) => first.clone(),
+        None if run_cut || result.stopped || !result.whole => lang.t("Stopped; carries on from here next time").to_string(),
+        None => lang.t("Up to date").to_string(),
+    };
     // A peek's last piece (`one`) is no run's end: it leaves the run's own words in place.
     if !result.partial && (result.whole || result.stopped || !errors.is_empty()) {
-        let said = match errors.first() {
-            Some(first) => first.clone(),
-            None if result.stopped => lang.t("Stopped; carries on from here next time").to_string(),
-            None => lang.t("Up to date").to_string(),
-        };
         let t = s.local_now();
-        s.sync_status = format!("{said} — {}", s.time_said(t));
+        s.sync_status = format!("{summary} — {}", s.time_said(t));
     }
-    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     Ok(json!({
         "pushed": taken.pushed,
         "sent": sent,
@@ -407,7 +480,7 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
 /// for the account they were fetched for.
 pub fn apply_zimbra_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let account = result.account;
-    receiving(&s.mailbox, account, &result.email, "")?;
+    receiving(&s.mailbox, account, &result.email, None, None)?;
     let result = super::ews_down::bounded_fetch(result);
     let missing: Vec<(Id, String)> = result.missing.iter().map(|id| (account, id.clone())).collect();
     let answer = graph_mail::apply_graph_fetch(s, result)?;

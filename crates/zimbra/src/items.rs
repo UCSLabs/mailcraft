@@ -65,7 +65,10 @@ pub fn by_id(base: &str, token: &Secret, ids: &[String]) -> Result<HttpRequest, 
 /// `is:anywhere` leaves out — and its `mail.NO_SUCH_MSG` is the server's own word that it is gone.
 /// `max` keeps the answer to the headers it is read for, not the whole body inlined.
 pub fn probe(base: &str, token: &Secret, id: &str) -> Result<HttpRequest, Error> {
-    let id: String = id.chars().filter(|c| c.is_ascii_digit()).collect();
+    // Never clean an id into another's: a bad one is refused, as the readers refuse theirs.
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Error::NoSuchItem);
+    }
     soap::request(base, "GetMsgRequest", soap::MAIL, json!({"m": {"id": id, "max": 51200}}), Some(token))
 }
 
@@ -73,7 +76,7 @@ pub fn probe(base: &str, token: &Secret, id: &str) -> Result<HttpRequest, Error>
 /// (every other fault a deletion can't have written keeps the run from moving past the id — one
 /// more `mail.NO_SUCH_*` can be a folder's word, not the message's), and an error for anything
 /// else.
-pub fn probe_answer(response: &HttpResponse) -> Result<Option<GraphMessage>, Error> {
+pub fn probe_answer(response: &HttpResponse, id: &str) -> Result<Option<GraphMessage>, Error> {
     let answer = match soap::answer("GetMsgRequest", response) {
         Ok(answer) => answer,
         Err(Error::NoSuchItem) if soap::fault_code(response).as_deref() == Some("mail.NO_SUCH_MSG") => return Ok(None),
@@ -84,7 +87,11 @@ pub fn probe_answer(response: &HttpResponse) -> Result<Option<GraphMessage>, Err
     }
     // A GetMsg success names the item — an empty or unreadable `m` is no word that it's gone
     // (`mail.NO_SUCH_MSG` is), it's the server's answer refusing to be read.
-    json::list(answer.get("m")).first().and_then(message).map(Some).ok_or(Error::Unreadable)
+    let listed = json::list(answer.get("m"));
+    if listed.len() != 1 {
+        return Err(Error::Unreadable);
+    }
+    listed.first().and_then(message).filter(|message| message.server.id == id).map(Some).ok_or(Error::Unreadable)
 }
 
 /// The messages of a `SearchResponse`, whether there are more after them, and the last item's
@@ -139,9 +146,15 @@ pub fn answer(response: &HttpResponse) -> Result<Page, Error> {
     Ok(Page { messages, more, cursor })
 }
 
-/// A message as the model has one, from its summary; `None` for one that has no own id.
+/// A message as the model has one, from its summary; `None` for one that has no own id, or
+/// people in no shape of a list.
 pub fn message(m: &Value) -> Option<GraphMessage> {
     let id = json::item_id(m.get("id"))?;
+    // People that are there but in no shape a list is written in are not "nobody": read as an
+    // empty list, the message would come out whole with its recipients gone.
+    if json::bad_list(m.get("e")) {
+        return None;
+    }
     let flags = json::raw(m.get("f")).unwrap_or_default();
     let has = |c: char| flags.contains(c);
     let people = |kind: &str| -> Vec<Address> {
@@ -149,18 +162,26 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
             .iter()
             .filter(|e| json::raw(e.get("t")).is_some_and(|t| t.trim() == kind))
             .take(MAX_PEOPLE)
-            .map(|e| Address::new(json::line(e.get("p")), json::text(e.get("a")).map(|a| a.trim().to_string()).unwrap_or_default()))
+            // (The address as it was sent, or not at all: cut to size or cleaned it would be
+            // another address, and the list would still pass for whole.)
+            .map(|e| {
+                let address = json::raw(e.get("a")).filter(|a| a.len() <= json::MAX_TEXT && !a.chars().any(char::is_control));
+                Address::new(json::line(e.get("p")), address.map(|a| a.trim().to_string()).unwrap_or_default())
+            })
             .filter(|a| !a.email.is_empty())
             .collect()
     };
-    let categories: Vec<String> = json::raw(m.get("tn"))
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .take(MAX_CATEGORIES)
-        .map(String::from)
-        .collect();
+    let tags = json::raw(m.get("tn")).unwrap_or_default();
+    let named = || tags.split(',').map(str::trim).filter(|t| !t.is_empty());
+    let categories: Vec<String> =
+        named().take(MAX_CATEGORIES).map(|name| name.get(..name.floor_char_boundary(json::MAX_TEXT)).unwrap_or_default().to_string()).collect();
+    // Past what is kept of a list, or of one name, what it said is left out (#566).
+    let categories_cut = named().count() > MAX_CATEGORIES || named().any(|name| name.len() > json::MAX_TEXT);
+    // And so is a recipient past what is kept of them, or one with no address to keep, and the
+    // end of a subject past what is kept of a text.
+    let listed = |kind: &str| json::list(m.get("e")).iter().filter(|e| json::raw(e.get("t")).is_some_and(|t| t.trim() == kind)).count();
+    let (to, cc) = (people("t"), people("c"));
+    let cut = to.len() < listed("t") || cc.len() < listed("c") || json::raw(m.get("su")).is_some_and(|subject| subject.len() > json::MAX_TEXT);
     let arrived = json::number(m.get("d")).map_or(0, |ms| i64::try_from(ms / 1000).unwrap_or(0));
     let sent = json::number(m.get("sd")).map_or(arrived, |ms| i64::try_from(ms / 1000).unwrap_or(arrived));
     let server = ServerMessage {
@@ -187,12 +208,14 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         message_id: json::text(m.get("mid")).unwrap_or_default().trim().trim_matches(['<', '>']).to_string(),
         subject: json::line(m.get("su")),
         from: people("f").into_iter().next().unwrap_or_default(),
-        to: people("t"),
-        cc: people("c"),
+        to,
+        cc,
         sent,
         received: arrived,
         preview: json::line(m.get("fr")),
         has_attachments: has('a'),
         draft: Some(has('d')),
+        cut,
+        categories_cut,
     })
 }

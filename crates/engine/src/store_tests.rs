@@ -1622,6 +1622,9 @@ fn forwarding_exporting_and_sending_carry_what_is_on_disk() {
     let loaded = s.loaded_outbox(outbox.clone());
     assert!(loaded[0].is_loaded());
     assert_eq!(loaded[0].attachments[0].data, was.attachments[0].data);
+    // What the host makes of the copy, Encrypted, reaches the message itself (CodeRabbit on #1116).
+    loaded[0].sealed.put(mailcraft_model::Original::new(b"sealed".to_vec()).unwrap());
+    assert!(s.mailbox.message(id).unwrap().sealed.take().is_some(), "one slot");
     fs::remove_file(blob_file(&path, &was.attachments[0].data)).unwrap();
     clear_cache();
     assert!(s.loaded_outbox(outbox).is_empty());
@@ -1676,10 +1679,11 @@ fn what_a_command_reads_of_a_message_is_fetched_from_disk() {
     assert!(s.mailbox.message(older).unwrap().body_is_kept());
     let made = s.run("calendar.fromMessage", &json!({"id": older})).unwrap();
     let event = made["id"].as_u64().or_else(|| made["event"].as_u64()).unwrap();
-    assert_eq!(s.mailbox.event(event).unwrap().description, mb.message(older).unwrap().body.text);
+    // (What the reading pane shows of it: its HTML, when it has some.)
+    assert_eq!(s.mailbox.event(event).unwrap().description, crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap()));
     // So does an appointment a message dropped on Calendar starts with (#873).
     let dropped = s.run("mail.itemFromMessage", &json!({"id": older, "as": "appointment"})).unwrap();
-    let text = crate::cmd::item_from_message::text_of(mb.message(older).unwrap());
+    let text = crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap());
     assert_eq!(dropped["description"].as_str(), Some(text.as_str()));
     assert!(!text.is_empty());
     // A content file that has gone is said, never written as an empty file.
@@ -2021,6 +2025,9 @@ mod format3;
 #[path = "store_session_tests.rs"]
 mod in_session;
 
+#[path = "store_shown_tests.rs"]
+mod shown;
+
 #[path = "store_undo_body_tests.rs"]
 mod undo_body;
 
@@ -2100,6 +2107,9 @@ mod launch;
 
 #[path = "store_hidden_tests.rs"]
 mod hidden;
+
+#[path = "store_drawn_tests.rs"]
+mod drawn;
 
 #[path = "store_headers_tests.rs"]
 mod headers;

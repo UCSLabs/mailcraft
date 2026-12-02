@@ -53,7 +53,7 @@ impl MailApp {
             free_busy: self.free_busy.busy(),
             graph: self.graph_rx.is_some(),
             mail_run: self.sync_rx.is_some(),
-            signing_in: self.signing_in.is_some(),
+            signing_in: self.signing_in.as_ref().map(|s| s.account),
             queued: !self.session.driver.round.queue.is_empty(),
             inbox_queued: !self.session.driver.round.inbox_queue.is_empty(),
             approving: self.approving(),
@@ -82,7 +82,7 @@ impl MailApp {
             JobKind::Categories => self.category_sync.busy(),
             JobKind::AutoReplies => self.auto_replies.busy(),
             JobKind::SignIn => self.signing_in.is_some(),
-            JobKind::AccountSetup => matches!(self.dialog, Some(Dialog::Form(Form::Account(..)))),
+            JobKind::AccountSetup => matches!(self.dialog, Some(Dialog::Form(Form::Account(..) | Form::GnomeAccounts(..)))),
             JobKind::AdminConsent => self.admin_consent_busy(),
         }
     }
@@ -112,7 +112,13 @@ impl MailApp {
                 // The account being added was for the old mailbox: the dialog closes, stopping
                 // what it asked of the host and keeping nothing that was typed.
                 JobKind::AccountSetup => match self.dialog.take() {
-                    Some(Dialog::Form(Form::Account(mut setup))) => setup.give_up(self),
+                    Some(Dialog::Form(Form::Account(mut setup))) => {
+                        setup.give_up(self);
+                        // The account dialog is gone: a compose window it belonged to does not
+                        // keep the next one.
+                        self.windows.dialog_for = None;
+                    }
+                    Some(Dialog::Form(Form::GnomeAccounts(_))) => self.windows.dialog_for = None,
                     other => self.dialog = other,
                 },
                 JobKind::AdminConsent => self.forget_admin_consent(),
@@ -121,6 +127,11 @@ impl MailApp {
         // What came of unsubscribing (#1207) is the old mailbox's: its message ids may name
         // others here, and a request on its way is let go (its answer is no longer read).
         self.unsubscribing = Default::default();
+        // And which messages the owner chose to have opened, how long each has been on screen,
+        // and what the host is opening (#30 part 6): an id here may name another message there.
+        self.owner_chose.clear();
+        self.decrypt_dwell.clear();
+        self.decrypting.clear();
     }
 
     /// Call off every Send/Receive (IMAP, Graph, Exchange, JMAP, Inbox passes, shared mailboxes)
@@ -128,6 +139,7 @@ impl MailApp {
     /// run sent is found held at its file's next run ([`crate::sending`]).
     pub(crate) fn forget_mail_runs(&mut self) {
         self.services.sync_cancel.store(true, Ordering::Relaxed);
+        self.call_off_ews_extras();
         self.inbox_check.forget();
         // The watches on the Inboxes belong to the mailbox that was open (#276).
         self.idle.stop_all();

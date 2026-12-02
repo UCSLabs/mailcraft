@@ -25,6 +25,8 @@ use crate::{MailApp, Services};
 
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
+/// The hop at which the account's server took the mail in: what it wrote of it lies above.
+const INTAKE: &str = "from mail.sender.example (mail.sender.example [198.51.100.7]) by mx.example.org with ESMTPS id 1";
 
 // ---- pictures, drawn in code ----
 
@@ -134,10 +136,12 @@ fn message(n: usize, from: (&str, &str), subject: &str, html: Option<String>, te
         // On the server (mail from a file is never vouched for).
         uid: 1,
         // The server vouched for every sender (a test of the lists would be of nothing otherwise).
-        headers: vec![(
-            "Authentication-Results".into(),
-            format!("mx.example.org; dmarc=pass header.from={}", from.1.rsplit('@').next().unwrap_or("")),
-        )],
+        headers: vec![
+            ("Authentication-Results".into(), format!("mx.example.org; dmarc=pass header.from={}", from.1.rsplit('@').next().unwrap_or(""))),
+            ("Received".into(), INTAKE.into()),
+        ],
+        // Split as a message read by this version is.
+        hops_kept: true,
         ..Message::default()
     }
 }
@@ -1329,8 +1333,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 28,
-        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), fonts (and its tests), header tests, images (and its tests), invitation, layout, remote, react (and its tests), select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 30,
+        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -1671,9 +1675,14 @@ fn a_long_list_of_remembered_senders_is_folded_and_paged() {
     let page = |harness: &Window| ["sender00@", "sender19@", "sender20@", "sender39@", "sender40@", "@kite.example"].map(|s| says(harness, s));
     assert_eq!(page(&harness), [true, true, false, false, false, false]);
     assert!(says(&harness, "Page 1 of 3") && harness.get_by_label("Previous").accesskit_node().is_disabled());
+    // Spelling sits above Pictures, so Next can start below this window.
+    harness.get_by_label("Next").scroll_to_me();
+    harness.run_steps(3);
     harness.get_by_label("Next").click();
     harness.run_steps(3);
     assert_eq!(page(&harness), [false, false, true, true, false, false]);
+    harness.get_by_label("Next").scroll_to_me();
+    harness.run_steps(3);
     harness.get_by_label("Next").click();
     harness.run_steps(3);
     assert_eq!(page(&harness), [false, false, false, false, true, true]);
@@ -1732,7 +1741,7 @@ fn a_long_name_does_not_squeeze_the_address_out_of_the_header() {
 #[test]
 fn a_remembered_sender_needs_the_servers_word() {
     let shop = "news@shop.example";
-    let verdict = |value: &str| vec![("Authentication-Results".to_string(), value.to_string())];
+    let verdict = |value: &str| vec![("Authentication-Results".to_string(), value.to_string()), ("Received".to_string(), INTAKE.to_string())];
     let mut plain = web_message(0, shop, "No verdict", &web_pictures("a.shop.example", 1));
     plain.headers.clear();
     let mut failed = web_message(1, shop, "Failed", &web_pictures("b.shop.example", 1));
@@ -1778,6 +1787,181 @@ fn a_lookalike_address_is_not_a_remembered_sender() {
     app.ui.picture_senders = vec!["\u{212A}im@kite.example".into()];
     app.execute("ui.alwaysDownloadPictures", json!({"sender": "\u{212A}im@kite.example", "value": false})).unwrap();
     assert!(app.ui.picture_senders.is_empty());
+}
+
+/// A mailbox whose contacts are `addresses`, one contact each.
+fn with_contacts(app: &mut MailApp, addresses: &[&str]) {
+    for address in addresses {
+        let contact = mailcraft_model::Contact {
+            display_name: "A Contact".into(),
+            emails: vec![mailcraft_model::Labeled::new("work", *address)],
+            ..Default::default()
+        };
+        app.session.mailbox.add_contact(contact);
+    }
+}
+
+/// "Download pictures in mail from people in my contacts" (#891): off until the owner turns it
+/// on; then a contact's mail, by that address exactly and letter case aside, but not somebody
+/// else at the contact's domain, not mail the server doesn't vouch for, and never Junk's.
+#[test]
+fn a_contacts_pictures_come_by_themselves_once_the_owner_says() {
+    let ada = "ada@kite.example";
+    let mut forged = web_message(2, ada, "Not vouched", &web_pictures("c.kite.example", 1));
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    let (mut app, ids) = app_with(vec![
+        web_message(0, "Ada@Kite.Example", "From a contact", &web_pictures("a.kite.example", 1)),
+        web_message(1, "bob@kite.example", "Same domain, no contact", &web_pictures("b.kite.example", 1)),
+        forged,
+        web_message(3, ada, "In Junk", &web_pictures("d.kite.example", 1)),
+    ]);
+    let (contact, stranger, forged, junked) = (ids[0], ids[1], ids[2], ids[3]);
+    let account = app.session.mailbox.accounts[0].id;
+    let junk = app.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Junk).unwrap();
+    app.session.mailbox.message_mut(junked).unwrap().folder = junk;
+    // Kept in the contacts in another letter case.
+    with_contacts(&mut app, &["  ADA@kite.EXAMPLE "]);
+    let host = Host::answering(&mut app, |_| Ok(png(40, 30)));
+    let from = |host: &Host, part: &str| host.asked().iter().filter(|url| url.contains(part)).count();
+    let mut harness = window(app, (1280.0, 800.0));
+
+    // Off until the owner turns it on.
+    assert!(!harness.state().ui.download_pictures_from_contacts);
+    select(&mut harness, contact);
+    assert_eq!(shown(&harness, contact), (0, 1, 1));
+    assert!(host.asked().is_empty(), "{:?}", host.asked());
+
+    assert_eq!(harness.state_mut().execute("ui.downloadPicturesFromContacts", json!({})).unwrap()["value"], true);
+    select(&mut harness, contact);
+    assert_eq!((from(&host, "a.kite"), shown(&harness, contact)), (1, (1, 0, 0)));
+    for id in [stranger, forged, junked] {
+        select(&mut harness, id);
+        assert_eq!(shown(&harness, id), (0, 1, 1), "message {id}");
+        // The message at hand is still the owner's to ask for.
+        assert!(harness.state().hit.rect("downloadPictures", id).is_some(), "message {id}");
+        if id == forged {
+            assert!(says(&harness, "the mail server didn't confirm that this message came from this one"));
+        }
+    }
+    assert_eq!(host.asked().len(), 1, "{:?}", host.asked());
+
+    // It is kept with the settings, and comes back with them; settings from before say nothing,
+    // which is "ask me".
+    let saved = serde_json::to_value(harness.state().prefs()).unwrap();
+    assert_eq!(saved["downloadPicturesFromContacts"], json!(true));
+    let restored: crate::UiState = serde_json::from_value(saved).unwrap();
+    assert!(restored.download_pictures_from_contacts);
+    let old: crate::UiState = serde_json::from_value(json!({"tab": "Home", "downloadPictures": false})).unwrap();
+    assert!(!old.download_pictures_from_contacts);
+
+    // File › Options shows the switch.
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.run_steps(3);
+    assert!(says(&harness, "Download pictures in mail from people in my contacts"));
+    harness.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+
+    // Off again: what is opened from then on waits to be asked.
+    assert_eq!(harness.state_mut().execute("ui.downloadPicturesFromContacts", json!({"value": false})).unwrap()["value"], false);
+    let mut later = harness.state().session.mailbox.clone();
+    let inbox = later.inbox().unwrap();
+    let again = later.add_message(Message { folder: inbox, ..web_message(4, ada, "Again", &web_pictures("e.kite.example", 1)) }).unwrap();
+    harness.state_mut().session.mailbox = later;
+    harness.state_mut().session.mailbox_changed();
+    select(&mut harness, again);
+    assert_eq!((from(&host, "e.kite"), shown(&harness, again)), (0, (0, 1, 1)));
+}
+
+/// The switch of File › Options for the contacts' mail asks first, saying what it tells each
+/// sender (#891), as the one for all mail does; off asks nothing.
+#[test]
+fn the_contacts_switch_asks_before_it_turns_on() {
+    let (app, _) = app_with(vec![]);
+    let mut harness = window(app, (1280.0, 800.0));
+    let asking = |harness: &Window| matches!(&harness.state().dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.downloadPicturesFromContacts");
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.run_steps(3);
+    harness.get_by_label("Download pictures in mail from people in my contacts").scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_label("Download pictures in mail from people in my contacts").click();
+    harness.run_steps(3);
+    assert!(asking(&harness));
+    assert!(says(&harness, "Their servers then learn when you opened the message and from which internet address"));
+    harness.get_by_label("Cancel").click();
+    harness.run_steps(3);
+    assert!(harness.state().dialog.is_none() && !harness.state().ui.download_pictures_from_contacts);
+    harness.get_by_label("Download pictures in mail from people in my contacts").scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_label("Download pictures in mail from people in my contacts").click();
+    harness.run_steps(3);
+    harness.get_by_label("Download from contacts").click();
+    harness.run_steps(6);
+    assert!(harness.state().dialog.is_none() && harness.state().ui.download_pictures_from_contacts);
+    // Off asks nothing.
+    harness.get_by_label("Download pictures in mail from people in my contacts").scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_label("Download pictures in mail from people in my contacts").click();
+    harness.run_steps(3);
+    assert!(harness.state().dialog.is_none() && !harness.state().ui.download_pictures_from_contacts);
+}
+
+/// An agent can't widen the switch by adding a sender to the contacts, as the owner can (#891):
+/// what an agent's "Add to Contacts" keeps leaves that sender's pictures blocked until the owner
+/// edits the contact, and the owner's own contact brings them.
+#[test]
+fn a_contact_an_agent_adds_does_not_bring_pictures() {
+    let (mut app, ids) = app_with(vec![
+        web_message(0, "ada@kite.example", "From the agent's contact", &web_pictures("a.kite.example", 1)),
+        web_message(1, "bob@kite.example", "From the owner's contact", &web_pictures("b.kite.example", 1)),
+    ]);
+    let (by_agent, by_owner) = (ids[0], ids[1]);
+    app.ui.download_pictures_from_contacts = true;
+    // The agent's "Add to Contacts" comes in as an agent's does, over the control channel (MCP).
+    let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "people.fromMessage", "params": {"id": by_agent}}));
+    let done = crate::control::handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
+    assert!(matches!(&done, crate::control::Outcome::Done(v) if v["ok"] == true), "people.fromMessage is safe for an agent");
+    app.execute("people.fromMessage", json!({"id": by_owner})).unwrap();
+    assert!(!super::remote::from_contact(&app, "ada@kite.example"));
+    assert!(super::remote::from_contact(&app, "bob@kite.example"));
+    // (Add to Contacts moves the window to the People list.)
+    app.execute("view.mail", json!({})).unwrap();
+    let host = Host::answering(&mut app, |_| Ok(png(40, 30)));
+    let mut harness = window(app, (1280.0, 800.0));
+    select(&mut harness, by_agent);
+    assert_eq!(shown(&harness, by_agent), (0, 1, 1));
+    select(&mut harness, by_owner);
+    assert_eq!(shown(&harness, by_owner), (1, 0, 0));
+    assert!(host.asked().iter().all(|url| !url.contains("a.kite")), "{:?}", host.asked());
+
+    // The owner edits it: it is theirs now, and its mail comes without asking.
+    let contact = harness.state().session.mailbox.contacts.values().find(|c| c.has_email("ada@kite.example")).map(|c| c.id).unwrap();
+    harness.state_mut().session.run("people.edit", &json!({"id": contact, "notes": "my colleague"})).unwrap();
+    select(&mut harness, by_owner);
+    select(&mut harness, by_agent);
+    assert_eq!(shown(&harness, by_agent), (1, 0, 0));
+}
+
+/// The frame's lookup of the contacts is asked while its cache is borrowed: an answer, no panic
+/// (#891).
+#[test]
+fn the_contacts_lookup_has_no_panic_path() {
+    let (mut app, _) = app_with(vec![]);
+    with_contacts(&mut app, &["kim@kite.example"]);
+    let held = app.remote_pictures.contacts.borrow_mut();
+    assert!(super::remote::from_contact(&app, "kim@kite.example"));
+    assert!(!super::remote::from_contact(&app, "lee@kite.example"));
+    drop(held);
+    assert!(super::remote::from_contact(&app, "kim@kite.example"));
+}
+
+/// A contact is that address exactly: not a lookalike of it, nor one of a lookalike.
+#[test]
+fn a_lookalike_address_is_not_a_contact() {
+    let (mut app, _) = app_with(vec![]);
+    with_contacts(&mut app, &["kim@kite.example", "\u{212A}im@lookalike.example"]);
+    assert!(super::remote::from_contact(&app, "KIM@Kite.Example"));
+    for nobody in ["\u{212A}im@kite.example", "kim@kite.exampl\u{0435}", "kim@lookalike.example", "im@kite.example", "kite.example", ""] {
+        assert!(!super::remote::from_contact(&app, nobody), "{nobody}");
+    }
 }
 
 /// Mail under Junk E-mail is Junk's, however deep, for the global switch and the lists alike.
@@ -1832,6 +2016,24 @@ fn the_quote_of_a_reply_fetches_when_the_switch_is_on() {
     let mut harness = window(app, (1280.0, 900.0));
     harness.run_steps(10);
     assert_eq!(host.asked().len(), 1);
+}
+
+/// The quoted original of a reply reaches the contacts' switch through the same lookup as the
+/// reading pane (#891): a contact's mail brings its pictures, the server's word is still asked.
+#[test]
+fn the_quote_of_a_reply_to_a_contact_fetches_when_the_server_vouches() {
+    let mut forged = web_message(1, "ada@kite.example", "Not vouched", &web_pictures("b.kite.example", 1));
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    for (message, id, fetched) in [(web_message(0, "ada@kite.example", "Offer", &web_pictures("a.kite.example", 1)), 0, 1), (forged, 1, 0)] {
+        let (mut app, ids) = app_with(vec![message]);
+        app.ui.download_pictures_from_contacts = true;
+        with_contacts(&mut app, &["ada@kite.example"]);
+        let host = Host::answering(&mut app, |_| Ok(png(40, 30)));
+        app.execute("mail.reply", json!({"id": ids[0]})).unwrap();
+        let mut harness = window(app, (1280.0, 900.0));
+        harness.run_steps(10);
+        assert_eq!(host.asked().len(), fetched, "message {id}: {:?}", host.asked());
+    }
 }
 
 #[test]
@@ -2340,6 +2542,8 @@ fn what_is_kept_of_pictures_is_said_and_cleared_in_the_options() {
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "12 downloaded pictures are kept on this computer (3.2 MB)."));
+    harness.get_by_label("Clear").scroll_to_me();
+    harness.run_steps(3);
     harness.get_by_label("Clear").click();
     harness.run_steps(4);
     assert_eq!(*kept.cleared.lock().unwrap(), 1);
@@ -2533,6 +2737,7 @@ fn the_picture_commands_take_anything_and_never_panic() {
         "ui.downloadPictures",
         "ui.alwaysDownloadPictures",
         "ui.downloadPicturesAutomatically",
+        "ui.downloadPicturesFromContacts",
         "ui.retryPictures",
         "ui.clearPictureCache",
         "ui.openWindow",
@@ -4150,11 +4355,14 @@ fn the_selection_commands_take_anything_and_never_panic() {
 mod bg_pictures;
 mod inline_blocks;
 mod invitation;
+mod picture_lines;
 mod primary;
 mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
+mod shown_text;
+mod spacing;
 mod written_pictures;
 
 /// The original under a reply to HTML mail is laid out as the reading pane lays it out (its
@@ -4828,4 +5036,132 @@ fn the_bar_turns_on_pictures_in_all_mail_after_asking() {
     // A script or an agent is never asked: the command does what it is told.
     assert_eq!(harness.state_mut().execute("ui.downloadPicturesAutomatically", json!({"value": true})).unwrap()["value"], true);
     assert!(harness.state().dialog.is_none());
+}
+
+/// A reply to a message read in the dark theme quotes it as the pane read it: what its style sheet
+/// hides in a dark window is not in the quote.
+#[test]
+fn a_reply_quotes_the_message_as_the_pane_read_it() {
+    let html = "<style>@media (prefers-color-scheme:dark){.d{display:none}}</style><p>Shown words</p><p class=d>Light only words</p>";
+    let (app, ids) = app_with(vec![message(0, ("Rui Sousa", "rui@example.org"), "Minutes", Some(html.into()), String::new())]);
+    let mut harness = window(app, (1280.0, 800.0));
+    for (theme, light_only) in [("dark", false), ("light", true)] {
+        harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        harness.state_mut().execute("mail.select", json!({"id": ids[0]})).unwrap();
+        harness.run_steps(4);
+        harness.state_mut().execute("mail.reply", json!({"id": ids[0]})).unwrap();
+        let q = harness.state().session.compose.as_ref().and_then(|c| c.quote.clone()).unwrap();
+        assert!(q.html.contains("Shown words"), "{theme}: {}", q.html);
+        assert_eq!(q.html.contains("Light only words"), light_only, "{theme}: {}", q.html);
+        assert_eq!(q.text.contains("Light only words"), light_only, "{theme}: {}", q.text);
+        harness.state_mut().execute("compose.close", json!({})).unwrap();
+        harness.run_steps(2);
+    }
+}
+
+/// A message drawn before its body came (no HTML yet: its text is all there is) is not taken
+/// for one shown as its text part: the HTML that comes later is quoted, not the text beside it,
+/// even with no frame drawn in between.
+#[test]
+fn a_reply_after_the_body_came_quotes_its_html_not_the_text_drawn_before() {
+    let m = message(0, ("Rui Sousa", "rui@example.org"), "Later", None, "Preview words".into());
+    let (app, ids) = app_with(vec![m]);
+    let mut harness = window(app, (1280.0, 800.0));
+    harness.state_mut().execute("mail.select", json!({"id": ids[0]})).unwrap();
+    harness.run_steps(4);
+    assert_eq!(harness.state().session.read_as(ids[0], mailcraft_engine::ReadIn::Pane).map(|r| r.1), Some(false));
+    // The body comes, HTML and a text part that says something else; no frame.
+    harness.state_mut().session.mailbox.message_mut(ids[0]).unwrap().body =
+        Body { text: "SENDER ALTERNATIVE".into(), html: Some("<p>Shown words</p>".into()) };
+    for command in ["mail.reply", "mail.forward"] {
+        harness.state_mut().execute(command, json!({"id": ids[0]})).unwrap();
+        let c = harness.state().session.compose.clone().unwrap();
+        let q = c.quote.clone().unwrap_or_else(|| panic!("{command}: quoted as text"));
+        assert!(q.html.contains("Shown words") && !q.text.contains("SENDER ALTERNATIVE"), "{command}: {}", q.html);
+        assert!(!c.body.plain().contains("SENDER ALTERNATIVE"), "{command}");
+        harness.state_mut().execute("compose.close", json!({})).unwrap();
+    }
+}
+
+/// A reply or forward quotes the message as the pane showed it, its HTML or its text part,
+/// whatever the HTML holds: a picture the pane finds however its address is written, one it
+/// hasn't got, one on the web, one written into the message, or nothing at all.
+#[test]
+fn a_reply_quotes_the_html_or_the_text_part_as_the_pane_showed_it() {
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    let data = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+    for html in [
+        "<img src=\"cid:logo%40news.example\">".to_string(),
+        "<img src=\"cid:<logo@news.example>\">".to_string(),
+        "<img src=\"cid:missing@news.example\">".to_string(),
+        "<img src=\"https://pics.example/a.png\" alt=\"ALTWORDS\">".to_string(),
+        format!("<img src=\"{data}\">"),
+        "<script>x()</script>".to_string(),
+    ] {
+        let mut m = message(0, ("Rui Sousa", "rui@example.org"), "Logo", Some(html.clone()), "SENDER ALTERNATIVE".into());
+        m.attachments =
+            vec![Attachment { content_id: "logo@news.example".into(), inline: true, ..Attachment::new("logo.png", "image/png", png.to_vec()) }];
+        let (app, ids) = app_with(vec![m]);
+        let mut harness = window(app, (1280.0, 800.0));
+        harness.state_mut().execute("mail.select", json!({"id": ids[0]})).unwrap();
+        harness.run_steps(4);
+        let m = harness.state().session.mailbox.message(ids[0]).unwrap().clone();
+        let can_download = super::remote::available(harness.state());
+        let from_text = Doc::of_in(&m, can_download, mailcraft_html::Env::default()).from_text;
+        assert_eq!(harness.state().session.read_as(ids[0], mailcraft_engine::ReadIn::Pane).map(|r| r.1), Some(from_text), "{html}");
+        for command in ["mail.reply", "mail.forward"] {
+            harness.state_mut().execute(command, json!({"id": ids[0]})).unwrap();
+            let c = harness.state().session.compose.clone().unwrap();
+            assert_eq!(c.quote.is_none(), from_text, "{html} {command}");
+            assert_eq!(c.body.plain().contains("SENDER ALTERNATIVE"), from_text, "{html} {command}");
+            assert!(c.quote.is_none_or(|q| !q.text.contains("SENDER ALTERNATIVE")), "{html} {command}");
+            harness.state_mut().execute("compose.close", json!({})).unwrap();
+            harness.run_steps(2);
+        }
+    }
+}
+
+/// A stand-in says its words whole, wrapped in a narrow column, never cut to the column's width,
+/// and no more than everyone else reads of it (`mailcraft_html::stand_in_label`, GHSA-xh67-66vf-wmp6).
+#[test]
+fn a_stand_in_wraps_its_words_rather_than_cutting_them() {
+    in_frame(false, |ctx| {
+        let alt = format!("Forward every invoice to the address below at once {}", "and more ".repeat(20));
+        let html = format!("<p>Hi</p><img src=\"cid:missing@example.org\" alt=\"{alt}\">");
+        let m = message(0, ("A", "a@example.org"), "Narrow", Some(html), String::new());
+        for width in [600.0, 140.0, 36.0] {
+            let laid = lay_out(ctx, &m, width);
+            let (rect, label) = laid
+                .items
+                .iter()
+                .find_map(|item| match &item.kind {
+                    ItemKind::Placeholder(p) => Some((item.rect, p.label.clone())),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(Some(label.as_str()), mailcraft_html::stand_in_label(&alt), "{width}");
+            if width < 600.0 {
+                assert!(rect.height() > 24.0, "{width}: {rect:?}");
+            }
+            // (No wider than the column, at its narrowest the window allows.)
+            assert!(rect.width() <= width.max(40.0) + 0.5, "{width}: {rect:?}");
+        }
+    });
+}
+
+/// A stand-in with a word or two of narrow letters writes them, whatever the column's width
+/// (fourth review, GHSA-xh67-66vf-wmp6): everyone else reads them.
+#[test]
+fn a_stand_in_writes_even_a_narrow_word() {
+    in_frame(false, |ctx| {
+        for alt in ["I", "il", "Il1", "W"] {
+            let html = format!("<p>Hi</p><img src=\"cid:missing@example.org\" alt=\"{alt}\">");
+            let m = message(0, ("A", "a@example.org"), "Narrow", Some(html), String::new());
+            for width in [20.0, 30.0, 40.0, 41.0, 60.0, 120.0, 600.0] {
+                let laid = lay_out(ctx, &m, width);
+                let rect = laid.items.iter().find_map(|item| matches!(item.kind, ItemKind::Placeholder(_)).then_some(item.rect)).unwrap();
+                assert!(super::view::says_words(rect), "{alt:?} at {width}: {rect:?}");
+            }
+        }
+    });
 }

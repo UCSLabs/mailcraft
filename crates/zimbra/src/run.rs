@@ -10,9 +10,14 @@
 //!    (`mail.MUST_RESYNC`), a token is asked for first and then every folder is read from its start,
 //!    newest first, the Inbox first: each page of a folder is a piece, the first of them marked as
 //!    the start of a fresh read and the last as its end.
-//! 4. **The last piece** carries the token to go on from, only when everything the run meant to
-//!    read was read: a run cut short leaves the mailbox at the token it had, and the next run reads
-//!    again what this one didn't finish.
+//! 4. **The last piece** carries the token to go on from. A run that failed or was called off
+//!    carries none: the mailbox stays at the token it had, and the next run reads again what this
+//!    one didn't finish. A run that only reached one of its caps (more pages of changes, or of a
+//!    folder, than one run reads) is not `whole` but does carry one, with where each half-read
+//!    folder goes on from (`resume`): the token of the last page of changes it read whole, or,
+//!    on a fresh read, the token asked for before the first folder was read (a folder's page
+//!    gives where that folder goes on from, never a token). The two belong together and are
+//!    kept together, whether the run was whole or not.
 //!
 //! Every piece says the token the run went on from, so that the engine never takes a piece in for
 //! a mailbox that has moved on meanwhile. Nothing a server wrote reaches a piece's lines.
@@ -47,9 +52,12 @@ const MAX_RELISTS: usize = 4;
 const MAX_RELISTS: usize = 2;
 /// Most messages fetched whole in one fetch.
 const MAX_FETCH: usize = 100;
-/// Most bytes of MIME one fetch holds in memory at once: at [`crate::http::RESPONSE_LIMIT`] a
-/// message, a hundred of them would be more than three gigabytes. What doesn't fit is fetched by
-/// the fetch that asks again for what this one left.
+/// Most bytes of MIME one fetch hands back: at [`crate::http::RESPONSE_LIMIT`] a message, a
+/// hundred of them would be more than three gigabytes. What doesn't fit is fetched by the fetch
+/// that asks again for what this one left. (This is what is handed back, not all that is held
+/// meanwhile: the answer being read is held beside these, which is up to
+/// [`crate::http::RESPONSE_LIMIT`] more for as long as one message is taken over —
+/// [`crate::fetch::answer`] moves its body out rather than copying it.)
 const MAX_FETCH_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Why a run stopped before its end.
@@ -57,7 +65,45 @@ enum Stop {
     /// The owner called it off.
     Cancelled,
     /// Something went wrong that ends the run: said in the last piece.
-    Failed(Error),
+    Failed(Error, Phase),
+}
+
+#[derive(Clone, Copy)]
+enum Phase {
+    SignIn,
+    Tags,
+    Up,
+    Folders,
+    Changes,
+    Messages,
+    Probe,
+    Body,
+}
+
+struct Finished {
+    token: String,
+    resume: Vec<ZimbraResume>,
+    whole: bool,
+    listing: folders::Listing,
+}
+
+impl Phase {
+    fn failed(self, error: Error) -> Stop {
+        Stop::Failed(error, self)
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Self::SignIn => "signing in",
+            Self::Tags => "reading the server's tags",
+            Self::Up => "writing changes to the server",
+            Self::Folders => "listing folders",
+            Self::Changes => "reading mailbox changes",
+            Self::Messages => "reading message headers",
+            Self::Probe => "checking a message",
+            Self::Body => "downloading message bodies",
+        }
+    }
 }
 
 /// A run under way.
@@ -70,15 +116,15 @@ struct Run<'a, E> {
 
 impl<E: HttpExchange> Run<'_, E> {
     /// One exchange, unless the run was called off.
-    async fn ask(&self, request: Result<HttpRequest, Error>) -> Result<HttpResponse, Stop> {
+    async fn ask(&self, phase: Phase, request: Result<HttpRequest, Error>) -> Result<HttpResponse, Stop> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Stop::Cancelled);
         }
-        let request = request.map_err(Stop::Failed)?;
+        let request = request.map_err(|e| phase.failed(e))?;
         match self.exchange.exchange(&request).await {
             Ok(response) => Ok(response),
             Err(TransportError::Aborted) => Err(Stop::Cancelled),
-            Err(e) => Err(Stop::Failed(Error::Transport(e))),
+            Err(e) => Err(phase.failed(Error::Transport(e))),
         }
     }
 }
@@ -90,21 +136,21 @@ async fn sign_in<E: HttpExchange>(run: &Run<'_, E>, user: &str, credentials: &Cr
     // A kept sign-in token that is still good makes the sign-in needless: tried on a cheap
     // request first, so that a dead one isn't taken for a refused password by the run.
     if let Some(kept) = credentials.session.as_ref().filter(|t| !t.is_empty()) {
-        match run.ask(auth::verify(&run.base, kept)).await {
+        match run.ask(Phase::SignIn, auth::verify(&run.base, kept)).await {
             Err(Stop::Cancelled) => return Err(Stop::Cancelled),
             Ok(answered) if auth::verified(&answered) => return Ok((kept.clone(), Trust::default())),
             _ => {}
         }
     }
-    let first = run.ask(auth::request(&run.base, user, credentials)).await?;
-    match auth::answer(&first).map_err(Stop::Failed)? {
+    let first = run.ask(Phase::SignIn, auth::request(&run.base, user, credentials)).await?;
+    match auth::answer(&first).map_err(|e| Phase::SignIn.failed(e))? {
         Answer::Token(token, trust) => Ok((token, trust)),
         Answer::Code(pending) => {
-            let Some(code) = credentials.code.as_ref() else { return Err(Stop::Failed(Error::TwoFactor)) };
-            let second = run.ask(auth::second(&run.base, user, &pending, code)).await?;
-            match auth::answer(&second).map_err(Stop::Failed)? {
+            let Some(code) = credentials.code.as_ref() else { return Err(Phase::SignIn.failed(Error::TwoFactor)) };
+            let second = run.ask(Phase::SignIn, auth::second(&run.base, user, &pending, code)).await?;
+            match auth::answer(&second).map_err(|e| Phase::SignIn.failed(e))? {
                 Answer::Token(token, trust) => Ok((token, trust)),
-                Answer::Code(_) => Err(Stop::Failed(Error::TwoFactor)),
+                Answer::Code(_) => Err(Phase::SignIn.failed(Error::TwoFactor)),
             }
         }
     }
@@ -118,6 +164,7 @@ fn blank(request: &ZimbraMailRequest) -> ZimbraMailResult {
         account: request.account,
         email: request.email.clone(),
         url: request.url.clone(),
+        username: login(&request.username, &request.email),
         from: if mailcraft_model::ZimbraServer::token_ok(&request.token) { request.token.clone() } else { String::new() },
         ..ZimbraMailResult::default()
     }
@@ -156,27 +203,42 @@ pub async fn sync_mail<E: HttpExchange>(
 ) -> Trust {
     let mut last = blank(request);
     let mut trust = Trust::default();
-    match run(exchange, request, credentials, cancel, emit, &mut trust, keep).await {
-        // (A one-folder peek ends as a piece of its own: it is no whole run's end — nothing it
-        // could sweep, no token it could move.)
-        Ok((token, resume)) => (last.token, last.resume, last.whole) = (token, Some(resume), request.one.is_empty()),
+    let mut kept = Vec::new();
+    match run(exchange, request, credentials, cancel, emit, &mut trust, keep, &mut kept).await {
+        Ok(done) => {
+            // A one-folder peek ends as a piece of its own: it is no whole run's end — nothing it
+            // could sweep, no token it could move.
+            (last.token, last.resume, last.whole) = (done.token, Some(done.resume), done.whole && request.one.is_empty());
+            if done.whole {
+                last.listing = Some(FolderListing { folders: done.listing.folders, complete: done.listing.complete });
+                last.well_known = done.listing.well_known;
+            }
+        }
         Err(Stop::Cancelled) => last.stopped = true,
-        Err(Stop::Failed(e)) => {
+        Err(Stop::Failed(e, phase)) => {
             match e {
                 Error::AuthRefused => last.auth_refused = true,
                 Error::TwoFactor => last.code_needed = true,
                 Error::Busy(seconds) => last.busy_for = Some(seconds),
                 _ => {}
             }
-            last.errors.push(format!("Couldn't send and receive with the Zimbra server: {e}"));
+            last.errors.push(format!("Couldn't send and receive with the Zimbra server while {}: {e}", phase.text()));
         }
+    }
+    // A stop inside the folders left half-read before hands back where each still goes on from —
+    // never with a token: the run's token is not advanced, and the cursors were made under the
+    // one it went on from, which stands.
+    if !kept.is_empty() {
+        last.resume = Some(kept);
     }
     emit(last);
     trust
 }
 
 /// The run itself, up to the token to go on from and where each folder's unfinished fresh read
-/// goes on from (empty when none was left unfinished).
+/// goes on from (empty when none was left unfinished). A stop inside `resume_folders` fills
+/// `kept` with what is still to read — said on the last piece with no token, as the checkpoint
+/// that keeps the progress that run made.
 async fn run<E: HttpExchange>(
     exchange: &E,
     request: &ZimbraMailRequest,
@@ -185,7 +247,8 @@ async fn run<E: HttpExchange>(
     emit: &mut dyn FnMut(ZimbraMailResult),
     trust: &mut Trust,
     keep: &mut dyn FnMut(&Secret, &Trust),
-) -> Result<(String, Vec<ZimbraResume>), Stop> {
+    kept: &mut Vec<ZimbraResume>,
+) -> Result<Finished, Stop> {
     let base = request.url.trim().trim_end_matches('/').to_string();
     let mut run = Run { exchange, cancel, base, token: Secret::new("") };
     let user = login(&request.username, &request.email);
@@ -195,12 +258,12 @@ async fn run<E: HttpExchange>(
     // goes up, nothing is marked, and the token the mailbox's own run goes on from stays put.
     if !request.one.is_empty() {
         peek(&run, request, emit).await?;
-        return Ok((String::new(), Vec::new()));
+        return Ok(Finished { token: String::new(), resume: Vec::new(), whole: false, listing: folders::Listing::default() });
     }
     // The server's tags as categories, before anything goes up: a tag a message change names and
     // the list doesn't have is made in the colour it has here, never twice in a run.
     let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
-    match run.ask(tags::request(&run.base, &run.token)).await {
+    match run.ask(Phase::Tags, tags::request(&run.base, &run.token)).await {
         Ok(answered) => match tags::answer(&answered) {
             Ok(tags) => {
                 known.extend(tags.iter().map(|tag| tag.name.to_lowercase()));
@@ -209,7 +272,7 @@ async fn run<E: HttpExchange>(
                 piece.partial = true;
                 emit(piece);
             }
-            Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Stop::Failed(e)),
+            Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Phase::Tags.failed(e)),
             // Tags that couldn't be read are no reason to leave the mail unread.
             Err(_) => {}
         },
@@ -220,14 +283,15 @@ async fn run<E: HttpExchange>(
     if token_ok {
         let listing = folder_listing(&run, request, emit).await?;
         match changes(&run, request, &listing, emit).await {
-            Err(Stop::Failed(Error::MustResync)) => {}
+            Err(Stop::Failed(Error::MustResync, _)) => {}
             done => {
-                let since = done?;
+                let (since, listing, complete) = done?;
                 // The mailbox's delta is its own items' alone: folders mounted from other
                 // mailboxes are read whole again instead, or left as they were.
                 refresh_mounted(&run, request, &listing, emit).await?;
-                let resume = resume_folders(&run, request, &listing, emit).await?;
-                return Ok((since, resume));
+                let resume = resume_folders(&run, request, &listing, emit, kept).await?;
+                let whole = complete && resume.is_empty();
+                return Ok(Finished { token: since, resume, whole, listing });
             }
         }
     }
@@ -242,8 +306,8 @@ async fn folder_listing<E: HttpExchange>(
     request: &ZimbraMailRequest,
     emit: &mut dyn FnMut(ZimbraMailResult),
 ) -> Result<folders::Listing, Stop> {
-    let listed = run.ask(folders::request(&run.base, &run.token)).await?;
-    let listing = folders::answer(&listed).map_err(Stop::Failed)?;
+    let listed = run.ask(Phase::Folders, folders::request(&run.base, &run.token)).await?;
+    let listing = folders::answer(&listed).map_err(|e| Phase::Folders.failed(e))?;
     let mut piece = blank(request);
     piece.listing = Some(FolderListing { folders: listing.folders.clone(), complete: listing.complete });
     piece.well_known = listing.well_known.clone();
@@ -258,7 +322,7 @@ async fn folder_listing<E: HttpExchange>(
         note.errors = listing.notes.iter().map(|n| format!("the folder listing couldn't be trusted: {n}")).collect();
         note.partial = true;
         emit(note);
-        Err(Stop::Failed(Error::Unreadable))
+        Err(Phase::Folders.failed(Error::Unreadable))
     }
 }
 
@@ -278,10 +342,10 @@ async fn upward<E: HttpExchange>(
             let outcome = match up::folder_change(&run.base, &run.token, change) {
                 Err(outcome) => outcome,
                 Ok(asked) => {
-                    let answer = run.ask(Ok(asked)).await?;
+                    let answer = run.ask(Phase::Up, Ok(asked)).await?;
                     if let Some(e) = up::stops("FolderActionRequest", &answer).or_else(|| up::stops("CreateFolderRequest", &answer)) {
                         emit(piece);
-                        return Err(Stop::Failed(e));
+                        return Err(Phase::Up.failed(e));
                     }
                     up::folder_done(change, &answer)
                 }
@@ -304,9 +368,9 @@ async fn upward<E: HttpExchange>(
                     let Some(rgb) = request.categories.iter().find(|c| c.name.eq_ignore_ascii_case(&name)).map(|c| c.color) else {
                         continue;
                     };
-                    let answer = run.ask(up::create_tag(&run.base, &run.token, &name, &rgb)).await?;
+                    let answer = run.ask(Phase::Up, up::create_tag(&run.base, &run.token, &name, &rgb)).await?;
                     if let Some(e) = up::stops("CreateTagRequest", &answer) {
-                        return Err(Stop::Failed(e));
+                        return Err(Phase::Up.failed(e));
                     }
                 }
             }
@@ -315,10 +379,10 @@ async fn upward<E: HttpExchange>(
                 Err(e) => outcome = up::message_refused(e),
                 Ok(asked) => {
                     for one in asked {
-                        let answer = run.ask(Ok(one)).await?;
+                        let answer = run.ask(Phase::Up, Ok(one)).await?;
                         if let Some(e) = up::stops("MsgActionRequest", &answer) {
                             emit(piece);
-                            return Err(Stop::Failed(e));
+                            return Err(Phase::Up.failed(e));
                         }
                         if let Err(e) = up::acted("MsgActionRequest", &answer) {
                             outcome = up::message_refused(e);
@@ -348,10 +412,10 @@ async fn upward<E: HttpExchange>(
             continue;
         }
         // The upload sends nothing: whatever happens to it, the message waits or is held with why.
-        let answered = run.ask(up::upload(&run.base, &run.token, text)).await?;
+        let answered = run.ask(Phase::Up, up::upload(&run.base, &run.token, text)).await?;
         let upload = match up::uploaded(&answered) {
             Ok(upload) => upload,
-            Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Stop::Failed(e)),
+            Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Phase::Up.failed(e)),
             Err(e) => {
                 piece.sent.push(held(format!("the Zimbra server didn't take the message: {e}"), false));
                 emit(piece);
@@ -360,22 +424,22 @@ async fn upward<E: HttpExchange>(
         };
         // The send is asked once; an answer that never came holds it as one that may have gone.
         let suid = up::send_id(request.account, send, message);
-        let outcome = match run.ask(up::send(&run.base, &run.token, &upload, &suid)).await {
+        let outcome = match run.ask(Phase::Up, up::send(&run.base, &run.token, &upload, &suid)).await {
             Ok(answer) => match crate::soap::answer("SendMsgRequest", &answer) {
                 Ok(_) => SendOutcome::Sent,
-                Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Stop::Failed(e)),
+                Err(e @ (Error::AuthRefused | Error::Busy(_))) => return Err(Phase::Up.failed(e)),
                 Err(e) => SendOutcome::Held { lost: false, why: e.to_string() },
             },
             // (Called off, or the server not reached: nothing went, and it waits.)
             Err(Stop::Cancelled) => return Err(Stop::Cancelled),
-            Err(Stop::Failed(e @ Error::Transport(TransportError::Unreachable | TransportError::Tls | TransportError::RedirectRefused))) => {
+            Err(Stop::Failed(e @ Error::Transport(TransportError::Unreachable | TransportError::Tls | TransportError::RedirectRefused), _)) => {
                 emit(piece);
-                return Err(Stop::Failed(e));
+                return Err(Phase::Up.failed(e));
             }
-            Err(Stop::Failed(e)) => {
+            Err(Stop::Failed(e, _)) => {
                 piece.sent.push(held(String::new(), true));
                 emit(piece);
-                return Err(Stop::Failed(e));
+                return Err(Phase::Up.failed(e));
             }
         };
         piece.sent.push(SendDone { message: send.message, outcome, ..SendDone::default() });
@@ -390,7 +454,7 @@ async fn changes<E: HttpExchange>(
     request: &ZimbraMailRequest,
     listing: &folders::Listing,
     emit: &mut dyn FnMut(ZimbraMailResult),
-) -> Result<String, Stop> {
+) -> Result<(String, folders::Listing, bool), Stop> {
     let mut listing = listing.clone();
     let mut relisted = 0;
     // A folder a listing was asked about again and still doesn't name is no folder of mail — the
@@ -398,9 +462,12 @@ async fn changes<E: HttpExchange>(
     // about it again.
     let mut not_mail: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut since = request.token.clone();
-    for _ in 0..MAX_ROUNDS {
-        let answered = run.ask(delta::request(&run.base, &run.token, &since)).await?;
-        let page = delta::answer(&answered, false).map_err(Stop::Failed)?;
+    for page_index in 0..MAX_ROUNDS {
+        let answered = run.ask(Phase::Changes, delta::request(&run.base, &run.token, &since)).await?;
+        let page = delta::answer(&answered, false).map_err(|e| Phase::Changes.failed(e))?;
+        if page.more && page.token == since {
+            return Err(Phase::Changes.failed(Error::Unreadable));
+        }
         let mut messages: Vec<GraphMessage> = Vec::new();
         let mut named: Vec<String> = Vec::new();
         let mut probed_gone: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -424,12 +491,15 @@ async fn changes<E: HttpExchange>(
             let before: std::collections::HashSet<String> = mail.iter().map(|id| id.to_string()).collect();
             relisted += 1;
             if relisted > MAX_RELISTS {
-                return Ok(since);
+                if page_index == 0 {
+                    return Err(Phase::Folders.failed(Error::Unreadable));
+                }
+                return Ok((since, listing, false));
             }
-            let listed = run.ask(folders::request(&run.base, &run.token)).await?;
-            let again = folders::answer(&listed).map_err(Stop::Failed)?;
+            let listed = run.ask(Phase::Folders, folders::request(&run.base, &run.token)).await?;
+            let again = folders::answer(&listed).map_err(|e| Phase::Folders.failed(e))?;
             if !again.complete {
-                return Err(Stop::Failed(Error::Unreadable));
+                return Err(Phase::Folders.failed(Error::Unreadable));
             }
             let mut piece = blank(request);
             piece.listing = Some(FolderListing { folders: again.folders.clone(), complete: true });
@@ -454,7 +524,7 @@ async fn changes<E: HttpExchange>(
         // would end the run on the same page for ever once one id is truly deleted.
         let returned: std::collections::HashSet<&str> = messages.iter().map(|m| m.server.id.as_str()).collect();
         if named.iter().any(|id| !returned.contains(id.as_str()) && !probed_gone.contains(id.as_str())) {
-            return Err(Stop::Failed(Error::Unreadable));
+            return Err(Phase::Messages.failed(Error::Unreadable));
         }
         let (messages, gone): (Vec<GraphMessage>, Vec<GraphMessage>) = messages.into_iter().partition(|m| mail.contains(m.server.folder.as_str()));
         let mut removed = page.deleted.clone();
@@ -466,12 +536,12 @@ async fn changes<E: HttpExchange>(
         emit(piece);
         since = page.token;
         if !page.more {
-            return Ok(since);
+            return Ok((since, listing, true));
         }
     }
     // More changes wait than one run reads: the token of the last whole page is kept, and the next
     // run goes on from it, so a mailbox that changes faster than a run follows still moves on.
-    Ok(since)
+    Ok((since, listing, false))
 }
 
 /// The messages `ids` names: one request for the chunk, unless the server faults it as holding a
@@ -480,13 +550,21 @@ async fn changes<E: HttpExchange>(
 /// server itself answered for by name — gone for certain, which an id a search left out alone
 /// never is.
 async fn messages_by_id<E: HttpExchange>(run: &Run<'_, E>, ids: &[String]) -> Result<(Vec<GraphMessage>, Vec<String>), Stop> {
-    let found = run.ask(items::by_id(&run.base, &run.token, ids)).await?;
+    let found = run.ask(Phase::Messages, items::by_id(&run.base, &run.token, ids)).await?;
     let mut messages = match items::answer(&found) {
-        Ok(page) => page.messages,
+        // (Each message once: a copy of one would be a second message of the page, or a second
+        // removal, and enough of them a page past what is taken in.)
+        Ok(page)
+            if page.messages.iter().all(|m| ids.contains(&m.server.id))
+                && page.messages.iter().map(|m| m.server.id.as_str()).collect::<std::collections::HashSet<_>>().len() == page.messages.len() =>
+        {
+            page.messages
+        }
+        Ok(_) => return Err(Phase::Messages.failed(Error::Unreadable)),
         // The chunk is faulted for an id it no longer has — or for `is:anywhere` walking a folder
         // the server already dropped, which faults any id.
         Err(Error::NoSuchItem) => Vec::new(),
-        Err(e) => return Err(Stop::Failed(e)),
+        Err(e) => return Err(Phase::Messages.failed(e)),
     };
     // Every id the batch didn't return is asked one at a time by `GetMsgRequest`, whether the
     // batch faulted for it or quietly left it out — an index that's behind can do either, and a
@@ -498,11 +576,11 @@ async fn messages_by_id<E: HttpExchange>(run: &Run<'_, E>, ids: &[String]) -> Re
     let have: std::collections::HashSet<String> = messages.iter().map(|m| m.server.id.clone()).collect();
     let mut gone = Vec::new();
     for id in ids.iter().filter(|id| !have.contains(id.as_str())) {
-        let one = run.ask(items::probe(&run.base, &run.token, id)).await?;
-        match items::probe_answer(&one) {
+        let one = run.ask(Phase::Probe, items::probe(&run.base, &run.token, id)).await?;
+        match items::probe_answer(&one, id) {
             Ok(Some(message)) => messages.push(message),
             Ok(None) => gone.push(id.clone()),
-            Err(e) => return Err(Stop::Failed(e)),
+            Err(e) => return Err(Phase::Probe.failed(e)),
         }
     }
     Ok((messages, gone))
@@ -518,25 +596,36 @@ async fn folder_tail<E: HttpExchange>(
     start: Option<(String, u64)>,
     of: (u32, u32, u32),
     emit: &mut dyn FnMut(ZimbraMailResult),
+    stopped_at: &mut Option<(String, u64)>,
 ) -> Result<Option<ZimbraResume>, Stop> {
     let fresh = start.is_none();
     let mut cursor = start;
+    *stopped_at = cursor.clone();
+    // Every cursor this read has gone on from, the one it began at included.
+    let mut seen: std::collections::HashSet<(String, u64)> = cursor.iter().cloned().collect();
     let mut read: u32 = 0;
     for page_number in 0..MAX_FOLDER_PAGES {
-        let answered = run.ask(items::folder_page(&run.base, &run.token, folder, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort)))).await?;
-        let page = items::answer(&answered).map_err(Stop::Failed)?;
+        let answered = run
+            .ask(Phase::Messages, items::folder_page(&run.base, &run.token, folder, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort))))
+            .await?;
+        let page = items::answer(&answered).map_err(|e| Phase::Messages.failed(e))?;
+        if page.messages.iter().any(|m| m.server.folder != folder) {
+            return Err(Phase::Messages.failed(Error::Unreadable));
+        }
         // A page that says more and neither brings a message nor a cursor to follow is no
         // page to go on from: without one, whatever lies behind it is never read.
         if page.more && (page.messages.is_empty() || page.cursor.is_none()) {
-            return Err(Stop::Failed(Error::Unreadable));
+            return Err(Phase::Messages.failed(Error::Unreadable));
         }
-        // A page that says more but hands back the cursor it was asked from is no page to go on
-        // from either: asking it again would read the same items every run, for ever.
-        if page.more && page.cursor == cursor {
-            return Err(Stop::Failed(Error::Unreadable));
+        // A page that says more but hands back the cursor it was asked from, or one the read
+        // went on from before, is no page to go on from either: followed, the same items would be
+        // read round and round, this run and every one after.
+        if page.more && page.cursor.as_ref().is_some_and(|next| !seen.insert(next.clone())) {
+            return Err(Phase::Messages.failed(Error::Unreadable));
         }
         let last = !page.more;
         cursor = page.cursor;
+        *stopped_at = cursor.clone();
         read = read.saturating_add(u32::try_from(page.messages.len()).unwrap_or(u32::MAX));
         let mut piece = blank(request);
         piece.pages.push(ZimbraMessagePage {
@@ -576,11 +665,13 @@ async fn read_mount<E: HttpExchange>(
     let mut cursor: Option<(String, u64)> = None;
     let mut read: u32 = 0;
     for _ in 0..MAX_FOLDER_PAGES {
-        let answered = match run.ask(items::folder_page(&run.base, &run.token, queried, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort)))).await
+        let answered = match run
+            .ask(Phase::Messages, items::folder_page(&run.base, &run.token, queried, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort))))
+            .await
         {
             Ok(answered) => answered,
             Err(Stop::Cancelled) => return Err(Stop::Cancelled),
-            Err(Stop::Failed(_)) => return Ok(None),
+            Err(Stop::Failed(..)) => return Ok(None),
         };
         let page = match items::answer(&answered) {
             Ok(page) => page,
@@ -680,15 +771,20 @@ async fn refresh_mounted<E: HttpExchange>(
 }
 
 /// The folders whose fresh read a run before this one had to stop in the middle of (`request`'s
-/// `resume`), read to their end — or to where they stop again, which is handed back.
+/// `resume`), read to their end — or to where they stop again, which is handed back. A stop part
+/// way through hands back, beside the error, what is still to read: the folders not reached yet,
+/// and the one it stopped in where its last page ended, so the run keeps that progress rather
+/// than reading it again next time (`kept`; its token still is the one the run went on from).
 async fn resume_folders<E: HttpExchange>(
     run: &Run<'_, E>,
     request: &ZimbraMailRequest,
     listing: &folders::Listing,
     emit: &mut dyn FnMut(ZimbraMailResult),
+    kept: &mut Vec<ZimbraResume>,
 ) -> Result<Vec<ZimbraResume>, Stop> {
     let mut left = Vec::new();
-    for entry in request.resume.iter().take(MAX_LISTED_FOLDERS) {
+    let entries: Vec<_> = request.resume.iter().take(MAX_LISTED_FOLDERS).collect();
+    for (at, entry) in entries.iter().enumerate() {
         // A folder no longer in the listing is gone, and its read with it.
         if !listing.folders.iter().any(|f| f.id == entry.folder) {
             continue;
@@ -710,8 +806,21 @@ async fn resume_folders<E: HttpExchange>(
             continue;
         }
         let start = if entry.cursor.is_empty() { None } else { Some((entry.cursor.clone(), entry.sort)) };
-        if let Some(again) = folder_tail(run, request, &entry.folder, start, of, emit).await? {
-            left.push(again);
+        let mut stopped_at = None;
+        match folder_tail(run, request, &entry.folder, start.clone(), of, emit, &mut stopped_at).await {
+            Ok(Some(again)) => left.push(again),
+            Ok(None) => {}
+            Err(stop) => {
+                let (cursor, sort) = stopped_at.or(start).unwrap_or_default();
+                left.push(ZimbraResume { folder: entry.folder.clone(), cursor, sort });
+                left.extend(entries.get(at + 1..).unwrap_or_default().iter().map(|e| ZimbraResume {
+                    folder: e.folder.clone(),
+                    cursor: e.cursor.clone(),
+                    sort: e.sort,
+                }));
+                *kept = left;
+                return Err(stop);
+            }
         }
     }
     Ok(left)
@@ -720,13 +829,9 @@ async fn resume_folders<E: HttpExchange>(
 /// Every folder read from its start. The token is asked for **before** the folders are listed,
 /// so that what another program does while the folders are read is part of the delta that goes on
 /// from the run, not of a read that has already passed it by.
-async fn afresh<E: HttpExchange>(
-    run: &Run<'_, E>,
-    request: &ZimbraMailRequest,
-    emit: &mut dyn FnMut(ZimbraMailResult),
-) -> Result<(String, Vec<ZimbraResume>), Stop> {
-    let started = run.ask(delta::request(&run.base, &run.token, "")).await?;
-    let token = delta::answer(&started, true).map_err(Stop::Failed)?.token;
+async fn afresh<E: HttpExchange>(run: &Run<'_, E>, request: &ZimbraMailRequest, emit: &mut dyn FnMut(ZimbraMailResult)) -> Result<Finished, Stop> {
+    let started = run.ask(Phase::Changes, delta::request(&run.base, &run.token, "")).await?;
+    let token = delta::answer(&started, true).map_err(|e| Phase::Changes.failed(e))?.token;
     let listing = folder_listing(run, request, emit).await?;
     let mut order: Vec<&mailcraft_model::sync::GraphFolder> = listing.folders.iter().collect();
     // The folder in view comes first, so what the owner is looking at shows before the rest does.
@@ -749,12 +854,14 @@ async fn afresh<E: HttpExchange>(
             mounted_tail(run, request, mount, of, emit).await?;
             continue;
         }
-        if let Some(again) = folder_tail(run, request, &folder.id, None, of, emit).await? {
+        let mut stopped_at = None;
+        if let Some(again) = folder_tail(run, request, &folder.id, None, of, emit, &mut stopped_at).await? {
             left.push(again);
             capped = true;
         }
     }
-    Ok((token, left))
+    let whole = left.is_empty();
+    Ok(Finished { token, resume: left, whole, listing })
 }
 
 /// How many pages a peek at one folder reads at most: enough for what is in view.
@@ -767,9 +874,10 @@ async fn peek<E: HttpExchange>(run: &Run<'_, E>, request: &ZimbraMailRequest, em
     let mut cursor: Option<(String, u64)> = None;
     let mut read: u32 = 0;
     for _ in 0..PEEK_PAGES {
-        let answered =
-            run.ask(items::folder_page(&run.base, &run.token, &request.one, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort)))).await?;
-        let page = items::answer(&answered).map_err(Stop::Failed)?;
+        let answered = run
+            .ask(Phase::Messages, items::folder_page(&run.base, &run.token, &request.one, cursor.as_ref().map(|(id, sort)| (id.as_str(), *sort))))
+            .await?;
+        let page = items::answer(&answered).map_err(|e| Phase::Messages.failed(e))?;
         // A peek stops where a page gives no way on rather than faulting the run: what came so
         // far is already more than was in view.
         let more = page.more && page.cursor.is_some() && page.cursor != cursor;
@@ -800,12 +908,12 @@ pub async fn fetch_messages<E: HttpExchange>(
     let base = request.url.trim().trim_end_matches('/').to_string();
     let mut run = Run { exchange, cancel, base, token: Secret::new("") };
     let stop = |out: &mut GraphFetchResult, stop: Stop| {
-        if let Stop::Failed(e) = stop {
+        if let Stop::Failed(e, phase) = stop {
             if let Error::Busy(seconds) = e {
                 out.busy_for = Some(seconds);
             }
             out.offline = matches!(e, Error::Transport(TransportError::Unreachable | TransportError::TimedOut));
-            out.errors.push(format!("Couldn't download messages from the Zimbra server: {e}"));
+            out.errors.push(format!("Couldn't download messages from the Zimbra server while {}: {e}", phase.text()));
         }
     };
     match sign_in(&run, &login(&request.username, &request.email), credentials).await {
@@ -814,7 +922,7 @@ pub async fn fetch_messages<E: HttpExchange>(
             keep(&run.token, &trust);
         }
         Err(e) => {
-            out.code_needed = matches!(e, Stop::Failed(Error::TwoFactor));
+            out.code_needed = matches!(e, Stop::Failed(Error::TwoFactor, _));
             stop(&mut out, e);
             return out;
         }
@@ -830,9 +938,9 @@ pub async fn fetch_messages<E: HttpExchange>(
             out.missing.push(id.clone());
             continue;
         }
-        let answer = match run.ask(asked).await {
-            Ok(response) => fetch::answer(&response),
-            Err(Stop::Failed(Error::Transport(TransportError::BodyTooLarge))) => {
+        let answer = match run.ask(Phase::Body, asked).await {
+            Ok(response) => fetch::answer(response),
+            Err(Stop::Failed(Error::Transport(TransportError::BodyTooLarge), _)) => {
                 out.too_large.push(id.clone());
                 out.failed.push(id.clone());
                 continue;
@@ -844,12 +952,16 @@ pub async fn fetch_messages<E: HttpExchange>(
         };
         match answer {
             Ok(mime) => {
-                held = held.saturating_add(mime.len() as u64);
+                let total = held.saturating_add(mime.len() as u64);
+                if total > MAX_FETCH_BYTES {
+                    break;
+                }
+                held = total;
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Error::NoSuchItem) => out.missing.push(id.clone()),
             Err(e @ (Error::AuthRefused | Error::Busy(_))) => {
-                stop(&mut out, Stop::Failed(e));
+                stop(&mut out, Phase::Body.failed(e));
                 return out;
             }
             Err(_) => out.failed.push(id.clone()),
