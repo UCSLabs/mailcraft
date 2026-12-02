@@ -258,6 +258,17 @@ impl RichBody {
         Ok(())
     }
 
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as the
+    /// text the message opened with: no undo step. The selection stays.
+    pub fn append_initial(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        let mut next = self.text.clone();
+        next.append(fragment)?;
+        self.text = next;
+        self.pending = None;
+        self.typing = None;
+        Ok(())
+    }
+
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
         self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });

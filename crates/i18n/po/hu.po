@@ -6027,6 +6027,12 @@ msgid "Edit task"
 msgstr "Feladat szerkesztése"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Az eredeti üzenet szerkesztése a válaszokban és a továbbításokban a saját szövegem részeként"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27438,6 +27444,12 @@ msgstr "az üzenet egyszerű szöveg. Előbb váltson HTML-formátumra."
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "a levél nincs titkosítva"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "az üzenet már szerkesztve van"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
