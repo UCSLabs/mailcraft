@@ -287,3 +287,17 @@ fn repair_says_so_when_only_components_were_cut() {
     assert_eq!(s.collections[0].components, ["VEVENT"]);
     assert!(!s.repair());
 }
+
+/// An Exchange server account's mail password never goes to a calendar or contacts server, even
+/// when its settings (a file's, say) say the servers take it.
+#[test]
+fn an_exchange_server_accounts_mail_password_never_goes_to_its_calendar_servers() {
+    let origin = "https://dav.example.org";
+    let mail_password = DavServer { separate_password: false, ..server() };
+    let imap = Account { id: 4, email: "ada@example.org".into(), kind: AccountKind::Imap, dav: Some(mail_password.clone()), ..Default::default() };
+    assert!(imap.dav_may_use_mail_password(origin));
+    assert!(!imap.dav_own_password());
+    let exchange = Account { kind: AccountKind::Exchange, ..imap };
+    assert!(!exchange.dav_may_use_mail_password(origin));
+    assert!(exchange.dav_own_password(), "its servers always want a password of their own");
+}

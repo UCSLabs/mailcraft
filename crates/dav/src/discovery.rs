@@ -554,6 +554,11 @@ pub struct Discovery {
     signed_in: Vec<String>,
     /// Origins the owner said no to.
     declined: Vec<String>,
+    /// The one origin the password was given for ([`Discovery::password_for`]), when it was: it
+    /// goes there unasked and to no other without the owner's yes.
+    only: Option<String>,
+    /// Origins the owner agreed to when asked.
+    agreed: Vec<String>,
     waiting: Waiting,
     requests: u8,
     reason: Option<Failure>,
@@ -604,6 +609,8 @@ impl Discovery {
             trusted: Vec::new(),
             signed_in: Vec::new(),
             declined: Vec::new(),
+            only: None,
+            agreed: Vec::new(),
             waiting,
             requests: 0,
             reason: None,
@@ -629,6 +636,16 @@ impl Discovery {
         }
         self.preset = self.preset.or_else(|| provider::dav_by_imap_host(&host));
         self.mail_host = Some(host);
+        self
+    }
+
+    /// The password is one the owner gave for the origin of `url` alone (a server's own, held or
+    /// remembered for it): it goes unasked to that origin only. Any other host, the mail server, a
+    /// host the domain's SRV record names and a known provider's own included, is asked about
+    /// before it may have it. An address that names no origin leaves no host unasked.
+    #[must_use]
+    pub fn password_for(mut self, url: &str) -> Self {
+        self.only = Some(Origin::parse(url.trim()).map(|origin| origin.base()).unwrap_or_default());
         self
     }
 
@@ -785,6 +802,10 @@ impl Discovery {
     /// the domain's SRV record, agreed to), the account's mail server, or the known provider's own
     /// DAV host for this account.
     fn may_sign_in(&self, origin: &Origin) -> bool {
+        if let Some(only) = &self.only {
+            let key = origin.base();
+            return *only == key || self.agreed.contains(&key);
+        }
         let secure_default = origin.secure() && origin.port() == 443;
         self.trusted.iter().any(|own| *own == origin.base())
             || (secure_default && self.mail_host.as_deref() == Some(origin.host()))
@@ -1174,6 +1195,9 @@ impl Discovery {
         }
         if !self.trusted.contains(&ask.origin) {
             return self.fail_candidate(Failure::Declined);
+        }
+        if !self.agreed.contains(&ask.origin) && self.agreed.len() < MAX_TRUSTED {
+            self.agreed.push(ask.origin.clone());
         }
         // Asked before the request: it is made, without the password, and the host's own challenge
         // comes first. Asked before the password: the password goes.

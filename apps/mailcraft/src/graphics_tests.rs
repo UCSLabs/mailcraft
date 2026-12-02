@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The graphics instance eframe is given on Windows: its backends and its DirectX 12 presentation.
+//! The graphics instance eframe is given on Windows: its backends and its DirectX 12 presentation;
+//! and the device limits asked for on every platform.
 
 use super::*;
 
@@ -104,4 +105,33 @@ fn the_clear_colour_is_opaque() {
     // wherever nothing is drawn.
     assert_eq!(crate::CLEAR_COLOR.a(), 255);
     assert_eq!(crate::CLEAR_COLOR.to_normalized_gamma_f32()[3], 1.0);
+}
+
+/// What eframe asks a device for on Vulkan, Metal and DirectX 12.
+fn eframe_wanted() -> Limits {
+    Limits { max_texture_dimension_2d: 8192, ..Limits::default() }
+}
+
+#[test]
+fn a_smaller_gpu_gets_a_device_within_what_it_offers() {
+    // A Raspberry Pi 5: V3D offers 15 inter-stage variables on Vulkan and 4096-pixel textures on
+    // OpenGL; eframe asked for 16 and 8192, and the window never opened (#2069).
+    let pi = Limits { max_inter_stage_shader_variables: 15, max_texture_dimension_2d: 4096, ..Limits::default() };
+    assert!(!eframe_wanted().check_limits(&pi));
+    let fitted = fit_limits(&eframe_wanted(), &pi);
+    assert!(fitted.check_limits(&pi));
+    assert_eq!(fitted.max_inter_stage_shader_variables, 15);
+    assert_eq!(fitted.max_texture_dimension_2d, 4096);
+    // What the chip does offer is still asked for as before.
+    assert_eq!(fitted.max_bind_groups, eframe_wanted().max_bind_groups);
+    // The OpenGL ES baseline, smaller still in places, fits as well.
+    let gles = Limits::downlevel_webgl2_defaults();
+    assert!(fit_limits(&eframe_wanted(), &gles).check_limits(&gles));
+}
+
+#[test]
+fn a_larger_gpu_gets_what_eframe_asks_for() {
+    let big = Limits { max_texture_dimension_2d: 16_384, max_inter_stage_shader_variables: 28, ..Limits::default() };
+    assert_eq!(fit_limits(&eframe_wanted(), &big), eframe_wanted());
+    assert_eq!(fit_limits(&eframe_wanted(), &eframe_wanted()), eframe_wanted());
 }

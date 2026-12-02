@@ -27,7 +27,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.add", "Add Account", "File › Info", add).params(ACCOUNT),
-        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add, "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft or Exchange server account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
+        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft or Exchange server account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
         CommandSpec::new("account.forgetEwsCertificate", "Forget Trusted Certificate", "File › Info", forget_ews_certificate)
             .params(r#"{"id": number} — an Exchange server account stops trusting the one certificate it was told to trust although the system doesn't: its fingerprint is forgotten, so the server's certificate is judged by the system alone and the owner is asked again if it isn't trusted. Answers {"id": id, "forgotten": bool}"#),
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -95,6 +95,7 @@ fn sign_in(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     };
     match p::str(v, "auth").map(|x| x.trim().to_ascii_lowercase()) {
         None => {}
+        Some(x) if x == "goa" && a.goa.is_some() => {}
         Some(x) if x == "password" => a.oauth = None,
         Some(x) if x == "oauth2" || x == "oauth" => {
             if a.oauth.is_none() {
@@ -355,6 +356,10 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         Some(k) if k == "imap" || k == "local" => AccountKind::Imap,
         Some(_) => return Err(bad("`kind` is imap, local, microsoft, jmap, exchange or zimbra")),
     };
+    let goa = v.get("goa").filter(|value| !value.is_null());
+    if goa.is_some() && ["auth", "provider", "clientId", "tenant"].iter().any(|key| v.get(key).is_some()) {
+        return Err(bad("this account's sign-in is managed by GNOME Online Accounts"));
+    }
     match kind {
         AccountKind::Microsoft => {
             // Graph and nothing else: no mail servers, and a sign-in with Microsoft.
@@ -397,6 +402,23 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     // Only an account with an outgoing server that signs in with a password has the choice.
     if a.oauth.is_some() || a.outgoing.is_none() {
         a.outgoing_without_sign_in = false;
+    }
+    if let Some(value) = goa {
+        let linked: mailcraft_model::GoaAccount = serde_json::from_value(value.clone()).map_err(|_| bad("`goa` has an id and provider"))?;
+        let valid = |s: &str| !s.is_empty() && s.len() <= 128 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
+        if !valid(&linked.id)
+            || !valid(&linked.provider)
+            || a.kind != AccountKind::Imap
+            // GNOME's own generic provider is the one that signs in to IMAP and SMTP with a
+            // password; the others keep tokens or reach other servers, and could never sync.
+            || linked.provider != "imap_smtp"
+            || [&a.incoming, &a.outgoing].into_iter().flatten().any(|server| server.security == Security::None)
+            || a.oauth.is_some()
+            || a.outgoing_without_sign_in
+        {
+            return Err(bad("GOA requires a valid account reference and supported mail settings, without a MailCraft sign-in"));
+        }
+        a.goa = Some(linked);
     }
     if a.name.is_empty() {
         a.name = a.email.clone();
@@ -614,7 +636,8 @@ pub fn servers_text(a: &Account) -> String {
         };
     }
     let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing)].into_iter().flatten().collect();
-    if parts.is_empty() { "no server".to_string() } else { parts.join(", ") }
+    let servers = if parts.is_empty() { "no server".to_string() } else { parts.join(", ") };
+    if a.goa.is_some() { format!("GNOME Online Accounts (uses GNOME-managed credentials): {servers}") } else { servers }
 }
 
 /// A certificate's SHA-256 fingerprint as it is shown: in pairs of upper-case digits.
@@ -705,6 +728,15 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if a.kind == AccountKind::Unknown {
         return Err(added_by_newer(&a, "which keeps its settings: change them there"));
     }
+    if v.get("goa").is_some_and(|value| !value.is_null()) {
+        return Err(fail("link a GNOME account through Import accounts from GNOME"));
+    }
+    if a.goa.is_some()
+        && (v.get("auth").is_some_and(|auth| !auth.as_str().is_some_and(|value| value.trim().eq_ignore_ascii_case("goa")))
+            || ["provider", "clientId", "tenant"].iter().any(|key| v.get(key).is_some()))
+    {
+        return Err(fail("this account's sign-in is managed by GNOME Online Accounts"));
+    }
     let before = a.clone();
     let named_by_address = before.named_by_address();
     // The settings of a Zimbra account are not changed while the switch is off (its address sent
@@ -716,6 +748,18 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let was_cloud = before.ews.as_ref().is_some_and(|e| e.cloud_archive);
     apply_fields(&mut a, v)?;
     check_address(&a, Some(&before))?;
+    if before.goa.is_some()
+        && (a.goa != before.goa
+            || a.email != before.email
+            || a.username != before.username
+            || a.incoming != before.incoming
+            || a.outgoing != before.outgoing
+            || a.oauth != before.oauth
+            || a.kind != before.kind
+            || a.outgoing_without_sign_in != before.outgoing_without_sign_in)
+    {
+        return Err(fail("this account is managed by GNOME Online Accounts; remove it and link it again to change its connection"));
+    }
     // A Zimbra account is the same: its ids are the server's.
     if (before.kind == AccountKind::Zimbra) != (a.kind == AccountKind::Zimbra) {
         return Err(fail("an account becomes a Zimbra account, or stops being one, only by being removed and added again"));
@@ -912,10 +956,14 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
 
 /// An Exchange server account's sync states belong to the mailbox they were given for: forgotten,
 /// where the account's folder list went on from and where each of its folders did, so that the
-/// next run reads from the start (#252).
+/// next run reads from the start (#252); and the signature the old one's server gave (#484), so
+/// that the other mailbox's is taken in as the first one is, beside the old one's, which stays as
+/// a signature of the owner's.
 fn forget_ews_states(mb: &mut mailcraft_model::Mailbox, account: Id) {
     if let Some(server) = mb.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
         server.hierarchy.clear();
+        server.signature_seen = 0;
+        server.signature_name.clear();
     }
     for f in mb.folders.iter_mut().filter(|f| f.account == account) {
         if let Some(server) = f.server.as_mut() {
@@ -930,7 +978,28 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.placeholder() == Some(id) {
         return Err(fail("there is no account to remove"));
     }
+    // A message being written that goes Encrypted under its account's setting keeps that, moved to
+    // another account as it is by the removal (as `compose.set` keeps it): never sent in the clear
+    // because its account went (CodeRabbit on #1116).
+    let encrypting: Vec<(Id, Id)> = s
+        .compose
+        .iter()
+        .chain(s.composing.iter())
+        .filter(|c| c.encrypt.is_none())
+        .filter(|c| {
+            matches!(
+                super::encrypting::will_encrypt(s, c),
+                super::encrypting::Will::Encrypted { .. } | super::encrypting::Will::Conflict { .. } | super::encrypting::Will::Refused(_)
+            )
+        })
+        .map(|c| (c.id, c.account))
+        .collect();
     let left = remove_with_content(s, id)?;
+    for c in s.compose.iter_mut().chain(s.composing.iter_mut()) {
+        if encrypting.iter().any(|(at, was)| *at == c.id && (*was != c.account || s.mailbox.account(c.account).is_none())) {
+            c.encrypt = Some(true);
+        }
+    }
     super::people::forget_here(s);
     if s.mailbox.folder(s.view.folder).is_none() {
         s.view.folder = s.mailbox.default_account().and_then(|a| s.mailbox.folder_of_kind(a.id, FolderKind::Inbox)).unwrap_or(0);
@@ -1056,7 +1125,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
@@ -1143,7 +1212,13 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let (ops, _) = remote_ops(s, account, MAX_OPS);
     let (places, _) = place_ops(s, account, MAX_PLACES);
     // What is sent goes whole: the files a message keeps on disk are read for it.
-    let outbox = s.loaded_outbox(outbox).into_iter().map(|m| super::signing::decided(&s.mailbox, m)).collect();
+    // (Never one kept as Encrypted bytes: it holds a note where its text was, #30 part 7.)
+    let outbox = s
+        .loaded_outbox(outbox)
+        .into_iter()
+        .filter(|m| !super::encrypting::kept_encrypted(m))
+        .map(|m| super::signing::decided(&s.mailbox, m, s.now()))
+        .collect();
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest { account: a.clone(), folders, outbox, max_per_folder: s.prefs.sync_limit, ops, places, gmail_moves, ..Default::default() })
 }
@@ -1447,6 +1522,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server() && a.kind != AccountKind::Zimbra).map(|a| a.id))
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server()).map(|a| a.id))
         .ok_or_else(|| fail("no account is connected to a mail server"))?;
+    super::graph_send::hold_kept_encrypted(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
         let mut req = serde_json::to_value(super::graph_mail::graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))?;
@@ -1703,6 +1779,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || deleted_meanwhile
         || !result.deleted.is_empty()
         || !result.sent.is_empty()
+        // (A Bcc recipient's own message that went is a sending too: an undo that put back the
+        // message as it was before would send it to them again, CodeRabbit on #1116.)
+        || !result.blind_sent.is_empty()
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
@@ -1710,11 +1789,16 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);
     let mb = &mut s.mailbox;
-    let sent = file_sent(mb, account, result, clock.now);
+    let sent = file_sent(mb, account, result, clock.now, s.interface_language);
     // Handed to the outgoing server, and the answer lost: it may have gone (AU3-26). (The run
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
+    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
+    // try sends only the rest.
+    for (id, addresses) in &result.blind_sent {
+        super::graph_send::note_blind_sent(mb, account, *id, addresses);
+    }
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();
@@ -1831,7 +1915,7 @@ impl OnServer {
 /// each): a message of the account's that is in Sent Items and not on the server yet is marked
 /// all the same. One whose copy didn't get to the server after all (`unfiled`) is no longer
 /// expected there. Returns how many were sent.
-pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now: i64) -> usize {
+pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now: i64, lang: mailcraft_i18n::Lang) -> usize {
     let (Some(outbox), Some(sent_items)) = (mb.folder_of_kind(account, FolderKind::Outbox), mb.folder_of_kind(account, FolderKind::Sent)) else {
         return 0;
     };
@@ -1845,7 +1929,38 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             moved += 1;
             // Sent: it isn't to be signed again (its signed copy is the server's, #30).
             if let Ok(m) = mb.message_mut(*id) {
+                // (Encrypted at Send, and what it went as isn't here: the run's slot for it was lost,
+                // as with a copy of the message read again from the file. Never kept in the clear.
+                // One the run Encrypted under the account's setting was recorded as to be Encrypted
+                // when the run began (`hold_kept_encrypted`): the setting as it is now says nothing
+                // of how it went, #2222.)
+                let protected = m.encrypt_with.is_some() || m.encrypt == Some(true);
                 m.sign_with = None;
+                m.encrypt_with = None;
+                // An Encrypted message is kept as it went (#30 part 7): the Encrypted message,
+                // never the clear text it was made from, so that a copy moved to another account
+                // or an archive carries that too. What it says until it can be decrypted here
+                // (part 6) is a note.
+                let sealed = m.sealed.take();
+                if sealed.is_some() || protected {
+                    // (Without its Encrypted bytes, it keeps what it was, who it went to and when,
+                    // and the note: the server's copy in Sent Items is the Encrypted message,
+                    // review of #1116.)
+                    // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
+                    // Again never take the note for its text, CodeRabbit on #1116.)
+                    m.sealed_draft = sealed.is_none();
+                    m.original = sealed;
+                    m.body = mailcraft_model::Body {
+                        text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
+                        html: None,
+                    };
+                    m.attachments.clear();
+                    m.hidden_text.clear();
+                    m.blind_copies.clear();
+                    // (Nor is its clear body read back from where the store keeps it, CodeRabbit
+                    // on #1116.)
+                    m.kept = None;
+                }
             }
             // Sent, it is no draft any more, however it got into the Outbox: a draft moved in
             // and let go with Send Again was one still (#1748), and the server's copy isn't one.

@@ -163,10 +163,10 @@ fn the_boundary_is_in_neither_part() {
     let hash = 0x0123_4567_89ab_cdef;
     let first = "=_mc_signed_0123456789abcdef_0";
     let signed = format!("Content-Type: text/plain\r\n\r\nHello\r\n--{first}\r\n");
-    let picked = crate::signing::boundary_from(hash, &[signed.as_bytes(), b"sig"]).unwrap_or_default();
+    let picked = crate::signing::boundary_from(hash, &[signed.as_bytes(), b"sig"], "signed").unwrap_or_default();
     assert_eq!(picked, "=_mc_signed_0123456789abcdef_1");
     let second = format!("--{picked}--");
-    let picked = crate::signing::boundary_from(hash, &[signed.as_bytes(), second.as_bytes()]).unwrap_or_default();
+    let picked = crate::signing::boundary_from(hash, &[signed.as_bytes(), second.as_bytes()], "signed").unwrap_or_default();
     assert_eq!(picked, "=_mc_signed_0123456789abcdef_2", "in the signature too");
     for part in [signed.as_bytes(), second.as_bytes()] {
         assert!(!part.windows(picked.len()).any(|w| w == picked.as_bytes()));

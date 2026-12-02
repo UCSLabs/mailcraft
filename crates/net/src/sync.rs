@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use mailcraft_mime_model::WriteOptions;
@@ -24,14 +25,14 @@ use mailcraft_model::sync::{
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, Security, Server};
 use mailcraft_proto::ProtoError;
-use mailcraft_proto::imap::{Fetched, FolderStatus, Imap, Mailbox, uid_sets};
+use mailcraft_proto::imap::{Fetched, FolderStatus, Imap, MAX_STATUS_BATCH, Mailbox, uid_sets};
 use mailcraft_time::{Date, DateTime, Timestamp};
 
 use crate::kinds::Others;
 use crate::push::push;
-use crate::send::{Envelope, dated, deliver, open_smtp_with, relay_hint};
+use crate::send::{dated, deliver_all, open_smtp_configured, relay_hint};
 use crate::transport::{self, Patience, Service, Stream};
-use crate::{NetError, kinds, not_signed_in, scrub};
+use crate::{NetError, blank_all, kinds, not_signed_in, scrub};
 use mailcraft_i18n::{Arg, Text, said};
 
 /// Most mailboxes read in one run (#991): as many as a listing of a Microsoft account's folders
@@ -173,6 +174,12 @@ pub(crate) fn sync_within(request: &SyncRequest, limits: Limits) -> SyncResult {
 /// [`sync_with`], told how far to go and what is known of the server from its name (the tests'
 /// servers are all on this machine).
 pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel: &AtomicBool, emit: &mut dyn FnMut(SyncResult)) {
+    if request.account.goa.is_some() {
+        let mut result = blank(request);
+        result.problem(said!("This account is managed by GNOME Online Accounts. Use a GOA-capable MailCraft desktop on Linux."));
+        emit(result);
+        return;
+    }
     let mut run = Run {
         request,
         limits,
@@ -281,11 +288,26 @@ impl Run<'_> {
         // Whatever a server wrote back, the password or the token doesn't leave in an error line,
         // in English or in the texts the window says it with.
         let (password, token) = (&self.request.password, &self.request.access_token);
-        for line in &mut piece.errors {
-            *line = scrub(&scrub(line, password), token);
+        match self.request.smtp_password.as_deref() {
+            // A GNOME account's outgoing password is hidden as well, all of them at once.
+            Some(outgoing) => {
+                let hidden = [password.as_str(), token.as_str(), outgoing];
+                for line in &mut piece.errors {
+                    *line = blank_all(line, &hidden);
+                }
+                piece.said =
+                    std::mem::take(&mut piece.said).into_iter().map(|said| said.map_plain(&|text: String| blank_all(&text, &hidden))).collect();
+            }
+            None => {
+                for line in &mut piece.errors {
+                    *line = scrub(&scrub(line, password), token);
+                }
+                piece.said = std::mem::take(&mut piece.said)
+                    .into_iter()
+                    .map(|said| said.map_plain(&|text: String| scrub(&scrub(&text, password), token)))
+                    .collect();
+            }
         }
-        piece.said =
-            std::mem::take(&mut piece.said).into_iter().map(|said| said.map_plain(&|text: String| scrub(&scrub(&text, password), token))).collect();
         (self.emit)(piece);
         self.handed_over = Instant::now();
     }
@@ -368,7 +390,12 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     }
     let waiting = request.outbox.len();
     run.hand_over(SyncStep::new(SyncStage::Sending, "", 0, waiting));
-    let mut smtp = match open_smtp_with(&request.account, request.secret(), &run.limits.patience, Some(run.cancel)) {
+    let mut smtp_account = request.account.clone();
+    if let Some(username) = &request.smtp_username {
+        smtp_account.username = username.clone();
+    }
+    let smtp_secret = request.smtp_password.as_deref().unwrap_or_else(|| request.secret());
+    let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
         Ok(smtp) => smtp,
         Err(e) => {
             run.failed(said!("Couldn't send mail"), &e);
@@ -389,13 +416,21 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
         let message = dated(message);
         // To be Digitally signed and not (the host couldn't): held, never sent unsigned (#30).
         if mailcraft_mime_model::signature_missing(&message) {
-            run.out.unsigned.push(mailcraft_model::signing::Unsigned { message: message.id, why: "the signature wasn't made".into() });
+            run.out.unsigned.push(mailcraft_model::signing::Unsigned {
+                message: message.id,
+                why: "the signature wasn't made".into(),
+                encrypting: false,
+            });
+            continue;
+        }
+        // To be Encrypted and not: held, never sent in the clear (#30 part 7).
+        if mailcraft_mime_model::encryption_missing(&message) {
+            run.out.unsigned.push(mailcraft_model::signing::Unsigned { message: message.id, why: "it wasn't encrypted".into(), encrypting: true });
             continue;
         }
         run.asked = run.asked.saturating_add(1);
-        let outcome = Envelope::of(&request.account, &message)
-            .and_then(|envelope| deliver(&mut smtp, &envelope, &message))
-            .map_err(|e| relay_hint(&request.account, e));
+        let mut went = Vec::new();
+        let outcome = deliver_all(&mut smtp, &request.account, &message, &mut went).map_err(|e| relay_hint(&request.account, e));
         match outcome {
             Ok(()) => {
                 run.out.sent.push(message.id);
@@ -406,6 +441,10 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
             }
             Err(e) => {
+                // The Bcc recipients whose message went stay told: the next try sends only the rest.
+                if !went.is_empty() {
+                    run.out.blind_sent.push((message.id, went));
+                }
                 run.note_auth_error(&e);
                 run.out.problem(said!("Couldn't send \"{subject}\": {error}", subject = subject_said(&message), error = Arg::said(e.said())));
                 // Cut off once it was handed over: whether it went is not known (AU3-26). A
@@ -463,6 +502,9 @@ pub(crate) fn is_microsoft_host(host: &str) -> bool {
 /// and no build but a test's sends one to this computer (AU3-19): a loopback address is not
 /// Microsoft's, whatever listens there.
 pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) -> Result<(), NetError> {
+    if account.goa.is_some() {
+        return Err(NetError::Config(said!("Resolve this account through GNOME Online Accounts before connecting.")));
+    }
     match account.oauth.as_ref().map(|oauth| oauth.provider) {
         None => Ok(()),
         Some(OAuthProvider::Google) => crate::google_destination(account, &server.host, google_host),
@@ -1050,7 +1092,13 @@ fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &Stat
 /// it is read as (#276). The Inbox is never asked (it is read every run, and is where mail
 /// comes), nor is a folder that can't be opened. A folder the server doesn't answer for is
 /// absent, and is read. `Err` when the connection is gone (said in the run).
-fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
+///
+/// A server that stalls or breaks off when many are asked at once (#2160) is asked again on a
+/// fresh connection, one folder at a time, and so from then on ([`one_at_a_time`]).
+/// How often the new sign-in is tried again when the server hasn't let the old session go yet (#2160).
+const SESSION_RETRIES: usize = 3;
+
+fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
     let asked: Vec<(String, &str)> = plan
         .iter()
         .take(MAX_FOLDERS)
@@ -1062,8 +1110,47 @@ fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox
         return Ok(HashMap::new());
     }
     let raws: Vec<&str> = asked.iter().map(|(_, raw)| *raw).collect();
-    let answers = match imap.status_many(&raws) {
+    let account = &run.request.account;
+    let server = account.incoming.as_ref().map(|server| format!("{}:{}:{}", server.host.trim().to_ascii_lowercase(), server.port, account.login()));
+    let server = server.unwrap_or_default();
+    let alone = one_at_a_time(&server, false);
+    let answers = match imap.status_in_batches(&raws, if alone { 1 } else { MAX_STATUS_BATCH }) {
         Ok(answers) => answers,
+        Err(e) if !alone && raws.len() > 1 && !run.cancelled() && run.reconnects < MAX_RECONNECTS => {
+            log::info!("STATUS of {} folders at once failed ({e}); asked again one at a time on a fresh connection", raws.len());
+            run.reconnects += 1;
+            run.note(imap);
+            // Closed first, so a server that allows one session at a time takes the new one; a
+            // server slow to let the old one go is tried again, a few times (and not once stopped).
+            imap.get_mut().close();
+            let mut fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
+            for _ in 0..SESSION_RETRIES {
+                if fresh.is_ok() || run.cancelled() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+                fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
+            }
+            match fresh {
+                // The broken one is dropped, not said goodbye to: answers may still be on their way.
+                Ok(fresh) => drop(std::mem::replace(imap, fresh)),
+                Err(why) => {
+                    run.failed(said!("Couldn't read the list of folders"), &why);
+                    return Err(());
+                }
+            }
+            run.counted = 0;
+            match imap.status_in_batches(&raws, 1) {
+                Ok(answers) => {
+                    one_at_a_time(&server, true);
+                    answers
+                }
+                Err(e) => {
+                    run.failed(said!("Couldn't read the list of folders"), &e.into());
+                    return Err(());
+                }
+            }
+        }
         Err(e) => {
             run.failed(said!("Couldn't read the list of folders"), &e.into());
             return Err(());
@@ -1071,6 +1158,24 @@ fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox
     };
     run.note(imap);
     Ok(asked.into_iter().zip(answers).filter_map(|((remote, _), status)| Some((remote, status?))).collect())
+}
+
+/// Whether the IMAP server at `server` (`host:port:user`) is asked STATUS one folder at a time
+/// (#2160); `learnt` makes it so for as long as this program runs.
+// lean: in memory only, so the first run after a restart pays one timeout again; keep it with
+// the account if that proves too slow.
+fn one_at_a_time(server: &str, learnt: bool) -> bool {
+    /// Most servers remembered; past that the list starts again.
+    const MAX_REMEMBERED: usize = 256;
+    static ALONE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    let mut alone = ALONE.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if learnt && !server.is_empty() {
+        if alone.len() >= MAX_REMEMBERED {
+            alone.clear();
+        }
+        alone.insert(server.to_owned());
+    }
+    alone.contains(server)
 }
 
 /// Whether a folder, last read whole when the server said `state.status` of it, is as it was
@@ -1899,6 +2004,10 @@ mod many_folders_tests;
 #[cfg(test)]
 #[path = "sync_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "sync_status_batch_tests.rs"]
+mod status_batch_tests;
 
 #[cfg(test)]
 #[path = "sync_bad_message_tests.rs"]

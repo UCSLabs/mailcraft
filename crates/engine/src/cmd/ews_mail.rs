@@ -211,6 +211,10 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     request.messages = graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0;
     request.drafts = super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0;
     request.sends = super::graph_send::sends(s, account);
+    // (Not in an online archive's run: its drafts are the mailbox's own.)
+    if !request.archive {
+        request.clear_copies = super::graph_drafts::clear_copies(mb, account, s.now());
+    }
     request.list_folders = !light || !listed;
     // (A folder list read before the folder above each was asked for is read afresh, once.)
     request.hierarchy = if own.parents { own.hierarchy.clone() } else { String::new() };
@@ -236,6 +240,9 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // The conversation ids of mail listed before they were asked for, in a run of every folder (#795).
     if !light {
         request.threads = super::thread_ids::to_ask(mb, account);
+        // And the owner's signature, which Outlook on the web keeps in the mailbox (#484): only in a
+        // run of the mailbox itself, as an online archive (#1818) has no options of its own.
+        request.signature = !request.archive;
     }
     Ok(request)
 }
@@ -270,6 +277,7 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
+    super::graph_send::hold_kept_encrypted(s, account);
     let push_only = p::bool(v, "pushOnly").unwrap_or(false);
     let mut request = if push_only {
         ews_push_request(s, account).ok_or_else(|| fail("the folders of this account haven't been read yet"))?
@@ -390,14 +398,22 @@ fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
 /// run was for, and at the server the run read when the result says which (`url`). (An answer for
 /// another account, the mailbox having been replaced while the run was under way, would tie this
 /// one's folders to a stranger's server; so would an answer from the server an account named
-/// before its address was changed.)
-fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str) -> Result<String, CmdError> {
+/// before its address was changed.) Nor, when the result says the name it signed in as
+/// (`username`), one signed in as another name: that may be another mailbox, whose signature
+/// (#484) and states are not this one's.
+fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) -> Result<String, CmdError> {
     let (a, server) = ews_account(mb, account)?;
     if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
     if !url.is_empty() && server.url.trim() != url.trim() {
         return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
+    }
+    // (Compared as `account.edit` compares the name: in lower case, so that a name it takes as
+    // the same mailbox is never another account here.)
+    let signs_in_as = Some(server.username.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
+    if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
     Ok(a.name.clone())
 }
@@ -514,7 +530,7 @@ fn sweep_read(mb: &mut mailcraft_model::Mailbox, account: Id, read: &std::collec
 fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
     let account = result.account;
-    let name = receiving(&s.mailbox, account, &result.email, &result.url)?;
+    let name = receiving(&s.mailbox, account, &result.email, &result.url, &result.username)?;
     let (result, cut) = ews_down::bounded(result);
     if ews_down::state_bytes_after(&s.mailbox, account, &result) > MAX_EWS_STATE_BYTES {
         // (The sync states kept for one account are held to a total, as one is held to a size: a
@@ -565,6 +581,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
             taken.updated += 1;
             s.graph_index = Default::default();
+        }
+    }
+    // The clear copies looked for of messages sent or kept Encrypted (#30 part 7, CodeRabbit on #1116).
+    for looked in &result.cleared {
+        let now = s.now();
+        if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
+            taken.updated += 1;
         }
     }
     let mut sent = 0;
@@ -646,9 +669,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // The conversations of mail listed before they were asked for (#795).
     let threaded = super::thread_ids::take(&mut s.mailbox, account, &result.threads);
+    // The signature the server keeps for the owner (#484).
+    let signed = result.signature.as_ref().and_then(|found| super::ews_signature::take(&mut s.mailbox, account, found));
+    if let Some(name) = &signed {
+        // An open copy with no changes shows it, so that saving it doesn't put the old one back.
+        super::signature::follow_unedited(s, name);
+    }
     // What the server said of an online archive (#1818).
     let archived = result.archive.is_some_and(|seen| take_archive(s, account, seen));
-    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded {
+    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.
@@ -744,7 +773,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
 /// wouldn't give, as for Graph.
 pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let account = result.account;
-    receiving(&s.mailbox, account, &result.email, "")?;
+    receiving(&s.mailbox, account, &result.email, "", "")?;
     let result = ews_down::bounded_fetch(result);
     let missing: Vec<(Id, String)> = result.missing.iter().map(|id| (account, id.clone())).collect();
     let answer = graph_mail::apply_graph_fetch(s, result)?;
