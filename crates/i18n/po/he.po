@@ -6081,6 +6081,12 @@ msgid "Edit task"
 msgstr "עריכת משימה"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "ערוך את ההודעה המקורית בתשובות ובהעברות כחלק מהטקסט שלי"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27630,6 +27636,12 @@ msgstr "ההודעה היא טקסט רגיל; יש להעביר אותה תחי
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "ההודעה אינה מוצפנת"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "ההודעה כבר נערכה"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
