@@ -1334,6 +1334,10 @@ pub struct Session {
     /// instead of writing one itself ([`crate::cmd::graph_switch::prepare_backup`]). Set only by
     /// the window once the copy is on disk, never by a command's params. Never saved.
     pub graph_switch_backup: Option<(Id, PathBuf)>,
+    /// Zimbra accounts may be added and kept in step through a Zimbra server's web service: the
+    /// switch for testing, off until a tester has confirmed it on a server of their own. Set by the
+    /// host (`MAILCRAFT_ZIMBRA=1`), never by a command's params. Never saved.
+    pub zimbra: bool,
     /// A folder tree of mbox files read and parsed by the host off the window's thread, waiting
     /// for `file.importFolderTree` with `staged` to put it in (#420). Never saved.
     pub staged_tree: Option<crate::import_tree::Parsed>,
@@ -1407,6 +1411,11 @@ pub struct Session {
     /// content folder beside the mailbox file, where there is one (the desktop); the browser,
     /// which keeps everything in memory, never asks.
     pub content_source: Option<Arc<dyn crate::io::ContentSource>>,
+    /// The font files that print the scripts the bundled faces lack (Chinese, Arabic…), best
+    /// first, read when something is printed ([`crate::print`], #32). `None`: the system's own
+    /// ([`crate::system_fonts::fallback_paths`]), wherever the print is made; empty, the bundled
+    /// faces alone.
+    pub print_fallbacks: Option<Vec<std::path::PathBuf>>,
     /// Counts the parts brought into memory (caches that read bodies key on it with `rev`).
     loads: u64,
     /// Messages the last search left out because their bodies weren't in memory and loading them
@@ -1679,6 +1688,7 @@ impl Session {
             only_shown: None,
             saving: Saving::Asked,
             graph_switch_backup: None,
+            zimbra: false,
             staged_tree: None,
             staged_pst: None,
             pst_running: None,
@@ -1705,6 +1715,7 @@ impl Session {
             sealer: None,
             decryptions: Default::default(),
             content_source: None,
+            print_fallbacks: None,
             loads: 0,
             unsearched: 0,
             search_work_left: 0,

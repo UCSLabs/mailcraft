@@ -351,3 +351,24 @@ fn make_the_testdata() {
         std::fs::write(format!("{}/testdata/{name}.enc.der", env!("CARGO_MANIFEST_DIR")), der).unwrap();
     }
 }
+
+/// #2222: a certificate with a critical extension that isn't known is never encrypted to, nor
+/// imported (RFC 5280 §4.2).
+#[test]
+fn a_certificate_with_an_unknown_critical_extension_is_not_encrypted_to() {
+    let ca = root("Example Root");
+    let key = rsa_key(2048);
+    let mut p = crate::sign_tests::params("Ada");
+    p.not_after = rcgen::date_time_ymd(2060, 1, 1);
+    p.serial_number = Some(rcgen::SerialNumber::from(77_777u64));
+    p.subject_alt_names = vec![rcgen::SanType::Rfc822Name("ada@example.org".try_into().unwrap())];
+    p.key_usages = vec![rcgen::KeyUsagePurpose::KeyEncipherment];
+    p.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::EmailProtection];
+    let mut ext = rcgen::CustomExtension::from_oid_content(&[1, 3, 6, 1, 4, 1, 99999, 3], vec![0x05, 0x00]);
+    ext.set_criticality(true);
+    p.custom_extensions = vec![ext];
+    let odd = p.signed_by(&rsa_public(key), &rcgen::Issuer::new(ca.params.clone(), &ca.key)).unwrap().der().to_vec();
+    assert_eq!(can_encrypt_to(&odd, NOW), Err("it has a critical extension that isn't known here"));
+    assert!(crate::import::certificate_info(&odd).unwrap().unknown_critical);
+    assert!(!crate::import::certificate_info(&encryption_cert("ada@example.org", key, &ca)).unwrap().unknown_critical);
+}

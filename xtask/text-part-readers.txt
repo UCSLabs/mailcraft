@@ -43,6 +43,7 @@ crates/engine/src/list.rs 2  # preview: no HTML, or the text part that shows_htm
 crates/ui-egui/src/reading.rs 3  # the MARK check when the text part is shown; a layout key (length)
 crates/ui-egui/src/reading/view.rs 2  # the pane: shows_html's input, and the text part it chose
 crates/mobile/src/message.rs 2  # the phone's pane, as the desktop's
+crates/engine/src/print.rs 2  # printing: shows_html's input, and the text part it chose, as the pane
 
 # Tests in files that are not named as tests (modules under #[cfg(test)], examples).
 apps/mailcraft-cli/src/main.rs 1  # a test in the file

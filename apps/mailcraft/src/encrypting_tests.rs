@@ -454,3 +454,20 @@ fn the_owners_own_key_found_before_is_checked_again_when_used() {
     assert!(still_usable(SignatureFormat::OpenPgp, &public(&secret("Ada <ada@mail.example>", 7)), NOW));
     assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW));
 }
+
+/// #2222 (CodeRabbit on #1116): a look for the owner's own key that found none is kept a while, so
+/// that each save of a draft in between is refused at once and doesn't wait on GnuPG again.
+#[test]
+fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
+    use mailcraft_engine::cmd::encrypting::Sealer;
+    static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err("none found".into())
+    }
+    let sealer = crate::encrypting::DraftSealer::looking_with(none);
+    for _ in 0..3 {
+        assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+    }
+    assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 
 use crate::MailApp;
 use crate::dialogs::{Dialog, buttons};
-use crate::theme::{paint_clipped, regular};
+use crate::theme::regular;
 
 /// The dialog's width.
 pub const WIDTH: f32 = 520.0;
@@ -248,6 +248,12 @@ impl MailApp {
 }
 
 impl NameChoice {
+    /// A choice among `people` for `name` in the message `compose`, for a test that draws it.
+    #[cfg(test)]
+    pub(crate) fn sample(compose: u64, name: &str, people: Vec<Value>) -> Self {
+        Self { compose, names: VecDeque::from([(name.to_string(), people)]), selected: 0, more: Vec::new(), error: String::new() }
+    }
+
     /// The message being written it is for.
     pub(crate) fn compose(&self) -> u64 {
         self.compose
@@ -261,13 +267,15 @@ impl NameChoice {
         }
         let Some((text, people)) = self.names.front() else { return true };
         let t = crate::theme::Tokens::get(ui.ctx());
-        ui.label(crate::i18n::fmt(tl!("More than one person matches \"{name}\". Choose one:"), &[("name", text)]));
-        if self.more.contains(text) {
-            ui.label(
-                egui::RichText::new(tl!("The address list has more people of that name than it shows: type more of it to find one not listed."))
-                    .color(t.text_dim),
-            );
-        }
+        crate::rtl::body(ui, |ui| {
+            ui.label(crate::i18n::fmt(tl!("More than one person matches \"{name}\". Choose one:"), &[("name", text)]));
+            if self.more.contains(text) {
+                ui.label(
+                    egui::RichText::new(tl!("The address list has more people of that name than it shows: type more of it to find one not listed."))
+                        .color(t.text_dim),
+                );
+            }
+        });
         ui.add_space(4.0);
         let mut chosen = None;
         egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -279,9 +287,19 @@ impl NameChoice {
                 } else if r.hovered() {
                     ui.painter().rect_filled(rect, 4.0, t.hover);
                 }
-                let (x, w) = (rect.min.x + 10.0, rect.width() - 20.0);
-                paint_clipped(ui.painter(), egui::pos2(x, rect.min.y + 11.0), w, &first_line(person), regular(13.0), t.text);
-                paint_clipped(ui.painter(), egui::pos2(x, rect.min.y + 27.0), w, &second_line(person), regular(11.0), t.text_dim);
+                // Hebrew: the lines start at the right edge.
+                let rtl = crate::rtl::is_rtl();
+                let (x, w) = (if rtl { rect.max.x - 10.0 } else { rect.min.x + 10.0 }, rect.width() - 20.0);
+                crate::theme::paint_clipped_from(ui.painter(), egui::pos2(x, rect.min.y + 11.0), w, &first_line(person), regular(13.0), t.text, rtl);
+                crate::theme::paint_clipped_from(
+                    ui.painter(),
+                    egui::pos2(x, rect.min.y + 27.0),
+                    w,
+                    &second_line(person),
+                    regular(11.0),
+                    t.text_dim,
+                    rtl,
+                );
                 if r.clicked() {
                     self.selected = index;
                 }
