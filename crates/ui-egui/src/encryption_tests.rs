@@ -283,3 +283,22 @@ fn the_windows_send_receive_holds_a_message_kept_encrypted_in_the_outbox() {
     assert_eq!(asked.lock().unwrap().as_slice(), [Vec::<u64>::new()], "the run was asked for, without it");
     assert_eq!(app.session.mailbox.message(id).unwrap().held, mailcraft_engine::cmd::graph_send::KEPT_ENCRYPTED_HELD);
 }
+
+/// #2222 (CodeRabbit on #1116): what Encrypt will do is worked out again when the account's
+/// always-sign setting changes, as what goes is planned from whether it is signed.
+#[test]
+fn the_line_is_worked_out_again_when_always_sign_changes() {
+    use mailcraft_engine::cmd::encrypting::Will;
+    let mut app = app();
+    assert!(crate::encryption::shown(&mut app).is_some());
+    let marker = Will::ClearBecause { addresses: vec!["marker@lumen.example".into()] };
+    if let Some((_, will)) = app.encryption_shown.as_mut() {
+        *will = marker;
+    }
+    let is_marker = |w: Option<Will>| matches!(w, Some(Will::ClearBecause { addresses }) if addresses == ["marker@lumen.example"]);
+    assert!(is_marker(crate::encryption::shown(&mut app)), "(kept while nothing changed)");
+    for a in &mut app.session.mailbox.accounts {
+        a.signing.always = true;
+    }
+    assert!(!is_marker(crate::encryption::shown(&mut app)));
+}

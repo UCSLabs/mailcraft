@@ -105,7 +105,8 @@ pub(crate) fn usable(key: &PublicKey, now: u64) -> Result<&Encrypting, &'static 
             why = "its encryption key isn't valid yet";
         } else if e.weak.is_some() {
             why = "its encryption key is too weak";
-        } else if best.is_none_or(|b| e.created > b.created) {
+        } else if best.is_none_or(|b| e.created > b.created || (e.created == b.created && b.subkey.is_none())) {
+            // (Of two made in the same second, the subkey: #2222.)
             best = Some(e);
         }
     }

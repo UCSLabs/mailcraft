@@ -111,6 +111,10 @@ fn certificate(der: &[u8], now: i64) -> Result<Cert, &'static str> {
     if !cert.valid_at(now) {
         return Err("it isn't valid now");
     }
+    // (RFC 5280 §4.2: a certificate with a critical extension that isn't known is not used, #2222.)
+    if cert.unknown_critical() {
+        return Err("it has a critical extension that isn't known here");
+    }
     if cert.public_key().algorithm.oid == OAEP {
         oaep_hash(cert.public_key())?;
         return match algorithms::rsa_key(cert.public_key()) {
