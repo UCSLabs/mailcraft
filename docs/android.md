@@ -1,6 +1,6 @@
 # Building and testing the Android app
 
-> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-11-17 · **Change:** minor
+> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-11-26 · **Change:** minor
 
 The Android app (`apps/mailcraft-android`) is a Gradle project over the Rust library of
 `crates/mobile`, which `cargo-ndk` builds; the Kotlin bindings are generated from that library at
@@ -16,6 +16,24 @@ and detekt as errors, the unit tests, the screenshot tests (`verifyPaparazziDebu
 to a screen, `./gradlew recordPaparazziDebug` draws them again), the licences of what ships and
 the check that no Google Play Services or Firebase is in it. From `apps/mailcraft-android`, the
 Gradle tasks run one by one too: `./gradlew testDebugUnitTest detekt lintDebug verifyPaparazziDebug`.
+
+## How long Send/Receive takes
+
+The app writes a line to the device's log for each part of Send/Receive: an account's mail run
+(its account number, how long it took, how it ended, whether it read every folder, and the time
+and requests of each phase), each calendar-and-contacts or to-do job, how long a pull to refresh
+waited for its mail, and each round. The lines hold numbers, account numbers and fixed words only,
+never an address, a folder's name, a subject, a link or a token. Read them with
+`adb logcat -s MailCraftSync`.
+
+A pull to refresh in one account's folder brings that account's mail, its Outbox included, and the
+spinner stops once that mail is in; a search of every account brings every account's. The
+calendar, to-dos and contacts that follow don't hold the spinner: they go on as they do between
+rounds. A pull while a round is under way puts the account first in that round's line, unless it
+is running already; when a background run's time runs out, the accounts a pull asked for that
+are still in line stay there. A pull in a shared mailbox's folder brings the account it belongs
+to. A background run that comes while a pull runs adds the other accounts to the round, so it
+brings all of them as before.
 
 ## End to end
 
@@ -67,4 +85,5 @@ makes one, and not taken from the stand-in.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-26 | minor | #1981: the Send/Receive timings in the device log (`adb logcat -s MailCraftSync`), and what a pull to refresh brings and waits for |
 | 2026-11-17 | minor | MB3.15: how the app is built and checked, and the end-to-end run on an emulator against the Graph stand-in |

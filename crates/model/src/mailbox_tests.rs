@@ -114,6 +114,32 @@ fn messages_move_copy_and_delete_in_two_steps() {
 }
 
 #[test]
+fn an_unfetched_message_cannot_be_copied_to_another_account() {
+    // A copy into another account loses the server identity its body would be fetched by, so an
+    // account whose window thins old mail refuses it — the refusal the pre-Zimbra guard made for
+    // a Microsoft and an Exchange server account, kept.
+    let (mut mb, local) = mailbox();
+    let target = mb.folder_of_kind(local, FolderKind::Archive).unwrap();
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        let account = mb.add_account(Account { email: format!("ada@{kind:?}.example"), kind, ..Default::default() });
+        let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+        let held = mb.count(target);
+        assert!(mb.copy_message(m, target).is_err(), "{kind:?}");
+        assert_eq!(mb.count(target), held, "{kind:?}");
+        mb.message_mut(m).unwrap().unfetched = false;
+        assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
+    }
+    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
+    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
+    // server when it can be).
+    let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
+    let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
+    let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    assert!(mb.copy_message(m, target).is_ok());
+}
+
+#[test]
 fn snapshots_share_messages_until_one_changes() {
     let (mut mb, _) = mailbox();
     let inbox = mb.inbox().unwrap();
@@ -154,7 +180,7 @@ fn rules_run_on_new_mail() {
             id: 1,
             name: "Digest".into(),
             enabled: true,
-            conditions: vec![Condition::SubjectContains("digest".into())],
+            conditions: vec![Condition::SubjectContains(vec!["digest".into()])],
             actions: vec![Action::MoveTo(news), Action::MarkRead, Action::Categorize("Blue category".into())],
             stop: true,
             ..Default::default()
@@ -163,7 +189,7 @@ fn rules_run_on_new_mail() {
             id: 2,
             name: "Flag Bob".into(),
             enabled: true,
-            conditions: vec![Condition::FromContains("bob".into())],
+            conditions: vec![Condition::FromContains(vec!["bob".into()])],
             actions: vec![Action::Flag],
             stop: false,
             ..Default::default()
@@ -172,21 +198,21 @@ fn rules_run_on_new_mail() {
             id: 3,
             name: "Gone".into(),
             enabled: true,
-            conditions: vec![Condition::SubjectContains("hello".into())],
+            conditions: vec![Condition::SubjectContains(vec!["hello".into()])],
             actions: vec![Action::MoveTo(4242), Action::Delete],
             stop: false,
             ..Default::default()
         },
     ];
     let digest = mb.add_message(mail(inbox, "Weekly Digest", 1)).unwrap();
-    assert_eq!(mb.apply_rules(digest), ["Digest"]);
+    assert_eq!(mb.apply_rules(digest, &utc_clock()), ["Digest"]);
     let m = mb.message(digest).unwrap();
     assert_eq!((m.folder, m.read, m.flag, m.categories.len()), (news, true, FlagStatus::None, 1));
     let hello = mb.add_message(mail(inbox, "Hello", 2)).unwrap();
-    assert_eq!(mb.apply_rules(hello), ["Flag Bob", "Gone"]);
+    assert_eq!(mb.apply_rules(hello, &utc_clock()), ["Flag Bob", "Gone"]);
     let m = mb.message(hello).unwrap();
     assert_eq!((m.flag, mb.folder(m.folder).map(|f| f.kind)), (FlagStatus::Flagged, Some(FolderKind::Deleted)));
-    assert!(mb.apply_rules(4242).is_empty());
+    assert!(mb.apply_rules(4242, &utc_clock()).is_empty());
 }
 
 #[test]
@@ -1205,6 +1231,10 @@ fn a_switch_to_ask_before_deleting_a_conversation_this_version_cant_read_still_o
     }
     let said: Account = serde_json::from_str(r#"{"id": 3, "email": "noor@example.org", "skipConversationQuestion": true}"#).unwrap();
     assert!(said.skip_conversation_question);
+}
+
+fn utc_clock() -> RuleClock {
+    RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 }
 }
 
 /// Exchange's stamp that mail came from inside the organisation is its server's word, or a

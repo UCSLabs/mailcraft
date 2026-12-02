@@ -1676,10 +1676,11 @@ fn what_a_command_reads_of_a_message_is_fetched_from_disk() {
     assert!(s.mailbox.message(older).unwrap().body_is_kept());
     let made = s.run("calendar.fromMessage", &json!({"id": older})).unwrap();
     let event = made["id"].as_u64().or_else(|| made["event"].as_u64()).unwrap();
-    assert_eq!(s.mailbox.event(event).unwrap().description, mb.message(older).unwrap().body.text);
+    // (What the reading pane shows of it: its HTML, when it has some.)
+    assert_eq!(s.mailbox.event(event).unwrap().description, crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap()));
     // So does an appointment a message dropped on Calendar starts with (#873).
     let dropped = s.run("mail.itemFromMessage", &json!({"id": older, "as": "appointment"})).unwrap();
-    let text = crate::cmd::item_from_message::text_of(mb.message(older).unwrap());
+    let text = crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap());
     assert_eq!(dropped["description"].as_str(), Some(text.as_str()));
     assert!(!text.is_empty());
     // A content file that has gone is said, never written as an empty file.
@@ -2021,6 +2022,9 @@ mod format3;
 #[path = "store_session_tests.rs"]
 mod in_session;
 
+#[path = "store_shown_tests.rs"]
+mod shown;
+
 #[path = "store_undo_body_tests.rs"]
 mod undo_body;
 
@@ -2100,6 +2104,9 @@ mod launch;
 
 #[path = "store_hidden_tests.rs"]
 mod hidden;
+
+#[path = "store_drawn_tests.rs"]
+mod drawn;
 
 #[path = "store_headers_tests.rs"]
 mod headers;

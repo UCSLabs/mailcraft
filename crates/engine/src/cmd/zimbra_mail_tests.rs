@@ -51,11 +51,106 @@ fn mail(id: &str, folder: &str, subject: &str, read: bool) -> GraphMessage {
 }
 
 fn result(account: Id, from: &str) -> ZimbraMailResult {
-    ZimbraMailResult { account, email: ME.into(), url: URL.into(), from: from.into(), ..Default::default() }
+    ZimbraMailResult { account, email: ME.into(), url: URL.into(), username: ME.into(), from: from.into(), ..Default::default() }
 }
 
 fn apply(s: &mut Session, r: ZimbraMailResult) -> Value {
     s.run("sync.applyZimbra", &json!({"result": r})).unwrap()
+}
+
+#[test]
+fn a_login_change_refuses_pieces_from_the_previous_login_before_listing() {
+    let (mut s, account) = session();
+    s.run("sync.zimbraRequest", &json!({"account": account})).unwrap();
+    s.run("account.edit", &json!({"id": account, "zimbra": {"username": "another"}})).unwrap();
+    let before = s.mailbox.clone();
+    let mut old = result(account, "");
+    old.listing = Some(listing());
+    old.partial = true;
+    assert!(s.run("sync.applyZimbra", &json!({"result": old})).is_err());
+    assert_eq!(s.mailbox, before);
+}
+
+#[test]
+fn sync_pieces_without_login_identity_are_refused_without_mailbox_changes() {
+    let (mut s, account) = session();
+    let before = s.mailbox.clone();
+    let mut piece = result(account, "");
+    piece.username.clear();
+    piece.listing = Some(listing());
+    piece.partial = true;
+    assert!(s.run("sync.applyZimbra", &json!({"result": piece})).is_err());
+    assert_eq!(s.mailbox, before);
+}
+
+#[test]
+fn an_unusable_saved_token_can_be_replaced_by_a_fresh_result() {
+    for bad in ["has spaces".to_string(), "\u{0}".into(), "x".repeat(257)] {
+        let (mut s, account) = session();
+        s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().token = bad;
+        let request: ZimbraMailRequest = serde_json::from_value(s.run("sync.zimbraRequest", &json!({"account": account})).unwrap()).unwrap();
+        assert!(request.token.is_empty());
+        let mut fresh = result(account, "");
+        fresh.listing = Some(listing());
+        (fresh.token, fresh.whole, fresh.resume) = ("4711".into(), true, Some(Vec::new()));
+        apply(&mut s, fresh);
+        assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().token, "4711");
+    }
+}
+
+#[test]
+fn missing_folders_keep_their_mail_until_reconciliation_finishes() {
+    for finish in [true, false] {
+        let (mut s, account) = session();
+        first_read(&mut s, account);
+        let id = s.mailbox.messages.values().find(|m| m.subject == "Filed").unwrap().id;
+        let mut listed = result(account, "4711");
+        let mut folders = listing();
+        folders.folders.retain(|f| f.id != "300");
+        folders.folders.push(folder("301", "", "Archive", FolderKind::Custom));
+        listed.listing = Some(folders.clone());
+        listed.partial = true;
+        apply(&mut s, listed);
+        assert!(s.mailbox.folder_by_server(account, "300").is_some());
+        assert!(s.mailbox.messages.contains_key(&id));
+        let mut end = result(account, "4711");
+        if finish {
+            let mut moved = result(account, "4711");
+            moved.partial = true;
+            moved.pages.push(ZimbraMessagePage { messages: vec![mail("259", "301", "Filed", true)], ..Default::default() });
+            apply(&mut s, moved);
+            end.listing = Some(folders);
+            (end.token, end.whole, end.resume) = ("4712".into(), true, Some(Vec::new()));
+        } else {
+            end.listing = Some(folders);
+            end.errors.push("Read failed".into());
+        }
+        apply(&mut s, end);
+        assert_eq!(s.mailbox.folder_by_server(account, "300").is_none(), finish);
+        let message = s.mailbox.messages.get(&id).unwrap();
+        assert_eq!(message.server.as_ref().unwrap().folder, if finish { "301" } else { "300" });
+    }
+}
+
+#[test]
+fn an_incomplete_success_keeps_its_checkpoint_without_sweeping() {
+    for resume in [Vec::new(), vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 1 }]] {
+        let (mut s, account) = session();
+        first_read(&mut s, account);
+        let mut removal = result(account, "4711");
+        removal.partial = true;
+        removal.pages.push(ZimbraMessagePage { removed: vec!["257".into()], ..Default::default() });
+        apply(&mut s, removal);
+        let mut checkpoint = result(account, "4711");
+        checkpoint.token = "4712".into();
+        checkpoint.resume = Some(resume.clone());
+        let answer = apply(&mut s, checkpoint);
+        assert_eq!(answer["summary"], "Stopped; carries on from here next time");
+        let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+        assert_eq!(server.token, "4712");
+        assert_eq!(server.resume, resume);
+        assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    }
 }
 
 #[test]
@@ -135,12 +230,14 @@ fn a_page_for_a_missing_folder_blocks_the_run_token_and_sweep() {
                 missing.token = "4712".into();
                 missing.resume = Some(Vec::new());
             }
-            apply(&mut s, missing);
+            let mut answer = apply(&mut s, missing);
             if split {
                 let mut end = result(account, "4711");
                 (end.token, end.whole, end.resume) = ("4712".into(), true, Some(Vec::new()));
-                apply(&mut s, end);
+                answer = apply(&mut s, end);
             }
+            assert_eq!(answer["summary"], "Stopped; carries on from here next time");
+            assert!(s.sync_status.starts_with("Stopped; carries on from here next time"));
             assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().token, "4711");
             assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
         }
@@ -190,6 +287,202 @@ fn an_incomplete_listing_prevents_a_later_piece_advancing_the_token() {
     end.resume = Some(Vec::new());
     apply(&mut s, end);
     assert!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().token.is_empty());
+}
+
+#[test]
+fn a_piece_for_what_is_no_zimbra_account_cuts_no_other_run() {
+    // The set of cut runs is shared with Exchange server accounts: a piece sent to the wrong
+    // account, or to none, is refused and leaves that account's own run as it was.
+    let (mut s, zimbra) = session();
+    let other = s.run("account.add", &json!({"email":"bob@example.org","incoming":{"host":"imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    for id in [other, 4242] {
+        assert!(s.run("sync.applyZimbra", &json!({"result": result(id, "")})).is_err());
+        assert!(!s.ews_run_cut.contains(&id), "{id}");
+    }
+    // The Zimbra account's own refused piece still cuts its run.
+    assert!(s.run("sync.applyZimbra", &json!({"result": result(zimbra, "not-its-token")})).is_err());
+    assert!(s.ews_run_cut.contains(&zimbra));
+}
+
+#[test]
+fn work_offline_asks_the_zimbra_server_for_nothing() {
+    let (mut s, account) = session();
+    s.run("sync.offline", &json!({"value": true})).unwrap();
+    for id in ["sync.zimbraRequest", "sync.zimbraFetchRequest"] {
+        match s.run(id, &json!({"account": account})) {
+            Err(CmdError::Disabled(why)) => assert_eq!(why, crate::cmd::send_receive::OFFLINE, "{id}"),
+            other => panic!("{id} wasn't refused: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_folder_whose_saved_cursor_is_no_cursor_is_read_from_its_start() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().zimbra.as_mut().unwrap().resume =
+        vec![ZimbraResume { folder: "2".into(), cursor: "25\u{0}7".into(), sort: 9 }];
+    let request = s.run("sync.zimbraRequest", &json!({"account": id})).unwrap();
+    assert_eq!(request["resume"], json!([{"folder": "2", "sort": 0}]));
+}
+
+#[test]
+fn a_piece_that_cant_be_read_cuts_its_accounts_run() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    let mut removal = result(account, "4711");
+    removal.partial = true;
+    removal.pages.push(ZimbraMessagePage { removed: vec!["257".into()], ..Default::default() });
+    apply(&mut s, removal);
+    let mut odd = serde_json::to_value(result(account, "4711")).unwrap();
+    odd["pages"] = json!(7);
+    assert!(s.run("sync.applyZimbra", &json!({"result": odd})).is_err());
+    assert!(s.ews_run_cut.contains(&account));
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4712".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().token, "4711");
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+}
+
+#[test]
+fn a_saved_half_read_folder_holds_off_removal_until_its_read_ends() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume =
+        vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 1 }];
+    let mut removal = result(account, "4711");
+    removal.partial = true;
+    removal.pages.push(ZimbraMessagePage { removed: vec!["257".into()], ..Default::default() });
+    apply(&mut s, removal);
+    // The run's end says it went well but brings no token, so no list of half-read folders either.
+    let mut end = result(account, "4711");
+    end.whole = true;
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+}
+
+#[test]
+fn the_end_of_a_run_removes_and_moves_on_only_as_its_reads_allow() {
+    // Every way a run can end, by what it brings (a token or none; no list of half-read folders,
+    // an empty one or one with a folder in it; whole or not), what the account was left at (a
+    // folder half-read or none) and whether a piece of the run was lost. One rule for all of
+    // them: a refused or cut end changes nothing; the token moves, with its list, only when one
+    // comes; and mail goes only when the run was whole and no folder is half-read after it.
+    let open = || vec![ZimbraResume { folder: "2".into(), cursor: "257".into(), sort: 1 }];
+    let mut wrong = Vec::new();
+    for saved_open in [false, true] {
+        for token in ["", "4712"] {
+            for resume in [None, Some(false), Some(true)] {
+                for whole in [false, true] {
+                    for lost in [false, true] {
+                        let (mut s, account) = session();
+                        first_read(&mut s, account);
+                        if saved_open {
+                            s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume = open();
+                        }
+                        let mut removal = result(account, "4711");
+                        removal.partial = true;
+                        removal.pages.push(ZimbraMessagePage { removed: vec!["257".into()], ..Default::default() });
+                        apply(&mut s, removal);
+                        if lost {
+                            let mut odd = serde_json::to_value(result(account, "4711")).unwrap();
+                            odd["pages"] = json!(7);
+                            assert!(s.run("sync.applyZimbra", &json!({"result": odd})).is_err());
+                        }
+                        let mut end = result(account, "4711");
+                        (end.token, end.whole) = (token.into(), whole);
+                        end.resume = resume.map(|folders| if folders { open() } else { Vec::new() });
+                        let refused = s.run("sync.applyZimbra", &json!({"result": end})).is_err();
+                        // (A token comes with its list, or the piece is no end of a run.)
+                        let kept = lost || (!token.is_empty() && resume.is_none());
+                        let moved = !kept && !token.is_empty();
+                        let left_open = if moved { resume == Some(true) } else { saved_open };
+                        let removed = !kept && whole && !left_open && resume != Some(true);
+                        let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+                        let got = (refused, server.token.clone(), !server.resume.is_empty(), subjects(&s, account, "Inbox").len());
+                        let want = (
+                            !token.is_empty() && resume.is_none(),
+                            if moved { "4712" } else { "4711" }.to_string(),
+                            left_open,
+                            if removed { 1 } else { 2 },
+                        );
+                        if got != want {
+                            wrong.push(format!(
+                                "saved_open={saved_open} token={token:?} resume={resume:?} whole={whole} lost={lost}: {got:?}, not {want:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_piece_lost_inside_a_fresh_read_keeps_the_token_and_the_mail() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // The server can't go on from the token, so the run reads the mailbox afresh: the Inbox's
+    // first page marks what the folder held as gone until the read brings it again.
+    let mut inbox = result(account, "4711");
+    inbox.pages =
+        vec![ZimbraMessagePage { folder: "2".into(), messages: vec![mail("257", "2", "Hello", false)], afresh: true, ..Default::default() }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    // The page that would have brought "Later" back can't be read.
+    let mut odd = serde_json::to_value(result(account, "4711")).unwrap();
+    odd["pages"] = json!(7);
+    assert!(s.run("sync.applyZimbra", &json!({"result": odd})).is_err());
+    // The run ends as if it had gone well: with a piece lost, it neither moves on nor removes.
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!((server.token.as_str(), server.resume.is_empty()), ("4711", true));
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+}
+
+#[test]
+fn a_folder_read_again_from_its_start_misses_nothing_when_nothing_else_changed() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // The Inbox was left half-read, at a cursor that is none (a damaged file).
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume =
+        vec![ZimbraResume { folder: "2".into(), cursor: "25\u{0}7".into(), sort: 9 }];
+    let request = s.run("sync.zimbraRequest", &json!({"account": account})).unwrap();
+    assert_eq!((request["token"].as_str(), &request["resume"]), (Some("4711"), &json!([{"folder": "2", "sort": 0}])), "{request}");
+    // The run that request asks for: no changes since the token, and the Inbox from its start,
+    // which brings the older message the half-read left out.
+    let mut inbox = result(account, "4711");
+    inbox.pages = vec![ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("257", "2", "Hello", false), mail("258", "2", "Later", true), mail("120", "2", "Older", true)],
+        afresh: true,
+        last: true,
+        ..Default::default()
+    }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4711".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later", "Older"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!((server.token.as_str(), server.resume.is_empty()), ("4711", true));
+    // And nothing is asked for a second time.
+    assert_eq!(s.run("sync.zimbraRequest", &json!({"account": account})).unwrap().get("resume"), None);
+}
+
+#[test]
+fn the_request_goes_on_from_no_more_folders_than_a_listing_holds() {
+    let (mut s, id) = session();
+    let most = mailcraft_model::sync::MAX_LISTED_FOLDERS;
+    s.mailbox.account_mut(id).unwrap().zimbra.as_mut().unwrap().resume =
+        (0..most + 50).map(|i| ZimbraResume { folder: format!("{}", i + 10), ..Default::default() }).collect();
+    let request = s.run("sync.zimbraRequest", &json!({"account": id})).unwrap();
+    assert_eq!(request["resume"].as_array().map(Vec::len), Some(most));
 }
 
 fn subjects(s: &Session, account: Id, kind_or_name: &str) -> Vec<String> {
@@ -302,6 +595,32 @@ fn a_piece_from_another_token_or_server_is_refused_and_a_cut_run_keeps_no_token(
     apply(&mut s, failed);
     assert_eq!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().token, "4711");
     assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+}
+
+#[test]
+fn a_piece_names_the_account_and_server_it_is_for_whatever_their_case() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    let before = s.mailbox.clone();
+    let mut no_email = result(account, "4711");
+    no_email.email.clear();
+    no_email.pages = vec![ZimbraMessagePage { removed: vec!["257".into()], last: true, ..Default::default() }];
+    assert!(s.run("sync.applyZimbra", &json!({"result": no_email})).is_err());
+    let mut no_server = result(account, "4711");
+    no_server.url.clear();
+    no_server.pages = vec![ZimbraMessagePage { removed: vec!["257".into()], last: true, ..Default::default() }];
+    assert!(s.run("sync.applyZimbra", &json!({"result": no_server})).is_err());
+    // (Another path at the same host is another service, as an edit of the account takes it.)
+    let mut other_path = result(account, "4711");
+    other_path.url = format!("{URL}/other");
+    other_path.pages = vec![ZimbraMessagePage { removed: vec!["257".into()], last: true, ..Default::default() }];
+    assert!(s.run("sync.applyZimbra", &json!({"result": other_path})).is_err());
+    assert_eq!(s.mailbox, before);
+    // The same server written in other capitals, and with a slash at its end, is the same server.
+    let mut same = result(account, "4711");
+    same.url = "HTTPS://Zimbra.Example.org/".into();
+    same.email = ME.to_uppercase();
+    assert!(s.run("sync.applyZimbra", &json!({"result": same})).is_ok());
 }
 
 #[test]
