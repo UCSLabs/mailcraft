@@ -1488,7 +1488,7 @@ msgid "Align Text"
 msgstr "Poravnava besedila"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "Vse"
@@ -2552,6 +2552,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Prilog tukaj ni mogoče odpreti: namesto tega jo shranite z ukazom Shrani kot."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Attachments:"
+msgstr "Priponke:"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "Attendance"
@@ -3152,7 +3158,7 @@ msgid "Can't sign"
 msgstr "Ni mogoče podpisati"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Prekliči"
@@ -3365,8 +3371,8 @@ msgstr "Kp"
 msgid "Cc and Bcc"
 msgstr "Kp in Skp"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Cc:"
 msgstr "Kp:"
@@ -4288,6 +4294,12 @@ msgstr "Pogovori"
 #, fuzzy
 msgid "Copied. Paste it into mail or chat for your administrator."
 msgstr "Kopirano. Prilepite v pošto ali klepet za vašega skrbnika."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Copies"
+msgstr "Kopije"
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
@@ -5612,6 +5624,12 @@ msgstr "Prenesenih slik in odprtih prilog ni mogoče ločiti po računu: Datotek
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "Preneseno {name}"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Downloaded {name}: open it to print"
+msgstr "Prenesena datoteka {name}: odprite jo za tiskanje"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -7105,8 +7123,8 @@ msgstr "Iz seznama naslovov organizacije računa {account}. Prikazano, dokler gl
 msgid "From {name}"
 msgstr "Od {name}"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "From:"
 msgstr "Od:"
@@ -9193,6 +9211,12 @@ msgstr "Sivka"
 msgid "Lay this calendar over the others"
 msgstr "Položi ta koledar čez druge"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Laying out the pages…"
+msgstr "Postavljanje strani …"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9246,6 +9270,12 @@ msgstr "Račun nastavim ročno"
 #, fuzzy
 msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
 msgstr "Ljudem sporočite, da vas nekaj časa ni ali ne morete odgovarjati: poštni predal odgovarja sam"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Letter"
+msgstr "Letter"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -9444,6 +9474,12 @@ msgstr "Pregledovanje potrdila strežnika…"
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "Iskanje pisav …"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Looking for printers…"
+msgstr "Iskanje tiskalnikov…"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -12856,6 +12892,16 @@ msgid "Only the first {n} are shown: type more of the name to find somebody else
 msgstr "Prikazanih je samo prvih {n}: vnesite več imena, da najdete koga drugega."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Only the first {n} page is printed: the rest is left out"
+msgid_plural "Only the first {n} pages are printed: the rest is left out"
+msgstr[0] "Natisne se samo prva stran: ostalo je izpuščeno"
+msgstr[1] "Natisnjeni sta samo prvi {n} strani: ostalo je izpuščeno"
+msgstr[2] "Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
+msgstr[3] "Natisne se samo prvih {n} strani: ostalo je izpuščeno"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Only the meeting's organizer can change its time."
@@ -13208,6 +13254,12 @@ msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which
 msgstr "Odprto s prijavo osebe {owner}. Potreben je poln dostop do nabiralnika, ki ga podeli skrbnik vaše organizacije. Microsoft vas enkrat vpraša, ali naj MailCraft bere in spreminja nabiralnike v skupni rabi. Kar v njem spremenite, se prenese vanj. Pošta, ki jo v njem napišete, je z njegovega naslova, pošiljanje kot ta nabiralnik pa potrebuje dovoljenje Pošlji kot ali Pošlji v imenu: Microsoft vas ob prvi pošiljki vpraša še enkrat."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Opened {name} to print"
+msgstr "Datoteka {name} je odprta za tiskanje"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "Opening Mail Attachment"
@@ -13260,6 +13312,12 @@ msgstr "V brskalniku odpre izpolnjeno stran GitHuba: tam jo preverite in oddajte
 #, fuzzy
 msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; MailCraft carries on by itself."
 msgstr "V brskalniku odpre Microsoftovo stran za odobritev. Tam se prijavite s skrbniškim računom in sprejmite; MailCraft nadaljuje sam."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Opens in your PDF viewer, to print from there"
+msgstr "Odpre se v bralniku PDF, od koder jo natisnete"
 
 #. interface
 #: crates/ui-egui/src/reading/sharing.rs
@@ -13520,16 +13578,40 @@ msgid "Page opened."
 msgstr "Stran je odprta."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Page {n} of {m}"
+msgstr "Stran {n} od {m}"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Page {page} of {pages}"
 msgstr "Stran {page} od {pages}"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Pages"
+msgstr "Strani"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "Pages like this open in the browser, where scripts in them run. Open it only if you know who sent it and expect it."
 msgstr "Takšne strani se odprejo v brskalniku, kjer se izvajajo skripti v njih. Odprite jo samo, če poznate pošiljatelja in jo pričakujete."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Pages:"
+msgstr "Strani:"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Paper"
+msgstr "Papir"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14006,6 +14088,52 @@ msgstr "Samo primarna pošta"
 #, fuzzy
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Primarno, Družabno, Promocije, Posodobitve in Forumi, kot Gmail razvršča Prejeto. Vaša pošta ostane v mapi Prejeto."
+
+#. command label, interface, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print"
+msgstr "Natisni"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print in colour"
+msgstr "Natisni barvno"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print on both sides"
+msgstr "Natisni obojestransko"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printer"
+msgstr "Tiskalnik"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printing isn't available here: use Save as PDF instead."
+msgstr "Tiskanje tukaj ni na voljo: namesto tega uporabite Shrani kot PDF."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printing {n} page on {printer}"
+msgid_plural "Printing {n} pages on {printer}"
+msgstr[0] "Tiskanje {n} strani na {printer}"
+msgstr[1] "Tiskanje {n} strani na {printer}"
+msgstr[2] "Tiskanje {n} strani na {printer}"
+msgstr[3] "Tiskanje {n} strani na {printer}"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Print…"
+msgstr "Natisni…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -15530,6 +15658,18 @@ msgid "Save Signature"
 msgstr "Shrani podpis"
 
 #. command label, interface
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Save as PDF"
+msgstr "Shrani kot PDF"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Save as PDF…"
+msgstr "Shrani kot PDF…"
+
+#. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Save as a favorite"
@@ -15630,6 +15770,16 @@ msgstr "Shranjeno v Osnutke"
 #, fuzzy
 msgid "Saved {name}"
 msgstr "Shranjeno {name}"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Saved {name}: only its first {n} page was written, the rest is left out"
+msgid_plural "Saved {name}: only its first {n} pages were written, the rest is left out"
+msgstr[0] "{name} shranjeno: zapisana je bila le prva {n} stran, ostalo je izpuščeno"
+msgstr[1] "{name} shranjeno: zapisani sta bili le prvi {n} strani, ostalo je izpuščeno"
+msgstr[2] "{name} shranjeno: zapisane so bile le prve {n} strani, ostalo je izpuščeno"
+msgstr[3] "{name} shranjeno: zapisanih je bilo le prvih {n} strani, ostalo je izpuščeno"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -16434,6 +16584,12 @@ msgid "Sending the report…"
 msgstr "Pošiljanje poročila…"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Sending to the printer…"
+msgstr "Pošiljanje v tiskalnik…"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Sending what is waiting for the server first; then {account} switches to Microsoft Graph."
@@ -16521,8 +16677,8 @@ msgstr "Poslano {done} od {total}"
 msgid "Sent, reference R-{reference}."
 msgstr "Poslano, sklic R-{reference}."
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Sent:"
 msgstr "Poslano:"
@@ -18531,6 +18687,12 @@ msgstr "Ta ključ ni bil sprejet: ključi, shranjeni za tega prejemnika, so se s
 msgid "That paste was just made, so nothing was pasted again"
 msgstr "To lepljenje je bilo pravkar opravljeno, zato ni bilo ničesar ponovno prilepljeno"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "That printer can't be printed to."
+msgstr "Na ta tiskalnik ni mogoče tiskati."
+
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19266,6 +19428,12 @@ msgid "The file is larger than an OpenPGP key can be."
 msgstr "Datoteka je večja, kot sme biti ključ OpenPGP."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written: {error}"
+msgstr "Datoteke za tiskanje ni bilo mogoče zapisati: {error}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The file's passphrase:"
@@ -19606,6 +19774,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Sporočilo, ki ste ga pisali, je bilo shranjeno v Osnutke; povezava je odprla novo"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The messages couldn't be laid out for printing."
+msgstr "Sporočil ni bilo mogoče postaviti za tiskanje."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The messages of the folder in view, as .mbox"
@@ -19732,6 +19906,12 @@ msgid "The page was closed, or five minutes went by before the sign-in was finis
 msgstr "Stran je bila zaprta ali pa je minilo pet minut, preden se je prijava končala."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The pages to print aren't a list of page numbers."
+msgstr "Strani za tiskanje niso seznam številk strani."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The passphrase or PIN you typed was wrong."
@@ -19784,6 +19964,18 @@ msgstr "Mesto, kjer se hranijo vaši ključi (GnuPG, sistemska potrdila ali pame
 #, fuzzy
 msgid "The port; leave it empty for the usual one"
 msgstr "Vrata; za običajna pustite prazno"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The printer didn't answer in time. The job may still print: look at the print queue before printing again."
+msgstr "Tiskalnik ni odgovoril pravočasno. Opravilo se morda še natisne: pred ponovnim tiskanjem poglejte tiskalno vrsto."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The printer didn't take the job. Check that it is on and connected, or Save as PDF instead."
+msgstr "Tiskalnik ni sprejel opravila. Preverite, ali je vklopljen in povezan, ali pa uporabite Shrani kot PDF."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -19916,6 +20108,18 @@ msgstr "Iskanje vašega strežnika Exchange je bilo preusmerjeno na {host}, ki n
 #, fuzzy
 msgid "The selected message, as .eml"
 msgstr "Izbrano sporočilo kot .eml"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The selected messages as they print, as .pdf"
+msgstr "Izbrana sporočila, kot bodo natisnjena, kot .pdf"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The selected messages, on a printer"
+msgstr "Izbrana sporočila na tiskalniku"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -21567,8 +21771,8 @@ msgstr "To sporočilo ni vabilo, na katerega bi bilo mogoče odgovoriti."
 msgid "This message isn't from the organizer of that meeting, so it can't call it off: take the meeting out of the calendar yourself."
 msgstr "To sporočilo ni od organizatorja tega srečanja, zato ga ne more odpovedati: srečanje odstranite iz koledarja."
 
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/engine/src/print.rs crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "This message isn't on this computer yet. It will download when you're online."
 msgstr "Tega sporočila še ni v tem računalniku. Preneslo se bo, ko boste imeli povezavo."
@@ -22033,8 +22237,8 @@ msgstr "Če želite uporabiti drug strežnik ali uporabniško ime, odstranite ra
 msgid "To-do Changes to Send"
 msgstr "Spremembe opravil za pošiljanje"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "To:"
 msgstr "Za:"
@@ -25283,7 +25487,7 @@ msgid "no message is being written"
 msgstr "nobeno sporočilo se ne piše"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "ni sporočila z identifikatorjem {id}"
@@ -25709,7 +25913,7 @@ msgid "select a conversation in conversation view first"
 msgstr "najprej izberite pogovor v pogledu pogovorov"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "najprej izberite sporočilo"
@@ -26379,6 +26583,12 @@ msgid "the folders of this account haven't been read yet"
 msgstr "mape tega računa še niso bile prebrane"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "the font to print in can't be read"
+msgstr "pisave za tiskanje ni mogoče prebrati"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the import couldn't account for every item of {path}"
@@ -27002,6 +27212,12 @@ msgstr "strežnik je za odgovor potreboval predolgo"
 msgid "the server wouldn't send “{subject}” whole, so it can't be forwarded as an attachment"
 msgstr "strežnik ni hotel poslati „{subject}“ v celoti, zato ga ni mogoče posredovati kot prilogo"
 
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
+msgstr "strežnik ni poslal sporočila »{subject}« v celoti, zato ga ni mogoče natisniti"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -27283,12 +27499,6 @@ msgstr "to Pošlji/prejmi je bilo za drug račun, ne za {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "to Pošlji/prejmi je bilo za prej navedeni strežnik {name}"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs
-#, fuzzy
-msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
-msgstr "ta račun od tu ne pošilja pošte, zato njegovih sporočil ni mogoče digitalno podpisati: izklopite Podpiši"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -29463,6 +29673,16 @@ msgstr[2] "{n} odprta opravila"
 msgstr[3] "{n} odprtih opravil"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "{n} page"
+msgid_plural "{n} pages"
+msgstr[0] "{n} stran"
+msgstr[1] "{n} strani"
+msgstr[2] "{n} strani"
+msgstr[3] "{n} strani"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} part of a message couldn't be read from the mailbox's content folder"
@@ -30039,6 +30259,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "„{subject}“ je prišlo s svojega strežnika, vendar ga na tem računalniku ni bilo mogoče obdržati, zato ga ni mogoče posredovati kot prilogo"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
+msgstr "Sporočilo »{subject}« je prispelo s strežnika, a ga ni bilo mogoče shraniti v ta računalnik, zato ga ni mogoče natisniti"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -30074,6 +30300,12 @@ msgstr "„{subject}“ je bilo preveliko za prenos: tukaj je samo glava, zato g
 msgid "“{subject}” wasn't found on its server, so it can't be forwarded as an attachment"
 msgstr "„{subject}“ ni bilo najdeno na svojem strežniku, zato ga ni mogoče posredovati kot prilogo"
 
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” wasn't found on its server, so it can't be printed"
+msgstr "Sporočila »{subject}« ni bilo na strežniku, zato ga ni mogoče natisniti"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -30105,6 +30337,10 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Samodejni odgovori so shranjeni na poštnem strežniku in MailCraft jih za zdaj lahko nastavi samo za račune, ki se vpišejo z Microsoftom: IMAP nima standardnega načina za njihovo nastavitev (odgovori o dopustu Sieve morda pridejo pozneje)"
+
+#, fuzzy
+#~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+#~ msgstr "ta račun od tu ne pošilja pošte, zato njegovih sporočil ni mogoče digitalno podpisati: izklopite Podpiši"
 
 #, fuzzy
 #~ msgid "The setting couldn't be changed."

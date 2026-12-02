@@ -32,7 +32,7 @@ pub(crate) fn read_oof(reply: &Reply) {
         if let Ok(changed) = read.with_change(&graph)
             && let Some(set) = SetUserOofSettings::new(OWNER, &changed)
         {
-            let _ = set.element().write();
+            let _xml = set.element().write();
             let _ = set.answer(reply);
         }
     }
@@ -379,6 +379,6 @@ proptest! {
             let xml = set.element().write();
             prop_assert!(crate::xml::parse(xml.as_bytes()).is_ok() || xml.contains("<m:"));
         }
-        let _ = GetUserOofSettings::new(&text).map(|get| get.element().write());
+        let _xml = GetUserOofSettings::new(&text).map(|get| get.element().write());
     }
 }
