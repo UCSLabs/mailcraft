@@ -240,7 +240,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
     let access = if doc.remote.is_empty() { Access::Blocked } else { remote::access(app, m) };
     // Asked for: what has not come yet is sent for, while the message is on screen.
-    let progress = if access == Access::Allowed { remote::want(app, &ctx, m, &doc) } else { remote::Progress::default() };
+    let progress = if access == Access::Allowed { remote::progress(app, &ctx, m, &doc, true) } else { remote::Progress::default() };
     // A draft in the reading pane is not received mail: say so, and offer to go on writing it (#651).
     if place == Place::Pane && m.draft {
         draft_bar(app, ui, m);
@@ -414,7 +414,7 @@ pub(crate) fn show_quote(app: &mut MailApp, ui: &mut Ui) {
     let known = app.session.compose.as_ref().and_then(|c| c.source).is_some_and(|id| app.session.mailbox.messages.contains_key(&id));
     let access = if doc.remote.is_empty() || !known { Access::Blocked } else { remote::access(app, &m) };
     if access == Access::Allowed {
-        remote::want(app, &ctx, &m, &doc);
+        remote::progress(app, &ctx, &m, &doc, true);
     }
     view::show(app, ui, &m, Place::Quote, access);
 }
@@ -516,7 +516,7 @@ pub(crate) fn show_chat_body(
     let t = Tokens::get(&ctx);
     let doc = view::doc_fitted(&ctx, m, place, remote::available(app), wrap_width, t.dark);
     let access = if doc.remote.is_empty() { Access::Blocked } else { remote::access(app, m) };
-    let progress = if access == Access::Allowed && on_screen { remote::want(app, &ctx, m, &doc) } else { remote::Progress::default() };
+    let progress = if access == Access::Allowed { remote::progress(app, &ctx, m, &doc, on_screen) } else { remote::Progress::default() };
 
     let mut block_click = false;
     if !doc.remote.is_empty() {

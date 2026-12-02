@@ -260,9 +260,13 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
 /// the folders it leaves out.
 fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
+    let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
+    folders_for_scope(s, scope)
+}
+
+pub(crate) fn folders_for_scope(s: &Session, scope: Scope) -> (bool, HashSet<Id>) {
     let mb = &s.mailbox;
     let folder = s.view.folder;
-    let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
     // Deleted and junk mail stays out of a search of a whole mailbox (`account`) or of all.
     let hidden = |account: Option<Id>| -> HashSet<Id> {
         mb.folders

@@ -403,8 +403,6 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     }
     // A search belongs to the folder it was typed in.
     s.view.search.clear();
-    // Neither does the cross-account scope a conversation borrowed from a search (#1907).
-    s.view.selected_correspondent_all_accounts = None;
     // From the counts the window has anyway, not two walks over every message.
     let counts = s.folder_counts();
     let mut out = json!({"folder": id, "path": s.mailbox.folder_path(id), "messages": counts.total(id), "unread": counts.unread(id)});

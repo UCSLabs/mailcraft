@@ -2897,11 +2897,6 @@ msgstr ""
 msgid "Chart"
 msgstr ""
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr ""
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -4021,7 +4016,7 @@ msgid "Decrypt Again"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 msgid "Default"
 msgstr ""
 
@@ -12423,11 +12418,6 @@ msgstr ""
 msgid "Resend Message"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Reset"
-msgstr ""
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -13006,6 +12996,11 @@ msgstr ""
 msgid "Scripts and agents"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr ""
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 msgid "Search"
@@ -13243,16 +13238,6 @@ msgstr ""
 #. interface, what a command says
 #: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/reading/unsubscribe.rs
 msgid "Select {n} messages at most to unsubscribe from."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Selected bubble colour"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Selected bubble colour as hex"
 msgstr ""
 
 #. android, command label, interface, ribbon
@@ -18398,16 +18383,6 @@ msgstr ""
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
 msgid "Unread"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Unread bubble colour"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Unread bubble colour as hex"
 msgstr ""
 
 #. interface

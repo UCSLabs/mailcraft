@@ -3489,11 +3489,6 @@ msgstr "სიმბოლო (შორისებით)"
 msgid "Chart"
 msgstr "დიაგრამა"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "ჩატის ბუშტების ფერები"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4843,7 +4838,7 @@ msgid "Decrypt Again"
 msgstr "ხელახლა გაშიფვრა"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "ნაგულისხმევი"
@@ -14997,12 +14992,6 @@ msgstr "სავალდებულო"
 msgid "Resend Message"
 msgstr "წერილის ხელახლა გაგზავნა"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "გადაყენება"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15707,6 +15696,11 @@ msgstr "ეკრანის ანაბეჭდი"
 msgid "Scripts and agents"
 msgstr "სკრიპტები და აგენტები"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "ბოლოში გადასვლა"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15996,18 +15990,6 @@ msgstr "დანართის წინასწარ ნახვამდ�
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "გამოწერის გასაუქმებლად მონიშნეთ არაუმეტეს {n} წერილი."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "არჩეული ბუშტის ფერი"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "არჩეული ბუშტის ფერი ჰექსში"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22208,18 +22190,6 @@ msgstr "ჩამაგრების მოხსნა"
 #, fuzzy
 msgid "Unread"
 msgstr "წაუკითხავი"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "წაუკითხავი ბუშტის ფერი"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "წაუკითხავი ბუშტის ფერი ჰექსში"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

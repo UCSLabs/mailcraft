@@ -6,9 +6,7 @@
 
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::Filter;
-use mailcraft_engine::correspondents::{
-    CorrespondentSummary, IdentityMap, default_all_accounts, messages_for, own_addresses, search_all_accounts, summaries,
-};
+use mailcraft_engine::correspondents::{CorrespondentSummary, IdentityMap, default_all_accounts, own_addresses};
 use mailcraft_model::Address;
 use mailcraft_model::correspondents::normalize_address;
 use serde_json::json;
@@ -38,9 +36,16 @@ pub struct MergeDialog {
 
 impl MergeDialog {
     pub fn open(app: &MailApp, key: &str, name: &str, addresses: &[String]) -> Self {
-        let all = summaries(app_session(app), app.session.view.contact_all_accounts, Filter::All, "");
+        let listed = default_all_accounts(&app.session);
+        let scope = if app.session.view.selected_correspondent.as_deref() == Some(key) {
+            app.session.view.selected_correspondent_all_accounts.unwrap_or(listed)
+        } else {
+            listed
+        };
+        let all = app.session.correspondent_rows(scope, Filter::All, "");
         let existing_set: std::collections::HashSet<&str> = addresses.iter().map(String::as_str).collect();
-        let candidates: Vec<(String, String)> = all.into_iter().filter(|c| !existing_set.contains(c.key.as_str())).map(|c| (c.key, c.name)).collect();
+        let candidates: Vec<(String, String)> =
+            all.iter().filter(|c| !existing_set.contains(c.key.as_str())).map(|c| (c.key.clone(), c.name.clone())).collect();
         MergeDialog {
             primary_key: key.to_string(),
             existing_addresses: addresses.to_vec(),
@@ -175,8 +180,8 @@ fn manual_address_set(mb: &mailcraft_model::Mailbox) -> std::collections::HashSe
     mb.correspondent_aliases.iter().flat_map(|g| g.addresses.iter().filter_map(|a| normalize_address(a))).collect()
 }
 
-fn app_session(app: &MailApp) -> &mailcraft_engine::Session {
-    &app.session
+fn has_query(text: &str) -> bool {
+    !text.is_empty() && !mailcraft_model::search::Query::parse(text).is_empty()
 }
 
 /// Messages of `key` the reading pane actually shows: the in-conversation search's matches when it
@@ -185,11 +190,11 @@ fn app_session(app: &MailApp) -> &mailcraft_engine::Session {
 /// (#1907). Clicking a row must select one of these, never a message the pane hides.
 fn pane_message_ids(app: &MailApp, key: &str, all_accounts: bool, filter: Filter, full: bool) -> Vec<mailcraft_model::Id> {
     let in_query = app.chat_pane.search_query.trim();
-    if !in_query.is_empty() {
+    if has_query(in_query) {
         return app.session.correspondent_timeline(key, all_accounts, filter, in_query).1.clone();
     }
     let search = app.session.view.search.trim();
-    if !search.is_empty() && !full {
+    if has_query(search) && !full {
         // The cached timeline is the same one the reading pane asks for: a redraw reuses it
         // instead of rebuilding the conversation's identity map and walking every message (#1907).
         let timeline = app.session.correspondent_timeline_counted(key, all_accounts, filter, search);
@@ -246,51 +251,38 @@ pub fn show_list(app: &mut MailApp, ui: &mut Ui) {
     // Preserve the selected conversation while it still exists in the current folder/search scope
     // (for example, opening its last unread message in the Unread tab). Clear or switch only
     // when it disappears from the active scope.
-    let keep_selected = app.session.view.filter != Filter::All
+    let selected_scope = app.session.view.selected_correspondent_all_accounts.unwrap_or(all_accounts);
+    let keep_selected = (app.session.view.filter != Filter::All || selected_scope != all_accounts)
         && app
             .session
             .view
             .selected_correspondent
             .as_deref()
-            .is_some_and(|k| app.session.correspondent_rows(all_accounts, Filter::All, &app.session.view.search).iter().any(|c| c.key == k));
+            .is_some_and(|k| app.session.correspondent_rows(selected_scope, Filter::All, &app.session.view.search).iter().any(|c| c.key == k));
+    let mut switched = false;
     if list.is_empty() && !keep_selected {
         app.session.view.selected_correspondent = None;
         app.session.view.selected_correspondent_all_accounts = None;
         app.session.sel.clear_messages();
     } else if !keep_selected {
         let valid = app.session.view.selected_correspondent.as_deref().is_some_and(|k| list.iter().any(|c| c.key == k));
-        if !valid {
-            let next_key = list[0].key.clone();
-            let effective_all = search_all_accounts(&app.session, all_accounts, &app.session.view.search);
+        if !valid && let Some(first) = list.first() {
+            switched = true;
+            let next_key = first.key.clone();
             app.session.view.selected_correspondent = Some(next_key.clone());
-            app.session.view.selected_correspondent_all_accounts = Some(effective_all);
-            // A search can take the selected conversation away and leave another row to show. That is
-            // not the owner choosing its mail: showing the first match is enough, and the old
-            // selection must not be replaced with a message no click asked for (#1907). With no
-            // selection there is nothing to check, so the conversation is not built either.
-            if let Some(focus) = app.session.sel.focus() {
-                let ids = pane_message_ids(app, &next_key, effective_all, Filter::All, false);
-                if !ids.contains(&focus) {
-                    app.session.sel.clear_messages();
-                }
-            }
+            app.session.view.selected_correspondent_all_accounts = None;
         }
     }
 
     // The list is drawn even when the reading pane is closed, so the selection is narrowed here,
     // against the same messages the pane would show. Otherwise a search can hide the selected mail
     // with the pane off and leave an ids-less command acting on it (#1907).
-    let narrowing =
-        !app.chat_pane.search_query.trim().is_empty() || !app.session.view.search.trim().is_empty() || app.chat_pane.filter != Filter::All;
+    let narrowing = has_query(&app.chat_pane.search_query) || has_query(&app.session.view.search) || app.chat_pane.filter != Filter::All;
     if !app.session.sel.messages.is_empty()
-        && narrowing
+        && (switched || narrowing)
         && let Some(key) = app.session.view.selected_correspondent.clone()
     {
-        let scope = app
-            .session
-            .view
-            .selected_correspondent_all_accounts
-            .unwrap_or_else(|| search_all_accounts(&app.session, all_accounts, &app.session.view.search));
+        let scope = app.session.view.selected_correspondent_all_accounts.unwrap_or(all_accounts);
         let query = app.session.view.search.trim();
         let full = app.chat_pane.show_full_history_for.as_ref().is_some_and(|(k, q)| k == &key && q == query);
         let ids = pane_message_ids(app, &key, scope, app.chat_pane.filter, full);
@@ -300,7 +292,7 @@ pub fn show_list(app: &mut MailApp, ui: &mut Ui) {
     list_header(app, ui, list.len());
     show_unsearched(app, ui, result.1);
 
-    if !app.session.view.search.trim().is_empty() {
+    if has_query(&app.session.view.search) {
         let count_text = tln!(list.len(), "{n} conversation matching search", "{n} conversations matching search");
         let (sr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         ui.painter().rect_filled(sr.shrink2(vec2(6.0, 2.0)), 4.0, t.selection);
@@ -323,7 +315,7 @@ pub fn show_list(app: &mut MailApp, ui: &mut Ui) {
     if list.is_empty() {
         let r = ui.available_rect_before_wrap();
         ui.expand_to_include_rect(r);
-        let msg = if !app.session.view.search.trim().is_empty() {
+        let msg = if has_query(&app.session.view.search) {
             tl!("Nothing matches the search.")
         } else if app.session.view.filter != Filter::All {
             tl!("Nothing matches this filter.")
@@ -501,13 +493,13 @@ fn correspondent_row(app: &mut MailApp, ui: &mut Ui, item: &CorrespondentSummary
     paint_clipped(ui.painter(), pos2(text_x, rect.min.y + 46.0), snippet_room, &snippet, regular(12.0), t.text_dim);
 
     if resp.clicked() {
-        let effective_all = search_all_accounts(&app.session, default_all_accounts(&app.session), &app.session.view.search);
+        let effective_all = default_all_accounts(&app.session);
         let search = app.session.view.search.trim().to_string();
         let full_shown = app.chat_pane.show_full_history_for.as_ref().is_some_and(|(k, q)| k == &item.key && q == &search);
         let in_query = app.chat_pane.search_query.trim();
-        let narrowed = app.chat_pane.filter != Filter::All || !in_query.is_empty() || (!search.is_empty() && !full_shown);
+        let narrowed = app.chat_pane.filter != Filter::All || has_query(in_query) || (has_query(&search) && !full_shown);
         let shown = pane_message_ids(app, &item.key, effective_all, app.chat_pane.filter, full_shown);
-        let mut params = json!({"key": item.key, "allAccounts": effective_all});
+        let mut params = json!({"key": item.key});
         // A search-narrowed reading pane shows specific messages: select the last of those, not a
         // message the pane hides (#1907).
         if narrowed && let Some(&last) = shown.last() {
@@ -551,15 +543,15 @@ fn correspondent_row(app: &mut MailApp, ui: &mut Ui, item: &CorrespondentSummary
         // The selected conversation's own scope is what the reading pane and its header act on: an
         // explicit choice made when it was opened wins over the list's default, or this menu would
         // mark read across accounts while the pane shows one account (#1907).
-        let listed = search_all_accounts(&app.session, default_all_accounts(&app.session), &app.session.view.search);
+        let listed = default_all_accounts(&app.session);
         let scope = if app.session.view.selected_correspondent.as_deref() == Some(key.as_str()) {
             app.session.view.selected_correspondent_all_accounts.unwrap_or(listed)
         } else {
             listed
         };
-        let (_, all_ids) = messages_for(&app.session, &key, scope, Filter::Unread, "");
-        if !all_ids.is_empty() && ui.button(tl!("Mark All as Read")).clicked() {
-            let _ = app.run("mail.markRead", json!({"ids": all_ids}));
+        let unread = app.session.correspondent_timeline(&key, scope, Filter::Unread, "");
+        if !unread.1.is_empty() && ui.button(tl!("Mark All as Read")).clicked() {
+            let _ = app.run("mail.markRead", json!({"ids": unread.1}));
             ui.close();
         }
     });
@@ -593,11 +585,7 @@ pub fn show_reading(app: &mut MailApp, ui: &mut Ui) {
         return;
     };
 
-    let all_accounts = app
-        .session
-        .view
-        .selected_correspondent_all_accounts
-        .unwrap_or_else(|| search_all_accounts(&app.session, default_all, &app.session.view.search));
+    let all_accounts = app.session.view.selected_correspondent_all_accounts.unwrap_or(default_all);
     let in_filter = app.chat_pane.filter;
     let in_query = app.chat_pane.search_query.clone();
     let timeline = app.session.correspondent_timeline_counted(&key, all_accounts, in_filter, &in_query);
@@ -628,12 +616,12 @@ pub fn show_reading(app: &mut MailApp, ui: &mut Ui) {
     }
 
     // When a global Mail search matched specific messages (such as an older subject outside the
-    // default 50-message tail), surface those matching messages first with a one-click option to
+    // default 10-message tail), surface those matching messages first with a one-click option to
     // view the full conversation; if the search matched only the correspondent name/email, show full history.
     let global_query = app.session.view.search.trim().to_string();
     let force_full = app.chat_pane.show_full_history_for.as_ref().is_some_and(|(k, q)| k == &summary.key && q == &global_query);
     let hits;
-    let timeline_ids: &[mailcraft_model::Id] = if !global_query.is_empty() && in_query.trim().is_empty() && !force_full {
+    let timeline_ids: &[mailcraft_model::Id] = if has_query(&global_query) && !has_query(&in_query) && !force_full {
         hits = app.session.correspondent_timeline_counted(&summary.key, all_accounts, in_filter, &global_query);
         show_unsearched(app, ui, hits.1);
         let hit_ids = &hits.0.1;
@@ -685,13 +673,13 @@ pub fn show_reading(app: &mut MailApp, ui: &mut Ui) {
     let sum_email = summary.primary_email.clone();
     let sum_addrs = summary.addresses.clone();
 
-    show_timeline(app, ui, header, timeline_ids, all_accounts, move |app, ui| {
+    show_timeline(app, ui, header, timeline_ids, move |app, ui| {
         if has_unread {
             let mark_btn = crate::widgets::icon_text_button(ui, "markAllRead", tl!("Mark All Read"), true);
             app.hit.add("contactMarkAllRead", 0, mark_btn.rect);
             if mark_btn.clicked() {
-                let (_, unread_ids) = messages_for(&app.session, &sum_key, all_accounts, Filter::Unread, "");
-                let _ = app.run("mail.markRead", json!({"ids": unread_ids}));
+                let unread = app.session.correspondent_timeline(&sum_key, all_accounts, Filter::Unread, "");
+                let _ = app.run("mail.markRead", json!({"ids": unread.1}));
             }
         }
         let merge_btn = crate::widgets::icon_button(ui, "mergeContacts", tl!("Merge addresses…"), 16.0, true);

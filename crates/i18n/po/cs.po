@@ -3490,11 +3490,6 @@ msgstr "Znaky (včetně mezer)"
 msgid "Chart"
 msgstr "Graf"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "Barvy bublin konverzace"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4844,7 +4839,7 @@ msgid "Decrypt Again"
 msgstr "Znovu dešifrovat"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Výchozí"
@@ -15017,12 +15012,6 @@ msgstr "Povinné"
 msgid "Resend Message"
 msgstr "Znovu odeslat zprávu"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "Obnovit"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15729,6 +15718,11 @@ msgstr "Snímek obrazovky"
 msgid "Scripts and agents"
 msgstr "Skripty a agenti"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "Posunout dolů"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16018,18 +16012,6 @@ msgstr "Před náhledem přílohy vyberte zprávu."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Vyberte nejvýše {n} zpráv, ze kterých se chcete odhlásit."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "Barva vybrané bubliny"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "Barva vybrané bubliny jako hex"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22253,18 +22235,6 @@ msgstr "Odepnout"
 #, fuzzy
 msgid "Unread"
 msgstr "Nepřečtené"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "Barva nepřečtené bubliny"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "Barva nepřečtené bubliny jako hex"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

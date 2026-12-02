@@ -3494,11 +3494,6 @@ msgstr "Znaki (s presledki)"
 msgid "Chart"
 msgstr "Grafikon"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "Barve pogovornih mehurčkov"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4845,7 +4840,7 @@ msgid "Decrypt Again"
 msgstr "Znova dešifriraj"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Privzeto"
@@ -15015,11 +15010,6 @@ msgstr "Obvezno"
 msgid "Resend Message"
 msgstr "Znova pošlji sporočilo"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Reset"
-msgstr "Ponastavi"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15728,6 +15718,11 @@ msgstr "Posnetek zaslona"
 msgid "Scripts and agents"
 msgstr "Skripti in agenti"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "Pomakni se na dno"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16012,16 +16007,6 @@ msgstr "Pred predogledom priloge izberite sporočilo."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Izberite največ {n} sporočil za odjavo."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Selected bubble colour"
-msgstr "Barva izbranega mehurčka"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Selected bubble colour as hex"
-msgstr "Barva izbranega mehurčka v šestnajstiški obliki"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22262,16 +22247,6 @@ msgstr "Odpni"
 #, fuzzy
 msgid "Unread"
 msgstr "Neprebrano"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Unread bubble colour"
-msgstr "Barva neprebranega mehurčka"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Unread bubble colour as hex"
-msgstr "Barva neprebranega mehurčka v šestnajstiški obliki"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

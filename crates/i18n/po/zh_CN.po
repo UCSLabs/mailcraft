@@ -3484,11 +3484,6 @@ msgstr "字符（带空格）"
 msgid "Chart"
 msgstr "图表"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "聊天气泡颜色"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4838,7 +4833,7 @@ msgid "Decrypt Again"
 msgstr "再次解密"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "默认"
@@ -14968,12 +14963,6 @@ msgstr "必填"
 msgid "Resend Message"
 msgstr "重新发送邮件"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "重置"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15676,6 +15665,11 @@ msgstr "截图"
 msgid "Scripts and agents"
 msgstr "脚本与智能体"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "滚动到底部"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15965,18 +15959,6 @@ msgstr "请先选择邮件，再预览其附件。"
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "一次最多选择 {n} 封邮件来退订。"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "选中气泡边框颜色"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "选中气泡边框颜色（十六进制）"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22150,18 +22132,6 @@ msgstr "取消固定"
 #, fuzzy
 msgid "Unread"
 msgstr "未读"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "未读气泡边框颜色"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "未读气泡边框颜色（十六进制）"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

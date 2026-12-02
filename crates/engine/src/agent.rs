@@ -452,7 +452,6 @@ const SAFE: &[&str] = &[
     "ui.dialog",
     "ui.closeDialog",
     "ui.theme",
-    "ui.chatColors",
     "ui.spelling",
     // Ignore All: kept until MailCraft quits, never saved.
     "ui.dictionary.ignore",

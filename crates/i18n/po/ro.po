@@ -3490,11 +3490,6 @@ msgstr "Caractere (cu spații)"
 msgid "Chart"
 msgstr "Diagramă"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "Culorile bulelor de conversație"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4844,7 +4839,7 @@ msgid "Decrypt Again"
 msgstr "Decriptare din nou"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Implicit"
@@ -15015,12 +15010,6 @@ msgstr "Obligatoriu"
 msgid "Resend Message"
 msgstr "Retrimitere mesaj"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "Resetare"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15727,6 +15716,11 @@ msgstr "Captură de ecran"
 msgid "Scripts and agents"
 msgstr "Scripturi și agenți"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "Derulează până la final"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16016,18 +16010,6 @@ msgstr "Selectați mesajul înainte de a-i previzualiza atașamentul."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Selectați cel mult {n} mesaje pentru dezabonare."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "Culoarea balonului selectat"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "Culoarea balonului selectat în hex"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22251,18 +22233,6 @@ msgstr "Anulează fixarea"
 #, fuzzy
 msgid "Unread"
 msgstr "Necitit"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "Culoarea baloanelor necitite"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "Culoarea baloanelor necitite în hex"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

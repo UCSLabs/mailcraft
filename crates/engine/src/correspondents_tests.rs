@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 use crate::correspondents::{messages_for, paginate_latest, summaries};
 use crate::{CmdError, Filter, Session};
 
+thread_local! {
+    pub(crate) static TIMELINE_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn ts(day: u8, hour: u8, min: u8) -> i64 {
     DateTime::new(Date::new(2026, 11, day).unwrap(), hour, min, 0).unwrap().to_timestamp(0)
 }
@@ -327,7 +331,7 @@ fn selection_scope_identity_resolution_custom_folders_and_mailbox_replace() {
 }
 
 #[test]
-fn review_regressions_focus_unified_scope_dates_and_undo() {
+fn review_regressions_focus_unified_scope_and_dates() {
     let mut s = test_session();
     let acc1 = s.mailbox.accounts[0].id;
     let acc2 = s.mailbox.accounts[1].id;
@@ -390,25 +394,6 @@ fn review_regressions_focus_unified_scope_dates_and_undo() {
     assert!(err.to_string().contains("no conversation"));
     run(&mut s, "folder.select", json!({"id": inbox1}));
 
-    // M4: `Scope::Everywhere` lets grouped search find Archive-only correspondents from Inbox.
-    add_msg(
-        &mut s.mailbox,
-        archive1,
-        ("Archive Only", "archonly@example.org"),
-        &[("Avery", "avery@example.org")],
-        "Deep Archive Secret",
-        ts(24, 7, 0),
-        "secret",
-        true,
-    );
-    s.view.folder = inbox1;
-    s.view.scope = crate::Scope::Folder;
-    assert!(summaries(&s, false, Filter::All, "Secret").is_empty());
-    s.view.scope = crate::Scope::Everywhere;
-    let found = summaries(&s, false, Filter::All, "Secret");
-    assert_eq!(found.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["archonly@example.org"]);
-    s.view.scope = crate::Scope::Folder;
-
     // m2: Relative dates (`received:today`) bind to session clock/week_start in both summaries and messages_for.
     add_msg(
         &mut s.mailbox,
@@ -424,75 +409,13 @@ fn review_regressions_focus_unified_scope_dates_and_undo() {
     assert!(today_sum.iter().any(|c| c.key == "today@example.org"));
     let (_, today_ids) = messages_for(&s, "today@example.org", false, Filter::All, "received:today");
     assert_eq!(today_ids.len(), 1);
-
-    // m1: Merging `z@example.org` with empty `a@example.org`, then undoing recovers `z@example.org` selection.
-    add_msg(&mut s.mailbox, inbox1, ("Zed", "z@example.org"), &[("Avery", "avery@example.org")], "Zed Note", ts(24, 6, 0), "zed", true);
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "z@example.org"}));
-    run(&mut s, "mail.mergeCorrespondents", json!({"addresses": ["z@example.org", "a@example.org"]}));
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("a@example.org"));
-    assert!(s.undo());
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("z@example.org"));
-    let restored = run(&mut s, "mail.correspondentMessages", json!({}));
-    assert_eq!(restored["total"], 1);
-    assert!(s.redo());
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("a@example.org"));
-}
-
-#[test]
-fn task_history_keeps_the_conversation_opened_after_the_task_edit() {
-    let mut s = test_session();
-    s.view.contact_conversations = true;
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "peter@example.org", "allAccounts": true, "markRead": false}));
-    run(&mut s, "tasks.new", json!({"title": "Call Peter"}));
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "peter.alt@example.org", "allAccounts": false, "markRead": false}));
-    let messages = s.sel.messages.clone();
-    assert!(!messages.is_empty());
-    for redo in [false, true] {
-        assert!(if redo { s.redo() } else { s.undo() });
-        assert_eq!(s.view.selected_correspondent.as_deref(), Some("peter.alt@example.org"));
-        assert_eq!(s.view.selected_correspondent_all_accounts, Some(false));
-        assert_eq!(s.sel.messages, messages);
-    }
-}
-
-#[test]
-fn correspondent_history_restores_an_empty_selection_and_redoes_the_later_pick() {
-    let mut s = test_session();
-    s.view.contact_conversations = true;
-    s.sel.clear_messages();
-    run(&mut s, "mail.mergeCorrespondents", json!({"addresses": ["peter@example.org", "peter.alt@example.org"]}));
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "peter.alt@example.org", "allAccounts": true, "markRead": false}));
-    let messages = s.sel.messages.clone();
-    assert!(!messages.is_empty());
-    assert!(s.undo());
-    assert_eq!(s.view.selected_correspondent, None);
-    assert_eq!(s.view.selected_correspondent_all_accounts, None);
-    assert!(s.sel.messages.is_empty());
-    assert!(s.redo());
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("peter.alt@example.org"));
-    assert_eq!(s.view.selected_correspondent_all_accounts, Some(true));
-    assert_eq!(s.sel.messages, messages);
-}
-
-#[test]
-fn unmerge_undo_restores_the_group_message_and_redo_restores_later_navigation() {
-    let mut s = test_session();
-    s.view.contact_conversations = true;
-    run(&mut s, "mail.mergeCorrespondents", json!({"addresses": ["peter@example.org", "peter.alt@example.org"]}));
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "peter@example.org", "allAccounts": true, "markRead": false}));
-    let group_messages = s.sel.messages.clone();
-    run(&mut s, "mail.unmergeCorrespondent", json!({"address": "peter@example.org"}));
-    run(&mut s, "mail.selectCorrespondent", json!({"key": "bob.home@example.org", "allAccounts": false, "markRead": false}));
-    let bob_messages = s.sel.messages.clone();
-    assert_ne!(group_messages, bob_messages);
-    assert!(s.undo());
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("peter.alt@example.org"));
-    assert_eq!(s.view.selected_correspondent_all_accounts, Some(true));
-    assert_eq!(s.sel.messages, group_messages);
-    assert!(s.redo());
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("bob.home@example.org"));
-    assert_eq!(s.view.selected_correspondent_all_accounts, Some(false));
-    assert_eq!(s.sel.messages, bob_messages);
+    let key = "today@example.org";
+    let has_row = |s: &Session| s.correspondent_rows(false, Filter::All, "received:today").iter().any(|row| row.key == key);
+    assert!(has_row(&s));
+    assert_eq!(s.correspondent_timeline(key, false, Filter::All, "received:today").1, today_ids);
+    s.clock.now = Some(ts(25, 9, 0));
+    assert!(!has_row(&s));
+    assert!(s.correspondent_timeline(key, false, Filter::All, "received:today").1.is_empty());
 }
 
 #[test]
@@ -527,8 +450,13 @@ fn review_search_scopes_identity_and_selection_agree() {
     let keywords = summaries(&s, false, Filter::All, "received:today");
     assert!(!keywords.iter().any(|c| c.key == "keyword@example.org"));
 
-    // A folder search from Sent Items stays in Sent Items: an Outbox-only hit is not part of it.
-    add_msg(&mut s.mailbox, outbox1, ("Outbox Only", "outbox@example.org"), &[owner], "Outbox only note", ts(23, 10, 0), "queued", false);
+    // The normal outgoing list contains the queued message, while searches of Sent Items exclude it.
+    let queued = ("Outbox Only", "outbox@example.org");
+    add_msg(&mut s.mailbox, outbox1, owner, &[queued], "Outbox only note", ts(23, 10, 0), "queued", false);
+    s.view.folder = sent1;
+    assert!(summaries(&s, false, Filter::All, "").iter().any(|row| row.key == queued.1));
+    s.view.folder = outbox1;
+    assert!(summaries(&s, false, Filter::All, "Outbox only").iter().any(|row| row.key == queued.1));
     s.view.folder = sent1;
     assert!(summaries(&s, false, Filter::All, "Outbox only").is_empty());
     s.view.scope = crate::Scope::Subfolders;
@@ -573,48 +501,8 @@ fn review_search_scopes_identity_and_selection_agree() {
     let everywhere = run(&mut s, "mail.contactConversations", json!({"allAccounts": true}));
     assert!(everywhere["conversations"].as_array().unwrap().iter().any(|c| c["key"] == "acc2only@example.org"));
     run(&mut s, "folder.select", json!({"id": inbox1}));
-    s.view.scope = crate::Scope::Everywhere;
-    s.view.search.clear();
-
-    // Selecting a row found only through an Everywhere search keeps that search's scope, so the
-    // implicit conversation command finds it with All Accounts off.
-    s.view.contact_all_accounts = false;
-    s.view.search = "Second account note".into();
-    run(&mut s, "view.contactConversations", json!({"value": true}));
-    assert_eq!(s.view.selected_correspondent.as_deref(), Some("acc2only@example.org"));
-    assert_eq!(s.view.selected_correspondent_all_accounts, Some(true));
-    let implicit = run(&mut s, "mail.correspondentMessages", json!({}));
-    assert_eq!(implicit["total"], 1);
-    // Editing the Everywhere query invalidates the stored scope but not the selected row: the
-    // implicit conversation command must use the same search-aware fallback as the reading pane,
-    // or the pane shows a message the command says is not there.
-    run(&mut s, "view.search", json!({"query": "Second account"}));
-    assert_eq!(s.view.selected_correspondent_all_accounts, None);
-    assert_eq!(s.view.scope, crate::Scope::Everywhere);
-    let edited = run(&mut s, "mail.correspondentMessages", json!({"query": "Second account"}));
-    assert_eq!(edited["total"], 1);
-    // The fallback is only a default: a caller that says All Accounts off is still obeyed.
-    let narrow = s.run("mail.correspondentMessages", &json!({"query": "Second account", "allAccounts": false}));
-    assert!(narrow.is_err());
-    // Deleting the last character in the box sends an empty query through `view.search`, not
-    // `view.clearSearch`: the borrowed scope must go the same way.
-    run(&mut s, "view.search", json!({"query": ""}));
-    assert_eq!(s.view.selected_correspondent_all_accounts, None);
-    // A different search has not found this conversation either.
-    s.view.selected_correspondent_all_accounts = Some(true);
-    s.view.search = "Second account note".into();
-    run(&mut s, "view.search", json!({"query": "Second"}));
-    assert_eq!(s.view.selected_correspondent_all_accounts, None);
-    // Clearing the search takes the borrowed cross-account scope with it: the reading pane and its
-    // header commands go back to the account in view instead of staying on the answer's accounts.
-    s.view.selected_correspondent_all_accounts = Some(true);
-    s.view.search = "Second account note".into();
-    s.view.scope = crate::Scope::Everywhere;
-    run(&mut s, "view.clearSearch", json!({}));
-    assert_eq!(s.view.selected_correspondent_all_accounts, None);
-    assert_eq!(s.view.scope, crate::Scope::Folder);
-    s.view.search.clear();
     s.view.scope = crate::Scope::Folder;
+    s.view.search.clear();
 
     // A contact card naming the owner first is not this conversation's primary address.
     s.mailbox.add_contact(Contact {
@@ -663,6 +551,7 @@ fn review_search_scopes_identity_and_selection_agree() {
     // hidden message read.
     s.prefs.mark_read_on_open = true;
     let silent = add_msg(&mut s.mailbox, inbox1, ("Silent", "silent@example.org"), &[owner], "Silent note", ts(23, 12, 50), "shh", false);
+    s.mailbox_changed();
     run(&mut s, "mail.selectCorrespondent", json!({"key": "silent@example.org", "markRead": false}));
     assert!(!s.mailbox.message(silent).expect("silent message").read);
 
@@ -787,4 +676,123 @@ fn a_plain_address_list_over_the_limit_is_refused_with_the_plain_error() {
     assert!(matches!(error, CmdError::Params(_)), "a plain count error is a parameter error: {error:?}");
     assert!(error.to_string().contains("expected 2 to 50 addresses"), "one address keeps the plain error: {error}");
     assert!(s.mailbox.correspondent_aliases.is_empty(), "a refused merge creates no group");
+}
+
+#[test]
+fn cached_correspondent_rows_follow_search_accounts_folder_and_sort() {
+    let mut s = test_session();
+    let inbox = s.view.folder;
+    let sent = s.mailbox.folder_of_kind(s.mailbox.accounts[0].id, FolderKind::Sent).unwrap();
+    let work = s.mailbox.folder_of_kind(s.mailbox.accounts[1].id, FolderKind::Inbox).unwrap();
+    let owner = ("Avery", "avery@example.org");
+    let first = ("First", "first@example.org");
+    let second = ("Second", "second@example.org");
+    let archived = ("Archived", "archive-probe@example.org");
+    let nested = ("Nested", "nested-probe@example.org");
+    let acc = s.mailbox.accounts[0].id;
+    let child = s.mailbox.add_folder(acc, Some(inbox), "Nested inbox").unwrap();
+    add_msg(&mut s.mailbox, child, nested, &[owner], "Cache probe", ts(17, 8, 0), "", true);
+    let archive = s.mailbox.folder_of_kind(s.mailbox.accounts[0].id, FolderKind::Archive).unwrap();
+    add_msg(&mut s.mailbox, archive, archived, &[owner], "Cache probe", ts(22, 8, 0), "", true);
+    let early = add_msg(&mut s.mailbox, inbox, first, &[owner], "Cache probe", ts(18, 8, 0), "", true);
+    let reply = add_msg(&mut s.mailbox, sent, owner, &[first], "Cache probe", ts(19, 8, 0), "", true);
+    add_msg(&mut s.mailbox, inbox, second, &[owner], "Cache probe", ts(20, 8, 0), "", true);
+    add_msg(&mut s.mailbox, work, ("Work", "work@example.org"), &[owner], "Cache probe", ts(21, 8, 0), "", true);
+    let keys = |s: &Session, all| s.correspondent_rows(all, Filter::All, &s.view.search).iter().map(|r| r.key.clone()).collect::<Vec<_>>();
+    assert!(!keys(&s, false).iter().any(|key| key == "work@example.org"));
+    assert!(keys(&s, true).iter().any(|key| key == "work@example.org"));
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"folder"}));
+    assert_eq!(keys(&s, true), [second.1, first.1]);
+    assert_eq!(keys(&s, false), [second.1, first.1]);
+    let warm = s.correspondent_rows(false, Filter::All, &s.view.search);
+    assert!(std::sync::Arc::ptr_eq(&warm, &s.correspondent_rows(false, Filter::All, &s.view.search)));
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"subfolders"}));
+    assert_eq!(keys(&s, false), [second.1, first.1, nested.1]);
+    assert_eq!(keys(&s, true), [second.1, first.1, nested.1]);
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"mailbox"}));
+    assert_eq!(keys(&s, false), [archived.1, second.1, first.1, nested.1]);
+    assert_eq!(keys(&s, true), [archived.1, second.1, first.1, nested.1]);
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"everywhere"}));
+    let all = crate::correspondents::default_all_accounts(&s);
+    assert!(all);
+    assert_eq!(keys(&s, all), [archived.1, "work@example.org", second.1, first.1, nested.1]);
+    let everywhere = run(&mut s, "mail.contactConversations", json!({"allAccounts":false}));
+    assert_eq!(everywhere["allAccounts"], true);
+    assert!(everywhere["conversations"].as_array().unwrap().iter().any(|row| row["key"] == "work@example.org"));
+    assert_eq!(s.correspondent_timeline(first.1, false, Filter::All, "").1, [early, reply]);
+    run(&mut s, "view.reverseSort", json!({}));
+    assert_eq!(keys(&s, all), [nested.1, first.1, second.1, "work@example.org", archived.1]);
+    assert_eq!(s.correspondent_timeline(first.1, false, Filter::All, "").1, [early, reply]);
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"folder"}));
+    assert_eq!(keys(&s, false), [first.1, second.1]);
+    run(&mut s, "folder.select", json!({"id":sent}));
+    run(&mut s, "view.search", json!({"query":"Cache probe", "scope":"folder"}));
+    assert_eq!(keys(&s, false), [first.1]);
+    run(&mut s, "view.search", json!({"query":"unrelated text", "scope":"everywhere"}));
+    let explicit = run(&mut s, "mail.contactConversations", json!({"query":"Cache probe"}));
+    assert!(explicit["conversations"].as_array().unwrap().iter().any(|row| row["key"] == "work@example.org"));
+}
+
+#[test]
+fn warm_timeline_keeps_sent_selection_until_deleted() {
+    let mut s = test_session();
+    let inbox = s.view.folder;
+    let sent = s.mailbox.folder_of_kind(s.mailbox.accounts[0].id, FolderKind::Sent).unwrap();
+    let key = "peter@example.org";
+    s.prefs.mark_read_on_open = false;
+    s.view.contact_conversations = true;
+    s.view.selected_correspondent = Some(key.into());
+    s.view.selected_correspondent_all_accounts = Some(false);
+    let warm = s.correspondent_timeline(key, false, Filter::All, "");
+    let incoming = warm.1.iter().copied().find(|id| s.mailbox.message(*id).unwrap().folder == inbox).unwrap();
+    let builds = TIMELINE_BUILDS.get();
+    run(&mut s, "mail.select", json!({"id":incoming}));
+    assert_eq!(s.sel.messages, [incoming]);
+    assert_eq!(TIMELINE_BUILDS.get(), builds, "selecting a message should reuse the warm timeline");
+    let reply = warm.1.iter().copied().find(|id| s.mailbox.message(*id).unwrap().folder == sent).unwrap();
+    run(&mut s, "mail.selectCorrespondent", json!({"key":key, "messageId":reply, "markRead":false}));
+    assert_eq!(s.sel.messages, [reply]);
+    assert_eq!(s.view.folder, inbox);
+    run(&mut s, "mail.delete", json!({}));
+    assert!(!s.sel.messages.contains(&reply));
+    assert!(!s.correspondent_timeline(key, false, Filter::All, "").1.contains(&reply));
+    assert!(s.correspondent_timeline(key, false, Filter::All, "").1.iter().any(|id| warm.1.contains(id)));
+}
+
+#[test]
+fn ordinary_contact_selection_follows_everywhere_and_clear_search() {
+    let mut s = test_session();
+    let key = "peter@example.org";
+    let work = s.mailbox.folder_of_kind(s.mailbox.accounts[1].id, FolderKind::Inbox).unwrap();
+    let other = s.mailbox.messages.values().find(|m| m.folder == work && m.from.email == key).unwrap().id;
+    let includes_other =
+        |s: &mut Session| run(s, "mail.correspondentMessages", json!({}))["messages"].as_array().unwrap().iter().any(|m| m["id"] == other);
+    run(&mut s, "view.contactConversations", json!({"value":true}));
+    run(&mut s, "mail.selectCorrespondent", json!({"key":key,"markRead":false}));
+    assert!(!includes_other(&mut s));
+    run(&mut s, "view.search", json!({"query":"Peter","scope":"everywhere"}));
+    assert!(includes_other(&mut s));
+    run(&mut s, "mail.selectCorrespondent", json!({"key":key,"messageId":other,"markRead":false}));
+    run(&mut s, "view.clearSearch", json!({}));
+    assert!(!includes_other(&mut s));
+    assert!(!s.sel.messages.contains(&other));
+}
+
+#[test]
+fn undoing_alias_changes_follows_the_focused_message() {
+    let mut s = test_session();
+    let key = "peter@example.org";
+    let alias = "a-no-mail@example.org";
+    run(&mut s, "view.contactConversations", json!({"value":true}));
+    run(&mut s, "mail.selectCorrespondent", json!({"key":key,"markRead":false}));
+    let focus = s.sel.focus().unwrap();
+    run(&mut s, "mail.mergeCorrespondents", json!({"addresses":[alias,key]}));
+    assert_eq!(s.view.selected_correspondent.as_deref(), Some(alias));
+    assert!(s.undo());
+    assert_eq!(s.view.selected_correspondent.as_deref(), Some(key));
+    assert_eq!(s.sel.focus(), Some(focus));
+    assert!(run(&mut s, "mail.correspondentMessages", json!({}))["messages"].as_array().unwrap().iter().any(|m| m["id"] == focus));
+    assert!(s.redo());
+    assert_eq!(s.view.selected_correspondent.as_deref(), Some(alias));
+    assert_eq!(s.sel.focus(), Some(focus));
 }

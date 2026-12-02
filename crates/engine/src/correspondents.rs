@@ -91,16 +91,14 @@ pub fn is_outgoing(mb: &Mailbox, m: &Message, own: &HashSet<String>) -> bool {
     normalize_address(&m.from.email).is_some_and(|addr| own.contains(&addr))
 }
 
-/// Default `allAccounts` scope for correspondent views when not explicitly overridden: enabled
-/// either by the owner's All Accounts toggle or by an active Unified folder view (#1907).
+/// Account scope inherited by a conversation opened from the active list.
 pub fn default_all_accounts(s: &Session) -> bool {
-    s.view.contact_all_accounts || crate::unified::of(s).is_some()
+    search_all_accounts(s, s.view.contact_all_accounts || crate::unified::of(s).is_some(), &s.view.search)
 }
 
-/// Effective `allAccounts` scope when opening a correspondent from `summaries` with `query_str`:
-/// expands across accounts when `Scope::Everywhere` is active for a non-empty search.
-pub fn search_all_accounts(s: &Session, all_accounts: bool, query_str: &str) -> bool {
-    all_accounts || (!query_str.trim().is_empty() && s.view.scope == crate::Scope::Everywhere)
+/// A non-empty Everywhere search includes all accounts even when the folder view shows only one.
+pub fn search_all_accounts(s: &Session, all_accounts: bool, query: &str) -> bool {
+    all_accounts || (s.view.scope == crate::Scope::Everywhere && !Query::parse(query).is_empty())
 }
 
 /// Folders eligible for contact-based aggregation: excludes Deleted Items, Junk E-mail, and their
@@ -109,13 +107,6 @@ pub fn eligible_folders(s: &Session, all_accounts: bool) -> HashSet<Id> {
     let mb = &s.mailbox;
     let accounts: HashSet<Id> =
         if all_accounts { mb.accounts.iter().map(|a| a.id).collect() } else { mb.folder(s.view.folder).map(|f| f.account).into_iter().collect() };
-    eligible_folders_of(s, &accounts)
-}
-
-/// [`eligible_folders`] for exactly `accounts`: every folder of theirs except Deleted Items, Junk
-/// E-mail, and their subfolders.
-fn eligible_folders_of(s: &Session, accounts: &HashSet<Id>) -> HashSet<Id> {
-    let mb = &s.mailbox;
     let excluded: HashSet<Id> = mb
         .folders
         .iter()
@@ -326,6 +317,32 @@ fn message_correspondents(
     (outgoing, out)
 }
 
+/// A merge or split changes canonical addresses. Follow the focused mail across that change.
+pub(crate) fn reconcile_alias_selection(s: &mut Session) {
+    let Some(selected) = s.view.selected_correspondent.as_deref() else { return };
+    let own = own_addresses(&s.mailbox);
+    let identities = IdentityMap::build(&s.mailbox, &own);
+    let resolved = identities.resolve(selected);
+    let next = s.sel.focus().and_then(|id| s.mailbox.message(id)).and_then(|m| {
+        let outgoing = s.mailbox.folder(m.folder).is_some_and(|f| outgoing_folder(f.kind));
+        let (_, contacts) = message_correspondents(outgoing, m, &own, &identities);
+        if contacts.iter().any(|(key, _, _)| key == &resolved) {
+            Some(resolved)
+        } else if contacts.len() == 1 {
+            contacts.into_iter().next().map(|(key, _, _)| key)
+        } else {
+            None
+        }
+    });
+    if next.is_none() {
+        s.view.selected_correspondent_all_accounts = None;
+        if s.view.contact_conversations {
+            s.sel.clear_messages();
+        }
+    }
+    s.view.selected_correspondent = next;
+}
+
 /// Whether `m` matches the active list `Filter`.
 fn matches_filter(m: &Message, filter: Filter, own: &HashSet<String>) -> bool {
     match filter {
@@ -411,18 +428,17 @@ enum ListScope {
 }
 
 impl ListScope {
-    fn contains_folder(&self, folder: Id) -> bool {
-        match self {
-            ListScope::Incoming(folders) | ListScope::Outgoing(folders) | ListScope::Any(folders) => folders.contains(&folder),
+    fn for_folder(kind: Option<FolderKind>, folders: HashSet<Id>) -> Self {
+        match kind {
+            Some(FolderKind::Inbox) => Self::Incoming(folders),
+            Some(FolderKind::Sent | FolderKind::Outbox) => Self::Outgoing(folders),
+            _ => Self::Any(folders),
         }
     }
 
-    /// The same direction, over `folders` instead of the ones the list has.
-    fn with_folders(self, folders: HashSet<Id>) -> ListScope {
+    fn contains_folder(&self, folder: Id) -> bool {
         match self {
-            ListScope::Incoming(_) => ListScope::Incoming(folders),
-            ListScope::Outgoing(_) => ListScope::Outgoing(folders),
-            ListScope::Any(_) => ListScope::Any(folders),
+            ListScope::Incoming(folders) | ListScope::Outgoing(folders) | ListScope::Any(folders) => folders.contains(&folder),
         }
     }
 
@@ -481,62 +497,40 @@ fn list_scope(s: &Session, all_accounts: bool) -> ListScope {
     let eligible = eligible_folders(s, all_accounts);
     folders.retain(|id| eligible.contains(id));
 
-    match active_kind {
-        Some(FolderKind::Inbox) => ListScope::Incoming(folders),
-        Some(FolderKind::Sent | FolderKind::Outbox) => ListScope::Outgoing(folders),
-        _ => ListScope::Any(folders),
-    }
-}
-
-fn search_list_scope(s: &Session, all_accounts: bool, needle: &str) -> ListScope {
-    let base = list_scope(s, all_accounts);
-    if needle.is_empty() {
-        return base;
-    }
-    // The folders a search of the mail list looks in (#493), the same ones the correspondent view
-    // reads: the folder in view, or with every account's folder of a kind shown, theirs (#625).
-    let mb = &s.mailbox;
-    // Deleted and Junk never become correspondents, even with their folder in view: the reading
-    // pane below excludes them, and a row that opens on nothing is worse than no row (#1907).
-    let excluded: HashSet<Id> =
-        mb.folders.iter().filter(|f| matches!(f.kind, FolderKind::Deleted | FolderKind::Junk)).flat_map(|f| mb.subtree(f.id)).collect();
-    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]).into_iter().filter(|f| !excluded.contains(f)).collect();
-    // `allAccounts: false` narrows a unified view to its anchor account (#1907): a search of a
-    // folder, its subfolders, or the mailbox in view cannot list what the account scope leaves out.
-    // Everywhere is the one scope that is every mailbox by name, and stays so.
-    let eligible = eligible_folders(s, all_accounts);
-    match s.view.scope {
-        crate::Scope::Folder => base.with_folders(here.into_iter().filter(|f| eligible.contains(f)).collect()),
-        crate::Scope::Subfolders => {
-            base.with_folders(here.iter().flat_map(|f| mb.subtree(*f)).filter(|f| !excluded.contains(f) && eligible.contains(f)).collect())
-        }
-        crate::Scope::Mailbox => {
-            // The mailbox in view: the folder's account, or the accounts of every account's
-            // folders shown. Everywhere is every account regardless of the All Accounts switch.
-            let accounts: HashSet<Id> = match crate::unified::in_view(s) {
-                Some(listed) => listed.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect(),
-                None => mb.folder(s.view.folder).map(|f| f.account).into_iter().collect(),
-            };
-            ListScope::Any(eligible_folders_of(s, &accounts).into_iter().filter(|f| eligible.contains(f)).collect())
-        }
-        crate::Scope::Everywhere => ListScope::Any(eligible_folders(s, true)),
-    }
+    ListScope::for_folder(active_kind, folders)
 }
 
 /// All correspondent conversations matching `filter` and `query_str`, sorted by latest
 /// communication time (`s.view.sort_descending`).
 pub fn summaries(s: &Session, all_accounts: bool, filter: Filter, query_str: &str) -> Vec<CorrespondentSummary> {
-    summaries_counted(s, all_accounts, filter, query_str).0
+    summaries_counted(s, all_accounts, filter, query_str, s.today()).0
 }
 
-pub(crate) fn summaries_counted(s: &Session, all_accounts: bool, filter: Filter, query_str: &str) -> (Vec<CorrespondentSummary>, usize) {
+pub(crate) fn summaries_counted(
+    s: &Session,
+    all_accounts: bool,
+    filter: Filter,
+    query_str: &str,
+    today: mailcraft_time::Date,
+) -> (Vec<CorrespondentSummary>, usize) {
     let mb = &s.mailbox;
     let own = own_addresses(mb);
     let id_map = IdentityMap::build(mb, &own);
     let needle = query_str.trim();
-    let scope = search_list_scope(s, all_accounts, needle);
-    let today = s.today();
     let query = Query::parse(query_str).on(today, s.prefs.week_start);
+    let scope = if query.is_empty() {
+        list_scope(s, all_accounts)
+    } else {
+        let (everywhere, searched) = crate::list::folders_for_scope(s, s.view.scope);
+        let mut folders = eligible_folders(s, everywhere || all_accounts);
+        folders.retain(|id| searched.contains(id) != everywhere);
+        match s.view.scope {
+            crate::Scope::Folder | crate::Scope::Subfolders => {
+                ListScope::for_folder(crate::unified::of(s).or_else(|| mb.folder(s.view.folder).map(|f| f.kind)), folders)
+            }
+            _ => ListScope::Any(folders),
+        }
+    };
     let mut unsearched = 0usize;
     let decided = if query.is_empty() {
         Arc::default()
@@ -558,7 +552,7 @@ pub(crate) fn summaries_counted(s: &Session, all_accounts: bool, filter: Filter,
         let ts = when(m);
         let hit = decided.answers.get(&m.id).copied().flatten();
         unsearched += usize::from(!query.is_empty() && hit.is_none());
-        let msg_hit = hit.unwrap_or(needle.is_empty());
+        let msg_hit = hit.unwrap_or(query.is_empty());
         let to_me = matches_filter(m, Filter::ToMe, &own);
         let flagged = m.flag == FlagStatus::Flagged;
         let has_att = m.has_attachments();
@@ -624,7 +618,7 @@ pub(crate) fn summaries_counted(s: &Session, all_accounts: bool, filter: Filter,
             let summary = finalize_summary(key, acc, &id_map);
             // A name or address may stand in for a bare word search, but never for a keyword: a
             // contact called `is:unread` is not what `is:unread` asks for (#1907).
-            let search_ok = needle.is_empty()
+            let search_ok = query.is_empty()
                 || query_hit
                 || (query.is_plain_text() && (contains_ci(&summary.name, needle) || summary.addresses.iter().any(|a| contains_ci(a, needle))));
             search_ok.then_some(summary)
@@ -641,7 +635,7 @@ pub(crate) fn summaries_counted(s: &Session, all_accounts: bool, filter: Filter,
 
 /// Summary and chronological (oldest-first) message ids for correspondent `key_or_email`.
 pub fn messages_for(s: &Session, key_or_email: &str, all_accounts: bool, filter: Filter, query_str: &str) -> (Option<CorrespondentSummary>, Vec<Id>) {
-    messages_for_counted(s, key_or_email, all_accounts, filter, query_str).0
+    messages_for_counted(s, key_or_email, all_accounts, filter, query_str, s.today()).0
 }
 
 pub(crate) fn messages_for_counted(
@@ -650,7 +644,10 @@ pub(crate) fn messages_for_counted(
     all_accounts: bool,
     filter: Filter,
     query_str: &str,
+    today: mailcraft_time::Date,
 ) -> ((Option<CorrespondentSummary>, Vec<Id>), usize) {
+    #[cfg(test)]
+    crate::correspondents_tests::TIMELINE_BUILDS.with(|count| count.set(count.get() + 1));
     let mb = &s.mailbox;
     let own = own_addresses(mb);
     let id_map = IdentityMap::build(mb, &own);
@@ -659,9 +656,7 @@ pub(crate) fn messages_for_counted(
         return ((None, Vec::new()), 0);
     }
     let folders = eligible_folders(s, all_accounts);
-    let today = s.today();
     let query = Query::parse(query_str).on(today, s.prefs.week_start);
-    let needle = query_str.trim();
     let mut unsearched = 0usize;
     let mut acc: Option<Accum<'_>> = None;
     let mut matched: Vec<(Timestamp, Id)> = Vec::new();
@@ -736,7 +731,7 @@ pub(crate) fn messages_for_counted(
         if matches_filter(m, filter, &own) {
             let hit = decided.answers.get(&m.id).copied().flatten();
             unsearched += usize::from(!query.is_empty() && hit.is_none());
-            if hit.unwrap_or(needle.is_empty()) {
+            if hit.unwrap_or(query.is_empty()) {
                 matched.push((ts, m.id));
             }
         }
@@ -746,15 +741,6 @@ pub(crate) fn messages_for_counted(
     let ids = matched.into_iter().map(|(_, id)| id).collect();
     let summary = acc.map(|a| finalize_summary(target_key, a, &id_map));
     ((summary, ids), unsearched)
-}
-
-/// Return the canonical correspondent key associated with message `id`, if any.
-pub(crate) fn correspondent_key_of_message(s: &Session, id: Id) -> Option<String> {
-    let m = s.mailbox.message(id)?;
-    let own = own_addresses(&s.mailbox);
-    let id_map = IdentityMap::build(&s.mailbox, &own);
-    let (_, corrs) = message_correspondents(s.mailbox.folder(m.folder).is_some_and(|f| outgoing_folder(f.kind)), m, &own, &id_map);
-    corrs.into_iter().next().map(|(k, _, _)| k)
 }
 
 /// Return the chronological window of up to `limit` newest messages ending `offset_from_end`

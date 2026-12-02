@@ -303,8 +303,7 @@ pub struct ViewState {
     /// Never persisted to settings so no email addresses are written there.
     #[serde(skip)]
     pub selected_correspondent: Option<String>,
-    /// Effective `allAccounts` scope captured when [`Self::selected_correspondent`] was picked
-    /// (#1907), so implicit-key queries resolve within the same scope. Never persisted.
+    /// Explicit account override for the selected correspondent. An ordinary list selection follows the current view.
     #[serde(skip)]
     pub selected_correspondent_all_accounts: Option<bool>,
     /// The conversations opened in the list (#503), each by its account and its key
@@ -1248,10 +1247,8 @@ pub(crate) struct Undo {
     pub(crate) touched: crate::undo::Touched,
     sel: Selection,
     folder: Id,
-    /// Changes to messages, folders or correspondent groups restore the message view (#485).
+    /// Changes to messages or folders restore the message view (#485).
     mail: bool,
-    correspondent: Option<String>,
-    correspondent_all_accounts: Option<bool>,
 }
 
 pub struct Session {
@@ -2140,10 +2137,6 @@ impl Session {
         self.view.search.clear();
         self.server_search.forget();
         self.view.scope = Scope::Folder;
-        // A conversation found through an Everywhere search no longer owes its scope to that
-        // search: the reading pane and its header commands must go back to the accounts of the
-        // folder in view, as the row's context menu already does (#1907).
-        self.view.selected_correspondent_all_accounts = None;
     }
 
     /// Counts the times content was brought into memory or let go of ([`Session::load_where`]):
@@ -2499,10 +2492,14 @@ impl Session {
 
     /// What the message list is built from, but for the content brought into memory or let go of.
     fn list_state(&self) -> String {
+        self.list_state_on(self.today())
+    }
+
+    fn list_state_on(&self, today: Date) -> String {
         format!(
             "{}|{}|{}|{}|{}|{}|{:?}|{}",
             self.rev,
-            self.today().to_days(),
+            today.to_days(),
             // `received:"last week"` is other days for another first day of the week, and
             // `received:today` other messages in another zone on the same date (#329).
             self.prefs.week_start.index(),
@@ -2524,7 +2521,11 @@ impl Session {
 
     /// The key the message list is kept under ([`Session::rows`]).
     fn list_key(&self) -> String {
-        format!("{}|{}", self.loads, self.shown_key())
+        self.list_key_on(self.today())
+    }
+
+    fn list_key_on(&self, today: Date) -> String {
+        format!("{}|{}", self.loads, self.shown_key_on(today))
     }
 
     /// [`Session::list_key`] but for the content brought into memory or let go of. Which
@@ -2532,10 +2533,14 @@ impl Session {
     /// list lists what was found again, without searching again. They are in it by a hash: up to
     /// 1,000 subjects, on every call.
     fn shown_key(&self) -> String {
+        self.shown_key_on(self.today())
+    }
+
+    fn shown_key_on(&self, today: Date) -> String {
         use std::hash::{Hash, Hasher};
         let mut open = std::hash::DefaultHasher::new();
         self.view.open.hash(&mut open);
-        format!("{}|{}:{:x}", self.list_state(), self.view.open.len(), open.finish())
+        format!("{}|{}:{:x}", self.list_state_on(today), self.view.open.len(), open.finish())
     }
 
     /// Keep the word index of the mailbox file ([`crate::words`]) while [`Session::index_words`]
@@ -2679,9 +2684,10 @@ impl Session {
         filter: Filter,
         query: &str,
     ) -> Arc<CountedSearch<Vec<crate::correspondents::CorrespondentSummary>>> {
-        let key = format!("{}|{all}|{filter:?}|{query:?}", self.correspondent_key());
+        let today = self.today();
+        let key = format!("{}|{all}|{filter:?}|{query:?}", self.correspondent_key_on(today));
         self.correspondent_lists.get(key, || {
-            let (rows, unread) = crate::correspondents::summaries_counted(self, all, filter, query);
+            let (rows, unread) = crate::correspondents::summaries_counted(self, all, filter, query, today);
             (Arc::new(rows), unread)
         })
     }
@@ -2698,15 +2704,16 @@ impl Session {
     }
 
     pub fn correspondent_timeline_counted(&self, contact: &str, all: bool, filter: Filter, query: &str) -> Arc<CountedSearch<CorrespondentTimeline>> {
-        let key = format!("{}|{contact:?}|{all}|{filter:?}|{query:?}", self.correspondent_key());
+        let today = self.today();
+        let key = format!("{}|{contact:?}|{all}|{filter:?}|{query:?}", self.correspondent_key_on(today));
         self.correspondent_timelines.get(key, || {
-            let (timeline, unread) = crate::correspondents::messages_for_counted(self, contact, all, filter, query);
+            let (timeline, unread) = crate::correspondents::messages_for_counted(self, contact, all, filter, query, today);
             (Arc::new(timeline), unread)
         })
     }
 
-    fn correspondent_key(&self) -> String {
-        format!("{}|{}|{:?}|{:?}", self.list_key(), self.search_work, self.search_time, std::mem::discriminant(&self.word_index()))
+    fn correspondent_key_on(&self, today: Date) -> String {
+        format!("{}|{}|{:?}|{:?}", self.list_key_on(today), self.search_work, self.search_time, std::mem::discriminant(&self.word_index()))
     }
 
     /// Share one allowance across every correspondent query drawn in a window update.
@@ -2750,7 +2757,7 @@ impl Session {
         scope_tag: (u64, Option<&str>),
         in_scope: impl Fn(&Message) -> bool,
     ) -> Arc<ContactDecisions> {
-        let key = format!("{}|{}|{scope_tag:?}|{raw_query:?}", self.correspondent_key(), today.to_days());
+        let key = format!("{}|{scope_tag:?}|{raw_query:?}", self.correspondent_key_on(today));
         self.correspondent_search_cache.update(
             key,
             |old| old.complete || old.attempt == self.correspondent_attempt,
@@ -3692,12 +3699,19 @@ impl Session {
     /// the view has left, is let go of.
     fn select_in_view(&mut self) {
         if self.view.contact_conversations
-            && let Some(key) = self.view.selected_correspondent.clone()
+            && let Some(key) = self.view.selected_correspondent.as_deref()
         {
+            if self.sel.messages.is_empty() {
+                return;
+            }
             let all_accounts = self.view.selected_correspondent_all_accounts.unwrap_or_else(|| crate::correspondents::default_all_accounts(self));
-            let (_, ids) = crate::correspondents::messages_for(self, &key, all_accounts, Filter::All, "");
-            let allowed: HashSet<Id> = ids.into_iter().collect();
-            self.sel.messages.retain(|id| allowed.contains(id));
+            let timeline = self.correspondent_timeline(key, all_accounts, Filter::All, "");
+            if self.sel.messages.len() == 1 {
+                self.sel.messages.retain(|id| timeline.1.contains(id));
+            } else {
+                let allowed: HashSet<Id> = timeline.1.iter().copied().collect();
+                self.sel.messages.retain(|id| allowed.contains(id));
+            }
             return;
         }
         let outside: HashSet<Id> = {
@@ -4035,8 +4049,6 @@ impl Session {
             sel: self.sel.clone(),
             folder: self.view.folder,
             mail: false,
-            correspondent: self.view.selected_correspondent.clone(),
-            correspondent_all_accounts: self.view.selected_correspondent_all_accounts,
         }
     }
 
@@ -4051,8 +4063,6 @@ impl Session {
             sel: self.sel.clone(),
             folder: self.view.folder,
             mail: false,
-            correspondent: self.view.selected_correspondent.clone(),
-            correspondent_all_accounts: self.view.selected_correspondent_all_accounts,
         }
     }
 
@@ -4308,12 +4318,6 @@ impl Session {
         self.ews_run_read.clear();
         self.run_had.clear();
         let mail = u.mail;
-        let prev_correspondent = self.view.selected_correspondent.clone();
-        let prev_all_accounts = self.view.selected_correspondent_all_accounts;
-        if mail {
-            self.view.selected_correspondent = u.correspondent;
-            self.view.selected_correspondent_all_accounts = u.correspondent_all_accounts;
-        }
         let cur = Undo {
             token: u.token,
             label: u.label,
@@ -4322,25 +4326,25 @@ impl Session {
             sel: std::mem::replace(&mut self.sel, u.sel),
             folder: self.view.folder,
             mail,
-            correspondent: prev_correspondent,
-            correspondent_all_accounts: prev_all_accounts,
         };
         self.rev += 1;
         self.restored = self.restored.wrapping_add(1);
         self.dirty = true;
+        if !mail {
+            // A step that changed no mail keeps the current message selection (#485).
+            self.sel.messages_of(&cur.sel);
+        }
+        if self.view.selected_correspondent.is_some() && cur.mailbox.correspondent_aliases != self.mailbox.correspondent_aliases {
+            crate::correspondents::reconcile_alias_selection(self);
+        }
         if mail {
             self.view.folder = u.folder;
-            self.reconcile_selected_correspondent();
             if self.view.contact_conversations && self.view.selected_correspondent.is_some() {
                 // A timeline can show a message from another folder or account.
                 self.select_in_view();
             } else {
                 self.show_selected();
             }
-        } else {
-            // A step that changed no mail (a task, an appointment) leaves the message list as it
-            // is, and what is selected in it (#485).
-            self.sel.messages_of(&cur.sel);
         }
         // The contact selected again is shown in People's list (#631): a New Contact that moved
         // the list to this computer, undone, has it back on the account it showed.
@@ -4349,36 +4353,6 @@ impl Session {
         }
         self.normalize();
         cur
-    }
-
-    /// Reconcile `selected_correspondent` against the current mailbox/identity map after Undo or Redo
-    /// so an address that was merged/unmerged recovers to a conversation that still has mail.
-    fn reconcile_selected_correspondent(&mut self) {
-        let Some(key) = self.view.selected_correspondent.clone() else { return };
-        let own = crate::correspondents::own_addresses(&self.mailbox);
-        let id_map = crate::correspondents::IdentityMap::build(&self.mailbox, &own);
-        let resolved = mailcraft_model::correspondents::normalize_address(&key).map(|n| id_map.resolve(&n)).unwrap_or(key);
-        let scope = self.view.selected_correspondent_all_accounts.unwrap_or_else(|| crate::correspondents::default_all_accounts(self));
-        if crate::correspondents::messages_for(self, &resolved, scope, Filter::All, "").0.is_some() {
-            self.view.selected_correspondent = Some(resolved);
-            return;
-        }
-        let recovered = id_map
-            .addresses_of(&resolved)
-            .into_iter()
-            .find(|addr| crate::correspondents::messages_for(self, addr, scope, Filter::All, "").0.is_some())
-            .or_else(|| {
-                self.sel
-                    .focus()
-                    .and_then(|id| crate::correspondents::correspondent_key_of_message(self, id))
-                    .filter(|k| crate::correspondents::messages_for(self, k, scope, Filter::All, "").0.is_some())
-            });
-        if let Some(found) = recovered {
-            self.view.selected_correspondent = Some(found);
-        } else {
-            self.view.selected_correspondent = None;
-            self.view.selected_correspondent_all_accounts = None;
-        }
     }
 
     /// Whether undoing the last step (or redoing, `redo`) would take away the event, contact or
@@ -5107,9 +5081,7 @@ impl Session {
                         self.dirty = true;
                         let mut before = before;
                         before.touched = crate::undo::touched(&before.mailbox, &self.mailbox);
-                        before.mail = before.mailbox.messages != self.mailbox.messages
-                            || before.mailbox.folders != self.mailbox.folders
-                            || before.mailbox.correspondent_aliases != self.mailbox.correspondent_aliases;
+                        before.mail = before.mailbox.messages != self.mailbox.messages || before.mailbox.folders != self.mailbox.folders;
                         self.history.push(before);
                         self.steps_moved = self.steps_moved.wrapping_add(1);
                         if self.history.len() > MAX_HISTORY {

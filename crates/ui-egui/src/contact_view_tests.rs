@@ -285,6 +285,7 @@ fn chat_bubbles_render_html_cid_images_cc_and_click_to_read() {
     testing::click(&mut w, older_pos, PointerButton::Primary, 1);
     w.run_steps(3);
     assert!(w.state().session.mailbox.message(older_unread).unwrap().read, "clicking unread bubble marks it read");
+    assert_eq!(w.state().session.view.selected_correspondent_all_accounts, None, "a bubble click keeps the inherited account scope");
 
     // Clicking envelope toggle marks it unread again and keeps it unread (not immediately re-read on same frame).
     let toggle_pos = w.state().hit.rect("chatToggleRead", older_unread).expect("toggle read button").center();
@@ -345,6 +346,32 @@ fn prefs_restore_contact_view_flags_and_merge_dialog_limits_remove_to_manual_gro
 }
 
 #[test]
+fn merge_candidates_follow_list_and_selected_account_scope() {
+    use mailcraft_model::{Account, Address, FolderKind, Mailbox, Message};
+    let mut mb = Mailbox::with_local_account("Avery", "avery@example.org");
+    let inbox = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
+    let work = mb.add_account(Account { email: "owner@work.example".into(), ..Default::default() });
+    let other = mb.folder_of_kind(work, FolderKind::Inbox).unwrap();
+    for (folder, sender) in [(inbox, "local@example.org"), (other, "colleague@work.example")] {
+        mb.add_message(Message { folder, from: Address::new("Contact", sender), ..Default::default() }).unwrap();
+    }
+    let mut w = testing::window_on(mb, "view.mail");
+    let key = "local@example.org";
+    let includes_work = |app: &crate::MailApp| {
+        crate::contact_view::MergeDialog::open(app, key, "Local", &[key.into()])
+            .candidates
+            .iter()
+            .any(|(candidate, _)| candidate == "colleague@work.example")
+    };
+    w.state_mut().execute("view.allAccounts", json!({"kind":"inbox"})).unwrap();
+    assert!(includes_work(w.state()));
+    w.state_mut().execute("folder.select", json!({"id":inbox})).unwrap();
+    assert!(!includes_work(w.state()));
+    w.state_mut().execute("mail.selectCorrespondent", json!({"key":key,"allAccounts":true,"markRead":false})).unwrap();
+    assert!(includes_work(w.state()));
+}
+
+#[test]
 fn unread_tab_keeps_selected_conversation_and_mailbox_replace_closes_merge_dialog() {
     use mailcraft_model::{Address, Body, FolderKind, Message};
 
@@ -397,7 +424,7 @@ fn global_search_reveals_older_matched_message_and_preview_renders_in_contact_mo
     let mut mb = mailcraft_model::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
 
-    // Create 55 messages so the oldest sits outside the default 50-message page.
+    // Create 55 messages so the oldest sits outside the default 10-message page.
     let oldest = mb
         .add_message(Message {
             folder: inbox,
@@ -445,6 +472,7 @@ fn global_search_reveals_older_matched_message_and_preview_renders_in_contact_mo
     w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
     w.state_mut().execute("view.contactConversations", json!({"value": true})).unwrap();
 
+    w.state_mut().chat_pane.search_query = "from:".into();
     // Global Mail search for "needle" surfaces the oldest matched message immediately in chat view (M7).
     w.state_mut().execute("view.search", json!({"query": "needle"})).unwrap();
     w.run_steps(4);
@@ -461,7 +489,11 @@ fn global_search_reveals_older_matched_message_and_preview_renders_in_contact_mo
     w.state_mut().execute("ui.showAttachmentMessage", json!({})).unwrap();
     w.state_mut().execute("view.search", json!({"query": "Jordan"})).unwrap();
     w.run_steps(4);
-    assert!(w.state().hit.rect("chatBubble", oldest).is_none(), "name-only search shows newest 50 page as usual");
+    assert!(w.state().hit.rect("chatBubble", oldest).is_none(), "name-only search shows newest 10 messages as usual");
+    w.state_mut().chat_pane.search_query.clear();
+    w.state_mut().execute("view.search", json!({"query":"from:"})).unwrap();
+    w.run_steps(3);
+    assert!(w.query_by_label("Show full conversation").is_none());
 }
 
 #[test]
@@ -471,17 +503,18 @@ fn offscreen_remote_images_not_fetched_and_long_history_cache_bounded() {
 
     let mut mb = mailcraft_model::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
+    let sent = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Sent).unwrap();
     let mut ids = Vec::new();
     for i in 0..150_i64 {
         let mut msg = Message {
-            folder: inbox,
-            from: Address::new("Pat", "pat@example.org"),
-            to: vec![Address::new("Avery", "avery@example.org")],
+            folder: if i == 149 { inbox } else { sent },
+            from: if i == 149 { Address::new("Pat", "pat@example.org") } else { Address::new("Avery", "avery@example.org") },
+            to: vec![if i == 149 { Address::new("Avery", "avery@example.org") } else { Address::new("Pat", "pat@example.org") }],
             subject: format!("Msg {i}"),
             date: testing::now() - 8_000 + i * 60,
             received: testing::now() - 8_000 + i * 60,
             body: Body { text: format!("Line {i}"), html: Some(format!("<p>Item {i}</p><img src=\"https://img.example/{i}.png\">")) },
-            read: true,
+            read: false,
             ..Default::default()
         };
         if i % 10 == 0 {
@@ -503,6 +536,44 @@ fn offscreen_remote_images_not_fetched_and_long_history_cache_bounded() {
     w.state_mut().execute("view.contactConversations", json!({"value": true})).unwrap();
     w.state_mut().execute("mail.selectCorrespondent", json!({"key": "pat@example.org"})).unwrap();
     w.run_steps(3);
+    assert_eq!(w.state().chat_pane.shown_limit, 10);
+    assert!(w.state().hit.rect("chatBubble", ids[149]).is_some());
+    let earlier = "Load earlier messages (140 more)";
+    w.get_by_label(earlier).scroll_to_me();
+    w.run_steps(4);
+    let first_y = w.state().hit.rect("chatBubble", ids[140]).unwrap().min.y;
+    w.get_by_label(earlier).click();
+    w.run_steps(6);
+    assert_eq!(w.state().chat_pane.shown_limit, 20);
+    let after = w.state().hit.rect("chatBubble", ids[140]).unwrap().min.y;
+    assert!((after - first_y).abs() < 3.0, "reading position moved from {first_y} to {after}");
+    let bottom_button = w.get_by_label("Scroll to bottom").rect();
+    let (underlying, overlap) = ids
+        .iter()
+        .find_map(|id| {
+            let overlap = bottom_button.intersect(w.state().hit.rect("chatBubble", *id)?);
+            (overlap.width() > 2.0 && overlap.height() > 2.0).then_some((*id, overlap.center()))
+        })
+        .expect("an unread bubble underneath the floating button");
+    let selected = w.state().session.sel.messages.clone();
+    assert!(!w.state().session.mailbox.message(underlying).unwrap().read);
+    testing::click(&mut w, overlap, PointerButton::Primary, 1);
+    assert_eq!(selected, w.state().session.sel.messages);
+    assert!(!w.state().session.mailbox.message(underlying).unwrap().read);
+    w.run_steps(5);
+    assert!(w.state().hit.rect("chatBubble", ids[149]).is_some());
+    assert!(w.query_by_label("Scroll to bottom").is_none());
+    let earliest_image = "https://img.example/130.png";
+    assert!(!fetched.lock().unwrap().iter().any(|url| url == earliest_image));
+    for unreachable_y in [100_000.0, -100_000.0] {
+        w.state_mut().chat_pane.prepend_anchor = Some((ids[140], unreachable_y));
+        w.run_steps(6);
+        if unreachable_y > 0.0 {
+            assert!(w.state().hit.rect("chatBubble", ids[130]).is_some());
+            assert!(fetched.lock().unwrap().iter().any(|url| url == earliest_image), "visible pictures resume at the clamped top edge");
+        }
+        assert!(w.state().chat_pane.prepend_anchor.is_none(), "an unreachable anchor must release at either scroll boundary");
+    }
     w.state_mut().chat_pane.shown_limit = 150;
     w.state_mut().chat_pane.scroll_to_bottom = true;
     w.run_steps(6);
@@ -617,104 +688,6 @@ fn unmerge_dialog_preserves_contact_link_and_responsive_html_fits() {
 }
 
 #[test]
-fn unread_and_focused_chat_bubbles_use_distinct_colors() {
-    for t in [crate::theme::Tokens::light(), crate::theme::Tokens::dark()] {
-        let (read_fill, read_stroke) = crate::chat_view::bubble_style(false, false, false, None, None, &t);
-        let (unread_fill, unread_stroke) = crate::chat_view::bubble_style(false, true, false, None, None, &t);
-        let (focus_fill, focus_stroke) = crate::chat_view::bubble_style(false, false, true, None, None, &t);
-
-        assert_ne!(unread_fill, focus_fill, "unread and focused bubble fills must differ");
-        assert_ne!(unread_stroke.color, focus_stroke.color, "unread and focused borders must differ");
-        assert_ne!(unread_fill, read_fill, "unread bubble fill must differ from plain read fill");
-        assert_ne!(focus_fill, read_fill, "focused bubble fill must differ from plain read fill");
-        assert_ne!(unread_stroke.color, read_stroke.color, "unread border must differ from plain read border");
-        assert_ne!(focus_stroke.color, read_stroke.color, "focused border must differ from plain read border");
-
-        // Custom colours replace the theme's own, for unread and for selected alike.
-        let green = egui::Color32::from_rgb(0x10, 0xC0, 0x40);
-        let purple = egui::Color32::from_rgb(0x90, 0x30, 0xD0);
-        let (_, unread_custom) = crate::chat_view::bubble_style(false, true, false, Some(green), Some(purple), &t);
-        let (_, focus_custom) = crate::chat_view::bubble_style(false, false, true, Some(green), Some(purple), &t);
-        assert_eq!(unread_custom.color, green);
-        assert_eq!(focus_custom.color, purple);
-        // A message that is both keeps the selection's look.
-        let (_, both) = crate::chat_view::bubble_style(false, true, true, Some(green), Some(purple), &t);
-        assert_eq!(both.color, purple);
-    }
-}
-
-#[test]
-fn chat_bubble_colors_are_configurable_in_options_and_persisted() {
-    let mut w = testing::window("view.mail");
-    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
-
-    // The command sets, reads back and clears each colour.
-    assert_eq!(w.state().ui.chat_unread_color, None);
-    let set = w.state_mut().execute("ui.chatColors", json!({"unread": "#10C040", "selected": [144, 48, 208]})).unwrap();
-    assert_eq!(set["unread"], "#10C040");
-    assert_eq!(set["selected"], "#9030D0");
-    assert_eq!(w.state().ui.chat_unread_color, Some(egui::Color32::from_rgb(0x10, 0xC0, 0x40)));
-    assert_eq!(w.state().ui.chat_selected_color, Some(egui::Color32::from_rgb(0x90, 0x30, 0xD0)));
-
-    // A value that doesn't read changes nothing at all, not even the other colour.
-    assert!(w.state_mut().execute("ui.chatColors", json!({"unread": "#FFFFFF", "selected": "nonsense"})).is_err());
-    assert_eq!(w.state().ui.chat_unread_color, Some(egui::Color32::from_rgb(0x10, 0xC0, 0x40)));
-
-    // It is kept with the window's settings and read back.
-    let saved = serde_json::to_value(&w.state().ui).unwrap();
-    let back: crate::UiState = serde_json::from_value(saved).unwrap();
-    assert_eq!(back.chat_unread_color, w.state().ui.chat_unread_color);
-    assert_eq!(back.chat_selected_color, w.state().ui.chat_selected_color);
-
-    // null clears one; reset clears both.
-    w.state_mut().execute("ui.chatColors", json!({"unread": null})).unwrap();
-    assert_eq!(w.state().ui.chat_unread_color, None);
-    assert!(w.state().ui.chat_selected_color.is_some());
-    w.state_mut().execute("ui.chatColors", json!({"unread": "#112233", "reset": true})).unwrap();
-    assert_eq!(w.state().ui.chat_selected_color, None);
-    assert_eq!(w.state().ui.chat_unread_color, Some(egui::Color32::from_rgb(0x11, 0x22, 0x33)));
-    w.state_mut().execute("ui.chatColors", json!({"reset": true})).unwrap();
-    assert_eq!(w.state().ui.chat_unread_color, None);
-
-    // File › Options › Mail has a picker for each; a colour typed in its hex field applies at once.
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
-    w.run_steps(5);
-    w.get_by_role_and_label(Role::Button, tl!("Unread bubble colour")).click();
-    w.run_steps(4);
-    w.get_by_role_and_label(Role::TextInput, tl!("Unread bubble colour as hex")).set_text_value_accesskit("#00FF88");
-    w.run_steps(4);
-    assert_eq!(w.state().ui.chat_unread_color, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)));
-    assert_eq!(w.state().ui.chat_selected_color, None);
-    testing::key(&mut w, egui::Key::Escape);
-    w.run_steps(3);
-
-    // Its sibling picker sets the selected bubble's colour and leaves the unread one as it was.
-    w.get_by_role_and_label(Role::Button, tl!("Selected bubble colour")).click();
-    w.run_steps(4);
-    w.get_by_role_and_label(Role::TextInput, tl!("Selected bubble colour as hex")).set_text_value_accesskit("#9030D0");
-    w.run_steps(4);
-    assert_eq!(w.state().ui.chat_selected_color, Some(egui::Color32::from_rgb(0x90, 0x30, 0xD0)));
-    assert_eq!(w.state().ui.chat_unread_color, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)), "unread keeps its colour");
-    testing::key(&mut w, egui::Key::Escape);
-    w.run_steps(3);
-
-    // Both colours differ from the theme now, so both rows show a Reset: take the unread row's,
-    // the one on the unread swatch's line, rather than whichever is found first.
-    let unread_y = w.state().hit.rect("optionChatUnreadColor", 0).expect("unread swatch").center().y;
-    let resets: Vec<_> = w.get_all_by_label(tl!("Reset")).collect();
-    assert_eq!(resets.len(), 2, "one Reset for each colour that differs from the theme");
-    let reset = resets
-        .into_iter()
-        .min_by(|a, b| (a.rect().center().y - unread_y).abs().total_cmp(&(b.rect().center().y - unread_y).abs()))
-        .expect("the unread row's Reset");
-    reset.click();
-    w.run_steps(3);
-    // Reset gives the theme's own colour back, and clearing unread keeps selected.
-    assert_eq!(w.state().ui.chat_unread_color, None);
-    assert_eq!(w.state().ui.chat_selected_color, Some(egui::Color32::from_rgb(0x90, 0x30, 0xD0)));
-}
-
-#[test]
 fn narrowing_a_conversation_keeps_only_the_selected_messages_it_shows() {
     use mailcraft_model::{Address, Body, FolderKind, Message};
 
@@ -796,7 +769,7 @@ fn a_search_that_switches_contacts_does_not_choose_their_mail() {
         })
         .unwrap()
     };
-    let maya = add(("Maya Lumen", "maya@scope.example"), "Maya scope", 2, true);
+    let maya = add(("Maya Lumen", "maya@scope.example"), "Maya scope", 2, false);
     let billing = add(("Billing Cloudline", "billing@scope.example"), "Billing scope", 1, false);
 
     let mut w = testing::window_on(mb, "view.mail");
@@ -813,6 +786,17 @@ fn a_search_that_switches_contacts_does_not_choose_their_mail() {
     assert!(w.state().session.sel.messages.is_empty(), "switching contacts by search selects no mail");
     let _ = w.state_mut().execute("mail.markRead", json!({}));
     assert!(!w.state().session.mailbox.message(billing).unwrap().read, "mail no click selected stays unread");
+    w.state_mut().session.view.search.clear();
+    w.state_mut().execute("mail.selectCorrespondent", json!({"key":"maya@scope.example","markRead":false})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    let archive = w.state().session.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+    w.state_mut().execute("mail.move", json!({"ids":[maya],"folder":archive})).unwrap();
+    w.state_mut().session.sel.messages = vec![maya, billing];
+    assert_eq!(w.state().session.view.selected_correspondent.as_deref(), Some("maya@scope.example"));
+    w.run_steps(3);
+    assert_eq!(w.state().session.sel.messages, vec![billing]);
+    w.state_mut().execute("mail.markRead", json!({})).unwrap();
+    assert!(!w.state().session.mailbox.message(maya).unwrap().read);
 }
 
 #[test]

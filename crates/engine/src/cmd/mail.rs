@@ -1034,8 +1034,6 @@ fn find_related(s: &mut Session, _: &Value) -> CmdResult {
     // closing quote from being read as part of it (#301).
     s.view.search = format!("subject:{}", mailcraft_model::search::keyword_value(&topic));
     s.view.scope = crate::Scope::Everywhere;
-    // The conversation in view was found by another search: its borrowed scope no longer holds.
-    s.view.selected_correspondent_all_accounts = None;
     Ok(json!({"search": s.view.search, "found": listed(&s.rows())}))
 }
 
@@ -1060,7 +1058,6 @@ fn find_from_sender(s: &mut Session, v: &Value) -> CmdResult {
     }
     s.view.search = search;
     s.view.scope = crate::Scope::Everywhere;
-    s.view.selected_correspondent_all_accounts = None;
     Ok(json!({"search": s.view.search, "found": listed(&s.rows())}))
 }
 

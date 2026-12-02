@@ -6,10 +6,7 @@ use mailcraft_model::correspondents::normalize_address;
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::correspondents::{
-    DEFAULT_CHAT_PAGE, IdentityMap, MAX_CHAT_PAGE, default_all_accounts, is_outgoing, messages_for, own_addresses, paginate_latest,
-    search_all_accounts, summaries,
-};
+use crate::correspondents::{DEFAULT_CHAT_PAGE, MAX_CHAT_PAGE, default_all_accounts, is_outgoing, messages_for, own_addresses, paginate_latest};
 use crate::session::parse_enum;
 use crate::{CmdResult, CommandSpec, Filter, Module, Session, p};
 
@@ -53,7 +50,6 @@ fn sync_selection_for_correspondent(s: &mut Session, key: Option<&str>, all_acco
         s.sel.clear_messages();
         return;
     };
-    s.view.selected_correspondent_all_accounts = Some(all_accounts);
     let (_, ids) = messages_for(s, key, all_accounts, Filter::All, "");
     // Every selected message must belong to the conversation on show: checking the focus alone
     // would leave messages of the conversation left behind in a multi-selection, and a command
@@ -100,17 +96,18 @@ fn toggle_view(s: &mut Session, v: &Value) -> CmdResult {
     if s.view.contact_conversations {
         s.view.conversations = false;
         s.view.module = Module::Mail;
-        let effective_all = all_accounts.unwrap_or_else(|| default_all_accounts(s));
-        let list = summaries(s, effective_all, s.view.filter, &s.view.search);
+        let effective_all = default_all_accounts(s);
+        let list = s.correspondent_rows(effective_all, s.view.filter, &s.view.search);
         let valid = s.view.selected_correspondent.as_deref().is_some_and(|k| list.iter().any(|c| c.key == k));
+        if !was_on || all_accounts.is_some() || !valid {
+            s.view.selected_correspondent_all_accounts = None;
+        }
         if !valid {
             s.view.selected_correspondent = list.first().map(|c| c.key.clone());
         }
         let selected = s.view.selected_correspondent.clone();
-        // The row may come from a search of every account: the selection must keep the scope the
-        // conversation was found in, or the commands on it find nothing (#1907).
-        let selected_scope = search_all_accounts(s, effective_all, &s.view.search);
-        sync_selection_for_correspondent(s, selected.as_deref(), selected_scope, !was_on);
+        let selected_all = s.view.selected_correspondent_all_accounts.unwrap_or(effective_all);
+        sync_selection_for_correspondent(s, selected.as_deref(), selected_all, !was_on);
     }
     Ok(json!({
         "value": s.view.contact_conversations,
@@ -120,7 +117,6 @@ fn toggle_view(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn list_conversations(s: &mut Session, v: &Value) -> CmdResult {
-    let all_accounts = p::bool(v, "allAccounts").unwrap_or_else(|| default_all_accounts(s));
     let filter = match p::str(v, "filter") {
         Some(f) => parse_enum::<Filter>(f).ok_or_else(|| bad("`filter` is all, unread, flagged, attachments or toMe"))?,
         None => s.view.filter,
@@ -130,7 +126,9 @@ fn list_conversations(s: &mut Session, v: &Value) -> CmdResult {
         s.retry_correspondent_search();
     }
     let query = p::str(v, "query").unwrap_or(&s.view.search);
-    let (all, unsearched) = crate::correspondents::summaries_counted(s, all_accounts, filter, query);
+    let list_all = p::bool(v, "allAccounts").unwrap_or_else(|| s.view.contact_all_accounts || crate::unified::of(s).is_some());
+    let all_accounts = crate::correspondents::search_all_accounts(s, list_all, query);
+    let (all, unsearched) = crate::correspondents::summaries_counted(s, all_accounts, filter, query, s.today());
     let total = all.len();
     let shown: Vec<_> = all.into_iter().take(limit).collect();
     Ok(json!({
@@ -153,7 +151,7 @@ fn select_correspondent(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail("no conversation found for that correspondent"));
     };
     s.view.selected_correspondent = Some(summary.key.clone());
-    s.view.selected_correspondent_all_accounts = Some(all_accounts);
+    s.view.selected_correspondent_all_accounts = p::bool(v, "allAccounts");
     let focus = if let Some(mid) = requested_msg {
         if !ids.contains(&mid) {
             return Err(fail("that message isn't in this correspondent conversation"));
@@ -189,9 +187,7 @@ fn correspondent_messages(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => return Err(bad("`key` must not be empty")),
         None => {
             let k = s.view.selected_correspondent.clone().ok_or_else(|| fail("select a correspondent first"))?;
-            // The same scope the reading pane shows: an Everywhere search of every account, even
-            // with All Accounts off, unless a row click stored the scope it was found with (#1907).
-            let scope = s.view.selected_correspondent_all_accounts.unwrap_or_else(|| search_all_accounts(s, default_all_accounts(s), &s.view.search));
+            let scope = s.view.selected_correspondent_all_accounts.unwrap_or_else(|| default_all_accounts(s));
             (k, scope)
         }
     };
@@ -207,7 +203,7 @@ fn correspondent_messages(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "retry") == Some(true) {
         s.retry_correspondent_search();
     }
-    let ((summary, ids), unsearched) = crate::correspondents::messages_for_counted(s, &key, all_accounts, filter, query);
+    let ((summary, ids), unsearched) = crate::correspondents::messages_for_counted(s, &key, all_accounts, filter, query, s.today());
     let Some(summary) = summary else {
         return Err(fail("no conversation found for that correspondent"));
     };
@@ -253,11 +249,7 @@ fn merge_correspondents(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => return Err(bad("`name` must be a string")),
     };
     let group = s.mailbox.merge_correspondents(&addresses, name)?;
-    let own = own_addresses(&s.mailbox);
-    let id_map = IdentityMap::build(&s.mailbox, &own);
-    if let Some(selected) = s.view.selected_correspondent.clone() {
-        s.view.selected_correspondent = Some(id_map.resolve(&selected));
-    }
+    crate::correspondents::reconcile_alias_selection(s);
     Ok(json!({
         "group": group,
         "groups": s.mailbox.correspondent_aliases.len(),
@@ -268,10 +260,8 @@ fn unmerge_correspondent(s: &mut Session, v: &Value) -> CmdResult {
     let address = p::req_str(v, "address")?;
     let norm = normalize_address(address).ok_or_else(|| bad("`address` must be a valid email address"))?;
     let changed = s.mailbox.unmerge_correspondent(&norm)?;
-    let own = own_addresses(&s.mailbox);
-    let id_map = IdentityMap::build(&s.mailbox, &own);
-    if let Some(selected) = s.view.selected_correspondent.clone() {
-        s.view.selected_correspondent = Some(id_map.resolve(&selected));
+    if changed {
+        crate::correspondents::reconcile_alias_selection(s);
     }
     Ok(json!({
         "changed": changed,

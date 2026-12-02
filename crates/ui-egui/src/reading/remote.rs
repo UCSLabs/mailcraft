@@ -379,7 +379,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 
 /// `m` is on screen and may show its pictures: note which of them are still to come, so that
 /// they are asked for, and say how they are coming along.
-pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
+pub fn progress(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc, on_screen: bool) -> Progress {
     let mut progress = Progress { total: doc.remote.len().saturating_add(doc.remote_left_out), left_out: doc.remote_left_out, ..Progress::default() };
     if doc.remote.is_empty() {
         return progress;
@@ -389,7 +389,7 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
     // "Try again": what failed of this message's pictures is forgotten, here and by the host,
     // and so asked for once more, below.
-    if let Some(at) = app.remote_pictures.retry.iter().position(|id| *id == m.id) {
+    if on_screen && let Some(at) = app.remote_pictures.retry.iter().position(|id| *id == m.id) {
         app.remote_pictures.retry.swap_remove(at);
         let mut again = 0;
         for url in &doc.remote {
@@ -412,13 +412,13 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             None if out => progress.left_out += 1,
             None => {
                 progress.waiting += 1;
-                if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting)| waiting == url) {
+                if on_screen && state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting)| waiting == url) {
                     state.waiting.push((m.id, url.clone()));
                 }
             }
         }
     }
-    if progress.waiting > 0 {
+    if on_screen && progress.waiting > 0 {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
     progress

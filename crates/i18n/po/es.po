@@ -3486,11 +3486,6 @@ msgstr "Caracteres (con espacios)"
 msgid "Chart"
 msgstr "Gráfico"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "Colores de las burbujas de chat"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4838,7 +4833,7 @@ msgid "Decrypt Again"
 msgstr "Descifrar de nuevo"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Predeterminado"
@@ -14979,12 +14974,6 @@ msgstr "Obligatorios"
 msgid "Resend Message"
 msgstr "Reenviar mensaje"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "Restablecer"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15687,6 +15676,11 @@ msgstr "Captura de pantalla"
 msgid "Scripts and agents"
 msgstr "Scripts y agentes"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "Desplazarse al final"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15976,18 +15970,6 @@ msgstr "Seleccione el mensaje antes de ver la vista previa de su dato adjunto."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Seleccione como máximo {n} mensajes para darse de baja."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "Color de burbuja seleccionada"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "Color de burbuja seleccionada en hex"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22181,18 +22163,6 @@ msgstr "Desanclar"
 #, fuzzy
 msgid "Unread"
 msgstr "No leído"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "Color de burbujas sin leer"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "Color de burbujas sin leer en hex"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs

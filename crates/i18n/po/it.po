@@ -3482,11 +3482,6 @@ msgstr "Caratteri (spazi inclusi)"
 msgid "Chart"
 msgstr "Grafico"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Chat Bubble Colours"
-msgstr "Colori delle bolle della chat"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4834,7 +4829,7 @@ msgid "Decrypt Again"
 msgstr "Decifra di nuovo"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Default"
 msgstr "Predefinito"
@@ -14964,12 +14959,6 @@ msgstr "Obbligatorio"
 msgid "Resend Message"
 msgstr "Reinvia messaggio"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Reset"
-msgstr "Ripristina"
-
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15672,6 +15661,11 @@ msgstr "Schermata"
 msgid "Scripts and agents"
 msgstr "Script e agenti"
 
+#. interface
+#: crates/ui-egui/src/chat_view.rs
+msgid "Scroll to bottom"
+msgstr "Scorri fino in fondo"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15960,18 +15954,6 @@ msgstr "Seleziona il messaggio prima di aprire l’anteprima dell’allegato."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Selezioni al massimo {n} messaggi da cui disiscriversi."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour"
-msgstr "Colore del fumetto selezionato"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Selected bubble colour as hex"
-msgstr "Colore del fumetto selezionato in esadecimale"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -22157,18 +22139,6 @@ msgstr "Rimuovi fissaggio"
 #, fuzzy
 msgid "Unread"
 msgstr "Da leggere"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour"
-msgstr "Colore dei fumetti non letti"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Unread bubble colour as hex"
-msgstr "Colore dei fumetti non letti in esadecimale"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
