@@ -790,6 +790,21 @@ pub struct Compose {
     /// and the account's Always add a Digital signature holds, as it stands at Send.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sign: Option<bool>,
+    /// Encrypt (`compose.encrypt`, #30 R16a): `None` while the owner hasn't set it for this
+    /// message, and the account's Encrypt when every recipient has a key holds, as it stands at
+    /// Send. On for a reply to an Encrypted message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypt: Option<bool>,
+    /// What the last save of it as a draft kept (#30 part 7), when it was to be Encrypted:
+    /// `Some(true)` Encrypted to the owner's own key (it can't be opened to edit until MailCraft
+    /// decrypts), `Some(false)` on this computer only, as written, because it couldn't be. Not kept.
+    #[serde(skip)]
+    pub draft_sealed: Option<bool>,
+    /// What became of a copy of it a server had in the clear, when a save with Encrypt on dealt
+    /// with one (#30 part 7): `Some(true)` it is being deleted there, as a discarded draft is;
+    /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
+    #[serde(skip)]
+    pub clear_copy_deleted: Option<bool>,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1319,6 +1334,10 @@ pub struct Session {
     /// instead of writing one itself ([`crate::cmd::graph_switch::prepare_backup`]). Set only by
     /// the window once the copy is on disk, never by a command's params. Never saved.
     pub graph_switch_backup: Option<(Id, PathBuf)>,
+    /// Zimbra accounts may be added and kept in step through a Zimbra server's web service: the
+    /// switch for testing, off until a tester has confirmed it on a server of their own. Set by the
+    /// host (`MAILCRAFT_ZIMBRA=1`), never by a command's params. Never saved.
+    pub zimbra: bool,
     /// A folder tree of mbox files read and parsed by the host off the window's thread, waiting
     /// for `file.importFolderTree` with `staged` to put it in (#420). Never saved.
     pub staged_tree: Option<crate::import_tree::Parsed>,
@@ -1378,6 +1397,10 @@ pub struct Session {
     /// The Digital signatures checked, and the certificates they are checked against
     /// ([`Session::digital_signature`], #30). Never saved.
     pub(crate) signatures: crate::digital_signature::SignatureChecks,
+    /// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7).
+    /// `None` where there is no host that can (the browser, the command line, tests): such a draft
+    /// stays on this computer as it was written.
+    pub sealer: Option<std::sync::Arc<dyn crate::cmd::encrypting::Sealer>>,
     /// Encrypted messages opened ([`Session::decrypted_message`], #30 part 6): in memory only, never
     /// saved, never in a search, a rule, an undo step or what an agent reads.
     pub(crate) decryptions: crate::decrypt::Decryptions,
@@ -1385,6 +1408,11 @@ pub struct Session {
     /// content folder beside the mailbox file, where there is one (the desktop); the browser,
     /// which keeps everything in memory, never asks.
     pub content_source: Option<Arc<dyn crate::io::ContentSource>>,
+    /// The font files that print the scripts the bundled faces lack (Chinese, Arabic…), best
+    /// first, read when something is printed ([`crate::print`], #32). `None`: the system's own
+    /// ([`crate::system_fonts::fallback_paths`]), wherever the print is made; empty, the bundled
+    /// faces alone.
+    pub print_fallbacks: Option<Vec<std::path::PathBuf>>,
     /// Counts the parts brought into memory (caches that read bodies key on it with `rev`).
     loads: u64,
     /// Messages the last search left out because their bodies weren't in memory and loading them
@@ -1657,6 +1685,7 @@ impl Session {
             only_shown: None,
             saving: Saving::Asked,
             graph_switch_backup: None,
+            zimbra: false,
             staged_tree: None,
             staged_pst: None,
             pst_running: None,
@@ -1679,8 +1708,10 @@ impl Session {
             lifted: Default::default(),
             shown: None,
             signatures: Default::default(),
+            sealer: None,
             decryptions: Default::default(),
             content_source: None,
+            print_fallbacks: None,
             loads: 0,
             unsearched: 0,
             search_work_left: 0,
@@ -3451,7 +3482,10 @@ impl Session {
                     return Some(m);
                 }
                 match self.loaded_message(m.id) {
-                    Ok(loaded) => Some(Message::clone(&loaded)),
+                    // (With the Outbox message's own slot for what it goes as, so that the Encrypted
+                    // message the host makes of this copy reaches it, and Sent Items keeps that,
+                    // never the clear text: CodeRabbit on #1116.)
+                    Ok(loaded) => Some(Message { sealed: m.sealed.clone(), ..Message::clone(&loaded) }),
                     Err(e) => {
                         log::warn!("message {} stays in the Outbox this time: {e}", m.id);
                         None
@@ -4988,6 +5022,8 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     }
     let mut saved = before.clone();
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
+    // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
+    (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
     saved != *now && !as_it_was(&saved, now)
 }
 

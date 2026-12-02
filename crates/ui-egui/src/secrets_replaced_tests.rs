@@ -74,3 +74,13 @@ fn a_replacement_forgets_what_the_background_fetch_knew() {
     assert!(!a.session.driver.fetch.resting(0.0));
     assert!(a.session.driver.fetch.stuck.is_empty());
 }
+
+#[test]
+fn a_replacement_closes_the_naming_dialog_of_a_saved_search() {
+    let mut a = app_with_secrets();
+    a.dialog =
+        Some(crate::dialogs::Dialog::SearchFavorite { name: String::new(), query: "from:ada".into(), scope: "folder".into(), error: String::new() });
+    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    a.drop_secrets_if_replaced();
+    assert!(a.dialog.is_none());
+}

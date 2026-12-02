@@ -20,6 +20,7 @@ mod place;
 mod problems_tests;
 mod progress;
 mod search;
+mod zimbra;
 pub use directory::*;
 pub use drafts::*;
 pub use ews::*;
@@ -27,6 +28,7 @@ pub use jmap::*;
 pub use place::*;
 pub use progress::*;
 pub use search::*;
+pub use zimbra::*;
 
 /// A folder as the mailbox knows it, for the server side to continue from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +126,11 @@ pub struct SyncRequest {
     /// of a password. Never written to disk or logs.
     #[serde(skip)]
     pub access_token: String,
+    /// GOA may expose separate incoming and outgoing passwords/user names. Worker memory only.
+    #[serde(skip)]
+    pub smtp_password: Option<String>,
+    #[serde(skip)]
+    pub smtp_username: Option<String>,
     pub folders: Vec<FolderState>,
     /// Messages waiting in the Outbox, to send first.
     pub outbox: Vec<Message>,
@@ -804,6 +811,10 @@ pub struct SyncResult {
     /// for the owner, never sent again by itself (AU3-26).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unsure: Vec<Id>,
+    /// For Outbox messages that were Encrypted and not all sent, the Bcc recipients whose message of
+    /// their own went (#30 part 7): a send again gives them nothing more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blind_sent: Vec<(Id, Vec<String>)>,
     /// Outbox messages that were to be Digitally signed and couldn't be (#30): not sent, and
     /// held in the Outbox with why.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -918,6 +929,7 @@ impl SyncResult {
             && self.filed.is_empty()
             && self.unfiled.is_empty()
             && self.unsure.is_empty()
+            && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
@@ -938,6 +950,7 @@ impl SyncResult {
             filed: _,
             unfiled: _,
             unsure: _,
+            blind_sent: _,
             unsigned: _,
             flagged: _,
             moved: _,
@@ -977,6 +990,7 @@ impl SyncResult {
         self.filed.extend(later.filed);
         self.unfiled.extend(later.unfiled);
         self.unsure.extend(later.unsure);
+        self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
@@ -1226,6 +1240,16 @@ pub struct GraphMailRequest {
     /// (R3.4.1, S23–S25).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<DraftUp>,
+    /// The Message-IDs of the messages in the account's Outbox, when the run is to take away the
+    /// drafts that the copies for Bcc recipients of an Encrypted message left behind and whose message
+    /// is no longer here (#30 part 7). `None`: not looked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bcc_keep: Option<Vec<String>>,
+    /// The markers of messages sent or to be sent Encrypted that were drafts with this marker on
+    /// the server (#30 part 7): a copy of one the server still has in Drafts, made in the clear by a
+    /// save whose answer never came back, is taken away (review of #1116).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub clear_copies: Vec<String>,
     /// What waits in the Outbox, sent after the drafts (R3.4.2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
@@ -1661,7 +1685,61 @@ pub struct GraphMailResult {
     /// old name were answered for, of how many this run found (#851).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub renaming: Option<RenameProgress>,
+    /// What became of the look for each of [`GraphMailRequest::clear_copies`] that was made to its
+    /// end (or that was of no shape to look for).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cleared: Vec<ClearCopies>,
 }
+
+/// What a look for the clear copies in Drafts of a message sent Encrypted came to
+/// ([`GraphMailResult::cleared`], #30 part 7).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClearCopies {
+    /// The marker looked for.
+    pub marker: String,
+    /// The server ids of the copies found and moved to Deleted Items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<String>,
+    /// How many were found and couldn't be taken away (the server refused).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub refused: u32,
+    /// The list of them wasn't read to its end: looked for again next run.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unfinished: bool,
+    /// When the look set out (seconds since 1970): a marker is let go of only after a whole look
+    /// that set out once a save of it could no longer arrive. 0, not said: never let go of by this
+    /// look (#2222).
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub started: i64,
+}
+
+fn is_zero_i64(n: &i64) -> bool {
+    *n == 0
+}
+
+/// A marker whose clear copies are still looked for in an account's Drafts on the server, kept by the
+/// mailbox itself ([`crate::Mailbox::clear_markers`]): for a message that is gone from here (sent,
+/// and its copy filed by the server) before its look ended, and for one looked for already while a
+/// save of it whose answer was lost could still arrive (#30 part 7, CodeRabbit on #1116). Looked
+/// for on every run until a whole look at or after `until`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClearMarker {
+    pub account: Id,
+    pub marker: String,
+    /// Until when a save of it could still arrive at the server (seconds since 1970).
+    pub until: i64,
+    /// The owner was told of a copy the server wouldn't let be taken away: not told again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub told: bool,
+}
+
+/// How long after it was looked for, or sent, a save of a message whose answer was lost is taken
+/// to be able to arrive at the server still: its marker is looked for until then.
+pub const LATE_SAVE: i64 = 24 * 3_600;
+
+/// Most markers the mailbox keeps looking for ([`ClearMarker`]); the oldest go first.
+pub const MAX_CLEAR_MARKERS: usize = 64;
 
 /// How far a run's rename of a category has got ([`GraphMailResult::renaming`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1704,6 +1782,7 @@ impl GraphMailResult {
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.cleared.extend(piece.cleared);
         if piece.listing.is_some() {
             self.listing = piece.listing;
         }

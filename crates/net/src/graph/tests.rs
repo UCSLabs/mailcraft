@@ -2621,3 +2621,28 @@ fn graph_requests_reuse_their_connection() {
     }
 }
 mod meetings;
+
+#[test]
+fn an_encrypted_message_with_a_bcc_recipient_who_has_no_message_of_their_own_is_refused() {
+    // (#2222: checked whole, as SMTP and Exchange do, before anything goes.)
+    use mailcraft_model::digital_signature::SignatureFormat;
+    use mailcraft_model::encrypting::{BlindCopy, EncryptTo, Encryption};
+    let server = FakeHttp::answering(ACCEPTED.to_vec());
+    let sealed = || mailcraft_model::Original::new(mailcraft_mime::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x01]).unwrap()).unwrap();
+    let message = Message {
+        bcc: vec![Address::new("", "erin@example.org"), Address::new("", "finn@example.org")],
+        encrypt: Some(true),
+        encrypt_with: Some(Encryption {
+            format: SignatureFormat::Smime,
+            recipients: vec![EncryptTo { address: "bo@example.org".into(), fingerprint: "AB".into(), key: Arc::new(vec![1]), own: false }],
+            own_address: "owner@example.org".into(),
+        }),
+        original: Some(sealed()),
+        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: sealed() }],
+        ..message()
+    };
+    match send_at(&server.url(""), TOKEN, &message, &SendOptions::default()) {
+        Err(NetError::Config(why)) => assert!(why.to_string().contains("Encrypted"), "{why}"),
+        other => panic!("expected it refused, got {other:?}"),
+    }
+}
