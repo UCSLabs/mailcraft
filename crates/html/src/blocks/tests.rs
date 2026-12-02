@@ -802,6 +802,20 @@ fn data_tables() {
     assert_eq!((t.columns, t.rows.first().and_then(|r| r.cells.first()).and_then(|c| c.width)), (2, Some(Length::Percent(50))));
     // `<thead>` and `<caption>` say data; the caption is text above the table.
     assert_eq!(dump("<table><caption>Totals</caption><thead><tr><td>a</td></tr></thead></table>"), ["p|Totals", "data[(p|a)]"]);
+    // Separator rules over all the columns and a short note under the grid keep the grid data.
+    let report = "<table><tr><td><b>Num</b></td><td><b>Name</b></td><td><b>Size</b></td></tr>\
+                  <tr><td colspan=3><hr /></td></tr>\
+                  <tr><td>1</td><td>one.example</td><td>64 GB</td></tr>\
+                  <tr><td colspan=3><hr /></td></tr>\
+                  <tr><td colspan=2>Taken: 17 min</td></tr></table>";
+    assert_eq!(dump(report), ["data[(p|[B:Num])(p|[B:Name])(p|[B:Size])][(x3 hr|)][(p|1)(p|one.example)(p|64 GB)][(x3 hr|)][(x2 p|Taken: 17 min)]"]);
+    // A note over all the columns may say more than a cell of the grid may.
+    let note = format!(
+        "<table><tr><td>a</td><td>1</td></tr><tr><td>b</td><td>2</td></tr><tr><td colspan=2>{}</td></tr></table>",
+        "x".repeat(DATA_CELL_TEXT + 8)
+    );
+    let (_, t) = only_table(&note);
+    assert!(!t.layout, "a note over all the columns is not what lays a table out");
 }
 
 #[test]
@@ -829,6 +843,14 @@ fn layout_tables() {
     // A table with a table inside lays things out.
     let nested = "<table><tr><td><table><tr><th>k</th><th>v</th></tr><tr><td>a</td><td>1</td></tr></table></td><td>side</td></tr></table>";
     assert_eq!(dump(nested), ["layout[(data[(th p|[B:k])(th p|[B:v])][(p|a)(p|1)])(p|side)]"]);
+    // A note over all the columns rescues nothing: a cell of the grid that says too much still
+    // lays the table out.
+    let wrapper = format!(
+        "<table><tr><td>{}</td><td>x</td></tr><tr><td>b</td><td>2</td></tr><tr><td colspan=2>note</td></tr></table>",
+        "a".repeat(DATA_CELL_TEXT + 8)
+    );
+    let (_, t) = only_table(&wrapper);
+    assert!(t.layout, "a grid cell of more than a little text lays the table out");
     // What a wrapper asks for keeps it: a width, a background, a frame.
     assert_eq!(dump("<table width=600 align=center><tr><td>x</td></tr></table>"), ["layout.c w=600[(p|x)]"]);
     assert_eq!(

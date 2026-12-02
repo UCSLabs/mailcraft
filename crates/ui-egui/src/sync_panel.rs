@@ -298,6 +298,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let mut list_height = None;
     let rows = rows(app);
     let syncing = app.syncing();
+    let stoppable = app.stoppable();
     let mut stop = false;
     let mut skip = None;
     let mut close = false;
@@ -313,7 +314,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                     let shut = crate::widgets::icon_button(ui, "close", tl!("Close"), 12.0, true);
                     app.hit.add("syncPanelClose", 0, shut.rect);
                     close |= shut.clicked();
-                    if syncing {
+                    if stoppable {
                         let r = ui
                             .add(egui::Button::new(tl!("Stop")).min_size(vec2(60.0, 24.0)))
                             .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"));

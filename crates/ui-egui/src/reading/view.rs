@@ -217,6 +217,9 @@ struct Key {
     /// High contrast, which the colours of the text are worked out for and which leaves out the
     /// pictures behind boxes ([`super::backdrop::tint`]): turning it on or off lays out again.
     high_contrast: bool,
+    /// Whether kanji are drawn in their Japanese shapes ([`crate::theme::japanese_preferred`],
+    /// #1870): the faces change but not their generation, so turning it on or off lays out again.
+    japanese: bool,
     /// The display scale and the height of a line of text, as bits: the fonts or the zoom changed.
     scale: u32,
     line: u32,
@@ -270,6 +273,20 @@ fn same_body(a: &Message, b: &Message) -> bool {
     a.body == b.body
         && a.attachments.len() == b.attachments.len()
         && a.attachments.iter().zip(&b.attachments).all(|(x, y)| x.content_id == y.content_id && Arc::ptr_eq(&x.data, &y.data))
+}
+
+/// How many layouts the cache holds, for tests.
+#[cfg(test)]
+pub(crate) fn entries_for_tests(ctx: &egui::Context) -> usize {
+    let store = Store::of(ctx);
+    store.lock().unwrap_or_else(|e| e.into_inner()).entries.len()
+}
+
+/// What the cache kept of the messages `gone` says are gone is let go of.
+pub(crate) fn forget(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    let store = Store::of(ctx);
+    let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
+    store.entries.retain(|e| !gone(&e.message));
 }
 
 impl Store {
@@ -496,6 +513,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         dark: t.dark,
         light: light && Tokens::get(&ctx).dark,
         high_contrast: t.high_contrast,
+        japanese: crate::theme::japanese_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),
         remote: showing.then(|| entry.doc.remote.iter().filter(|url| matches!(pictures.remote_peek(url), Some(Remote::Ready(_)))).count()),

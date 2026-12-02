@@ -92,6 +92,12 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
             let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.focused_message());
             message.map_or_else(|| clean("message", "eml"), mailcraft_engine::cmd::file::eml_name)
         }
+        "file.saveAsPdf" => {
+            // Named as the command names it: params it refuses leave the selected messages' name.
+            let mut request = mailcraft_engine::cmd::file::print_request(s, params).unwrap_or_default();
+            request.labels = crate::printing::labels();
+            mailcraft_engine::cmd::file::print_name(s, &request)
+        }
         "file.exportFolder" => clean(&s.mailbox.folder(s.view.folder).map(|f| f.name.clone()).unwrap_or_default(), "mbox"),
         "file.exportCalendar" => clean(
             &params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.event(id)).map_or("calendar".to_string(), |e| e.title.clone()),
@@ -337,6 +343,18 @@ pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
             &[("name", name)],
         ),
         "file.exportMessage" => crate::i18n::fmt(tl!("Saved the message to {name}"), &[("name", name)]),
+        // A print cut at its last page is said, never silently kept short (#32).
+        "file.saveAsPdf" if v.get("truncated").and_then(Value::as_bool) == Some(true) => {
+            let n = v.get("maxPages").and_then(Value::as_u64).unwrap_or(0);
+            crate::i18n::fmt(
+                &tln!(
+                    n,
+                    "Saved {name}: only its first {n} page was written, the rest is left out",
+                    "Saved {name}: only its first {n} pages were written, the rest is left out"
+                ),
+                &[("name", name)],
+            )
+        }
         _ => crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)]),
     }
 }

@@ -786,6 +786,25 @@ pub struct Compose {
     /// Request a Read Receipt: the message asks for one, to its sender (`compose.readReceipt`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_receipt: bool,
+    /// Sign (`compose.sign`, #30 R16a): `None` while the owner hasn't set it for this message,
+    /// and the account's Always add a Digital signature holds, as it stands at Send.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sign: Option<bool>,
+    /// Encrypt (`compose.encrypt`, #30 R16a): `None` while the owner hasn't set it for this
+    /// message, and the account's Encrypt when every recipient has a key holds, as it stands at
+    /// Send. On for a reply to an Encrypted message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypt: Option<bool>,
+    /// What the last save of it as a draft kept (#30 part 7), when it was to be Encrypted:
+    /// `Some(true)` Encrypted to the owner's own key (it can't be opened to edit until MailCraft
+    /// decrypts), `Some(false)` on this computer only, as written, because it couldn't be. Not kept.
+    #[serde(skip)]
+    pub draft_sealed: Option<bool>,
+    /// What became of a copy of it a server had in the clear, when a save with Encrypt on dealt
+    /// with one (#30 part 7): `Some(true)` it is being deleted there, as a discarded draft is;
+    /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
+    #[serde(skip)]
+    pub clear_copy_deleted: Option<bool>,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -958,6 +977,8 @@ pub struct Prefs {
     /// Typing `* `, `- `, `1. ` or `1) ` at the start of a paragraph of an HTML message starts a
     /// list (#973; `compose.type` with `autoList`, which only the keyboard sends).
     pub auto_lists: bool,
+    /// Capitalize the first word of a sentence in the message editor.
+    pub auto_capitalize: bool,
     /// Lines of body text under each message in the list (0–3).
     pub preview_lines: u8,
     /// The list has group headings (Today, Yesterday…; `view.groups`). Off: one continuous list.
@@ -1049,6 +1070,7 @@ impl Default for Prefs {
             default_reminder: Some(15),
             quote_on_reply: true,
             auto_lists: true,
+            auto_capitalize: true,
             preview_lines: 1,
             show_groups: true,
             one_line: false,
@@ -1312,6 +1334,10 @@ pub struct Session {
     /// instead of writing one itself ([`crate::cmd::graph_switch::prepare_backup`]). Set only by
     /// the window once the copy is on disk, never by a command's params. Never saved.
     pub graph_switch_backup: Option<(Id, PathBuf)>,
+    /// Zimbra accounts may be added and kept in step through a Zimbra server's web service: the
+    /// switch for testing, off until a tester has confirmed it on a server of their own. Set by the
+    /// host (`MAILCRAFT_ZIMBRA=1`), never by a command's params. Never saved.
+    pub zimbra: bool,
     /// A folder tree of mbox files read and parsed by the host off the window's thread, waiting
     /// for `file.importFolderTree` with `staged` to put it in (#420). Never saved.
     pub staged_tree: Option<crate::import_tree::Parsed>,
@@ -1361,13 +1387,32 @@ pub struct Session {
     /// The known correspondents, and the sender warnings worked out against them
     /// ([`Session::sender_warnings`]). Never saved.
     pub(crate) sender_checks: crate::sender_warnings::SenderChecks,
+    /// The messages opened whose header block was looked at for lines this version reads by
+    /// name ([`Session::lift_working_headers`], #1751): each once a session. Never saved.
+    lifted: std::collections::HashSet<Id>,
+    /// The message a selection showed (in the reading pane, or opened), read or not, whose header
+    /// lines are looked at once the command that selected it has done ([`Session::opened`] is
+    /// the same for one to mark read).
+    pub(crate) shown: Option<Id>,
     /// The Digital signatures checked, and the certificates they are checked against
     /// ([`Session::digital_signature`], #30). Never saved.
     pub(crate) signatures: crate::digital_signature::SignatureChecks,
+    /// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7).
+    /// `None` where there is no host that can (the browser, the command line, tests): such a draft
+    /// stays on this computer as it was written.
+    pub sealer: Option<std::sync::Arc<dyn crate::cmd::encrypting::Sealer>>,
+    /// Encrypted messages opened ([`Session::decrypted_message`], #30 part 6): in memory only, never
+    /// saved, never in a search, a rule, an undo step or what an agent reads.
+    pub(crate) decryptions: crate::decrypt::Decryptions,
     /// Where the content that isn't in memory comes from ([`Session::content`]). `None`: the
     /// content folder beside the mailbox file, where there is one (the desktop); the browser,
     /// which keeps everything in memory, never asks.
     pub content_source: Option<Arc<dyn crate::io::ContentSource>>,
+    /// The font files that print the scripts the bundled faces lack (Chinese, Arabic…), best
+    /// first, read when something is printed ([`crate::print`], #32). `None`: the system's own
+    /// ([`crate::system_fonts::fallback_paths`]), wherever the print is made; empty, the bundled
+    /// faces alone.
+    pub print_fallbacks: Option<Vec<std::path::PathBuf>>,
     /// Counts the parts brought into memory (caches that read bodies key on it with `rev`).
     loads: u64,
     /// Messages the last search left out because their bodies weren't in memory and loading them
@@ -1640,6 +1685,7 @@ impl Session {
             only_shown: None,
             saving: Saving::Asked,
             graph_switch_backup: None,
+            zimbra: false,
             staged_tree: None,
             staged_pst: None,
             pst_running: None,
@@ -1659,8 +1705,13 @@ impl Session {
             list_builds: 0,
             opened: None,
             sender_checks: Default::default(),
+            lifted: Default::default(),
+            shown: None,
             signatures: Default::default(),
+            sealer: None,
+            decryptions: Default::default(),
             content_source: None,
+            print_fallbacks: None,
             loads: 0,
             unsearched: 0,
             search_work_left: 0,
@@ -2348,6 +2399,35 @@ impl Session {
         if carried {
             self.keep_through_read_marks(&[id], rev_before, counts_before);
         }
+    }
+
+    /// Message `id`, just opened: the header lines this version reads by name that an earlier
+    /// version left in its block are put back on it (#1751), so that mail read before an update
+    /// is read as mail that came after it (Unsubscribe, the sender checks). Its block is brought
+    /// in for that, once a session; the message changes only when a line comes back. On the
+    /// light path (`light`) the message as it was is held, as [`Session::mark_opened_read`]
+    /// holds it.
+    fn lift_working_headers(&mut self, id: Id, light: bool) {
+        if !self.lifted.insert(id) {
+            return;
+        }
+        let Some(old) = self.mailbox.messages.get(&id).cloned().filter(|m| !m.header_block.is_empty()) else { return };
+        let mut lifted = Message::clone(&self.with_header_block(old.clone()));
+        if !lifted.header_block.is_loaded() {
+            // The block couldn't be read: tried again the next time it is shown.
+            self.lifted.remove(&id);
+            return;
+        }
+        if !lifted.lift_working() {
+            return;
+        }
+        let Ok(m) = self.mailbox.message_mut(id) else { return };
+        (m.headers, m.header_block) = (lifted.headers, lifted.header_block);
+        self.dirty = true;
+        if light {
+            self.hold([&old]);
+        }
+        self.rev += 1;
     }
 
     /// The list, the counts and the conversation stand through the read marks of `changed`
@@ -3402,7 +3482,10 @@ impl Session {
                     return Some(m);
                 }
                 match self.loaded_message(m.id) {
-                    Ok(loaded) => Some(Message::clone(&loaded)),
+                    // (With the Outbox message's own slot for what it goes as, so that the Encrypted
+                    // message the host makes of this copy reaches it, and Sent Items keeps that,
+                    // never the clear text: CodeRabbit on #1116.)
+                    Ok(loaded) => Some(Message { sealed: m.sealed.clone(), ..Message::clone(&loaded) }),
                     Err(e) => {
                         log::warn!("message {} stays in the Outbox this time: {e}", m.id);
                         None
@@ -3728,6 +3811,7 @@ impl Session {
         self.drawn_checked.clear();
         self.resident_bytes = 0;
         self.display_failed.clear();
+        self.lifted.clear();
         self.search_pass = None;
         self.searched_for = None;
         self.saved_whole.clear();
@@ -3740,6 +3824,7 @@ impl Session {
         }
         // (The trust anchors stay: they are this computer's, not the mailbox's.)
         self.signatures.forget_messages();
+        self.decryptions.forget_messages();
         self.graph_swept.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
@@ -4716,6 +4801,9 @@ impl Session {
         if let Some(opened) = self.opened.take().filter(|_| result.is_ok()) {
             self.mark_opened_read(opened, light, if light { counts_before.clone() } else { None });
         }
+        if let Some(shown) = self.shown.take().filter(|_| result.is_ok()) {
+            self.lift_working_headers(shown, light);
+        }
         // An agent's command that did more than it was allowed (mail into an Outbox, messages
         // gone for good, an appointment the owner is changing taken away) is undone, whatever
         // path it took there.
@@ -4934,6 +5022,8 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     }
     let mut saved = before.clone();
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
+    // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
+    (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
     saved != *now && !as_it_was(&saved, now)
 }
 
