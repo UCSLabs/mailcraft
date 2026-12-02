@@ -93,11 +93,13 @@ crates/ui-egui/src/spelling.rs 1  # a spelling scan's text
 # Another type's body, by the forms around a whole body (`.body,` `.body)` …): HTTP replies and
 # requests, stand-in servers, forms, alerts. Listed so that a new read in these files is looked at.
 apps/mailcraft/src/ews_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
+apps/mailcraft/src/main.rs 1  # the settings JSON last written, not a message's text
+apps/mailcraft/src/zimbra_runner.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/dav/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
 crates/engine/src/cmd/encrypting.rs 1  # a draft kept Encrypted is given a note as its text, never its own (#30 part 7)
 crates/engine/src/cmd/graph_drafts.rs 2  # a draft's body compared to send its change up; a Graph change's body
 crates/ews/src/changes.rs 1  # an EWS change's body, not a message's
-crates/ews/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
+crates/ews/src/http.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/html/src/quote.rs 1  # a quote's own flag named body
 crates/jmap/src/http.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/model/src/search/advanced.rs 2  # the Advanced Find form's body field (the words asked for)
