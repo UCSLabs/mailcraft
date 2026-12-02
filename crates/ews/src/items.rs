@@ -53,10 +53,26 @@ pub enum Shape {
     /// The recipients and the categories alone: for a server that doesn't know the preview and the
     /// flag (it answers `ErrorInvalidPropertyRequest`, or a schema fault), which are then left out.
     Lean,
-    /// The categories alone: for a server that won't give the recipients in `SyncFolderItems`
-    /// (Exchange 2007 and 2010 answer `ErrorInvalidPropertyForOperation`, #1349). The recipients
-    /// are then asked with `GetItem` ([`GetItemRecipients`]), where Microsoft documents them.
+    /// The categories alone, over the `Default` base shape: for a server that won't give the
+    /// recipients in `SyncFolderItems` (Exchange 2007 and 2010 answer
+    /// `ErrorInvalidPropertyForOperation`, #1349). The recipients are then asked with `GetItem`
+    /// ([`GetItemRecipients`]), where Microsoft documents them.
     Bare,
+    /// The `IdOnly` base shape, with the subject, the attachment flag, the categories, the read
+    /// and draft state and what a list shows the default shape to lack ([`LISTED`]) asked by
+    /// name: for a server that hangs whole messages on every item of the changes whatever else is
+    /// asked (Kerio Connect's servlet, #964 — which measures to answer this shape with the asked
+    /// properties alone). The list comes light; the bodies come later as they always do, and the
+    /// preview with them. The read state is asked even here: an answer that omits it parses as
+    /// unread, and an `Update` so parsed turns read messages unread on the way in (#1784).
+    /// `flag` says whether the run's schema shape asks the flag: when it does (`Full`), an ids
+    /// page asks `item:Flag` too, so a sparse `Update` under ids says what the flag is rather
+    /// than nothing; a leaner run's server is one that doesn't know the flag, and asking it
+    /// there would only be refused.
+    Ids {
+        /// The run's schema shape asked the flag, so this ids page asks it as well.
+        flag: bool,
+    },
 }
 
 /// The request `SyncFolderItems` of one folder.
@@ -105,6 +121,10 @@ impl std::fmt::Debug for ItemsPage {
 }
 
 impl SyncFolderItems {
+    /// The operation's own name: the ask carries it, and the run's too-large arms are said
+    /// against it (the page-halving exception of #1783 is exactly this request).
+    pub(crate) const NAME: &'static str = "m:SyncFolderItems";
+
     /// Reads folder `folder` (its server id) from `state` (empty: from its start), `max` changes
     /// at the most (1 to 512).
     pub fn new(folder: &str, state: &str, max: u32, shape: Shape) -> Self {
@@ -117,16 +137,27 @@ impl SyncFolderItems {
     pub fn element(&self) -> Element {
         let uri = |name: &str| Element::new("t:FieldURI").attr("FieldURI", name);
         let mut extra = LISTED.iter().fold(Element::new("t:AdditionalProperties"), |all, name| all.child(uri(name)));
-        if self.shape != Shape::Bare {
+        if let Shape::Ids { flag } = self.shape {
+            // (Over the `IdOnly` base nothing comes by itself: the subject, the attachment flag
+            // and the read and draft state are named with the rest. The read state above all:
+            // an answer without it parses as unread, and an `Update` so parsed turns read
+            // messages unread on the way in (#1784, the review's repro).)
+            extra = extra.child(uri("item:Subject")).child(uri("item:HasAttachments")).child(uri("message:IsRead")).child(uri("message:IsDraft"));
+            if flag {
+                extra = extra.child(uri("item:Flag"));
+            }
+        }
+        if self.shape == Shape::Full || self.shape == Shape::Lean {
             extra = extra.child(uri("message:ToRecipients")).child(uri("message:CcRecipients"));
         }
         extra = extra.child(uri("item:Categories"));
         if self.shape == Shape::Full {
             extra = extra.child(uri("item:Preview")).child(uri("item:Flag"));
         }
-        let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("Default")).child(extra);
+        let base = if matches!(self.shape, Shape::Ids { .. }) { "IdOnly" } else { "Default" };
+        let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text(base)).child(extra);
         let folder = Element::new("m:SyncFolderId").child(Element::new("t:FolderId").attr("Id", &self.folder));
-        let mut operation = Element::new("m:SyncFolderItems").child(shape).child(folder);
+        let mut operation = Element::new(Self::NAME).child(shape).child(folder);
         if !self.state.is_empty() {
             operation = operation.child(Element::new("m:SyncState").text(&self.state));
         }
@@ -249,8 +280,8 @@ fn read_item(item: &Node) -> Option<GraphMessage> {
         _ => FlagStatus::None,
     };
     let when = |name: &str| flag_node.and_then(|f| f.child_in(TYPES, name)).and_then(|n| mailcraft_time::iso_to_timestamp(n.text.trim(), 0));
-    let categories = item
-        .child_in(TYPES, "Categories")
+    let cats_node = item.child_in(TYPES, "Categories");
+    let categories = cats_node
         .map(|c| c.children.iter().take(MAX_CATEGORIES).map(|s| line(&s.text, MAX_CATEGORY)).filter(|s| !s.is_empty()).collect())
         .unwrap_or_default();
     let message_id = line(item.child_in(TYPES, "InternetMessageId").map_or("", |n| n.text.as_str()), MAX_SUBJECT);
@@ -269,9 +300,13 @@ fn read_item(item: &Node) -> Option<GraphMessage> {
         server: ServerMessage {
             id: id.to_owned(),
             read: flag(item, "IsRead"),
+            read_said: item.child_in(TYPES, "IsRead").is_some(),
             flag: status,
+            flag_said: flag_node.is_some(),
             categories,
+            categories_said: cats_node.is_some(),
             importance,
+            importance_said: item.child_in(TYPES, "Importance").is_some(),
             size: item.child_in(TYPES, "Size").and_then(|n| n.text.trim().parse().ok()).unwrap_or(0),
             flag_start: when("StartDate").filter(|_| status != FlagStatus::None),
             flag_due: when("DueDate").filter(|_| status != FlagStatus::None),
