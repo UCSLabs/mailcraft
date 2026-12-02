@@ -62,10 +62,10 @@ pub(crate) fn read_rules(reply: &Reply) {
         read.resolved(&names);
         for rule in &read.rules {
             if let Some(e) = read.patched(&rule.id, Some(false), Some(3)) {
-                let _ = e.write();
+                let _xml = e.write();
             }
-            let _ = crate::rules::rule_element(rule).map(|e| e.write());
-            let _ = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
+            let _xml = crate::rules::rule_element(rule).map(|e| e.write());
+            let _xml = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
         }
     }
     if let Some(update) = UpdateInboxRules::delete(OWNER, "x") {
