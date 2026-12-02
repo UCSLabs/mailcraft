@@ -5554,6 +5554,22 @@ msgstr "{name} ekini açmak için çift tıklayın"
 msgid "Download"
 msgstr "İndir"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Kişileri yeniden\n"
+"indir"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Kişileri yeniden indir"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -11907,6 +11923,12 @@ msgstr "Eşleşen komut yok."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Henüz tamamlanmış görev yok."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Hiçbir kişi klasörü bir sunucuyla eşitlenmiyor"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29418,6 +29440,14 @@ msgid "{n} contact wasn't moved, as it is still being sent to its server: {names
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} kişi hâlâ sunucusuna gönderildiği için taşınmadı: {names}. Birazdan yeniden deneyin."
 msgstr[1] "{n} kişi hâlâ sunucularına gönderildiği için taşınmadı: {names}. Birazdan yeniden deneyin."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} kişi klasörü sunucusundan yeniden tamamen okunacak"
+msgstr[1] "{n} kişi klasörü sunucularından yeniden tamamen okunacak"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
