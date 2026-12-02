@@ -37,7 +37,7 @@ fn folders() -> Vec<GraphFolder> {
 
 fn mail(id: &str, subject: &str, received: i64) -> GraphMessage {
     GraphMessage {
-        server: ServerMessage { id: id.into(), size: 1_200, change_key: "CK1".into(), ..Default::default() },
+        server: ServerMessage { read_said: true, flag_said: true, id: id.into(), size: 1_200, change_key: "CK1".into(), ..Default::default() },
         message_id: format!("{id}@example.org"),
         subject: subject.into(),
         from: Address::new("Zoe Park", "zoe@example.org"),
@@ -1385,4 +1385,22 @@ fn mail_moved_back_from_the_archive_is_no_new_mail() {
     assert_eq!(copy.flag, FlagStatus::None, "no rule acted on it");
     assert!(crate::arrivals::arrivals(&s.mailbox, &mark).is_empty(), "no new mail to tell of");
     assert!(s.mailbox.moved_across.is_empty());
+}
+
+/// The naming lesson lives on the account, beside its sync states — and it belongs to the
+/// server that said it: refused once, the next request doesn't ask; move the account to a new
+/// server, and that one is asked fresh, because the lesson is kept against the address that
+/// gave it (#1784, the review).
+#[test]
+fn a_refused_naming_is_kept_on_the_account_until_its_server_changes() {
+    let (mut s, account) = session();
+    assert!(!ews_mail_request(&s, account, false).unwrap().naming_refused, "a fresh account asks as ever");
+    apply_ews_mail(&mut s, EwsMailResult { naming_refused: true, ..piece(account) }).unwrap();
+    assert!(ews_mail_request(&s, account, false).unwrap().naming_refused, "the server that refused isn't asked again");
+    if let Ok(a) = s.mailbox.account_mut(account)
+        && let Some(server) = a.ews.as_mut()
+    {
+        server.url = "https://exchange-new.example.org/EWS/Exchange.asmx".into();
+    }
+    assert!(!ews_mail_request(&s, account, false).unwrap().naming_refused, "a new server is asked fresh: the old server's answer is its own");
 }
