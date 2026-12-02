@@ -180,7 +180,14 @@ impl Session {
     /// And a message kept as Encrypted bytes that was put in its Outbox is held with why (it is never
     /// sent, #30 part 7): every run, the window's and the host's, begins here.
     pub fn send_hold_unanswered(&mut self, account: Id) -> Option<String> {
+        // (What it holds, and a message it records as to be Encrypted, are changes to the mailbox
+        // like any other: autosave keeps them, #2222.)
+        let was = std::mem::take(&mut self.dirty);
         let kept = graph_send::hold_kept_encrypted(self, account);
+        if self.dirty {
+            self.mailbox_changed();
+        }
+        self.dirty |= was;
         let mut said = Vec::new();
         if graph_send::hold_unanswered(&mut self.mailbox, account, self.interface_language, &mut said) {
             log::warn!("send/receive: {} message(s) handed to the server by an earlier run got no answer; held", said.len());

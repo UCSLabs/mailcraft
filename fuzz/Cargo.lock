@@ -1387,6 +1387,7 @@ dependencies = [
  "mailcraft-spell",
  "mailcraft-tnef",
  "mailcraft-vcard",
+ "mailcraft-zimbra",
  "serde_json",
  "zeroize",
 ]
@@ -1574,6 +1575,15 @@ dependencies = [
  "mailcraft-model",
  "mailcraft-names",
  "mailcraft-time",
+]
+
+[[package]]
+name = "mailcraft-zimbra"
+version = "0.16.0"
+dependencies = [
+ "mailcraft-ews",
+ "mailcraft-model",
+ "serde_json",
 ]
 
 [[package]]

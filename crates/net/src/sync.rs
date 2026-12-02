@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use mailcraft_mime_model::WriteOptions;
@@ -24,7 +25,7 @@ use mailcraft_model::sync::{
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, Security, Server};
 use mailcraft_proto::ProtoError;
-use mailcraft_proto::imap::{Fetched, FolderStatus, Imap, Mailbox, uid_sets};
+use mailcraft_proto::imap::{Fetched, FolderStatus, Imap, MAX_STATUS_BATCH, Mailbox, uid_sets};
 use mailcraft_time::{Date, DateTime, Timestamp};
 
 use crate::kinds::Others;
@@ -1062,7 +1063,13 @@ fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &Stat
 /// it is read as (#276). The Inbox is never asked (it is read every run, and is where mail
 /// comes), nor is a folder that can't be opened. A folder the server doesn't answer for is
 /// absent, and is read. `Err` when the connection is gone (said in the run).
-fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
+///
+/// A server that stalls or breaks off when many are asked at once (#2160) is asked again on a
+/// fresh connection, one folder at a time, and so from then on ([`one_at_a_time`]).
+/// How often the new sign-in is tried again when the server hasn't let the old session go yet (#2160).
+const SESSION_RETRIES: usize = 3;
+
+fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
     let asked: Vec<(String, &str)> = plan
         .iter()
         .take(MAX_FOLDERS)
@@ -1074,8 +1081,47 @@ fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox
         return Ok(HashMap::new());
     }
     let raws: Vec<&str> = asked.iter().map(|(_, raw)| *raw).collect();
-    let answers = match imap.status_many(&raws) {
+    let account = &run.request.account;
+    let server = account.incoming.as_ref().map(|server| format!("{}:{}:{}", server.host.trim().to_ascii_lowercase(), server.port, account.login()));
+    let server = server.unwrap_or_default();
+    let alone = one_at_a_time(&server, false);
+    let answers = match imap.status_in_batches(&raws, if alone { 1 } else { MAX_STATUS_BATCH }) {
         Ok(answers) => answers,
+        Err(e) if !alone && raws.len() > 1 && !run.cancelled() && run.reconnects < MAX_RECONNECTS => {
+            log::info!("STATUS of {} folders at once failed ({e}); asked again one at a time on a fresh connection", raws.len());
+            run.reconnects += 1;
+            run.note(imap);
+            // Closed first, so a server that allows one session at a time takes the new one; a
+            // server slow to let the old one go is tried again, a few times (and not once stopped).
+            imap.get_mut().close();
+            let mut fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
+            for _ in 0..SESSION_RETRIES {
+                if fresh.is_ok() || run.cancelled() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+                fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
+            }
+            match fresh {
+                // The broken one is dropped, not said goodbye to: answers may still be on their way.
+                Ok(fresh) => drop(std::mem::replace(imap, fresh)),
+                Err(why) => {
+                    run.failed(said!("Couldn't read the list of folders"), &why);
+                    return Err(());
+                }
+            }
+            run.counted = 0;
+            match imap.status_in_batches(&raws, 1) {
+                Ok(answers) => {
+                    one_at_a_time(&server, true);
+                    answers
+                }
+                Err(e) => {
+                    run.failed(said!("Couldn't read the list of folders"), &e.into());
+                    return Err(());
+                }
+            }
+        }
         Err(e) => {
             run.failed(said!("Couldn't read the list of folders"), &e.into());
             return Err(());
@@ -1083,6 +1129,24 @@ fn folder_statuses(run: &mut Run, imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox
     };
     run.note(imap);
     Ok(asked.into_iter().zip(answers).filter_map(|((remote, _), status)| Some((remote, status?))).collect())
+}
+
+/// Whether the IMAP server at `server` (`host:port:user`) is asked STATUS one folder at a time
+/// (#2160); `learnt` makes it so for as long as this program runs.
+// lean: in memory only, so the first run after a restart pays one timeout again; keep it with
+// the account if that proves too slow.
+fn one_at_a_time(server: &str, learnt: bool) -> bool {
+    /// Most servers remembered; past that the list starts again.
+    const MAX_REMEMBERED: usize = 256;
+    static ALONE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    let mut alone = ALONE.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if learnt && !server.is_empty() {
+        if alone.len() >= MAX_REMEMBERED {
+            alone.clear();
+        }
+        alone.insert(server.to_owned());
+    }
+    alone.contains(server)
 }
 
 /// Whether a folder, last read whole when the server said `state.status` of it, is as it was
@@ -1911,6 +1975,10 @@ mod many_folders_tests;
 #[cfg(test)]
 #[path = "sync_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "sync_status_batch_tests.rs"]
+mod status_batch_tests;
 
 #[cfg(test)]
 #[path = "sync_bad_message_tests.rs"]

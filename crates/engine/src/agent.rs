@@ -128,6 +128,9 @@ const SAFE: &[&str] = &[
     "file.exportFolder",
     "file.exportCalendar",
     "file.exportContacts",
+    // A print laid out as a PDF and answered as `data`: nothing goes to a printer from here.
+    "file.print",
+    "file.saveAsPdf",
     "file.info",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
@@ -280,6 +283,8 @@ const SAFE: &[&str] = &[
     "folder.rename",
     "folder.move",
     "folder.favorite",
+    "search.favorite",
+    "search.unfavorite",
     // An account's place in the folder pane (#702): as moving a folder, nothing leaves this
     // computer, nothing is removed, no setting of the account changes (the default account
     // stays the one it was), and Undo puts it back.
@@ -691,6 +696,10 @@ const NEVER: &[&str] = &[
     "sync.applyDav",
     "sync.davChanges",
     "sync.applyDavUploaded",
+    // A Zimbra account's mail, likewise.
+    "sync.zimbraRequest",
+    "sync.applyZimbra",
+    "sync.zimbraFetchRequest",
     // A search of the server goes only on the owner's own click (R6.2).
     "sync.graphSearchRequest",
     "sync.applyGraphSearch",
@@ -834,6 +843,8 @@ pub const FILE_PARAMS: &[(&str, &str, FileUse)] = &[
     ("file.exportFolder", "path", FileUse::Writes { ext: "mbox" }),
     ("file.exportCalendar", "path", FileUse::Writes { ext: "ics" }),
     ("file.exportContacts", "path", FileUse::Writes { ext: "vcf" }),
+    ("file.print", "path", FileUse::Writes { ext: "pdf" }),
+    ("file.saveAsPdf", "path", FileUse::Writes { ext: "pdf" }),
     ("mail.saveAttachment", "path", FileUse::Writes { ext: "" }),
     ("mail.saveAllAttachments", "path", FileUse::Folder),
     ("ui.reportProblem", "path", FileUse::Writes { ext: "txt" }),

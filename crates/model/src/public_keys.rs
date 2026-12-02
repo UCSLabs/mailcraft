@@ -331,14 +331,16 @@ impl PublicKeys {
             }
         }
         // At most one key chosen for an address and form, and the latest choice stands: one put back
-        // as chosen gives way to another chosen since that isn't put back (CodeRabbit on #1116).
+        // as chosen gives way to another chosen since that isn't put back (CodeRabbit on #1116),
+        // and to one imported or marked Verified, as `choose` has it (#2222).
         for (address, format, fingerprint) in names {
             let Some(keys) = self.keys.get_mut(address) else { continue };
             let other = keys.iter().any(|k| {
                 k.format == *format
                     && !k.is(*format, fingerprint)
-                    && k.source == KeySource::Chosen
-                    && !names.iter().any(|(a, f, fp)| a == address && f == format && k.is(*f, fp))
+                    && (k.verified
+                        || k.source == KeySource::Imported
+                        || (k.source == KeySource::Chosen && !names.iter().any(|(a, f, fp)| a == address && f == format && k.is(*f, fp))))
             });
             if let Some(k) = keys.iter_mut().find(|k| k.is(*format, fingerprint) && k.source == KeySource::Chosen)
                 && other

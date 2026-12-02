@@ -97,6 +97,7 @@ mod opened_files;
 mod opened_flow;
 mod own_keys;
 mod picture_cache;
+mod printers;
 mod quit;
 #[cfg(target_os = "macos")]
 mod quit_macos;
@@ -366,6 +367,18 @@ fn opened_files() -> Option<&'static opened_files::Opened> {
 /// Where the log files live: `logs` in the preferences folder (see `logging`).
 fn log_dir() -> Option<PathBuf> {
     Some(prefs_path()?.parent()?.join("logs"))
+}
+
+/// The switch for testing Zimbra accounts: `MAILCRAFT_ZIMBRA=1`. Off, Add Account doesn't offer
+/// them, `account.add` and every `sync.zimbra*` command refuse, and a Zimbra account already in a
+/// mailbox opens, shows its mail and isn't kept in step.
+fn zimbra_switch() -> bool {
+    let on = std::env::var("MAILCRAFT_ZIMBRA").is_ok_and(|value| value.trim() == "1");
+    static SAID: std::sync::Once = std::sync::Once::new();
+    if on {
+        SAID.call_once(|| log::info!("Zimbra account setup is enabled for testing only; Send/Receive sync is not available (MAILCRAFT_ZIMBRA=1)"));
+    }
+    on
 }
 
 /// Runs without preferences (`MAILCRAFT_NO_PREFS`, agents' test runs) neither read nor write them,
@@ -1468,6 +1481,8 @@ fn services(
         open_file: opened_files()
             .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
         attachment_preview,
+        // File › Print (#32): the system's printers, and a PDF sent to one.
+        print: opened_files().and_then(printers::host),
         secrets: secrets::store(),
         // File › Options › Security (#30 R13): the owner's own certificates and keys listed,
         // GnuPG's valid keys read, and a key file imported, each on a thread of its own.
@@ -1849,6 +1864,7 @@ fn main() -> eframe::Result {
                 let (mailbox, path, unavailable, unchecked, damaged) =
                     (arrival.mailbox, arrival.path, arrival.unavailable, arrival.unchecked, arrival.damaged);
                 let mut session = Session::new(mailbox);
+                session.zimbra = zimbra_switch();
                 let kept = path.is_some();
                 session.path = path;
                 // Search answers from a word index kept beside the mailbox file, built in the
