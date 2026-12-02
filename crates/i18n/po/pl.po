@@ -10986,7 +10986,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nazwa"
@@ -14705,8 +14705,8 @@ msgstr "Usuń z kalendarza"
 msgid "Remove from Dictionary"
 msgstr "Usuń ze słownika"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Usuń z ulubionych"
@@ -15506,6 +15506,12 @@ msgstr "Zapisz element wysłany w"
 #, fuzzy
 msgid "Save Signature"
 msgstr "Zapisz podpis"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Zapisz jako ulubione"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16536,6 +16542,12 @@ msgstr "Serwer: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Ustaw adresy nadawcy"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Najpierw ustaw filtr"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25259,6 +25271,12 @@ msgstr "w tej wiadomości nie umieszczono obrazu {id}"
 msgid "no rule with id {id}"
 msgstr "brak reguły o identyfikatorze {id}"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "żadne zapisane wyszukiwanie nie ma tego identyfikatora"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25900,6 +25918,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "ta wiadomość nie czeka w Skrzynce nadawczej"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "to wyszukiwanie jest już w Ulubionych"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -26078,6 +26102,12 @@ msgstr "kalendarz, do którego importowano plik .pst, został usunięty: import 
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "nie można odczytać certyfikatu"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "certyfikat ma krytyczne rozszerzenie, które nie jest tu znane, więc nie jest używany"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26360,6 +26390,12 @@ msgstr "skrzynka pocztowa nie jest przechowywana w pliku, więc nie można odczy
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "skrzynka nie została otwarta"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "wiadomości w zachowanej postaci nie można teraz odczytać, więc pozostaje wstrzymana"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -27044,6 +27080,12 @@ msgstr "ich kalendarzu"
 #, fuzzy
 msgid "their own calendars"
 msgstr "ich własnych kalendarzach"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "jest już 50 zapisanych wyszukiwań"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

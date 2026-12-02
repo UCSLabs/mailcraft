@@ -2101,10 +2101,18 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     let saved =
         c.draft.and_then(|d| s.mailbox.message(d).cloned()).filter(|d| d.server_draft.is_some() && s.mailbox.keeps_drafts_on_server(d.account));
     let mut m = build_as(s, &c, true, saved.as_ref().map(|d| d.message_id.as_str()).filter(|id| !id.is_empty()))?;
+    // (A marker still finding a clear copy an earlier save may have left, the draft's kept here or
+    // one on the mailbox's list, is never this send's: the look would take its draft away. It is
+    // looked for by the list, and this one gets a marker of its own below, #2222.)
+    let mut retired = None;
     if let Some(d) = saved.as_ref().filter(|d| d.account == m.account) {
         (m.server, m.server_draft) = (d.server.clone(), d.server_draft.clone());
         if let Some(sd) = m.server_draft.as_mut() {
             (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+            let listed = s.mailbox.clear_markers.iter().any(|c| c.account == d.account && c.marker == sd.marker);
+            if !sd.marker.is_empty() && (listed || d.local_only) {
+                retired = Some(std::mem::take(&mut sd.marker));
+            }
         }
     }
     let as_draft = m.server_draft.is_some();
@@ -2173,6 +2181,10 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // A draft begun elsewhere and sent here is queued here: it carries MailCraft's marker, as one
     // saved here does, so that it is the owner's to send and never taken for mail the server
     // itself put in the Outbox (`graph_send::from_server`).
+    if let Some(marker) = retired {
+        let until = s.now().saturating_add(mailcraft_model::sync::LATE_SAVE);
+        super::graph_drafts::add_marker(&mut s.mailbox, m.account, marker, until);
+    }
     let now = u64::try_from(s.now()).unwrap_or_default();
     let tag = s.mailbox.draft_tag();
     if let Ok(going) = s.mailbox.message_mut(id)

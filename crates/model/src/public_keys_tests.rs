@@ -261,3 +261,20 @@ fn an_undo_never_leaves_two_keys_chosen() {
     assert_eq!(chosen, ["BB"]);
     assert_eq!(keys.of("ada@example.org").len(), 2, "A is back");
 }
+
+/// #2222: choose A, remove it, import C, then undo the removal: A comes back, and isn't the chosen
+/// one over the key the owner imported.
+#[test]
+fn an_undo_never_chooses_a_key_over_an_imported_one() {
+    let mut keys = PublicKeys::default();
+    keys.add("ada@example.org", key("AA", 10));
+    keys.add("ada@example.org", key("BB", 20));
+    assert!(keys.choose("ada@example.org", SignatureFormat::Smime, "AA"));
+    let before = keys.clone();
+    keys.remove("ada@example.org", "AA");
+    let step = keys.differences(&before);
+    keys.add("ada@example.org", PublicKey { source: KeySource::Imported, ..key("CC", 30) });
+    keys.put_back(&before, &step);
+    assert!(keys.of("ada@example.org").iter().all(|k| k.source != KeySource::Chosen));
+    assert_eq!(keys.of("ada@example.org").len(), 3, "A is back");
+}

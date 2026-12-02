@@ -10593,7 +10593,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Naam"
@@ -14212,8 +14212,8 @@ msgstr "Verwijderen uit agenda"
 msgid "Remove from Dictionary"
 msgstr "Verwijderen uit woordenboek"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Verwijderen uit favorieten"
@@ -14969,6 +14969,12 @@ msgstr "Verzonden item opslaan in"
 #: crates/engine/src/cmd/signature.rs
 msgid "Save Signature"
 msgstr "Handtekening opslaan"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Opslaan als favoriet"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -15966,6 +15972,12 @@ msgstr "Server: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Afzenderadressen instellen"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Stel eerst een filter in"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24547,6 +24559,12 @@ msgstr "er is geen afbeelding {id} in dit bericht geplaatst"
 msgid "no rule with id {id}"
 msgstr "geen regel met id {id}"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "geen opgeslagen zoekopdracht heeft die id"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25187,6 +25205,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "dat bericht wacht niet in het Postvak UIT"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "die zoekopdracht staat al in Favorieten"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -25364,6 +25388,12 @@ msgstr "de agenda waarin het .pst-bestand werd geïmporteerd is verwijderd: de i
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "het certificaat kan niet worden gelezen"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "het certificaat heeft een kritieke extensie die hier niet bekend is, dus wordt het niet gebruikt"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -25646,6 +25676,12 @@ msgstr "het postvak wordt niet in een bestand bewaard, dus inhoud buiten het geh
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "de mailbox is niet geopend"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "het bericht zoals het is bewaard kan nu niet worden gelezen, dus het blijft tegengehouden"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -26325,6 +26361,12 @@ msgstr "hun agenda"
 #, fuzzy
 msgid "their own calendars"
 msgstr "hun eigen agenda's"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "er zijn al 50 opgeslagen zoekopdrachten"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

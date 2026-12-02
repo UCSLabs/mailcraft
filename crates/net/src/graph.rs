@@ -866,7 +866,11 @@ fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendO
     // Each of an Encrypted message's Bcc recipients is sent a message of their own first, to them
     // alone (#30 part 7: one message for everybody would name their keys), then the message
     // itself without them. Checked all before any goes; each is written out only as it goes, so
-    // that never more than one is held written (CodeRabbit on #1116).
+    // that never more than one is held written (CodeRabbit on #1116). The whole message first, as
+    // SMTP and Exchange: a Bcc recipient with no Encrypted message of their own stops it (#2222).
+    if mailcraft_mime_model::encryption_missing(message) {
+        return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+    }
     let mut parts: Vec<(Option<String>, Message)> = Vec::new();
     for (address, copy) in message.blind_messages(true) {
         if mailcraft_mime_model::body_not_encrypted(&copy) {

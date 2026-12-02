@@ -10939,7 +10939,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "名称"
@@ -14654,8 +14654,8 @@ msgstr "从日历中删除"
 msgid "Remove from Dictionary"
 msgstr "从词典中删除"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "从收藏夹中移除"
@@ -15455,6 +15455,12 @@ msgstr "将已发送邮件保存到"
 #, fuzzy
 msgid "Save Signature"
 msgstr "保存签名"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "保存为收藏"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16477,6 +16483,12 @@ msgstr "服务器：{address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "设置发件人地址"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "请先设置筛选条件"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25142,6 +25154,12 @@ msgstr "此邮件中未插入图片 {id}"
 msgid "no rule with id {id}"
 msgstr "没有 ID 为 {id} 的规则"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "没有保存的搜索具有该 ID"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25783,6 +25801,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "该邮件未在发件箱中等待"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "该搜索已在收藏夹中"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -25961,6 +25985,12 @@ msgstr "正在导入 .pst 文件的目标日历已被删除：导入已停止"
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "证书无法读取"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "该证书含有此处未知的关键扩展，因此不予使用"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26243,6 +26273,12 @@ msgstr "邮箱不保存在文件中，因此无法读取内存之外的内容"
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "该邮箱未能打开"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "所保存的邮件现在无法读取，因此仍保持暂缓状态"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -26927,6 +26963,12 @@ msgstr "其日历"
 #, fuzzy
 msgid "their own calendars"
 msgstr "其各自的日历"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "已有 50 个保存的搜索"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

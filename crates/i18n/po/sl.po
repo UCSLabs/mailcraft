@@ -11008,7 +11008,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Ime"
@@ -14727,8 +14727,8 @@ msgstr "Odstrani iz koledarja"
 msgid "Remove from Dictionary"
 msgstr "Odstrani iz slovarja"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Odstrani iz priljubljenih"
@@ -15528,6 +15528,12 @@ msgstr "Shrani poslani element v"
 #, fuzzy
 msgid "Save Signature"
 msgstr "Shrani podpis"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Shrani kot priljubljeno"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16562,6 +16568,12 @@ msgstr "Strežnik: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Nastavi naslove pošiljatelja"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Najprej nastavite filter"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25312,6 +25324,12 @@ msgstr "v to sporočilo ni bila vstavljena slika {id}"
 msgid "no rule with id {id}"
 msgstr "ni pravila z identifikatorjem {id}"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "nobeno shranjeno iskanje nima tega ID-ja"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25953,6 +25971,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "to sporočilo ne čaka v Odpošlji"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "to iskanje je že med priljubljenimi"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -26131,6 +26155,12 @@ msgstr "koledar, v katerega se je uvažala datoteka .pst, je bil odstranjen: uvo
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "potrdila ni mogoče prebrati"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "potrdilo ima kritično razširitev, ki tu ni znana, zato se ne uporabi"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26413,6 +26443,12 @@ msgstr "poštni predal ni shranjen v datoteki, zato vsebine zunaj pomnilnika ni 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštni predal ni bil odprt"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "sporočila, kot je bilo shranjeno, zdaj ni mogoče prebrati, zato ostane zadržano"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -27097,6 +27133,12 @@ msgstr "njihov koledar"
 #, fuzzy
 msgid "their own calendars"
 msgstr "njihovi lastni koledarji"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "že je shranjenih 50 iskanj"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

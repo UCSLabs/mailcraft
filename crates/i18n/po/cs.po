@@ -10984,7 +10984,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Název"
@@ -14703,8 +14703,8 @@ msgstr "Odebrat z kalendáře"
 msgid "Remove from Dictionary"
 msgstr "Odebrat ze slovníku"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Odebrat z oblíbených"
@@ -15504,6 +15504,12 @@ msgstr "Uložit odeslanou položku do"
 #, fuzzy
 msgid "Save Signature"
 msgstr "Uložit podpis"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Uložit jako oblíbené"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16534,6 +16540,12 @@ msgstr "Server: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Nastavit adresy odesílatele"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Nejdřív nastavte filtr"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25257,6 +25269,12 @@ msgstr "do této zprávy nebyl vložen obrázek {id}"
 msgid "no rule with id {id}"
 msgstr "žádné pravidlo s id {id}"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "žádné uložené hledání nemá toto ID"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25898,6 +25916,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "ta zpráva nečeká ve složce Pošta k odeslání"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "to hledání už je v Oblíbených"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -26076,6 +26100,12 @@ msgstr "kalendář, do kterého se importoval soubor .pst, byl odstraněn: impor
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "certifikát nelze přečíst"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "certifikát má kritické rozšíření, které zde není známo, a proto se nepoužije"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26358,6 +26388,12 @@ msgstr "poštovní schránka se neuchovává v souboru, takže obsah mimo pamě�
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštovní schránka nebyla otevřena"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "zprávu tak, jak byla uložena, teď nelze přečíst, proto zůstává pozdržena"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -27042,6 +27078,12 @@ msgstr "jejich kalendáři"
 #, fuzzy
 msgid "their own calendars"
 msgstr "jejich vlastních kalendářích"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "už je uloženo 50 hledání"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

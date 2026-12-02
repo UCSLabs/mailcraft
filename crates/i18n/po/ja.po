@@ -10942,7 +10942,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "名前"
@@ -14661,8 +14661,8 @@ msgstr "予定表から削除"
 msgid "Remove from Dictionary"
 msgstr "辞書から削除"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "お気に入りから削除"
@@ -15462,6 +15462,12 @@ msgstr "送信済みアイテムの保存先"
 #, fuzzy
 msgid "Save Signature"
 msgstr "署名の保存"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "お気に入りとして保存"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16484,6 +16490,12 @@ msgstr "サーバー: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "差出人アドレスの設定"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "先にフィルターを設定してください"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25147,6 +25159,12 @@ msgstr "このメッセージに画像 {id}は挿入されていません"
 msgid "no rule with id {id}"
 msgstr "ID {id}のルールはありません"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "そのIDの保存済み検索はありません"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25788,6 +25806,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "そのメッセージは送信トレイで待機していません"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "その検索はすでにお気に入りにあります"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -25966,6 +25990,12 @@ msgstr ".pst ファイルのインポート先の予定表が削除されたた�
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "証明書を読み取れません"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "この証明書にはここで認識されない重要な拡張があるため、使用されません"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26248,6 +26278,12 @@ msgstr "メールボックスはファイルに保存されていないため、
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "メールボックスが開かれていません"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "保存されたメッセージを今は読み取れないため、保留のままです"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -26932,6 +26968,12 @@ msgstr "相手の予定表"
 #, fuzzy
 msgid "their own calendars"
 msgstr "各自の予定表"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "保存済みの検索はすでに50件あります"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

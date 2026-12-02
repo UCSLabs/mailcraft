@@ -26,10 +26,15 @@ const MARKER: &str = "mailcraft-draft-5-1";
 fn run(server: &StandIn, request: GraphMailRequest) -> GraphMailResult {
     let request = GraphMailRequest { account: 3, email: "owner@example.org".into(), ..request };
     let pieces = whole_run(&server.url(), TOKEN, &request, Arc::new(Gate::new()), QUICK, &AtomicBool::new(false));
-    pieces.into_iter().fold(GraphMailResult::default(), |mut all, piece| {
+    let mut all = pieces.into_iter().fold(GraphMailResult::default(), |mut all, piece| {
         all.absorb(piece);
         all
-    })
+    });
+    // (When a look set out is the clock's: the tests below compare the rest.)
+    for c in &mut all.cleared {
+        c.started = 0;
+    }
+    all
 }
 
 fn body(tag: u8) -> Original {
@@ -349,7 +354,16 @@ fn a_failed_look_for_one_clear_copy_leaves_the_others_looked_for() {
     let id = clear_draft(&server);
     server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages".into(), 400, "ErrorInvalidRequest".into()));
     let all = run(&server, GraphMailRequest { clear_copies: vec!["mailcraft-draft-ff-1".into(), MARKER.into()], ..Default::default() });
-    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), taken: vec![id.clone()], ..Default::default() }], "{:?}", all.errors);
+    // (The one that failed is said as a look not finished, so that it waits behind the others, #2222.)
+    assert_eq!(
+        all.cleared,
+        [
+            ClearCopies { marker: "mailcraft-draft-ff-1".into(), unfinished: true, ..Default::default() },
+            ClearCopies { marker: MARKER.into(), taken: vec![id.clone()], ..Default::default() }
+        ],
+        "{:?}",
+        all.errors
+    );
     assert!(!server.state().mailbox.messages.contains_key(&id));
 }
 
@@ -361,6 +375,101 @@ fn an_answer_with_no_list_is_no_look_made() {
     let id = clear_draft(&server);
     server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages".into(), 200, "nothing".into()));
     let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
-    assert!(all.cleared.is_empty(), "{:?}", all.cleared);
+    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }]);
     assert!(server.state().mailbox.messages.contains_key(&id));
+}
+
+#[test]
+fn a_bcc_recipient_with_no_encrypted_message_of_their_own_holds_the_send() {
+    // (#2222: finn is on the Bcc line and has no copy made: the send is held, never sent to the
+    // rest with finn silently left out.)
+    let server = StandIn::start().unwrap();
+    let mut message = encrypted(&["zoe@example.org"], &["erin@example.org", "finn@example.org"], &[]);
+    message.blind_copies.retain(|c| c.address == "erin@example.org");
+    let all = run(&server, send(message));
+    assert!(matches!(all.sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: false, .. })), "{:?} {:?}", all.sent, all.errors);
+    assert!(server.state().sent.is_empty(), "nothing went");
+}
+
+/// #2222: a check of a found copy whose answer doesn't say whether it is a draft is no answer: the
+/// look isn't finished, and the copy stays to be found next run.
+#[test]
+fn a_check_that_doesnt_say_draft_or_not_leaves_the_look_unfinished() {
+    let server = StandIn::start().unwrap();
+    let id = clear_draft(&server);
+    server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages/*".into(), 200, "nothing".into()));
+    let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
+    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
+    assert!(server.state().mailbox.messages.contains_key(&id));
+}
+
+/// #2222: a draft listed with the marker but no id a request can name leaves the look unfinished.
+#[test]
+fn a_draft_listed_with_no_usable_id_leaves_the_look_unfinished() {
+    let server = StandIn::start().unwrap();
+    let id = clear_draft(&server);
+    {
+        let mut state = server.state();
+        let mut m = state.mailbox.messages.remove(&id).unwrap();
+        m.id = "no\\good".into();
+        state.mailbox.messages.insert(m.id.clone(), m);
+    }
+    let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
+    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
+}
+
+/// #2222: a Bcc copy's draft made with an answer that says nothing of what was made (202) is not
+/// taken for sent either.
+#[test]
+fn a_copy_made_with_an_accepted_answer_is_not_taken_for_sent() {
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("POST /v1.0/me/messages".into(), 202, "Made".into()));
+    let all = run(&server, send(encrypted(&["zoe@example.org"], &["erin@example.org"], &[])));
+    assert!(!all.sent.iter().any(|d| d.outcome == SendOutcome::Sent), "{:?}", all.sent);
+    assert!(all.sent.iter().all(|d| d.blind_sent.is_empty()), "{:?}", all.sent);
+    assert!(server.state().sent.is_empty());
+}
+
+/// CodeRabbit on #2236: a check that says it is a draft but not in which folder (the list said)
+/// leaves the look unfinished: never taken for one moved out, its marker let go.
+#[test]
+fn a_check_that_doesnt_say_the_folder_leaves_the_look_unfinished() {
+    let server = StandIn::start().unwrap();
+    let id = clear_draft(&server);
+    server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages/*".into(), 200, r#"{"isDraft": true}"#.into()));
+    let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
+    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
+    assert!(server.state().mailbox.messages.contains_key(&id));
+}
+
+/// CodeRabbit on #2236: a look cut short after it took a copy away still says it took it away.
+#[test]
+fn a_look_cut_short_still_says_what_it_took_away() {
+    let server = StandIn::start().unwrap();
+    let id = clear_draft(&server);
+    {
+        let mut state = server.state();
+        let mut m = state.mailbox.messages.get(&id).cloned().unwrap();
+        m.id = "zz-second".into();
+        state.mailbox.messages.insert(m.id.clone(), m);
+        state.fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages/zz-second".into(), 200, "nothing".into()));
+    }
+    let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
+    assert_eq!(
+        all.cleared,
+        [ClearCopies { marker: MARKER.into(), taken: vec![id.clone()], unfinished: true, ..Default::default() }],
+        "{:?}",
+        all.errors
+    );
+    assert!(!server.state().mailbox.messages.contains_key(&id));
+}
+
+/// CodeRabbit on #2236: a message listed with the marker that doesn't say whether it is a draft
+/// leaves the look unfinished (never taken for one that is no draft, its marker let go).
+#[test]
+fn a_listed_message_that_doesnt_say_draft_or_not_leaves_the_look_unfinished() {
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages".into(), 200, r#"{"value": [{"id": "abc"}]}"#.into()));
+    let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
+    assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
 }

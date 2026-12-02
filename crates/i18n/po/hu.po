@@ -10943,7 +10943,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Név"
@@ -14656,8 +14656,8 @@ msgstr "Törlés a naptárból"
 msgid "Remove from Dictionary"
 msgstr "Törlés a szótárból"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Eltávolítás a Kedvencekből"
@@ -15455,6 +15455,12 @@ msgstr "Elküldött elem mentése ide"
 #, fuzzy
 msgid "Save Signature"
 msgstr "Aláírás mentése"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Mentés kedvencként"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16479,6 +16485,12 @@ msgstr "Kiszolgáló: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Feladócímek beállítása"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Először állítson be szűrőt"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -25165,6 +25177,12 @@ msgstr "ebbe az üzenetbe nem került {id} kép"
 msgid "no rule with id {id}"
 msgstr "nincs szabály az id {id}-val"
 
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "nincs ilyen azonosítójú mentett keresés"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
@@ -25806,6 +25824,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "ez az üzenet nem vár a Postázandó üzenetek között"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "ez a keresés már a Kedvencek között van"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -25984,6 +26008,12 @@ msgstr "a .pst fájlt behozták a naptárból: az import leállt"
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "A tanúsítvány nem olvasható"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "a tanúsítványnak olyan kritikus bővítménye van, amely itt nem ismert, ezért nincs használva"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26266,6 +26296,12 @@ msgstr "A postafiókát nem tartják egy fájlban, így a külső memória tarta
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "a postafiók nem nyílt meg"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "az üzenet megőrzött formájában most nem olvasható, ezért visszatartva marad"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -26950,6 +26986,12 @@ msgstr "a saját naptáruk"
 #, fuzzy
 msgid "their own calendars"
 msgstr "a saját naptáraik"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "már 50 mentett keresés van"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

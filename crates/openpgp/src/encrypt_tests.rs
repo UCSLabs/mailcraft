@@ -224,6 +224,18 @@ fn a_weak_primary_key_vouches_for_no_subkey() {
     assert_eq!(crate::encrypt::usable(&key, NOW).err(), Some("its primary key is too weak to trust"));
 }
 
+/// #2222: an encryption subkey made in the same second as a primary key that may encrypt too is
+/// the one encrypted to, as a newer one would be.
+#[test]
+fn a_subkey_made_with_the_primary_key_is_preferred() {
+    let mut key = crate::keys::PublicKey::parse(&public_bytes(&X25519)).unwrap().remove(0);
+    let mut primary = key.encrypting[0].clone();
+    assert!(primary.subkey.is_some());
+    primary.subkey = None;
+    key.encrypting.insert(0, primary);
+    assert!(crate::encrypt::usable(&key, NOW).unwrap().subkey.is_some());
+}
+
 #[test]
 fn a_version_6_key_among_version_4_ones_must_say_it_reads_the_older_message() {
     use crate::encrypt::{Random, write};
