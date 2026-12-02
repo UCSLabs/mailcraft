@@ -92,7 +92,13 @@ fn one(graph: &Graph<'_>, send: &SendUp, done: &mut SendDone) -> Result<(), NetE
             // them alone (#30 part 7: one message for everybody would name their keys); then the
             // message goes without them (or not at all when it has nobody but them). Whatever can't
             // go is found before any goes. (Each body is made again as it goes, and let go of
-            // after: never all of them held at once, CodeRabbit on #1116.)
+            // after: never all of them held at once, CodeRabbit on #1116.) The whole message is
+            // checked first, as SMTP and Exchange do: a Bcc recipient with no Encrypted message of
+            // their own holds it, never leaves them out (#2222).
+            if mailcraft_mime_model::encryption_missing(message) {
+                done.outcome = SendOutcome::Held { lost: false, why: mailcraft_mime::NOT_ENCRYPTED.to_string() };
+                return Ok(());
+            }
             let mut parts: Vec<(Option<String>, std::borrow::Cow<'_, mailcraft_model::Message>)> = Vec::new();
             for (address, copy) in message.blind_messages(true) {
                 if mailcraft_mime_model::body_not_encrypted(&copy) {
@@ -217,7 +223,7 @@ pub(in crate::graph) fn send_unfiled(graph: &Graph<'_>, body: &str, message_id: 
     };
     super::refusing(graph, &reply)?;
     let id = match reply.status {
-        200 | 201 => {
+        200..=299 => {
             let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
             id_of(text(&json, "id")).map(|id| http::encode(&id))
         }
@@ -226,7 +232,8 @@ pub(in crate::graph) fn send_unfiled(graph: &Graph<'_>, body: &str, message_id: 
     let Some(id) = id else {
         // Made with no id to send it by: it was not sent, and goes again with the next try (whose
         // sweep finds the draft by its Message-ID). Never taken for sent (CodeRabbit on #1116).
-        if matches!(reply.status, 200 | 201) {
+        // (Any answer that says it was made: none of them says it was sent, #2222.)
+        if (200..=299).contains(&reply.status) {
             done.outcome = SendOutcome::Held { lost: false, why: "Microsoft didn't say what it made".to_string() };
             return Ok(());
         }

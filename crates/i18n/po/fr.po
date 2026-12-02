@@ -1586,7 +1586,7 @@ msgid "Align Text"
 msgstr "Aligner le texte"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "Tout"
@@ -2184,6 +2184,12 @@ msgid "Apply Send/Receive with Microsoft Graph"
 msgstr "Appliquer Envoyer/Recevoir avec Microsoft Graph"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Send/Receive with Zimbra"
+msgstr "Appliquer Envoyer/Recevoir avec Zimbra"
+
+#. command label
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "Apply Sent Calendar Changes"
@@ -2639,6 +2645,12 @@ msgstr "Les pièces jointes ne peuvent pas être ouvertes ici."
 #, fuzzy
 msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Les pièces jointes ne peuvent pas être ouvertes ici : enregistrez-la plutôt avec Enregistrer sous."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Attachments:"
+msgstr "Pièces jointes :"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -3269,7 +3281,7 @@ msgid "Can't sign"
 msgstr "Impossible de signer"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuler"
@@ -3481,8 +3493,8 @@ msgstr "Cc"
 msgid "Cc and Bcc"
 msgstr "Cc et Cci"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Cc:"
 msgstr "Cc :"
@@ -4408,6 +4420,12 @@ msgstr "Conversations"
 #, fuzzy
 msgid "Copied. Paste it into mail or chat for your administrator."
 msgstr "Copié. Collez-le dans un message ou un chat pour votre administrateur."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Copies"
+msgstr "Copies"
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
@@ -5625,6 +5643,12 @@ msgstr "Télécharger automatiquement les images du courrier"
 msgid "Download Pictures in Mail from Contacts"
 msgstr "Télécharger les images du courrier des contacts"
 
+#. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Download Zimbra Messages in Full"
+msgstr "Télécharger les messages Zimbra en entier"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -5720,6 +5744,12 @@ msgstr "Les images téléchargées et les pièces jointes ouvertes ne peuvent pa
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "{name} téléchargé"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Downloaded {name}: open it to print"
+msgstr "{name} téléchargé : ouvrez-le pour l'imprimer"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -7179,8 +7209,8 @@ msgstr "Issu de la liste d'adresses de l'organisation de {account}. Affiché pen
 msgid "From {name}"
 msgstr "De {name}"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "From:"
 msgstr "De :"
@@ -9242,6 +9272,12 @@ msgstr "Lavande"
 msgid "Lay this calendar over the others"
 msgstr "Superposer ce calendrier aux autres"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Laying out the pages…"
+msgstr "Mise en page…"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9295,6 +9331,12 @@ msgstr "Configurer mon compte manuellement"
 #, fuzzy
 msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
 msgstr "Prévenez les gens que vous êtes absent ou ne pouvez pas répondre pendant un moment : votre boîte aux lettres répond d'elle-même"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Letter"
+msgstr "Lettre US"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -9491,6 +9533,12 @@ msgstr "Examen du certificat du serveur…"
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "Looking for fonts…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Looking for printers…"
+msgstr "Recherche d'imprimantes…"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -11116,7 +11164,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nom"
@@ -12983,6 +13031,14 @@ msgid "Only the first {n} are shown: type more of the name to find somebody else
 msgstr "Seuls les {n} premiers sont affichés : tapez davantage du nom pour trouver quelqu'un d'autre."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Only the first {n} page is printed: the rest is left out"
+msgid_plural "Only the first {n} pages are printed: the rest is left out"
+msgstr[0] "Seule la première page est imprimée : le reste est omis"
+msgstr[1] "Seules les {n} premières pages sont imprimées : le reste est omis"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Only the meeting's organizer can change its time."
@@ -13333,6 +13389,12 @@ msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which
 msgstr "Ouverte avec la connexion de {owner}. Elle nécessite un Accès total à la boîte aux lettres, accordé par l'administrateur de votre organisation. Microsoft vous demande une fois d'autoriser MailCraft à lire et modifier les boîtes aux lettres partagées. Ce que vous y modifiez lui est transmis. Le courrier que vous y rédigez part de son adresse, et envoyer en son nom nécessite l'autorisation Envoyer en tant que ou Envoyer de la part de : Microsoft vous le demande encore une fois lors de votre premier envoi."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Opened {name} to print"
+msgstr "{name} ouvert pour l'impression"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "Opening Mail Attachment"
@@ -13385,6 +13447,12 @@ msgstr "Ouvre la page de GitHub dans votre navigateur, remplie : vous la vérifi
 #, fuzzy
 msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; MailCraft carries on by itself."
 msgstr "Ouvre la page d'approbation de Microsoft dans votre navigateur. Connectez-vous-y avec un compte administrateur et acceptez ; MailCraft poursuit ensuite tout seul."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Opens in your PDF viewer, to print from there"
+msgstr "S'ouvre dans votre lecteur PDF, pour imprimer depuis celui-ci"
 
 #. interface
 #: crates/ui-egui/src/reading/sharing.rs
@@ -13639,16 +13707,40 @@ msgid "Page opened."
 msgstr "Page ouverte."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Page {n} of {m}"
+msgstr "Page {n} sur {m}"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Page {page} of {pages}"
 msgstr "Page {page} sur {pages}"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Pages"
+msgstr "Pages"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "Pages like this open in the browser, where scripts in them run. Open it only if you know who sent it and expect it."
 msgstr "Les pages de ce type s'ouvrent dans le navigateur, où leurs scripts s'exécutent. Ne l'ouvrez que si vous connaissez son expéditeur et que vous l'attendiez."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Pages:"
+msgstr "Pages :"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Paper"
+msgstr "Papier"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14117,6 +14209,50 @@ msgstr "Courrier principal seulement"
 #, fuzzy
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Principale, Réseaux sociaux, Promotions, Notifications et Forums, comme Gmail trie votre boîte de réception. Votre courrier reste dans la boîte de réception."
+
+#. command label, interface, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print"
+msgstr "Imprimer"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print in colour"
+msgstr "Imprimer en couleur"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print on both sides"
+msgstr "Imprimer en recto verso"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printer"
+msgstr "Imprimante"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printing isn't available here: use Save as PDF instead."
+msgstr "L'impression n'est pas disponible ici : utilisez plutôt Enregistrer en PDF."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printing {n} page on {printer}"
+msgid_plural "Printing {n} pages on {printer}"
+msgstr[0] "Impression de {n} page sur {printer}"
+msgstr[1] "Impression de {n} pages sur {printer}"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Print…"
+msgstr "Imprimer…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -14826,8 +14962,8 @@ msgstr "Supprimer du calendrier"
 msgid "Remove from Dictionary"
 msgstr "Supprimer du dictionnaire"
 
-#. interface
-#: crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
 msgstr "Supprimer des favoris"
@@ -15627,6 +15763,24 @@ msgstr "Enregistrer l'élément envoyé dans"
 msgid "Save Signature"
 msgstr "Enregistrer la signature"
 
+#. command label, interface
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Save as PDF"
+msgstr "Enregistrer en PDF"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Save as PDF…"
+msgstr "Enregistrer en PDF…"
+
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as a favorite"
+msgstr "Enregistrer comme favori"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -15719,6 +15873,14 @@ msgstr "Enregistré dans Brouillons"
 #, fuzzy
 msgid "Saved {name}"
 msgstr "{name} enregistré"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "Saved {name}: only its first {n} page was written, the rest is left out"
+msgid_plural "Saved {name}: only its first {n} pages were written, the rest is left out"
+msgstr[0] "{name} enregistré : seule sa première {n} page a été écrite, le reste est omis"
+msgstr[1] "{name} enregistré : seules ses {n} premières pages ont été écrites, le reste est omis"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -16120,7 +16282,7 @@ msgid "Send & Receive"
 msgstr "Envoyer et recevoir"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/sieve_replies.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/sieve_replies.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Envoi/réception"
@@ -16453,6 +16615,12 @@ msgid "Send/Receive with Microsoft Graph"
 msgstr "Envoyer/Recevoir avec Microsoft Graph"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Send/Receive with Zimbra"
+msgstr "Envoyer/Recevoir avec Zimbra"
+
+#. command label
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "Sender Addresses"
@@ -16505,6 +16673,12 @@ msgstr "Envoi dans {n} s"
 #, fuzzy
 msgid "Sending the report…"
 msgstr "Envoi du rapport…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Sending to the printer…"
+msgstr "Envoi à l'imprimante…"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -16592,8 +16766,8 @@ msgstr "Envoyés : {done} sur {total}"
 msgid "Sent, reference R-{reference}."
 msgstr "Envoyé, référence R-{reference}."
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Sent:"
 msgstr "Envoyé :"
@@ -16639,6 +16813,12 @@ msgstr "Serveur : {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Définir les adresses d’expéditeur"
+
+#. interface
+#: crates/ui-egui/src/advanced_search.rs
+#, fuzzy
+msgid "Set a filter first"
+msgstr "Définissez d'abord un filtre"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -18585,6 +18765,12 @@ msgstr "Cette clé n'a pas été retenue : les clés conservées pour ce destina
 msgid "That paste was just made, so nothing was pasted again"
 msgstr "Ce collage vient d'être fait : rien n'a été collé de nouveau"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "That printer can't be printed to."
+msgstr "Impossible d'imprimer sur cette imprimante."
+
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19310,6 +19496,12 @@ msgid "The file is larger than an OpenPGP key can be."
 msgstr "Le fichier est plus volumineux qu'une clé OpenPGP ne peut l'être."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written: {error}"
+msgstr "Le fichier à imprimer n'a pas pu être écrit : {error}"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The file's passphrase:"
@@ -19654,6 +19846,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Le message que vous rédigiez a été enregistré dans Brouillons ; un lien en a ouvert un nouveau"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The messages couldn't be laid out for printing."
+msgstr "Les messages n'ont pas pu être mis en page pour l'impression."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The messages of the folder in view, as .mbox"
@@ -19780,6 +19978,12 @@ msgid "The page was closed, or five minutes went by before the sign-in was finis
 msgstr "La page a été fermée, ou cinq minutes se sont écoulées avant la fin de la connexion."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The pages to print aren't a list of page numbers."
+msgstr "Les pages à imprimer ne sont pas une liste de numéros de page."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The passphrase or PIN you typed was wrong."
@@ -19831,6 +20035,18 @@ msgstr "L'endroit où vos clés sont conservées (GnuPG, les certificats du syst
 #, fuzzy
 msgid "The port; leave it empty for the usual one"
 msgstr "Le port ; laissez vide pour le port habituel"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The printer didn't answer in time. The job may still print: look at the print queue before printing again."
+msgstr "L'imprimante n'a pas répondu à temps. La tâche peut encore s'imprimer : consultez la file d'impression avant de réimprimer."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The printer didn't take the job. Check that it is on and connected, or Save as PDF instead."
+msgstr "L'imprimante n'a pas accepté la tâche. Vérifiez qu'elle est allumée et connectée, ou utilisez plutôt Enregistrer en PDF."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -19975,6 +20191,18 @@ msgstr "La recherche de votre serveur Exchange a été redirigée vers {host}, q
 #, fuzzy
 msgid "The selected message, as .eml"
 msgstr "Le message sélectionné, au format .eml"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The selected messages as they print, as .pdf"
+msgstr "Les messages sélectionnés tels qu'ils s'impriment, en .pdf"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The selected messages, on a printer"
+msgstr "Les messages sélectionnés, sur une imprimante"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -21631,8 +21859,8 @@ msgstr "Ce message n'est pas une invitation à laquelle on peut répondre."
 msgid "This message isn't from the organizer of that meeting, so it can't call it off: take the meeting out of the calendar yourself."
 msgstr "Ce message ne vient pas de l'organisateur de cette réunion, il ne peut donc pas l'annuler : retirez vous-même la réunion du calendrier."
 
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/engine/src/print.rs crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "This message isn't on this computer yet. It will download when you're online."
 msgstr "Ce message n'est pas encore sur cet ordinateur. Il se téléchargera lorsque vous serez en ligne."
@@ -22134,8 +22362,8 @@ msgstr "Pour utiliser un autre serveur ou un autre nom d'utilisateur, supprimez 
 msgid "To-do Changes to Send"
 msgstr "Modifications de tâches à envoyer"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "To:"
 msgstr "À :"
@@ -23849,6 +24077,42 @@ msgstr "Votre carte à puce a besoin de son code PIN pour ouvrir ce message."
 msgid "Z on top"
 msgstr "Z en haut"
 
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
+msgstr "Les comptes Zimbra sont en cours de test : démarrez MailCraft avec MAILCRAFT_ZIMBRA=1 pour les essayer"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+msgstr "Les comptes Zimbra ne peuvent pas encore envoyer ni recevoir : cette partie n'est pas encore faite"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "Zimbra accounts can't send mail yet: that part is not built"
+msgstr "Les comptes Zimbra ne peuvent pas encore envoyer de courrier : cette partie n'est pas encore réalisée"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Zimbra {host} · not kept in step yet: this part is not built"
+msgstr "Zimbra {host} · pas encore synchronisé : cette partie n'est pas encore faite"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"
+msgstr "Zimbra {host} · non synchronisé : les comptes Zimbra sont désactivés (démarrez MailCraft avec MAILCRAFT_ZIMBRA=1 pour les essayer)"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Zimbra · no usable server address"
+msgstr "Zimbra · aucune adresse de serveur utilisable"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 msgid "Zoom"
@@ -23978,6 +24242,12 @@ msgstr "une connexion Microsoft ne sert qu'avec les serveurs de messagerie de Mi
 #, fuzzy
 msgid "a POP3 server"
 msgstr "un serveur POP3"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
+msgstr "le serveur, l'adresse et le nom d'utilisateur d'un compte Zimbra ne peuvent plus être changés une fois que ses courriels sont là : supprimez-le et ajoutez l'autre"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -24355,6 +24625,12 @@ msgstr "un serveur SSH"
 #, fuzzy
 msgid "an account becomes a JMAP account, or stops being one, only by being removed and added again"
 msgstr "un compte ne devient un compte JMAP, ou cesse de l'être, qu'en étant supprimé puis ajouté de nouveau"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "an account becomes a Zimbra account, or stops being one, only by being removed and added again"
+msgstr "un compte ne devient un compte Zimbra, ou ne cesse de l'être, qu'en le supprimant puis en l'ajoutant à nouveau"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25235,6 +25511,12 @@ msgid "no account here keeps its rules on its server"
 msgstr "aucun compte ici ne conserve ses règles sur son serveur"
 
 #. what a command says, why a command can't run
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "no account is a Zimbra account"
+msgstr "aucun compte n'est un compte Zimbra"
+
+#. what a command says, why a command can't run
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "no account is an Exchange server account"
@@ -25271,7 +25553,7 @@ msgid "no account with id {account}"
 msgstr "aucun compte avec l'identifiant {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "aucun compte avec l'id {id}"
@@ -25373,7 +25655,7 @@ msgid "no message is being written"
 msgstr "aucun message n'est en cours de rédaction"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "aucun message avec l'id {id}"
@@ -25413,6 +25695,12 @@ msgstr "aucune image {id} n'a été insérée dans ce message"
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "aucune règle avec l'id {id}"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "no saved search has that id"
+msgstr "aucune recherche enregistrée n'a cet identifiant"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/shared.rs
@@ -25805,7 +26093,7 @@ msgid "select a conversation in conversation view first"
 msgstr "sélectionnez d'abord une conversation dans l'affichage par conversations"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "sélectionnez d'abord un message"
@@ -26079,6 +26367,12 @@ msgid "that message isn't waiting in the Outbox"
 msgstr "ce message n'attend pas dans la Boîte d'envoi"
 
 #. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "that search is already in Favorites"
+msgstr "cette recherche est déjà dans les Favoris"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
@@ -26275,6 +26569,12 @@ msgstr "le calendrier dans lequel le fichier .pst était importé a été suppri
 #, fuzzy
 msgid "the certificate can't be read"
 msgstr "le certificat est illisible"
+
+#. what a command says
+#: crates/engine/src/cmd/keys.rs
+#, fuzzy
+msgid "the certificate has a critical extension that isn't known here, so it isn't used"
+msgstr "le certificat a une extension critique inconnue ici, il n'est donc pas utilisé"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -26493,6 +26793,12 @@ msgid "the folders of this account haven't been read yet"
 msgstr "les dossiers de ce compte n'ont pas encore été lus"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "the font to print in can't be read"
+msgstr "la police d'impression ne peut pas être lue"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the import couldn't account for every item of {path}"
@@ -26563,6 +26869,12 @@ msgstr "la boîte aux lettres n'est pas conservée dans un fichier ; le conten
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "la boîte n'a pas été ouverte"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "the message as it was kept can't be read just now, so it stays held"
+msgstr "le message tel qu'il a été conservé ne peut pas être lu pour l'instant, il reste donc en attente"
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/find.rs
@@ -26709,13 +27021,25 @@ msgid "the request was lost"
 msgstr "la demande s'est perdue"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result is for another Zimbra server"
+msgstr "le résultat concerne un autre serveur Zimbra"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result is for another account"
+msgstr "le résultat est pour un autre compte"
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"
 msgstr "le résultat ferait conserver à ce compte plus d'état de synchronisation que ce qui est repris"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "the result {why}"
 msgstr "le résultat {why}"
@@ -27152,6 +27476,12 @@ msgstr "le serveur a mis trop de temps à répondre"
 msgid "the server wouldn't send “{subject}” whole, so it can't be forwarded as an attachment"
 msgstr "le serveur n'a pas voulu envoyer « {subject} » en entier, il ne peut donc pas être transféré en tant que pièce jointe"
 
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
+msgstr "le serveur n'a pas envoyé « {subject} » en entier, il ne peut donc pas être imprimé"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/managesieve/mod.rs
 #, fuzzy
@@ -27289,6 +27619,12 @@ msgstr "leur calendrier"
 #, fuzzy
 msgid "their own calendars"
 msgstr "leurs propres calendriers"
+
+#. what a command says
+#: crates/engine/src/cmd/view.rs
+#, fuzzy
+msgid "there are already 50 saved searches"
+msgstr "il y a déjà 50 recherches enregistrées"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -27433,12 +27769,6 @@ msgstr "cet Envoyer/Recevoir était destiné à un autre compte, pas à {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "cet Envoyer/Recevoir concernait le serveur {name} nommé précédemment"
-
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs
-#, fuzzy
-msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
-msgstr "ce compte n'envoie pas de courrier d'ici, ses messages ne peuvent donc pas être signés numériquement : désactivez Signer"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -28362,6 +28692,12 @@ msgid "{name} has no JMAP server address that can be used"
 msgstr "{name} n'a aucune adresse de serveur JMAP utilisable"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "{name} has no Zimbra server address that can be used"
+msgstr "{name} n'a aucune adresse de serveur Zimbra utilisable"
+
+#. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
 msgid "{name} has no contacts"
@@ -28480,6 +28816,12 @@ msgstr "{name} n'est pas un compte Microsoft synchronisé par IMAP"
 #, fuzzy
 msgid "{name} isn't a Microsoft or Exchange server account"
 msgstr "{name} n'est pas un compte Microsoft ou de serveur Exchange"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "{name} isn't a Zimbra account"
+msgstr "{name} n'est pas un compte Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -29523,6 +29865,14 @@ msgstr[0] "{n} tâche en cours"
 msgstr[1] "{n} tâches en cours"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "{n} page"
+msgid_plural "{n} pages"
+msgstr[0] "{n} page"
+msgstr[1] "{n} pages"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} part of a message couldn't be read from the mailbox's content folder"
@@ -30011,6 +30361,12 @@ msgstr "{why} ; les connexions ne sont donc pas mémorisées : MailCraft les
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. {n} modifications faites ici attendent sur cet ordinateur."
 
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{why}: send this message from another account, or save it as a draft"
+msgstr "{why} : envoyez ce message depuis un autre compte, ou enregistrez-le comme brouillon"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -30022,6 +30378,12 @@ msgstr "ΔLignes"
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be forwarded as an attachment"
 msgstr "« {subject} » est arrivé de son serveur, mais n'a pas pu être conservé sur cet ordinateur, il ne peut donc pas être transféré en tant que pièce jointe"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
+msgstr "« {subject} » est arrivé de son serveur, mais n'a pas pu être conservé sur cet ordinateur, il ne peut donc pas être imprimé"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30059,6 +30421,12 @@ msgstr "« {subject} » était trop volumineux pour être téléchargé : se
 msgid "“{subject}” wasn't found on its server, so it can't be forwarded as an attachment"
 msgstr "« {subject} » est introuvable sur son serveur, il ne peut donc pas être transféré en tant que pièce jointe"
 
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” wasn't found on its server, so it can't be printed"
+msgstr "« {subject} » est introuvable sur son serveur, il ne peut donc pas être imprimé"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -30084,6 +30452,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
+#~ msgstr "ce compte n'envoie pas de courrier d'ici, ses messages ne peuvent donc pas être signés numériquement : désactivez Signer"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

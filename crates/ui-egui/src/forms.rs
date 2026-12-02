@@ -841,7 +841,7 @@ pub(crate) mod kit {
             out.cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
             out.ok = primary_button(ui, ok_label, ok_enabled).clicked();
             if delete {
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.with_layout(crate::rtl::leading_layout(egui::Align::Center), |ui| {
                     out.delete = ui.add(egui::Button::new(egui::RichText::new(tl!("Delete")).color(t.red)).min_size(vec2(72.0, 26.0))).clicked();
                 });
             }
@@ -860,7 +860,7 @@ pub(crate) mod kit {
     /// so the buttons stay right under the fields however much room the window has left.
     fn strip(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         ui.add_space(4.0);
-        ui.allocate_ui_with_layout(vec2(ui.available_width().max(0.0), 26.0), egui::Layout::right_to_left(egui::Align::Center), add);
+        ui.allocate_ui_with_layout(vec2(ui.available_width().max(0.0), 26.0), crate::rtl::trailing_layout(egui::Align::Center), add);
     }
 
     /// The fields of a JSON object; none for anything else.

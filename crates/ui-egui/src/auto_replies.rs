@@ -747,6 +747,11 @@ impl Draft {
 
     /// Draw it. `true` when it is done with (OK went through, or Cancel).
     pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
+        // Hebrew: lines start at the right edge.
+        crate::rtl::body(ui, |ui| self.contents(app, ui))
+    }
+
+    fn contents(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
         self.fill(app);
         let t = Tokens::get(ui.ctx());
         let mut pass = kit::Pass::new(ui, &app.session, &mut self.focus);
@@ -816,12 +821,12 @@ impl Draft {
                 if !can_range {
                     self.ranged = false;
                 }
-                ui.horizontal(|ui| {
+                crate::rtl::line(ui, |ui| {
                     ui.add_space(22.0);
                     ui.add_enabled(can_range, egui::Checkbox::new(&mut self.ranged, tl!("Only send during this time range:")));
                 });
                 if !can_range {
-                    ui.horizontal(|ui| {
+                    crate::rtl::line(ui, |ui| {
                         ui.add_space(44.0);
                         ui.label(RichText::new(tl!("This server can't send them only during a time range.")).color(t.text_dim).size(12.0));
                     });
@@ -831,10 +836,11 @@ impl Draft {
                         (tl!("Start time:"), "start", &mut self.start_date, &mut self.start_time),
                         (tl!("End time:"), "end", &mut self.end_date, &mut self.end_time),
                     ] {
-                        ui.horizontal(|ui| {
+                        crate::rtl::line(ui, |ui| {
                             ui.add_space(44.0);
                             let (r, _) = ui.allocate_exact_size(vec2(70.0, kit::ROW_H), egui::Sense::hover());
-                            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, label, regular(13.0), t.text);
+                            let (at, anchor) = crate::rtl::start_anchor(r);
+                            ui.painter().text(at, anchor, label, regular(13.0), t.text);
                             pass.date(ui, ("autoReplies", key, "date"), date, true);
                             pass.time(ui, ("autoReplies", key, "time"), time, true, None);
                         });
@@ -842,7 +848,7 @@ impl Draft {
                 });
                 ui.add_space(4.0);
                 ui.label(tl!("Each sender gets one automatic reply, with the message below:"));
-                ui.horizontal(|ui| {
+                crate::rtl::line(ui, |ui| {
                     if ui.selectable_label(self.tab == Tab::Inside, tl!("Inside My Organization")).clicked() {
                         self.tab = Tab::Inside;
                     }
@@ -863,7 +869,7 @@ impl Draft {
                             if self.sieve {
                                 self.contacts_only = false;
                             } else {
-                                ui.horizontal(|ui| {
+                                crate::rtl::line(ui, |ui| {
                                     ui.add_space(22.0);
                                     if ui.radio(self.contacts_only, tl!("Only my contacts")).clicked() {
                                         self.contacts_only = true;
@@ -1053,17 +1059,20 @@ pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             (false, false) => t.panel,
         };
         ui.painter().rect(r, 6.0, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
-        let icon = egui::Rect::from_center_size(egui::pos2(r.min.x + 26.0, r.center().y), vec2(24.0, 24.0));
+        // Hebrew: the icon at the right end, the two lines starting beside it.
+        let (rtl, text_x) = (crate::rtl::is_rtl(), crate::rtl::x_at(r, 52.0));
+        let icon = egui::Rect::from_center_size(egui::pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0));
         crate::icons::paint(ui.painter(), icon, "reply", t.icon, t.accent);
-        crate::theme::paint_clipped(
+        crate::theme::paint_clipped_from(
             ui.painter(),
-            egui::pos2(r.min.x + 52.0, r.min.y + 18.0),
+            egui::pos2(text_x, r.min.y + 18.0),
             r.width() - 64.0,
             &title,
             crate::theme::semibold(13.0),
             t.text,
+            rtl,
         );
-        crate::theme::paint_clipped(ui.painter(), egui::pos2(r.min.x + 52.0, r.min.y + 36.0), r.width() - 64.0, &detail, regular(11.5), t.text_dim);
+        crate::theme::paint_clipped_from(ui.painter(), egui::pos2(text_x, r.min.y + 36.0), r.width() - 64.0, &detail, regular(11.5), t.text_dim, rtl);
         app.hit.add("autoRepliesTile", account, r);
         let resp = match tip {
             Some(tip) => resp.on_hover_text(tip),

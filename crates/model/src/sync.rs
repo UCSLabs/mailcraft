@@ -20,6 +20,7 @@ mod place;
 mod problems_tests;
 mod progress;
 mod search;
+mod zimbra;
 pub use directory::*;
 pub use drafts::*;
 pub use ews::*;
@@ -27,6 +28,7 @@ pub use jmap::*;
 pub use place::*;
 pub use progress::*;
 pub use search::*;
+pub use zimbra::*;
 
 /// A folder as the mailbox knows it, for the server side to continue from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1699,6 +1701,15 @@ pub struct ClearCopies {
     /// The list of them wasn't read to its end: looked for again next run.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unfinished: bool,
+    /// When the look set out (seconds since 1970): a marker is let go of only after a whole look
+    /// that set out once a save of it could no longer arrive. 0, not said: never let go of by this
+    /// look (#2222).
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub started: i64,
+}
+
+fn is_zero_i64(n: &i64) -> bool {
+    *n == 0
 }
 
 /// A marker whose clear copies are still looked for in an account's Drafts on the server, kept by the

@@ -532,11 +532,12 @@ fn preview_prompt(app: &mut MailApp, ui: &mut egui::Ui, id: Id, index: usize) {
     let mut warn = app.attachment_selection.as_ref().is_none_or(|selection| selection.warn);
     egui::ScrollArea::vertical().id_salt("attachment-preview-prompt").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
-            ui.horizontal_top(|ui| {
+            crate::rtl::row(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let (icon, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
                 crate::icons::paint(ui.painter(), icon, "warning", tokens.orange, tokens.orange);
-                ui.vertical(|ui| {
+                app.hit.add("attachmentPreviewWarning", id, icon);
+                crate::rtl::column(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 9.0;
                     ui.label(RichText::new(tl!("Preview files only when you trust the sender.")).strong());
                     ui.label(tl!("A preview may omit some content from the original file."));

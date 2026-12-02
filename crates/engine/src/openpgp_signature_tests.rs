@@ -227,6 +227,23 @@ fn a_key_is_ranked_by_when_its_mail_arrived_and_never_by_its_date_header() {
     assert_eq!(s.mailbox.public_keys.of(ALICE)[0].seen, NOW - 86_400);
 }
 
+/// #2222: a message imported from a file takes its `Date:` as its arrival; a far-future one ranks
+/// its key no later than now.
+#[test]
+fn a_key_from_mail_that_says_it_arrives_later_is_ranked_now() {
+    let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
+    let inbox = mb.inbox().unwrap();
+    let mut m = mailcraft_mime_model::parse_fetched(&crlf(WITH_KEY));
+    m.folder = inbox;
+    (m.date, m.received) = (4_102_444_800, 4_102_444_800);
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    s.clock.now = Some(NOW);
+    let _ = said(&mut s, id);
+    settle(&mut s);
+    assert_eq!(s.mailbox.public_keys.of(ALICE)[0].seen, NOW);
+}
+
 #[test]
 fn a_draft_is_never_checked_and_keeps_nothing() {
     let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
@@ -255,6 +272,25 @@ fn a_revocation_reaches_the_same_key_kept_for_another_address() {
     let here = s.mailbox.public_keys.of(ALICE)[0].data.clone();
     assert_ne!(here, copy.data, "the revocation was taken in");
     assert_eq!(s.mailbox.public_keys.of("alice@other.example")[0].data, here);
+}
+
+/// #2222 (CodeRabbit on #1116): two copies of one key whose merge is too large to keep never lose
+/// the revocation the earlier one carries.
+#[test]
+fn a_revocation_is_never_lost_to_a_merge_too_large_to_keep() {
+    let (mut s, ids) = session_with(&[WITH_REVOKED]);
+    s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
+    let plain = s.mailbox.public_keys.of(ALICE)[0].clone();
+    let _ = said(&mut s, ids[0]);
+    settle(&mut s);
+    let revoked = s.mailbox.public_keys.of(ALICE)[0].clone();
+    assert_ne!(revoked.data, plain.data);
+    let is_revoked = |k: &mailcraft_model::public_keys::PublicKey| mailcraft_openpgp::PublicKey::parse(&k.data).unwrap()[0].revoked();
+    assert!(is_revoked(&revoked));
+    let kept = crate::digital_signature::merged_within(&revoked, &plain, plain.data.len());
+    assert!(is_revoked(&kept), "the revoked copy, not the later plain one");
+    // When it fits, the whole merge.
+    assert!(is_revoked(&crate::digital_signature::merged_within(&revoked, &plain, usize::MAX)));
 }
 
 #[test]
