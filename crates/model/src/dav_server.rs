@@ -205,6 +205,28 @@ impl DavServer {
         origins
     }
 
+    /// The origins of the homes the owner's settings name, each once: the only origins the
+    /// account's mail password may go to ([`DavServer::may_use_mail_password`]). A collection's
+    /// origin is not here for being named in a server's answer.
+    pub fn home_origins(&self) -> Vec<String> {
+        let mut origins: Vec<String> = Vec::new();
+        for origin in self.calendar_homes.iter().chain(&self.contact_homes).filter_map(|home| origin_of(home)) {
+            if !origins.contains(&origin) {
+                origins.push(origin);
+            }
+        }
+        origins
+    }
+
+    /// Whether the account's own (mail) password may be sent to `origin` ([`origin_of`] form), as
+    /// far as the settings say: the owner didn't give these servers a password of their own, and
+    /// `origin` is one a home of the settings is on. (Settings that came in a file were put right
+    /// by [`DavServer::repair`] when it was read, so a home here is one a password may go to.) The
+    /// account's kind has the last word: [`crate::Account::dav_may_use_mail_password`].
+    pub fn may_use_mail_password(&self, origin: &str) -> bool {
+        !self.separate_password && self.home_origins().iter().any(|home| home == origin)
+    }
+
     /// Longest sync token or change tag kept, in characters (a longer one is the server's
     /// mistake, or a file's).
     pub const MAX_TOKEN: usize = 1024;
@@ -261,6 +283,22 @@ impl DavServer {
         self.calendar_homes.iter().chain(&self.contact_homes).find_map(|home| crate::jmap_server::accepted(home).ok())
     }
 
+    /// What a read of these calendars is made under, for the account at `email`: the address, the
+    /// name that signs in, the pinned certificate and the calendar homes. A read made under one
+    /// identity is never taken in under another ([`crate::DavAsk::server`]): a job that went out
+    /// before the settings changed brings the old server's calendars, or the old user's. Held in
+    /// memory only, and never logged.
+    pub fn identity(&self, email: &str) -> String {
+        let email = email.trim().to_lowercase();
+        let user = if self.username.trim().is_empty() { email.clone() } else { self.username.trim().to_string() };
+        let mut out = format!("{email}\n{user}\n{}", self.trusted.trim().to_lowercase());
+        for home in &self.calendar_homes {
+            out.push('\n');
+            out.push_str(home.trim());
+        }
+        out
+    }
+
     /// Whether `other` is another server than this: other homes, another user name or another
     /// pinned certificate. What was kept for the old one (the collections' tokens, the secrets
     /// held for it) is not given to the new.
@@ -303,6 +341,23 @@ pub fn origin_of(address: &str) -> Option<String> {
         Some(port) => format!("{scheme}://{host}:{}", port.trim_start_matches('0')),
         None => format!("{scheme}://{host}"),
     })
+}
+
+impl crate::Account {
+    /// Whether the account's calendar and contacts servers sign in with a password of their own:
+    /// the owner said so, or it is an Exchange server (EWS) account, whose mail password (often the
+    /// owner's password for a whole organisation) never goes to them, whatever a setting or a file
+    /// says. Fail-closed: such servers always want their own.
+    pub fn dav_own_password(&self) -> bool {
+        self.kind == crate::AccountKind::Exchange || self.dav.as_ref().is_some_and(|d| d.separate_password)
+    }
+
+    /// Whether the account's mail password may be sent to `origin` ([`origin_of`] form): never for
+    /// an Exchange server account ([`crate::Account::dav_own_password`]), else as its settings say
+    /// ([`DavServer::may_use_mail_password`]). The one place this is decided.
+    pub fn dav_may_use_mail_password(&self, origin: &str) -> bool {
+        !self.dav_own_password() && self.dav.as_ref().is_some_and(|d| d.may_use_mail_password(origin))
+    }
 }
 
 /// A [`DavServer`] from a mailbox file, or none when what the file holds isn't one, put right

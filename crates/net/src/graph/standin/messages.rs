@@ -43,6 +43,7 @@ use super::{Answer, Asked, Refusal, State, bad, not_found, refuse, stamp};
 pub(super) const PROPERTIES: &[&str] = &[
     "id",
     "receivedDateTime",
+    "createdDateTime",
     "sentDateTime",
     "subject",
     "from",
@@ -132,6 +133,7 @@ impl Message {
         let mut all = json!({
             "id": shown(&self.id, immutable),
             "receivedDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
+            "createdDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
             "sentDateTime": format!("{}Z", stamp(self.received.saturating_sub(30)).trim_end_matches(".0000000")),
             "subject": self.subject,
             "from": address(&self.from),
@@ -321,6 +323,10 @@ pub struct Mail {
     pub read_alone: bool,
     /// Uploads of large attachments under way, by the token of their address ([`super::drafts`]).
     pub(super) uploads: HashMap<String, super::drafts::Upload>,
+    /// The ids of messages taken away with `permanentDelete` (not kept recoverable).
+    pub purged: Vec<String>,
+    /// `permanentDelete` is refused (`403`), as a mailbox that doesn't offer it does.
+    pub no_permanent_delete: bool,
 }
 
 impl Mail {

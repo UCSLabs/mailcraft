@@ -115,7 +115,7 @@ fn recent_attachments_open_in_compact_classic_columns_and_overflow() {
         group.items[0].menu = Some(super::Menu::RecentAttachments);
         let mut h = egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().build_ui_state(
             move |ui, app: &mut MailApp| match stage {
-                Some(stage) => super::classic_cells(app, ui, &[&group.items[0]], stage),
+                Some(stage) => super::classic_cells(app, ui, &group, &[&group.items[0]], stage),
                 None => super::group_entries(ui, app, &group),
             },
             app,
@@ -159,7 +159,7 @@ fn every_tab() -> Vec<(String, Vec<(&'static str, Value)>)> {
             out.push((format!("{module} › {tab}"), vec![(module, json!({})), ("ui.tab", json!({"tab": tab}))]));
         }
     }
-    for tab in ["Message", "Insert", "Format Text", "Review"] {
+    for tab in ["Message", "Insert", "Options", "Format Text", "Review"] {
         out.push((
             tab.to_string(),
             vec![("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({})), ("ui.tab", json!({"tab": tab}))],

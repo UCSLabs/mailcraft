@@ -3,10 +3,10 @@
 //! A mailbox kept in step through a Zimbra server's own web service: what a run is asked to do and
 //! what it brings back.
 //!
-//! **Shapes only for now**: nothing speaks the protocol yet, and a run that is asked for answers
-//! that it is not built. The shapes are here so that the pieces can be built against them one at a
-//! time, as an account's kind and settings ([`crate::AccountKind::Zimbra`],
-//! [`crate::ZimbraServer`]) are.
+//! **Pure data contracts**: these types do no server I/O and remain readable when experimental
+//! Zimbra support is switched off. The host sets the engine's session switch from
+//! `MAILCRAFT_ZIMBRA=1`; enabled engine commands build requests and apply validated results.
+//! Normal Send/Receive still needs a host runner: enabling those commands does not wire one up.
 //!
 //! The counterpart of [`EwsMailRequest`](super::EwsMailRequest) and
 //! [`JmapMailRequest`](super::JmapMailRequest), beside them rather than bent into them. Plain data:
@@ -196,6 +196,8 @@ pub struct ZimbraMailResult {
     /// account names another server. Never logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
     /// What became of the changes of folders sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FolderChangeDone>,
@@ -290,6 +292,7 @@ fn message_content_ok(m: &GraphMessage) -> bool {
         && m.preview.len() <= MAX_TEXT
         && m.message_id.len() <= MAX_TEXT
         && m.server.change_key.len() <= MAX_ZIMBRA_ID
+        && (m.server.thread.is_empty() || zimbra_id_ok(&m.server.thread))
         && m.server.categories.len() <= MAX_CATEGORIES
         && m.server.categories.iter().all(|c| c.len() <= MAX_TEXT)
         && person(&m.from)
@@ -314,6 +317,9 @@ impl ZimbraMailResult {
         const ODD_ID: &str = "has a server id that can't be one";
         if self.email.chars().count() > crate::ZimbraServer::MAX_USERNAME || self.url.chars().count() > crate::ZimbraServer::MAX_URL {
             return Err("names an account or a server that is too long");
+        }
+        if crate::ZimbraServer::check_username(&self.username).is_err() {
+            return Err("has a user name that can't be one");
         }
         if self.pages.len() > MAX_ZIMBRA_PAGES || self.errors.len() > MAX_ZIMBRA_ERRORS {
             return Err(TOO_MANY);
@@ -352,17 +358,18 @@ impl ZimbraMailResult {
                 super::MessageChange::Delete { id } | super::MessageChange::MovedOut { id, .. } => id_ok(id),
             }
         };
+        // A message names itself by a server id, and its folder by one when it names it: on a
+        // page, and read back after a delete the server refused.
+        let message_odd = |m: &GraphMessage| !zimbra_id_ok(&m.server.id) || (!m.server.folder.is_empty() && !zimbra_id_ok(&m.server.folder));
         let outcome_ok = |outcome: &super::MessageOutcome| match outcome {
             super::MessageOutcome::Done { categories, folder, id, .. } => {
                 categories.as_ref().is_none_or(|ns| names(ns)) && (folder.is_empty() || zimbra_id_ok(folder)) && (id.is_empty() || zimbra_id_ok(id))
             }
             _ => true,
         };
-        if self
-            .messages
-            .iter()
-            .any(|done| !change_ok(&done.change) || !outcome_ok(&done.outcome) || done.there.as_ref().is_some_and(|m| !message_content_ok(m)))
-        {
+        if self.messages.iter().any(|done| {
+            !change_ok(&done.change) || !outcome_ok(&done.outcome) || done.there.as_ref().is_some_and(|m| !message_content_ok(m) || message_odd(m))
+        }) {
             return Err("has a change of a message that can't be one");
         }
         let folder_change_ok = |change: &super::FolderChange| match change {
@@ -432,10 +439,10 @@ impl ZimbraMailResult {
                 return Err("has a message whose text is longer than is taken in");
             }
             // A page of changes names each message's folder; a folder's page names its folder.
-            let message_odd = |m: &GraphMessage| !zimbra_id_ok(&m.server.id) || (!m.server.folder.is_empty() && !zimbra_id_ok(&m.server.folder));
             if (!page.folder.is_empty() && !zimbra_id_ok(&page.folder))
                 || (page.afresh && page.folder.is_empty())
                 || page.messages.iter().any(message_odd)
+                || (page.folder.is_empty() && page.messages.iter().any(|m| m.server.folder.is_empty()))
                 || !page.removed.iter().all(|id| zimbra_id_ok(id))
             {
                 return Err(ODD_ID);
@@ -448,9 +455,13 @@ impl ZimbraMailResult {
     /// and the rest in the order they came, and what the last piece says of the end.
     pub fn absorb(&mut self, piece: ZimbraMailResult) {
         self.account = piece.account;
-        for (mine, theirs) in
-            [(&mut self.email, piece.email), (&mut self.url, piece.url), (&mut self.from, piece.from), (&mut self.token, piece.token)]
-        {
+        for (mine, theirs) in [
+            (&mut self.email, piece.email),
+            (&mut self.url, piece.url),
+            (&mut self.username, piece.username),
+            (&mut self.from, piece.from),
+            (&mut self.token, piece.token),
+        ] {
             if !theirs.is_empty() {
                 *mine = theirs;
             }
@@ -478,6 +489,7 @@ impl ZimbraMailResult {
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
+        self.timings.absorb(&piece.timings);
     }
 }
 

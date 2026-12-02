@@ -39,6 +39,45 @@ fn whole(pieces: &[ZimbraMailResult]) -> ZimbraMailResult {
 }
 
 #[test]
+fn each_piece_binds_the_login_and_a_successful_finish_repeats_the_complete_listing() {
+    for username in [String::new(), USER.into(), format!(" {USER} ")] {
+        let server = StandIn::new();
+        let mut request = request("");
+        request.username = username;
+        let pieces = run(&server, &request, PASSWORD);
+        assert!(pieces.iter().all(|piece| piece.username == USER));
+        let last = pieces.last().unwrap();
+        assert!(last.whole);
+        assert!(last.listing.as_ref().is_some_and(|listing| listing.complete && !listing.folders.is_empty()));
+    }
+}
+
+#[test]
+fn special_folder_kinds_come_from_one_id_mapping_not_display_names() {
+    for (id, expected) in [
+        ("2", FolderKind::Inbox),
+        ("3", FolderKind::Deleted),
+        ("4", FolderKind::Junk),
+        ("5", FolderKind::Sent),
+        ("6", FolderKind::Drafts),
+        ("256", FolderKind::Custom),
+        ("1000", FolderKind::Custom),
+    ] {
+        assert_eq!(crate::folders::kind_of(id), expected);
+        for name in ["Inbox", "Gesendet", "Eigener Ordner"] {
+            let body = serde_json::json!({"Body":{"GetFolderResponse":{"folder":{"id":"1","folder":[{"id":id,"name":name,"view":"message"}]}}}});
+            let response = crate::http::HttpResponse::new(200, body.to_string().into_bytes());
+            let listing = crate::folders::answer(&response).unwrap();
+            assert!(listing.complete);
+            assert_eq!(listing.folders.len(), 1);
+            let folder = listing.folders.first().unwrap();
+            assert_eq!((folder.id.as_str(), folder.name.as_str(), folder.kind), (id, name, expected));
+            assert_eq!(folder.well_known, id.parse::<u64>().unwrap() < 256);
+        }
+    }
+}
+
+#[test]
 fn a_first_read_lists_the_folders_of_mail_and_reads_each_from_its_start() {
     let server = StandIn::new();
     let projects = server.add_folder(2, "Projects");
@@ -231,6 +270,33 @@ fn an_id_the_search_quietly_leaves_out_is_asked_for_by_name() {
 }
 
 #[test]
+fn a_delta_item_in_another_mailboxs_folder_is_passed_over_not_wedged_on() {
+    let server = StandIn::new();
+    let shared = server.deliver(2, "Shared mount's", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    // The delta names the id; the batch search skips the hit's foreign `l`, so the probe asks
+    // for it by name — and its answer carries the same foreign `l`. Refusing it there ended the
+    // run on the same delta page for ever; kept as the other mailbox's id, the mail-folder set
+    // sorts it out of this mailbox and the token moves on.
+    server.change(shared, |m| m.flags = "u".into());
+    let shared = shared.to_string();
+    let named = shared.clone();
+    let foreign = move |body: &mut serde_json::Value| {
+        for pointer in ["/Body/SearchResponse/m", "/Body/GetMsgResponse/m"] {
+            if let Some(messages) = body.pointer_mut(pointer).and_then(serde_json::Value::as_array_mut) {
+                for message in messages.iter_mut().filter(|m| m["id"] == named) {
+                    message["l"] = serde_json::json!("x:2");
+                }
+            }
+        }
+    };
+    let all = whole(&collect(&Edited { server, edit: Box::new(foreign) }, &token));
+    assert_eq!(all.errors, Vec::<String>::new());
+    assert!(all.whole && !all.token.is_empty());
+    assert!(all.pages.iter().any(|p| p.removed.contains(&shared.to_string())));
+}
+
+#[test]
 fn folders_made_between_delta_pages_are_each_listed_and_kept() {
     let server = StandIn::new();
     let token = whole(&run(&server, &request(""), PASSWORD)).token;
@@ -250,6 +316,120 @@ fn folders_made_between_delta_pages_are_each_listed_and_kept() {
     let ids: Vec<&str> = all.pages.iter().flat_map(|p| p.messages.iter().map(|m| m.server.id.as_str())).collect();
     assert!(ids.contains(&in_first.to_string().as_str()) && ids.contains(&in_second.to_string().as_str()));
     assert!(!all.pages.iter().any(|p| p.removed.contains(&in_first.to_string()) || p.removed.contains(&in_second.to_string())));
+}
+
+#[test]
+fn what_is_left_out_of_a_listed_message_is_said() {
+    // What a rule decides on (#566): recipients, the subject's end and categories left out as a
+    // message is listed are marked, so nothing is decided on half of them.
+    let listed = |extra: serde_json::Value| {
+        let mut m = serde_json::json!({"id": "300", "l": "2", "d": 1_700_000_000_000u64, "su": "Hello",
+            "e": [{"t": "f", "a": "ada@example.org"}, {"t": "t", "a": "bob@example.org"}], "tn": "Red,Blue"});
+        for (k, v) in extra.as_object().unwrap() {
+            m[k.as_str()] = v.clone();
+        }
+        crate::items::message(&m).unwrap()
+    };
+    let whole = listed(serde_json::json!({}));
+    assert!(!whole.cut && !whole.categories_cut);
+    let many: Vec<serde_json::Value> = (0..201).map(|i| serde_json::json!({"t": "t", "a": format!("p{i}@example.org")})).collect();
+    assert!(listed(serde_json::json!({"e": many})).cut);
+    assert!(listed(serde_json::json!({"e": [{"t": "c", "p": "No Address"}]})).cut);
+    assert!(listed(serde_json::json!({"su": "x".repeat(16 * 1024 + 1)})).cut);
+    let tags = (0..51).map(|i| format!("T{i}")).collect::<Vec<_>>().join(",");
+    let over = listed(serde_json::json!({"tn": tags}));
+    assert!(over.categories_cut && !over.cut && over.server.categories.len() == 50);
+}
+
+#[test]
+fn what_is_to_go_up_is_refused_not_passed_over() {
+    // Nothing here sends a change made on this computer, a draft or a message: a run asked to
+    // must say so and move no token, not read mail down over what it left unsent. (Refused before
+    // the server is asked anything: the wrong password is never tried.)
+    let up = [
+        ZimbraMailRequest { messages: vec![mailcraft_model::sync::MessageChange::Delete { id: "257".into() }], ..request("") },
+        ZimbraMailRequest { drafts: vec![Default::default()], ..request("") },
+        ZimbraMailRequest { sends: vec![Default::default()], ..request("") },
+    ];
+    for request in up {
+        let server = StandIn::new();
+        server.deliver(2, "Kept", "");
+        let pieces = run(&server, &request, "not the password");
+        let all = whole(&pieces);
+        assert_eq!(pieces.len(), 1);
+        assert!(all.errors.iter().any(|e| e.contains("can't be sent to a Zimbra server yet")), "{:?}", all.errors);
+        assert!(!all.whole && all.token.is_empty() && all.pages.is_empty() && all.listing.is_none() && !all.auth_refused);
+    }
+}
+
+struct Edited {
+    server: StandIn,
+    edit: Box<dyn Fn(&mut serde_json::Value)>,
+}
+
+impl crate::http::HttpExchange for Edited {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let response = self.server.exchange(request).await?;
+        let mut body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+        (self.edit)(&mut body);
+        Ok(crate::http::HttpResponse::new(response.status(), body.to_string().into_bytes()))
+    }
+}
+
+#[test]
+fn exhausting_relists_before_any_page_completes_is_an_error() {
+    let server = StandIn::new();
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    server.deliver(900, "Unresolved folder", "");
+    let next = std::cell::Cell::new(10_000);
+    let changed = Edited {
+        server,
+        edit: Box::new(move |body| {
+            if let Some(children) = body.pointer_mut("/Body/GetFolderResponse/folder/0/folder").and_then(serde_json::Value::as_array_mut) {
+                let id = next.get() + 1;
+                next.set(id);
+                children.push(serde_json::json!({"id":id.to_string(),"l":"1","name":"Churning","view":"message"}));
+            }
+        }),
+    };
+    let all = whole(&collect(&changed, &token));
+    assert!(!all.whole);
+    assert!(all.token.is_empty());
+    assert!(!all.errors.is_empty());
+    assert!(all.pages.is_empty());
+}
+
+#[test]
+fn multibyte_subjects_and_previews_leave_every_emitted_piece_valid() {
+    for text in ["界".repeat(8 * 1024), "\u{20000}".repeat(6 * 1024)] {
+        let server = StandIn::new();
+        server.deliver(2, "Original", "");
+        let edited = Edited {
+            server,
+            edit: Box::new(move |body| {
+                if let Some(messages) = body.pointer_mut("/Body/SearchResponse/m").and_then(serde_json::Value::as_array_mut) {
+                    for message in messages {
+                        message["su"] = serde_json::json!(text);
+                        message["fr"] = serde_json::json!(text);
+                    }
+                }
+            }),
+        };
+        let pieces = collect(&edited, "");
+        for piece in &pieces {
+            assert_eq!(piece.check(), Ok(()));
+        }
+        let all = whole(&pieces);
+        assert!(all.whole && all.errors.is_empty());
+        let messages: Vec<_> = all.pages.iter().flat_map(|page| &page.messages).collect();
+        assert!(!messages.is_empty());
+        assert!(messages.iter().all(|message| {
+            !message.subject.is_ascii()
+                && !message.preview.is_ascii()
+                && message.subject.len() <= crate::json::MAX_TEXT
+                && message.preview.len() <= crate::json::MAX_TEXT
+        }));
+    }
 }
 
 #[test]
@@ -274,7 +454,7 @@ fn folders_made_faster_than_relists_keep_the_last_whole_pages_token() {
     let in_three = server.deliver(three, "Into 3", "");
     let first = whole(&run(&server, &request(&token), PASSWORD));
     assert_eq!(first.errors, Vec::<String>::new());
-    assert!(first.whole && !first.token.is_empty() && first.token != token);
+    assert!(!first.whole && !first.token.is_empty() && first.token != token);
     let ids: Vec<String> = first.pages.iter().flat_map(|p| p.messages.iter().map(|m| m.server.id.clone())).collect();
     assert!(ids.contains(&in_one.to_string()) && ids.contains(&in_two.to_string()));
     assert!(!ids.contains(&in_three.to_string()));
@@ -330,7 +510,7 @@ fn a_delta_longer_than_a_run_goes_on_from_the_last_whole_page() {
     }
     let first = whole(&run(&server, &request(&token), PASSWORD));
     assert_eq!(first.errors, Vec::<String>::new());
-    assert!(first.whole && !first.token.is_empty() && first.token != token);
+    assert!(!first.whole && !first.token.is_empty() && first.token != token);
     let seen = first.pages.iter().map(|p| p.messages.len()).sum::<usize>();
     assert_eq!(seen, 1_500);
     let second = whole(&run(&server, &request(&first.token), PASSWORD));
@@ -358,6 +538,29 @@ fn a_folder_left_half_read_starts_over_without_a_token() {
 }
 
 #[test]
+fn a_half_read_folder_with_no_cursor_is_read_from_its_start_though_nothing_changed() {
+    let server = StandIn::new();
+    let older = server.deliver(2, "Older", "");
+    let newer = server.deliver(2, "Newer", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    // Nothing changes on the server; the folder is asked for with no place to go on from (what
+    // the engine asks when the place it had kept is none).
+    let mut req = request(&token);
+    req.resume = vec![mailcraft_model::sync::ZimbraResume { folder: "2".into(), ..Default::default() }];
+    let all = whole(&run(&server, &req, PASSWORD));
+    assert_eq!(all.errors, Vec::<String>::new());
+    assert!(all.whole && !all.token.is_empty());
+    assert_eq!(all.resume, Some(Vec::new()));
+    let folder = all.pages.iter().filter(|p| p.folder == "2").collect::<Vec<_>>();
+    assert!(folder.first().is_some_and(|page| page.afresh) && folder.last().is_some_and(|page| page.last));
+    let mut read: Vec<String> = folder.iter().flat_map(|p| p.messages.iter().map(|m| m.server.id.clone())).collect();
+    read.sort();
+    let mut held = vec![older.to_string(), newer.to_string()];
+    held.sort();
+    assert_eq!(read, held);
+}
+
+#[test]
 fn a_run_on_a_token_finishes_a_folder_left_half_read() {
     let server = StandIn::new();
     let older = server.deliver(2, "Older", "");
@@ -374,6 +577,44 @@ fn a_run_on_a_token_finishes_a_folder_left_half_read() {
     assert!(!folder[0].afresh && folder[0].last);
     assert_eq!(folder[0].messages.iter().map(|m| m.server.id.as_str()).collect::<Vec<_>>(), [older.to_string().as_str()]);
     assert_eq!(all.resume, Some(Vec::new()));
+}
+
+#[test]
+fn a_failed_resume_run_keeps_where_each_folder_still_goes_on_from() {
+    let server = StandIn::new();
+    server.deliver(4, "In junk", "");
+    for n in 0..300 {
+        server.deliver(5, &format!("Sent {n}"), "");
+    }
+    server.deliver(14, "In chats", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    // Three folders left half-read: Junk is finished, Sent's second page fails, Chats is never
+    // reached. The run's last piece says where each still goes on from — with no token.
+    let mut req = request(&token);
+    req.resume = ["4", "5", "14"].iter().map(|f| mailcraft_model::sync::ZimbraResume { folder: (*f).to_string(), ..Default::default() }).collect();
+    let broken = FailsAfter {
+        inner: FailsAt { server, operation: "SearchRequest", failure: InjectedFailure::Fault("service.PERM_DENIED") },
+        nth: 3,
+        seen: std::cell::Cell::new(0),
+    };
+    let pieces = collect_request(&broken, &req);
+    let all = whole(&pieces);
+    assert!(!all.whole && !all.errors.is_empty() && all.token.is_empty());
+    let kept = all.resume.expect("the failed run says where the folders still go on from");
+    assert_eq!(kept.len(), 2);
+    // Sent goes on from where its last read page ended — past the 250 of the first page — and
+    // Chats, never reached, from where it was left before.
+    assert_eq!(kept[0].folder, "5");
+    assert!(!kept[0].cursor.is_empty());
+    assert_eq!(kept[1], mailcraft_model::sync::ZimbraResume { folder: "14".into(), ..Default::default() });
+    // Read so far: one page of Sent; the rest comes when the run goes on from the checkpoint.
+    let sent: usize = pieces.iter().flat_map(|piece| piece.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len())).sum();
+    assert_eq!(sent, 250);
+    let mut next = request(&token);
+    next.resume = kept;
+    let second = whole(&run(&broken.inner.server, &next, PASSWORD));
+    assert!(second.whole && !second.token.is_empty());
+    assert_eq!(second.pages.iter().filter(|p| p.folder == "5").map(|p| p.messages.len()).sum::<usize>(), 50);
 }
 
 #[test]
@@ -464,6 +705,10 @@ fn the_token_goes_in_the_header_or_a_cookie_and_never_in_an_address() {
     }
     let auth = crate::auth::request(URL, "ada\r\nX: y", &Credentials::password(PASSWORD)).unwrap();
     assert!(!String::from_utf8_lossy(auth.body()).contains('\r'));
+    // (Read back as the server reads it: a `\r` written as JSON's `\\r` would pass a look at the
+    // raw body, and still reach the server.)
+    let sent: serde_json::Value = serde_json::from_slice(auth.body()).unwrap();
+    assert_eq!(sent.pointer("/Body/AuthRequest/account/_content").and_then(serde_json::Value::as_str), Some("adaX: y"));
     assert!(crate::auth::request("http://zimbra.example.org", "ada", &Credentials::password(PASSWORD)).is_err());
     assert!(crate::fetch::request(URL, &token, "1&zauthtoken=x").is_err());
 }
@@ -529,9 +774,184 @@ impl crate::http::HttpExchange for Altered {
     }
 }
 
+#[derive(Clone, Copy)]
+enum InjectedFailure {
+    Unreadable,
+    Fault(&'static str),
+    Busy,
+    Transport(crate::http::TransportError),
+}
+
+impl InjectedFailure {
+    fn error(self) -> crate::Error {
+        match self {
+            Self::Unreadable => crate::Error::Unreadable,
+            Self::Fault(code) => crate::error::from_code(code),
+            Self::Busy => crate::Error::Busy(120),
+            Self::Transport(error) => crate::Error::Transport(error),
+        }
+    }
+}
+
+struct FailsAt {
+    server: StandIn,
+    operation: &'static str,
+    failure: InjectedFailure,
+}
+
+impl FailsAt {
+    /// Whether the request asks for the operation the failure is injected into.
+    fn hits(&self, request: &crate::http::HttpRequest) -> bool {
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let asks = |operation| body.get("Body").and_then(serde_json::Value::as_object).is_some_and(|b| b.contains_key(operation));
+        asks(self.operation) || (self.operation == "MIME" && request.method() == crate::http::Method::Get)
+    }
+
+    /// The failure's answer, as [`crate::http::HttpExchange::exchange`] returns it.
+    fn fail(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        match self.failure {
+            InjectedFailure::Unreadable => Ok(crate::http::HttpResponse::new(200, b"synthetic-private-marker".to_vec())),
+            InjectedFailure::Fault(code) => {
+                let fault = serde_json::json!({"Body":{"Fault":{"Reason":{"Text":"synthetic-private-marker"},"Detail":{"Error":{"Code":code}}}}});
+                let status = if request.method() == crate::http::Method::Get { 401 } else { 500 };
+                Ok(crate::http::HttpResponse::new(status, fault.to_string().into_bytes()))
+            }
+            InjectedFailure::Busy => Ok(crate::http::HttpResponse::new(503, Vec::new()).with_field("Retry-After", "120")),
+            InjectedFailure::Transport(error) => Err(error),
+        }
+    }
+}
+
+impl crate::http::HttpExchange for FailsAt {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body: serde_json::Value = serde_json::from_slice(request.body()).unwrap_or_default();
+        let asks = |operation| body.get("Body").and_then(serde_json::Value::as_object).is_some_and(|b| b.contains_key(operation));
+        if self.operation == "GetMsgRequest" && asks("SearchRequest") {
+            return Ok(crate::http::HttpResponse::new(200, br#"{"Body":{"SearchResponse":{"m":[]}}}"#.to_vec()));
+        }
+        if self.hits(request) {
+            return self.fail(request);
+        }
+        self.server.exchange(request).await
+    }
+}
+
+/// `FailsAt`, but only the `nth` request of the operation is failed; the ones before it pass.
+struct FailsAfter {
+    inner: FailsAt,
+    nth: usize,
+    seen: std::cell::Cell<usize>,
+}
+
+impl crate::http::HttpExchange for FailsAfter {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if self.inner.hits(request) {
+            self.seen.set(self.seen.get() + 1);
+            if self.seen.get() == self.nth {
+                return self.inner.fail(request);
+            }
+        }
+        self.inner.server.exchange(request).await
+    }
+}
+
+#[test]
+fn failed_sync_operations_keep_safe_phase_context_and_control_flags() {
+    use crate::http::TransportError;
+    for (operation, phase) in [
+        ("AuthRequest", "signing in"),
+        ("GetFolderRequest", "listing folders"),
+        ("SyncRequest", "reading mailbox changes"),
+        ("SearchRequest", "reading message headers"),
+        ("GetMsgRequest", "checking a message"),
+    ] {
+        for fresh in [true, false] {
+            for failure in [
+                InjectedFailure::Unreadable,
+                InjectedFailure::Fault("service.PERM_DENIED"),
+                InjectedFailure::Fault("service.AUTH_EXPIRED"),
+                InjectedFailure::Fault("account.TWO_FACTOR_AUTH_REQUIRED"),
+                InjectedFailure::Busy,
+                InjectedFailure::Transport(TransportError::Unreachable),
+                InjectedFailure::Transport(TransportError::Aborted),
+            ] {
+                let server = StandIn::new();
+                let token = whole(&run(&server, &request(""), PASSWORD)).token;
+                server.deliver(2, "Private subject", "");
+                let broken = FailsAt { server, operation, failure };
+                let from = if fresh && operation != "GetMsgRequest" { "" } else { &token };
+                let all = whole(&collect(&broken, from));
+                assert!(!all.whole && all.token.is_empty() && all.resume.is_none(), "{operation}");
+                assert_eq!(all.from, from);
+                assert!(all.pages.is_empty(), "{operation}");
+                let cancelled = matches!(failure, InjectedFailure::Transport(TransportError::Aborted));
+                assert_eq!(all.stopped, cancelled, "{operation}");
+                assert_eq!(all.auth_refused, matches!(failure, InjectedFailure::Fault("service.AUTH_EXPIRED")));
+                assert_eq!(all.code_needed, matches!(failure, InjectedFailure::Fault("account.TWO_FACTOR_AUTH_REQUIRED")));
+                assert_eq!(all.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
+                if cancelled {
+                    assert!(all.errors.is_empty());
+                } else {
+                    assert_eq!(all.errors.len(), 1);
+                    let error = &all.errors[0];
+                    assert!(error.contains(phase), "{operation}: {error}");
+                    assert!(error.ends_with(&format!(": {}", failure.error())), "{operation}: {error}");
+                    for private in ["synthetic-private-marker", "Private subject", PASSWORD, TOKEN, USER, URL] {
+                        assert!(!error.contains(private), "{operation}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn failed_full_fetches_keep_phase_offline_backoff_and_size_handling() {
+    use crate::http::TransportError;
+    for (operation, phase) in [("AuthRequest", "signing in"), ("MIME", "downloading message bodies")] {
+        for failure in [
+            InjectedFailure::Fault("service.AUTH_EXPIRED"),
+            InjectedFailure::Busy,
+            InjectedFailure::Transport(TransportError::TimedOut),
+            InjectedFailure::Transport(TransportError::Aborted),
+            InjectedFailure::Transport(TransportError::BodyTooLarge),
+        ] {
+            let server = StandIn::new();
+            let id = server.deliver(2, "Private subject", "").to_string();
+            let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: vec![id.clone()], ..Default::default() };
+            let broken = FailsAt { server, operation, failure };
+            let got = block_on(fetch_messages(&broken, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+            assert!(got.fetched.is_empty() && got.missing.is_empty());
+            assert_eq!(got.offline, matches!(failure, InjectedFailure::Transport(TransportError::TimedOut)));
+            assert_eq!(got.busy_for, matches!(failure, InjectedFailure::Busy).then_some(120));
+            let too_large = operation == "MIME" && matches!(failure, InjectedFailure::Transport(TransportError::BodyTooLarge));
+            if too_large {
+                assert_eq!(got.too_large.as_slice(), std::slice::from_ref(&id));
+                assert_eq!(got.failed, [id]);
+            } else {
+                assert!(got.too_large.is_empty() && got.failed.is_empty());
+            }
+            if too_large || matches!(failure, InjectedFailure::Transport(TransportError::Aborted)) {
+                assert!(got.errors.is_empty());
+            } else {
+                assert_eq!(got.errors.len(), 1);
+                assert!(got.errors[0].contains(phase));
+                assert!(got.errors[0].ends_with(&format!(": {}", failure.error())));
+                for private in ["synthetic-private-marker", "Private subject", PASSWORD, TOKEN, USER, URL] {
+                    assert!(!got.errors[0].contains(private));
+                }
+            }
+        }
+    }
+}
+
 fn collect(server: &impl crate::http::HttpExchange, token: &str) -> Vec<ZimbraMailResult> {
+    collect_request(server, &request(token))
+}
+
+fn collect_request(server: &impl crate::http::HttpExchange, req: &ZimbraMailRequest) -> Vec<ZimbraMailResult> {
     let mut pieces = Vec::new();
-    block_on(sync_mail(server, &request(token), &Secret::new(PASSWORD), &AtomicBool::new(false), &mut |p| pieces.push(p))).unwrap();
+    block_on(sync_mail(server, req, &Credentials::password(PASSWORD), &AtomicBool::new(false), &mut |_| {}, &mut |p| pieces.push(p))).unwrap();
     pieces
 }
 
@@ -541,8 +961,11 @@ fn a_page_of_no_list_shape_completes_no_fresh_sweep() {
     let server = StandIn::new();
     server.deliver(2, "Still on server", "");
     let broken = Altered { server, operation: "SearchResponse", replacement: serde_json::json!("unreadable") };
-    let all = whole(&collect(&broken, ""));
-    assert!(!all.whole && all.token.is_empty(), "{all:?}");
+    let pieces = collect(&broken, "");
+    assert!(pieces.iter().all(|piece| piece.pages.iter().all(|page| page.folder != "2")));
+    let all = whole(&pieces);
+    assert!(!all.whole);
+    assert!(all.token.is_empty(), "{all:?}");
 }
 
 #[test]
@@ -564,10 +987,7 @@ fn folder_children_of_no_list_shape_make_no_complete_listing() {
     server.deliver(2, "Still on server", "");
     let broken = Altered { server, operation: "GetFolderResponse", replacement: serde_json::json!("unreadable") };
     let pieces = collect(&broken, "");
-    assert!(
-        !pieces.iter().any(|p| p.listing.as_ref().is_some_and(|l| l.complete && l.folders.is_empty())),
-        "an unreadable tree passed for a complete listing"
-    );
+    assert!(!pieces.iter().any(|p| p.listing.as_ref().is_some_and(|l| l.complete)), "an unreadable tree passed for a complete listing");
 }
 
 #[test]
@@ -620,4 +1040,214 @@ fn a_resume_survives_the_cursor_items_deletion() {
     assert_eq!(second.resume, Some(Vec::new()));
     let read: usize = second.pages.iter().filter(|p| p.folder == "2").map(|p| p.messages.len()).sum();
     assert_eq!(read, 100);
+}
+
+#[test]
+fn search_hits_cannot_escape_the_requested_folder_or_id_chunk() {
+    for token in ["", "0"] {
+        let server = StandIn::new();
+        server.deliver(2, "Requested", "");
+        let broken = Altered { server, operation: "SearchResponse", replacement: serde_json::json!([{"id":"9999","l":"5","sf":"1700000000000"}]) };
+        let pieces = collect(&broken, token);
+        let all = whole(&pieces);
+        assert!(!all.errors.is_empty(), "{token}: {all:?}");
+        assert!(all.token.is_empty());
+        assert!(all.pages.is_empty());
+    }
+}
+
+#[test]
+fn oversized_category_display_text_does_not_wedge_a_sync_page() {
+    for name in ["x".repeat(16 * 1024 + 1), "界".repeat(8 * 1024)] {
+        let server = StandIn::new();
+        let id = server.deliver(2, "Categorized", "");
+        server.change(id, |item| item.tags = vec![name.clone(), "Kept".into()]);
+        let pieces = collect(&server, "");
+        assert!(pieces.iter().all(|piece| piece.check().is_ok()));
+        assert!(pieces.iter().flat_map(|piece| &piece.pages).flat_map(|page| &page.messages).all(|message| {
+            let categories = &message.server.categories;
+            categories.len() == 2
+                && categories.first().is_some_and(|category| name.starts_with(category) && category.len() <= 16 * 1024)
+                && categories.get(1).is_some_and(|category| category == "Kept")
+        }));
+        let all = whole(&pieces);
+        assert_eq!(all.pages.iter().map(|page| page.messages.len()).sum::<usize>(), 1);
+        assert!(all.whole && all.errors.is_empty() && !all.token.is_empty());
+    }
+}
+
+#[test]
+fn a_capped_delta_keeps_progress_without_claiming_completion() {
+    let server = StandIn::new();
+    for n in 0..1600 {
+        server.deliver(2, &format!("Message {n}"), "");
+    }
+    let first = whole(&run(&server, &request("0"), PASSWORD));
+    assert!(first.errors.is_empty());
+    assert!(!first.whole);
+    assert!(!first.token.is_empty());
+    assert_eq!(first.pages.iter().map(|p| p.messages.len()).sum::<usize>(), 1500);
+    let second = whole(&run(&server, &request(&first.token), PASSWORD));
+    assert!(second.whole && second.errors.is_empty());
+    assert_eq!(second.pages.iter().map(|p| p.messages.len()).sum::<usize>(), 100);
+}
+
+#[test]
+fn typed_non_mail_deletions_are_validated_but_not_removed_as_mail() {
+    for kind in ["task", "w", "doc"] {
+        for ids in ["301", "invalid"] {
+            let response = crate::http::HttpResponse::new(
+                200,
+                serde_json::json!({"Body":{"SyncResponse":{
+                    "token":"42", "deleted":[{kind:[{"ids":ids}]}]
+                }}})
+                .to_string()
+                .into_bytes(),
+            );
+            let result = crate::delta::answer(&response, false);
+            if ids == "301" {
+                assert!(result.unwrap().deleted.is_empty());
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn deletion_only_pages_obey_their_limit_and_preserve_tombstones() {
+    let server = StandIn::new();
+    let ids: Vec<_> = (0..1100).map(|_| server.deliver(2, "Gone", "")).collect();
+    let token = server.state.borrow().change.to_string();
+    for id in &ids {
+        server.delete(*id);
+    }
+    let all = whole(&run(&server, &request(&token), PASSWORD));
+    assert!(all.errors.is_empty() && all.whole, "{all:?}");
+    assert_eq!(all.pages.len(), 2);
+    let removed: std::collections::HashSet<_> = all.pages.iter().flat_map(|p| p.removed.iter().cloned()).collect();
+    assert_eq!(removed, ids.iter().map(u32::to_string).collect());
+}
+
+#[test]
+fn resumed_folders_are_checked_against_the_latest_complete_listing() {
+    let server = StandIn::new();
+    let old = server.add_folder(2, "Old");
+    let moved = server.deliver(2, "Moved", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    let new = server.add_folder_later(2, "New");
+    server.during.borrow_mut().clear();
+    server.during.borrow_mut().push(Box::new(move |state| {
+        state.folders.remove(&old);
+        state.folders.insert(new, (2, "New".into(), "message".into()));
+    }));
+    server.change(moved, |item| item.folder = new);
+    let mut request = request(&token);
+    let old_id = old.to_string();
+    request.resume.push(mailcraft_model::sync::ZimbraResume { folder: old_id.clone(), cursor: String::new(), sort: 0 });
+    let all = whole(&run(&server, &request, PASSWORD));
+    assert!(all.errors.is_empty() && all.whole);
+    assert!(all.pages.iter().all(|page| page.folder != old_id));
+    assert!(all.resume.unwrap().is_empty());
+}
+
+struct DeltaPatch {
+    server: StandIn,
+    more: bool,
+}
+
+impl crate::http::HttpExchange for DeltaPatch {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let response = self.server.exchange(request).await?;
+        let mut body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+        if let Some(answer) = body.pointer_mut("/Body/SyncResponse") {
+            answer["token"] = serde_json::json!("42");
+            answer["more"] = serde_json::json!(self.more);
+        }
+        Ok(crate::http::HttpResponse::new(response.status(), body.to_string().into_bytes()))
+    }
+}
+
+#[test]
+fn a_delta_must_advance_only_when_it_claims_more() {
+    for more in [false, true] {
+        let server = DeltaPatch { server: StandIn::new(), more };
+        let all = whole(&collect(&server, "42"));
+        if more {
+            assert!(!all.errors.is_empty() && all.token.is_empty() && all.pages.is_empty());
+        } else {
+            assert!(all.errors.is_empty() && all.whole);
+            assert_eq!(all.token, "42");
+        }
+        assert_eq!(server.server.state.borrow().log.iter().filter(|op| *op == "SyncRequest").count(), 1);
+    }
+}
+
+#[test]
+fn mime_batches_check_the_prospective_total_and_keep_unread_ids_retryable() {
+    for size in [24 * 1024 * 1024, 32 * 1024 * 1024] {
+        let server = StandIn::new();
+        let ids: Vec<_> = (0..3)
+            .map(|_| {
+                let id = server.deliver(2, "Large", "");
+                server.change(id, |item| item.mime = "x".repeat(size));
+                id.to_string()
+            })
+            .collect();
+        let request = ZimbraFetchRequest { account: 3, email: USER.into(), url: URL.into(), ids: ids.clone(), ..Default::default() };
+        let result = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+        assert!(result.errors.is_empty() && result.failed.is_empty() && result.too_large.is_empty());
+        assert_eq!(result.fetched.len(), 2);
+        assert_eq!(result.fetched.iter().map(|message| message.mime.len()).sum::<usize>(), 2 * size);
+        assert!(result.fetched.iter().all(|message| message.id != ids[2]));
+        // What the batch left for later comes whole when it is asked for again.
+        let request = ZimbraFetchRequest { ids: vec![ids[2].clone()], ..request };
+        let later = block_on(fetch_messages(&server, &request, &Credentials::password(PASSWORD), &AtomicBool::new(false))).unwrap();
+        assert!(later.errors.is_empty() && later.failed.is_empty());
+        assert_eq!(later.fetched.iter().map(|message| (message.id.as_str(), message.mime.len())).collect::<Vec<_>>(), [(ids[2].as_str(), size)]);
+    }
+}
+
+#[test]
+fn a_by_id_answer_that_names_a_message_twice_is_refused() {
+    // Each copy would be a message of the page, or a removal of it: a page past what is taken in,
+    // from an answer that named one message.
+    let server = StandIn::new();
+    let id = server.deliver(2, "Once", "");
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    server.change(id, |m| m.flags = "u".into());
+    let twice = |body: &mut serde_json::Value| {
+        if let Some(messages) = body.pointer_mut("/Body/SearchResponse/m").and_then(serde_json::Value::as_array_mut)
+            && let Some(first) = messages.first().cloned()
+        {
+            messages.push(first);
+        }
+    };
+    let all = whole(&collect(&Edited { server, edit: Box::new(twice) }, &token));
+    assert!(!all.errors.is_empty() && all.token.is_empty() && !all.whole && all.pages.is_empty());
+}
+
+#[test]
+fn a_folder_read_that_comes_back_to_an_earlier_page_is_cut_off() {
+    // `more` every time, and after a second cursor the first one again: followed, the read would
+    // go round until the page cap and start round again on every run after.
+    let server = StandIn::new();
+    server.deliver(2, "One", "");
+    let asked = std::cell::Cell::new(0u32);
+    let round = move |body: &mut serde_json::Value| {
+        let Some(answer) = body.pointer_mut("/Body/SearchResponse") else { return };
+        // (The Inbox's first page, and the two asked for after it.)
+        let inbox = answer["m"].as_array().and_then(|m| m.first()).is_some_and(|m| m["l"] == "2");
+        if !(inbox || (1..3).contains(&asked.get())) {
+            return;
+        }
+        let (id, sort) = if asked.get().is_multiple_of(2) { ("301", 2000) } else { ("302", 1000) };
+        asked.set(asked.get() + 1);
+        answer["m"] = serde_json::json!([{"id": id, "l": "2", "d": sort, "sf": sort.to_string()}]);
+        answer["more"] = serde_json::json!(true);
+    };
+    let pieces = collect(&Edited { server, edit: Box::new(round) }, "");
+    let all = whole(&pieces);
+    assert!(!all.errors.is_empty() && all.token.is_empty() && !all.whole);
+    assert_eq!(all.pages.iter().filter(|p| p.folder == "2").count(), 2);
 }

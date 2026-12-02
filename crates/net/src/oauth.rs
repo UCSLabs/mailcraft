@@ -103,10 +103,15 @@ const MAX_LIFETIME: i64 = 7 * 24 * 3_600;
 
 /// Longest name or address taken from an identity token.
 const MAX_IDENTITY: usize = 254;
+/// How far the computer's clock may be ahead of the provider's when an identity token's expiry
+/// is checked (seconds).
+const CLOCK_SKEW: i64 = 300;
 
 const MICROSOFT_LOGIN: &str = "https://login.microsoftonline.com";
 const GOOGLE_AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
+/// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
+const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
@@ -177,6 +182,17 @@ const MICROSOFT_GRAPH_TASKS: &str = "https://graph.microsoft.com/Tasks.ReadWrite
 /// once for it and for [`MICROSOFT_GRAPH_TASKS`] together ([`sign_in_for_sync`]). The working
 /// hours are never written with it, nor anything else of the settings.
 const MICROSOFT_GRAPH_SETTINGS_WRITE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
+/// What keeping the owner's contacts in step both ways takes (#1917): contacts made, changed and
+/// deleted here go to the server. **Not** on the page of a sign-in, nor part of [`MICROSOFT_GRAPH`]
+/// (which reads them): an older sign-in would get no token at all for calendar and contacts. A
+/// job that has contact changes to send asks for it by itself ([`refresh_graph_contacts`]); a
+/// sign-in that doesn't cover it gets [`NetError::ConsentNeeded`], and the window asks the owner
+/// on the one page of [`sign_in_for_sync`].
+const MICROSOFT_GRAPH_CONTACTS: &str = "https://graph.microsoft.com/Contacts.ReadWrite";
+/// And the contacts of the shared mailboxes the owner opens, and of folders shared with him: read
+/// and, where he may, changed. Put to the owner on the one page beside the other shared ones, for
+/// an account that isn't a personal one (Microsoft has no such thing for those).
+const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Contacts.ReadWrite.Shared";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -573,6 +589,8 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_SHARED_CALENDARS,
         MICROSOFT_GRAPH_TASKS,
         MICROSOFT_GRAPH_SETTINGS_WRITE,
+        MICROSOFT_GRAPH_CONTACTS,
+        MICROSOFT_GRAPH_SHARED_CONTACTS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -935,6 +953,38 @@ pub fn refresh_graph_tasks_at(
     refresh_by_itself_at(&Endpoints { scope: tasks_scope(), ..endpoints.clone() }, mail, oauth, refresh_token, "Microsoft To Do")
 }
 
+/// What the tokens of a job that changes contacts are asked for (#1917): what Graph is asked for,
+/// changing the owner's contacts, and with `shared` those of shared mailboxes and folders too.
+fn contacts_scope(shared: bool) -> String {
+    let shared = if shared { format!(" {MICROSOFT_GRAPH_SHARED_CONTACTS}") } else { String::new() };
+    format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_CONTACTS}{shared} {SIGN_IN_SCOPE}")
+}
+
+/// [`refresh_graph`] for a job that changes contacts, or reads a shared mailbox's (#1917): asked
+/// for with `Contacts.ReadWrite` (and `Contacts.ReadWrite.Shared` with `shared`), and for nothing
+/// less. A sign-in that doesn't cover it gets [`NetError::ConsentNeeded`]: the changes wait here,
+/// and the window asks the owner ([`sign_in_for_sync`]). `mail` as for [`refresh_graph_tasks`].
+pub fn refresh_graph_contacts(oauth: &OAuth, refresh_token: &str, shared: bool, mail: Resource) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints::for_resource(oauth, Resource::Graph);
+    refresh_graph_contacts_at(&endpoints, (&Endpoints::for_resource(oauth, mail), mail), oauth, refresh_token, shared)
+}
+
+/// [`refresh_graph_contacts`] at endpoints other than the provider's usual ones.
+pub fn refresh_graph_contacts_at(
+    endpoints: &Endpoints,
+    mail: (&Endpoints, Resource),
+    oauth: &OAuth,
+    refresh_token: &str,
+    shared: bool,
+) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: contacts_scope(shared), ..endpoints.clone() };
+    let got = refresh_by_itself_at(&endpoints, mail, oauth, refresh_token, "changing contacts")?;
+    // (A server that says what it gave, and didn't give this, is a no too.)
+    let tokens = granted(got.tokens, MICROSOFT_GRAPH_CONTACTS)?;
+    let tokens = if shared { granted(tokens, MICROSOFT_GRAPH_SHARED_CONTACTS)? } else { tokens };
+    Ok(GraphTokens { tokens, ..got })
+}
+
 /// Tokens at `endpoints` for a permission that is asked for by itself (the to-dos', the
 /// automatic replies' and the rules'): a sign-in that doesn't cover it gets
 /// [`NetError::ConsentNeeded`].
@@ -1019,7 +1069,7 @@ pub fn refresh_graph_replies_at(
 /// the same page, [`sync_endpoints`]; their jobs ask for their own tokens.)
 fn sync_scope(mail_write: bool) -> String {
     let mail = if mail_write { format!(" {MICROSOFT_GRAPH_MAIL}") } else { String::new() };
-    format!("{MICROSOFT_GRAPH}{mail} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE} {SIGN_IN_SCOPE}")
+    format!("{MICROSOFT_GRAPH}{mail} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE} {MICROSOFT_GRAPH_CONTACTS} {SIGN_IN_SCOPE}")
 }
 
 /// Ask the owner, on the provider's page, once, for everything a sign-in's page asks for today
@@ -1047,13 +1097,13 @@ pub fn sign_in_for_sync(
 /// is a personal one (Microsoft has no shared mailboxes for those).
 fn sync_endpoints(oauth: &OAuth, email: &str, mail_write: bool) -> Endpoints {
     let plain = Endpoints::for_resource(oauth, if mail_write { Resource::GraphMail } else { Resource::Graph });
-    let consent = if oauth.is_personal(email) { String::new() } else { MICROSOFT_GRAPH_SHARED_ALL.to_string() };
+    let consent = if oauth.is_personal(email) { String::new() } else { format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}") };
     Endpoints { scope: sync_scope(mail_write), consent, fewer: String::new(), lesser: String::new(), ..plain }
 }
 
 /// `scope` without what keeping the to-dos and the settings in step takes.
 fn without_sync_scopes(scope: &str) -> String {
-    let own = |word: &&str| ![MICROSOFT_GRAPH_TASKS, MICROSOFT_GRAPH_SETTINGS_WRITE].contains(word);
+    let own = |word: &&str| ![MICROSOFT_GRAPH_TASKS, MICROSOFT_GRAPH_SETTINGS_WRITE, MICROSOFT_GRAPH_CONTACTS].contains(word);
     scope.split(' ').filter(own).collect::<Vec<_>>().join(" ")
 }
 
@@ -1177,7 +1227,7 @@ fn attempt_via(
         ("code_verifier", verifier.as_str()),
         ("scope", endpoints.scope.as_str()),
     ];
-    trade(&token_endpoint, &fields, "", &[code.as_str(), verifier.as_str()])
+    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id }, &[code.as_str(), verifier.as_str()])
 }
 
 /// Trade a refresh token for new tokens for the mail servers, without asking the owner anything.
@@ -1228,7 +1278,8 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh_token), ("scope", endpoints.scope.as_str())];
-    trade(&token_endpoint, &fields, refresh_token, &[refresh_token]).map_err(|refused| match (resource, refused.about, refused.error) {
+    let expected = Expected { provider: oauth.provider, client_id };
+    trade(&token_endpoint, &fields, refresh_token, expected, &[refresh_token]).map_err(|refused| match (resource, refused.about, refused.error) {
         // The sign-in is good and Graph is what it doesn't cover: because nobody agreed to it,
         // or because the provider won't hand it to this application. Asking the owner on the
         // provider's page is how either is put right, or shown for what it is.
@@ -1549,14 +1600,23 @@ fn refusal(error: &str, description: &str) -> NetError {
 
 /// POST the form to the token endpoint and read the tokens out of the answer. `secrets` are
 /// the parts of the form that must not come back in an error.
-fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, secrets: &[&str]) -> Result<Tokens, Refused> {
+fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expected: Expected, secrets: &[&str]) -> Result<Tokens, Refused> {
     let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| secrets.iter().fold(e, |e, secret| e.without(secret)))?;
-    tokens_from(&answer, earlier_refresh, mailcraft_time::now(), secrets)
+    tokens_from(&answer, earlier_refresh, expected, mailcraft_time::now(), secrets)
+}
+
+/// Who an identity token has to be from and for: the provider that signed the owner in, and
+/// this program as that provider knows it.
+#[derive(Clone, Copy, Debug)]
+struct Expected<'a> {
+    provider: OAuthProvider,
+    client_id: &'a str,
 }
 
 /// The tokens in a token endpoint's answer (RFC 6749 §5.1), or why there are none (§5.2), with
 /// what the no is about. The refresh token stays the earlier one when the answer has no new one.
-fn tokens_from(answer: &Answer, earlier_refresh: &str, now: i64, secrets: &[&str]) -> Result<Tokens, Refused> {
+/// An identity token that comes with them has to pass [`vouched`], or there are no tokens.
+fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: i64, secrets: &[&str]) -> Result<Tokens, Refused> {
     let nonsense = |text: &str| Refused::from(NetError::Proto(ProtoError::Protocol(text.into())));
     let json = serde_json::from_slice::<Value>(&answer.body).ok().filter(Value::is_object);
     let text = |name: &str| json.as_ref().and_then(|json| json.get(name)).and_then(Value::as_str).unwrap_or("");
@@ -1602,6 +1662,15 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, now: i64, secrets: &[&str
         _ => None,
     };
     let lifetime = lifetime.unwrap_or(DEFAULT_LIFETIME).clamp(0, MAX_LIFETIME);
+    // An answer may come without an identity token; one that comes is for this program, from
+    // the provider and still good, or the answer is refused, whatever else it carries.
+    match json.get("id_token") {
+        None => {}
+        Some(Value::String(id_token)) => {
+            vouched(id_token, expected, now).map_err(|why| nonsense(&format!("the sign-in server's identity token {why}")))?
+        }
+        Some(_) => return Err(nonsense("the sign-in server's identity token can't be read")),
+    }
     Ok(Tokens {
         access: access.to_string(),
         refresh: refresh.to_string(),
@@ -1616,15 +1685,10 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, now: i64, secrets: &[&str
 /// `preferred_username`, and the directory that signed them in (`tid`). Only these three fields
 /// are set, and any of them may be empty.
 ///
-/// The token's signature isn't checked: it came from the token endpoint itself, and what is
-/// read only fills in a name the owner can change. It is read as hostile all the same.
+/// Whose it is and whether it is still good are checked first ([`vouched`]); it is read as
+/// hostile all the same.
 fn identity(id_token: &str) -> Tokens {
-    let mut parts = id_token.split('.');
-    let payload = match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some(_), Some(payload), Some(_), None) if id_token.len() <= MAX_TOKEN => payload,
-        _ => return Tokens::default(),
-    };
-    let claims = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok().and_then(|json| serde_json::from_slice::<Value>(&json).ok());
+    let claims = claims(id_token);
     let claim = |name: &str| claims.as_ref().and_then(|claims| claims.get(name)).and_then(Value::as_str).unwrap_or("");
     // An address is one or it is left out: `preferred_username` may be a telephone number.
     let address = |text: &str| {
@@ -1638,9 +1702,69 @@ fn identity(id_token: &str) -> Tokens {
     // The directory that signed them in (`tid`: a GUID), which is how an organisation's account
     // is told from a personal one. Anything that isn't shaped like one says nothing.
     let tenant = claim("tid").trim();
-    let shaped = tenant.len() == 36 && tenant.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
-    let tenant = if shaped { tenant.to_ascii_lowercase() } else { String::new() };
+    let tenant = if directory_id(tenant) { tenant.to_ascii_lowercase() } else { String::new() };
     Tokens { name, email: address(claim("email")).or_else(|| address(claim("preferred_username"))).unwrap_or_default(), tenant, ..Default::default() }
+}
+
+/// The claims of an identity token (a JWT: three parts in base64, of which the middle one is
+/// JSON), or none when it isn't one.
+fn claims(id_token: &str) -> Option<Value> {
+    let mut parts = id_token.split('.');
+    let payload = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(_), Some(payload), Some(_), None) if id_token.len() <= MAX_TOKEN => payload,
+        _ => return None,
+    };
+    URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok().and_then(|json| serde_json::from_slice::<Value>(&json).ok())
+}
+
+/// Whether `tid` is shaped like the id of a Microsoft directory (a GUID).
+fn directory_id(tid: &str) -> bool {
+    tid.len() == 36 && tid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+}
+
+/// Whether an identity token is from the provider, for this program and still good (OpenID
+/// Connect Core 1.0, §3.1.3.7, steps 2 to 5 and 9, with [`CLOCK_SKEW`] for a fast clock), or what
+/// is wrong with it in words of our own: nothing of the token's is repeated. Its signature
+/// (step 6) isn't checked, as the token came straight from the token endpoint over TLS. Its
+/// `iat` isn't checked (step 10 leaves that to us): `exp` already refuses a stale token, and a
+/// computer whose clock is slow must still be able to sign in.
+fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static str> {
+    let Some(claims) = claims(id_token).filter(Value::is_object) else { return Err("can't be read") };
+    let text = |name: &str| claims.get(name).and_then(Value::as_str);
+    let from_provider = match expected.provider {
+        OAuthProvider::Google => matches!(text("iss"), Some("https://accounts.google.com" | "accounts.google.com")),
+        // Each directory has its own issuer, named by the token's `tid`; a personal account's is
+        // the directory of personal accounts.
+        OAuthProvider::Microsoft => {
+            text("tid").filter(|tid| directory_id(tid)).is_some_and(|tid| text("iss") == Some(&format!("{MICROSOFT_LOGIN}/{tid}/v2.0")))
+        }
+    };
+    if !from_provider {
+        return Err("is from another server");
+    }
+    // `aud` is our client id or a list with it in; with others beside it, `azp` has to say the
+    // token was given to us.
+    let ours = Some(expected.client_id);
+    let (for_us, shared) = match claims.get("aud") {
+        Some(Value::String(one)) => (one == expected.client_id, false),
+        Some(Value::Array(many)) => (many.iter().any(|aud| aud.as_str() == ours), many.len() > 1),
+        _ => (false, false),
+    };
+    let given_to_us = match claims.get("azp") {
+        None => !shared,
+        Some(azp) => azp.as_str() == ours,
+    };
+    if !for_us || !given_to_us {
+        return Err("is for another program");
+    }
+    // NumericDate: seconds, which may have a fraction (RFC 7519 §2).
+    let time = |name: &str| claims.get(name).and_then(Value::as_f64).filter(|t| t.is_finite());
+    let now = now as f64;
+    let skew = CLOCK_SKEW as f64;
+    if !time("exp").is_some_and(|exp| now < exp + skew) {
+        return Err("is out of date (is the computer's clock right?)");
+    }
+    Ok(())
 }
 
 /// A character with no place in a name or an address: a control character, or one that turns
@@ -2075,14 +2199,18 @@ pub fn sign_in_explained_via(
 }
 
 mod google;
-pub use google::{refresh_google_at, sign_in_google_at};
+pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
 
 #[cfg(test)]
 mod google_tests;
 #[cfg(test)]
+mod id_token_tests;
+#[cfg(test)]
 mod one_page_tests;
 #[cfg(test)]
 mod permission_tests;
+#[cfg(test)]
+mod revoke_tests;
 #[cfg(test)]
 mod scheme_tests;
 #[cfg(test)]

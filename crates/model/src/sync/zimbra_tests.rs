@@ -40,6 +40,7 @@ fn result() -> ZimbraMailResult {
         account: 3,
         email: ME.into(),
         url: URL.into(),
+        username: "private-login".into(),
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "2".into(), name: "Inbox".into(), kind: FolderKind::Inbox, ..Default::default() }],
             complete: true,
@@ -73,7 +74,8 @@ fn a_result_round_trips_and_pieces_are_absorbed_in_order() {
     assert_eq!(first.check(), Ok(()));
     assert!(first.server_answered());
     let mut whole = first.clone();
-    whole.absorb(ZimbraMailResult {
+    let (millis, requests, skipped) = (whole.timings.millis(), whole.timings.requests(), whole.timings.skipped);
+    let mut piece = ZimbraMailResult {
         account: 3,
         pages: vec![ZimbraMessagePage { messages: vec![message("262", "2")], last: true, ..Default::default() }],
         token: "4713".into(),
@@ -81,10 +83,35 @@ fn a_result_round_trips_and_pieces_are_absorbed_in_order() {
         errors: vec!["two".into()],
         whole: true,
         ..Default::default()
-    });
+    };
+    piece.timings.add(crate::sync::SyncPhase::NewMail, 40, 2);
+    piece.timings.skipped = 1;
+    whole.absorb(piece);
     assert_eq!((whole.pages.len(), whole.errors.len(), whole.from.as_str(), whole.token.as_str()), (3, 2, "4711", "4713"));
     assert_eq!((whole.partial, whole.whole, whole.email.as_str(), whole.url.as_str()), (false, true, ME, URL));
     assert!(whole.listing.is_some());
+    assert_eq!(whole.username, "private-login");
+    assert_eq!((whole.timings.millis(), whole.timings.requests(), whole.timings.skipped), (millis + 40, requests + 2, skipped + 1));
+}
+
+#[test]
+fn result_login_identity_is_bounded_and_never_cleaned_into_another_name() {
+    for username in ["bad\nlogin".to_string(), "界".repeat(crate::ZimbraServer::MAX_USERNAME + 1)] {
+        let mut odd = result();
+        odd.username = username;
+        assert!(odd.check().is_err());
+    }
+}
+
+#[test]
+fn non_ascii_urls_use_the_settings_character_limit_in_results_too() {
+    let url = format!("https://mail.example.org/{}", "é".repeat(1_100));
+    assert!(url.len() > crate::ZimbraServer::MAX_URL);
+    assert!(url.chars().count() <= crate::ZimbraServer::MAX_URL);
+    assert_eq!(crate::ZimbraServer::check_url(&url), Ok(()));
+    let mut piece = result();
+    piece.url = url;
+    assert_eq!(piece.check(), Ok(()));
 }
 
 #[test]
@@ -111,6 +138,33 @@ fn what_is_out_of_bounds_is_refused_whole() {
     let mut odd = result();
     odd.untrusted = "nope".into();
     assert!(odd.check().is_err());
+    // A page of changes names each message's folder: one that names none, on a page that names
+    // none either, has nowhere to go.
+    let delta = |folder: &str| {
+        let mut piece = result();
+        piece.pages = vec![ZimbraMessagePage { messages: vec![message("270", folder)], ..Default::default() }];
+        piece.check()
+    };
+    assert_eq!(delta("2"), Ok(()));
+    assert!(delta("").is_err());
+    // A conversation's id is a server id like any other, on a page and on a message read back
+    // after a refused delete; and that one names itself and its folder as a page's does.
+    let mut odd = result();
+    odd.pages[0].messages[0].server.thread = "t".repeat(MAX_ZIMBRA_ID + 1);
+    assert!(odd.check().is_err());
+    let back = |there: GraphMessage| {
+        let mut piece = result();
+        let change = crate::sync::MessageChange::Delete { id: "260".into() };
+        piece.messages = vec![crate::sync::MessageChangeDone { change, outcome: crate::sync::MessageOutcome::Gone, there: Some(Box::new(there)) }];
+        piece.check()
+    };
+    assert_eq!(back(message("260", "2")), Ok(()));
+    let mut there = message("260", "2");
+    there.server.thread = "bad\nthread".into();
+    assert!(back(there).is_err());
+    assert!(back(message("bad\nid", "2")).is_err());
+    assert!(back(message("", "2")).is_err());
+    assert!(back(message("260", &"9".repeat(MAX_ZIMBRA_ID + 1))).is_err());
     let mut odd = result();
     odd.url = "u".repeat(crate::ZimbraServer::MAX_URL + 1);
     assert!(odd.check().is_err());
@@ -119,7 +173,7 @@ fn what_is_out_of_bounds_is_refused_whole() {
 #[test]
 fn debug_output_holds_counts_only() {
     let shown = format!("{:?} {:?} {:?}", request(), result(), result().pages[0]);
-    for secret in [ME, "secret-host", "4711", "4712", "Secret subject", "260", "abab"] {
+    for secret in [ME, "secret-host", "private-login", "4711", "4712", "Secret subject", "260", "abab"] {
         assert!(!shown.contains(secret), "{secret} in {shown}");
     }
     let fetch = ZimbraFetchRequest { account: 3, email: ME.into(), url: URL.into(), ids: vec!["260".into()], ..Default::default() };

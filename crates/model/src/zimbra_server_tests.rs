@@ -12,6 +12,68 @@ fn an_https_address_may_be_used() {
 }
 
 #[test]
+fn corporate_hosts_and_ip_addresses_need_no_provider_allowlist() {
+    for address in ["https://mail.corp.example:8443/zimbra", "https://zimbra", "https://192.0.2.20:8443", "https://[2001:db8::20]:8443"] {
+        assert_eq!(ZimbraServer::check_url(address), Ok(()), "{address}");
+        let server = ZimbraServer { url: address.into(), ..Default::default() };
+        assert!(server.host().is_some() && server.problem().is_none(), "{address}");
+    }
+}
+
+#[test]
+fn a_certificate_pin_does_not_relax_server_address_rules() {
+    for address in [
+        "http://mail.corp.example",
+        "https://ada:pw@mail.corp.example",
+        "https://mail.corp.example/?zauthtoken=synthetic",
+        "https://mail.corp.example/#fragment",
+    ] {
+        let server = ZimbraServer { url: address.into(), trusted: "ab".repeat(32), ..Default::default() };
+        assert!(server.problem().is_some(), "{address}");
+    }
+}
+
+#[test]
+fn the_same_server_is_told_whatever_the_case_of_its_name() {
+    let server = ZimbraServer { url: "https://Mail.Example.org:8443/zimbra/".into(), ..Default::default() };
+    // The scheme and the server's name are read in any case, and a `/` at the end names nothing.
+    for same in ["https://mail.example.org:8443/zimbra", "HTTPS://MAIL.EXAMPLE.ORG:8443/zimbra/", " https://mail.example.org:8443/zimbra// "] {
+        assert!(server.same_server(same), "{same}");
+    }
+    // A path is the server's own to tell apart, and a port or a scheme is another service.
+    for other in [
+        "https://mail.example.org:8443/ZIMBRA",
+        "https://mail.example.org:8443",
+        "https://mail.example.org/zimbra",
+        "https://mail.example.org:8444/zimbra",
+        "http://mail.example.org:8443/zimbra",
+        "https://other.example.org:8443/zimbra",
+        "https://mail.example.org:8443/zimbra/more",
+        "mail.example.org:8443/zimbra",
+        "",
+    ] {
+        assert!(!server.same_server(other), "{other:?}");
+    }
+    let plain = ZimbraServer { url: "https://mail.example.org".into(), ..Default::default() };
+    assert!(plain.same_server("HTTPS://MAIL.EXAMPLE.ORG/") && !plain.same_server("https://mail.example.org/zimbra"));
+    // The port a scheme goes to anyway names nothing either; any other port is another service.
+    for (address, same, other) in [
+        ("https://mail.example.org/zimbra", "HTTPS://MAIL.EXAMPLE.ORG:443/zimbra/", "https://mail.example.org:80/zimbra"),
+        ("https://mail.example.org:443", "https://mail.example.org", "https://mail.example.org:4430"),
+        ("http://localhost:80/zimbra", "http://LOCALHOST/zimbra", "http://localhost:443/zimbra"),
+        ("https://[2001:db8::20]:443", "https://[2001:DB8::20]/", "https://[2001:db8::20]:8443"),
+    ] {
+        let server = ZimbraServer { url: address.into(), ..Default::default() };
+        assert!(server.same_server(same) && server.same_server(address), "{address} and {same}");
+        assert!(!server.same_server(other), "{address} and {other}");
+    }
+    // No address is no server: it is the same as none, not even as another empty one.
+    assert!(!ZimbraServer::default().same_server("") && !ZimbraServer::default().same_server("https://mail.example.org"));
+    // (Text of any kind is compared, never sliced inside a character.)
+    assert!(!server.same_server("https://mäil.example.org:8443/zimbra") && !server.same_server("://") && !server.same_server("é://é/é"));
+}
+
+#[test]
 fn other_addresses_are_refused() {
     for bad in [
         "",

@@ -88,7 +88,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                 a.kind,
                 server(&a.incoming),
                 server(&a.outgoing),
-                jmap(a) + &ews(a)
+                jmap(a) + &ews(a) + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", g.id, g.provider)).unwrap_or_default()
             )
         })
         .collect();
@@ -253,7 +253,7 @@ impl MailApp {
     pub(crate) fn ask_to_confirm_servers(&mut self) -> Result<Value, String> {
         if self.dialog.is_none() {
             let ask = self.confirm_servers_question();
-            self.dialog = Some(crate::dialogs::Dialog::Confirm { command: "ui.confirmServers".into(), params: json!({}), ask });
+            self.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "ui.confirmServers".into(), params: json!({}), ask: Box::new(ask) }));
         }
         Ok(json!({"pending": "confirmServers"}))
     }

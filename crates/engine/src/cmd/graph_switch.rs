@@ -243,13 +243,18 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     done.dropped = drop.len();
     // The drafts: in Drafts, waiting to go up as the server's (made there with a marker of their own).
     done.drafts = unsent.len();
+    let tag = mb.draft_tag();
     for id in &unsent {
         let m = mb.message_mut(*id).map_err(|e| fail(e.to_string()))?;
         if let Some(d) = drafts {
             m.folder = d;
         }
-        m.server_draft =
-            Some(mailcraft_model::sync::ServerDraft { marker: super::graph_drafts::marker(*id, now), pending: true, saves: 1, ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft {
+            marker: super::graph_drafts::marker(&tag, *id, now),
+            pending: true,
+            saves: 1,
+            ..Default::default()
+        });
     }
     // What only is here, in a local folder.
     let in_leaving = mb.messages.values().filter(|m| leaving.contains(&m.folder)).count();
@@ -262,7 +267,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         for folder in mb.folders.iter_mut().filter(|f| leaving.contains(&f.id)) {
             folder.account = kept.account;
             if tops.contains(&folder.id) {
-                folder.parent = Some(kept.folder);
+                folder.set_parent(Some(kept.folder));
             }
         }
         for m in mb.messages.values_mut().filter(|m| m.folder == kept.folder || leaving.contains(&m.folder)) {
