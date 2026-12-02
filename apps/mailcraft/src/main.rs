@@ -210,6 +210,9 @@ impl eframe::App for App {
             self.0.note_left_alone(asked.refused);
             // The window is brought forward, so a start hidden in the tray must not hide it again.
             self.6.brought_forward();
+            // Shown as well: the deferred hide may have unmapped it already, and an unmapped
+            // window is not brought forward by asking for its focus.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.
@@ -229,10 +232,14 @@ impl eframe::App for App {
         }
         self.3.show(frame);
         let prev = self.0.ui.window;
-        // Started hidden in the tray and not shown yet: a hidden window reports no rectangles of
-        // its own, so what would be saved is the size it is drawn at, over the owner's own.
-        let not_shown = self.6.started_hidden();
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(not_shown, prev, i.viewport(), i.viewport_rect().size()));
+        // A window that is not on screen reports no rectangles of its own, so what would be saved
+        // is the size it is drawn at, over the owner's own. That is one started hidden in the tray
+        // and not shown yet, and one the window system says isn't visible: a launch handed over to
+        // it in these first frames brings it forward, but the deferred hide can still have
+        // unmapped it, and clearing the hidden start does not put it back on screen.
+        let started_hidden = self.6.started_hidden();
+        let visible = frame.winit_window().and_then(|w| w.is_visible());
+        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(started_hidden, visible, prev, i.viewport(), i.viewport_rect().size()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {

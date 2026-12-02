@@ -47,10 +47,27 @@ fn a_window_started_hidden_keeps_the_saved_geometry_until_it_is_shown() {
     let content = egui::vec2(1440.0, 920.0);
     assert_eq!(WindowGeometry::track(None, &nothing, content).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
     // Started hidden and not shown yet: what was saved before stays, default or not.
-    assert_eq!(WindowGeometry::track_unless_hidden(true, Some(saved()), &nothing, content), Some(saved()));
-    assert_eq!(WindowGeometry::track_unless_hidden(true, None, &nothing, content), None);
+    assert_eq!(WindowGeometry::track_unless_hidden(true, Some(false), Some(saved()), &nothing, content), Some(saved()));
+    assert_eq!(WindowGeometry::track_unless_hidden(true, None, None, &nothing, content), None);
     // Shown, so the window's own geometry is tracked again.
-    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(saved()), &nothing, content).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
+    assert_eq!(
+        WindowGeometry::track_unless_hidden(false, Some(true), Some(saved()), &nothing, content).map(|g| (g.width, g.height)),
+        Some((1440.0, 920.0))
+    );
+    // Where the system doesn't say whether the window is visible, it is taken as visible.
+    assert_eq!(
+        WindowGeometry::track_unless_hidden(false, None, Some(saved()), &nothing, content),
+        WindowGeometry::track(Some(saved()), &nothing, content)
+    );
+}
+
+#[test]
+fn a_window_the_system_says_is_not_visible_keeps_the_saved_geometry() {
+    // The hidden start was cleared (a second launch handed over its files), but the deferred hide
+    // had already unmapped the window: it is still not on screen, so its drawn size is not saved.
+    let nothing = egui::ViewportInfo::default();
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), Some(saved()), &nothing, egui::vec2(1440.0, 920.0)), Some(saved()));
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), None, &nothing, egui::vec2(1440.0, 920.0)), None);
 }
 
 #[test]
