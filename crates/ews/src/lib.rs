@@ -115,6 +115,8 @@ pub mod standin_write;
 #[cfg(test)]
 mod archive_tests;
 #[cfg(test)]
+mod big_page_tests;
+#[cfg(test)]
 mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
@@ -130,6 +132,8 @@ mod own_folders_tests;
 mod push_only_tests;
 #[cfg(test)]
 mod recipients_cut_tests;
+#[cfg(test)]
+mod reply_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]
