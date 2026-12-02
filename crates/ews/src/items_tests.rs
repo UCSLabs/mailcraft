@@ -35,9 +35,13 @@ fn an_item_that_lacks_what_is_not_essential_is_read_with_nothing_said() {
     let one = &got.messages[0];
     assert_eq!((one.server.id.as_str(), one.server.read, one.server.categories.len(), one.subject.as_str()), ("ID1", false, 0, ""));
     assert!(one.preview.is_empty() && one.to.is_empty() && one.received == 0);
-    // An id with any character but a control one is an id (the server's, and opaque).
-    let odd = page(&format!("<t:Create>{}</t:Create>", bare("a b&lt;c&gt;/+=-_")), 10).unwrap();
-    assert_eq!(odd.messages[0].server.id, "a b<c>/+=-_");
+    // An id carrying markup or a space is no id: that's a server's own template leaking, and a
+    // page whose item carries one is not read (#1784, measured on Kerio naming a whole folder
+    // `<id>` and failing it every run). Characters a real id does carry — base64-ish and the
+    // escaped few — are opaque and stay fine.
+    assert_eq!(page(&format!("<t:Create>{}</t:Create>", bare("a b&lt;c&gt;/+=-_")), 10).unwrap_err(), Error::Unreadable);
+    let odd = page(&format!("<t:Create>{}</t:Create>", bare("AAMk+Tk/Zm9=-_1")), 10).unwrap();
+    assert_eq!(odd.messages[0].server.id, "AAMk+Tk/Zm9=-_1");
     // A read-state change that doesn't say which state carries nothing to lose: passed over.
     let none = page("<t:ReadFlagChange><t:ItemId Id=\"ID1\" ChangeKey=\"CK\"/></t:ReadFlagChange>", 10).unwrap();
     assert!(none.read.is_empty() && none.messages.is_empty() && none.read_unsaid == 1);
@@ -156,4 +160,27 @@ fn a_subject_that_exactly_fills_the_xml_readers_room_is_whole() {
     assert_eq!(fits.len(), 8_192);
     assert_eq!(read(&fits), ("a b".to_string(), false), "exact");
     assert_eq!(read(&format!("{fits}c")), (String::new(), true), "one byte more");
+}
+
+/// The read state named as `PR_IS_READ`, read however the server quotes the tag — hex with
+/// or without the prefix and in either case, or plain decimal — and answered only in words
+/// that mean yes or no. Anything else is no answer: silence, held, never an invented unread
+/// (#1784, the review).
+#[test]
+fn the_read_state_tag_is_read_whatever_way_the_server_quotes_it() {
+    for (tag, value, want) in [
+        ("0E67", "true", Some(true)),
+        ("0xe67", "False", Some(false)),
+        ("3687", "1", Some(true)),
+        ("0x0E67", "0", Some(false)),
+        ("3687", "perhaps", None),
+        ("1002", "1", None),
+    ] {
+        let xml = format!(
+            "<t:Create><t:Message><t:ItemId Id=\"I1\" ChangeKey=\"C\"/><t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"{tag}\" PropertyType=\"Boolean\"/><t:Value>{value}</t:Value></t:ExtendedProperty></t:Message></t:Create>"
+        );
+        let got = page(&xml, 10).unwrap();
+        let m = &got.messages[0].server;
+        assert_eq!((m.read, m.read_said), (want.unwrap_or(false), want.is_some()), "tag {tag}={value}");
+    }
 }
