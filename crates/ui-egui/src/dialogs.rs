@@ -58,6 +58,8 @@ pub enum Dialog {
     SendLater(crate::send_later::Ask),
     /// The password of an account's calendar servers (#209).
     DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
+    /// Where an account's calendars and contacts are kept (#209).
+    DavSettings(Box<crate::dav_settings::DavSettings>),
     /// Direct Replies To: where replies to the message being written go; runs `compose.replyTo`.
     ReplyTo {
         text: String,
@@ -336,6 +338,7 @@ impl Dialog {
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
             Dialog::DavPassword(d) => d.name(),
+            Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
             Dialog::OpenCalendar { .. } => "openCalendar",
             Dialog::Subscribe { .. } => "subscribe",
@@ -432,6 +435,14 @@ impl Dialog {
                 Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Change(queued))?)
             }
             "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
+            "davSettings" => {
+                // For the account named, else the first that can have them.
+                let account = match id("id") {
+                    Some(id) => id,
+                    None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
+                };
+                Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+            }
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {
                 // Under the account named, else the first that can open one.
@@ -2698,6 +2709,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 close = true;
             }
         }
+        Dialog::DavSettings(d) => {
+            if matches!(crate::dav_settings::show(ctx, d, app, &t, enter), crate::dav_settings::Outcome::Close) {
+                close = true;
+            }
+        }
         Dialog::ReplyTo { text, error } => {
             let mut submit = false;
             let open = window(ctx, tl!("Direct Replies To"), 420.0, |ui| {
@@ -3357,7 +3373,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, tl!("Print"), crate::printing::WIDTH, |ui| done = dialog.show(app, ui, enter));
             // Escape and the window's close do nothing while a job is on its way (it reports back
             // to the dialog); `done` is only true once it has.
-            close = (close || !open || done) && !dialog.sending();
+            close = (close || !open || done) && !dialog.sending(app);
         }
         Dialog::MoveContacts(dialog) => {
             let mut done = false;

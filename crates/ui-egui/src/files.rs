@@ -93,10 +93,10 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
             message.map_or_else(|| clean("message", "eml"), mailcraft_engine::cmd::file::eml_name)
         }
         "file.saveAsPdf" => {
-            let ids: Vec<u64> = params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
-            let mut ids = ids;
-            ids.extend(params.get("id").and_then(Value::as_u64));
-            mailcraft_engine::cmd::file::pdf_name(s, &ids)
+            // Named as the command names it: params it refuses leave the selected messages' name.
+            let mut request = mailcraft_engine::cmd::file::print_request(s, params).unwrap_or_default();
+            request.labels = crate::printing::labels();
+            mailcraft_engine::cmd::file::print_name(s, &request)
         }
         "file.exportFolder" => clean(&s.mailbox.folder(s.view.folder).map(|f| f.name.clone()).unwrap_or_default(), "mbox"),
         "file.exportCalendar" => clean(

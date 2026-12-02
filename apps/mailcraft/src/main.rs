@@ -39,6 +39,9 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+mod dav_find;
+#[cfg(test)]
+mod dav_find_flow;
 mod decrypting;
 #[cfg(test)]
 mod decrypting_tests;
@@ -69,6 +72,9 @@ mod file_dialogs;
 mod file_launcher;
 #[cfg(windows)]
 mod recent_attachments;
+
+#[cfg(target_os = "linux")]
+mod gnome_accounts;
 // OpenPGP keys kept in GnuPG, through gpg-agent (#30): signing and decrypting (parts 5 and 6) use it.
 mod encrypting;
 #[cfg(test)]
@@ -1202,6 +1208,7 @@ fn services(
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
+    let dav_find_ctx = ctx.clone();
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
@@ -1226,6 +1233,8 @@ fn services(
     let autodiscover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
+    #[cfg(target_os = "linux")]
+    let goa_ctx = ctx.clone();
     let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
     let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1247,6 +1256,11 @@ fn services(
     };
     Services {
         platform_calls,
+
+        #[cfg(target_os = "linux")]
+        gnome_service_available: Some(gnome_accounts::watch_availability(goa_ctx.clone())),
+        #[cfg(target_os = "linux")]
+        gnome_accounts: Some(Box::new(move || background(&goa_ctx, "gnome account discovery", gnome_accounts::discover))),
         file_dialog: Some(file_dialog),
         spelling: Some(spelling::host()),
         #[cfg(windows)]
@@ -1273,7 +1287,14 @@ fn services(
                     request,
                     &signing::sign_now,
                     &|| cancel.load(Ordering::Relaxed),
-                    |request, deliver| mailcraft_net::sync_with_password_retry(request, &cancel, deliver),
+                    |request, deliver| {
+                        #[cfg(target_os = "linux")]
+                        if request.account.goa.is_some() {
+                            gnome_accounts::sync(request, &cancel, deliver);
+                            return;
+                        }
+                        mailcraft_net::sync_with_password_retry(request, &cancel, deliver);
+                    },
                     &mut deliver,
                 );
             });
@@ -1450,6 +1471,9 @@ fn services(
                 mailcraft_ui_egui::DavDone { download }
             })
         })),
+        // Find in File › Info › Calendars and Contacts: the search, on the owner's click, asking
+        // the window before the password may go to a host that isn't the owner's (#209).
+        dav_find: Some(Box::new(move |job| dav_find::run(job, &dav_find_ctx))),
         // A sender's picture for the message list, once the owner turned that on: from
         // Gravatar, favicon.im or Google, downloaded and kept like a message's pictures.
         sender_images: Some(Box::new(move |address, wanted| {

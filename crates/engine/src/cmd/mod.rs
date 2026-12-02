@@ -61,6 +61,7 @@ pub mod encrypting;
 mod encrypting_tests;
 mod ews_down;
 pub mod ews_mail;
+mod ews_signature;
 mod ews_up;
 #[cfg(test)]
 mod failing_messages_tests;
@@ -174,6 +175,10 @@ mod resend_reply_to_tests;
 pub mod rules;
 #[cfg(test)]
 mod rules_budget_tests;
+#[cfg(test)]
+mod rules_edit_agent_tests;
+#[cfg(test)]
+mod rules_edit_tests;
 #[cfg(test)]
 mod rules_holds_tests;
 #[cfg(test)]

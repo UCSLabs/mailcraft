@@ -492,6 +492,9 @@ fn action_tile(
 /// The line under an account's name on its card in File › Info: what kind of account it is, and
 /// for one on a mail server, its servers.
 pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> String {
+    if a.goa.is_some() {
+        return tl!("Managed by GNOME Online Accounts · IMAP and SMTP").to_string();
+    }
     let server = |s: &Option<mailcraft_model::Server>| {
         s.as_ref().map(|s| {
             if s.security == Security::None { crate::i18n::fmt(tl!("{host} (not encrypted)"), &[("host", &s.host)]) } else { s.host.clone() }
@@ -820,11 +823,19 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     } else {
         info_accounts(app, ui, t, &accounts);
     }
+    if app.services.gnome_discovery().is_some()
+        && tile(ui, "account", tl!("Import accounts from GNOME…"), tl!("Link an existing GNOME mail account or set it up separately"), t)
+    {
+        let _ = app.run("ui.dialog", json!({"name": "gnomeAccounts"}));
+    }
+    if !t.cards {
+        crate::auto_replies::info_tiles(app, ui, t, None);
+    }
     info_rest(app, ui, t, &accounts);
 }
 
 /// Classic Light's File › Info: every account on a card of its own, with what it says about itself
-/// and its controls under it, then Add Account and the automatic replies.
+/// and its controls under it, then Add Account.
 fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_model::Account]) {
     heading(ui, tl!("Info"), t);
     section(ui, tl!("Accounts"), t);
@@ -914,13 +925,12 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
     ) {
         let _ = app.run("ui.dialog", json!({"name": "account"}));
     }
-    crate::auto_replies::info_tiles(app, ui, t, None);
 }
 
 /// What an account says about itself on File › Info, under its card (or the card look's choice of
 /// it), `indent` in: a shared mailbox's calendars, an Exchange account's server and certificate,
-/// keeping things in step with Outlook, to-dos kept only here, the automatic replies, and messages
-/// left out, each with what the owner can do about it.
+/// calendar and contact servers, keeping things in step with Outlook, to-dos kept only here,
+/// automatic replies, and messages left out, each with what the owner can do about it.
 fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model::Account, indent: f32) {
     // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
     // again is on the line of the account it is opened through.
@@ -938,7 +948,8 @@ fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model
         crate::ews_setup::info_rows(app, ui, t, a);
     }
     // Its calendar servers want a password of their own that nothing here has (#209).
-    crate::dav_password_ask::info_row(app, ui, t, a.id);
+    crate::dav_password_ask::info_row(app, ui, t, a.id, indent);
+    crate::dav_settings::info_row(app, ui, t, a, indent);
     // Where keeping the to-dos, the rules, the automatic replies and the categories in step
     // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
     // is its tip.
