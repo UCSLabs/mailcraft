@@ -195,6 +195,29 @@ pub struct State {
     pub busy_get_item: bool,
     /// A server that ignores `MaxChangesReturned` and gives every change it has in one answer.
     pub ignores_max: bool,
+    /// A transport that carries no answer heavier than the request allows (#1783): over the
+    /// `HttpRequest::max_response_bytes` of its own ask the body simply never arrives.
+    pub transport_caps_bodies: bool,
+    /// How many answers the stand-in's transport refused as too heavy to arrive: said by the
+    /// door that refused, so a test can tell it from the reader's refusal.
+    pub refused_bodies: usize,
+    /// A servlet like Kerio Connect's (#964): every `SyncFolderItems` item carries its whole
+    /// `MimeContent` of this many bytes — unless the base shape asked is `IdOnly`, which it
+    /// answers with the asked properties alone. Zero: as the schema has it.
+    pub sends_mime_with_changes: usize,
+    /// A server that won't take a `SyncFolderItems` asked over the `IdOnly` base at all: it
+    /// answers one with `ErrorInvalidPropertyForOperation`, as servers do that outlive the shape.
+    pub refuses_ids: bool,
+    /// …and one that refuses the same asking with a bare SOAP fault and no response code at
+    /// all, Kerio's way of saying no (#1784, measured): the fault names only SOAP's own
+    /// `Client`. With [`Self::refuses_delta_barely`], so does every read that goes on from a
+    /// state it wasn't given back.
+    pub refuses_ids_barely: bool,
+    /// Every `SyncFolderItems` carrying a sync state is refused with the same bare fault.
+    pub refuses_delta_barely: bool,
+    /// …and one whose delta answers (any read that carries a state) outweigh the reader no
+    /// matter how small the page: the state carries more than the socket can tell (#1784).
+    pub oversized_deltas: bool,
     /// With [`Hostile::BadItems`]: only the items of this folder (its id) are bad; empty for all.
     pub bad_items_in: String,
     /// How many ids have been given out.
@@ -310,6 +333,13 @@ impl Default for State {
             lacks_conversation: false,
             busy_get_item: false,
             ignores_max: false,
+            transport_caps_bodies: false,
+            refused_bodies: 0,
+            sends_mime_with_changes: 0,
+            refuses_ids: false,
+            refuses_ids_barely: false,
+            refuses_delta_barely: false,
+            oversized_deltas: false,
             bad_items_in: String::new(),
             issued: 0,
             lacks_flag: false,
@@ -356,7 +386,16 @@ impl HttpExchange for StandIn {
         ready(match state.name_trouble(request) {
             Some(NameTrouble::Dropped) => Err(TransportError::Other),
             Some(NameTrouble::Garbage) => Ok(HttpResponse::new(200, b"<html><body>Not a service</body></html>".to_vec())),
-            None => Ok(state.respond(request)),
+            None => {
+                let response = state.respond(request);
+                // (As the real transport does over a socket: an answer heavier than the ask allows
+                // never arrives, whatever the server made of it.)
+                let over = state.transport_caps_bodies && response.body().len() > request.max_response_bytes();
+                if over {
+                    state.refused_bodies += 1;
+                }
+                if over { Err(TransportError::BodyTooLarge) } else { Ok(response) }
+            }
         })
     }
 }
@@ -643,6 +682,12 @@ impl State {
         self.requests.push(asked);
         response
     }
+}
+
+/// A SOAP fault that names no response code: just SOAP's own `faultcode`, which is how Kerio
+/// says no (#1784, measured — see [`State::refuses_ids_barely`]).
+pub(crate) fn bare_fault(code: &str, why: &str) -> String {
+    envelope(&format!("<s:Fault><faultcode>s:{code}</faultcode><faultstring xml:lang=\"en-US\">{}</faultstring></s:Fault>", escape(why)))
 }
 
 fn envelope(body: &str) -> String {
