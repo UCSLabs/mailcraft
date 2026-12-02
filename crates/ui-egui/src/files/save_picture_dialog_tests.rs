@@ -33,6 +33,37 @@ fn message(folder: u64, html: &str, attachment: Attachment) -> Message {
     }
 }
 
+/// A folder under the system's temporary one, removed when the test is over, including when an
+/// assertion fails. A picture written from mail carries a zone stream; that stream is removed
+/// with the file so the folder does not stay behind.
+struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!("mailcraft-save-picture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        if let Ok(entries) = std::fs::read_dir(&self.0) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let _ = std::fs::remove_file(mailcraft_engine::mark::zone_stream(&path));
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The dialog's answer is held until the test sends it, so the selection can change in between.
 fn holding_dialog(app: &mut MailApp) -> (mpsc::Receiver<FileDialogRequest>, mpsc::Receiver<mpsc::Sender<Option<Vec<String>>>>) {
     let (asked_tx, asked_rx) = mpsc::channel();
@@ -58,9 +89,8 @@ fn a_picture_saved_without_an_id_is_the_one_focused_when_the_dialog_opened() {
         mailbox.add_message(message(inbox, r#"<img src="cid:shot@example">"#, part("second.png", "shot@example", second_bytes.clone()))).unwrap();
     let mut app = MailApp::new(Session::at(mailbox, 1_763_596_800, 0), Services::default());
     let (asked, answers) = holding_dialog(&mut app);
-    let dir = std::env::temp_dir().join(format!("mailcraft-save-picture-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("kept.png").to_string_lossy().into_owned();
+    let dir = TempDir::new();
+    let path = dir.path().join("kept.png").to_string_lossy().into_owned();
 
     app.run("mail.select", json!({"id": first})).unwrap();
     app.run("mail.savePicture", json!({"src": "cid:shot@example"})).unwrap();
@@ -77,7 +107,9 @@ fn a_picture_saved_without_an_id_is_the_one_focused_when_the_dialog_opened() {
     super::poll(&mut app).unwrap().unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), first_bytes);
 
-    let _ = std::fs::remove_dir_all(&dir);
+    let kept = dir.path().to_path_buf();
+    drop(dir);
+    assert!(!kept.exists(), "the temporary picture folder is still there");
 }
 
 #[test]
