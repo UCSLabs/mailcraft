@@ -231,6 +231,11 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
     if let Some(url) = followable(graph, delta) {
         match delta_round(graph, url) {
             Err(Round::Gone) => log::info!("contacts: the server no longer has where a folder was read up to; it is read whole"),
+            // (A whole read that is due doesn't wait on the list of changes: it goes on from no
+            // saved position, as one read the first time. A refused sign-in stops it all the same.)
+            Err(Round::Failed(e)) if whole && !e.is_refused_sign_in() => {
+                log::info!("contacts: a folder's list of changes couldn't be followed; it is read whole from no position");
+            }
             Err(Round::Failed(e)) => return Err(e),
             Ok(download) if !whole => return Ok(download),
             // (A round that named no new position leaves the folder where it was: the list

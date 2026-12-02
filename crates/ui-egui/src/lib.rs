@@ -2992,15 +2992,6 @@ impl MailApp {
         send_receive::after(self, id, &r);
         // A subscribed calendar's address, which only this window keeps (#209).
         self.subscribed_after(id, &params, &r);
-        // Download Contacts Again (#2214): read at once where this window can reach the servers;
-        // else (offline, a run under way) at the next Send/Receive, which the command arranged.
-        if r.is_ok() && id == "sync.resyncContacts" && self.services.can_sync() && !self.offline() {
-            let mut sync = json!({"quiet": true});
-            if let Some(account) = params.get("account").and_then(Value::as_u64) {
-                sync["account"] = json!(account);
-            }
-            let _ = self.start_sync(&sync);
-        }
         // Asked for the reminders: their window comes up, due or not.
         if r.is_ok() && id == "view.reminders" {
             self.reminders.asked_for = true;

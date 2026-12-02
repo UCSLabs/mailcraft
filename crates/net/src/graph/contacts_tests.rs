@@ -53,6 +53,8 @@ struct State {
     blind: Vec<String>,
     /// A list of changes read from no position fails.
     fail_delta: bool,
+    /// A list of changes read from a saved position fails: with this status.
+    fail_saved_delta: Option<&'static str>,
     /// How many pages of folders' plain lists were asked for.
     listed: usize,
 }
@@ -143,6 +145,11 @@ fn answer(state: &mut State, request: &str, base: &str) -> Vec<u8> {
             }
             if from == 0 && state.fail_delta {
                 return error("500 Internal Server Error", "Busy");
+            }
+            if from > 0
+                && let Some(status) = state.fail_saved_delta
+            {
+                return error(status, "Busy");
             }
             let skip: usize = param("$skiptoken").and_then(|t| t.parse().ok()).unwrap_or(0);
             let changed: Vec<&Kept> = state
@@ -812,4 +819,26 @@ fn when_a_folder_is_due_to_be_read_whole() {
     assert!(whole_due(now - WHOLE_EVERY, now) && whole_due(now + 1, now) && whole_due(i64::MAX, now));
     assert!(!whole_due(now, now) && !whole_due(now - WHOLE_EVERY + 1, now));
     assert!(whole_due(1, i64::MAX) && !whole_due(i64::MAX, i64::MAX));
+}
+
+#[test]
+fn a_whole_read_that_is_due_doesnt_wait_on_a_list_of_changes_that_fails() {
+    let state = half_blind();
+    let server = stand_in(state.clone());
+    let first = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    let kept = kept_from(&first);
+    state.lock().unwrap().fail_saved_delta = Some("500 Internal Server Error");
+    // Within the day: only the list of changes would be read, and its failure is said.
+    let soon = read_contacts_at(&server.url(""), TOKEN, &kept, &[]);
+    assert!(!soon.errors.is_empty() && soon.downloads.iter().all(|d| d.folder.is_some()), "{:?}", soon.downloads);
+    // A whole read that is due goes on from no saved position: every contact, and a new position.
+    let due: Vec<ContactFolder> = kept.iter().map(|f| ContactFolder { whole_at: 0, ..f.clone() }).collect();
+    let whole = read_contacts_at(&server.url(""), TOKEN, &due, &[]);
+    assert!(whole.errors.is_empty(), "{:?}", whole.errors);
+    let main = main_of(&whole);
+    assert!(main.complete && main.contacts.len() == 5 && !main.delta.is_empty(), "{main:?}");
+    // A refused sign-in still stops it.
+    state.lock().unwrap().fail_saved_delta = Some("401 Unauthorized");
+    let refused = read_contacts_at(&server.url(""), TOKEN, &due, &[]);
+    assert!(refused.token_refused && refused.downloads.is_empty(), "{:?}", refused.downloads);
 }

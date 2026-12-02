@@ -58,7 +58,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"result": ContactsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": ContactOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "status"?: number, "error"?: string, "retryAfter"?: seconds}], "tokenRefused"?: bool} — answers {"done", "refused", "failed", "denied", "waiting", "messages": [string]}"#),
         CommandSpec::new("sync.resyncContacts", "Download Contacts Again", "Send / Receive", resync_contacts_command)
             .pure()
-            .params(r#"{"account"?: number, "folder"?: number (a contacts folder of it)} — the next Send/Receive reads that account's contacts folders (none: every account's; with `folder`, that one) whole from the server, not only what changed since the last time (#2214); nothing is sent, and no contact or change waiting to go up is touched. Answers {"folders": number (how many will be read whole)}"#),
+            .params(r#"{"account"?: number, "folder"?: number (a contacts folder of it)} — that account's contacts folders (none: every account's; with `folder`, that one) are read whole from the server, not only what changed since the last time (#2214): at once where the calendar is kept in step, else at the next Send/Receive; nothing is sent, and no contact or change waiting to go up is touched. Answers {"folders": number (how many will be read whole)}"#),
     ]
 }
 
@@ -1009,10 +1009,18 @@ fn resync_contacts_command(s: &mut Session, v: &Value) -> CmdResult {
         return Err(failed!("no contacts folder with id {id}", id = folder));
     }
     let mut folders = 0usize;
+    let mut accounts: BTreeSet<Id> = BTreeSet::new();
     for f in s.mailbox.contact_folders.iter_mut().filter(|f| account.is_none_or(|a| f.account == a) && folder.is_none_or(|id| f.id == id)) {
         f.delta.clear();
         f.whole_at = 0;
+        accounts.insert(f.account);
         folders += 1;
+    }
+    // Those accounts' contacts are due now, not at the next quarter of an hour: a window that keeps
+    // the calendar in step reads them at its next look (only theirs, and never asking anything of
+    // the owner); one that doesn't, at the next Send/Receive.
+    for account in accounts {
+        s.driver.calendar.checked.remove(&account);
     }
     Ok(json!({ "folders": folders }))
 }

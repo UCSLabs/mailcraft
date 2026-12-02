@@ -166,11 +166,15 @@ fn download_contacts_again_from_the_window_forgets_the_positions_and_says_so() {
         (f.delta, f.whole_at) = ("https://graph.microsoft.com/v1.0/me/contactFolders/x/contacts/delta?$deltatoken=1".into(), NOW);
     }
     let contacts = app.session.mailbox.contacts.len();
-    // (This window has no servers to reach: nothing is started, and nothing fails for it.)
+    // (Nothing is started by the window itself, and nothing asked of the owner: the account's
+    // contacts are only made due, for the calendar's next look.)
+    app.session.driver.calendar.checked.insert(account, 1.0);
     let done = app.execute("sync.resyncContacts", json!({"account": account})).unwrap();
     assert_eq!(done["folders"], 2);
     assert!(app.session.mailbox.contact_folders.iter().all(|f| f.delta.is_empty() && f.whole_at == 0));
     assert_eq!(app.session.mailbox.contacts.len(), contacts);
+    assert!(!app.session.driver.calendar.checked.contains_key(&account));
+    assert!(app.dialog.is_none());
     let said = crate::feedback("sync.resyncContacts", &done).unwrap();
     assert!(said.contains('2'), "{said}");
     assert_eq!(crate::feedback("sync.resyncContacts", &json!({"folders": 0})).as_deref(), Some("No contacts folder is kept in step with a server"));

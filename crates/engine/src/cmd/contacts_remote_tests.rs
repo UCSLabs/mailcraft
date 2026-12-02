@@ -1050,7 +1050,15 @@ fn a_whole_read_brings_back_what_a_list_of_changes_left_out_and_resync_asks_for_
     // Download Contacts Again: the position and the time are forgotten; the contacts and the
     // changes waiting to go up stay.
     let changes = s.mailbox.contact_changes.clone();
+    // (Read with the wide stretch a moment ago, as another account was.)
+    let other = account + 1_000;
+    s.driver.calendar.checked.insert(account, 5_000.0);
+    s.driver.calendar.checked.insert(other, 5_000.0);
+    assert!(!s.driver.calendar.directory_is_due(account, 6_000.0));
     assert_eq!(run(&mut s, "sync.resyncContacts", json!({"account": account}))["folders"], 1);
+    // Its contacts are due at once; the other account's wait their turn.
+    assert!(s.driver.calendar.directory_is_due(account, 6_000.0));
+    assert!(!s.driver.calendar.directory_is_due(other, 6_000.0));
     let folder = s.mailbox.contact_folder(main).unwrap();
     assert_eq!((mine(&s), folder.delta.as_str(), folder.whole_at), (41, "", 0));
     assert_eq!(s.mailbox.contact_changes, changes);
