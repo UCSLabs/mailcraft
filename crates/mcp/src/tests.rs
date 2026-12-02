@@ -185,3 +185,14 @@ fn list_messages_takes_the_account_a_kind_is_of() {
         assert_eq!(res["isError"], true, "{account}: {res}");
     }
 }
+
+/// `"calendars": null` through `list_events` is the engine's refusal, never "the shown calendars"
+/// (#1092); leaving the key out still lists them.
+#[test]
+fn list_events_refuses_an_explicit_null_list_of_calendars() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    let args = json!({"from": "2030-01-07", "to": "2030-01-07", "calendars": null});
+    let r = call(&mut s, 11, "tools/call", json!({"name": "list_events", "arguments": args}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    tool(&mut s, "list_events", json!({"from": "2030-01-07", "to": "2030-01-07"}));
+}

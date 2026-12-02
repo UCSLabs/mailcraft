@@ -244,6 +244,39 @@ impl mailcraft_ui_egui::SecretStore for StandInSecrets {
 /// Removing MailCraft's data: nothing is kept by this window, so nothing is removed.
 struct StandInWipe;
 
+/// Two keys of the owner's that can sign (#30), and a smartcard that wants its PIN when the
+/// script says `{"host": {"signing": "pin"}}`.
+struct StandInSigning(std::sync::atomic::AtomicBool);
+
+impl mailcraft_ui_egui::digital_signatures::SigningHost for StandInSigning {
+    fn keys(&self) -> std::sync::mpsc::Receiver<Result<Vec<mailcraft_ui_egui::digital_signatures::SigningChoice>, String>> {
+        use mailcraft_model::digital_signature::SignatureFormat;
+        use mailcraft_ui_egui::digital_signatures::SigningChoice;
+        use mailcraft_ui_egui::own_keys::KeyPlace;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let choice = |format, fp: &str, label: &str, place: KeyPlace| {
+            mailcraft_model::signing::SigningKey::new(format, fp, label).map(|key| SigningChoice {
+                key,
+                addresses: vec![label.to_string()],
+                place,
+                expires: 1_830_000_000,
+            })
+        };
+        let keys = [
+            choice(SignatureFormat::Smime, &"3F".repeat(32), "you@lumen.example", KeyPlace::WindowsStore),
+            choice(SignatureFormat::OpenPgp, &"9C".repeat(20), "you@lumen.example", KeyPlace::GnupgCard),
+        ];
+        let _ = tx.send(Ok(keys.into_iter().flatten().collect()));
+        rx
+    }
+    // Said once, as a host says a refusal once since the owner was last asked.
+    fn pin_wanted(&self) -> Option<String> {
+        self.0.swap(false, std::sync::atomic::Ordering::Relaxed).then(|| "Lumen PIV".to_string())
+    }
+    fn give_pin(&self, _: String) {}
+    fn no_pin(&self) {}
+}
+
 impl mailcraft_ui_egui::data_removal::DataWipe for StandInWipe {
     fn erase(&self, _: Option<&std::path::Path>) -> mailcraft_ui_egui::data_removal::WipeReport {
         Default::default()
@@ -695,6 +728,10 @@ fn main() {
     // A word index beside a mailbox opened from a file (`file.open`), as the window keeps one
     // (R6.2); the sample is kept in no file and has none.
     session.index_words = true;
+    // Zimbra accounts, being tested, when a line of the script says so (`{"zimbra": true}`).
+    session.zimbra = lines.iter().any(|l| l.get("zimbra").and_then(serde_json::Value::as_bool) == Some(true));
+    // (Calendar and contacts servers, as the app has them: `MAILCRAFT_DAV=1`, #209.)
+    session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
     // A stand-in for the host's part in signing in, when a line of the script speaks to one.
     let host: Arc<Mutex<Host>> = Default::default();
     let stood_in = lines.iter().any(|l| l.get("host").is_some());
@@ -703,6 +740,9 @@ fn main() {
     services.alert = Some(Box::new(StandInAlerts(host.clone())));
     // Remove MailCraft's data (#177): offered, and removes nothing here.
     services.data_wipe = Some(Box::new(StandInWipe));
+    // The owner's keys for Digital signatures (#30), none of them real.
+    let pin = lines.iter().any(|l| l.pointer("/host/signing").and_then(|v| v.as_str()) == Some("pin"));
+    services.signing = Some(Arc::new(StandInSigning(std::sync::atomic::AtomicBool::new(pin))));
     // Open MailCraft's data folder (#460): offered, and opens nothing here.
     services.spelling = Some(Box::new(mailcraft_ui_egui::spelling::BundledChecker));
     services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder {

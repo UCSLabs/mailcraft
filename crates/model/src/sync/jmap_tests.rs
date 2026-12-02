@@ -33,7 +33,7 @@ fn request() -> JmapMailRequest {
             JmapChange::Move { message: 5, id: "E3".into(), from: "M1".into(), to: "M2".into() },
             JmapChange::Destroy { id: "E9".into() },
         ],
-        sends: vec![SendUp { message: 7, draft: None, mime: Some(Box::new(to_bob)) }],
+        sends: vec![SendUp { message: 7, draft: None, mime: Some(Box::new(to_bob)), discard: String::new() }],
         background: true,
         threads: vec!["E5".into()],
         contacts: Some(super::JmapContactsRequest {
@@ -78,6 +78,7 @@ fn result() -> JmapMailResult {
             outcome: SendOutcome::Held { lost: false, why: format!("{ME} was refused") },
             draft: None,
             draft_left: String::new(),
+            blind_sent: Vec::new(),
         }],
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "M1".into(), name: ME.into(), kind: FolderKind::Inbox, total: 4, unread: 1, ..Default::default() }],

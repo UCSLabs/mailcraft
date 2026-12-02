@@ -336,6 +336,7 @@ pub fn commands(app: &MailApp) -> Value {
 pub fn handle(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
     // What a request does is the control channel's doing, as the input it injects is.
     let was = std::mem::replace(&mut app.driven, true);
+    app.touch_control();
     let driven = Driven { app, was };
     dispatch(driven.app, ctx, req)
 }
@@ -369,6 +370,10 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
         "engine.execute" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             let params = p.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({}));
+            // Encrypt is turned off for a message only by the owner's own hand (#30 part 7).
+            if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
+                return err(e);
+            }
             match app.execute(id, params) {
                 Ok(v) => ok(v),
                 Err(e) => err(e),
@@ -481,7 +486,10 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             ok(json!({}))
         }
         other => {
-            // Anything else: a command id.
+            // Anything else: a command id. Encrypt is turned off only by the owner's own hand (#30).
+            if let Some(e) = crate::encryption::refused_from_outside(app, other, p) {
+                return err(e);
+            }
             match app.execute(other, p.clone()) {
                 Ok(v) => ok(v),
                 Err(e) => err(e),
