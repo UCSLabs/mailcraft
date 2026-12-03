@@ -9819,7 +9819,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Başka bir programda veya web üzerinde oluşturulmuş; MailCraft'ın gösteremediği bölümler içeriyor"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Posta"
@@ -9979,6 +9979,12 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler."
 #, fuzzy
 msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs natively on macOS, Windows, Linux and BSD, and in the browser."
 msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. macOS, Windows, Linux ve BSD üzerinde yerel olarak ve tarayıcıda çalışır."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvim, Kişiler veya Görevler."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18238,6 +18244,12 @@ msgstr "Bu takvimi diğerlerinin yanında göster"
 msgid "Start"
 msgstr "Başlat"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Start In"
+msgstr "Başlangıç Görünümü"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -23698,6 +23710,12 @@ msgstr "Kopyalanan veya kesilen öğenin yapıştırılacağı bir zaman yok"
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden kesin"
 
+#. name
+#: crates/ui-egui/src/start_view.rs
+#, fuzzy
+msgid "What was open when it was closed"
+msgstr "Kapatıldığında açık olan"
+
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
@@ -23765,6 +23783,12 @@ msgstr "Yenilikler ve nasıl edinileceği:"
 #, fuzzy
 msgid "When"
 msgstr "Ne zaman"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "When MailCraft starts, show"
+msgstr "MailCraft başladığında göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
