@@ -47,7 +47,7 @@ const IDLE_SECONDS: f64 = 5.0;
 const WIDTH_STEP: u32 = 64;
 
 /// Most different pictures of one message that are shown; the rest are placeholders.
-pub const MAX_PICTURES_PER_MESSAGE: usize = 200;
+pub const MAX_PICTURES_PER_MESSAGE: usize = mailcraft_html::MAX_PICTURES;
 
 /// Most pictures from the web that are kept, and the most their bytes (as they came) may take.
 /// The least recently shown go first. Nothing of them is written to disk from here (the host
@@ -67,6 +67,11 @@ pub fn frame(ctx: &egui::Context) -> u64 {
 pub fn is_remote(src: &str) -> bool {
     let src = src.trim_start();
     ["http://", "https://"].iter().any(|scheme| src.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme)))
+}
+
+/// The attachment a `cid:` address refers to ([`mailcraft_model::shown::part`]).
+pub fn attachment<'a>(message: &'a mailcraft_model::Message, src: &str) -> Option<&'a mailcraft_model::Attachment> {
+    mailcraft_model::shown::part(message, src)
 }
 
 /// The kinds of picture shown, by what their bytes are: in a message (and in a signature), and
@@ -305,6 +310,15 @@ impl Pictures {
         self.remote.get(url).map(|entry| &entry.state)
     }
 
+    /// The pictures from the web that have come, by their address (a print takes them as they
+    /// are: nothing is fetched to print).
+    pub fn remote_ready(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.remote.iter().filter_map(|(url, entry)| match &entry.state {
+            Remote::Ready(data) => Some((url.as_ref(), data)),
+            Remote::Failed(_) => None,
+        })
+    }
+
     /// Forget what became of the picture at `url` when it failed, so that it is asked for
     /// again; whether there was such a failure to forget.
     pub fn forget_failure(&mut self, url: &str) -> bool {
@@ -525,6 +539,7 @@ mod tests {
         }
         // A part without a Content-ID is never matched by an empty address.
         assert_eq!(attachment(&m, "cid:"), None);
+        assert_eq!(found("cid:a%2"), None);
     }
 
     #[test]

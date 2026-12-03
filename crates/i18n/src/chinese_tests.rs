@@ -28,6 +28,9 @@ fn simplified_chinese_is_available_and_selected_for_matching_locales() {
         Lang::Polish,
         Lang::Slovenian,
         Lang::Czech,
+        Lang::PortugueseBrazil,
+        Lang::PortuguesePortugal,
+        Lang::Turkish,
         Lang::Galician,
         Lang::Pseudo,
     ] {

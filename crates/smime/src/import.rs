@@ -31,6 +31,9 @@ pub struct CertificateInfo {
     pub for_mail: bool,
     /// Whether it is a certification authority's.
     pub authority: bool,
+    /// Whether it carries a critical extension that isn't known here ([`Cert::unknown_critical`]):
+    /// such a certificate is not used (RFC 5280 §4.2).
+    pub unknown_critical: bool,
     /// Who it is for (its subject's common name, else its whole subject), cleaned.
     pub name: String,
     /// Who issued it (the issuer's common name, else its whole name), cleaned.
@@ -54,6 +57,7 @@ pub fn certificate_info(der: &[u8]) -> Option<CertificateInfo> {
         not_after: cert.validity().1,
         for_mail: cert.for_mail(),
         authority: cert.is_authority(),
+        unknown_critical: cert.unknown_critical(),
         name: cert.name(),
         issuer: cert.issuer_name(),
     })

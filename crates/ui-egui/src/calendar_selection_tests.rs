@@ -326,7 +326,7 @@ fn a_clipboard_of_another_mailbox_pastes_nothing() {
     // The same mailbox opened again: its contents are equal (its events have the same ids), its
     // generation is not, and what was copied out of the one it replaced is not for it.
     let same = w.state().session.mailbox.clone();
-    w.state_mut().session.replace_mailbox(same);
+    w.state_mut().session.replace_mailbox(same, None);
     w.run_steps(3);
 
     let somewhere = after_noon(&w, 2.0);

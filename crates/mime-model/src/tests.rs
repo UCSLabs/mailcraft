@@ -40,7 +40,10 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
     if html.is_some() {
         attachments.sort_by_key(|a| !a.inline);
     }
+    // What the HTML hides, with the alt text of a picture the pane draws.
+    let hidden_text = html.as_deref().map(|h| mailcraft_html::text_and_hidden(h).1).unwrap_or_default();
     Message {
+        hidden_text,
         message_id: m.message_id.clone(),
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -560,6 +563,8 @@ fn message() -> impl Strategy<Value = Message> {
             refetch: false,
             refetched: false,
             attachments_on_server: false,
+            server_attachments: Some(true),
+            attachments_changed_here: Some(true),
             moving_out: None,
             returned: 0,
             placed: String::new(),
@@ -572,6 +577,15 @@ fn message() -> impl Strategy<Value = Message> {
             held: String::new(),
             send_at: None,
             sending: false,
+            sign: None,
+            sign_with: None,
+            encrypt: None,
+            encrypt_with: None,
+            blind_copies: Vec::new(),
+            blind_sent: Vec::new(),
+            sealed: Default::default(),
+            sealed_draft: false,
+            local_only: false,
             sent_here: false,
             answers: None,
             kept: None,

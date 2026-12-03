@@ -35,7 +35,7 @@ use crate::{MailApp, theme::Tokens};
 pub(super) const SIZE: [f32; 2] = [980.0, 720.0];
 
 /// The tabs of its ribbon, in order.
-pub(crate) const TABS: [&str; 4] = ["Message", "Insert", "Format Text", "Review"];
+pub(crate) const TABS: [&str; 5] = ["Message", "Insert", "Options", "Format Text", "Review"];
 
 /// The commands that answer a message: the reading pane is theirs, and a window only from a
 /// message's own window or when File › Options says so; at the bound they stay in the pane.
@@ -207,7 +207,7 @@ pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), 
 /// The message being written of the draft `mail.editDraft` with `params` would open, when it is
 /// being written already.
 fn being_written(app: &MailApp, params: &Value) -> Option<u64> {
-    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.sel.focus())?;
+    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.reading())?;
     Some(app.session.all_composing().find(|c| c.draft == Some(draft))?.id)
 }
 

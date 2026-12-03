@@ -382,8 +382,8 @@ fn a_template_in_svg_or_in_what_is_hidden_hides_nothing_after_it() {
 }
 
 /// A picture's tooltip (`title`) is not carried, nor the alt text of a picture the pane draws
-/// (one in the message), in the HTML or the plain text; a picture on the web, which the pane shows as its
-/// alt text until it is downloaded, keeps it there.
+/// (one in the message), in the HTML or the plain text; nor, in the plain text, that of a picture
+/// on the web, which the pane draws once it comes (GHSA-xh67-66vf-wmp6).
 #[test]
 fn tooltips_and_the_alt_text_of_drawn_pictures_are_not_quoted() {
     let html =
@@ -391,7 +391,7 @@ fn tooltips_and_the_alt_text_of_drawn_pictures_are_not_quoted() {
     let out = quotable(html);
     assert!(!out.contains("title") && !out.contains("TIP"), "{out}");
     assert!(!out.contains("LOGO"), "{out}");
-    assert_eq!(caps(&quote_to_text(&out)), "AWEB");
+    assert_eq!(caps(&quote_to_text(&out)), "A");
     let carried = quotable_with_pictures(
         &format!("<img src=\"data:image/png;base64,{}\" alt=\"CHART\">", crate::data_tests::b64(&crate::data_tests::PNG)),
         &mut |_, _| Some("p@example.org".into()),
@@ -486,6 +486,43 @@ fn only_the_pictures_the_pane_drew_are_carried() {
     // No tooltips of any kind.
     let carried = quotable("<table summary=SUMMARY><tr><td abbr=ABBR>A</td></tr></table>");
     assert!(!carried.contains("SUMMARY") && !carried.contains("ABBR"), "{carried}");
+}
+
+/// A picture in a stray cell, then one in a box or a table after it: the pane draws them in the
+/// order they were written, as the quote carries them; a box or a table there ends the table the
+/// stray cell started, as text does (the first case is one proptest found).
+#[test]
+fn a_quote_keeps_the_order_the_pane_drew_its_pictures_in() {
+    let (e, f) = ("<img src=\"https://p.example/e.png\" alt=\"E\">", "<img src=\"https://p.example/f.png\" alt=\"F\">");
+    for html in [
+        format!("<td>{e}</td><div style=\"background-image:url(data:image/png;base64,AAAA)\"><img class=t{}", &f[4..]),
+        format!("<td>{e}</td><div style=\"background:#f00\">{f}</div>"),
+        format!("<td>{e}</td><table><tr><td>{f}</td></tr></table>"),
+        format!("<table><tr><td>{e}</td></tr><div style=\"background:#f00\">{f}</div></table>"),
+    ] {
+        assert_pictures_within(&html, &[Env::for_pane(1.0, false)]);
+        assert_pictures_within(&html, &[]);
+    }
+}
+
+/// What is hidden after a stray cell stays hidden: a table, a box, text or a picture inside it
+/// doesn't end the hidden element along with the table the stray cell started.
+#[test]
+fn hidden_content_after_a_stray_cell_stays_hidden() {
+    for hide in ["<div hidden>", "<div style=\"display:none\">"] {
+        for inner in [
+            "<table><tr><td>SECRET</td></tr></table>",
+            "<div style=\"background:#f00\">SECRET</div>",
+            "SECRET",
+            "<img src=\"https://img.example/x.png\" alt=\"SECRET\">",
+        ] {
+            let html = format!("<td>A</td>{hide}{inner}</div><p>B</p>");
+            assert_eq!(shown(&html), "AB", "{html}");
+            for q in quoted(&html) {
+                assert!(!q.contains("SECRET") && !q.contains('S'), "{html}: {q}");
+            }
+        }
+    }
 }
 
 /// Text of a size the reading pane shows (a percentage under a large parent) is quoted.

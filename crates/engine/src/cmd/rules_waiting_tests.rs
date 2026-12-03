@@ -589,6 +589,29 @@ fn an_agents_edit_of_mail_waiting_for_its_rules_doesnt_let_a_later_rule_copy_it_
     );
 }
 
+/// Rules that wait for time to read the text, none of which has run, run as they would have
+/// when the message is fetched: one that copies it into another account copies it, though its
+/// flag changed meanwhile (no rule read the flag before).
+#[test]
+fn a_fetch_runs_rules_that_waited_for_time_as_they_would_have_run() {
+    let mut s = Session::empty();
+    let (account, _, _) = microsoft_with(&mut s, "Kept");
+    let (to, b) = imap_inbox(&mut s);
+    let out = json!({"name": "Plans to Blake", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "Plan"}], "actions": [{"type": "copyTo", "value": to}]});
+    s.run("rules.add", &out).unwrap();
+    arrives(&mut s, account, "Plan");
+    let m = here(&s, account, "N1").id;
+    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&m).unwrap());
+    let waiting = message.rules_waiting.as_mut().unwrap();
+    (waiting.deferred, waiting.rules) = (true, vec![mailcraft_model::RuleWaiting { rule: s.mailbox.rules[0].id, delete_only: false }]);
+    s.run("mail.flag", &json!({"id": m})).unwrap();
+    let fetched = vec![whole("N1", "Plan", "", "The plan.")];
+    graph_mail::apply_graph_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    assert_eq!(copies(&s, to, b), (1, 1), "copied into the other account");
+    assert!(s.mailbox.messages.values().all(|m| m.rules_waiting.is_none()));
+}
+
 /// The owner's first rule keeps Private mail where it is ("sensitivity is private: flag it, stop
 /// processing more rules"); the second files Zoe's mail into an IMAP account's Inbox. New mail
 /// on a Microsoft account is listed before it is fetched, so the first rule can't tell yet: a
@@ -1370,7 +1393,7 @@ fn a_downloaded_draft_relisted_without_its_file_isnt_deleted_by_a_rule_about_fil
         ];
         let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
         ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
-        let draft = GraphMessage { has_attachments: true, draft: Some(true), ..listed("D1", "F2", "Plan") };
+        let draft = GraphMessage { has_attachments: Some(true), draft: Some(true), ..listed("D1", "F2", "Plan") };
         let first = |folder: &str, messages: Vec<GraphMessage>| EwsMessagePage {
             folder: folder.into(),
             messages,
@@ -1391,7 +1414,7 @@ Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b--\r\n";
         assert!(!here(&s, account, "D1").unfetched && here(&s, account, "D1").has_attachments());
         // What it is now, as the server lists it: no attachment.
         let (into, change_key) = if sent { ("F3", "CK1") } else { ("F2", "CK2") };
-        let mut now = GraphMessage { has_attachments: false, draft: Some(!sent), ..listed("D1", into, "Plan") };
+        let mut now = GraphMessage { has_attachments: Some(false), draft: Some(!sent), ..listed("D1", into, "Plan") };
         now.server.change_key = change_key.into();
         let delta =
             EwsMessagePage { folder: into.into(), messages: vec![now], last: true, from: "S-1".into(), state: "S-2".into(), ..Default::default() };
@@ -1420,7 +1443,7 @@ fn a_downloaded_draft_sent_elsewhere_isnt_judged_by_its_old_size() {
     let big = json!({"name": "Big", "account": account, "server": false,
         "conditions": [{"type": "sizeBetween", "value": {"min": 64, "max": 100000}}], "actions": [{"type": "delete"}]});
     s.run("rules.add", &big).unwrap();
-    let mut draft = GraphMessage { draft: Some(true), has_attachments: true, ..listed("D1", "F2", "Plan") };
+    let mut draft = GraphMessage { draft: Some(true), has_attachments: Some(true), ..listed("D1", "F2", "Plan") };
     draft.server.size = 0;
     let page = MessagePage { folder: "F2".into(), messages: vec![draft], ..Default::default() };
     graph_mail::apply_graph_mail(&mut s, GraphMailResult { account, email: ME.into(), pages: vec![page], partial: true, ..Default::default() })
@@ -1435,7 +1458,7 @@ Content-Type: application/octet-stream; name=\"big.bin\"\r\nContent-Disposition:
     graph_mail::apply_graph_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
     assert!(!here(&s, account, "D1").unfetched && here(&s, account, "D1").draft);
     // Sent from the phone without the file: filed in Sent Items under its id, no size said.
-    let mut now = GraphMessage { draft: Some(false), has_attachments: false, ..listed("D1", "F3", "Plan") };
+    let mut now = GraphMessage { draft: Some(false), has_attachments: Some(false), ..listed("D1", "F3", "Plan") };
     now.server.size = 0;
     let page = MessagePage { folder: "F3".into(), messages: vec![now], ..Default::default() };
     graph_mail::apply_graph_mail(&mut s, GraphMailResult { account, email: ME.into(), pages: vec![page], partial: true, ..Default::default() })
@@ -1533,7 +1556,7 @@ fn a_downloaded_draft_relisted_keeps_what_it_was_and_no_rule_decides_on_it_until
         ];
         let deltas = EwsFolderDeltas { changed: folders, afresh: true, ..Default::default() };
         ews_mail::apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
-        let draft = GraphMessage { draft: Some(true), has_attachments: true, ..listed("D1", "F2", "Plan") };
+        let draft = GraphMessage { draft: Some(true), has_attachments: Some(true), ..listed("D1", "F2", "Plan") };
         let first = |folder: &str, messages: Vec<GraphMessage>| EwsMessagePage {
             folder: folder.into(),
             messages,
@@ -1578,7 +1601,7 @@ Content-Disposition: attachment; filename=\"plan.pdf\"\r\nContent-Transfer-Encod
                 && m.read_header.contains("carl@"),
             "sent {sent}: {m:?}"
         );
-        let how = Matching { addresses_only: false, me: ME, zone: s.zone() };
+        let how = Matching { addresses_only: false, me: ME, zone: s.zone(), shown: None };
         for c in &conditions {
             assert!(!c.holds_in(m, &how) && c.unread_in(m), "sent {sent}: {c:?}");
             let when = Rule { enabled: true, conditions: vec![c.clone()], actions: vec![Action::MarkRead], ..Default::default() };

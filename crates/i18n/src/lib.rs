@@ -39,15 +39,21 @@ mod chinese_tests;
 #[cfg(test)]
 mod czech_tests;
 #[cfg(test)]
-mod japanese_tests;
-#[cfg(test)]
 mod galician_tests;
 #[cfg(test)]
+mod japanese_tests;
+#[cfg(test)]
 mod polish_tests;
+#[cfg(test)]
+mod portuguese_tests;
+#[cfg(test)]
+mod rtl_tests;
 #[cfg(test)]
 mod said_tests;
 #[cfg(test)]
 mod slovenian_tests;
+#[cfg(test)]
+mod turkish_tests;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -83,6 +89,11 @@ pub enum Lang {
     Georgian,
     Japanese,
     Hebrew,
+    /// Brazilian Portuguese (`pt_BR`).
+    PortugueseBrazil,
+    /// European Portuguese, as spoken in Portugal (`pt_PT`).
+    PortuguesePortugal,
+    Turkish,
     Galician,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
@@ -91,7 +102,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 17] = [
+    pub const ALL: [Lang; 20] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -107,9 +118,17 @@ impl Lang {
         Lang::Georgian,
         Lang::Japanese,
         Lang::Hebrew,
+        Lang::PortugueseBrazil,
+        Lang::PortuguesePortugal,
+        Lang::Turkish,
         Lang::Galician,
         Lang::Pseudo,
     ];
+
+    /// Whether it is written from right to left (Hebrew only for now). Every layout that mirrors asks this.
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Hebrew)
+    }
 
     /// Its code: `en`, `fr`, `pseudo` (the settings' and the commands' value; the `.po` file's name).
     pub fn code(self) -> &'static str {
@@ -129,6 +148,9 @@ impl Lang {
             Lang::Georgian => "ka",
             Lang::Japanese => "ja",
             Lang::Hebrew => "he",
+            Lang::PortugueseBrazil => "pt_BR",
+            Lang::PortuguesePortugal => "pt_PT",
+            Lang::Turkish => "tr",
             Lang::Galician => "gl",
             Lang::Pseudo => "pseudo",
         }
@@ -174,6 +196,14 @@ impl Lang {
             "ka" => Some(Lang::Georgian),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
+            // `pt` alone, or with a region other than Portugal's, is Brazilian Portuguese: the
+            // larger community, and the catalogue this language began with.
+            "pt" => Some(if tag.split(['-', '_']).skip(1).take_while(|part| part.len() > 1).any(|part| part.eq_ignore_ascii_case("PT")) {
+                Lang::PortuguesePortugal
+            } else {
+                Lang::PortugueseBrazil
+            }),
+            "tr" => Some(Lang::Turkish),
             "gl" => Some(Lang::Galician),
             _ => None,
         }
@@ -197,6 +227,9 @@ impl Lang {
             Lang::Georgian => "ქართული",
             Lang::Japanese => "日本語",
             Lang::Hebrew => "עברית",
+            Lang::PortugueseBrazil => "Português do Brasil",
+            Lang::PortuguesePortugal => "Português europeu",
+            Lang::Turkish => "Türkçe",
             Lang::Galician => "Galego",
             Lang::Pseudo => "Pseudo",
         }
@@ -220,6 +253,9 @@ impl Lang {
                 | Lang::Georgian
                 | Lang::Japanese
                 | Lang::Hebrew
+                | Lang::PortugueseBrazil
+                | Lang::PortuguesePortugal
+                | Lang::Turkish
                 | Lang::Galician
         )
     }
@@ -527,6 +563,9 @@ mod tests {
             expected.push("日本語 (プレビュー)");
             expected.push("עברית (תצוגה מקדימה)");
         }
+        expected.push("Português do Brasil (pré-visualização)");
+        expected.push("Português europeu (pré-visualização)");
+        expected.push("Türkçe (önizleme)");
         expected.push("Galego (vista previa)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
@@ -550,6 +589,12 @@ mod tests {
         assert_eq!(Lang::from_pref("iw", None), expected_he);
         assert!(Lang::Hebrew.supported_on(false));
         assert!(!Lang::Hebrew.supported_on(true));
+        assert_eq!(Lang::from_pref("auto", Some("pt_BR.UTF-8")), Lang::PortugueseBrazil);
+        assert_eq!(Lang::from_pref("pt_BR", None), Lang::PortugueseBrazil);
+        assert_eq!(Lang::from_pref("auto", Some("pt_PT.UTF-8")), Lang::PortuguesePortugal);
+        assert_eq!(Lang::from_pref("pt-PT", None), Lang::PortuguesePortugal);
+        assert_eq!(Lang::from_pref("auto", Some("tr_TR.UTF-8")), Lang::Turkish);
+        assert_eq!(Lang::from_pref("tr", None), Lang::Turkish);
     }
 
     #[test]
