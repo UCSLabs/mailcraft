@@ -2877,10 +2877,11 @@ impl Mailbox {
         if holds_only {
             return Err(invalid(HOLDS_ONLY));
         }
-        // A message whose body only its own account's server can still give stays in that account
-        // until it is fetched whole: moved to another mailbox it would never be, as a copy to one
-        // is refused too (`Mailbox::copy_message`).
-        if m.unfetched && account != m.account && self.account(m.account).is_some_and(|a| a.kind.has_offline_window()) {
+        // A message whose body only a Zimbra server can still give stays in its account until it
+        // is fetched whole: moved to another mailbox it would never be, as a copy to one is
+        // refused too (`Mailbox::copy_message`). Other accounts' unfetched mail keeps its marker
+        // and is placed once the body is here.
+        if m.unfetched && account != m.account && self.account(m.account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
             return Err(invalid(not_downloaded_yet(&subject_said(m))));
         }
         // Into an online archive only what its server moves there (#1818).
