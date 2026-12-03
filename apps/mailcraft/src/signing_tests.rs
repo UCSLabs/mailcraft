@@ -27,7 +27,7 @@ fn message(id: u64, sign: bool) -> Message {
 }
 
 /// A stand-in signer: signs message 1, can't sign the rest.
-fn stand_in(m: &mut Message) -> Result<(), String> {
+fn stand_in(m: &mut Message) -> Result<(), Refused> {
     if m.sign_with.is_none() {
         return Ok(());
     }
@@ -35,7 +35,7 @@ fn stand_in(m: &mut Message) -> Result<(), String> {
         return Err("the smartcard Kit needs its PIN".into());
     }
     let entity = mailcraft_mime_model::signable(m);
-    finish(m, &entity, mailcraft_mime::SignatureKind::Smime, "sha-256", &[0x30, 0x03, 0x02, 0x01, 0x01])
+    finish(m, &entity, mailcraft_mime::SignatureKind::Smime, "sha-256", &[0x30, 0x03, 0x02, 0x01, 0x01]).map_err(Refused::from)
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn a_message_that_cant_be_signed_doesnt_end_the_run_for_the_rest_of_the_outbox()
     assert!(!ran);
 
     // An Exchange run's piece for what it couldn't sign isn't its last either.
-    let held = held_sends(vec![mailcraft_model::signing::Unsigned { message: 2, why: "no PIN".into() }]);
+    let held = held_sends(vec![mailcraft_model::signing::Unsigned { message: 2, why: "no PIN".into(), encrypting: false }]);
     let piece = held_piece(7, "owner@example.org".into(), held).unwrap();
     assert!(piece.partial && piece.sent.len() == 1);
     assert!(held_piece(7, String::new(), Vec::new()).is_none(), "nothing held, no piece");

@@ -304,6 +304,11 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
 fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+    // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
+    // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
+    if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
+        return err(e);
+    }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
     let owners = match &app.dialog {
@@ -501,13 +506,15 @@ pub fn expire(app: &mut MailApp, now: f64) {
     }
 }
 
-/// The buttons: going ahead, and not (the default). A rule made or switched on asks as a delete
+/// The buttons: going ahead, and not (the default). A rule made, edited or switched on asks as a delete
 /// does, and answering it deletes nothing yet: Delete would read as getting rid of that rule
 /// (#566). One made from a message does: it runs at once on the mail from that sender.
 pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {
     match class {
         Class::Send => (tl!("Send"), tl!("Don't Send")),
-        Class::Delete if matches!(id, "rules.add" | "rules.keepOnServer" | "rules.enable" | "rules.move") => (tl!("Allow"), tl!("Don't Allow")),
+        Class::Delete if matches!(id, "rules.add" | "rules.edit" | "rules.keepOnServer" | "rules.enable" | "rules.move") => {
+            (tl!("Allow"), tl!("Don't Allow"))
+        }
         Class::Delete => (tl!("Delete"), tl!("Don't Delete")),
         _ => (tl!("Allow"), tl!("Don't Allow")),
     }

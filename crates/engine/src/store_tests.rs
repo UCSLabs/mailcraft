@@ -1622,6 +1622,9 @@ fn forwarding_exporting_and_sending_carry_what_is_on_disk() {
     let loaded = s.loaded_outbox(outbox.clone());
     assert!(loaded[0].is_loaded());
     assert_eq!(loaded[0].attachments[0].data, was.attachments[0].data);
+    // What the host makes of the copy, Encrypted, reaches the message itself (CodeRabbit on #1116).
+    loaded[0].sealed.put(mailcraft_model::Original::new(b"sealed".to_vec()).unwrap());
+    assert!(s.mailbox.message(id).unwrap().sealed.take().is_some(), "one slot");
     fs::remove_file(blob_file(&path, &was.attachments[0].data)).unwrap();
     clear_cache();
     assert!(s.loaded_outbox(outbox).is_empty());
@@ -1719,7 +1722,7 @@ fn a_picture_that_can_t_be_read_is_asked_for_once_not_every_frame() {
     assert!(!s.needs_load_for_display(id));
     // Opened anew (the file back where it belongs), it is asked for again and comes.
     fs::write(blob_file(&path, &picture.data), picture.data.as_slice()).unwrap();
-    s.replace_mailbox(open(&path).unwrap().mailbox);
+    s.replace_mailbox(open(&path).unwrap().mailbox, Some(path.clone()));
     assert!(s.needs_load_for_display(id) && s.load_for_display(id) == Ok(true));
     assert_eq!(s.mailbox.message(id).unwrap().attachments[0].data, picture.data);
 }
