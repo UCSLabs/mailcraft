@@ -171,6 +171,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) first (it is 
 
 **Want to test it on your own mail?** [Sign up as a tester](https://github.com/UCSLabs/mailcraft/issues/new?template=tester-signup.yml), for the alpha now or the beta later.
 
+## Supporting MailCraft
+
+MailCraft is stewarded by UCS Care Group. You can support it through [GitHub Sponsors](https://github.com/sponsors/UCSLabs), or, for an organisation, by bank transfer against an invoice ([funding.json](funding.json) lists what funding pays for).
+
 ## License
 
 MailCraft is dual-licensed under the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option (`SPDX-License-Identifier: MIT OR Apache-2.0`). Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in MailCraft, as defined in the Apache-2.0 licence, is dual licensed as above, without any additional terms or conditions. Contributors sign a [Contributor Licence Agreement](CLA.md) once; they keep their copyright. Bundled fonts keep their own open licences; see [NOTICE](NOTICE) and [ATTRIBUTION.md](ATTRIBUTION.md). "MailCraft" and the UCS Labs name and logos are trademarks of UCS Care Group Limited, trading as UCS Labs; the logo files are not under these licences ([TRADEMARKS.md](TRADEMARKS.md)). MailCraft is not affiliated with Microsoft; Outlook is a trademark of Microsoft Corporation, named here only to say what MailCraft is an alternative to.
