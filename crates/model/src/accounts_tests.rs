@@ -72,8 +72,8 @@ fn the_rows_are_the_accounts_in_order() {
     same(&mb, "one id twice");
 }
 
-/// A row says what the list said when it was made: it holds the account and nothing else of the
-/// mailbox.
+/// A row says what the list said when it was made: the row of an account that is no shared mailbox
+/// holds the account and nothing else of the mailbox.
 #[test]
 fn a_row_shows_its_account_alone() {
     let (mb, owner, _) = with_shared();
@@ -107,8 +107,8 @@ const CHECKS: [Check; 13] = [
     ("switch_to_graph", |a| a.can_switch_to_graph()),
 ];
 
-/// What an account that signs in with Microsoft can do, whatever keeps its mail, at a work or school
-/// and at home alike.
+/// What an account that signs in with Microsoft can do, whatever keeps its mail, at a work or
+/// school and at home alike.
 const SIGNED_IN: [&str; 6] = ["calendar", "tasks", "contacts", "favorites", "working_hours", "auto_replies"];
 
 /// The checks that say yes of the account `id`, in the order above.
@@ -551,8 +551,8 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
 }
 
 /// A JMAP account's contacts are kept in step with its server once the server has listed an
-/// address book of it; before that it has nowhere to put a contact. An address book of an account of another
-/// kind isn't enough, and a contacts server (CardDAV) isn't read yet.
+/// address book of it; before that it has nowhere to put a contact. An address book of an account
+/// of another kind isn't enough, and a contacts server (CardDAV) isn't read yet.
 #[test]
 fn a_jmap_accounts_contacts_are_kept_once_it_has_an_address_book() {
     let mut mb = Mailbox::default();
