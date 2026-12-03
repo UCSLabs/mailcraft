@@ -137,6 +137,18 @@ fn an_unfetched_message_cannot_be_copied_to_another_account() {
     let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
     assert!(mb.copy_message(m, target).is_ok());
+    // A Zimbra account's header-only message is refused into another mailbox too — moved there it
+    // would never be fetched whole, as a fetch asks its own account's server — but stays free to
+    // move inside its own account, where the server id that fetches it travels with it.
+    let zimbra = mb.add_account(Account { email: "ada@zimbra.example".into(), kind: AccountKind::Zimbra, ..Default::default() });
+    let inbox = mb.folder_of_kind(zimbra, FolderKind::Inbox).unwrap();
+    let archive = mb.folder_of_kind(zimbra, FolderKind::Archive).unwrap();
+    let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    assert!(mb.copy_message(m, target).is_err());
+    assert!(mb.move_message(m, target).is_err());
+    assert!(mb.move_message(m, archive).is_ok());
+    mb.message_mut(m).unwrap().unfetched = false;
+    assert!(mb.move_message(m, target).is_ok());
 }
 
 #[test]

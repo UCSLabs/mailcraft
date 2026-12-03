@@ -184,14 +184,13 @@ pub(crate) fn jmap_line(a: &mailcraft_model::Account) -> String {
     }
 }
 
-/// A Zimbra account's line: the name of its server alone, and why it isn't kept in step, which is
-/// the switch while Zimbra accounts are being tested, and then that the part that does it is not
-/// built.
+/// A Zimbra account's line: the name of its server alone, and, while Zimbra accounts are switched
+/// off, why it isn't kept in step.
 pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     let host = a.zimbra.as_ref().and_then(mailcraft_model::ZimbraServer::host);
     let Some(host) = host else { return tl!("Zimbra · no usable server address").to_string() };
     if app.session.zimbra {
-        crate::i18n::fmt(tl!("Zimbra {host} · not kept in step yet: this part is not built"), &[("host", host)])
+        crate::i18n::fmt(tl!("Zimbra {host}"), &[("host", host)])
     } else {
         crate::i18n::fmt(
             tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"),
@@ -332,6 +331,10 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // An Exchange server account: its server, user name, sign-in and certificate (#252).
         if a.kind == AccountKind::Exchange {
             crate::ews_setup::info_rows(app, ui, t, a);
+        }
+        // A Zimbra account: whether this computer is trusted for its second step.
+        if a.kind == AccountKind::Zimbra {
+            crate::zimbra_mail::info_rows(app, ui, t, a);
         }
         // Its calendar servers want a password of their own that nothing here has (#209).
         crate::dav_password_ask::info_row(app, ui, t, a.id);

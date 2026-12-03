@@ -62,9 +62,10 @@ proptest! {
         let _ = auth::answer(&response);
         let _ = folders::answer(&response);
         let _ = items::answer(&response);
+        let _ = items::probe_answer(&response, "257");
         let _ = delta::answer(&response, false);
         let _ = delta::answer(&response, true);
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response.clone());
         let wrapped = answer(status, &json!({"Body": {"GetFolderResponse": body.clone(), "SearchResponse": body.clone(), "SyncResponse": body}}));
         let _ = folders::answer(&wrapped);
         let _ = items::answer(&wrapped);
@@ -75,7 +76,7 @@ proptest! {
     fn bytes_that_are_no_json_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
         let response = HttpResponse::new(200, bytes);
         prop_assert!(folders::answer(&response).is_err());
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response);
     }
 }
 
@@ -234,10 +235,14 @@ fn ambiguous_values_and_incomplete_pages_are_refused() {
 
 #[test]
 fn a_two_factor_account_and_odd_tokens_give_no_token() {
-    let two = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": true}}}}));
-    assert_eq!(auth::answer(&two).map(|_| ()), Err(Error::TwoFactor));
+    // A second step to take: the token for it alone, never one to run with.
+    let two = answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": "pending"}], "twoFactorAuthRequired": {"_content": true}}}}));
+    assert!(matches!(auth::answer(&two), Ok(auth::Answer::Code(_))));
+    let without = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": true}}}}));
+    assert_eq!(auth::answer(&without).map(|_| ()), Err(Error::Unreadable));
     // A flag that is no flag can't be read off either: the sign-in's answer is refused.
-    let odd = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": "tr\u{0}ue"}}}}));
+    let odd =
+        answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": "pending"}], "twoFactorAuthRequired": {"_content": "tr\u{0}ue"}}}}));
     assert_eq!(auth::answer(&odd).map(|_| ()), Err(Error::Unreadable));
     for token in ["", "with space", "a\"b", &"x".repeat(5000)] {
         let odd = answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": token}]}}}));
@@ -281,21 +286,27 @@ fn ids_of_other_mailboxes_and_odd_ids_are_passed_over() {
     let found = answer(
         200,
         &json!({"Body": {"SearchResponse": {"m": [
-            {"id": "a1b2:12", "l": "2"}, {"id": "257", "l": "x:2", "su": "another mailbox's"}, {"id": "300", "l": "2", "su": "ok\u{0}\r\nyes"}
+            {"id": "a1b2:12", "l": "x:2", "su": "shared"}, {"id": "300", "l": "2", "su": "ok\u{0}\r\nyes"}
         ]}}}),
     );
     let page = items::answer(&found).unwrap();
     assert!(!page.more);
-    assert_eq!(page.messages.len(), 1);
+    // An item of a mailbox mounted into this one's is kept by its qualified id; one whose folder
+    // is no id at all is passed over.
+    assert_eq!(page.messages.len(), 2);
     assert_eq!(
         (page.messages[0].server.id.as_str(), page.messages[0].server.folder.as_str(), page.messages[0].subject.as_str()),
+        ("a1b2:12", "x:2", "shared")
+    );
+    assert_eq!(
+        (page.messages[1].server.id.as_str(), page.messages[1].server.folder.as_str(), page.messages[1].subject.as_str()),
         ("300", "2", "ok  yes")
     );
-    // An id of another mailbox's item in a deletion list is passed over; an entry that is no
-    // id at all would have the page's token kept while a deletion is lost — so the answer is
-    // refused.
+    // A mounted share's item is deleted under its `<zid>:<rid>` id and stays in the list; an
+    // entry that is no id at all would have the page's token kept while a deletion is lost —
+    // so the answer is refused.
     let deleted = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [{"m": {"ids": "1,a:3,2,4"}}]}}}));
-    assert_eq!(delta::answer(&deleted, false).unwrap().deleted, ["1", "2", "4"]);
+    assert_eq!(delta::answer(&deleted, false).unwrap().deleted, ["1", "a:3", "2", "4"]);
     let deleted = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [{"m": {"ids": "1,x,2"}}]}}}));
     assert_eq!(delta::answer(&deleted, false), Err(Error::Unreadable));
 }
@@ -333,15 +344,87 @@ fn an_item_with_no_folder_is_unreadable_not_removed() {
     // token on past the change, so the whole answer is refused.
     let found = answer(200, &json!({"Body": {"SearchResponse": {"m": [{"id": "257", "su": "where am I"}]}}}));
     assert_eq!(items::answer(&found), Err(Error::Unreadable));
-    // A folder the item says is another mailbox's passes it over, like a foreign id does.
-    let foreign = answer(200, &json!({"Body": {"SearchResponse": {"m": [{"id": "257", "l": "998:2", "su": "not ours"}]}}}));
-    assert_eq!(items::answer(&foreign).unwrap().messages.len(), 0);
+    // A folder the server names in no item's id shape passes the item over, like a bad id does.
+    let foreign = answer(200, &json!({"Body": {"SearchResponse": {"m": [{"id": "257", "l": "a:b:c", "su": "not a folder"}]}}}));
+    assert_eq!(items::answer(&foreign), Err(Error::Unreadable));
     // A `more` that is no flag can't tell the page ends the read either: read off, the run
     // would count what it never listed as gone.
     let tail = answer(200, &json!({"Body": {"SearchResponse": {"more": {}, "m": [{"id": "257", "l": "2"}]}}}));
     assert_eq!(items::answer(&tail), Err(Error::Unreadable));
     let tail = answer(200, &json!({"Body": {"SyncResponse": {"more": {}, "token": "5"}}}));
     assert_eq!(delta::answer(&tail, false), Err(Error::Unreadable));
+}
+
+#[test]
+fn a_mounted_folder_of_another_mailbox_is_kept_apart() {
+    let found = answer(
+        200,
+        &json!({"Body": {"GetFolderResponse": {"folder": {"id": "1", "folder": [
+            {"id": "2", "name": "Inbox", "view": "message"},
+            {"id": "300", "name": "Parent", "link": [
+                {"id": "abc123:257", "name": "shared-inbox", "owner": "team@example.org", "view": "message"},
+                {"id": "abc123:9", "name": "shared-cal", "owner": "team@example.org", "view": "appointment"},
+                {"id": "no-shape", "name": "broken"},
+                {"id": ":257", "name": "broken"},
+            ]},
+        ]}, "link": [{"id": "def456:2", "name": "top-level", "view": "message"}]}}}),
+    );
+    let listed = folders::answer(&found).unwrap();
+    // A mountpoint of mail is a folder of this mailbox's — under its qualified id, never one of
+    // its own — and is kept in `mounted` besides, for what it is and whose it is. Ones that can't
+    // be told whole are passed over, and a shared folder of anything but mail stays in `mounted`
+    // alone. The listing stays complete: nothing of ours is lost by any of it.
+    let folders: Vec<(&str, &str, &str)> = listed.folders.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.parent.as_str())).collect();
+    assert_eq!(folders, [("2", "Inbox", ""), ("300", "Parent", ""), ("abc123:257", "shared-inbox", "300"), ("def456:2", "top-level", "")]);
+    assert!(listed.folders.iter().all(|f| !f.well_known || !f.id.contains(':')));
+    assert!(!listed.complete);
+    let mounted: Vec<(&str, &str, &str, &str)> =
+        listed.mounted.iter().map(|m| (m.id.as_str(), m.name.as_str(), m.owner.as_str(), m.view.as_str())).collect();
+    assert_eq!(
+        mounted,
+        [
+            ("abc123:257", "shared-inbox", "team@example.org", "message"),
+            ("abc123:9", "shared-cal", "team@example.org", "appointment"),
+            ("def456:2", "top-level", "", "message"),
+        ]
+    );
+}
+
+#[test]
+fn malformed_mounts_and_tags_do_not_authorize_replacement() {
+    for link in [json!(7), json!([null]), json!([{"id": "abc:x", "name": "broken"}])] {
+        let response = answer(200, &json!({"Body": {"GetFolderResponse": {"folder": {"id": "1"}, "link": link}}}));
+        assert!(folders::answer(&response).map_or(true, |listing| !listing.complete));
+    }
+    for tags in [json!(7), json!([null]), json!([{"name": "a\u{0}b"}]), json!([{"name": "x".repeat(16385)}])] {
+        let response = answer(200, &json!({"Body": {"GetTagResponse": {"tag": tags}}}));
+        assert_eq!(crate::tags::answer(&response), Err(Error::Unreadable));
+    }
+    for token in [json!(true), json!(["5", "6"]), json!({"_content": "1\u{0}2"})] {
+        let response = answer(200, &json!({"Body": {"SyncResponse": {"token": token}}}));
+        assert_eq!(delta::answer(&response, false), Err(Error::Unreadable));
+    }
+}
+
+#[test]
+fn incomplete_or_malformed_pages_never_become_complete() {
+    for more in [json!("garbage"), json!(2), json!(-1), json!(null), json!("tr\u{0}ue")] {
+        let search = answer(200, &json!({"Body": {"SearchResponse": {"more": more}}}));
+        assert_eq!(items::answer(&search), Err(Error::Unreadable));
+        let sync = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "more": more}}}));
+        assert_eq!(delta::answer(&sync, false), Err(Error::Unreadable));
+    }
+    for location in [json!(null), json!({}), json!("a:b:c"), json!("2\u{0}3")] {
+        let search = answer(200, &json!({"Body": {"SearchResponse": {"m": [{"id": "257", "l": location}]}}}));
+        assert_eq!(items::answer(&search), Err(Error::Unreadable));
+    }
+    let messages: Vec<_> = (0..=items::PAGE).map(|n| json!({"id": (257 + n).to_string(), "l": "2"})).collect();
+    let search = answer(200, &json!({"Body": {"SearchResponse": {"m": messages}}}));
+    assert_eq!(items::answer(&search), Err(Error::Unreadable));
+    for entry in [json!(null), json!({}), json!({"m": null}), json!({"m": 7})] {
+        let sync = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [entry]}}}));
+        assert_eq!(delta::answer(&sync, false), Err(Error::Unreadable));
+    }
 }
 
 #[test]
@@ -380,9 +463,9 @@ fn a_page_in_place_of_a_message_is_no_message() {
     // Sent as a page, it is the sign-in that wasn't taken, whatever it holds.
     let html = b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec();
     for kind in ["text/html", "Text/HTML; charset=utf-8", " application/xhtml+xml"] {
-        assert_eq!(fetch::answer(&HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
         let typed = HttpResponse::new(200, b"Subject: x\r\n\r\nbody".to_vec()).with_field("Content-Type", kind);
-        assert_eq!(fetch::answer(&typed), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(typed), Err(Error::AuthRefused), "{kind}");
     }
     // One that only begins as a page does, sent as a message or as nothing, is no message
     // either, but says nothing of the sign-in: a stored message that is broken this way would
@@ -394,7 +477,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
                 Some(kind) => response.with_field("Content-Type", kind),
                 None => response,
             };
-            assert_eq!(fetch::answer(&response), Err(Error::Unreadable), "{kind:?}");
+            assert_eq!(fetch::answer(response), Err(Error::Unreadable), "{kind:?}");
         }
     }
     // A message whose own text is HTML is a message, whatever type the service sends it as.
@@ -405,7 +488,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
             Some(kind) => response.with_field("Content-Type", kind),
             None => response,
         };
-        assert_eq!(fetch::answer(&response), Ok(mail.clone()), "{kind:?}");
+        assert_eq!(fetch::answer(response), Ok(mail.clone()), "{kind:?}");
     }
 }
 
@@ -445,7 +528,9 @@ fn an_address_that_can_not_be_kept_whole_is_left_out_and_said() {
 fn a_list_of_more_ids_than_asked_for_is_no_list() {
     assert_eq!(crate::json::ids(Some(&json!("1,2")), 2), Some(vec!["1".to_string(), "2".to_string()]));
     assert_eq!(crate::json::ids(Some(&json!("1,2")), 1), None);
-    // Ids of another mailbox don't count; what follows the last one taken is still read.
-    assert_eq!(crate::json::ids(Some(&json!("1,x:9")), 1), Some(vec!["1".to_string()]));
+    // Ids of another mailbox are real ids (mounted shares are deleted under them): they count
+    // toward the cap like own ids do.
+    assert_eq!(crate::json::ids(Some(&json!("1,x:9")), 2), Some(vec!["1".to_string(), "x:9".to_string()]));
+    assert_eq!(crate::json::ids(Some(&json!("1,x:9")), 1), None);
     assert_eq!(crate::json::ids(Some(&json!("1,bad id")), 1), None);
 }

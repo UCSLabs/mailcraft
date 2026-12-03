@@ -3,10 +3,10 @@
 //! A mailbox kept in step through a Zimbra server's own web service: what a run is asked to do and
 //! what it brings back.
 //!
-//! **Shapes only for now**: nothing speaks the protocol yet, and a run that is asked for answers
-//! that it is not built. The shapes are here so that the pieces can be built against them one at a
-//! time, as an account's kind and settings ([`crate::AccountKind::Zimbra`],
-//! [`crate::ZimbraServer`]) are.
+//! **Pure data contracts**: these types do no server I/O and remain readable when experimental
+//! Zimbra support is switched off. The host sets the engine's session switch from
+//! `MAILCRAFT_ZIMBRA=1`; enabled engine commands build requests and apply validated results.
+//! Normal Send/Receive still needs a host runner: enabling those commands does not wire one up.
 //!
 //! The counterpart of [`EwsMailRequest`](super::EwsMailRequest) and
 //! [`JmapMailRequest`](super::JmapMailRequest), beside them rather than bent into them. Plain data:
@@ -103,6 +103,19 @@ pub struct ZimbraMailRequest {
     /// many runs as it takes instead of failing every one of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub resume: Vec<ZimbraResume>,
+    /// The account's categories with their colours, so that a tag the run makes for a name the
+    /// server doesn't have gets the colour it has here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<crate::Category>,
+    /// The folder in view, by server id, when the run is a fresh read: read first, so that what
+    /// the owner is looking at is there before the rest of the mailbox has been read (S15).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub first: String,
+    /// One folder, by server id, asked for beside a run that is under way: the run reads only its
+    /// first pages (no changes go up, nothing is marked, the token stays where it is), so that a
+    /// folder the owner just opened shows its newest mail without waiting on the whole mailbox.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub one: String,
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -196,6 +209,8 @@ pub struct ZimbraMailResult {
     /// account names another server. Never logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
     /// What became of the changes of folders sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FolderChangeDone>,
@@ -211,6 +226,9 @@ pub struct ZimbraMailResult {
     /// Every folder of mail the server has, when they could be listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listing: Option<FolderListing>,
+    /// The server's tags as categories: a name and a colour each, when they could be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<crate::Category>,
     /// The ids of the server's own folders (the Inbox and the other special folders), which are
     /// never renamed, moved or deleted ([`crate::Folder::server_owned`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -255,6 +273,11 @@ pub struct ZimbraMailResult {
     /// repeated by itself.
     #[serde(skip_serializing_if = "is_false")]
     pub auth_refused: bool,
+    /// The account signs in with a second step and the sign-in went without a code, or with one the
+    /// server turned down: the owner is asked for the code of their authenticator app, and the run
+    /// is not repeated by itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub code_needed: bool,
     /// The SHA-256 fingerprint (64 hexadecimal digits) of a certificate the system doesn't trust
     /// and the account doesn't either: the run stopped there, and the owner is asked whether to
     /// trust it for this account.
@@ -310,6 +333,9 @@ impl ZimbraMailResult {
         const ODD_ID: &str = "has a server id that can't be one";
         if self.email.chars().count() > crate::ZimbraServer::MAX_USERNAME || self.url.chars().count() > crate::ZimbraServer::MAX_URL {
             return Err("names an account or a server that is too long");
+        }
+        if crate::ZimbraServer::check_username(&self.username).is_err() {
+            return Err("has a user name that can't be one");
         }
         if self.pages.len() > MAX_ZIMBRA_PAGES || self.errors.len() > MAX_ZIMBRA_ERRORS {
             return Err(TOO_MANY);
@@ -412,6 +438,9 @@ impl ZimbraMailResult {
         }) {
             return Err(ODD_ID);
         }
+        if self.categories.len() > MAX_CATEGORIES || self.categories.iter().any(|c| c.name.len() > MAX_TEXT) {
+            return Err(TOO_MANY);
+        }
         if let Some(listing) = &self.listing {
             if listing.folders.len() > MAX_LISTED_FOLDERS {
                 return Err(TOO_MANY);
@@ -445,9 +474,13 @@ impl ZimbraMailResult {
     /// and the rest in the order they came, and what the last piece says of the end.
     pub fn absorb(&mut self, piece: ZimbraMailResult) {
         self.account = piece.account;
-        for (mine, theirs) in
-            [(&mut self.email, piece.email), (&mut self.url, piece.url), (&mut self.from, piece.from), (&mut self.token, piece.token)]
-        {
+        for (mine, theirs) in [
+            (&mut self.email, piece.email),
+            (&mut self.url, piece.url),
+            (&mut self.username, piece.username),
+            (&mut self.from, piece.from),
+            (&mut self.token, piece.token),
+        ] {
             if !theirs.is_empty() {
                 *mine = theirs;
             }
@@ -462,6 +495,7 @@ impl ZimbraMailResult {
         if let Some(listing) = piece.listing {
             self.listing = Some(listing);
         }
+        self.categories.extend(piece.categories);
         self.well_known.extend(piece.well_known);
         self.pages.extend(piece.pages);
         self.errors.extend(piece.errors);
@@ -471,6 +505,7 @@ impl ZimbraMailResult {
             self.progress = piece.progress;
         }
         self.auth_refused |= piece.auth_refused;
+        self.code_needed |= piece.code_needed;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
@@ -503,6 +538,7 @@ impl std::fmt::Debug for ZimbraMailRequest {
             .field("messages", &self.messages.len())
             .field("drafts", &self.drafts.len())
             .field("sends", &self.sends.len())
+            .field("categories", &self.categories.len())
             .field("background", &self.background)
             .finish()
     }
@@ -531,6 +567,7 @@ impl std::fmt::Debug for ZimbraMailResult {
             .field("drafts", &self.drafts.len())
             .field("sent", &self.sent.len())
             .field("listing", &self.listing.as_ref().map(|listing| (listing.folders.len(), listing.complete)))
+            .field("categories", &self.categories.len())
             .field("pages", &self.pages.len())
             .field("messages", &messages)
             .field("token", &!self.token.is_empty())
@@ -542,6 +579,7 @@ impl std::fmt::Debug for ZimbraMailResult {
             .field("stopped", &self.stopped)
             .field("progress", &self.progress.is_some())
             .field("auth_refused", &self.auth_refused)
+            .field("code_needed", &self.code_needed)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("timings", &self.timings)
             .finish()

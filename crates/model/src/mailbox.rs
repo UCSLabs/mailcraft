@@ -489,11 +489,10 @@ impl AccountKind {
     }
 
     /// Whether a Send/Receive sends the mail that waits in the account's Outbox (through SMTP,
-    /// through Microsoft Graph, through Exchange Web Services, or over JMAP). Not yet for a Zimbra
-    /// account: its sending comes after its reading, and until then no mail is put in its Outbox,
-    /// where it would wait for ever.
+    /// through Microsoft Graph, through Exchange Web Services, through Zimbra's web service, or over
+    /// JMAP).
     pub fn sends_mail(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
+        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
     /// Whether the kind is kept in step only while its feature switch is on (`MAILCRAFT_ZIMBRA=1`:
@@ -2878,6 +2877,13 @@ impl Mailbox {
         if holds_only {
             return Err(invalid(HOLDS_ONLY));
         }
+        // A message whose body only a Zimbra server can still give stays in its account until it
+        // is fetched whole: moved to another mailbox it would never be, as a copy to one is
+        // refused too (`Mailbox::copy_message`). Other accounts' unfetched mail keeps its marker
+        // and is placed once the body is here.
+        if m.unfetched && account != m.account && self.account(m.account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
+            return Err(invalid(not_downloaded_yet(&subject_said(m))));
+        }
         // Into an online archive only what its server moves there (#1818).
         if !self.moves_into(m, account) {
             return Err(invalid(INTO_ARCHIVE));
@@ -3031,7 +3037,7 @@ impl Mailbox {
     /// and an Exchange server account's (#252). Moves between accounts stay Graph's
     /// ([`Mailbox::is_graph`], [`Mailbox::puts_on_server`]).
     pub fn keeps_changes_for_server(&self, account: Id) -> bool {
-        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange))
+        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra))
     }
 
     /// Whether `account` is kept in step through Microsoft Graph.

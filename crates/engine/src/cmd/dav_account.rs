@@ -37,7 +37,7 @@ pub(super) fn switched_on(s: &Session) -> Option<&'static str> {
 /// Whether an account may have calendar and contacts servers of its own
 /// ([`Account::may_have_dav`]). The window asks the same before it offers them.
 pub fn may_have(a: &Account) -> bool {
-    a.may_have_dav()
+    a.may_have_dav() || (!a.is_shared() && a.kind == AccountKind::Zimbra)
 }
 
 /// The list of addresses a command's `key` holds, over `before`, or an error naming it.

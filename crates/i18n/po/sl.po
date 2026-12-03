@@ -520,6 +520,12 @@ msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Pošte računa JMAP še ni mogoče odložiti."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A Zimbra server answered at {host}: your account may be on it."
+msgstr "Strežnik Zimbra je odgovoril na naslovu {host}: vaš račun je lahko na njem."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "A brand's name on another address."
@@ -920,6 +926,12 @@ msgstr "Nabiralnik v skupni rabi, bran z vpisom računa {account}"
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "Kratka opomba s povezavo do te strani, za lepljenje v pošto ali klepet. MailCraft sam ne pošlje ničesar."
+
+#. interface
+#: crates/ui-egui/src/zimbra_mail.rs
+#, fuzzy
+msgid "A sign-in token of this session is kept: the password isn't asked for until it ends."
+msgstr "Žeton prijave te seje se hrani: geslo se ne zahteva do njenega konca."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -2084,8 +2096,13 @@ msgid "Apply Downloaded To-dos"
 msgstr "Uporabi prenesena opravila"
 
 #. command label
-#: crates/engine/src/cmd/ews_directory.rs
+#: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Uporabi prenesena sporočila Zimbra"
+
+#. command label
+#: crates/engine/src/cmd/ews_directory.rs
 msgid "Apply Read Exchange Calendar"
 msgstr "Uporabi prebrani koledar Exchange"
 
@@ -2792,7 +2809,7 @@ msgid "Available formats:"
 msgstr "Razpoložljive oblike:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "Nazaj"
@@ -2856,6 +2873,12 @@ msgstr "Bodite previdni pri tem sporočilu."
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "Preden se karkoli spremeni, se zraven shrani kopija celotnega nabiralnika, z današnjim datumom v imenu."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Beside its name and on its mail"
+msgstr "Ob imenu in na njegovi pošti"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -2997,7 +3020,6 @@ msgstr "Po"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
-#, fuzzy
 msgid "By Attachments"
 msgstr "Po prilogah"
 
@@ -3015,7 +3037,6 @@ msgstr "Po datumu"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
-#, fuzzy
 msgid "By Flag"
 msgstr "Po zastavici"
 
@@ -4147,9 +4168,14 @@ msgstr "Ste zaprli stran? To znova odpre prijavno stran ponudnika."
 msgid "Closes this window. Nothing is kept."
 msgstr "Zapre to okno. Nič se ne ohrani."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "Koda iz vaše aplikacije za overjanje za {account}"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Collapse All Groups"
 msgstr "Strni vse skupine"
 
@@ -4161,7 +4187,6 @@ msgstr "Strni pogovor"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Collapse This Group"
 msgstr "Strni to skupino"
 
@@ -4179,7 +4204,6 @@ msgstr "Barva"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Columns"
 msgstr "Stolpci"
 
@@ -4262,7 +4286,7 @@ msgid "Confirm servers"
 msgstr "Potrdi strežnike"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Connect"
 msgstr "Poveži"
@@ -6453,7 +6477,6 @@ msgstr "Razen če"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "Exchange Calendar to Read"
 msgstr "Koledar Exchange za branje"
 
@@ -6489,7 +6512,6 @@ msgstr "Strežnik Exchange · ni uporabnega naslova strežnika"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Expand All Groups"
 msgstr "Razširi vse skupine"
 
@@ -6501,7 +6523,6 @@ msgstr "Razširi pogovor"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Expand This Group"
 msgstr "Razširi to skupino"
 
@@ -7076,7 +7097,7 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Za zdaj se vaši samodejni odgovori ne spremenijo: {error}"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/ews_setup.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Forget"
 msgstr "Pozabi"
@@ -7092,6 +7113,12 @@ msgstr "Pozabi preneseni koledar in stike"
 #, fuzzy
 msgid "Forget Trusted Certificate"
 msgstr "Pozabi zaupanja vredno potrdilo"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Forget Trusted Device"
+msgstr "Pozabi zaupanja vredno napravo"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
@@ -8230,6 +8257,12 @@ msgstr "Če imate lasten skrbniški račun, vam prva izbira omogoča, da se z nj
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Če ga imate, sem prilepite njegov ID aplikacije (odjemalca). Izhaja iz registracije aplikacije v Microsoft Entra: javni odjemalec z URI preusmeritve http://localhost, za račune v katerem koli imeniku in osebne račune."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "If your account signs in with a second step, MailCraft asks for the code of your authenticator app when it first connects."
+msgstr "Če se vaš račun prijavlja z drugim korakom, MailCraft ob prvi povezavi vpraša za kodo vaše aplikacije za preverjanje pristnosti."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -10017,7 +10050,6 @@ msgstr "Pošta, koledar, ljudje in opravila, napisano od začetka v Rustu. Teče
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
 msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
 msgstr "Pošta ali modul, ki je bil odprt ob zaprtju MailCrafta: Pošta, Koledar, Ljudje ali Opravila."
 
@@ -10050,6 +10082,12 @@ msgstr "MailCraft se v ta strežnik tako še ne more prijaviti (zahteva Kerberos
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft vsebuje spodnjo programsko opremo. Knjižnice Rust njegovega jedra so z različicami navedene v skladišču izvorne kode."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "MailCraft connects to Zimbra through its own web service over HTTPS: the SOAP API (in JSON) and REST, not IMAP or SMTP. It needs Zimbra Collaboration 8.8 or later."
+msgstr "MailCraft se povezuje z Zimbro prek njene lastne spletne storitve prek HTTPS: API SOAP (v JSON) in REST, ne IMAP ali SMTP. Potreben je Zimbra Collaboration 8.8 ali novejši."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -10557,7 +10595,6 @@ msgstr "Označeno kot prebrano"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
-#, fuzzy
 msgid "Marked on top"
 msgstr "Označeno na vrhu"
 
@@ -12977,7 +13014,6 @@ msgstr "Starejše"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
-#, fuzzy
 msgid "Older Mail by Month and Year"
 msgstr "Starejša pošta po mesecih in letih"
 
@@ -16924,7 +16960,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "Pošlji/prejmi se prijavi pri Microsoftu; nato je mogoče iskati po strežniku."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Pošlji/prejmi se je nepričakovano ustavil"
@@ -16990,7 +17026,7 @@ msgid "Sending"
 msgstr "Pošiljanje"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Pošiljanje in prejemanje…"
@@ -18303,7 +18339,6 @@ msgstr "Začni"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "Start In"
 msgstr "Zaženi v"
 
@@ -18440,6 +18475,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Ne zaupajte več temu potrdilu za ta račun. Če ga strežnik znova pokaže in mu ta računalnik ne zaupa, boste vprašani."
 
 #. interface
+#: crates/ui-egui/src/zimbra_mail.rs
+#, fuzzy
+msgid "Stop trusting this computer for this account: the next Send/Receive signs in afresh and asks for the code again (when the account has a second step). What the server has trusted can be withdrawn there too, under its own settings."
+msgstr "Prenehaj zaupati temu računalniku za ta račun: naslednje pošiljanje in sprejemanje se znova prijavi in znova zahteva kodo (če ima račun drugi korak). Kar je strežnik odobril, je mogoče umakniti tudi tam, v njegovih nastavitvah."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -18464,7 +18505,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Ustavljeno pred koncem. Datoteko znova uvozite, da prenesete preostanek."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "Ustavljeno; naslednjič se nadaljuje od tukaj"
@@ -19249,6 +19290,12 @@ msgstr "Račun GNOME ni na voljo."
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "Ime in logotip UCS Labs sta blagovni znamki družbe UCS Care Group Limited; glejte TRADEMARKS.md."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "Strežnik Zimbra je pozvan, naj zaupa temu računalniku, da ne bo vsakič zahteval kode."
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19268,7 +19315,7 @@ msgid "The account could not be removed. It and its sign-in are still here. Try 
 msgstr "Računa ni bilo mogoče odstraniti. Račun in njegova prijava sta še vedno tukaj. Poskusite znova."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
 msgid "The account couldn't be added"
 msgstr "Računa ni bilo mogoče dodati"
@@ -19386,6 +19433,12 @@ msgstr "Seznam naslovov ima več oseb s tem imenom, kot jih pokaže: vnesite ve�
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "Naslov koledarja"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The address your browser opens Zimbra's web client at. It must begin with https://."
+msgstr "Naslov, na katerem vaš brskalnik odpre Zimbrin spletni odjemalec. Začeti se mora s https://."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -20906,7 +20959,7 @@ msgid "The server turned down the sign-in for this account. Use Send/Receive to 
 msgstr "Strežnik je zavrnil prijavo za ta račun. Za ponovno prijavo uporabite Pošlji/prejmi."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Strežnik je zavrnil prijavo za {name}: prijavite se znova"
@@ -20934,6 +20987,12 @@ msgstr "Naslov strežnika se mora začeti s https:// in imenovati strežnik (htt
 #, fuzzy
 msgid "The server's address or the user name can't be used. Check them in Server settings."
 msgstr "Naslova strežnika ali uporabniškega imena ni mogoče uporabiti. Preverite ju v nastavitvah strežnika."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The server's address {why}"
+msgstr "Naslov strežnika: {why}"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -21350,6 +21409,12 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "Uporabniško ime je predolgo ali vsebuje znak, ki ga ime ne sme vsebovati"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The user name {why}"
+msgstr "Uporabniško ime: {why}"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -21648,6 +21713,12 @@ msgid "This account is not linked to GNOME."
 msgstr "Ta račun ni povezan z GNOME."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "This account isn't a Zimbra account"
+msgstr "Ta račun ni račun Zimbra"
+
+#. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
 msgid "This account may not change its categories through Microsoft Graph"
@@ -21744,7 +21815,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Ta različica se ne more povezati z Microsoftom"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Ta različica se ne more povezati s poštnimi strežniki"
@@ -21886,6 +21957,12 @@ msgstr "Ta sprememba je na tem računalniku in gre na strežnik ob naslednjem po
 #, fuzzy
 msgid "This computer doesn't trust the certificate the server at {host} shows. If this is your organisation's server, you can trust this one certificate for this account."
 msgstr "Ta računalnik ne zaupa potrdilu, ki ga kaže strežnik na {host}. Če je to strežnik vaše organizacije, lahko za ta račun zaupate samo temu potrdilu."
+
+#. interface
+#: crates/ui-egui/src/zimbra_mail.rs
+#, fuzzy
+msgid "This computer is trusted: the code of the authenticator app isn't asked for."
+msgstr "Ta računalnik je zaupanja vreden: kode iz aplikacije za preverjanje pristnosti se ne zahteva."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -23106,6 +23183,12 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "V iskalno polje vnesite ime, da preiščete seznam naslovov organizacije"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Type the address of your Zimbra server, as your browser opens its web client"
+msgstr "Vnesite naslov svojega strežnika Zimbra, kot ga vaš brskalnik odpre njegovega spletnega odjemalca"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
@@ -23179,7 +23262,6 @@ msgstr "Razprto"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
-#, fuzzy
 msgid "Unmarked on top"
 msgstr "Neoznačeno na vrhu"
 
@@ -23324,7 +23406,7 @@ msgid "Up to 50 MB"
 msgstr "Do 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "Posodobljeno"
@@ -23486,13 +23568,23 @@ msgid "Use this key"
 msgstr "Uporabi ta ključ"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+msgid "Use this server's calendar (CalDAV)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+msgid "Use this server's contacts (CardDAV)"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use {address}"
 msgstr "Uporabi {address}"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Uporabniško ime"
@@ -23514,6 +23606,12 @@ msgstr "Uporabniško ime"
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "Običajno celoten naslov"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Usually the whole address; empty for your address"
+msgstr "Običajno celoten naslov; prazno za vaš naslov"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -23817,7 +23915,6 @@ msgstr "Izrezano se je medtem spremenilo; izrežite znova, da prilepite"
 
 #. name
 #: crates/ui-egui/src/start_view.rs
-#, fuzzy
 msgid "What was open when it was closed"
 msgstr "Kar je bilo odprto ob zaprtju"
 
@@ -23893,7 +23990,6 @@ msgstr "Kdaj"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-#, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "Ob zagonu MailCrafta prikaži"
 
@@ -24629,6 +24725,24 @@ msgstr "Vaša pametna kartica potrebuje svoj PIN, da odpre to sporočilo."
 msgid "Z on top"
 msgstr "Ž na vrhu"
 
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra Collaboration 8.8 or later, through its web service"
+msgstr "Zimbra Collaboration 8.8 ali novejši, prek njene spletne storitve"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra account"
+msgstr "Račun Zimbra"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
@@ -24638,20 +24752,20 @@ msgstr "Računi Zimbra so v preizkušanju: zaženite MailCraft z MAILCRAFT_ZIMBR
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Za račune Zimbra pošiljanje in prejemanje še ni mogoče: ta del še ni izdelan"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Računi Zimbra pošiljajo in prejemajo prek spletne storitve Zimbra, ne tako kot račun IMAP"
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
-msgid "Zimbra accounts can't send mail yet: that part is not built"
-msgstr "Računi Zimbra še ne morejo pošiljati pošte: ta del še ni izdelan"
+msgid "Zimbra server address (web client, HTTPS)"
+msgstr "Naslov strežnika Zimbra (spletni odjemalec, HTTPS)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step yet: this part is not built"
-msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
+msgid "Zimbra {host}"
+msgstr "Zimbra {host}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24664,6 +24778,12 @@ msgstr "Zimbra {host} · ni sinhronizirano: računi Zimbra so izklopljeni (zaže
 #, fuzzy
 msgid "Zimbra · no usable server address"
 msgstr "Zimbra · ni uporabnega naslova strežnika"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra · signs in with a user name and password, and a code when the account asks for one"
+msgstr "Zimbra · se prijavi z uporabniškim imenom in geslom ter s kodo, ko račun zahteva eno"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -24718,6 +24838,11 @@ msgstr "`answer.outcome` je read, missing, notPermitted, refused, approval ali f
 #, fuzzy
 msgid "`format` is \"smime\" or \"openpgp\""
 msgstr "`format` je „smime“ ali „openpgp“"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "`id` is required"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/keep_offline.rs
@@ -26158,7 +26283,6 @@ msgstr "ni prostega imena za mapo {name}"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "no group of this folder is collapsed"
 msgstr "nobena skupina te mape ni strnjena"
 
@@ -26199,7 +26323,7 @@ msgid "no message with id {id}"
 msgstr "ni sporočila z identifikatorjem {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "ni sporočila z identifikatorjem {id} v {name}"
@@ -26626,7 +26750,6 @@ msgstr "najprej shranite poštni predal v datoteko: preklop hrani njegovo kopijo
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "select a collapsed group first"
 msgstr "najprej izberite strnjeno skupino"
 
@@ -26650,7 +26773,6 @@ msgstr "najprej izberite sporočilo"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "select a message in a list arranged in groups first"
 msgstr "najprej izberite sporočilo na seznamu, razvrščenem v skupine"
 
@@ -27332,25 +27454,21 @@ msgstr "pisave za tiskanje ni mogoče prebrati"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "the group is collapsed"
 msgstr "skupina je strnjena"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "the group is open"
 msgstr "skupina je razširjena"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "the groups of a list arranged by category don't collapse"
 msgstr "skupin seznama, razvrščenega po kategorijah, ni mogoče strniti"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "the heading \"{group}\" is longer than 254 characters"
 msgstr "naslov »{group}« je daljši od 254 znakov"
 
@@ -27392,7 +27510,6 @@ msgstr "zadnjega koledarja ni mogoče izbrisati"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "the list isn't shown in groups"
 msgstr "seznam ni prikazan v skupinah"
 
@@ -27575,18 +27692,6 @@ msgstr "čas opomnika mora biti v prihodnosti"
 #, fuzzy
 msgid "the request was lost"
 msgstr "zahteva se je izgubila"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "rezultat je za drug strežnik Zimbra"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "rezultat je za drug račun"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28273,16 +28378,22 @@ msgid "this Exchange server account has no server settings"
 msgstr "ta račun strežnika Exchange nima nastavitev strežnika"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "to Pošlji/prejmi je bilo za drug račun, ne za {name}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "to Pošlji/prejmi je bilo za prej navedeni strežnik {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "to Pošlji/prejmi se je nadaljevalo od mesta, kjer račun ni več: naslednje bo bralo znova"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -28382,13 +28493,11 @@ msgstr "to mapo stikov je mogoče samo brati"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory was for another account, not for {name}"
 msgstr "ta imenik je bil za drug račun, ne za {name}"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "this directory was read from another server or user than {name}'s"
 msgstr "ta imenik je bil prebran z drugega strežnika ali kot drug uporabnik kot pri {name}"
 
@@ -28661,7 +28770,6 @@ msgstr "ki pošilja svojo pošto: to sporočilo pošljite z drugega računa ali 
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
-#, fuzzy
 msgid "while something is searched for, every group shows whole"
 msgstr "med iskanjem je vsaka skupina prikazana v celoti"
 
@@ -29148,13 +29256,12 @@ msgstr "{names} se še vedno pošiljajo na njihove strežnike: poskusite znova �
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
-#, fuzzy
 msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
-msgstr[0] "{name} ({n} sporočilo)"
-msgstr[1] "{name} ({n} sporočili)"
-msgstr[2] "{name} ({n} sporočila)"
-msgstr[3] "{name} ({n} sporočil)"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29224,7 +29331,6 @@ msgstr "{name} je zavrnil(a) to srečanje."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
-#, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
 msgstr "{name} nima računa strežnika Exchange, prek katerega se odpre"
 
@@ -29968,13 +30074,12 @@ msgstr[3] "{n} skupin stikov je bilo združenih."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-#, fuzzy
 msgid "{n} group stayed open: it can't be kept collapsed"
 msgid_plural "{n} groups stayed open: they can't be kept collapsed"
-msgstr[0] "{n} skupina je ostala razširjena: ni je mogoče ohraniti strnjene"
-msgstr[1] "{n} skupini sta ostali razširjeni: ni ju mogoče ohraniti strnjenih"
-msgstr[2] "{n} skupine so ostale razširjene: ni jih mogoče ohraniti strnjenih"
-msgstr[3] "{n} skupin je ostalo razširjenih: ni jih mogoče ohraniti strnjenih"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
 
 #. date and time, interface
 #: crates/i18n/src/date.rs crates/ui-egui/src/reminders.rs
@@ -31132,12 +31237,6 @@ msgstr "{why}, zato se prijave ne zapomnijo: MailCraft vpraša znova ob vsakem z
 msgid "{why}. {n} changes made in it here wait on this computer."
 msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 
-#. what a command says
-#: crates/engine/src/cmd/compose.rs
-#, fuzzy
-msgid "{why}: send this message from another account, or save it as a draft"
-msgstr "{why}: to sporočilo pošljite z drugega računa ali ga shranite kot osnutek"
-
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -31225,6 +31324,30 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Zimbra {host} · not kept in step yet: this part is not built"
+#~ msgstr "Zimbra {host} · še ni sinhronizirano: ta del še ni izdelan"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't send mail yet: that part is not built"
+#~ msgstr "Računi Zimbra še ne morejo pošiljati pošte: ta del še ni izdelan"
+
+#, fuzzy
+#~ msgid "{why}: send this message from another account, or save it as a draft"
+#~ msgstr "{why}: to sporočilo pošljite z drugega računa ali ga shranite kot osnutek"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Za račune Zimbra pošiljanje in prejemanje še ni mogoče: ta del še ni izdelan"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "rezultat je za drug strežnik Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "rezultat je za drug račun"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

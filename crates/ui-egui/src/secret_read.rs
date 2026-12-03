@@ -101,6 +101,15 @@ impl MailApp {
                 })
             })
             .collect();
+        // A Zimbra account's trusted device, kept as its password is.
+        asks.extend(
+            self.session
+                .mailbox
+                .accounts
+                .iter()
+                .filter(|a| a.kind == mailcraft_model::AccountKind::Zimbra)
+                .map(|a| Ask { key: Self::secret_key("trust", a), old: None }),
+        );
         // What an earlier version filed under a JMAP account's names (a password moved there from
         // its old name, before the filter above) is removed unread, so that none of it stays.
         let forget: Vec<String> = self
