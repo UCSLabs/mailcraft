@@ -387,3 +387,42 @@ fn a_draft_that_went_from_the_outbox_is_filed_as_sent() {
     assert!(e.contains("draft"), "Open Draft has no draft to open: {e}");
     s.run("mail.resend", &json!({"id": id})).unwrap();
 }
+
+/// Review of #1116: a message kept as Encrypted bytes (sent Encrypted, or a draft kept Encrypted)
+/// holds a note where its text was. Moved into the Outbox, Send Again refuses it, and nothing
+/// sends it, so no recipient is ever sent the note in its place.
+#[test]
+fn a_message_kept_encrypted_moved_into_the_outbox_is_never_sent() {
+    let (mut s, a, id) = imap();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    {
+        let m = s.mailbox.message_mut(id).unwrap();
+        m.original = Some(mailcraft_model::Original::new(mailcraft_mime_model::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x00]).unwrap()).unwrap());
+        m.body = mailcraft_model::Body { text: "This message was Encrypted when it was sent. It can't be opened here yet.".into(), html: None };
+    }
+    s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
+    assert!(s.run("mail.sendAgain", &json!({"id": id})).is_err());
+    // Let go some other way: still never sent.
+    s.mailbox.message_mut(id).unwrap().held.clear();
+    assert!(to_send(&s, a).is_empty());
+    assert!(crate::cmd::graph_send::sends(&s, a).is_empty());
+    // And a run says why it stays (review of #1116).
+    s.run("sync.request", &json!({"account": a})).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().held, crate::cmd::graph_send::KEPT_ENCRYPTED_HELD);
+}
+
+/// CodeRabbit on #1116: a message is judged by its own bytes, never by a file it carries: one with
+/// an attachment named smime.p7m still goes.
+#[test]
+fn a_message_with_a_file_named_like_an_encrypted_part_still_goes() {
+    let (mut s, a, id) = imap();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    s.mailbox.message_mut(id).unwrap().attachments.push(mailcraft_model::Attachment::new(
+        "smime.p7m",
+        "application/pkcs7-mime",
+        b"not really".to_vec(),
+    ));
+    s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    assert_eq!(to_send(&s, a), vec![id]);
+}

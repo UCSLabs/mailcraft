@@ -175,7 +175,7 @@ pub fn needs_whole(s: &Session, id: &str, params: &Value) -> Option<Id> {
         return dropped(s, params).first().and_then(|m| to_fetch(s, id, *m));
     }
     let selected = match s.sel.messages.as_slice() {
-        [one] => Some(*one),
+        [one] if s.reading().is_some() => Some(*one),
         _ => None,
     };
     // Read as the command reads it (#553): `7.0` is message 7, and a message named wrongly is

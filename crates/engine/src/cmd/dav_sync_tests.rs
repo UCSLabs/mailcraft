@@ -702,7 +702,7 @@ fn i2_another_mailbox_starts_with_no_memory_of_when_calendars_were_listed() {
     apply(&mut s, id, Some(listing()), vec![]);
     assert!(!s.dav_listed.is_empty());
     let other = s.mailbox.clone();
-    s.replace_mailbox(other);
+    s.replace_mailbox(other, None);
     assert!(s.dav_listed.is_empty() && s.dav_asked.is_empty());
 }
 
@@ -1541,4 +1541,29 @@ fn a_deletion_undone_while_it_was_on_its_way_loses_nothing() {
     let kept = s.mailbox.event(e).unwrap();
     assert!(kept.origin == mailcraft_model::Origin::default() && kept.recurrence.is_some());
     assert!(creates(&mut s, id).is_empty());
+}
+
+/// An account edited to a kind that has no calendar server of its own loses its settings: what
+/// the server gave stays whole as the mailbox's own, the owner's changes not sent yet in it
+/// included, and nothing of it goes to any server, nor points at one nothing reads (#2280 review).
+#[test]
+fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
+    for edit in [json!({"incoming": null, "outgoing": null}), json!({"kind": "microsoft"})] {
+        let (mut s, id) = session();
+        apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
+        let event = s.mailbox.events.values().find(|e| e.title == "A").map(|e| e.id).unwrap();
+        s.mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+            account: id,
+            event,
+            remote: format!("{COLLECTION}a.ics"),
+            ..Default::default()
+        });
+        let mut params = edit.clone();
+        params["id"] = json!(id);
+        s.run("account.edit", &params).unwrap();
+        assert!(s.mailbox.account(id).unwrap().dav.is_none(), "{edit}");
+        assert!(s.mailbox.event(event).is_some_and(|e| e.origin.is_local()), "{edit}: kept, as the mailbox's own");
+        assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == COLLECTION), "{edit}");
+        assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event), "{edit}: nothing of it goes to a server");
+    }
 }

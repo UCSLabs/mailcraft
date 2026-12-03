@@ -12,8 +12,10 @@ workspace = true
 
 [dependencies]
 mailcraft-time = { workspace = true }
+mailcraft-i18n = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-engine = { workspace = true }
+mailcraft-mime-model = { workspace = true }
 mailcraft-link = { workspace = true }
 # A name from a certificate or a token is cleaned as every incoming name is (`key_holders`, #30).
 mailcraft-names = { workspace = true }
@@ -30,8 +32,14 @@ mailcraft-control-key = { workspace = true }
 mailcraft-net = { workspace = true }
 # Exchange server accounts (#252): the requests and the readers of the answers; the HTTPS is `mailcraft-net`'s.
 mailcraft-ews = { workspace = true }
+# JMAP accounts (M6): the client, without I/O; the HTTPS is `mailcraft-net`'s.
+mailcraft-jmap = { workspace = true }
 # OpenPGP keys kept in GnuPG (#30): the conversation with gpg-agent; finding and opening its socket is `gpg_agent.rs`.
 mailcraft-assuan = { workspace = true }
+# Digital signatures made at Send (#30 part 5): the signed layout, CMS and OpenPGP signatures.
+mailcraft-mime = { workspace = true }
+mailcraft-smime = { workspace = true }
+mailcraft-openpgp = { workspace = true }
 # `clipboard`: since 0.37 eframe has copy and paste behind a feature of its own (on by default, and
 # we turn the defaults off); without it nothing is copied, on any platform.
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "clipboard"] }
@@ -60,6 +68,16 @@ mailcraft-ews = { workspace = true, features = ["stand-in"] }
 # A sign-in the provider refuses, as `mailcraft-net` says it.
 mailcraft-proto = { workspace = true }
 mailcraft-charset = { workspace = true }
+# Digital signatures made at Send checked by verifiers that aren't MailCraft's (#30 part 5):
+# rPGP's own for OpenPGP, RustCrypto's CMS reader and ECDSA for S/MIME; the keys and the
+# example.org certificate are made in the test. All already in the tree, the same versions.
+pgp = { workspace = true }
+rand = { version = "0.8", default-features = false, features = ["std", "std_rng"] }
+rcgen = { workspace = true }
+cms = { workspace = true }
+der = { workspace = true }
+p256 = { workspace = true }
+sha2 = { workspace = true }
 
 [build-dependencies]
 # Icon + VERSIONINFO for mailcraft.exe; build.rs only uses it when the target is Windows.
@@ -149,6 +167,10 @@ windows = { version = "0.62", features = [
 ] }
 # A `.p12` goes to the Windows Runtime's import as base64 text (`key_holders/windows_store.rs`).
 base64 = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Read only the GOA introspection shape before requesting Account/Mail metadata.
+quick-xml = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # Probe X11 before choosing it for close-to-tray, so a stale DISPLAY keeps native Wayland.
