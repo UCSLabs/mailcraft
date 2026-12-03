@@ -75,15 +75,8 @@ impl Transport {
                     // (Unquoted, so the log's own privacy pass keeps it: the ids themselves.)
                     .map(|q| format!(" query={}", q.replace('"', "")))
                     .unwrap_or_default();
-                // A sign-in's own words: whether a trusted-device token was offered (a boolean,
-                // never the token), so a repeated code demand can be told apart from one not sent.
-                let trusted = (named() == "AuthRequest")
-                    .then(|| serde_json::from_slice::<serde_json::Value>(request.body()).ok())
-                    .flatten()
-                    .map(|v| format!(" trusted={}", v.pointer("/Body/AuthRequest/trustedToken").is_some()))
-                    .unwrap_or_default();
                 if code.is_empty() {
-                    log::debug!("zimbra {} {} -> {}{}{}", request.method().as_str(), named(), answer.status, query, trusted);
+                    log::debug!("zimbra {} {} -> {}{}", request.method().as_str(), named(), answer.status, query);
                     // A probe by item id's hits: their shape (id and folder only, never a
                     // subject or preview), so an answer the run can't read shows why.
                     if answer.status == 200
@@ -119,7 +112,6 @@ impl Transport {
                 Ok(response)
             }
             Err(error) => {
-                log::debug!("zimbra {} {} -> transport error: {error}", request.method().as_str(), named());
                 let after_write = !request.is_repeatable()
                     && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
                 let judged = match error {
@@ -131,7 +123,10 @@ impl Transport {
                     NetError::Connect { .. } => TransportError::Unreachable,
                     _ => TransportError::Other,
                 };
-                Err(if after_write { TransportError::Lost } else { judged })
+                // Which kind of failure only: a certificate's or a connection's own words stay out.
+                let judged = if after_write { TransportError::Lost } else { judged };
+                log::debug!("zimbra {} {} -> transport error: {judged:?}", request.method().as_str(), named());
+                Err(judged)
             }
         }
     }
@@ -186,12 +181,6 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         // The trust the sign-in brought is in the slot before any piece, so that the window finds it
         // with the last one.
         let mut keep = |token: &Secret, brought: &mailcraft_zimbra::Trust| {
-            log::debug!(
-                "zimbra sign-in: trusted-device token brought: {}, device id: {}, token lifetime ms: {}",
-                brought.token.is_some(),
-                !brought.device.is_empty(),
-                brought.lifetime
-            );
             if let Some(trusted) = &brought.token
                 && let Ok(mut slot) = trust.lock()
             {
@@ -205,9 +194,6 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
         };
         crate::block_on::block_on(mailcraft_zimbra::sync_mail(&transport, &request, &credentials, &cancel, &mut keep, &mut |piece| {
             let piece = settled(piece, transport.problem().as_ref());
-            for problem in &piece.errors {
-                log::debug!("zimbra run, account {}: {problem}", piece.account);
-            }
             if tx.send(piece).is_err() {
                 cancel.store(true, Ordering::Relaxed);
             }
