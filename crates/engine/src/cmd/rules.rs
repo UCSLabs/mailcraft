@@ -25,7 +25,10 @@ use mailcraft_model::MAX_RULES;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).params(
-            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
+            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for; default: the account of the folder in view, a shared mailbox's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
+        ),
+        CommandSpec::new("rules.edit", "Edit Rule", "Home › Move", edit).params(
+            r#"{"id": number, "name"?: string, "conditions"?: [condition], "exceptions"?: [condition], "actions"?: [action], "stop"?: bool, "alert"?: bool, "account"?: number (the rule's own; another's is refused), "server"?: bool (true: keep it on its Microsoft account's server, refused when the server can't do all of it; false: keep it on this computer, deleting it from the server or no longer sending it there)} — edit a rule; what isn't given stays, and conditions and actions are as for `rules.add`. A rule kept on the server is changed there, and an edit that adds what the server can't do is refused; one with parts MailCraft doesn't know is switched on or off, moved or deleted only, never rewritten; one whose making the server hasn't answered yet is edited once it has. Answers {"id"}"#,
         ),
         CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove).params(r#"{"id": number} — a rule its server has is deleted there too"#),
         CommandSpec::new("rules.enable", "Enable Rule", "Home › Move", enable).params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
@@ -290,6 +293,7 @@ fn condition(v: &Value) -> Result<Condition, CmdError> {
         "subjectContains" => Condition::SubjectContains(words(v, "words")?),
         "bodyContains" => Condition::BodyContains(words(v, "words")?),
         "subjectOrBodyContains" => Condition::SubjectOrBodyContains(words(v, "words")?),
+        "headerContains" => Condition::HeaderContains(words(v, "words")?),
         "from" => Condition::From(people(v)?),
         "sentTo" => Condition::SentTo(people(v)?),
         "category" => {
@@ -502,6 +506,193 @@ pub fn server_cannot_draft(s: &Session, v: &Value) -> Option<NotOnServer> {
     server_cannot(&s.mailbox, &rule, account)
 }
 
+/// [`server_cannot_draft`] for the rule an edit (`v`: the params of `rules.edit`, finished or not)
+/// leaves: one kept on its server is looked at for what the edit changes alone, as `rules.edit`
+/// looks at it. What the Edit rule form says before it is saved.
+pub fn server_cannot_edit_draft(s: &Session, v: &Value) -> Option<NotOnServer> {
+    let was = p::id(v, "id").and_then(|id| s.mailbox.rules.iter().find(|r| r.id == id)).filter(|r| r.keep == Keep::Server);
+    let Some(was) = was else { return server_cannot_draft(s, v) };
+    let mut rule = was.clone();
+    update_rule_from_params(&mut rule, s, v).ok().and_then(|()| server_cannot_change(&s.mailbox, was, &rule))
+}
+
+/// Where a rule being edited (`existing`, `rule` as the edit leaves it) is kept, by `v`'s
+/// `server`: taken to the server only when it can do all of it; kept there only when the edit adds
+/// nothing it can't do (a rule the server gave may have parts MailCraft wouldn't have put there,
+/// which the server keeps as they are); taken off it, when the owner says so, whether the server
+/// has it or it waits to go.
+fn place_edited(s: &Session, existing: &Rule, rule: &mut Rule, v: &Value) -> Result<(), CmdError> {
+    let server = p::opt_bool(v, "server")?;
+    let there = existing.keep == Keep::Server;
+    match (server.unwrap_or(there), there) {
+        (true, false) => {
+            if rule.account == 0 {
+                return Err(bad("say which account's server is to keep it (`rules.keepOnServer` with `account`)"));
+            }
+            if let Some(why) = server_cannot(&s.mailbox, rule, rule.account) {
+                return Err(CmdError::Failed(why.said().to_string()));
+            }
+            rule.keep = Keep::Server;
+            rule.refused.clear();
+        }
+        (true, true) => {
+            if let Some(why) = server_cannot_change(&s.mailbox, existing, rule) {
+                return Err(CmdError::Failed(why.said().to_string()));
+            }
+        }
+        // (One the server has is deleted there: `edit` tells it.)
+        (false, true) => {
+            rule.keep = Keep::Here;
+            rule.server = None;
+            rule.refused.clear();
+        }
+        (false, false) => {}
+    }
+    Ok(())
+}
+
+/// Why the server of `after`'s account can't keep what an edit changed of `before`, or `None`
+/// when it can: only the parts the edit changed are looked at.
+fn server_cannot_change(mb: &Mailbox, before: &Rule, after: &Rule) -> Option<NotOnServer> {
+    // What the edit adds: a part the server gave and the edit keeps was the server's already.
+    let added = |here: &[Condition], there: &[Condition]| -> Vec<Condition> {
+        here.iter()
+            .filter_map(|c| match c.words() {
+                Some(words) => {
+                    let had = there.iter().filter(|d| std::mem::discriminant(*d) == std::mem::discriminant(c)).filter_map(Condition::words);
+                    let had: Vec<&String> = had.flatten().collect();
+                    let new: Vec<String> =
+                        words.iter().filter(|w| !had.iter().any(|h| mailcraft_model::same_word(c.word_kind(), w, h))).cloned().collect();
+                    (!new.is_empty()).then(|| c.with_words(new))
+                }
+                None => (!there.contains(c)).then(|| c.clone()),
+            })
+            .collect()
+    };
+    let unchanged = mailcraft_model::same_conditions(&after.conditions, &before.conditions)
+        && mailcraft_model::same_conditions(&after.exceptions, &before.exceptions)
+        && after.actions == before.actions
+        && after.alert == before.alert;
+    if unchanged {
+        return None;
+    }
+    let probe = Rule {
+        conditions: added(&after.conditions, &before.conditions),
+        exceptions: added(&after.exceptions, &before.exceptions),
+        actions: after.actions.iter().filter(|a| !before.actions.contains(a)).cloned().collect(),
+        alert: after.alert && !before.alert,
+        account: after.account,
+        ..Default::default()
+    };
+    // An edit that only takes parts away changes nothing the server can't keep.
+    let nothing = probe.conditions.is_empty() && probe.exceptions.is_empty() && probe.actions.is_empty() && !probe.alert;
+    if nothing {
+        return None;
+    }
+    // The whole rule still holds together as the server keeps it, but for what it came with.
+    let had = two_of_a_kind(before);
+    server_cannot(mb, &probe, after.account).or_else(|| two_of_a_kind(after).into_iter().find(|why| !had.contains(why)))
+}
+
+/// Every way the rule has parts the server would take one of: two conditions of one kind, two
+/// exceptions of one kind that look for different things, two moves, two copies, two importances.
+fn two_of_a_kind(rule: &Rule) -> Vec<NotOnServer> {
+    let kind = |c: &Condition| std::mem::discriminant(c);
+    let list = &rule.conditions;
+    let conditions = list.iter().enumerate().any(|(i, c)| list.iter().skip(i + 1).any(|d| kind(c) == kind(d)));
+    let list = &rule.exceptions;
+    let exceptions = list.iter().enumerate().any(|(i, c)| list.iter().skip(i + 1).any(|d| kind(c) == kind(d) && c.words().is_none() && c != d));
+    let count = |f: fn(&Action) -> bool| rule.actions.iter().filter(|a| f(a)).count();
+    let importances = rule.actions.iter().filter_map(|a| if let Action::SetImportance(i) = a { Some(*i) } else { None });
+    [
+        (conditions, NotOnServer::TwoOfAKind),
+        (exceptions, NotOnServer::TwoExceptionsOfAKind),
+        (count(|a| matches!(a, Action::MoveTo(_))) > 1, NotOnServer::TwoMoves),
+        (count(|a| matches!(a, Action::CopyTo(_))) > 1, NotOnServer::TwoCopies),
+        (importances.clone().any(|i| importances.clone().any(|j| i != j)), NotOnServer::TwoImportances),
+    ]
+    .into_iter()
+    .filter_map(|(is, why)| is.then_some(why))
+    .collect()
+}
+
+/// Update rule fields from params. Used by `rule_for_edit` and `edit`.
+fn update_rule_from_params(rule: &mut Rule, s: &Session, v: &Value) -> Result<(), CmdError> {
+    match v.get("name") {
+        None => {}
+        Some(Value::String(name)) => rule.name = clean_name(name).ok_or_else(|| bad("`name` is empty"))?,
+        Some(_) => return Err(bad("`name` is a text")),
+    }
+
+    if v.get("conditions").is_some() {
+        let conds = condition_list(v, "conditions", true)?;
+        if conds.is_empty() {
+            return Err(bad("conditions must have at least one condition"));
+        }
+        rule.conditions = conds;
+    }
+
+    // Kept as the server keeps them, as `rules.add` keeps them.
+    if v.get("exceptions").is_some() {
+        rule.exceptions = mailcraft_model::fold_exceptions(condition_list(v, "exceptions", false)?).map_err(|e| bad(e.to_string()))?;
+    }
+
+    if let Some(alert) = p::opt_bool(v, "alert")? {
+        rule.alert = alert;
+    }
+
+    match v.get("actions") {
+        None => {}
+        Some(Value::Array(acts)) if acts.len() > MOST_PARTS => return Err(bad(format!("`actions` has more than {MOST_PARTS}"))),
+        Some(Value::Array(acts)) => rule.actions = once_each(acts.iter().map(|a| action(s, a)).collect::<Result<Vec<_>, _>>()?),
+        Some(_) => return Err(bad("`actions` is a list")),
+    }
+    if rule.actions.is_empty() && !rule.alert {
+        return Err(bad("a rule needs an action or a desktop alert (`alert`)"));
+    }
+
+    if let Some(stop) = p::opt_bool(v, "stop")? {
+        rule.stop = stop;
+    }
+
+    Ok(())
+}
+
+/// The rule `rules.edit` makes of `existing` by `v`, or why it can't: all of it checked before
+/// anything changes, for the command and for the agent's question (which isn't asked of what the
+/// command refuses).
+pub(crate) fn rule_for_edit(s: &Session, existing: &Rule, v: &Value) -> Result<Rule, CmdError> {
+    // (A misspelt `exceptions` would leave the old ones.)
+    p::only(v, &["id", "name", "conditions", "exceptions", "actions", "stop", "alert", "account", "server"])?;
+    if existing.read_only() {
+        return Err(fail("the server doesn't let this rule be changed"));
+    }
+    if existing.on_server() && !existing.known() {
+        return Err(fail("this rule has parts the server knows but MailCraft doesn't: it can be switched on or off, moved or deleted only"));
+    }
+    // Its parts as the server has them aren't known yet (a mailbox from before they were kept): a
+    // change couldn't be told from them, wouldn't go, and the next look would take it back.
+    // (Taking it off the server alone changes none of it.)
+    let content = ["name", "conditions", "exceptions", "actions", "stop", "alert"].iter().any(|k| v.get(*k).is_some());
+    if content && existing.on_server() && existing.server.as_ref().is_some_and(|s| s.synced_conditions.is_empty()) {
+        return Err(fail("MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"));
+    }
+    // The server may have made it as it went: changed now, it would be taken for another rule.
+    if existing.unanswered {
+        return Err(fail("the server hasn't said yet whether it made this rule: change it after the next Send/Receive"));
+    }
+    // A rule is for the mail it was made for; `account` only says which (the Rules dialog's).
+    if let Some(account) = p::id_strict(v, "account")?
+        && account != existing.account
+    {
+        return Err(fail("a rule stays for the mail of its own account: make a new one for another account's"));
+    }
+    let mut rule = existing.clone();
+    update_rule_from_params(&mut rule, s, v)?;
+    place_edited(s, existing, &mut rule, v)?;
+    Ok(rule)
+}
+
 fn add(s: &mut Session, v: &Value) -> CmdResult {
     let mut rule = rule_from_params(s, v)?;
     if s.mailbox.rules.len() >= MAX_RULES {
@@ -592,8 +783,9 @@ fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
     // part too large to be shown isn't brought in for a rule either.
     let running = |r: &&Rule| r.enabled && r.is_for(account) && only.is_none_or(|o| o == r.id);
     let reads_bodies = s.mailbox.rules.iter().filter(running).any(Rule::reads_body);
-    // So does one that reads the lines of the header block kept outside memory (an automatic
-    // reply's mark): brought in for the rules, and let go of again once they have run.
+    // So does one that reads the lines of the header block kept outside memory (words in the
+    // header, an automatic reply's mark): brought in for the rules, and let go of again once they
+    // have run.
     let reads_headers = s.mailbox.rules.iter().filter(running).any(Rule::reads_header);
     let clock = s.rule_clock();
     ids.into_iter()
@@ -666,7 +858,7 @@ pub(crate) fn rule_from_message(s: &Session, v: &Value) -> Result<(Rule, Id), Cm
     let folder = p::req_id(v, "folder")?;
     let target = s.mailbox.folder(folder).map(|f| f.name.clone()).ok_or_else(|| failed!("no folder with id {id}", id = folder))?;
     refuse_send_queue(s, folder)?;
-    let mid = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let mid = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     let m = s.mailbox.message(mid).ok_or_else(|| failed!("no message with id {id}", id = mid))?;
     // A shared mailbox's mail is left alone by the rules, and one for its owner's account would
     // move the owner's own mail into the folder it names.
@@ -856,4 +1048,27 @@ pub(crate) fn keeping_on_server(s: &Session, v: &Value) -> Result<(usize, Rule, 
         return Err(CmdError::Failed(why.said().to_string()));
     }
     Ok((i, rule, account))
+}
+
+fn edit(s: &mut Session, v: &Value) -> CmdResult {
+    let id = p::req_id(v, "id")?;
+    let i = changeable(s, id)?;
+    let existing = s.mailbox.rules.get(i).cloned().ok_or_else(|| failed!("no rule with id {id}", id))?;
+    let rule = rule_for_edit(s, &existing, v)?;
+    // Taken off its server, the rule is deleted there at the next look: refused, and nothing
+    // changed, when that can't be remembered (else the server would keep it, and a download bring
+    // it back beside this one).
+    let gone = existing.server.as_ref().filter(|there| !there.id.is_empty() && rule.server.is_none()).map(|there| RuleGone {
+        account: existing.account,
+        id: there.id.clone(),
+        made: None,
+    });
+    if gone.is_some() && s.mailbox.rule_gone.len() >= mailcraft_model::MAX_RULE_GONE {
+        return Err(fail("too many deleted rules wait to be deleted from the server: try again after the next Send/Receive"));
+    }
+    s.mailbox.rule_gone.extend(gone);
+    if let Some(r) = s.mailbox.rules.get_mut(i) {
+        *r = rule;
+    }
+    Ok(json!({"id": id}))
 }

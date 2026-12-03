@@ -50,12 +50,14 @@ pub enum Outcome {
 impl MoveItems {
     /// Move Items (`copy` false) or Copy Items for the messages selected; `None` when none is.
     pub fn open(app: &MailApp, copy: bool) -> Option<MoveItems> {
-        if app.session.sel.messages.is_empty() {
+        // A collapsed group's row stands for no message (#929), so there is nothing to move.
+        if app.session.sel.messages.is_empty() || app.session.on_collapsed_group() {
             return None;
         }
         // (The mailbox in view's folders first, then those of every other account: a message
         // reaches another account too. Built in one pass, as the Move to Folder menu builds it.)
-        let (rows, _) = crate::ribbon::folder_rows(app, FolderScope::EveryAccount);
+        let scope = if copy { FolderScope::CopyTargets } else { FolderScope::EveryAccount };
+        let (rows, _) = crate::ribbon::folder_rows(app, scope);
         Some(MoveItems { copy, query: String::new(), rows, marked: None, error: String::new() })
     }
 

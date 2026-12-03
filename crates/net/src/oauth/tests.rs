@@ -17,6 +17,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
+/// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1" };
+
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
 }
@@ -1322,7 +1325,7 @@ fn no_secret_shows_in_an_error() {
 fn how_long_a_token_lasts() {
     let lasting = |expires_in: &str| {
         let body = format!(r#"{{"access_token":"acc-ess"{expires_in}}}"#);
-        tokens_from(&Answer { status: 200, body: body.into_bytes() }, "kept", 1_000, &[]).unwrap()
+        tokens_from(&Answer { status: 200, body: body.into_bytes() }, "kept", MS, 1_000, &[]).unwrap()
     };
     assert_eq!(
         lasting(r#","expires_in":3599"#),
@@ -1343,7 +1346,7 @@ fn how_long_a_token_lasts() {
     }
     // A clock at the end of time doesn't wrap around.
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","expires_in":3600}"#.to_vec() };
-    assert_eq!(tokens_from(&answer, "", i64::MAX, &[]).unwrap().expires_at, i64::MAX);
+    assert_eq!(tokens_from(&answer, "", MS, i64::MAX, &[]).unwrap().expires_at, i64::MAX);
 }
 
 /// An identity token with these claims: a header, the claims and a signature, each in base64.
@@ -1355,7 +1358,7 @@ fn id_token(claims: &str) -> String {
 fn who(id_token: &str) -> (String, String) {
     let tokens = identity(id_token);
     // Nothing else is touched.
-    assert_eq!(Tokens { name: String::new(), email: String::new(), ..tokens.clone() }, Tokens::default());
+    assert_eq!(Tokens { name: String::new(), email: String::new(), tenant: String::new(), ..tokens.clone() }, Tokens::default());
     (tokens.name, tokens.email)
 }
 
@@ -1366,7 +1369,7 @@ fn named(name: &str, email: &str) -> (String, String) {
 #[test]
 fn who_signed_in_is_read_from_the_identity_token() {
     let ada = id_token(
-        r#"{"aud":"client-1","iss":"https://login.example.org/v2.0","name":"Ada Lovelace","email":"ada@example.org","preferred_username":"a.lovelace@example.org","sub":"123"}"#,
+        r#"{"aud":"client-1","iss":"https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0","tid":"9188040d-6c67-4c5b-b112-36a304b66dad","iat":1000,"exp":4102444800,"name":"Ada Lovelace","email":"ada@example.org","preferred_username":"a.lovelace@example.org","sub":"123"}"#,
     );
     assert_eq!(who(&ada), named("Ada Lovelace", "ada@example.org"));
     // Without `email`, the name the owner signs in with, when that is an address.
@@ -1428,12 +1431,11 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
         let claims = serde_json::json!({ "email": not_an_address, "preferred_username": not_an_address }).to_string();
         assert_eq!(who(&id_token(&claims)), named("", ""), "{not_an_address:?}");
     }
-    // A bad identity token doesn't cost the sign-in its tokens.
+    // A bad identity token costs the sign-in its tokens (#2223; it used to be passed over).
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","id_token":"a.b.c"}"#.to_vec() };
-    let tokens = tokens_from(&answer, "kept", 1_000, &[]).unwrap();
-    assert_eq!((tokens.access.as_str(), tokens.refresh.as_str(), tokens.name.as_str(), tokens.email.as_str()), ("acc-ess", "kept", "", ""));
+    assert!(tokens_from(&answer, "kept", MS, 1_000, &[]).is_err());
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","id_token":42}"#.to_vec() };
-    assert!(tokens_from(&answer, "", 1_000, &[]).is_ok());
+    assert!(tokens_from(&answer, "", MS, 1_000, &[]).is_err());
 }
 
 #[test]
@@ -1561,7 +1563,7 @@ proptest! {
 
     #[test]
     fn arbitrary_token_answers_never_panic(status in 0u16..700, body in proptest::collection::vec(any::<u8>(), 0..300)) {
-        let _ = tokens_from(&Answer { status, body }, "kept", 1_000, &["kept"]);
+        let _ = tokens_from(&Answer { status, body }, "kept", MS, 1_000, &["kept"]);
     }
 
     #[test]
@@ -1584,7 +1586,7 @@ proptest! {
     ) {
         let members: Vec<String> = members.iter().map(|(name, value)| format!("\"{name}\":{value}")).collect();
         let answer = Answer { status, body: format!("{{{}}}", members.join(",")).into_bytes() };
-        match tokens_from(&answer, "kept", 1_000, &[]) {
+        match tokens_from(&answer, "kept", MS, 1_000, &[]) {
             Ok(tokens) => {
                 prop_assert_eq!(status, 200);
                 prop_assert!(!tokens.access.is_empty() && usable(&tokens.access) && usable(&tokens.refresh));
@@ -1726,11 +1728,11 @@ fn the_identity_token_says_which_directory_signed_in() {
 
 /// What an administrator is asked to approve: everything the program asks an owner for, and what
 /// later shared-mailbox slices will ask for.
-const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite offline_access openid profile email";
+const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared offline_access openid profile email";
 /// The same, service by service.
 const ADMIN_SCOPES_MAIL: &str =
     "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid profile email";
-const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite offline_access openid profile email";
+const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared offline_access openid profile email";
 /// A directory's id and an application's, both invented.
 const DIRECTORY: &str = "3a1c5e7b-9d2f-4a6c-8e0b-1d3f5a7c9e2b";
 const APPLICATION: &str = "0f6c8d2a-1b3e-4c5d-9e7f-a1b2c3d4e5f6";
@@ -2236,9 +2238,12 @@ fn tasks_are_an_extra_of_a_new_sign_ins_page_and_never_what_its_tokens_are_for()
         assert!(!sync.contains("Shared") && !sync.contains("MailboxConfigItem"), "{sync}");
         assert_eq!(sync.split(' ').any(|s| s == "https://graph.microsoft.com/Mail.ReadWrite"), mail_write, "{sync}");
         // The one question's page asks for exactly that, and puts the shared mailboxes' and
-        // calendars' permissions to the owner beside it (one_page_tests.rs).
+        // calendars' permissions to the owner beside it (one_page_tests.rs), and the shared contacts (#1917).
         let page = sync_endpoints(&oauth(), "ada@example.org", mail_write);
-        assert_eq!((page.scope.as_str(), page.consent.as_str(), page.lesser.as_str()), (sync.as_str(), SHARED_ALL, ""));
+        assert_eq!(
+            (page.scope.as_str(), page.consent.as_str(), page.lesser.as_str()),
+            (sync.as_str(), format!("{SHARED_ALL} https://graph.microsoft.com/Contacts.ReadWrite.Shared").as_str(), "")
+        );
         let plain = Endpoints::for_resource(&oauth(), if mail_write { Resource::GraphMail } else { Resource::Graph });
         assert_eq!((page.authorize, page.token), (plain.authorize, plain.token));
     }
@@ -2271,6 +2276,38 @@ fn a_tasks_job_needs_its_permission_and_nothing_less() {
             .is_consent_needed()
     );
     assert_eq!(server.asked(), 1);
+}
+
+#[test]
+fn a_contacts_job_asks_for_changing_contacts_by_itself_and_a_no_is_the_owners_to_give() {
+    // (#1917: never on a sign-in's own page, nor what its tokens are for.)
+    for resource in [Resource::Mail, Resource::Graph, Resource::GraphMail] {
+        for page in [Endpoints::for_resource(&oauth(), resource), Endpoints::for_resource_without_sync(&oauth(), resource)] {
+            let asked = format!("{} {} {} {}", page.scope, page.consent, page.fewer, page.lesser);
+            assert!(!asked.contains("Contacts.ReadWrite"), "{asked}");
+        }
+    }
+    let granted = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"contacts-access","refresh_token":"re-fresh-6"}"#;
+    for shared in [false, true] {
+        let server = FakeHttp::answering(ok(granted));
+        let got = refresh_graph_contacts_at(&endpoints_of(&server), (&endpoints_of(&server), Resource::Mail), &oauth(), "re-fresh", shared).unwrap();
+        assert_eq!((got.tokens.access.as_str(), got.tokens.refresh.as_str()), ("contacts-access", "re-fresh-6"));
+        let scope = form_of(&server, 0)["scope"].to_string();
+        assert!(scope.split(' ').any(|s| s == "https://graph.microsoft.com/Contacts.ReadWrite"), "{scope}");
+        assert_eq!(scope.split(' ').any(|s| s == "https://graph.microsoft.com/Contacts.ReadWrite.Shared"), shared, "{scope}");
+        assert!(!scope.contains("Tasks") && !scope.contains("Mail.ReadWrite"), "{scope}");
+    }
+    // A server that says what it gave, and gave less: the owner is to be asked.
+    let less = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"a","scope":"https://graph.microsoft.com/Contacts.Read"}"#;
+    let server = FakeHttp::answering(ok(less));
+    let refused = refresh_graph_contacts_at(&endpoints_of(&server), (&endpoints_of(&server), Resource::Mail), &oauth(), "re-fresh", false);
+    assert!(refused.unwrap_err().is_consent_needed());
+    let unasked = r#"{"error":"invalid_grant","error_description":"AADSTS65001: The user or administrator has not consented to use the application with ID 'client-1' named 'MailCraft'.","error_codes":[65001],"suberror":"consent_required"}"#;
+    let server = FakeHttp::answering(response("400 Bad Request", unasked));
+    let refused = refresh_graph_contacts_at(&endpoints_of(&server), (&endpoints_of(&server), Resource::Mail), &oauth(), "re-fresh", true);
+    assert!(refused.unwrap_err().is_consent_needed());
+    // The one page for an older sign-in asks for it.
+    assert!(sync_scope(false).split(' ').any(|s| s == "https://graph.microsoft.com/Contacts.ReadWrite"));
 }
 
 /// #520: Microsoft's no for the to-dos of a personal account that never agreed reads like a

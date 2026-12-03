@@ -44,7 +44,8 @@ internal class CoreMailSource(
     override suspend fun window(query: MailQuery, offset: Int, count: Int): RowsWindow? = withContext(dispatcher) {
         try {
             val w = core.messageList(query.toCore(), offset.coerceAtLeast(0).toUInt(), count.coerceAtLeast(1).toUInt())
-            RowsWindow(w.rev, w.total.toInt(), w.offset.toInt(), w.rows.map { it.toRow() })
+            val unsearched = minOf(w.unsearched, Int.MAX_VALUE.toUInt()).toInt()
+            RowsWindow(w.rev, w.total.toInt(), w.offset.toInt(), w.rows.map { it.toRow() }, unsearched)
         } catch (_: CoreException) {
             null
         }
@@ -105,6 +106,7 @@ internal fun uniffi.mailcraft_mobile.MessageRow.toRow() = InboxRow(
     flagged = flagged,
     hasAttachments = hasAttachments,
     important = important,
+    lowImportance = lowImportance,
     members = members.toInt(),
     memberIds = memberIds,
     group = group,

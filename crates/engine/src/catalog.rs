@@ -147,7 +147,7 @@ View|Arrangement|Message Preview|view.previewLines
 View|Arrangement|Arrange By|view.sort
 View|Arrangement|Reverse Sort|view.reverseSort
 View|Arrangement|Add Columns|view.columns
-View|Arrangement|Expand/Collapse Groups|view.groups
+View|Arrangement|Expand/Collapse Groups|view.collapseAllGroups
 View|Arrangement|Single Line|view.oneLine
 View|Layout|Folder Pane|view.folderPane
 View|Layout|Reading Pane|view.readingPane
@@ -316,6 +316,7 @@ People|Actions|Add to Favorites|people.favorite
 People|Actions|Forward Contact|people.forward
 People|Actions|Link Contacts|people.link
 People|Actions|Merge Duplicates|people.merge
+People|Actions|Move|people.moveToFolder
 People|Actions|Mail Merge|people.mailMerge
 People|Tags|Categorize|people.categorize
 People|Tags|Follow Up|people.followUp

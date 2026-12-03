@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use mailcraft_model::remote_rules::{
     MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded,
 };
-use mailcraft_model::{Action, Condition, Importance, Sensitivity};
+use mailcraft_model::{Action, Condition, Importance, RulePart, Sensitivity};
 use serde_json::{Map, Value, json};
 
 use super::tasks::valid_id;
@@ -189,6 +189,7 @@ fn condition_of(name: &str, value: &Value) -> Option<Condition> {
         "subjectContains" => words_of(value).map(Condition::SubjectContains),
         "bodyContains" => words_of(value).map(Condition::BodyContains),
         "bodyOrSubjectContains" => words_of(value).map(Condition::SubjectOrBodyContains),
+        "headerContains" => words_of(value).map(Condition::HeaderContains),
         "categories" => words_of(value).map(Condition::Category),
         "fromAddresses" => addresses_of(value).map(Condition::From),
         "sentToAddresses" => addresses_of(value).map(Condition::SentTo),
@@ -305,6 +306,7 @@ fn predicate(condition: &Condition) -> Result<(&'static str, Value), &'static st
         Condition::SubjectContains(t) => ("subjectContains", json!(t)),
         Condition::BodyContains(t) => ("bodyContains", json!(t)),
         Condition::SubjectOrBodyContains(t) => ("bodyOrSubjectContains", json!(t)),
+        Condition::HeaderContains(t) => ("headerContains", json!(t)),
         Condition::Category(t) => ("categories", json!(t)),
         Condition::From(p) => ("fromAddresses", people(p)),
         Condition::SentTo(p) => ("sentToAddresses", people(p)),
@@ -367,15 +369,35 @@ pub(super) fn rule_body(rule: &RemoteRule) -> Result<Value, &'static str> {
     if !rule.unknown.is_empty() {
         return Err("a rule with parts this version doesn't know isn't made again");
     }
+    let mut body = json!({
+        "displayName": rule.name,
+        "sequence": rule.sequence.max(1),
+        "isEnabled": rule.enabled,
+        "conditions": Value::Object(conditions_of_rule(rule)?),
+        "actions": Value::Object(actions_body(rule)?),
+    });
+    let exceptions = exceptions_body(&rule.exceptions)?;
+    if !exceptions.is_empty() {
+        body["exceptions"] = Value::Object(exceptions);
+    }
+    Ok(body)
+}
+
+/// The server's `conditions` of `rule`, or why it can't have them.
+fn conditions_of_rule(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
     if rule.conditions.is_empty() {
         // On the server it would act on every message.
         return Err("a rule without conditions isn't made on the server");
     }
+    conditions_body(&rule.conditions)
+}
+
+/// The server's `actions` of `rule`, with the folders it moves and copies mail to and whether the
+/// rules after it stop, or why it can't have them.
+fn actions_body(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
     if rule.actions.is_empty() && rule.move_to.is_empty() && rule.copy_to.is_empty() {
         return Err("a rule that does nothing isn't made on the server");
     }
-    let conditions = conditions_body(&rule.conditions)?;
-    let exceptions = exceptions_body(&rule.exceptions)?;
     let mut actions = Map::new();
     let mut categories: Vec<&str> = Vec::new();
     for action in &rule.actions {
@@ -413,29 +435,43 @@ pub(super) fn rule_body(rule: &RemoteRule) -> Result<Value, &'static str> {
         }
     }
     actions.insert("stopProcessingRules".into(), json!(rule.stop));
-    let mut body = json!({
-        "displayName": rule.name,
-        "sequence": rule.sequence.max(1),
-        "isEnabled": rule.enabled,
-        "conditions": conditions,
-        "actions": actions,
-    });
-    if !exceptions.is_empty() {
-        body["exceptions"] = Value::Object(exceptions);
-    }
-    Ok(body)
+    Ok(actions)
 }
 
-/// The body of a change: only what it changes.
-fn change_body(op: &RuleOp) -> Option<Value> {
+/// The body of a change: only what it changes, the switch and the place and the parts of the rule
+/// it says ([`RuleOp::parts`] of [`RuleOp::body`]; none: all of them), each looked at alone (a part
+/// not sent isn't); why not when one of them can't be sent (never the rest alone, which the server
+/// would take, and all of the change would then count as sent).
+fn change_body(op: &RuleOp) -> Result<Option<Value>, &'static str> {
     let mut body = Map::new();
+    if let Some(rule) = &op.body {
+        let mut rule = rule.clone();
+        rule.tidy();
+        if !rule.unknown.is_empty() {
+            return Err("a rule with parts this version doesn't know isn't rewritten");
+        }
+        let sent = |part: RulePart| op.parts.is_empty() || op.parts.contains(&part);
+        if sent(RulePart::Name) {
+            body.insert("displayName".into(), json!(rule.name));
+        }
+        if sent(RulePart::Conditions) {
+            body.insert("conditions".into(), Value::Object(conditions_of_rule(&rule)?));
+        }
+        if sent(RulePart::Exceptions) {
+            // (None left: an empty set of them, so that the server's go too.)
+            body.insert("exceptions".into(), Value::Object(exceptions_body(&rule.exceptions)?));
+        }
+        if sent(RulePart::Actions) {
+            body.insert("actions".into(), Value::Object(actions_body(&rule)?));
+        }
+    }
     if let Some(enabled) = op.enabled {
         body.insert("isEnabled".into(), json!(enabled));
     }
     if let Some(sequence) = op.sequence {
         body.insert("sequence".into(), json!(sequence.max(1)));
     }
-    if body.is_empty() { None } else { Some(Value::Object(body)) }
+    Ok(if body.is_empty() { None } else { Some(Value::Object(body)) })
 }
 
 pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> RulesUploaded {
@@ -453,6 +489,8 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
             enabled: op.enabled,
             sequence: op.sequence,
             error: error.into(),
+            body: op.body.clone(),
+            parts: op.parts.clone(),
             ..Default::default()
         };
         if op.kind != RuleOpKind::Create && !valid_id(&op.id) {
@@ -473,9 +511,13 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 }
             }
             RuleOpKind::Update => match change_body(op) {
-                Some(body) => ("PATCH", one, Some(body)),
-                None => {
+                Ok(Some(body)) => ("PATCH", one, Some(body)),
+                Ok(None) => {
                     uploaded.outcomes.push(outcome(RuleResult::Refused, "the change says nothing that could be sent"));
+                    continue;
+                }
+                Err(why) => {
+                    uploaded.outcomes.push(outcome(RuleResult::Refused, why));
                     continue;
                 }
             },

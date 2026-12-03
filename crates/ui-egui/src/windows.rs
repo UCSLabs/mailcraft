@@ -393,6 +393,10 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let window = app.windows.add(What::Message { message: id, seen: m });
+    // A window the owner opened is the owner's choice; one the control channel opened is not.
+    if !app.driven && !app.control_recent() {
+        app.owner_picks(id);
+    }
     // Opened in a window it is read, with the reading pane off too (#1734): the message the list
     // has selected, whose selection a window doesn't change.
     if app.session.sel.messages == [id] {
@@ -1298,7 +1302,7 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     }
     let mut close = false;
     window.asked = true;
-    ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+    show_own_window(ctx, viewport, builder, |ui, class| {
         let ctx = ui.ctx().clone();
         // eframe gives `raw_input_hook` no say over a window shown like this: where the window
         // layer's clipboard keys are off, they become cut, copy and paste here (#1217).
@@ -1331,6 +1335,11 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
             close |= frame(app, ui, window, wish, closing, !inside);
         });
+        // (Inside the main window, what is let go over it is the main window's.)
+        #[cfg(not(target_arch = "wasm32"))]
+        if !inside {
+            let_go_here(app, &ctx, window.what.compose());
+        }
         // (Again: what was done in it this frame may have opened one.)
         if dialog_here(app, window) {
             crate::dialogs::show(app, &ctx);
@@ -1350,11 +1359,68 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     close
 }
 
+/// A window of its own, drawn now (`show_viewport_immediate`), with the links followed in it
+/// handed on to the main window. Such a window has an output of its own, which the host never
+/// reads, so a link left there would go to egui's own opener, which is off: nothing would open
+/// (`apps/mailcraft/src/browser.rs` takes every link out of the main window's output).
+pub(crate) fn show_own_window<R>(
+    ctx: &egui::Context,
+    id: egui::ViewportId,
+    builder: egui::ViewportBuilder,
+    mut draw: impl FnMut(&mut egui::Ui, egui::ViewportClass) -> R,
+) -> R {
+    let mut links = Vec::new();
+    let out = ctx.show_viewport_immediate(id, builder, |ui, class| {
+        let out = draw(ui, class);
+        // (Inside the main window, its output is the main window's already.)
+        if class != egui::ViewportClass::EmbeddedWindow {
+            links.extend(take_links(ui.ctx()));
+        }
+        out
+    });
+    for open in links {
+        ctx.open_url(open);
+    }
+    out
+}
+
+/// The links followed in the viewport being drawn, taken out of its output.
+fn take_links(ctx: &egui::Context) -> Vec<egui::OpenUrl> {
+    ctx.output_mut(|o| {
+        let mut links = Vec::new();
+        o.commands.retain(|c| match c {
+            egui::OutputCommand::OpenUrl(open) => {
+                links.push(open.clone());
+                false
+            }
+            _ => true,
+        });
+        links
+    })
+}
+
 /// The message being written whose own window the open dialog comes up over, when it isn't the
 /// main window's: the one it is about (Check Names' choice), else the one whose window opened it.
 pub(crate) fn dialog_compose(app: &MailApp) -> Option<u64> {
     let owned = app.windows.dialog_for.filter(|_| app.windows.dialog_owner_gen == app.windows.dialog_gen);
     app.dialog.as_ref().and_then(|d| d.compose().or(owned))
+}
+
+/// Files let go over a window of the system, which the main window never sees: to the message
+/// written in it (`writing`), if it shows one; else opened or brought in by their kind.
+#[cfg(not(target_arch = "wasm32"))]
+fn let_go_here(app: &mut MailApp, ctx: &egui::Context, writing: Option<u64>) {
+    let files = ctx.input(|i| i.raw.dropped_files.clone());
+    if files.is_empty() {
+        return;
+    }
+    let was = std::mem::replace(&mut app.by_hand, true);
+    for f in files {
+        app.let_go(&f.path().to_string_lossy(), writing);
+    }
+    app.by_hand = was;
+    // This pass was laid out before they came in.
+    ctx.request_repaint();
 }
 
 /// The Edit menu's input ([`MailApp::edit_keys`]) when this window has the keyboard: the main
@@ -3080,6 +3146,14 @@ mod window_places_show_tests;
 #[cfg(test)]
 #[path = "window_dialog_tests.rs"]
 mod window_dialog_tests;
+
+#[cfg(test)]
+#[path = "window_drop_tests.rs"]
+mod window_drop_tests;
+
+#[cfg(test)]
+#[path = "window_links_tests.rs"]
+mod window_links_tests;
 
 #[path = "compose_window.rs"]
 pub(crate) mod compose_window;

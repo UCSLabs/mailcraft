@@ -285,7 +285,7 @@ fn tidy_rule(mut rule: Recurrence) -> Recurrence {
 }
 
 /// Category names from outside: one line each, none empty, none twice, a few at most.
-fn names(list: Vec<String>) -> Vec<String> {
+pub(crate) fn names(list: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for name in list.iter().map(|name| line(name, MAX_NAME)).filter(|name| !name.is_empty()) {
         if out.len() < MAX_ENTRIES && !out.iter().any(|have| crate::sync::same_category(have, &name)) {
@@ -322,9 +322,37 @@ pub struct RemoteContact {
     pub notes: String,
     /// When it was last changed on the server (Unix seconds); 0 when the server didn't say.
     pub modified: Timestamp,
+    /// Its categories, by name; `None` when the server didn't say (they stay as they are here).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categories: Option<Vec<String>>,
 }
 
 impl RemoteContact {
+    /// A contact of the mailbox as a server is told it: its fields that a server keeps, and
+    /// what the server calls it ([`Origin`]).
+    pub fn of(c: &crate::Contact) -> RemoteContact {
+        RemoteContact {
+            id: c.origin.id.clone(),
+            change_key: c.origin.change_key.clone(),
+            display_name: c.display_name.clone(),
+            first: c.first.clone(),
+            middle: c.middle.clone(),
+            last: c.last.clone(),
+            nickname: c.nickname.clone(),
+            company: c.company.clone(),
+            title: c.title.clone(),
+            department: c.department.clone(),
+            emails: c.emails.clone(),
+            phones: c.phones.clone(),
+            addresses: c.addresses.clone(),
+            websites: c.websites.clone(),
+            birthday: c.birthday,
+            notes: c.notes.clone(),
+            modified: 0,
+            categories: Some(c.categories.clone()),
+        }
+    }
+
     /// Cut everything to the size the mailbox keeps, as [`RemoteEvent::tidy`] does: names are
     /// one line, an e-mail address is one or it is left out, empty entries go, lists are capped.
     pub fn tidy(&mut self) {
@@ -376,6 +404,7 @@ impl RemoteContact {
             .filter(|site| !site.is_empty())
             .take(MAX_ENTRIES)
             .collect();
+        self.categories = self.categories.take().map(names);
     }
 }
 
@@ -441,6 +470,21 @@ pub struct ContactsDownload {
     /// Every contact the server has is here. When not, nothing is removed for not being here.
     pub complete: bool,
     pub contacts: Vec<RemoteContact>,
+    /// The contacts folder they are of; `None` for the account's own main one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<crate::contact_sync::RemoteContactFolder>,
+    /// Contacts the server says are deleted (what it calls them): a list of changes says so.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<String>,
+    /// Where the server's list of changes is read up to after this, kept with the folder
+    /// ([`crate::contact_sync::ContactFolder::delta`]); empty leaves it as it is.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub delta: String,
+    /// When the host started reading it from the server (Unix seconds, this computer's clock);
+    /// 0 when not said. Only a list read after a new contact was answered can say the server
+    /// didn't make it ([`crate::contact_sync::ContactChange::unconfirmed`]).
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub read_at: Timestamp,
 }
 
 impl ContactsDownload {
@@ -532,6 +576,10 @@ pub struct EventChange {
     pub series: String,
     #[serde(skip_serializing_if = "is_zero_time")]
     pub occurrence: Timestamp,
+    /// For such a change to one occurrence: the server's mark of the version of the series it was
+    /// made to ([`Origin::change_key`] of the series), which a server that keeps one checks.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The owner said yes to the mail this makes the server send: invitations to a new meeting,
     /// an update or a cancellation to the people invited, an answer to the organizer. A change
     /// that would make the server write to anybody is not sent without it.
@@ -795,6 +843,11 @@ pub struct EventOp {
     /// What the server calls the event, for a change or a deletion.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub remote: String,
+    /// The server's mark of the version of the event the change was made to
+    /// ([`Origin::change_key`]), for a change, a deletion or an answer: a server that keeps one
+    /// (Exchange Web Services) takes the change only while it still has that version.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The mark a new event is made with ([`EventChange::token`]).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub token: String,
@@ -815,7 +868,10 @@ pub struct EventOp {
     /// off, with `comment` for them to read, rather than just deleted.
     #[serde(skip_serializing_if = "is_false")]
     pub cancel: bool,
-    /// For an answer: what it is, and whether the organizer is told (with `comment`).
+    /// For an answer: what it is, and whether the organizer is told (with `comment`). For a new
+    /// event, a change or a deletion: the owner said yes to the mail it makes the server send to
+    /// the people invited ([`EventChange::send`]); a server that is told whether to send it
+    /// (Exchange Web Services) sends nothing without it.
     #[serde(skip_serializing_if = "is_no_response")]
     pub response: Response,
     #[serde(skip_serializing_if = "is_false")]
@@ -832,12 +888,17 @@ pub struct EventOp {
     /// organizes it. A server may write to them for any change of it.
     #[serde(skip_serializing_if = "is_false")]
     pub meeting: bool,
+    /// How many times it was tried before and didn't come back done: a new event may be on the
+    /// server already (the answer to its making lost), and is looked for before it is made again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tries: u32,
 }
 
 impl EventOp {
     /// Cut to size, as everything from outside is: an id that can't be one is none.
     pub fn tidy(&mut self) {
         self.remote = key(&self.remote);
+        self.change_key = key(&self.change_key);
         self.token = mark(&self.token);
         self.series = key(&self.series);
         self.calendar = key(&self.calendar);
@@ -956,6 +1017,11 @@ pub struct EventOutcome {
     /// changed, and took the rest of the change without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_times: Option<bool>,
+    /// For a change this account made to a series (or to one day of it) that was done: the
+    /// series' version on the server once this change was made, when the server said it. What
+    /// else waits to be done to that series, made to the version before, is then made to it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub series_key: String,
 }
 
 impl EventOutcome {
@@ -964,6 +1030,7 @@ impl EventOutcome {
         self.op.tidy();
         self.remote = key(&self.remote);
         self.change_key = key(&self.change_key);
+        self.series_key = key(&self.series_key);
         self.uid = line(&self.uid, MAX_KEY);
         self.error = line(&self.error, MAX_WHY);
         self.join_url = OnlineMeeting::clean_link(&self.join_url).unwrap_or_default();
@@ -1709,7 +1776,7 @@ pub(crate) fn text(text: &str, max: usize) -> String {
 
 /// An e-mail address from outside, or nothing when it isn't one (a server may name people of its
 /// own directory in other ways).
-fn mailbox(email: &str) -> String {
+pub(crate) fn mailbox(email: &str) -> String {
     let email = email.trim();
     let shaped = email.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'));
     let plain = email.len() <= 254 && !email.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>' | ',' | ';' | '"'));

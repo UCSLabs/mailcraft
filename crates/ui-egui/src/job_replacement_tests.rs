@@ -222,7 +222,7 @@ fn new_mail(account: Id, email: &str) -> GraphMailResult {
 }
 
 fn sent(message: Id) -> SendDone {
-    SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: String::new() }
+    SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() }
 }
 
 /// The open mailbox, as its file has it.
@@ -295,7 +295,7 @@ fn row(kind: JobKind, way: Way) {
     }
     assert!(app.job_running(kind), "{kind:?}: the job is under way");
     // B takes A's place.
-    app.session.replace_mailbox(twin);
+    app.session.replace_mailbox(twin, None);
     let before = bytes(&app);
     let writes = store.writes();
     if way == Way::Frame {
@@ -604,12 +604,12 @@ fn send_row(protocol: Sends, lost: Lost) {
     let (mut app, hosts) = match lost {
         Lost::Replaced => {
             // Another mailbox is opened; the run's answer ("sent") comes, and is let go of.
-            app.session.replace_mailbox(Mailbox::with_local_account("", ""));
+            app.session.replace_mailbox(Mailbox::with_local_account("", ""), None);
             app.drop_secrets_if_replaced();
             answer(message);
             poll_run(&mut app);
             // The old file is opened again, and its servers confirmed.
-            app.session.replace_mailbox(on_disk);
+            app.session.replace_mailbox(on_disk, app.session.path.clone());
             app.drop_secrets_if_replaced();
             let _ = app.confirm_servers();
             (app, hosts)
@@ -932,5 +932,33 @@ fn a_send_waits_for_the_saver_to_write_its_mark() {
             let (going, _) = handed(&hosts, Sends::Imap);
             assert_eq!(going, [message], "handed over once the mark is written");
         }
+    }
+}
+
+/// A browser tab whose stored mailbox isn't kept (held, or behind another tab) sends nothing: the
+/// mark that it may have gone couldn't be kept either. Asked before anything is marked, so a
+/// retry whose messages are already marked can't slip past. Kept as usual, the same send goes.
+#[test]
+fn a_tab_that_keeps_nothing_in_the_browser_sends_nothing() {
+    use crate::opening::StoredState;
+    for (state, goes) in [(StoredState::Kept, true), (StoredState::Behind, false), (StoredState::Held, false)] {
+        let (mut app, ids, hosts, _store) = window();
+        app.services.persist = Some(Box::new(|_: &[u8]| Ok(())));
+        app.services.stored_state = Some(Box::new(move || state));
+        app.autosave = true;
+        let message = queued(&mut app, ids.imap, "Signed contract");
+        let r = app.run("ui.sync", json!({"account": ids.imap}));
+        let going = hosts.sync.lock().unwrap().pop().map(|(request, _)| request.outbox.iter().map(|m| m.id).collect::<Vec<_>>());
+        if goes {
+            assert_eq!(going, Some(vec![message]), "kept, it goes ({r:?})");
+            continue;
+        }
+        assert!(going.is_none_or(|going| !going.contains(&message)), "{state:?}: not handed to the server ({r:?})");
+        assert!(!app.session.mailbox.message(message).unwrap().sending, "{state:?}: nothing marked");
+        // Already marked (a retry): still nothing goes.
+        app.session.mailbox.message_mut(message).unwrap().sending = true;
+        let _ = app.run("ui.sync", json!({"account": ids.imap}));
+        let going = hosts.sync.lock().unwrap().pop().map(|(request, _)| request.outbox.iter().map(|m| m.id).collect::<Vec<_>>());
+        assert!(going.is_none_or(|going| !going.contains(&message)), "{state:?}: a retry goes nowhere either");
     }
 }

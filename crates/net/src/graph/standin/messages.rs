@@ -43,6 +43,7 @@ use super::{Answer, Asked, Refusal, State, bad, not_found, refuse, stamp};
 pub(super) const PROPERTIES: &[&str] = &[
     "id",
     "receivedDateTime",
+    "createdDateTime",
     "sentDateTime",
     "subject",
     "from",
@@ -132,6 +133,7 @@ impl Message {
         let mut all = json!({
             "id": shown(&self.id, immutable),
             "receivedDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
+            "createdDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
             "sentDateTime": format!("{}Z", stamp(self.received.saturating_sub(30)).trim_end_matches(".0000000")),
             "subject": self.subject,
             "from": address(&self.from),
@@ -203,12 +205,13 @@ impl Message {
         }
         let date = mailcraft_time::DateTime::from_timestamp(self.received, 0);
         format!(
-            "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}\r\n",
+            "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\n{}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}\r\n",
             self.from,
             self.to.join(", "),
             self.subject,
             date.iso(),
             self.internet_id,
+            super::drafts::thread_headers(self),
             self.preview
         )
     }
@@ -316,11 +319,18 @@ pub struct Mail {
     pub foreign_next: bool,
     /// The top of every folder's delta is refused (`400 ErrorInvalidRequest`), whatever it asks.
     pub refuse_delta: bool,
+    /// A new message written with the property behind `In-Reply-To` or `References` is refused
+    /// (`400 ErrorInvalidProperty`), as Exchange might one day (#1814).
+    pub refuse_thread_properties: bool,
     /// A change of nothing but a message's read state comes in the next round as its id and
     /// `isRead` alone, as Exchange Online reports one (see the top of this file).
     pub read_alone: bool,
     /// Uploads of large attachments under way, by the token of their address ([`super::drafts`]).
     pub(super) uploads: HashMap<String, super::drafts::Upload>,
+    /// The ids of messages taken away with `permanentDelete` (not kept recoverable).
+    pub purged: Vec<String>,
+    /// `permanentDelete` is refused (`403`), as a mailbox that doesn't offer it does.
+    pub no_permanent_delete: bool,
 }
 
 impl Mail {

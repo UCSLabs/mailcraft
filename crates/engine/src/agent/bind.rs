@@ -25,7 +25,7 @@
 //! refused, never asked about ([`super::check`]).
 
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, Hasher, RandomState};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::Arc;
 
 use mailcraft_model::{Id, Message, Rule};
@@ -104,7 +104,7 @@ pub fn object(id: &str) -> Option<Object> {
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
-        "people.delete" | "people.merge" | "people.categorize" => Contact,
+        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
@@ -120,6 +120,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.davOff"
         | "account.graphSwitch"
         | "account.addSharedMailbox"
+        | "account.archive.hide"
+        | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
         | "account.thinOffline"
@@ -146,9 +148,9 @@ pub fn object(id: &str) -> Option<Object> {
         | "junk.add"
         | "junk.remove"
         | "junk.list" => Account,
-        "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" => Rule,
+        "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" | "rules.edit" => Rule,
         _ if id.starts_with("signature.") => Signature,
-        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" => Compose,
+        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
         "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,
@@ -156,6 +158,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sync.offline"
         | "sync.waitBeforeSending"
         | "ui.downloadPicturesAutomatically"
+        | "ui.downloadPicturesFromContacts"
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
@@ -172,7 +175,11 @@ pub fn object(id: &str) -> Option<Object> {
         | "view.timeZone"
         // The Public keys kept (File › Options › Security, #30): the question names the key.
         | "keys.import"
-        | "keys.remove" => Options,
+        | "keys.remove"
+        // The custom dictionary (File › Options › Spelling).
+        | "ui.dictionary.add"
+        | "ui.dictionary.remove"
+        | "ui.dictionary.list" => Options,
         _ => return None,
     })
 }
@@ -227,6 +234,10 @@ pub struct Shown {
     /// The calendar items (or the one event a legacy one-event command names) and the destination
     /// state, independent of unrelated UI selection.
     pinned: Option<Pinned>,
+    /// For a send: how the message would be Encrypted (form, keys, recipients) or not, as a digest
+    /// keyed for this question alone. A key removed or replaced since the question changes it
+    /// without changing the message, and the yes is then for another send (CodeRabbit on #1116).
+    encryption: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -338,6 +349,7 @@ impl Shown {
         if shape.is_some() && pinned.is_none() {
             return None;
         }
+        let encryption = encryption(&keys, s, id, params);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -350,6 +362,7 @@ impl Shown {
             people: people(s, id, object, params),
             dav,
             pinned,
+            encryption,
         })
     }
 
@@ -388,6 +401,11 @@ impl Shown {
         }
         if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
             return changed();
+        }
+        if encryption(&self.keys, s, id, params) != self.encryption {
+            return Err(format!(
+                "how the message `{id}` would send is Encrypted has changed since the owner was asked (a recipient's key was added, removed or replaced): nothing was done. Ask the owner again"
+            ));
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
@@ -836,6 +854,41 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
             }
             out.write_u8(u8::from(dav.separate_password));
         }
+    }
+    out.finish()
+}
+
+/// How the message a send names would be Encrypted, as one number keyed by `keys`; 0 for any other
+/// command.
+fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
+    if !matches!(id, "compose.send" | "compose.sendLater") {
+        return 0;
+    }
+    let mut out = keys.build_hasher();
+    use crate::cmd::encrypting::Will;
+    let Some(c) = s.compose_named(params) else {
+        out.write_u8(0);
+        return out.finish();
+    };
+    // (What tells one outcome from another: the form and each recipient's key by fingerprint, not
+    // the keys' bytes.)
+    match crate::cmd::encrypting::will_encrypt(s, c) {
+        Will::Clear => out.write_u8(1),
+        Will::ClearBecause { addresses } => (2u8, addresses).hash(&mut out),
+        Will::Encrypted { to, unverified, blind } => {
+            (3u8, to.format as u8, &to.own_address, unverified, blind).hash(&mut out);
+            for r in &to.recipients {
+                (&r.address, &r.fingerprint, r.own).hash(&mut out);
+            }
+        }
+        Will::Missing { format, addresses } => (4u8, format as u8, addresses).hash(&mut out),
+        Will::Conflict { format, conflicts } => {
+            (5u8, format as u8).hash(&mut out);
+            for k in &conflicts {
+                k.address.hash(&mut out);
+            }
+        }
+        Will::Refused(why) => (6u8, why).hash(&mut out),
     }
     out.finish()
 }
