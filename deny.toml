@@ -43,6 +43,13 @@ ignore = [
     # stable and set no target-cpu, so that backend is never in them. The fix is 5.1; look again
     # when rPGP moves to ed25519-dalek 3 / curve25519-dalek 5.
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek AVX-512 backend bug; 4.x uses that backend only on nightly, and MailCraft builds on stable; drop when rPGP moves to curve25519-dalek 5.1" },
+    # 2026-12-03: dragging a message out of the window (#2306) uses the `drag` crate on Windows
+    # only. Its Linux side depends on the GTK 3 bindings, which bring proc-macro-error (through
+    # glib-macros and gtk3-macros). Cargo.lock lists every platform, so deny sees them; they are
+    # never compiled or run in a Windows build. No library starts a drag out of a winit window on
+    # Linux or macOS without GTK, and writing one here needs `unsafe`, which is forbidden. Look
+    # again when `drag` supports winit on Linux or drops GTK.
+    { id = "RUSTSEC-2024-0370", reason = "proc-macro-error unmaintained; reached only through glib-macros and gtk3-macros, the GTK 3 side of `drag`, which is used on Windows only: in Cargo.lock, never built or run; revisit when `drag` supports winit on Linux or drops GTK" },
 ]
 
 [licenses]

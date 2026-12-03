@@ -18128,6 +18128,12 @@ msgid "Some characters in this message couldn't be read: the sender's program di
 msgstr "Nie udało się odczytać niektórych znaków w tej wiadomości: program nadawcy nie podał poprawnie, jak je zapisano."
 
 #. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
+msgstr "Nie udało się przeciągnąć niektórych wiadomości poza okno: tych, które nie są w całości pobrane, oraz wszystkich po pierwszych 20. Zapisz je poleceniem Zapisz wiadomość jako."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."

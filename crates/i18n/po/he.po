@@ -18097,6 +18097,12 @@ msgid "Some characters in this message couldn't be read: the sender's program di
 msgstr "לא ניתן היה לקרוא חלק מהתווים בהודעה זו: התוכנה של השולח לא ציינה כראוי את קידוד הכתיבה שלהם."
 
 #. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
+msgstr "לא ניתן היה לגרור חלק מההודעות אל מחוץ לחלון: אלה שלא הורדו במלואן וכל מה שמעבר ל-20 הראשונות. שמרו אותן באמצעות שמירת הודעה בשם."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."

@@ -18098,6 +18098,12 @@ msgid "Some characters in this message couldn't be read: the sender's program di
 msgstr "ამ წერილის ზოგიერთი სიმბოლო ვერ წაიკითხა: გამგზავნის პროგრამამ სწორად არ მიუთითა, როგორ იყო ისინი ჩაწერილი."
 
 #. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
+msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."

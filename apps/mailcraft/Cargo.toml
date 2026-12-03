@@ -148,6 +148,10 @@ windows-native-keyring-store = "1.1"
 # updates itself), an organisation's policy that turns updating off (`install.rs`, `updater.rs`), and
 # the system's ANSI code page, for the names in recent-file shortcuts (`recent_attachments.rs`).
 winreg = "0.56"
+# A message dragged out of the window and dropped on the desktop or a folder becomes an `.eml`
+# there (`drag_out.rs`, #2306): Windows' OLE drag source needs `unsafe`, which this program forbids,
+# so it stays in this Apache-2.0 OR MIT wrapper (CrabNebula's). Windows only for now.
+drag = "2.1"
 # Desktop alerts as toasts (`alerts.rs`): Windows.UI.Notifications and the XML they are made of.
 # Already in the tree (the GUI stack's), the same version; only these features are added.
 # S/MIME keys in the owner's certificate store (`key_holders/windows_store.rs`, #30): the Windows
