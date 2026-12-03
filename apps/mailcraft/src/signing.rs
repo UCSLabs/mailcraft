@@ -49,6 +49,26 @@ const EXPORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// What gpg-agent's pinentry says when it asks for a passphrase or a PIN to sign.
 pub(crate) const PINENTRY_TEXT: &str = "MailCraft is adding a Digital signature to a message you are sending.";
 
+/// Why a message wasn't made as it is to go: it couldn't be Digitally signed, or it couldn't be
+/// Encrypted ([`crate::encrypting`]). Held in the Outbox with that said.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Refused {
+    pub(crate) why: String,
+    pub(crate) encrypting: bool,
+}
+
+impl From<String> for Refused {
+    fn from(why: String) -> Refused {
+        Refused { why, encrypting: false }
+    }
+}
+
+impl From<&str> for Refused {
+    fn from(why: &str) -> Refused {
+        Refused::from(why.to_string())
+    }
+}
+
 /// The host of signing for the whole program (the window's keys and PIN questions).
 pub(crate) fn host() -> Arc<Host> {
     static HOST: OnceLock<Arc<Host>> = OnceLock::new();
@@ -138,7 +158,7 @@ fn now() -> i64 {
 }
 
 /// [`sign`] by the program's own host, now.
-pub(crate) fn sign_now(m: &mut Message) -> Result<(), String> {
+pub(crate) fn sign_now(m: &mut Message) -> Result<(), Refused> {
     sign(&host(), m, now())
 }
 
@@ -150,7 +170,7 @@ pub(crate) fn sign_now(m: &mut Message) -> Result<(), String> {
 /// after it, whose answers would be lost and the messages sent again at the next run.
 pub(crate) fn signed_run(
     mut request: SyncRequest,
-    sign: &dyn Fn(&mut Message) -> Result<(), String>,
+    sign: &dyn Fn(&mut Message) -> Result<(), Refused>,
     stopped: &dyn Fn() -> bool,
     run: impl FnOnce(&SyncRequest, &mut dyn FnMut(SyncResult)),
     deliver: &mut dyn FnMut(SyncResult) -> bool,
@@ -192,7 +212,14 @@ pub(crate) fn held_sends(unsigned: Vec<Unsigned>) -> Vec<SendDone> {
         .into_iter()
         .map(|u| SendDone {
             message: u.message,
-            outcome: SendOutcome::Held { lost: false, why: mailcraft_model::signing::held_unsigned(&u.why) },
+            outcome: SendOutcome::Held {
+                lost: false,
+                why: if u.encrypting {
+                    mailcraft_model::encrypting::held_unencrypted(&u.why)
+                } else {
+                    mailcraft_model::signing::held_unsigned(&u.why)
+                },
+            },
             ..SendDone::default()
         })
         .collect()
@@ -203,18 +230,18 @@ pub(crate) fn held_sends(unsigned: Vec<Unsigned>) -> Vec<SendDone> {
 /// signed is taken out of the run unsaid, and waits in the Outbox as it was, for the next run.
 pub(crate) fn sign_outbox_with(
     outbox: &mut Vec<Message>,
-    sign: &dyn Fn(&mut Message) -> Result<(), String>,
+    sign: &dyn Fn(&mut Message) -> Result<(), Refused>,
     stopped: &dyn Fn() -> bool,
 ) -> Vec<Unsigned> {
     let mut unsigned = Vec::new();
     outbox.retain_mut(|m| {
-        if m.sign_with.is_some() && stopped() {
+        if (m.sign_with.is_some() || m.encrypt_with.is_some()) && stopped() {
             return false;
         }
         match sign(m) {
             Ok(()) => true,
-            Err(why) => {
-                unsigned.push(Unsigned { message: m.id, why });
+            Err(Refused { why, encrypting }) => {
+                unsigned.push(Unsigned { message: m.id, why, encrypting });
                 false
             }
         }
@@ -225,19 +252,19 @@ pub(crate) fn sign_outbox_with(
 /// [`sign_outbox_with`] for the sends of a run that sends each message as its own bytes.
 pub(crate) fn sign_sends_with(
     sends: &mut Vec<SendUp>,
-    sign: &dyn Fn(&mut Message) -> Result<(), String>,
+    sign: &dyn Fn(&mut Message) -> Result<(), Refused>,
     stopped: &dyn Fn() -> bool,
 ) -> Vec<Unsigned> {
     let mut unsigned = Vec::new();
     sends.retain_mut(|send| {
         let Some(m) = send.mime.as_deref_mut() else { return true };
-        if m.sign_with.is_some() && stopped() {
+        if (m.sign_with.is_some() || m.encrypt_with.is_some()) && stopped() {
             return false;
         }
         match sign(m) {
             Ok(()) => true,
-            Err(why) => {
-                unsigned.push(Unsigned { message: send.message, why });
+            Err(Refused { why, encrypting }) => {
+                unsigned.push(Unsigned { message: send.message, why, encrypting });
                 false
             }
         }
@@ -245,10 +272,18 @@ pub(crate) fn sign_sends_with(
     unsigned
 }
 
+/// Make `m` as it goes: Digitally signed when it is to be, and then Encrypted when it is to be
+/// (the signed part goes inside, RFC 8551 §3.6). One that can't be either way is said, and never
+/// goes in a weaker form.
+fn sign(host: &Host, m: &mut Message, now: i64) -> Result<(), Refused> {
+    sign_part(host, m, now).map_err(Refused::from)?;
+    crate::encrypting::encrypt(m, now).map_err(|why| Refused { why, encrypting: true })
+}
+
 /// Sign `m` when it is to be signed: its body becomes the `multipart/signed` it goes as, made
 /// now from the message as it is (whatever bytes it held before, a signature by someone else
 /// among them, are let go of). Why not, in words, when it can't be.
-pub(crate) fn sign(host: &Host, m: &mut Message, now: i64) -> Result<(), String> {
+pub(crate) fn sign_part(host: &Host, m: &mut Message, now: i64) -> Result<(), String> {
     sign_by(m, &|key, entity| match key.format {
         SignatureFormat::Smime => {
             let (signature, micalg) = smime(host, entity, key, now)?;
@@ -264,7 +299,7 @@ pub(crate) fn sign(host: &Host, m: &mut Message, now: i64) -> Result<(), String>
 /// What signs an entity with a key: the kind of signature, its `micalg` and the signature.
 pub(crate) type Signer<'a> = dyn Fn(&SigningKey, &[u8]) -> Result<(mailcraft_mime::SignatureKind, &'static str, Vec<u8>), String> + 'a;
 
-/// [`sign`] with `signer` making the signature over the entity: everything else is the send's
+/// [`sign_part`] with `signer` making the signature over the entity: everything else is the send's
 /// own (the tests hand it a key holder of their own).
 pub(crate) fn sign_by(m: &mut Message, signer: &Signer<'_>) -> Result<(), String> {
     let Some(key) = m.sign_with.clone() else { return Ok(()) };

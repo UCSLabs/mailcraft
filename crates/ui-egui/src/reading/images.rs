@@ -310,6 +310,15 @@ impl Pictures {
         self.remote.get(url).map(|entry| &entry.state)
     }
 
+    /// The pictures from the web that have come, by their address (a print takes them as they
+    /// are: nothing is fetched to print).
+    pub fn remote_ready(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.remote.iter().filter_map(|(url, entry)| match &entry.state {
+            Remote::Ready(data) => Some((url.as_ref(), data)),
+            Remote::Failed(_) => None,
+        })
+    }
+
     /// Forget what became of the picture at `url` when it failed, so that it is asked for
     /// again; whether there was such a failure to forget.
     pub fn forget_failure(&mut self, url: &str) -> bool {

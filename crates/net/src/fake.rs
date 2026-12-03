@@ -359,6 +359,14 @@ pub(crate) struct ImapWorld {
     pub(crate) gmail_labels: Vec<(String, u32, String)>,
     /// Don't know STATUS: answer BAD to it, as a very old server would.
     pub(crate) no_status: bool,
+    /// Say nothing more, and keep the connection open, when more than this many STATUS commands
+    /// come at once (#2160).
+    pub(crate) stall_on_status_over: Option<usize>,
+    /// Most connections open at once; one more is told BYE.
+    pub(crate) max_sessions: Option<usize>,
+    pub(crate) open_sessions: usize,
+    /// The most STATUS commands that came at once (the one read and those waiting behind it).
+    pub(crate) status_at_once: usize,
     /// Know IDLE (RFC 2177), and say so. While a client idles, every line in `idle_events` is
     /// sent to it, once, as the server's own news (`* 3 EXISTS`).
     pub(crate) idle: bool,
@@ -375,6 +383,9 @@ pub(crate) struct ImapWorld {
     pub(crate) subscribed: Vec<String>,
     /// Personal IMAP namespace `(prefix, delimiter)` to advertise via `NAMESPACE`.
     pub(crate) namespace: Option<(String, String)>,
+    /// What follows the personal namespace in the `NAMESPACE` answer: the other users' and the
+    /// shared namespaces as they stand (`(("shared/" "/")) NIL`); empty for `NIL NIL`.
+    pub(crate) namespace_others: String,
     /// Every line received.
     pub(crate) log: Vec<String>,
     pub(crate) connections: usize,
@@ -577,13 +588,31 @@ fn quote(name: &str) -> String {
 /// What a server that behaves as Gmail does adds to a message's UID for its `X-GM-MSGID`.
 pub(crate) const GMAIL_IDS: u64 = 1_500_000_000_000_000_000;
 
+/// Frees the session's place (see `max_sessions`) however the connection ends.
+struct SessionEnd(Arc<Mutex<ImapWorld>>);
+
+impl Drop for SessionEnd {
+    fn drop(&mut self) {
+        if let Ok(mut world) = self.0.lock() {
+            world.open_sessions = world.open_sessions.saturating_sub(1);
+        }
+    }
+}
+
 fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
     let socket = stream.try_clone().ok();
-    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::new(Box::new(stream));
+    // Big enough to hold a whole pipelined batch the client wrote at once (see the STATUS count below).
+    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::with_capacity(1 << 20, Box::new(stream));
     let mut secured = false;
     let (greeting, barrier) = {
         let mut world = shared.lock().unwrap();
         world.connections += 1;
+        if world.max_sessions.is_some_and(|most| world.open_sessions >= most) {
+            drop(world);
+            let _ = reader.get_mut().write_all(b"* BYE too many sessions\r\n");
+            return;
+        }
+        world.open_sessions += 1;
         // STARTTLS is only told to those who ask.
         let barrier = (world.connections > 1).then(|| world.greeting_barrier_after_first.clone()).flatten();
         (format!("* OK [CAPABILITY {}] fake ready\r\n", world.capabilities(false).replace(" STARTTLS", "")), barrier)
@@ -591,6 +620,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
     if let Some(barrier) = barrier {
         barrier.wait();
     }
+    let _session = SessionEnd(shared.clone());
     let _ = reader.get_mut().write_all(greeting.as_bytes());
     let mut signed_in = false;
     let mut open: Option<usize> = None;
@@ -604,6 +634,21 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
         let mut reply = Vec::new();
         if world.hang_up_on.as_ref().is_some_and(|text| line.contains(text.as_str())) {
             return;
+        }
+        if verb.eq_ignore_ascii_case("STATUS") {
+            // The client writes a batch in one piece and the buffer (see its size above) holds it
+            // whole. No read timeouts to wait for the rest: a socket that timed out is not safe to
+            // read on Windows.
+            let waiting = String::from_utf8_lossy(reader.buffer())
+                .lines()
+                .filter(|l| l.split(' ').nth(1).is_some_and(|v| v.eq_ignore_ascii_case("STATUS")))
+                .count();
+            world.status_at_once = world.status_at_once.max(waiting + 1);
+            if world.stall_on_status_over.is_some_and(|most| waiting + 1 > most) {
+                drop(world);
+                while read_line(&mut reader).is_some() {}
+                return;
+            }
         }
         if world.stall_on.as_ref().is_some_and(|text| line.contains(text.as_str())) {
             drop(world);
@@ -632,7 +677,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             "CAPABILITY" => reply.extend(format!("* CAPABILITY {}\r\n{tag} OK done\r\n", world.capabilities(secured)).bytes()),
             "NAMESPACE" => {
                 if let Some((prefix, delimiter)) = &world.namespace {
-                    reply.extend(format!("* NAMESPACE ((\"{prefix}\" \"{delimiter}\")) NIL NIL\r\n{tag} OK done\r\n").bytes());
+                    let others = if world.namespace_others.is_empty() { "NIL NIL" } else { world.namespace_others.as_str() };
+                    reply.extend(format!("* NAMESPACE ((\"{prefix}\" \"{delimiter}\")) {others}\r\n{tag} OK done\r\n").bytes());
                 } else {
                     reply.extend(format!("{tag} BAD not offered\r\n").bytes());
                 }

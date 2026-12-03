@@ -584,7 +584,7 @@ fn pressed(ui: &Ui, command: &'static str) -> &'static str {
 fn home_mail(app: &MailApp) -> Tab {
     // Junk ▾: Block Sender, Never Block…, Not Junk and Junk E-mail Options (#504).
     let junk = Item::small_menu("junk", "junk", "Junk", "Junk", Menu::Junk);
-    let pinned = app.session.focused_message().is_some_and(|m| m.pinned);
+    let pinned = app.session.reading_message().is_some_and(|m| m.pinned);
     Tab::of(vec![
         g(
             "New",
@@ -1033,10 +1033,20 @@ fn options(app: &MailApp) -> Tab {
     let delayed = crate::send_later::delay_is_on(app);
     let sign = compose
         .is_some_and(|c| app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)));
+    // Encrypt is on when the owner turned it on for the message, else when the account encrypts
+    // what it can (#30 R16).
+    let encrypt = compose.is_some_and(|c| {
+        c.encrypt.unwrap_or_else(|| {
+            app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.encryption.when_possible)
+        })
+    });
     Tab::of(vec![
         g(
             "Encrypt",
-            vec![Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1), Item::pending("compose.encrypt", "Encrypt", 0)],
+            vec![
+                Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1),
+                Item::big("lock", "Encrypt", "compose.encrypt", no()).checked(encrypt).at(0, 1),
+            ],
         ),
         g(
             "Tracking",
@@ -1788,7 +1798,8 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
         Menu::RecentAttachments => crate::recent_attachments::contents(ui, app),
         Menu::NewItems => new_items(ui, app),
         Menu::MoveMessages => {
-            if app.session.sel.messages.is_empty() {
+            // A collapsed group's row stands for no message, so it is as good as none (#929).
+            if app.session.sel.messages.is_empty() || app.session.on_collapsed_group() {
                 ui.label(tl!("Select a message first"));
                 return;
             }
@@ -1810,7 +1821,9 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             });
         }
         Menu::Rules => {
-            if !app.session.sel.messages.is_empty() {
+            // The sender is the one of the message being read, which a collapsed group's row is
+            // not (#929): the item would open the dialog with nothing to build a rule from.
+            if app.session.reading().is_some() {
                 // A shared mailbox's rules are its own, which this version doesn't make: one for
                 // the owner's account would move the owner's own mail into the shared mailbox.
                 let mb = &app.session.mailbox;
@@ -1997,6 +2010,9 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             ui.separator();
             let one = app.session.prefs.one_line;
             mi_check(ui, app, "Single Line", one, "view.oneLine", json!({"value": !one}));
+            // Outlook's Single view: a heading for each column (#344).
+            let columns = app.session.prefs.columns.enabled;
+            mi_check(ui, app, "Columns", columns, "view.columns", json!({"enabled": !columns}));
         }
         // Tasks and People have their own arrangements.
         Menu::ArrangeBy if app.session.view.module == Module::Tasks => {
@@ -2019,6 +2035,13 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             ui.separator();
             let groups = app.session.prefs.show_groups;
             mi_check(ui, app, "Show in Groups", groups, "view.groups", json!({"value": !groups}));
+            // (#929: older mail by month and year, and the groups collapsed or expanded.)
+            let by_month = app.session.prefs.older_by_month;
+            mi_check(ui, app, "Older Mail by Month and Year", by_month, "view.olderByMonth", json!({"value": !by_month}));
+            mi(ui, app, "Collapse This Group", "view.collapseGroup", json!({}));
+            mi(ui, app, "Expand This Group", "view.expandGroup", json!({}));
+            mi(ui, app, "Collapse All Groups", "view.collapseAllGroups", json!({}));
+            mi(ui, app, "Expand All Groups", "view.expandAllGroups", json!({}));
         }
         Menu::Theme => {
             let theme = app.ui.theme;

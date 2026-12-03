@@ -37,6 +37,7 @@ mailcraft-smime = { path = "../crates/smime" }
 mailcraft-spell = { path = "../crates/spell" }
 mailcraft-tnef = { path = "../crates/tnef" }
 mailcraft-vcard = { path = "../crates/vcard" }
+mailcraft-zimbra = { path = "../crates/zimbra" }
 # What an Encrypted message opens to is overwritten when dropped (`smime_decrypt`).
 zeroize = "1"
 
@@ -284,6 +285,13 @@ bench = false
 [[bin]]
 name = "spell"
 path = "fuzz_targets/spell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zimbra"
+path = "fuzz_targets/zimbra.rs"
 test = false
 doc = false
 bench = false

@@ -701,89 +701,39 @@ const FALLBACK_FONTS_CAP: u64 = 64 * 1024 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
 const FALLBACK_FONTS_MAX: usize = 8;
 
-/// How deep into each fonts folder, and through how many of its entries, the fallback faces are
-/// looked for: the folders are the system's, but a link may lead anywhere. Each folder has its
-/// own count, so that a crowded folder of the owner's doesn't keep the system's from being read.
-/// (The same walk finds the fonts a message may be drawn in, `font_index.rs`.)
+#[cfg(all(not(windows), not(target_arch = "wasm32")))]
+pub(crate) use mailcraft_engine::system_fonts::font_dirs;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const FONT_DIR_DEPTH: usize = 4;
+pub use mailcraft_engine::system_fonts::{FALLBACK_FACES, GEORGIAN_FACES};
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const FONT_DIR_ENTRIES: usize = 20_000;
+pub(crate) use mailcraft_engine::system_fonts::{FONT_DIR_DEPTH, FONT_DIR_ENTRIES, find_font_files};
 
-/// The system faces that draw the scripts the bundled fonts lack (#217, #452), by the names of
-/// their files: one group for each script, its faces best first, and the first that is there and
-/// readable is used. A face that covers a later group too is read once.
+/// The system's Japanese face, by the name of its file, best first (#1870). The first group of
+/// [`FALLBACK_FACES`] starts with a Chinese face, which draws the kanji Japanese shares with
+/// Chinese in their Chinese shapes; when the interface is in Japanese, this face goes in front of
+/// it ([`prefer_japanese`]). It is read only then, and only once, at most [`FALLBACK_FONT_CAP`]
+/// bytes and apart from the fallbacks' own count and total.
+///
+/// On Windows MS Gothic comes first: egui 0.37 centres a fallback face's row in the first font's
+/// (emilk/egui#8802), and a face with a line gap rides high; MS Gothic has none and sits on the
+/// line, Meiryo is about half a pixel off, and Yu Gothic, with its half an em, about 3 px (#1870).
+/// An egui with emilk/egui#8804 puts every face on the first font's baseline, whatever its line
+/// gap, and the order can be looked at again then.
 #[cfg(windows)]
-pub const FALLBACK_FACES: &[&[&str]] = &[
-    // Chinese and Japanese (Microsoft YaHei, Yu Gothic, Meiryo, SimSun), then Korean (Malgun Gothic).
-    &["msyh.ttc", "YuGothR.ttc", "meiryo.ttc", "simsun.ttc"],
-    &["malgun.ttf", "gulim.ttc"],
-    // Segoe UI has Hebrew and Arabic; Thai and the scripts of India come from these.
-    &["LeelawUI.ttf", "leelawad.ttf", "tahoma.ttf"],
-    &["Nirmala.ttf", "mangal.ttf"],
-    GEORGIAN_FACES,
-    // A broad last resort, for when Segoe UI isn't there: Arial has Hebrew and Arabic.
-    &["arial.ttf"],
-];
+pub const JAPANESE_FACES: &[&str] = &["msgothic.ttc", "meiryo.ttc", "YuGothR.ttc"];
 
-/// Georgian (#1010): Sylfaen, the system's Georgian face since Windows XP, then Segoe UI.
-#[cfg(windows)]
-pub const GEORGIAN_FACES: &[&str] = &["sylfaen.ttf", "segoeui.ttf"];
-
-/// As on Windows, the faces macOS keeps in its fonts folders (`/System/Library/Fonts` and its
-/// `Supplemental`). PingFang is no longer among them on recent systems, so it comes last; Arial
-/// Unicode, with Chinese, Japanese, Korean, Hebrew, Arabic, Thai and Devanagari in one face, stands
-/// behind each script's own face.
+/// Hiragino Sans W3, under the name macOS gives its file: with the voiced marks apart (NFD), as
+/// the system's fonts folder has it, then joined (NFC), as a copy elsewhere may have it.
 #[cfg(target_os = "macos")]
-pub const FALLBACK_FACES: &[&[&str]] = &[
-    &["Hiragino Sans GB.ttc", "STHeiti Light.ttc", "STHeiti Medium.ttc", "Arial Unicode.ttf", "PingFang.ttc"],
-    &["AppleSDGothicNeo.ttc", "AppleGothic.ttf", "Arial Unicode.ttf"],
-    &["SFHebrew.ttf", "ArialHB.ttc", "Arial Unicode.ttf"],
-    &["GeezaPro.ttc", "Arial Unicode.ttf"],
-    &["Thonburi.ttc", "Arial Unicode.ttf"],
-    &["Kohinoor.ttc", "DevanagariMT.ttc", "Arial Unicode.ttf"],
-    GEORGIAN_FACES,
+pub const JAPANESE_FACES: &[&str] = &[
+    "\u{30d2}\u{30e9}\u{30ad}\u{3099}\u{30ce}\u{89d2}\u{30b3}\u{3099}\u{30b7}\u{30c3}\u{30af} W3.ttc",
+    "\u{30d2}\u{30e9}\u{30ae}\u{30ce}\u{89d2}\u{30b4}\u{30b7}\u{30c3}\u{30af} W3.ttc",
 ];
 
-/// Georgian (#1010): Apple's own face (`SFGeorgian.ttf`, macOS 11 and later), then a Noto face the
-/// owner installed, then Arial Unicode, which has Mkhedruli alone.
-#[cfg(target_os = "macos")]
-pub const GEORGIAN_FACES: &[&str] = &["SFGeorgian.ttf", "NotoSansGeorgian-Regular.ttf", "Arial Unicode.ttf"];
-
-/// As on Windows, the faces the free desktops' packages install (Noto, Source Han, WenQuanYi,
-/// Nanum, DejaVu), in any of their fonts folders.
+/// Noto Sans CJK's and Source Han Sans's Japanese faces. (The first face of `NotoSansCJK-Regular.ttc`,
+/// first of [`FALLBACK_FACES`], is its Japanese one already.)
 #[cfg(all(not(windows), not(target_os = "macos"), not(target_arch = "wasm32")))]
-pub const FALLBACK_FACES: &[&[&str]] = &[
-    &[
-        "NotoSansCJK-Regular.ttc",
-        "NotoSansCJKsc-Regular.otf",
-        "NotoSansSC-Regular.otf",
-        "NotoSansCJKjp-Regular.otf",
-        "NotoSansJP-Regular.otf",
-        "SourceHanSans-Regular.ttc",
-        "SourceHanSansSC-Regular.otf",
-        "NotoSansCJK-VF.ttc",
-        // Upstream's variable collection is 32,682,580 bytes, close to FALLBACK_FONT_CAP.
-        "NotoSansCJK-VF.otf.ttc",
-        "wqy-microhei.ttc",
-        "wqy-zenhei.ttc",
-        "DroidSansFallbackFull.ttf",
-        "DroidSansFallback.ttf",
-    ],
-    &["NotoSansCJK-Regular.ttc", "NotoSansCJKkr-Regular.otf", "NotoSansKR-Regular.otf", "NanumGothic.ttf", "UnDotum.ttf"],
-    &["NotoSansHebrew-Regular.ttf", "NotoSansHebrew[wdth,wght].ttf"],
-    &["NotoSansArabic-Regular.ttf", "NotoNaskhArabic-Regular.ttf"],
-    &["NotoSansThai-Regular.ttf"],
-    &["NotoSansDevanagari-Regular.ttf"],
-    GEORGIAN_FACES,
-    // A broad last resort: Hebrew, Arabic, Armenian, Georgian and more.
-    &["DejaVuSans.ttf", "FreeSans.ttf"],
-];
-
-/// Georgian (#1010): Noto Sans Georgian (the packages of the free desktops), then DejaVu Sans and
-/// FreeSans, which have Mkhedruli but no Mtavruli.
-#[cfg(all(not(windows), not(target_os = "macos"), not(target_arch = "wasm32")))]
-pub const GEORGIAN_FACES: &[&str] = &["NotoSansGeorgian-Regular.ttf", "DejaVuSans.ttf", "FreeSans.ttf"];
+pub const JAPANESE_FACES: &[&str] = &["NotoSansCJKjp-Regular.otf", "NotoSansJP-Regular.otf", "SourceHanSansJP-Regular.otf"];
 
 /// The system's colour emoji face, by the name of its file, best first (#832): drawn in its own
 /// colours, in front of egui's black-and-white emoji. Apple Color Emoji is left out: at well over
@@ -996,89 +946,6 @@ impl SystemFont {
     }
 }
 
-/// Where this system keeps its fonts: the owner's own folders first, then the system's.
-#[cfg(all(not(windows), not(target_arch = "wasm32")))]
-pub(crate) fn font_dirs() -> Vec<std::path::PathBuf> {
-    use std::path::PathBuf;
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if cfg!(target_os = "macos") {
-        dirs.extend(home.iter().map(|h| h.join("Library/Fonts")));
-        dirs.push("/Library/Fonts".into());
-        dirs.push("/System/Library/Fonts".into());
-    } else {
-        // The XDG base directories, as fontconfig reads them, and its older `~/.fonts`.
-        let data_home =
-            std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".local/share")));
-        dirs.extend(data_home.map(|d| d.join("fonts")));
-        dirs.extend(home.iter().map(|h| h.join(".fonts")));
-        // Flatpak and other containers expose host fonts here. Missing paths are harmless.
-        #[cfg(target_os = "linux")]
-        dirs.extend(["/run/host/user-fonts", "/run/host/local-fonts", "/run/host/fonts"].map(PathBuf::from));
-        let data_dirs = std::env::var_os("XDG_DATA_DIRS").filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        dirs.extend(std::env::split_paths(&data_dirs).filter(|d| d.is_absolute()).map(|d| d.join("fonts")));
-        dirs.push("/usr/local/share/fonts".into());
-        dirs.push("/usr/share/fonts".into());
-    }
-    let mut unique: Vec<PathBuf> = Vec::new();
-    for dir in dirs {
-        if !unique.contains(&dir) {
-            unique.push(dir);
-        }
-    }
-    unique
-}
-
-/// The files `faces` names, by their names in lower case, found in `dirs` and the folders in
-/// them; the first of a name that is found is kept. The walk goes [`FONT_DIR_DEPTH`] folders deep
-/// and through [`FONT_DIR_ENTRIES`] entries of each of `dirs` at most, and follows no link to a
-/// folder.
-#[cfg(not(target_arch = "wasm32"))]
-fn find_font_files(dirs: &[std::path::PathBuf], faces: &[&[&str]]) -> std::collections::HashMap<String, std::path::PathBuf> {
-    let wanted: std::collections::HashSet<String> = faces.iter().flat_map(|group| group.iter()).map(|name| name.to_lowercase()).collect();
-    let mut found = std::collections::HashMap::new();
-    for root in dirs {
-        find_font_files_in(root, &wanted, &mut found);
-    }
-    found
-}
-
-/// [`find_font_files`] in one of its folders, with that folder's own count of entries.
-#[cfg(not(target_arch = "wasm32"))]
-fn find_font_files_in(
-    root: &std::path::Path,
-    wanted: &std::collections::HashSet<String>,
-    found: &mut std::collections::HashMap<String, std::path::PathBuf>,
-) {
-    let mut entries = 0usize;
-    let mut pending: Vec<(std::path::PathBuf, usize)> = vec![(root.to_path_buf(), 0)];
-    while let Some((dir, depth)) = pending.pop() {
-        let Ok(list) = std::fs::read_dir(&dir) else { continue };
-        let mut inner = Vec::new();
-        for entry in list.flatten() {
-            entries = entries.saturating_add(1);
-            if entries > FONT_DIR_ENTRIES {
-                return;
-            }
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() {
-                if depth < FONT_DIR_DEPTH {
-                    inner.push((entry.path(), depth.saturating_add(1)));
-                }
-                continue;
-            }
-            let Some(name) = entry.file_name().to_str().map(str::to_lowercase) else { continue };
-            // A plain file, where a link leads (opening anything else, a pipe, could wait forever).
-            if wanted.contains(&name) && !found.contains_key(&name) && std::fs::metadata(entry.path()).is_ok_and(|m| m.is_file()) {
-                found.insert(name, entry.path());
-            }
-        }
-        // The folders inside, in the order of their names.
-        inner.sort();
-        pending.extend(inner.into_iter().rev());
-    }
-}
-
 /// A font file's bytes, when it is there, no bigger than `cap` bytes and laid out as a font.
 #[cfg(not(target_arch = "wasm32"))]
 fn read_font(path: &std::path::Path, cap: u64) -> Option<Vec<u8>> {
@@ -1211,6 +1078,15 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// [`install_fonts`], with the Japanese face in front of the fallbacks when `japanese` (the
+/// interface is in Japanese, #1870: [`prefer_japanese`]).
+pub fn install_fonts_preferring(ctx: &egui::Context, japanese: bool) {
+    let mut fonts = font_definitions();
+    let face = if japanese { japanese_face() } else { None };
+    prefer_japanese(&mut fonts, face.as_ref(), japanese);
+    ctx.set_fonts(fonts);
+}
+
 /// [`install_fonts`] with a system font of the caller's choosing ([`SystemFont::none`] draws the
 /// interface in MailCraft's own fonts).
 pub fn install_fonts_with(ctx: &egui::Context, system: &SystemFont) {
@@ -1245,11 +1121,11 @@ pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     };
-    add(&mut fonts, "Inter", include_bytes!("../../../assets/fonts/Inter-Regular.ttf"));
-    add(&mut fonts, "InterMedium", include_bytes!("../../../assets/fonts/Inter-Medium.ttf"));
-    add(&mut fonts, "InterSemiBold", include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"));
+    add(&mut fonts, "Inter", mailcraft_print::INTER_REGULAR);
+    add(&mut fonts, "InterMedium", mailcraft_print::INTER_MEDIUM);
+    add(&mut fonts, "InterSemiBold", mailcraft_print::INTER_SEMIBOLD);
     add(&mut fonts, "SourceSans", include_bytes!("../../../assets/fonts/SourceSans3-Regular.ttf"));
-    add(&mut fonts, "Mono", include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"));
+    add(&mut fonts, "Mono", mailcraft_print::JETBRAINS_MONO);
     // The system's faces, each under its own name, when there is a regular one to go with them.
     let mut system_face = |name: &str, face: &Option<Arc<FontData>>| -> Option<String> {
         let face = face.as_ref().filter(|_| system.is_present())?;
@@ -1330,6 +1206,94 @@ pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
         }
     }
     fonts
+}
+
+/// The name the Japanese face ([`JAPANESE_FACES`]) is registered under.
+pub const JAPANESE_FACE: &str = "SystemJapanese";
+
+/// The system's Japanese face ([`JAPANESE_FACES`]), read the first time it is asked for and kept
+/// for the life of the program; `None` where there is none, and in the browser.
+pub fn japanese_face() -> Option<Arc<FontData>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static LOADED: std::sync::OnceLock<Option<Arc<FontData>>> = std::sync::OnceLock::new();
+        LOADED
+            .get_or_init(|| {
+                #[cfg(windows)]
+                let dirs: Vec<std::path::PathBuf> = ["WINDIR", "SystemRoot"]
+                    .into_iter()
+                    .filter_map(std::env::var_os)
+                    .map(|root| std::path::PathBuf::from(root).join("Fonts"))
+                    .filter(|dir| dir.is_dir())
+                    .take(1)
+                    .collect();
+                #[cfg(not(windows))]
+                let dirs = font_dirs();
+                japanese_face_from(&dirs)
+            })
+            .clone()
+    }
+    #[cfg(target_arch = "wasm32")]
+    None
+}
+
+/// The first of [`JAPANESE_FACES`] that is found in `dirs` or the folders inside them and read.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn japanese_face_from(dirs: &[std::path::PathBuf]) -> Option<Arc<FontData>> {
+    let found = find_font_files(dirs, &[JAPANESE_FACES]);
+    JAPANESE_FACES
+        .iter()
+        .filter_map(|name| found.get(&name.to_lowercase()))
+        .find_map(|path| read_font(path, FALLBACK_FONT_CAP))
+        .map(|bytes| Arc::new(FontData::from_owned(bytes)))
+}
+
+/// Put `face`, the Japanese face, in front of the system's fallback faces in every family of
+/// `fonts` when `japanese` (#1870), so that kanji are drawn in their Japanese shapes and not in
+/// the Chinese face's that is first among the fallbacks; take it out again, face and all, when
+/// not. In place, so that the faces other parts of the program gave egui (a message's fonts,
+/// `fonts.rs`) stay. Whether `fonts` changed.
+pub fn prefer_japanese(fonts: &mut FontDefinitions, face: Option<&Arc<FontData>>, japanese: bool) -> bool {
+    let before = fonts.families.clone();
+    for faces in fonts.families.values_mut() {
+        faces.retain(|name| name != JAPANESE_FACE);
+    }
+    match face.filter(|_| japanese) {
+        Some(face) => {
+            fonts.font_data.insert(JAPANESE_FACE.into(), face.clone());
+            for faces in fonts.families.values_mut() {
+                let at = faces.iter().position(|name| name.starts_with("SystemFallback")).unwrap_or(faces.len());
+                faces.insert(at, JAPANESE_FACE.into());
+            }
+        }
+        None => {
+            fonts.font_data.remove(JAPANESE_FACE);
+        }
+    }
+    fonts.families != before
+}
+
+/// Whether the Japanese face is among the fonts egui draws with in `ctx`.
+pub fn japanese_preferred(ctx: &egui::Context) -> bool {
+    ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).is_some_and(|faces| faces.iter().any(|name| name == JAPANESE_FACE)))
+}
+
+/// Have egui draw kanji in their Japanese shapes when `japanese` (the interface is in Japanese),
+/// and as before when not ([`prefer_japanese`]); nothing is done when that is so already, or when
+/// the system has no Japanese face, or before egui's first pass, when it has no fonts to look at
+/// ([`install_fonts_preferring`] is for then).
+pub fn set_japanese_preferred(ctx: &egui::Context, japanese: bool) {
+    if ctx.cumulative_pass_nr() == 0 || japanese_preferred(ctx) == japanese {
+        return;
+    }
+    let face = if japanese { japanese_face() } else { None };
+    if japanese && face.is_none() {
+        return;
+    }
+    let mut fonts = ctx.fonts(|f| f.definitions().clone());
+    if prefer_japanese(&mut fonts, face.as_ref(), japanese) {
+        ctx.set_fonts(fonts);
+    }
 }
 
 pub fn medium(size: f32) -> FontId {
@@ -1430,6 +1394,11 @@ fn tracked_job(text: &str, font: &FontId, tracking: f32, color: Color32) -> egui
 /// One line of text cut to `width` with an ellipsis, painted with its left edge at `pos`
 /// (vertically centred on it). Returns the width used.
 pub fn paint_clipped(painter: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32) -> f32 {
+    paint_clipped_from(painter, pos, width, text, font, color, false)
+}
+
+/// [`paint_clipped`], with `pos` the text's right edge when `from_right` (right-to-left text).
+pub fn paint_clipped_from(painter: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, from_right: bool) -> f32 {
     if width <= 4.0 || text.is_empty() {
         return 0.0;
     }
@@ -1437,7 +1406,7 @@ pub fn paint_clipped(painter: &egui::Painter, pos: egui::Pos2, width: f32, text:
     job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let galley = painter.layout_job(job);
     let size = galley.size();
-    painter.galley(egui::pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    painter.galley(egui::pos2(if from_right { pos.x - size.x } else { pos.x }, pos.y - size.y / 2.0), galley, color);
     size.x
 }
 
@@ -1870,6 +1839,7 @@ mod tests {
             ("cs", include_str!("../../i18n/po/cs.po")),
             ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
             ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
+            ("tr", include_str!("../../i18n/po/tr.po")),
             // Not ka.po: no bundled font has Georgian. It is drawn by the system's Georgian face
             // (`GEORGIAN_FACES`) or, in the browser, the face the page fetches (theme_font_tests.rs).
         ];
