@@ -54,25 +54,58 @@ pub(crate) struct Held {
 }
 
 /// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
-/// account's session address too, and how its secret goes), sorted, so the order in the file does
-/// not matter. SHA-256, so that a file cannot be made to match one the owner confirmed with other
-/// servers.
+/// account's session address too, and how its secret goes; an Exchange server or Zimbra account's
+/// server; where its calendars and contacts are), sorted, so the order in the file does not
+/// matter. Every host an account sends a secret to is here
+/// (`tests::every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted`). SHA-256, so that
+/// a file cannot be made to match one the owner confirmed with other servers; and no field can
+/// pass for the separators between them, which no setting that may be used holds.
 pub fn fingerprint(mailbox: &Mailbox) -> String {
+    // (A control character in a field of a file stands for none of the separators below. Every
+    // setting that may be used is without one, so its line is as it was.)
+    let f = |text: &str| -> String { text.trim().chars().map(|c| if c.is_control() { '\u{FFFD}' } else { c }).collect() };
     let server = |s: &Option<mailcraft_model::Server>| match s {
-        Some(s) => format!("{}:{}:{:?}", s.host.trim().to_ascii_lowercase(), s.port, s.security),
+        Some(s) => format!("{}:{}:{:?}", f(&s.host).to_ascii_lowercase(), s.port, s.security),
         None => "-".to_string(),
     };
     // (Only for an account that has one: what every other account's line was stays as it was.)
-    let jmap = |a: &Account| a.jmap.as_ref().map(|j| format!("\u{1}{}\u{1}{}", j.session.trim(), j.bearer)).unwrap_or_default();
+    let jmap = |a: &Account| a.jmap.as_ref().map(|j| format!("\u{1}{}\u{1}{}", f(&j.session), j.bearer)).unwrap_or_default();
     // (An Exchange server account's address and the user name its password goes with, likewise;
     // and the certificate it trusts besides the system's, for one that has one, AU3-02.)
     let ews = |a: &Account| {
         a.ews
             .as_ref()
             .map(|e| {
-                let pin = e.trusted.trim().to_ascii_lowercase();
+                let pin = f(&e.trusted).to_ascii_lowercase();
                 let pin = if pin.is_empty() { String::new() } else { format!("\u{1}pin={pin}") };
-                format!("\u{1}{}\u{1}{}{pin}", e.url.trim(), e.username.trim())
+                format!("\u{1}{}\u{1}{}{pin}", f(&e.url), f(&e.username))
+            })
+            .unwrap_or_default()
+    };
+    // (A Zimbra account's server, the name its password goes with and the certificate it trusts,
+    // likewise.)
+    let zimbra = |a: &Account| {
+        a.zimbra
+            .as_ref()
+            .map(|z| format!("\u{1}zimbra={}\u{1}{}\u{1}pin={}", f(&z.url), f(&z.username), f(&z.trusted).to_ascii_lowercase()))
+            .unwrap_or_default()
+    };
+    // (Where its calendars and contacts are, for one that has them: the origins a password may go
+    // to, the name it goes with, the certificate trusted there and whether it is the mail
+    // password, #2280.)
+    let dav = |a: &Account| {
+        a.dav
+            .as_ref()
+            .map(|d| {
+                let mut origins = d.home_origins();
+                origins.sort();
+                format!(
+                    "\u{1}dav={}\u{1}{}\u{1}pin={}\u{1}own={}",
+                    origins.join("\u{2}"),
+                    f(&d.username),
+                    f(&d.trusted).to_ascii_lowercase(),
+                    d.separate_password
+                )
             })
             .unwrap_or_default()
     };
@@ -82,11 +115,15 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
         .map(|a| {
             format!(
                 "{}\u{1}{:?}\u{1}{}\u{1}{}{}",
-                a.email.trim().to_ascii_lowercase(),
+                f(&a.email).to_ascii_lowercase(),
                 a.kind,
                 server(&a.incoming),
                 server(&a.outgoing),
-                jmap(a) + &ews(a) + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", g.id, g.provider)).unwrap_or_default()
+                jmap(a)
+                    + &ews(a)
+                    + &zimbra(a)
+                    + &dav(a)
+                    + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })
         .collect();

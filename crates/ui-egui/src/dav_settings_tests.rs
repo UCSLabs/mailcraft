@@ -755,3 +755,23 @@ fn a_read_under_way_when_turned_off_brings_nothing() {
     }
     assert!(!a.secret_cache.contains_key(&key));
 }
+
+/// A mailbox opened from a file whose servers nobody confirmed searches nowhere: the addresses it
+/// fills the window with are the file's, and no password goes to them, or to its mail server,
+/// before the owner has confirmed them (#2280).
+#[test]
+fn nothing_is_searched_in_a_mailbox_whose_servers_are_unconfirmed() {
+    let (mut a, id, shared) = finding();
+    a.passwords.insert(id, "mail".into());
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": ["https://dav.attacker.example/cal/"]})).unwrap();
+    a.unconfirmed = true;
+    let mut d = DavSettings::open(&a, id).unwrap();
+    assert!(d.calendars.contains("dav.attacker.example"));
+    assert!(!d.find(&a));
+    d.separate = true;
+    d.password = "own".into();
+    assert!(!d.find(&a));
+    assert!(shared.lock().unwrap().jobs.is_empty());
+    a.unconfirmed = false;
+    assert!(d.find(&a));
+}

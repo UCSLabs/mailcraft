@@ -45,7 +45,7 @@ fn the_stop_goes_with_the_mailbox_it_was_about() {
     app.run("compose.send", json!({})).unwrap();
     assert!(matches!(app.dialog, Some(Dialog::EncryptStop(_))));
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert!(app.dialog.is_none());
 }

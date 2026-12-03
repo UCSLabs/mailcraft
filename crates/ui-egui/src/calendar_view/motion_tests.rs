@@ -33,7 +33,8 @@ fn rects(w: &testing::Window) -> Vec<RectShape> {
 fn title(w: &testing::Window) -> (f32, u8) {
     let s = &w.state().session;
     let (from, to) = calendar_range(s);
-    let text = range_title(s.view.calendar, s.view.date, from, to);
+    let month = (s.view.calendar == CalView::Month && s.view.selected_weeks().is_none()).then_some(s.view.date);
+    let text = range_title(month, from, to);
     let shape = texts(w).into_iter().find(|t| t.galley.text() == text).unwrap();
     (shape.pos.y, shape.fallback_color.a())
 }

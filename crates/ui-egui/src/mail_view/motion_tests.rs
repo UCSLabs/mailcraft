@@ -119,6 +119,29 @@ fn moving(harness: &Window) -> bool {
     harness.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.repaint_delay == Duration::ZERO)
 }
 
+#[test]
+fn row_animations_are_evicted_and_stay_empty_when_disabled() {
+    let mut harness = window(900, false);
+    let cached = row_motion::cache_size(&harness.ctx);
+    assert!(cached > 0);
+    for offset in (1..=8).map(|page| page as f32 * 2500.0) {
+        harness.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("message_list_scroll_to"), offset));
+        harness.run_steps(3);
+        assert!(row_motion::cache_size(&harness.ctx) <= cached + 12, "scrolled to {offset}");
+    }
+
+    harness.state_mut().execute("ui.animations", json!({"value": "off"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(row_motion::cache_size(&harness.ctx), 0);
+
+    harness.state_mut().execute("ui.animations", json!({"value": "on"})).unwrap();
+    harness.run_steps(3);
+    assert!(row_motion::cache_size(&harness.ctx) > 0);
+    harness.state_mut().execute("view.calendar", json!({})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(row_motion::cache_size(&harness.ctx), 0);
+}
+
 /// Two rows next to each other with no heading between them, neither flagged nor shaded, and a
 /// third further down: the first, the next, the far one, each with where it is.
 fn rows(harness: &mut Window) -> ((Id, Rect), (Id, Rect), (Id, Rect)) {

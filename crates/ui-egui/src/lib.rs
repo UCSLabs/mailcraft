@@ -142,6 +142,7 @@ mod drag_pointer_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+pub mod ews_calendar;
 #[cfg(test)]
 mod ews_info_tests;
 pub mod ews_mail;
@@ -191,6 +192,8 @@ mod google_revoke;
 mod google_revoke_tests;
 pub mod graph_fetch;
 mod graph_switch;
+#[cfg(test)]
+mod group_heading_tests;
 #[cfg(test)]
 mod host_said_tests;
 pub mod i18n;
@@ -345,6 +348,9 @@ mod spelling_prefs_tests;
 mod spelling_subject;
 #[cfg(test)]
 mod spelling_subject_tests;
+pub mod start_view;
+#[cfg(test)]
+mod start_view_tests;
 mod subscribed;
 #[cfg(test)]
 mod subscribed_tests;
@@ -498,12 +504,12 @@ pub struct Services {
     /// ([`auto_replies`]): a token of its own, then Graph's mailbox settings. Absent in the
     /// browser: File › Info then has no Automatic Replies.
     pub graph_auto_replies: Option<Box<dyn Fn(auto_replies::AutoRepliesJob) -> Receiver<auto_replies::AutoRepliesResult>>>,
-    /// A host that reaches JMAP servers (over `fetch` in the browser): read an account kept in step
-    /// over JMAP (M6) as the job says, as a task of its own: connect to the account's server with
-    /// the job's secret, read what the request asks for (`mailcraft_jmap::sync_mail`) and hand the
-    /// run back through the channel in pieces as it goes (`JmapMailResult::partial` on all but the
-    /// last), waking the UI for each. Absent where no host does (the desktop app has no runner for
-    /// it yet): a JMAP account then has no Send/Receive ([`jmap_mail`]).
+    /// A host that reaches JMAP servers (over `fetch` in the browser, over HTTPS on a thread of its
+    /// own on the desktop): run an account kept in step over JMAP (M6) as the job says: connect to
+    /// the account's server with the job's secret, take up, send and read what the request asks for
+    /// (`mailcraft_jmap::sync_mail`) and hand the run back through the channel in pieces as it goes
+    /// (`JmapMailResult::partial` on all but the last), waking the UI for each. Absent where no
+    /// host does: a JMAP account then has no Send/Receive ([`jmap_mail`]).
     pub jmap: Option<Box<dyn Fn(jmap_mail::JmapJob) -> Receiver<mailcraft_model::sync::JmapMailResult>>>,
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
@@ -523,6 +529,10 @@ pub struct Services {
     /// thread, waking the UI with the answer. Absent where no host does (the browser): Check
     /// Names then matches the contacts alone ([`check_names`]).
     pub ews_resolve: Option<Box<dyn Fn(check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
+    /// The same host: read an Exchange server account's calendars alone, for the days the owner
+    /// went to (`mailcraft_ews::sync_directory` with a calendar-only request, #1274). Absent where
+    /// no host does: the calendar is then read at Send/Receive only ([`ews_calendar`]).
+    pub ews_calendar: Option<Box<dyn Fn(ews_calendar::EwsCalendarJob) -> Receiver<mailcraft_model::sync::EwsDirectoryResult>>>,
     /// Desktop: set an Exchange server account up on a background thread (#252, E7), once the owner
     /// has pressed Connect and not before: find the server unless its address is given, ask the
     /// owner (through the job's answers) before the sign-in goes to a host outside the domain, and
@@ -1042,6 +1052,9 @@ pub struct UiState {
     pub custom_accent: Option<egui::Color32>,
     /// The greys of the dark theme: neutral (the default) or tinted blue (#1384).
     pub dark_style: theme::DarkStyle,
+    /// What the window shows when MailCraft starts: Mail (the default), or the module that was
+    /// open when it was closed (#1400).
+    pub start_view: start_view::StartView,
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
     /// when the window is dark: the reading pane and a message's own window, not its header.
     pub light_messages: bool,
@@ -1205,6 +1218,7 @@ impl Default for UiState {
             accent: theme::Accent::default(),
             custom_accent: None,
             dark_style: theme::DarkStyle::default(),
+            start_view: start_view::StartView::default(),
             light_messages: false,
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
@@ -1354,6 +1368,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r##"{"accent": "blue"|"teal"|"violet"|"graphite"|"custom"|"#rrggbb", "color"?: "#rrggbb"|[r, g, b]} — with "custom", "color" picks the colour of your own (without it, the one last picked is kept); "#rrggbb" as "accent" itself picks a custom colour straight away"##,
     ),
     ("ui.darkStyle", "Dark Theme Style", "File › Options", r#"{"value": "neutral"|"blue"}"#),
+    (
+        "ui.startView",
+        "Start In",
+        "File › Options",
+        r#"{"value": "mail"|"last"} — what the window shows when MailCraft starts: Mail, or the module that was open when it was closed (Mail, Calendar, People or Tasks)"#,
+    ),
     (
         "ui.lightMessages",
         "Messages on a Light Background",
@@ -1980,6 +2000,8 @@ pub struct MailApp {
     pub(crate) server_searching: server_search::ServerSearching,
     /// Keeping the calendar current between Send/Receive runs ([`calendar_sync`]).
     calendar: calendar_sync::CalendarSync,
+    /// Reading an Exchange server account's calendar for the days on screen ([`ews_calendar`]).
+    ews_calendar: ews_calendar::EwsCalendar,
     /// The next sign-in for Microsoft Graph also asks for the Favorites' permissions.
     favorites_next: bool,
     /// With `sync_next`: the shared mailbox that is read once the page is answered
@@ -2375,6 +2397,7 @@ impl MailApp {
             fetching: Default::default(),
             server_searching: Default::default(),
             calendar: Default::default(),
+            ews_calendar: Default::default(),
             favorites_next: false,
             shared_next: None,
             sync_next: false,
@@ -2586,11 +2609,19 @@ impl MailApp {
             self.ui.signature_files.retain(|key, _| keys.binary_search(key).is_ok());
         }
         self.ui.collapsed_calendar_groups.truncate(200);
+        // What a settings file holds of collapsed groups is cut to what this MailCraft keeps (#929).
+        self.ui.options.cap_collapsed();
         updates::sanitize(&mut self.ui);
+        self.ui.options.columns.sanitize();
         self.session.prefs = self.ui.options.clone();
         // Layout choices carry over; the folder, the day and the search start fresh.
         let saved = self.ui.view.clone();
         let v = &mut self.session.view;
+        // The module that was open when MailCraft was closed, when the owner chose it (#1400);
+        // otherwise the run starts on Mail, as a new session does.
+        if self.ui.start_view == start_view::StartView::Last {
+            v.module = saved.module;
+        }
         (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
             (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
         // How People and Tasks are arranged, likewise.
@@ -3422,6 +3453,13 @@ impl MailApp {
                 }
                 None => Err("`value` is neutral or blue".into()),
             },
+            "ui.startView" => match s("value").and_then(start_view::StartView::from_code) {
+                Some(start) => {
+                    self.ui.start_view = start;
+                    Ok(json!({"value": start.code()}))
+                }
+                None => Err("`value` is mail or last".into()),
+            },
             "ui.language" => {
                 let code = s("language").unwrap_or_default();
                 let lang = i18n::Lang::from_code(code);
@@ -3967,6 +4005,10 @@ impl MailApp {
             return;
         }
         let Some(account) = self.session.mailbox.account(account) else { return };
+        // (A JMAP account's secret is held in memory alone, M6: whatever asks, it is never kept.)
+        if account.kind == mailcraft_model::AccountKind::Jmap {
+            return;
+        }
         let key = Self::secret_key(kind, account);
         let Some(store) = &self.services.secrets else { return };
         match store.set(&key, secret) {
@@ -5918,6 +5960,8 @@ impl MailApp {
             self.calendar_tick(ctx);
             // The calendars subscribed to, when they are due ([`subscribed`]).
             self.subscribed_tick();
+            // An Exchange server account's calendar for the days the owner went to (#1274).
+            self.ews_calendar_tick(ctx);
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
             // The tasks by themselves, after the calendar ([`task_sync`]).
@@ -6383,10 +6427,12 @@ impl MailApp {
         if self.fonts_frames < 2 {
             self.fonts_frames += 1;
             ctx.request_repaint();
+            mail_view::release_row_animations(&ctx);
             return;
         }
         // Waiting for the mailbox: the opening screen and nothing else.
         if self.opening.is_some() {
+            mail_view::release_row_animations(&ctx);
             opening::show(self, ui);
             return;
         }
@@ -6483,6 +6529,7 @@ impl MailApp {
         }
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
+        mail_view::release_row_animations(&ctx);
         self.frame_ms = now_ms() - t0;
         self.report_dirty();
         text_menu::finish(&ctx, menus);
@@ -6799,6 +6846,10 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
             }
             (!line.is_empty()).then_some(line)
         }
+        // Collapse All Groups that couldn't keep every group collapsed (#929): how many stayed open.
+        "view.collapseAllGroups" => n("left")
+            .filter(|c| *c > 0)
+            .map(|c| tln!(c, "{n} group stayed open: it can't be kept collapsed", "{n} groups stayed open: they can't be kept collapsed")),
         "calendar.selectAll" => {
             let selected = tln!(n("selected")?, "{n} calendar item selected", "{n} calendar items selected");
             Some(if v.get("capped").and_then(Value::as_bool) == Some(true) {

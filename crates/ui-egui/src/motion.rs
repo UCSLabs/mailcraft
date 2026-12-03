@@ -200,7 +200,7 @@ struct Track {
 
 /// How far (0 → 1, linear) a change made at `at` has come by `now`, taking `seconds`. A frame
 /// is counted half ahead, as egui's own animations do, so the first frame already moves.
-fn progress(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
+pub(crate) fn progress(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
     if seconds <= 0.0 || !seconds.is_finite() || now < at {
         return 1.0;
     }

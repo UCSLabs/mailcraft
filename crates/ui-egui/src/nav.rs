@@ -410,9 +410,13 @@ impl Count {
 }
 
 /// A chevron centred on `c`, `half` its half-width when it points down (what is under it shows);
-/// it points right when that is folded away. `open` (0 → 1, from [`motion::toward`]) turns it from
-/// the one to the other.
-fn chevron(painter: &Painter, c: Pos2, half: f32, open: f32, color: Color32) {
+/// it points right when that is folded away.
+pub(crate) fn chevron(painter: &Painter, c: Pos2, half: f32, open: bool, color: Color32) {
+    turning_chevron(painter, c, half, f32::from(open), color);
+}
+
+/// Draw the chevron at its current turn, from closed (0) to open (1).
+fn turning_chevron(painter: &Painter, c: Pos2, half: f32, open: f32, color: Color32) {
     let folded = [pos2(c.x - half / 2.0, c.y - half), pos2(c.x + half / 2.0, c.y), pos2(c.x - half / 2.0, c.y + half)];
     let points = if open >= 1.0 {
         vec![pos2(c.x - half, c.y - half / 2.0), pos2(c.x, c.y + half / 2.0), pos2(c.x + half, c.y - half / 2.0)]
@@ -456,7 +460,13 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     let open = !app.ui.collapsed_folders.contains(&id);
     let y = r.min.y + text_y;
     let turn = motion::toward(ui, resp.id.with("chevron"), open, motion::GLIDE);
-    chevron(ui.painter(), pos2(r.min.x + CHEVRON_X, y), HEADING_CHEVRON, turn, motion::mix(t.text, t.accent_text, motion::hovered(ui, &resp)));
+    turning_chevron(
+        ui.painter(),
+        pos2(r.min.x + CHEVRON_X, y),
+        HEADING_CHEVRON,
+        turn,
+        motion::mix(t.text, t.accent_text, motion::hovered(ui, &resp)),
+    );
     // An account's colour (#893): a dot after its name, which leaves room for it.
     let color = app.session.mailbox.account(id).and_then(|a| a.color).filter(|_| id != FAVORITES && id != ALL_ACCOUNTS);
     let room = if color.is_some() { ACCOUNT_DOT_ROOM } else { 0.0 };
@@ -780,7 +790,13 @@ fn folder_row(
         let tresp = ui.interact(tr, ui.scope_id().with((key, "twisty", f.id)), Sense::click());
         let open = !app.ui.collapsed_folders.contains(&f.id);
         let turn = motion::toward(ui, tresp.id.with("chevron"), open, motion::GLIDE);
-        chevron(ui.painter(), pos2(x + CHEVRON_X, r.center().y), ROW_CHEVRON, turn, motion::mix(t.text, t.accent_text, motion::hovered(ui, &tresp)));
+        turning_chevron(
+            ui.painter(),
+            pos2(x + CHEVRON_X, r.center().y),
+            ROW_CHEVRON,
+            turn,
+            motion::mix(t.text, t.accent_text, motion::hovered(ui, &tresp)),
+        );
         if tresp.clicked() {
             let _ = app.execute("ui.toggleFolder", json!({"id": f.id}));
         }

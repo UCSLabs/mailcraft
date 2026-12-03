@@ -310,6 +310,7 @@ const SAFE: &[&str] = &[
     "view.navigationBar",
     "view.conversations",
     "view.sort",
+    "view.columns",
     "view.reverseSort",
     "view.filter",
     "view.search",
@@ -317,6 +318,11 @@ const SAFE: &[&str] = &[
     "view.searchSuggestions",
     "view.previewLines",
     "view.groups",
+    "view.collapseGroup",
+    "view.expandGroup",
+    "view.collapseAllGroups",
+    "view.expandAllGroups",
+    "view.olderByMonth",
     "view.oneLine",
     "view.day",
     "view.workWeek",
@@ -462,6 +468,7 @@ const SAFE: &[&str] = &[
     "ui.animations",
     "ui.accent",
     "ui.darkStyle",
+    "ui.startView",
     "ui.lightMessages",
     "ui.language",
     "ui.interfaceSize",
@@ -690,6 +697,8 @@ const NEVER: &[&str] = &[
     "sync.applyJmapFetch",
     "sync.ewsRequest",
     "sync.applyEws",
+    "sync.ewsDirectoryRequest",
+    "sync.applyEwsDirectory",
     "sync.ewsFetchRequest",
     "sync.applyEwsFetch",
     // Calendars and contacts on a server (#209), likewise.
@@ -1507,7 +1516,7 @@ fn made_in_outlook_text(s: &Session, id: &str, params: &Value) -> String {
     let whose = if whose.is_empty() { String::new() } else { format!(" of {}", some(&whose, 3)) };
     let name = made.names.iter().map(|n| quoted(n)).next().unwrap_or_default();
     let on = match id {
-        "mail.categorize" => messages_text(s, &p::ids_strict(params).ok().flatten().unwrap_or_else(|| s.sel.messages.clone())),
+        "mail.categorize" => messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default()),
         "tasks.categorize" => {
             let t = p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t));
             format!("the task {}", t.map(|t| quoted(&t.title)).unwrap_or_else(|| "(none selected)".to_string()))
@@ -1659,7 +1668,7 @@ fn junk_lets_through(s: &Session, id: &str, params: &Value) -> Vec<Id> {
         "junk.add" if list() == Some(JunkList::Safe) => crate::cmd::junk::list_account(s, params).into_iter().collect(),
         "junk.remove" if list() == Some(JunkList::Blocked) => crate::cmd::junk::list_account(s, params).into_iter().collect(),
         "junk.neverBlockSender" | "junk.neverBlockDomain" => {
-            let ids = p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default();
+            let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
             let mut accounts: Vec<Id> = Vec::new();
             for a in ids.iter().filter_map(|m| s.mailbox.message(*m)).map(|m| s.mailbox.junk_owner(m.account)) {
                 if !accounts.contains(&a) {
@@ -3095,7 +3104,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
             let key = if id == "ui.unsubscribe" { "message" } else { "id" };
-            let from = p::id(params, key).or_else(|| if id == "ui.unsubscribe" { s.sel.focus() } else { s.sel.messages.last().copied() });
+            let from = p::id(params, key).or_else(|| s.reading());
             let sender = from.and_then(|m| s.mailbox.message(m)).map_or_else(|| "the selected message".to_string(), |m| clip(&m.from.email, 80));
             // By mail, where it is written and what it says go into the question (#1207).
             match from.and_then(|m| unsubscribe_mail(s, m)) {
@@ -3105,7 +3114,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "mail.unsubscribeMany" | "ui.unsubscribeMany" => {
             let named = taken(params);
-            let ids = if named.is_empty() { s.sel.messages.clone() } else { named };
+            let ids = if named.is_empty() { s.selected_alone_now() } else { named };
             // Only `ui.unsubscribeMany` writes, and only to the requests by mail it names (`mail`),
             // read as it reads them: each named is shown, or the call is refused (at most 20).
             let mails: Vec<String> = taken(&json!({"ids": params.get("mail")})).into_iter().filter_map(|m| unsubscribe_mail(s, m)).collect();
@@ -3572,7 +3581,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "junk.blockSender" | "junk.neverBlockSender" | "junk.neverBlockDomain" => {
-            let ids = p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default();
+            let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
             let domain = id == "junk.neverBlockDomain";
             let mut who: Vec<String> = Vec::new();
             for m in ids.iter().filter_map(|m| s.mailbox.message(*m)) {
@@ -3811,8 +3820,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
 /// What a command that starts another message being written does (beside those open, #286).
 fn starting_text(s: &Session, id: &str, params: &Value) -> Option<String> {
     let message = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).map(|m| quoted(&m.subject)).unwrap_or_else(|| "(none selected)".to_string());
-    let one = || message(p::message_strict(params).ok().and_then(|m| m.or(s.sel.focus())));
-    let several = || messages_text(s, &p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default());
+    // What the command will act on, which a collapsed group's row is not (`Session::reading`,
+    // #929): named here, it would promise an agent a message the command then leaves alone.
+    let one = || message(p::message_strict(params).ok().and_then(|m| m.or(s.reading())));
+    // (Without `ids`, the selection less a collapsed group's row, as the command takes it.)
+    let several = || messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default());
     let contact = || {
         let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
         c.map(|c| quoted(&c.name())).unwrap_or_else(|| "(none selected)".to_string())

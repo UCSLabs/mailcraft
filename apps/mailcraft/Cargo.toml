@@ -32,6 +32,8 @@ mailcraft-control-key = { workspace = true }
 mailcraft-net = { workspace = true }
 # Exchange server accounts (#252): the requests and the readers of the answers; the HTTPS is `mailcraft-net`'s.
 mailcraft-ews = { workspace = true }
+# JMAP accounts (M6): the client, without I/O; the HTTPS is `mailcraft-net`'s.
+mailcraft-jmap = { workspace = true }
 # OpenPGP keys kept in GnuPG (#30): the conversation with gpg-agent; finding and opening its socket is `gpg_agent.rs`.
 mailcraft-assuan = { workspace = true }
 # Digital signatures made at Send (#30 part 5): the signed layout, CMS and OpenPGP signatures.

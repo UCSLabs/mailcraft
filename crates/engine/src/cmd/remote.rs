@@ -1432,6 +1432,13 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
             kind: change.kind,
             event: change.event,
             remote: change.remote.clone(),
+            // (The version the change was made to: the base's, the server's as it was last read;
+            // for one occurrence, the series' as it was when the change was made.)
+            change_key: if change.of_occurrence() {
+                change.change_key.clone()
+            } else {
+                change.base.as_deref().map(|base| base.origin.change_key.clone()).unwrap_or_default()
+            },
             token: change.token.clone(),
             fields,
             series: if change.of_occurrence() { change.series.clone() } else { String::new() },
@@ -1439,11 +1446,14 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
             calendar,
             cancel,
             response: if change.kind == EventChangeKind::Respond { change.response } else { Response::None },
-            send: (change.kind == EventChangeKind::Respond || forwards) && change.send,
+            // (For a new meeting, a change or a deletion, the owner's yes to the mail the server
+            // sends of it: a server told whether to send it sends nothing without, [`permitted`].)
+            send: change.send,
             comment: if said { change.comment.clone() } else { String::new() },
             proposed: change.proposed.filter(|_| proposes),
             to: if forwards && change.send { change.to.clone() } else { Vec::new() },
             meeting,
+            tries: change.failures,
         });
     }
     // (The zone the calendar is shown in: whole days are days there, and a series without a
@@ -1637,6 +1647,10 @@ pub fn apply_event_outcomes(s: &mut Session, uploaded: &EventsUploaded) -> Resul
     let checks_before = s.mailbox.event_checks.clone();
     let mut applied = EventsApplied::default();
     let mut told = false;
+    // The versions of each series this upload started from or went past, by the series. (The
+    // outcomes are in the order the changes were made, which the chain follows: pinned by
+    // `two_occurrences_of_one_series_go_up_in_one_run` in mailcraft-ews.)
+    let mut left_behind: HashMap<String, Vec<String>> = HashMap::new();
     for outcome in uploaded.outcomes.iter().take(MAX_OUTCOMES) {
         let mut outcome = outcome.clone();
         outcome.tidy();
@@ -1648,6 +1662,9 @@ pub fn apply_event_outcomes(s: &mut Session, uploaded: &EventsUploaded) -> Resul
             EventChangeKind::Update => updated(mailbox, account, &outcome, &offset_at, now, &mut applied, &mut told),
             EventChangeKind::Delete => deleted(mailbox, account, &outcome, now, &mut applied, &mut told),
             EventChangeKind::Respond => responded(mailbox, account, &outcome, now, &mut applied, &mut told),
+        }
+        if outcome.result == EventResult::Done {
+            follow_series(&mut s.mailbox, account, &outcome, &mut left_behind);
         }
     }
     for dropped in tidy_changes(&mut s.mailbox) {
@@ -1683,6 +1700,36 @@ pub fn apply_event_outcomes(s: &mut Session, uploaded: &EventsUploaded) -> Resul
         s.mailbox_changed();
     }
     Ok(applied)
+}
+
+/// A change this account made to a series went up, and the server said the series' version it
+/// left: what else waits for that series, made to a version before (the one the change was made
+/// to, or one an earlier change of this upload left, `left_behind`), is made to that one (and so
+/// is the series here), so it isn't refused for this account's own changes (#962 review). A
+/// version the server says for any other reason is never taken so: it comes down with the series.
+fn follow_series(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, left_behind: &mut HashMap<String, Vec<String>>) {
+    let op = &outcome.op;
+    let series = if op.of_occurrence() { op.series.as_str() } else { op.remote.as_str() };
+    if series.is_empty() || op.change_key.is_empty() || outcome.series_key.is_empty() {
+        return;
+    }
+    let before = left_behind.entry(series.to_owned()).or_default();
+    for key in [&op.change_key, &outcome.series_key] {
+        if !before.contains(key) {
+            before.push(key.clone());
+        }
+    }
+    let gone_past = |key: &String| *key != outcome.series_key && before.contains(key);
+    for change in &mut mailbox.event_changes {
+        if change.account == account && change.of_occurrence() && change.series == series && gone_past(&change.change_key) {
+            change.change_key.clone_from(&outcome.series_key);
+        }
+    }
+    for event in mailbox.events.values_mut() {
+        if event.origin.account == account && event.origin.id == series && gone_past(&event.origin.change_key) {
+            std::sync::Arc::make_mut(event).origin.change_key.clone_from(&outcome.series_key);
+        }
+    }
 }
 
 /// Note that a change couldn't be sent, or may not be: it waits, longer after each failure.
@@ -1873,6 +1920,7 @@ fn skip_days_there(mailbox: &mut Mailbox, account: Id, id: Id, offset_at: &dyn F
                 kind: EventChangeKind::Delete,
                 event: id,
                 series: series.origin.id.clone(),
+                change_key: series.origin.change_key.clone(),
                 occurrence,
                 ..Default::default()
             });
@@ -1907,6 +1955,7 @@ pub(crate) fn note_occurrence_changed(s: &mut Session, series: &Event, day: Date
         event: id,
         base: Some(Box::new(was)),
         series: series.origin.id.clone(),
+        change_key: series.origin.change_key.clone(),
         occurrence,
         send,
         ..Default::default()
@@ -1935,6 +1984,7 @@ pub(crate) fn note_occurrence_gone(
         kind: if response == Response::None { EventChangeKind::Delete } else { EventChangeKind::Respond },
         event: series.id,
         series: series.origin.id.clone(),
+        change_key: series.origin.change_key.clone(),
         occurrence,
         send,
         comment: comment.to_string(),

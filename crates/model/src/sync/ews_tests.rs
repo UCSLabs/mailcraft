@@ -212,3 +212,19 @@ fn debug_output_is_counts_only() {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
 }
+
+/// A calendar read with more events than the mailbox takes is taken as far as it goes (and not
+/// as whole), never refused with what became of the changes sent before it.
+#[test]
+fn a_calendar_read_too_big_never_costs_what_became_of_the_changes() {
+    let many =
+        crate::remote::EventsDownload { events: vec![crate::remote::RemoteEvent::default(); crate::remote::MAX_EVENTS + 1], ..Default::default() };
+    let result = EwsDirectoryResult {
+        account: 3,
+        email: ME.into(),
+        events: vec![many],
+        uploaded: Some(crate::remote::EventsUploaded::default()),
+        ..Default::default()
+    };
+    assert_eq!(result.check(), Ok(()));
+}

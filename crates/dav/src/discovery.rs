@@ -812,6 +812,13 @@ impl Discovery {
             || (secure_default && self.preset.is_some_and(|preset| preset.trusts(origin.host())))
     }
 
+    /// Whether `origin` (`scheme://host[:port]`) is the known provider's own DAV host exactly as
+    /// its preset names it, over `https` on port 443: not a look-alike, another port or `http`.
+    fn preset_names(&self, origin: &str) -> bool {
+        let Ok(origin) = Origin::parse(origin) else { return false };
+        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.names(origin.host()))
+    }
+
     /// Why the owner is asked about `origin`.
     fn reason_for(&self, origin: &Origin) -> ConsentReason {
         if is_within(origin.host(), &self.domain) { ConsentReason::OwnDomain } else { ConsentReason::Elsewhere }
@@ -967,8 +974,10 @@ impl Discovery {
         }
         // The host the owner typed: they named it, so its Basic challenge is enough for the
         // password to go (a proxy that signs everybody in first answers every request with a
-        // bare 401). What answers must then be a DAV multistatus, or it is no calendar server.
-        if ask.basic && self.typed_origins.contains(&ask.origin) {
+        // bare 401). So is the known provider's own DAV host, as its preset names it (#1832:
+        // Infomaniak's asks for the password before it says what it is). What answers must then
+        // be a DAV multistatus, or it is no calendar server.
+        if ask.basic && (self.typed_origins.contains(&ask.origin) || self.preset_names(&ask.origin)) {
             if !self.unproven.contains(&ask.origin) && self.unproven.len() < MAX_TRUSTED {
                 self.unproven.push(ask.origin.clone());
             }
