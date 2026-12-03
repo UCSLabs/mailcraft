@@ -2372,7 +2372,7 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 /// option, or drawing in software), it is all there at once.
 fn scrim_shown(ctx: &egui::Context, open: bool) -> f32 {
     let seconds = if ctx.global_style().animation_time > 0.0 { crate::motion::APPEAR } else { 0.0 };
-    ctx.animate_bool_with_time_and_easing(scrim_layer().id.with("motion.toward"), open, seconds, egui::emath::easing::cubic_out)
+    crate::motion::toward_in(ctx, scrim_layer().id, open, seconds)
 }
 
 /// The chosen row of a list painted by hand (Command Search's results, Date and Time's formats):

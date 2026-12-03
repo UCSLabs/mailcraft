@@ -399,3 +399,71 @@ fn a_change_stopped_halfway_is_not_taken_up_again() {
     assert_eq!(both(1.08, true, 2, 100.0), (1.0, 100.0), "on again before its time: still there");
     assert!(!ctx.has_requested_repaint());
 }
+
+/// Turned round halfway (the pointer leaves a button before its fade is over), a fade goes back
+/// from where it was painted: the opacity never jumps to where the other way's curve would have it.
+#[test]
+fn a_fade_turned_round_halfway_goes_back_from_where_it_is() {
+    const STEP: f64 = 1.0 / 60.0;
+    let ctx = egui::Context::default();
+    let (id, scope) = (egui::Id::unique("turned"), egui::Id::unique("turned_pieces"));
+    // (A second long, so that a frame moves it little and a jump stands out.)
+    let both = |time: f64, on: bool| frame(&ctx, time, true, |ui| (motion::toward(ui, id, on, 1.0), motion::toward_drawn(ui, scope, id, on, 1.0)));
+    assert_eq!(both(0.0, false), (0.0, 0.0), "where it is said to be at first");
+    let mut time = 1.0;
+    let mut shown = both(time, true);
+    while time < 1.5 {
+        time += STEP;
+        shown = both(time, true);
+    }
+    assert!(shown.0 > 0.5 && shown.0 < 1.0 && shown.0 == shown.1, "on its way in: {shown:?}");
+    let mut was = shown;
+    for _ in 0..90 {
+        time += STEP;
+        let now = both(time, false);
+        for (before, after) in [(was.0, now.0), (was.1, now.1)] {
+            assert!(after <= before && before - after < 0.1, "back down smoothly, from {before} to {after}");
+        }
+        was = now;
+    }
+    assert!(was.0 < 0.01 && was.1 < 0.01, "and out: {was:?}");
+}
+
+/// What [`motion::toward_drawn`] keeps goes once a pass doesn't draw it: drawn again later, it
+/// starts where it is said to be, while one drawn all along fades from where it was. Off, nothing
+/// is kept at all.
+#[test]
+fn fades_of_what_comes_and_goes_are_kept_only_while_drawn() {
+    let ctx = egui::Context::default();
+    let scope = egui::Id::unique("pieces");
+    let (kept, gone, other) = (egui::Id::unique("kept"), egui::Id::unique("gone"), egui::Id::unique("other"));
+    let draw = |time: f64, plays: bool, pieces: &[(egui::Id, bool)]| {
+        frame(&ctx, time, plays, |ui| pieces.iter().map(|(id, on)| motion::toward_drawn(ui, scope, *id, *on, motion::HOVER)).collect::<Vec<_>>())
+    };
+    draw(0.0, true, &[(kept, false), (gone, false)]);
+    draw(0.1, true, &[(kept, true), (gone, true)]);
+    assert_eq!(draw(1.0, true, &[(kept, true), (gone, true)]), [1.0, 1.0], "both in");
+    // A pass draws the one and not the other (the calendar paged on), then both are drawn again.
+    draw(1.1, true, &[(kept, true), (other, false)]);
+    let [k, g] = draw(1.2, true, &[(kept, false), (gone, false)])[..] else { panic!("two") };
+    assert!(k > 0.0 && k < 1.0, "drawn all along: fades out from where it was ({k})");
+    assert_eq!(g, 0.0, "let go of: starts afresh where it is said to be");
+    // A pass that doesn't draw any of them lets all of them go.
+    draw(2.0, true, &[(kept, true)]);
+    frame(&ctx, 2.1, true, |_| ());
+    assert_eq!(draw(2.2, true, &[(kept, false)]), [0.0]);
+    // Off: where they end, and nothing is kept, here or for a glide (what was kept goes at once).
+    let kept_on = ctx.data(|d| d.len());
+    assert_eq!(draw(3.0, false, &[(kept, true)]), [1.0]);
+    let before = ctx.data(|d| d.len());
+    assert!(before < kept_on, "let go of: {kept_on} then {before}");
+    let many: Vec<(egui::Id, bool)> = (0..50).map(|i| (egui::Id::unique(("off", i)), i % 2 == 0)).collect();
+    let shown = draw(3.1, false, &many);
+    assert!(shown.iter().zip(&many).all(|(v, (_, on))| *v == if *on { 1.0 } else { 0.0 }));
+    frame(&ctx, 3.2, false, |ui| {
+        for (id, on) in &many {
+            motion::toward(ui, *id, *on, motion::HOVER);
+        }
+    });
+    assert_eq!(ctx.data(|d| d.len()), before, "nothing kept with animations off");
+}

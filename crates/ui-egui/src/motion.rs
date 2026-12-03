@@ -152,10 +152,57 @@ pub const APPEAR: f32 = 0.18;
 /// How far a pane's content starts below its place, in points, as it comes in.
 pub const RISE: f32 = 6.0;
 
-/// 0 → 1, eased, as `on` turns true; back to 0 as it turns false. Jumps when animations are off.
+/// 0 → 1, eased, as `on` turns true; back to 0 as it turns false. Turned round on its way (the
+/// pointer leaves a button before its fade is over), it goes back from where it was painted, never
+/// from where the same point on the other way's curve would be. Jumps when animations are off.
 /// The first time `id` is seen it is where `on` says.
 pub fn toward(ui: &egui::Ui, id: egui::Id, on: bool, seconds: f32) -> f32 {
-    ui.ctx().animate_bool_with_time_and_easing(id.with("motion.toward"), on, fade(ui, seconds), egui::emath::easing::cubic_out)
+    glide(ui, id.with("motion.toward"), if on { 1.0 } else { 0.0 }, seconds)
+}
+
+/// [`toward`] where there is a context and no `Ui` yet, `seconds` already what [`fade`] makes of
+/// them (none when animations are off).
+pub(crate) fn toward_in(ctx: &egui::Context, id: egui::Id, on: bool, seconds: f32) -> f32 {
+    glide_in(ctx, id.with("motion.toward").with("motion.glide"), if on { 1.0 } else { 0.0 }, seconds)
+}
+
+/// [`toward`] for one of many things that come and go as a view changes, such as the pieces of
+/// events in a calendar that pages from week to week: its fade is kept under `scope`, with those of
+/// the others drawn in the same pass, and let go of once a pass draws it no more. Off, it is where
+/// it ends, and nothing is kept.
+pub fn toward_drawn(ui: &egui::Ui, scope: egui::Id, id: egui::Id, on: bool, seconds: f32) -> f32 {
+    let target = if on { 1.0 } else { 0.0 };
+    let seconds = fade(ui, seconds);
+    let ctx = ui.ctx();
+    let scope = scope.with("motion.drawn");
+    if seconds <= 0.0 {
+        ctx.data_mut(|d| d.remove::<Drawn>(scope));
+        return target;
+    }
+    let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
+    let pass = ctx.cumulative_pass_nr();
+    let track = ctx.data_mut(|d| {
+        let kept = d.get_temp_mut_or_default::<Drawn>(scope);
+        if kept.pass != pass {
+            // A new pass: what the one before drew can be taken up; anything older is gone.
+            let drawn = std::mem::take(&mut kept.now);
+            kept.last = if kept.pass.checked_add(1) == Some(pass) { drawn } else { egui::IdMap::default() };
+            kept.pass = pass;
+        }
+        let mut track = kept.now.get(&id).or_else(|| kept.last.get(&id)).copied().unwrap_or(Track::at_rest(target));
+        track.head(target, now, seconds, dt);
+        kept.now.insert(id, track);
+        track
+    });
+    track.shown(ctx, now, seconds, dt)
+}
+
+/// What [`toward_drawn`] keeps under a scope: the fades of the pass `pass`, and of the one before.
+#[derive(Clone, Default)]
+struct Drawn {
+    pass: u64,
+    now: egui::IdMap<Track>,
+    last: egui::IdMap<Track>,
 }
 
 /// How far the pointer is over `resp` (0 → 1), fading in and out.
@@ -198,6 +245,35 @@ struct Track {
     at: f64,
 }
 
+impl Track {
+    /// Still at `target`.
+    fn at_rest(target: f32) -> Track {
+        Track { from: target, to: target, at: f64::NEG_INFINITY }
+    }
+
+    /// Where it is painted at `now`, eased.
+    fn value(&self, now: f64, seconds: f32, dt: f32) -> f32 {
+        let t = progress(self.at, now, seconds, dt);
+        if t >= 1.0 { self.to } else { self.from + (self.to - self.from) * egui::emath::easing::cubic_out(t) }
+    }
+
+    /// Heads for `target` from where it is painted at `now`, when that is somewhere else.
+    fn head(&mut self, target: f32, now: f64, seconds: f32, dt: f32) {
+        if (self.to - target).abs() > 0.01 {
+            let here = self.value(now, seconds, dt);
+            *self = Track { from: if here.is_finite() { here } else { target }, to: target, at: now };
+        }
+    }
+
+    /// [`Track::value`], asking for the next frame while it is on its way.
+    fn shown(&self, ctx: &egui::Context, now: f64, seconds: f32, dt: f32) -> f32 {
+        if progress(self.at, now, seconds, dt) < 1.0 {
+            ctx.request_repaint();
+        }
+        self.value(now, seconds, dt)
+    }
+}
+
 /// How far (0 → 1, linear) a change made at `at` has come by `now`, taking `seconds`. A frame
 /// is counted half ahead, as egui's own animations do, so the first frame already moves.
 pub(crate) fn progress(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
@@ -212,32 +288,27 @@ pub(crate) fn progress(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
 /// A value (a marker's place or width) that glides, eased, to `target` whenever that changes;
 /// the first time `id` is seen it is at `target` already. Jumps when animations are off.
 pub fn glide(ui: &egui::Ui, id: egui::Id, target: f32, seconds: f32) -> f32 {
+    glide_in(ui.ctx(), id.with("motion.glide"), target, fade(ui, seconds))
+}
+
+/// [`glide`] under `id` as it is, `seconds` already what [`fade`] makes of them.
+fn glide_in(ctx: &egui::Context, id: egui::Id, target: f32, seconds: f32) -> f32 {
     if !target.is_finite() {
         return target;
     }
-    let seconds = fade(ui, seconds);
-    let ctx = ui.ctx();
-    let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let id = id.with("motion.glide");
-    let track = ctx.data_mut(|d| {
-        let track = d.get_temp_mut_or_insert_with(id, || Track { from: target, to: target, at: f64::NEG_INFINITY });
-        if seconds <= 0.0 {
-            // (Off, it is where it ends, moved or not, and stays there when animations are turned
-            // on just after: a glide they stopped halfway isn't taken up again.)
-            *track = Track { from: target, to: target, at: f64::NEG_INFINITY };
-        } else if (track.to - target).abs() > 0.01 {
-            let t = egui::emath::easing::cubic_out(progress(track.at, now, seconds, dt));
-            let here = track.from + (track.to - track.from) * t;
-            *track = Track { from: if here.is_finite() { here } else { target }, to: target, at: now };
-        }
-        *track
-    });
-    let t = progress(track.at, now, seconds, dt);
-    if t >= 1.0 {
+    if seconds <= 0.0 {
+        // (Off, it is where it ends, moved or not, and keeps nothing, so that it stays there when
+        // animations are turned on just after: a glide they stopped halfway isn't taken up again.)
+        ctx.data_mut(|d| d.remove::<Track>(id));
         return target;
     }
-    ctx.request_repaint();
-    track.from + (track.to - track.from) * egui::emath::easing::cubic_out(t)
+    let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
+    let track = ctx.data_mut(|d| {
+        let track = d.get_temp_mut_or_insert_with(id, || Track::at_rest(target));
+        track.head(target, now, seconds, dt);
+        *track
+    });
+    track.shown(ctx, now, seconds, dt)
 }
 
 /// A rectangle (a selection's highlight, a tab's underline) that glides to `target` whenever it

@@ -2272,11 +2272,13 @@ struct Lit {
 }
 
 impl Lit {
-    /// For the piece of an event that `resp` is, at its place in the grid.
+    /// For the piece of an event that `resp` is, at its place in the grid. (Kept only while it is
+    /// drawn: a calendar paging through a series meets new pieces at every step.)
     fn of(ui: &Ui, resp: &Response, hovered: bool, selected: bool) -> Lit {
+        let pieces = egui::Id::unique("calendar_event_pieces");
         Lit {
-            hover: motion::toward(ui, resp.id.with("hover"), hovered, motion::HOVER),
-            selected: motion::toward(ui, resp.id.with("selected"), selected, motion::GLIDE),
+            hover: motion::toward_drawn(ui, pieces, resp.id.with("hover"), hovered, motion::HOVER),
+            selected: motion::toward_drawn(ui, pieces, resp.id.with("selected"), selected, motion::GLIDE),
         }
     }
 }
