@@ -48,6 +48,21 @@ struct State {
     made: u64,
     /// The list of the main folder's children fails.
     fail_listing: bool,
+    /// Contacts a list of changes never names, not even when they change (#2214): only a
+    /// folder's plain list has them.
+    blind: Vec<String>,
+    /// A list of changes read from no position fails.
+    fail_delta: bool,
+    /// A list of changes read from a saved position fails: with this status.
+    fail_saved_delta: Option<&'static str>,
+    /// How many pages of folders' plain lists were asked for.
+    listed: usize,
+    /// While a folder's plain list is read, as its page `.0` (from 0) is asked for, the contact
+    /// `.1` is deleted (`.2`) or changed: on another device, between two pages.
+    on_page: Option<(usize, &'static str, bool)>,
+    /// A list of changes from a position names again every contact there, unchanged, as Graph
+    /// may.
+    replay: bool,
 }
 
 impl State {
@@ -134,8 +149,21 @@ fn answer(state: &mut State, request: &str, base: &str) -> Vec<u8> {
             if from > 0 && from < state.forgot_before {
                 return error("410 Gone", "SyncStateNotFound");
             }
+            if from == 0 && state.fail_delta {
+                return error("500 Internal Server Error", "Busy");
+            }
+            if from > 0
+                && let Some(status) = state.fail_saved_delta
+            {
+                return error(status, "Busy");
+            }
             let skip: usize = param("$skiptoken").and_then(|t| t.parse().ok()).unwrap_or(0);
-            let changed: Vec<&Kept> = state.contacts.iter().filter(|c| c.folder == folder && c.changed > from && !(from == 0 && c.gone)).collect();
+            let changed: Vec<&Kept> = state
+                .contacts
+                .iter()
+                .filter(|c| c.folder == folder && (c.changed > from || (state.replay && from > 0 && !c.gone)))
+                .filter(|c| !(from == 0 && c.gone) && !state.blind.contains(&c.id))
+                .collect();
             let entries: Vec<Value> = changed
                 .iter()
                 .skip(skip)
@@ -151,6 +179,39 @@ fn answer(state: &mut State, request: &str, base: &str) -> Vec<u8> {
                 )
             } else {
                 page(entries, ("@odata.deltaLink", format!("{here}?{}", http::form(&[("$deltatoken", &state.count.max(1).to_string())]))))
+            }
+        }
+        ("GET", ["contactFolders", folder, "contacts"]) => {
+            state.listed += 1;
+            let folder = folder_of(folder);
+            if param("$top").is_none() || param("$select").is_none() {
+                return error("400 Bad Request", "BadRequest");
+            }
+            let skip: usize = param("$skip").and_then(|t| t.parse().ok()).unwrap_or(0);
+            if let Some((page, id, delete)) = state.on_page
+                && page * 2 == skip
+            {
+                state.on_page = None;
+                state.count += 1;
+                let count = state.count;
+                if let Some(c) = state.contacts.iter_mut().find(|c| c.id == id) {
+                    c.changed = count;
+                    if delete {
+                        c.gone = true;
+                    } else {
+                        c.body["displayName"] = json!("Changed");
+                        c.body["changeKey"] = json!(format!("ck-{count}"));
+                    }
+                }
+            }
+            let all: Vec<&Kept> = state.contacts.iter().filter(|c| c.folder == folder && !c.gone).collect();
+            let entries: Vec<Value> = all.iter().skip(skip).take(2).map(|c| c.body.clone()).collect();
+            if all.len() > skip + 2 {
+                let here = format!("{base}{path}");
+                let next = http::form(&[("$top", "2"), ("$select", "id"), ("$skip", &(skip + 2).to_string())]);
+                page(entries, ("@odata.nextLink", format!("{here}?{next}")))
+            } else {
+                json_answer("200 OK", &json!({"value": entries}).to_string())
             }
         }
         ("GET", [.., "contacts", id]) => match state.contacts.iter().find(|c| c.id == *id && !c.gone) {
@@ -235,6 +296,8 @@ fn kept_from(read: &super::ContactsRead) -> Vec<ContactFolder> {
                 owner: f.owner,
                 writable: d.folder.as_ref().is_none_or(|f| f.writable),
                 delta: d.delta.clone(),
+                // (As the mailbox keeps it: when it was last read whole.)
+                whole_at: if d.complete { d.read_at } else { 0 },
                 ..Default::default()
             }
         })
@@ -492,7 +555,8 @@ fn a_folder_with_more_contacts_than_are_kept_is_read_in_part_with_no_position() 
     let body = json!({"value": many, "@odata.deltaLink": "http://127.0.0.1/v1.0/me/contactFolders/f/contacts/delta?$deltatoken=1"}).to_string();
     let server = FakeHttp::start(move |_, request| {
         let asked = request.lines().next().unwrap_or("");
-        if asked.contains("/users/") && asked.contains("/contacts/delta") {
+        // (The folder's list of changes and its plain list alike.)
+        if asked.contains("/users/") && asked.contains("/contactFolders/f/contacts") {
             json_answer("200 OK", &body)
         } else {
             json_answer("200 OK", "{\"value\": []}")
@@ -703,4 +767,201 @@ fn a_main_folder_list_that_never_ends_is_not_taken_for_an_empty_folder() {
     let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
     assert!(read.downloads.iter().all(|d| d.folder.is_some()), "{:?}", read.downloads);
     assert!(!read.errors.is_empty());
+}
+
+/// A mailbox whose list of changes never names three of the main folder's contacts (#2214).
+fn half_blind() -> Arc<Mutex<State>> {
+    let state = mailbox();
+    {
+        let mut s = state.lock().unwrap();
+        for n in 0..3 {
+            let id = format!("old{n}=");
+            s.add("me", MAIN, &id, person(&id, &format!("Old {n}"), &format!("old{n}@example.org")));
+            s.blind.push(id);
+        }
+    }
+    state
+}
+
+fn main_of(read: &super::ContactsRead) -> &mailcraft_model::remote::ContactsDownload {
+    read.downloads.iter().find(|d| d.folder.is_none()).unwrap()
+}
+
+#[test]
+fn a_list_of_changes_that_leaves_contacts_out_never_says_what_a_folder_holds() {
+    let state = half_blind();
+    let server = stand_in(state.clone());
+    let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(read.errors.is_empty(), "{:?}", read.errors);
+    let main = main_of(&read);
+    // Every contact, from the folder's plain list (pages followed), and a position to go on from.
+    let mut names: Vec<&str> = main.contacts.iter().map(|c| c.display_name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Ada", "Bo", "Old 0", "Old 1", "Old 2"]);
+    assert!(main.complete && !main.delta.is_empty(), "{main:?}");
+    assert!(state.lock().unwrap().listed >= 3);
+}
+
+#[test]
+fn a_folder_is_read_whole_again_once_a_day_and_goes_on_from_its_position() {
+    let state = half_blind();
+    let server = stand_in(state.clone());
+    let first = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    // Within the day: only what changed (nothing), from the position.
+    let kept = kept_from(&first);
+    let listed = state.lock().unwrap().listed;
+    let soon = read_contacts_at(&server.url(""), TOKEN, &kept, &[]);
+    assert!(!main_of(&soon).complete && main_of(&soon).contacts.is_empty());
+    assert_eq!(state.lock().unwrap().listed, listed, "no plain list within the day");
+    // A day on, and from a mailbox that never noted it (0), or a time to come: whole again.
+    let now = mailcraft_time::now();
+    for whole_at in [now - super::contacts::WHOLE_EVERY - 1, 0, now + 3_600] {
+        let kept: Vec<ContactFolder> = kept.iter().map(|f| ContactFolder { whole_at, ..f.clone() }).collect();
+        let again = read_contacts_at(&server.url(""), TOKEN, &kept, &[]);
+        let main = main_of(&again);
+        assert!(main.complete && main.contacts.len() == 5 && !main.delta.is_empty(), "{whole_at}: {main:?}");
+    }
+}
+
+#[test]
+fn a_whole_read_whose_list_of_changes_fails_brings_every_contact_but_isnt_complete() {
+    let state = mailbox();
+    state.lock().unwrap().fail_delta = true;
+    let server = stand_in(state);
+    let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(read.errors.is_empty(), "{:?}", read.errors);
+    let main = main_of(&read);
+    // Every contact, but with no position nothing could say the folder stayed the same while it
+    // was listed: not complete, so nothing is taken as gone for not being in it.
+    assert!(!main.complete && main.contacts.len() == 2 && main.delta.is_empty(), "{main:?}");
+}
+
+#[test]
+fn when_a_folder_is_due_to_be_read_whole() {
+    use super::contacts::{WHOLE_EVERY, whole_due};
+    let now = 1_800_000_000;
+    assert!(whole_due(0, now) && whole_due(-5, now) && whole_due(i64::MIN, now));
+    assert!(whole_due(now - WHOLE_EVERY, now) && whole_due(now + 1, now) && whole_due(i64::MAX, now));
+    assert!(!whole_due(now, now) && !whole_due(now - WHOLE_EVERY + 1, now));
+    assert!(whole_due(1, i64::MAX) && !whole_due(i64::MAX, i64::MAX));
+}
+
+#[test]
+fn a_whole_read_that_is_due_doesnt_wait_on_a_list_of_changes_that_fails() {
+    let state = half_blind();
+    let server = stand_in(state.clone());
+    let first = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    let kept = kept_from(&first);
+    state.lock().unwrap().fail_saved_delta = Some("500 Internal Server Error");
+    // Within the day: only the list of changes would be read, and its failure is said.
+    let soon = read_contacts_at(&server.url(""), TOKEN, &kept, &[]);
+    assert!(!soon.errors.is_empty() && soon.downloads.iter().all(|d| d.folder.is_some()), "{:?}", soon.downloads);
+    // A whole read that is due goes on from no saved position: every contact. (Its list of
+    // changes can't be followed after the list either, so it can't say the folder stayed the same
+    // while it was listed: not complete, and no position.)
+    let due: Vec<ContactFolder> = kept.iter().map(|f| ContactFolder { whole_at: 0, ..f.clone() }).collect();
+    let whole = read_contacts_at(&server.url(""), TOKEN, &due, &[]);
+    assert!(whole.errors.is_empty(), "{:?}", whole.errors);
+    let main = main_of(&whole);
+    assert!(!main.complete && main.contacts.len() == 5 && main.delta.is_empty(), "{main:?}");
+    // Once it can be followed again, the whole read is complete, with a position.
+    state.lock().unwrap().fail_saved_delta = None;
+    let main = main_of(&read_contacts_at(&server.url(""), TOKEN, &due, &[])).clone();
+    assert!(main.complete && main.contacts.len() == 5 && !main.delta.is_empty(), "{main:?}");
+    state.lock().unwrap().fail_saved_delta = Some("500 Internal Server Error");
+    // A refused sign-in still stops it.
+    state.lock().unwrap().fail_saved_delta = Some("401 Unauthorized");
+    let refused = read_contacts_at(&server.url(""), TOKEN, &due, &[]);
+    assert!(refused.token_refused && refused.downloads.is_empty(), "{:?}", refused.downloads);
+}
+
+/// A main folder of six, read two to a page.
+fn six() -> Arc<Mutex<State>> {
+    let state = mailbox();
+    {
+        let mut s = state.lock().unwrap();
+        for n in 0..4 {
+            let id = format!("p{n}=");
+            s.add("me", MAIN, &id, person(&id, &format!("P {n}"), &format!("p{n}@example.org")));
+        }
+    }
+    state
+}
+
+#[test]
+fn a_contact_deleted_between_pages_leaves_the_whole_read_not_complete() {
+    let state = six();
+    // Ada, on the first page, is deleted as the second is asked for: the rest move up one, and
+    // one that is still there is never listed.
+    state.lock().unwrap().on_page = Some((1, "ada=", true));
+    let server = stand_in(state.clone());
+    let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(read.errors.is_empty(), "{:?}", read.errors);
+    let main = main_of(&read);
+    let listed: Vec<&str> = main.contacts.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(listed.len(), 5, "one still there was left out: {listed:?}");
+    // Not complete, so nothing is taken as gone for not being listed, and no position: the next
+    // read is whole again.
+    assert!(!main.complete && main.delta.is_empty() && main.gone.is_empty(), "{main:?}");
+    // The next one, with nothing changing, has them all.
+    let next = read_contacts_at(&server.url(""), TOKEN, &kept_from(&read), &[]);
+    let main = main_of(&next);
+    assert!(main.complete && !main.delta.is_empty() && main.contacts.len() == 5, "{main:?}");
+    assert!(!main.contacts.iter().any(|c| c.id == "ada="));
+}
+
+#[test]
+fn a_contact_changed_between_pages_leaves_the_whole_read_not_complete() {
+    let state = six();
+    state.lock().unwrap().on_page = Some((2, "bo=", false));
+    let server = stand_in(state);
+    let main = main_of(&read_contacts_at(&server.url(""), TOKEN, &[], &[])).clone();
+    assert!(!main.complete && main.delta.is_empty() && main.contacts.len() == 6, "{main:?}");
+}
+
+#[test]
+fn a_whole_read_during_which_nothing_changed_is_complete_whatever_comes_again() {
+    let state = six();
+    state.lock().unwrap().replay = true;
+    let server = stand_in(state);
+    let main = main_of(&read_contacts_at(&server.url(""), TOKEN, &[], &[])).clone();
+    assert!(main.complete && !main.delta.is_empty() && main.contacts.len() == 6, "{main:?}");
+}
+
+#[test]
+fn a_whole_read_whose_list_of_changes_cant_be_followed_after_it_isnt_complete() {
+    // From no position the list of changes is read, and fails only when followed after the list.
+    let state = six();
+    state.lock().unwrap().fail_saved_delta = Some("500 Internal Server Error");
+    let server = stand_in(state.clone());
+    let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(read.errors.is_empty(), "{:?}", read.errors);
+    let main = main_of(&read);
+    assert!(!main.complete && main.delta.is_empty() && main.contacts.len() == 6, "{main:?}");
+    // A refused sign-in there stops the read.
+    state.lock().unwrap().fail_saved_delta = Some("401 Unauthorized");
+    let refused = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(refused.token_refused && refused.downloads.is_empty(), "{:?}", refused.downloads);
+}
+
+#[test]
+fn a_whole_read_that_isnt_complete_still_brings_what_its_list_of_changes_said_is_deleted() {
+    let state = mailbox();
+    let server = stand_in(state.clone());
+    let first = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    {
+        let mut s = state.lock().unwrap();
+        s.count += 1;
+        let count = s.count;
+        let ada = s.contacts.iter_mut().find(|c| c.id == "ada=").unwrap();
+        (ada.gone, ada.changed) = (true, count);
+        // And the folder holds one that can't be read: its whole list isn't complete.
+        s.add("me", MAIN, "odd=", json!("not a contact"));
+    }
+    let due: Vec<ContactFolder> = kept_from(&first).into_iter().map(|f| ContactFolder { whole_at: 0, ..f }).collect();
+    let read = read_contacts_at(&server.url(""), TOKEN, &due, &[]);
+    let main = main_of(&read);
+    assert!(!main.complete && main.delta.is_empty(), "{main:?}");
+    assert_eq!(main.gone, ["ada="]);
+    assert_eq!(main.contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["bo="]);
 }

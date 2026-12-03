@@ -5578,6 +5578,22 @@ msgstr "Kattintson duplán a megnyitáshoz: {name}"
 msgid "Download"
 msgstr "Letöltés"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Névjegyek\n"
+"újbóli letöltése"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Névjegyek újbóli letöltése"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -11947,6 +11963,12 @@ msgstr "Nincs parancsmeccs."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Még nincs kész feladat."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Egyik névjegymappa sincs szinkronban kiszolgálóval"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29552,6 +29574,14 @@ msgid "{n} contact wasn't moved, as it is still being sent to its server: {names
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} névjegy nem lett áthelyezve, mert küldése a kiszolgálójára még folyamatban van: {names}. Próbálja újra hamarosan."
 msgstr[1] "{n} névjegy nem lett áthelyezve, mert küldésük a kiszolgálóikra még folyamatban van: {names}. Próbálja újra hamarosan."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} névjegymappa újra teljesen beolvasásra kerül a kiszolgálóról"
+msgstr[1] "{n} névjegymappa újra teljesen beolvasásra kerül a kiszolgálókról"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

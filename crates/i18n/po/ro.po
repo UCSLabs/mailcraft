@@ -5589,6 +5589,22 @@ msgstr "Faceți dublu clic pentru a deschide {name}"
 msgid "Download"
 msgstr "Descărcare"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Descarcă din nou\n"
+"contactele"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Descarcă din nou contactele"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -11988,6 +12004,12 @@ msgstr "Nicio comandă nu se potrivește."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Încă nicio sarcină finalizată."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Niciun dosar de contacte nu este sincronizat cu un server"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29671,6 +29693,15 @@ msgid_plural "{n} contacts weren't moved, as they are still being sent to their 
 msgstr[0] "{n} contact nu a fost mutat, deoarece este încă în curs de trimitere către serverul său: {names}. Încercați din nou în curând."
 msgstr[1] "{n} contacte nu au fost mutate, deoarece sunt încă în curs de trimitere către serverele lor: {names}. Încercați din nou în curând."
 msgstr[2] "{n} de contacte nu au fost mutate, deoarece sunt încă în curs de trimitere către serverele lor: {names}. Încercați din nou în curând."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} dosar de contacte va fi citit din nou integral de pe server"
+msgstr[1] "{n} dosare de contacte vor fi citite din nou integral de pe servere"
+msgstr[2] "{n} de dosare de contacte vor fi citite din nou integral de pe servere"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

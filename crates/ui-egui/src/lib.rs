@@ -6828,6 +6828,15 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
             }
             (!line.is_empty()).then_some(line)
         }
+        // Download Contacts Again (#2214): what will be read whole.
+        "sync.resyncContacts" => Some(match n("folders")? {
+            0 => tl!("No contacts folder is kept in step with a server").to_string(),
+            folders => tln!(
+                folders,
+                "{n} contacts folder will be read again in full from its server",
+                "{n} contacts folders will be read again in full from their servers"
+            ),
+        }),
         // Collapse All Groups that couldn't keep every group collapsed (#929): how many stayed open.
         "view.collapseAllGroups" => n("left")
             .filter(|c| *c > 0)

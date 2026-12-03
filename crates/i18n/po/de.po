@@ -5319,6 +5319,22 @@ msgstr "Doppelklicken, um {name} zu öffnen"
 msgid "Download"
 msgstr "Herunterladen"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Kontakte erneut\n"
+"herunterladen"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Kontakte erneut herunterladen"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 msgid "Download Exchange Messages in Full"
@@ -11315,6 +11331,12 @@ msgstr "Kein passender Befehl."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Noch keine erledigten Aufgaben."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Kein Kontaktordner wird mit einem Server abgeglichen"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -28059,6 +28081,14 @@ msgid "{n} contact wasn't moved, as it is still being sent to its server: {names
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} Kontakt wurde nicht verschoben, da er noch an seinen Server gesendet wird: {names}. Versuchen Sie es gleich noch einmal."
 msgstr[1] "{n} Kontakte wurden nicht verschoben, da sie noch an ihre Server gesendet werden: {names}. Versuchen Sie es gleich noch einmal."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} Kontaktordner wird vollständig neu vom Server gelesen"
+msgstr[1] "{n} Kontaktordner werden vollständig neu von ihren Servern gelesen"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

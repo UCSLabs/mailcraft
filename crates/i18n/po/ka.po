@@ -5587,6 +5587,22 @@ msgstr "{name}: ორჯერ დაწკაპეთ გასახსნ�
 msgid "Download"
 msgstr "ჩამოტვირთვა"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"კონტაქტების ხელახლა\n"
+"ჩამოტვირთვა"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "კონტაქტების ხელახლა ჩამოტვირთვა"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -11970,6 +11986,12 @@ msgstr "შესაბამისი ბრძანება არ არი
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "შესრულებული დავალებები ჯერ არ არის."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "კონტაქტების არცერთი საქაღალდე არ არის სინქრონიზებული სერვერთან"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29592,6 +29614,14 @@ msgid "{n} contact wasn't moved, as it is still being sent to its server: {names
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "{n} კონტაქტი არ გადატანილა, რადგან ჯერ კიდევ იგზავნება თავის სერვერზე: {names}. სცადეთ ცოტა ხანში."
 msgstr[1] "{n} კონტაქტი არ გადატანილა, რადგან ჯერ კიდევ იგზავნება თავიანთ სერვერებზე: {names}. სცადეთ ცოტა ხანში."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} კონტაქტების საქაღალდე სრულად ხელახლა წაიკითხება სერვერიდან"
+msgstr[1] "{n} კონტაქტების საქაღალდე სრულად ხელახლა წაიკითხება სერვერებიდან"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

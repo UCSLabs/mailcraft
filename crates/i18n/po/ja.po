@@ -5583,6 +5583,22 @@ msgstr "ダブルクリックして{name}を開きます"
 msgid "Download"
 msgstr "ダウンロード"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"連絡先を\n"
+"再ダウンロード"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "連絡先を再ダウンロード"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -11948,6 +11964,12 @@ msgstr "一致するコマンドはありません。"
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "完了したタスクはまだありません。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "サーバーと同期している連絡先フォルダーはありません"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29501,6 +29523,13 @@ msgstr[0] "連絡先 {n} 件を元に戻せませんでした。サーバーへ�
 msgid "{n} contact wasn't moved, as it is still being sent to its server: {names}. Try again shortly."
 msgid_plural "{n} contacts weren't moved, as they are still being sent to their servers: {names}. Try again shortly."
 msgstr[0] "連絡先 {n} 件はまだサーバーに送信中のため、移動しませんでした: {names}。しばらくしてからもう一度お試しください。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} 個の連絡先フォルダーをサーバーから再度すべて読み込みます"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
