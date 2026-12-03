@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use egui::{Align2, Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::Module;
 use mailcraft_engine::cmd::folder::sort_as_listed;
-use mailcraft_model::{Account, Folder, FolderKind, GmailCategory, Id, Mailbox};
+use mailcraft_model::{Account, Folder, FolderKind, GmailCategory, Id, Mailbox, SearchFavorite};
 use serde_json::json;
 
 use crate::favorites_sync::Note;
@@ -393,7 +393,7 @@ impl Count {
 
 /// A chevron centred on `c`, `half` its half-width when it points down (what is under it shows);
 /// it points right when that is folded away.
-fn chevron(painter: &Painter, c: Pos2, half: f32, open: bool, color: Color32) {
+pub(crate) fn chevron(painter: &Painter, c: Pos2, half: f32, open: bool, color: Color32) {
     let points = if open {
         vec![pos2(c.x - half, c.y - half / 2.0), pos2(c.x, c.y + half / 2.0), pos2(c.x + half, c.y - half / 2.0)]
     } else {
@@ -483,6 +483,31 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 }
                 ui.separator();
             }
+            // An online archive (#1818): read again from its server, or hidden.
+            if app.session.mailbox.account(id).is_some_and(mailcraft_model::Account::is_archive) {
+                if ui.add(egui::Button::new(tl!("Refresh")).min_size(vec2(180.0, 0.0))).clicked() {
+                    // (Run as the owner asked: why it can't, offline say, goes to the status bar.)
+                    let _ = app.run("ui.sync", json!({"account": id}));
+                    ui.close();
+                }
+                if ui.add(egui::Button::new(tl!("Hide Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                    let _ = app.run("account.archive.hide", json!({"account": id}));
+                    ui.close();
+                }
+                return;
+            }
+            // Its owner's, while the owner has it hidden: the way back (#1834 review).
+            if archive_hidden(&app.session.mailbox, id) {
+                if ui.add(egui::Button::new(tl!("Show Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                    // (Then a run of the owner's, as Refresh starts one: the server is asked now,
+                    // and the archive comes back with its answer, #1834 review.)
+                    if app.run("account.archive.show", json!({"account": id})).is_ok() {
+                        let _ = app.run("ui.sync", json!({"account": id}));
+                    }
+                    ui.close();
+                }
+                ui.separator();
+            }
             if ui.add(egui::Button::new(tl!("Properties…")).min_size(vec2(180.0, 0.0))).clicked() {
                 let _ = app.run("folder.properties", json!({"account": id}));
                 ui.close();
@@ -492,6 +517,12 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     open
 }
 
+/// Whether `account` is an Exchange server account whose owner hid its online archive
+/// (`account.archive.hide`): its heading's menu offers Show Online Archive (#1834 review).
+pub(crate) fn archive_hidden(mb: &Mailbox, account: Id) -> bool {
+    mb.account(account).is_some_and(|a| !a.is_archive() && a.ews.as_ref().is_some_and(|e| e.archive_hidden))
+}
+
 /// An account being dragged up or down the folder pane by its heading (#702).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AccountDrag(pub Id);
@@ -499,7 +530,7 @@ pub(crate) struct AccountDrag(pub Id);
 /// The owner's own accounts, top to bottom: what a drag puts in another order. A shared mailbox
 /// goes with the account it is opened through.
 fn owners(mb: &Mailbox) -> Vec<Id> {
-    mb.accounts_in_order().into_iter().filter(|a| !a.is_shared()).map(|a| a.id).collect()
+    mb.accounts_in_order().into_iter().filter(|a| !a.is_shared() && !a.is_archive()).map(|a| a.id).collect()
 }
 
 /// What `account.move` is told to put `account` one place up (`up`) or down among the owner's
@@ -836,6 +867,70 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     });
 }
 
+/// A saved search names the folder in view, and its folder is still there.
+fn saved_search_exact(fav: &SearchFavorite, query: &str, scope: &str, folder: Id) -> bool {
+    !query.is_empty() && fav.query == query && fav.scope == scope && fav.folder != 0 && fav.folder == folder
+}
+
+/// Whether this saved search is the row that is on. The one for the folder in view wins. A search
+/// whose folder is gone (`folder` 0) is on only when none names that folder, so the two are not
+/// both marked.
+fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, exact: bool) -> bool {
+    if query.is_empty() || fav.query != query || fav.scope != scope {
+        return false;
+    }
+    if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
+}
+
+/// A search saved from Advanced Search, at the top of Favorites. Clicking it runs that search.
+fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, selected: bool) {
+    let t = Tokens::get(ui.ctx());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let resp = ui.interact(r, ui.scope_id().with(("search_favorite", fav.id)), Sense::click());
+    app.hit.add("searchFavorite", fav.id, r);
+    let row = highlight(r);
+    if selected {
+        ui.painter().rect_filled(row, 6.0, t.accent_soft);
+        ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+    }
+    let icon = Rect::from_center_size(pos2(r.min.x + CHEVRON_X, r.center().y), vec2(14.0, 14.0));
+    let ink = if selected { t.accent_soft_text } else { t.text };
+    icons::paint(ui.painter(), icon, "search", if selected { ink } else { t.text_dim }, t.accent);
+    let y = r.center().y;
+    paint_clipped(
+        ui.painter(),
+        pos2(r.min.x + NAME_LEFT, y),
+        (r.max.x - COUNT_RIGHT - r.min.x - NAME_LEFT).max(0.0),
+        &fav.name,
+        if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) },
+        ink,
+    );
+    let said = fav.name.clone();
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
+    if resp.clicked() {
+        app.search_text = fav.query.clone();
+        if fav.folder != 0 && app.session.mailbox.folder(fav.folder).is_some() {
+            let _ = app.run("folder.select", json!({"id": fav.folder}));
+        }
+        if let Err(e) = app.run("view.search", json!({"query": fav.query, "scope": fav.scope})) {
+            app.say_refused("view.search", &e);
+        }
+        if let Some(ctx) = &app.ctx {
+            crate::chrome::caret_at_end(ctx, &app.search_text);
+        }
+    }
+    let id = fav.id;
+    resp.context_menu(|ui| {
+        ui.set_min_width(190.0);
+        if ui.add(egui::Button::new(tl!("Remove from Favorites")).min_size(vec2(180.0, 0.0))).clicked() {
+            let _ = app.run("search.unfavorite", json!({"id": id}));
+            ui.close();
+        }
+    });
+}
+
 /// What the window calls one of Gmail's categories (#911).
 pub(crate) fn gmail_name(category: GmailCategory) -> &'static str {
     match category {
@@ -1133,6 +1228,9 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             // account whose server has them; else the ones that are marked here.
             let favorites: Vec<Folder> =
                 mailcraft_engine::cmd::folder::favorites(&app.session).into_iter().filter_map(|id| app.session.mailbox.folder(id).cloned()).collect();
+            let saved: Vec<SearchFavorite> = app.session.mailbox.search_favorites.clone();
+            let view_query = app.session.view.search.clone();
+            let view_scope = crate::chrome::scope_code(app.session.view.scope);
             // And what there is to say of Outlook's, in one quiet line under the heading.
             let note = app.favorites_note();
             // (A shared mailbox right after the account it is opened through, #70.)
@@ -1143,7 +1241,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
                 .session
                 .mailbox
-                .accounts_in_order()
+                .pane_order()
                 .into_iter()
                 .map(|a| {
                     let rows = visible_in(trees.remove(&a.id).unwrap_or_default(), &folded);
@@ -1162,7 +1260,15 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let gmail_current = app.session.view.folder;
             let among_favorites = !folded.contains(&FAVORITES) && favorites.iter().any(|f| f.id == current);
             let in_a_list = lists.iter().any(|(_, _, rows)| rows.iter().any(|(f, _, _)| f.id == current));
-            let favorite_selected = among_favorites && !(in_a_list && picked_in_list(ui));
+            // A saved search is the row that is on when the query, the scope and the folder are
+            // its own. One whose folder was removed is folder 0 and matches only when no saved
+            // search names the folder in view, so the two are not both marked. The account's list
+            // still marks that folder. The copy under Favorites does not, so the same folder is
+            // not marked twice.
+            let view_folder = app.session.view.folder;
+            let exact = saved.iter().any(|fav| saved_search_exact(fav, &view_query, view_scope, view_folder));
+            let search_on = saved.iter().any(|fav| saved_search_on(fav, &view_query, view_scope, view_folder, exact));
+            let favorite_selected = !search_on && among_favorites && !(in_a_list && picked_in_list(ui));
             // The owner's own accounts are dragged up or down by their headings (#702), when there
             // are two at least; a shared mailbox goes with its account.
             let own = owners(&app.session.mailbox);
@@ -1203,9 +1309,13 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     }
                 }
             }
-            if (!favorites.is_empty() || note.is_some()) && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing) {
+            if (!favorites.is_empty() || !saved.is_empty() || note.is_some()) && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing) {
                 if let Some((account, note)) = &note {
                     favorites_note(app, ui, *account, note);
+                }
+                for fav in &saved {
+                    let on = saved_search_on(fav, &view_query, view_scope, view_folder, exact);
+                    search_favorite_row(app, ui, fav, on);
                 }
                 for f in &favorites {
                     folder_row(app, ui, f, 0, false, "fav", count(f), favorite_selected && f.id == current);
@@ -1223,6 +1333,18 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 let unread = folded_unread.get(account).copied().unwrap_or(0);
                 if !head(app, ui, *account, if name.is_empty() { tl!("Mailbox") } else { name }, folded_count(unread)) {
                     continue;
+                }
+                // An online archive is read when it is opened (#1818): until its folders come, a
+                // line says so, or that it needs a connection; a folder of it opened is read then.
+                // A read that failed, or that has no password to go with, says so whether or not
+                // its folders are here (#1834 review). (A folder of it on screen with its heading
+                // folded, or opened from Favorites, is read by [`MailApp::archive_tick`].)
+                if app.session.mailbox.account(*account).is_some_and(mailcraft_model::Account::is_archive) {
+                    if rows.is_empty() || (!app.offline() && app.archive_not_read(*account).is_some()) {
+                        archive_note(app, ui, *account);
+                    } else if !app.offline() {
+                        app.read_archive(*account);
+                    }
                 }
                 for (f, depth, has_children) in rows {
                     // A Gmail account's Inbox has Gmail's categories under it, folded with it,
@@ -1308,9 +1430,20 @@ pub(crate) fn folder_path(mb: &Mailbox, id: Id) -> String {
 }
 
 /// What the folder pane calls an account: its name (Account Settings › Account name), and its
-/// address while none is (#1017).
+/// address while none is (#1017). An online archive is named as Outlook names it, in the
+/// interface's language, never by the name it is kept under (#1818).
 pub(crate) fn account_label(a: &Account) -> String {
+    if a.is_archive() {
+        return crate::i18n::fmt(tl!("Online Archive – {address}"), &[("address", a.email.trim())]);
+    }
     if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() }
+}
+
+/// An account's name where it is shown as it was given (a window's title, the problems of a
+/// run): its name, and an online archive's [`account_label`], so that the name it is kept under
+/// is never shown (#1818).
+pub(crate) fn account_title(a: &Account) -> String {
+    if a.is_archive() { account_label(a) } else { a.name.clone() }
 }
 
 /// The account as a folder row away from the pane names it: [`account_label`], and its address
@@ -1318,7 +1451,8 @@ pub(crate) fn account_label(a: &Account) -> String {
 pub(crate) fn account_name(a: &Account) -> String {
     let label = account_label(a);
     let email = a.email.trim();
-    if email.is_empty() || email == label { label } else { format!("{label} ({email})") }
+    // (An archive's label has its address in it already.)
+    if email.is_empty() || email == label || a.is_archive() { label } else { format!("{label} ({email})") }
 }
 
 /// What a folder is called where it is listed away from its own account's tree (under Favorites,
@@ -1340,22 +1474,56 @@ pub(crate) fn result_folder_label(mb: &Mailbox, f: &Folder) -> String {
     let twin = || mb.folders.iter().any(|o| o.account != f.account && own(o.account) && o.name.eq_ignore_ascii_case(&f.name));
     match mb.account(f.account) {
         Some(a) if !shared && twin() => {
-            let account = if a.name.trim().is_empty() { a.email.trim() } else { a.name.trim() };
-            crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", account)])
+            // (An online archive by the name the interface gives it, never the one it is kept
+            // under, #1834 review.)
+            let account = if a.is_archive() {
+                account_label(a)
+            } else if a.name.trim().is_empty() {
+                a.email.trim().to_owned()
+            } else {
+                a.name.trim().to_owned()
+            };
+            crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", &account)])
         }
         _ => folder_label(mb, f),
+    }
+}
+
+/// The line under an online archive's heading while it has no folders here, or its last read
+/// failed (#1818): it is read
+/// from its server when it is opened, as Outlook reads it, and offline it can't be; a read that
+/// failed, or that has no password to go with, says so. Opening it starts that read.
+fn archive_note(app: &mut MailApp, ui: &mut Ui, archive: Id) {
+    let t = Tokens::get(ui.ctx());
+    let offline = app.offline();
+    let text =
+        if offline { tl!("The online archive needs a connection to the server") } else { app.archive_not_read(archive).unwrap_or(tl!("Loading…")) };
+    ui.horizontal(|ui| {
+        ui.add_space(NAME_LEFT);
+        ui.label(egui::RichText::new(text).color(t.text_dim).size(12.0));
+    });
+    if !offline {
+        app.read_archive(archive);
     }
 }
 
 /// What an account's heading in the folder pane says: its name, and for a shared mailbox
 /// Microsoft won't open for the owner, No access (#70; the mail already here stays readable).
 pub(crate) fn heading_name(app: &MailApp, a: &mailcraft_model::Account) -> String {
+    // An online archive is named as Outlook names it, in the interface's language (#1818).
+    if a.is_archive() {
+        return account_label(a);
+    }
     if app.shared_refused.contains_key(&a.id) { crate::i18n::fmt(tl!("{account} · No access"), &[("account", &a.name)]) } else { a.name.clone() }
 }
 
 #[cfg(test)]
 #[path = "nav_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "nav_saved_on_tests.rs"]
+mod saved_on_tests;
 
 #[cfg(test)]
 #[path = "nav_drop_tests.rs"]
@@ -1394,3 +1562,7 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
     ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
     pill.min.x - 6.0
 }
+
+#[cfg(test)]
+#[path = "nav_archive_tests.rs"]
+mod archive_tests;

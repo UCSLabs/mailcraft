@@ -411,8 +411,8 @@ impl Store {
     /// Give egui every face that is ready and that its fonts don't have yet, each under a family
     /// of its own with the window's fonts behind it for the letters it lacks. egui takes them in
     /// at the start of the next pass, for which a repaint is asked. (The fonts given are egui's
-    /// own with these added: nothing else in the program changes its fonts after the first
-    /// frame, `theme::install_fonts`.)
+    /// own with these added: after the first frame, `theme::install_fonts_preferring`, only
+    /// `theme::set_japanese_preferred` changes them, and it too keeps what it finds.)
     fn install(&mut self, ctx: &egui::Context) {
         // While the fonts installed here are being looked at again, nothing is known about which
         // families are fixed width: a face given now would get the window's proportional fonts

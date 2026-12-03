@@ -55,6 +55,13 @@ fn log_outcome(outcome: &mailcraft_model::remote::EventOutcome) {
 /// the Outbox, and bring the calendar and the contacts down. Nothing here stops the mail: every
 /// trouble is a line in the answer.
 pub fn graph(request: GraphRequest) -> GraphResult {
+    if request.account.goa.is_some() {
+        return GraphResult {
+            account: request.account.id,
+            errors: vec!["This GNOME link cannot use Microsoft Graph in this build.".into()],
+            ..Default::default()
+        };
+    }
     graph_in(request, &local_zone())
 }
 
@@ -458,10 +465,26 @@ pub fn graph_sending_with(mut request: GraphRequest, zone: &str, renew: Renew<'_
             out.held.push(message.id);
             continue;
         }
-        match graph::send(&access, message, &graph::SendOptions::default()) {
+        let mut went = Vec::new();
+        let sent = graph::send_recorded(&access, message, &graph::SendOptions::default(), &mut went);
+        // Those Bcc recipients who had their message are remembered, and a retry gives them no more.
+        let went_already = sent.is_err() && !went.is_empty();
+        if went_already {
+            out.blind_sent.push((message.id, went));
+        }
+        match sent {
             Ok(()) => out.sent.push(message.id),
             // Not allowed to send this way: the mail server gets its turn in this run.
-            Err(NetError::Forbidden(_)) => {}
+            // (Unless Bcc copies of an Encrypted message went already: the mail server would send them
+            // again. It is held, and goes with the next run, to the rest alone.)
+            Err(NetError::Forbidden(_)) if !went_already => {}
+            Err(NetError::Forbidden(_)) => {
+                out.held.push(message.id);
+                out.errors.push(format!(
+                    "Couldn't finish sending \"{}\" through Microsoft: it isn't allowed to",
+                    message.subject.trim().replace(['"', '\\'], "'")
+                ));
+            }
             Err(e) if e.is_refused_sign_in() => {
                 refused = true;
                 out.held.push(message.id);
