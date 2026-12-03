@@ -1288,6 +1288,7 @@ proptest! {
                 [usize::from(*kind)],
             event: 7,
             remote: if flags.0 { remote.clone() } else { String::new() },
+            change_key: String::new(),
             token: mark.clone(),
             fields: EventFields {
                 title: Some(title.clone()),
@@ -1311,6 +1312,7 @@ proptest! {
             send: flags.0,
             comment: title.clone(),
             meeting: flags.0,
+            tries: u32::from(flags.1),
         }).collect::<Vec<_>>();
         let upload = EventsUpload { account: 3, email: "ada@example.org".into(), ops, ..Default::default() };
         let uploaded = push_events_at(&server.url(""), TOKEN, &upload, &EventOptions { zone, ..Default::default() });

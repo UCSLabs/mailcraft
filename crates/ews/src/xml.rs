@@ -44,6 +44,9 @@ pub const MAX_TEXT: usize = 8_192;
 /// Longest text kept of a `MimeContent` (bytes): a whole message in base64, which the answer to
 /// `GetItem` carries in one element. (Charged at its real size, like any text.)
 pub const MAX_MIME_TEXT: usize = 16 * 1024 * 1024;
+/// Longest text kept of an item's `Body` or `TextBody` (bytes): the notes of an appointment, which
+/// the mailbox keeps up to 100,000 characters of. A longer one is empty and [`Node::text_cut`].
+pub const MAX_BODY_TEXT: usize = 512 * 1024;
 /// Longest text kept of a `SyncState` (bytes): the server's own record of what a folder's client
 /// has, which grows with the folder (a compressed list of the items it has told of): a large
 /// folder's runs to some tens of kilobytes.
@@ -303,6 +306,7 @@ impl Walk {
             "MimeContent" => MAX_MIME_TEXT,
             "SyncState" => MAX_SYNC_STATE,
             "Value" if in_dictionary => MAX_DICTIONARY_TEXT,
+            "Body" | "TextBody" => MAX_BODY_TEXT,
             _ => MAX_TEXT,
         };
         if open.node.text.len().saturating_add(text.len()) > cap {

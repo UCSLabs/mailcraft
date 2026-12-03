@@ -576,6 +576,10 @@ pub struct EventChange {
     pub series: String,
     #[serde(skip_serializing_if = "is_zero_time")]
     pub occurrence: Timestamp,
+    /// For such a change to one occurrence: the server's mark of the version of the series it was
+    /// made to ([`Origin::change_key`] of the series), which a server that keeps one checks.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The owner said yes to the mail this makes the server send: invitations to a new meeting,
     /// an update or a cancellation to the people invited, an answer to the organizer. A change
     /// that would make the server write to anybody is not sent without it.
@@ -839,6 +843,11 @@ pub struct EventOp {
     /// What the server calls the event, for a change or a deletion.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub remote: String,
+    /// The server's mark of the version of the event the change was made to
+    /// ([`Origin::change_key`]), for a change, a deletion or an answer: a server that keeps one
+    /// (Exchange Web Services) takes the change only while it still has that version.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The mark a new event is made with ([`EventChange::token`]).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub token: String,
@@ -859,7 +868,10 @@ pub struct EventOp {
     /// off, with `comment` for them to read, rather than just deleted.
     #[serde(skip_serializing_if = "is_false")]
     pub cancel: bool,
-    /// For an answer: what it is, and whether the organizer is told (with `comment`).
+    /// For an answer: what it is, and whether the organizer is told (with `comment`). For a new
+    /// event, a change or a deletion: the owner said yes to the mail it makes the server send to
+    /// the people invited ([`EventChange::send`]); a server that is told whether to send it
+    /// (Exchange Web Services) sends nothing without it.
     #[serde(skip_serializing_if = "is_no_response")]
     pub response: Response,
     #[serde(skip_serializing_if = "is_false")]
@@ -876,12 +888,17 @@ pub struct EventOp {
     /// organizes it. A server may write to them for any change of it.
     #[serde(skip_serializing_if = "is_false")]
     pub meeting: bool,
+    /// How many times it was tried before and didn't come back done: a new event may be on the
+    /// server already (the answer to its making lost), and is looked for before it is made again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tries: u32,
 }
 
 impl EventOp {
     /// Cut to size, as everything from outside is: an id that can't be one is none.
     pub fn tidy(&mut self) {
         self.remote = key(&self.remote);
+        self.change_key = key(&self.change_key);
         self.token = mark(&self.token);
         self.series = key(&self.series);
         self.calendar = key(&self.calendar);
@@ -1000,6 +1017,11 @@ pub struct EventOutcome {
     /// changed, and took the rest of the change without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_times: Option<bool>,
+    /// For a change this account made to a series (or to one day of it) that was done: the
+    /// series' version on the server once this change was made, when the server said it. What
+    /// else waits to be done to that series, made to the version before, is then made to it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub series_key: String,
 }
 
 impl EventOutcome {
@@ -1008,6 +1030,7 @@ impl EventOutcome {
         self.op.tidy();
         self.remote = key(&self.remote);
         self.change_key = key(&self.change_key);
+        self.series_key = key(&self.series_key);
         self.uid = line(&self.uid, MAX_KEY);
         self.error = line(&self.error, MAX_WHY);
         self.join_url = OnlineMeeting::clean_link(&self.join_url).unwrap_or_default();
