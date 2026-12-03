@@ -134,10 +134,11 @@ const KINDS: [AccountKind; 7] = [
     AccountKind::Unknown,
 ];
 
-/// What an account can do, written out: an account that signs in with Microsoft has what Microsoft
-/// keeps beside the mail, and one whose mail goes through Microsoft's server what it keeps for the
-/// mail too. Only one at a work or school sees other people's calendars and when they are busy. No
-/// other account can do any of it, whatever sign-in a file gives it.
+/// What an account can do, written out: an account that signs in with Microsoft, one of this
+/// computer's too, has what Microsoft keeps beside the mail, and one whose mail goes through
+/// Microsoft's server what it keeps for the mail too. Only one at a work or school sees other
+/// people's calendars and when they are busy. No other account can do any of it, whatever sign-in
+/// a file or a command gives it.
 #[test]
 fn each_account_can_do_what_the_table_says() {
     let with = |more: &[&'static str]| SIGNED_IN.iter().chain(more).copied().collect::<Vec<_>>();
@@ -145,11 +146,13 @@ fn each_account_can_do_what_the_table_says() {
     assert_eq!(alone(AccountKind::Imap, signed(OAuthProvider::Microsoft, Directory::Personal)), with(&["switch_to_graph"]));
     assert_eq!(alone(AccountKind::Microsoft, work()), with(&["free_busy", "rules", "categories", "search", "shared_calendar", "shared_mailbox"]));
     assert_eq!(alone(AccountKind::Microsoft, signed(OAuthProvider::Microsoft, Directory::Personal)), with(&["rules", "categories", "search"]));
+    assert_eq!(alone(AccountKind::Local, work()), with(&["free_busy", "shared_calendar"]));
+    assert_eq!(alone(AccountKind::Local, signed(OAuthProvider::Microsoft, Directory::Personal)), with(&[]));
     let nothing: [&str; 0] = [];
     for kind in KINDS {
         assert_eq!(alone(kind, None), nothing, "{kind:?} with a password");
         assert_eq!(alone(kind, signed(OAuthProvider::Google, Directory::Unknown)), nothing, "{kind:?} signed in with Google");
-        if !matches!(kind, AccountKind::Imap | AccountKind::Microsoft) {
+        if !matches!(kind, AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft) {
             assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file or a command gave it");
         }
     }
@@ -206,10 +209,9 @@ fn a_shared_mailboxs_calendar_is_kept_once_it_is_ticked() {
     assert!(!kept(&mb), "its owner is gone");
 }
 
-/// The checks that stand for one main has say what it says, for every account the window adds: of
-/// each kind, with a password or the sign-in its kind takes, and a shared mailbox. (A command can
-/// also give an account of this computer's a Microsoft sign-in, which main keeps to-dos and
-/// contacts for, and the checks don't: see `each_account_can_do_what_the_table_says`.)
+/// The checks that stand for one main has say what it says, for every account the window makes: of
+/// each kind, with a password or the sign-in its kind takes, one of this computer's that kept a
+/// Microsoft sign-in when its servers were cleared, and a shared mailbox.
 #[test]
 fn the_checks_say_what_mains_say_of_an_ordinary_account() {
     let mut mb = Mailbox::default();
@@ -217,11 +219,12 @@ fn the_checks_say_what_mains_say_of_an_ordinary_account() {
         mb.add_account(account(&format!("plain{n}@example.org"), kind));
     }
     mb.add_account(Account { oauth: work(), ..account("imap@example.org", AccountKind::Imap) });
+    mb.add_account(Account { oauth: work(), ..account("here@example.org", AccountKind::Local) });
     mb.add_account(Account { oauth: signed(OAuthProvider::Google, Directory::Unknown), ..account("g@example.org", AccountKind::Imap) });
     let owner = mb.add_account(Account { oauth: work(), ..account("work@example.org", AccountKind::Microsoft) });
     mb.add_account(Account { oauth: signed(OAuthProvider::Microsoft, Directory::Personal), ..account("home@example.org", AccountKind::Microsoft) });
     mb.add_shared_mailbox(owner, "team@example.org").unwrap();
-    assert_eq!(mb.account_rows().len(), 12);
+    assert_eq!(mb.account_rows().len(), 13);
     for row in mb.account_rows() {
         let a = row.account();
         // (A Microsoft account with a password is not one MailCraft adds: main's rules check asks
