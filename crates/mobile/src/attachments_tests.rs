@@ -213,7 +213,7 @@ fn an_attachment_is_read_only_from_the_mailbox_its_verdict_was_read_in() {
     assert_eq!(same.unwrap().check.name, "report.pdf");
     // Another mailbox, with a message of the same number and a harmless-looking attachment, is opened.
     block_on(core.call(|s| {
-        s.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+        s.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
         Ok(())
     }))
     .unwrap();

@@ -36,12 +36,31 @@ fn an_ics_file_replaces_a_meeting_only_for_the_same_organizer() {
     // Another organizer, same UID: the meeting stays, the file's event is added beside it.
     let said = crate::io::import(&mut s, "b.ics", &ics("uid-1", "Pay the invoice", "mallory@example.org"), None).unwrap();
     assert_eq!(said["updated"], 0);
+    let mallory_id = s
+        .mailbox
+        .events
+        .values()
+        .find(|e| e.uid == "uid-1" && e.organizer.as_ref().is_some_and(|w| w.email.eq_ignore_ascii_case("mallory@example.org")))
+        .unwrap()
+        .id;
     let titles: Vec<_> = s.mailbox.events.values().filter(|e| e.uid == "uid-1").map(|e| e.title.clone()).collect();
     assert_eq!(titles.len(), 2, "{titles:?}");
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
+    // Re-importing the second organizer's event updates that copy instead of adding a duplicate.
+    let said = crate::io::import(&mut s, "b2.ics", &ics("uid-1", "Pay the invoice 2", "MALLORY@example.org"), None).unwrap();
+    assert_eq!(said["updated"], 1);
+    assert_eq!(s.mailbox.events.values().filter(|e| e.uid == "uid-1").count(), 2);
+    assert_eq!(s.mailbox.event(mallory_id).unwrap().title, "Pay the invoice 2");
+    assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
     // No organizer in the file does not replace one that has an organizer either.
     crate::io::import(&mut s, "c.ics", &ics("uid-1", "Nobody's", ""), None).unwrap();
+    let nobody_id = s.mailbox.events.values().find(|e| e.uid == "uid-1" && e.organizer.is_none()).unwrap().id;
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
+    // Re-importing the organizerless copy updates it in place as well.
+    let said = crate::io::import(&mut s, "c2.ics", &ics("uid-1", "Nobody's 2", ""), None).unwrap();
+    assert_eq!(said["updated"], 1);
+    assert_eq!(s.mailbox.events.values().filter(|e| e.uid == "uid-1").count(), 3);
+    assert_eq!(s.mailbox.event(nobody_id).unwrap().title, "Nobody's 2");
     // The same organizer (any case) is an update.
     let said = crate::io::import(&mut s, "d.ics", &ics("uid-1", "Design review 2", "BO@example.org"), None).unwrap();
     assert_eq!(said["updated"], 1);

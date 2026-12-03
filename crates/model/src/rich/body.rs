@@ -6,6 +6,8 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod capitals;
+
 use super::find::{Place, moved};
 use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
 use crate::ModelError;
@@ -81,9 +83,12 @@ pub struct RichBody {
     undo: Vec<Step>,
     #[serde(skip)]
     redo: Vec<Step>,
-    /// Where typing goes on in the same undo step.
+    /// The start and end of the typed text in the current undo step.
     #[serde(skip)]
-    typing: Option<usize>,
+    typing: Option<(usize, usize)>,
+    /// Whether the next typed characters may join the last undo step.
+    #[serde(skip)]
+    typing_continues: bool,
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
@@ -302,16 +307,41 @@ impl RichBody {
             self.typing = None;
             return Ok(());
         }
-        let continues = sel.is_empty() && self.typing == Some(sel.head) && !text.contains(['\n', '\r']) && self.can_undo();
+        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !text.contains(['\n', '\r']) && self.can_undo());
         let mut end = 0;
-        self.edit(continues, |t, s| {
+        self.edit(start.is_some() && self.typing_continues, |t, s| {
             t.delete(sel.start(), sel.end())?;
             end = t.insert(sel.start(), text, &style)?;
             *s = Selection::caret(end);
             Ok(())
         })?;
         self.pending = None;
-        self.typing = (!text.contains(['\n', '\r'])).then_some(end);
+        self.typing = (!text.contains(['\n', '\r'])).then_some((start.map_or(sel.start(), |(start, _)| start), end));
+        self.typing_continues = true;
+        Ok(())
+    }
+
+    /// Finish a typed word, then capitalize the first word of the sentence if needed.
+    /// The correction is its own undo step, so Undo restores what was typed.
+    pub fn type_with_auto_capitalization(&mut self, text: &str, language: &str) -> Result<(), ModelError> {
+        let sel = self.selection;
+        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n") {
+            self.typing.filter(|&(_, end)| end == sel.head).and_then(|(start, _)| capitals::find(&self.text, start, sel.head, language))
+        } else {
+            None
+        };
+        self.type_text(text)?;
+        let Some(initial) = initial else { return Ok(()) };
+        let extra = initial.extra_chars();
+        if self.text.storage_len().saturating_add(extra) > MAX_CHARS {
+            return Ok(());
+        }
+        self.edit(false, |text, selection| {
+            initial.replace(text)?;
+            *selection = Selection::caret(selection.head.saturating_add(extra));
+            Ok(())
+        })?;
+        self.typing = None;
         Ok(())
     }
 
@@ -383,7 +413,11 @@ impl RichBody {
         if at == 0 {
             return Ok(());
         }
-        self.delete(at - 1, at)
+        let typing = self.typing.filter(|&(start, end)| start < at && end == at);
+        self.delete(at - 1, at)?;
+        self.typing = typing.map(|(start, _)| (start, at - 1));
+        self.typing_continues = false;
+        Ok(())
     }
 
     /// Delete: the selection, or the character (or paragraph break) after the caret.
