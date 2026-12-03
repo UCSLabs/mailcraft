@@ -71,7 +71,7 @@ pub struct AccountRow<'a> {
 /// through Microsoft). Never a shared mailbox (the account it is opened through signs in for it),
 /// never one linked through GNOME Online Accounts (GNOME keeps its sign-in, and nothing of it is
 /// read through Microsoft here), and never an account of another kind (JMAP, Exchange server,
-/// Zimbra or unknown), whatever sign-in a file or a command gives it.
+/// Zimbra or unknown), whatever sign-in a file gives it.
 fn signs_in_with_microsoft(account: &Account) -> bool {
     !account.is_shared()
         && account.goa.is_none()
