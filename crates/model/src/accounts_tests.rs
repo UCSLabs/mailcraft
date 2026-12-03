@@ -89,7 +89,7 @@ fn work() -> Option<OAuth> {
     signed(OAuthProvider::Microsoft, Directory::Organisation)
 }
 
-/// Every `can_…` check, by name.
+/// The checks the table and the sweep below go through, by name.
 type Check = (&'static str, fn(&AccountRow<'_>) -> bool);
 const CHECKS: [Check; 13] = [
     ("calendar", |a| a.can_sync_calendar()),
@@ -153,7 +153,7 @@ fn each_account_can_do_what_the_table_says() {
         assert_eq!(alone(kind, None), nothing, "{kind:?} with a password");
         assert_eq!(alone(kind, signed(OAuthProvider::Google, Directory::Unknown)), nothing, "{kind:?} signed in with Google");
         if !matches!(kind, AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft) {
-            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file or a command gave it");
+            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file gave it");
         }
     }
 }
