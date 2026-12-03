@@ -73,10 +73,14 @@ fn signs_in_with_microsoft(account: &Account) -> bool {
 }
 
 /// Whether the calendar of `account` is read from its Exchange server (Exchange Web Services,
-/// #962): an Exchange server account of its own with its server set. Not a shared mailbox nor an
-/// online archive, which have no server of their own to read it from.
+/// #962): an Exchange server account of its own whose server settings can be used
+/// ([`crate::EwsServer::problem`]). Not a shared mailbox nor an online archive, which have no
+/// server of their own to read it from.
 fn has_calendar_on_exchange_server(account: &Account) -> bool {
-    account.kind == AccountKind::Exchange && !account.is_shared() && !account.is_archive() && account.ews.is_some()
+    account.kind == AccountKind::Exchange
+        && !account.is_shared()
+        && !account.is_archive()
+        && account.ews.as_ref().is_some_and(|server| server.problem().is_none())
 }
 
 /// Whether `account` has a calendar server (CalDAV, #209) set with a calendar home, and is one
