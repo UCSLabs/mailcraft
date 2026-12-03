@@ -94,7 +94,7 @@ type Check = (&'static str, fn(&AccountRow<'_>) -> bool);
 const CHECKS: [Check; 13] = [
     ("calendar", |a| a.can_sync_calendar()),
     ("tasks", |a| a.can_sync_tasks()),
-    ("contacts", |a| a.can_fetch_contacts()),
+    ("contacts", |a| a.can_sync_contacts()),
     ("favorites", |a| a.can_fetch_favorites()),
     ("working_hours", |a| a.can_fetch_working_hours()),
     ("auto_replies", |a| a.can_set_auto_replies()),
@@ -150,7 +150,7 @@ fn each_account_can_do_what_the_table_says() {
         assert_eq!(alone(kind, None), nothing, "{kind:?} with a password");
         assert_eq!(alone(kind, signed(OAuthProvider::Google, Directory::Unknown)), nothing, "{kind:?} signed in with Google");
         if !matches!(kind, AccountKind::Imap | AccountKind::Microsoft) {
-            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file gave it");
+            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file or a command gave it");
         }
     }
 }
@@ -206,8 +206,10 @@ fn a_shared_mailboxs_calendar_is_kept_once_it_is_ticked() {
     assert!(!kept(&mb), "its owner is gone");
 }
 
-/// The checks that stand for one main has say what it says, for every account MailCraft adds
-/// itself: of each kind, with a password or the sign-in its kind takes, and a shared mailbox.
+/// The checks that stand for one main has say what it says, for every account the window adds: of
+/// each kind, with a password or the sign-in its kind takes, and a shared mailbox. (A command can
+/// also give an account of this computer's a Microsoft sign-in, which main keeps to-dos and
+/// contacts for, and the checks don't: see `each_account_can_do_what_the_table_says`.)
 #[test]
 fn the_checks_say_what_mains_say_of_an_ordinary_account() {
     let mut mb = Mailbox::default();
@@ -226,7 +228,7 @@ fn the_checks_say_what_mains_say_of_an_ordinary_account() {
         // no sign-in of it.)
         let ordinary = a.kind != AccountKind::Microsoft || a.is_shared() || a.oauth.is_some();
         assert_eq!(row.can_sync_tasks(), a.keeps_tasks(), "{}", a.email);
-        assert_eq!(row.can_fetch_contacts(), a.keeps_contacts(), "{}", a.email);
+        assert_eq!(row.can_sync_contacts(), a.keeps_contacts(), "{}", a.email);
         assert_eq!(row.can_switch_to_graph(), a.on_imap_with_microsoft(), "{}", a.email);
         if ordinary {
             assert_eq!(row.can_sync_rules(), mb.keeps_rules(a.id), "{}", a.email);
@@ -542,23 +544,25 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
     let shared = mb.add_account(Account { ews: ews(), shared_of: Some(owner), ..account("team@example.org", AccountKind::Exchange) });
     assert_eq!(can(&mb, owner), ["calendar"]);
     assert!(can(&mb, archive).is_empty() && can(&mb, shared).is_empty());
+    mb.account_mut(archive).unwrap().ews = ews();
+    assert!(can(&mb, archive).is_empty(), "an online archive is read through its account's server");
     mb.account_mut(shared).unwrap().dav = calendar_server();
     assert!(can(&mb, shared).is_empty(), "a shared mailbox follows its owner's");
 }
 
-/// A JMAP account's contacts are read from its server once the server has listed an address book
-/// of it; before that it has nowhere to put a contact. An address book of an account of another
+/// A JMAP account's contacts are kept in step with its server once the server has listed an
+/// address book of it; before that it has nowhere to put a contact. An address book of an account of another
 /// kind isn't enough, and a contacts server (CardDAV) isn't read yet.
 #[test]
-fn a_jmap_accounts_contacts_are_fetched_once_it_has_an_address_book() {
+fn a_jmap_accounts_contacts_are_kept_once_it_has_an_address_book() {
     let mut mb = Mailbox::default();
     let jmap = mb.add_account(account("ada@example.org", AccountKind::Jmap));
     let other = mb.add_account(account("bea@example.org", AccountKind::Imap));
-    assert!(!mb.account_row(jmap).unwrap().can_fetch_contacts());
+    assert!(!mb.account_row(jmap).unwrap().can_sync_contacts());
     assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: jmap, remote: "book-1".into(), ..Default::default() }).is_some());
-    assert!(mb.account_row(jmap).unwrap().can_fetch_contacts());
+    assert!(mb.account_row(jmap).unwrap().can_sync_contacts());
     assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: other, remote: "book-2".into(), ..Default::default() }).is_some());
-    assert!(!mb.account_row(other).unwrap().can_fetch_contacts());
+    assert!(!mb.account_row(other).unwrap().can_sync_contacts());
     assert!(alone_with(AccountKind::Imap, |a| a.dav = contacts_server()).is_empty());
 }
 
