@@ -9982,8 +9982,9 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. ma
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr ""
+msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvim, Kişiler ya da Görevler."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18245,8 +18246,9 @@ msgstr "Başlat"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Start In"
-msgstr ""
+msgstr "Başlangıç Görünümü"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23710,8 +23712,9 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 
 #. name
 #: crates/ui-egui/src/start_view.rs
+#, fuzzy
 msgid "What was open when it was closed"
-msgstr ""
+msgstr "Kapatıldığında açık olan"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -23783,8 +23786,9 @@ msgstr "Ne zaman"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "When MailCraft starts, show"
-msgstr ""
+msgstr "MailCraft başladığında göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
