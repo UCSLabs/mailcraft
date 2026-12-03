@@ -88,7 +88,7 @@ fn a_reminder_is_dismissed_while_the_main_window_has_no_passes() {
     click(&ctx, paint.as_ref(), &mut time, pos2(row.max.x - 20.0, row.center().y));
     assert_eq!(lock(&app.reminders.shared).actions, [Action::Dismiss(first.event, first.start.iso())]);
     assert!(logic_only(&ctx, &mut app).is_empty());
-    assert!(app.ui.dismissed_reminders.contains(&key_of(&first)));
+    assert!(app.ui.dismissed_reminders.contains(&key_of(&app, &first)));
     assert!(!app.reminders.showing.contains(&first));
     // What the window shows follows at once, for its next pass.
     assert_eq!(lock(&app.reminders.shared).rows.len(), before.len() - 1);
@@ -174,4 +174,39 @@ fn a_message_opened_after_a_reminder_opens_without_asking_about_the_series() {
     assert!(app.windows.of_event(daily).is_none(), "the reminder's item didn't open again");
     // The appointment itself is still asked about, as it is from the calendar.
     assert!(crate::dialogs::confirmation(&app, "ui.openWindow", &json!({"event": daily})).is_some());
+}
+
+#[test]
+fn a_dismissed_server_reminder_stays_dismissed_when_a_read_gives_it_a_new_id_here() {
+    use mailcraft_model::{Event, Origin};
+    use mailcraft_time::DateTime;
+    let s = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    let start = DateTime::from_timestamp(NOW, 0);
+    let event = Event {
+        title: "Exchange reminder".into(),
+        start,
+        end: start.add_minutes(30),
+        reminder_minutes: Some(15),
+        uid: "server-uid".into(),
+        origin: Origin { account: 1, id: "remote-1".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let mut app = MailApp::new(s, crate::Services::default());
+    app.autosave = false;
+    let old: Vec<u64> = app.session.mailbox.events.keys().copied().collect();
+    for id in old {
+        app.session.mailbox.remove_event(id).unwrap();
+    }
+    let id = app.session.mailbox.add_event(event.clone()).unwrap();
+    refresh(&mut app);
+    assert!(app.reminders.showing.iter().any(|r| r.event == id));
+    assert_eq!(dismiss(&mut app, Some((id, &start.iso()))), 1);
+    assert!(app.reminders.showing.is_empty());
+
+    // The same Exchange item read again, now with another local id.
+    app.session.mailbox.remove_event(id).unwrap();
+    let again = app.session.mailbox.add_event(event).unwrap();
+    assert_ne!(again, id);
+    refresh(&mut app);
+    assert!(app.reminders.showing.is_empty(), "the dismissal follows the server's item, not the local id");
 }

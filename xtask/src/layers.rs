@@ -60,6 +60,8 @@ pub const TABLE: &[(&str, Class)] = &[
     // OpenPGP checking (#30): rPGP under it, no I/O, builds for the browser.
     ("openpgp", Class::Layer(2)),
     ("smime", Class::Layer(2)),
+    // Printing (#32): display blocks on pages as a PDF; no I/O, builds for the browser.
+    ("print", Class::Layer(2)),
     ("proto", Class::Layer(3)),
     // JMAP over any HTTP, beside `proto` and `net`: no sockets and no browser APIs, so it builds for the browser too.
     ("jmap", Class::Layer(3)),
@@ -70,6 +72,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("assuan", Class::Layer(3)),
     // Exchange Web Services over any HTTP, the same: no sockets, no browser APIs, and builds for the browser.
     ("ews", Class::Layer(3)),
+    // A Zimbra server's web service over any HTTP, the same: no sockets, no browser APIs.
+    ("zimbra", Class::Layer(3)),
     ("net", Class::Layer(3)),
     ("engine", Class::Layer(4)),
     ("mcp", Class::Layer(5)),
@@ -93,10 +97,11 @@ pub const TABLE: &[(&str, Class)] = &[
 /// and written by the reader that knows nothing of a mailbox (`mime`), and that reader opens the
 /// TNEF streams (`tnef`) Outlook wraps files in, read with the code pages and rich text of `.pst`
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
-/// builds without any (#209), and the mailbox (`model`) asks the HTML reader (`html`) which of a
-/// message's bodies the reading pane shows, the text everything else reads of it.
+/// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
+/// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
+/// protocol crate (`zimbra`) shares the web-service transport (`ews`).
 pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"]];
+    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));

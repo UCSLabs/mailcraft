@@ -49,7 +49,11 @@ fn app() -> (MailApp, Id) {
     a.autosave = false;
     a.session.dav_enabled = true;
     let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
-    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{A}/cal/")], "contactHomes": [format!("{B}/c/")]})).unwrap();
+    a.execute(
+        "account.davSet",
+        json!({"id": id, "calendarHomes": [format!("{A}/cal/")], "contactHomes": [format!("{B}/c/")], "separatePassword": true}),
+    )
+    .unwrap();
     a.dav_passwords.insert((id, A.into()), "one".into());
     a.dav_passwords.insert((id, B.into()), "two".into());
     (a, id)
