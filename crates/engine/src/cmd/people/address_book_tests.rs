@@ -118,4 +118,8 @@ fn the_address_lists_go_in_the_folder_panes_order_and_the_first_is_shown() {
     s.run("account.move", &json!({"id": second, "before": first})).unwrap();
     assert_eq!(address_lists(&s.mailbox), [second, first]);
     assert_eq!(s.run("people.addressBook", &json!({})).unwrap(), json!({"account": second}));
+    // An online archive's list stays, after its account, as the pane shows it.
+    let archive = s.mailbox.add_archive(first).unwrap();
+    assert_eq!(address_lists(&s.mailbox), [second, first, archive]);
+    assert_eq!(s.run("people.addressBook", &json!({"account": archive})).unwrap(), json!({"account": archive}));
 }
