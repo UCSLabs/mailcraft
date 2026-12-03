@@ -77,7 +77,7 @@ How far each side of MailCraft has come against Outlook (estimated, [how](#metho
 | File formats | 60% |
 | Performance at scale (200,000 messages) | 80% |
 | Platforms and signed builds | 60% |
-| Languages (one complete, sixteen previews) | 20% |
+| Languages (one complete, seventeen previews) | 20% |
 | Privacy and safety by default | 100% |
 | Agent control | 100% |
 
@@ -110,7 +110,7 @@ Ready and hours left are estimated ([how](#methodology)); the hours come from [`
 
 | Area | Ready | Hours | Where it stands |
 |---|---|---|---|
-| **Reading and triage** | 70% | 15–30 | Virtualised list measured against Outlook's, date groups, sort, filters, conversations, pin, flags with due dates, categories, importance, junk, archive, two-step delete, full undo, drag onto folders, Send/Receive Progress. Arranged by categories too (#327). Missing: column view (in review, #344), Focused Inbox, Sweep, Ignore and Clean Up Conversation; conversations are grouped by subject ([gaps](docs/gaps.md) 17 and rough edges) |
+| **Reading and triage** | 70% | 15–30 | Virtualised list measured against Outlook's, date groups, sort, filters, conversations, pin, flags with due dates, categories, importance, junk, archive, two-step delete, full undo, drag onto folders, Send/Receive Progress. Arranged by categories too (#327). Optional configurable columns with sortable headings (#344). Missing: Focused Inbox, Sweep, Ignore and Clean Up Conversation; conversations are grouped by subject ([gaps](docs/gaps.md) 17 and rough edges) |
 | **Search** | 70% | 5–15 | A query language with field keywords, negation and dates, answered from a word index beside the mailbox (0.16 s at 200,000 messages); More results on the server for Microsoft accounts; an Advanced Search panel with date ranges and a calendar beside each date (#329). Missing: search folders, searching on an IMAP server |
 | **Rendering mail** | 75% | 30–60 | Display blocks of our own: tables, colours, alignment, lists and pictures (the message's own shown, the web's on the owner's say-so), adjusted for the dark theme, nothing run; a message's `@media` follows the pane's width and the theme (#599), the pictures behind its boxes are shown when attached to the message or written into it, never from the web (#601), and its text is drawn in the first of its fonts installed on this computer, none ever fetched (#600). Hebrew and Arabic paragraphs stand at the right (#603). Missing: a line with right-to-left and left-to-right text in visual order (gap 6) |
 | **Writing mail** | 55% | 25–50 | A rich-text editor; HTML with a plain-text part; a reply or forward carries the original's look without what runs or tracks; rich signatures with a logo, and HTML signatures sent as written; drafts, attachments, name checking, Insert › Date & Time and Word Count (#507); a message being written is never dropped by opening another mailbox (#470). Pictures go into the body (#547). Delay Delivery (Send Later…, kept in the Outbox and sent by MailCraft at its time, also for Microsoft accounts) and Undo Send (File › Options › Wait before sending, 5 seconds to 2 minutes, #1799) are there (#950). Spelling works offline on every platform with the built-in US English dictionary, SCOWL `en_US` 2026.02.25, © Kevin Atkinson; affix file © Geoff Kuenning ([copyright notice](ATTRIBUTION.md#us-english-spelling-dictionary-scowl-copyright-notice)), and on Windows and macOS with the operating system's dictionaries as well (#954, #1797). Missing: grammar, templates, delivery receipts (read receipts are asked for, never answered) (gaps 7, 17) |
@@ -122,6 +122,8 @@ Ready and hours left are estimated ([how](#methodology)); the hours come from [`
 | **Platforms** | 60% | 49–98 | Built and tested in CI on Windows, macOS and Linux, FreeBSD and Windows ARM64 on a schedule, and the browser; releases carry MailCraft's own signature and update themselves, and are not signed for Windows or macOS (gap 18); on macOS an update is installed by the owner until the builds are notarized (#497) |
 | **Agents** | 100% | 0 | Ahead of Outlook: every action is a command with a documented id and parameters, reachable from a CLI, a keyed local control channel and MCP, with a headless mode; what an agent may do is the owner's to allow, an agent names the messages it acts on (#620, #553) and never changes a message the owner is writing (#577) |
 | **Privacy and safety** | 70% | 40–80 | Ahead of Outlook by default: nothing in a message runs or is fetched unless the owner asks for its pictures; passwords and sign-ins are kept only by the operating system's credential store; unencrypted connections to servers are refused. Missing: signing and encrypting mail (gap 16; an OpenPGP signature is already checked where a message is read) |
+
+For writing mail, automatic sentence capitals can be switched off in File › Options › Mail (#1717).
 
 ## Where it is strong
 
@@ -202,7 +204,7 @@ the first people MailCraft is for. Each is a shortfall in [`docs/gaps.md`](docs/
 13. Answering read receipts, unsubscribing from a selection or many senders at once (one message has Unsubscribe, #1207) (gap 17); the attached messages and rich text inside `winmail.dat` (its files are read).
 14. Free/busy across the organisation, rooms (gaps 9, 17).
 15. Grammar checking (gap 7; spelling is on every platform with the built-in US English dictionary, #1797); further review of the French, German, Spanish, Italian, Dutch,
-    Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese and European Portuguese previews, more languages, right-to-left layout (gap 14). Partly done: the sixteen ship as previews.
+    Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese, European Portuguese and Turkish previews, more languages, right-to-left layout (gap 14). Partly done: the seventeen ship as previews.
 16. With several accounts, combined folders (All Inboxes, Sent, Drafts, Archive, Trash) ([#625](https://github.com/UCSLabs/mailcraft/issues/625)); attachments dragged out of a message into other programs ([#626](https://github.com/UCSLabs/mailcraft/issues/626)), and on macOS looked at with Quick Look ([#627](https://github.com/UCSLabs/mailcraft/issues/627)). Partly done: All Accounts in the folder pane (All Inboxes, All Drafts, All Sent Items, All Deleted Items, All Archives, #625).
 17. Colour schemes of the owner's own: a whole palette (light, dark and high contrast) read from a file and chosen by name, checked so that text stays readable. Today there are four accents and high contrast, chosen in File › Options (gap 17).
 
@@ -237,8 +239,8 @@ follows:
 | M3 | **Writes like mail** | Rich-text composing and replies, pictures, spell check | Rich text and pictures done (R4); spelling on every platform with the built-in US English dictionary (#1797; the system's dictionaries too on Windows and macOS, #954); grammar still open (gap 7) |
 | M4 | **Schedules** | Invitations by mail, answers from the reading pane, time zones, reminders that fire | Done for Microsoft 365, desktop alerts included (R7.1); what is left is in gaps 9–11 |
 | M5 | **Scales** | A large mailbox stays quick | Became R6, for 200,000 messages (B8): met on the reference machine; every message's headers are still held in memory (gap 8) |
-| M6 | **Beyond IMAP** | JMAP and Microsoft Graph over HTTPS, which also gives the browser build a server connection | Graph for Microsoft accounts done (R3); JMAP accounts read in the browser build (#226), the marks, moves and deletions made in them go up and their mail is sent (#1074) |
-| M7 | **Switchers** | `.pst`/`.msg` import, languages, printing, Action Shortcuts and the long tail of the catalog | After beta (items 3, 4, 12 and 15 above); languages partly done: sixteen preview languages |
+| M6 | **Beyond IMAP** | JMAP and Microsoft Graph over HTTPS, which also gives the browser build a server connection | Graph for Microsoft accounts done (R3); JMAP accounts read in the browser build (#226) and the desktop app (#1014), the marks, moves and deletions made in them go up and their mail is sent (#1074) |
+| M7 | **Switchers** | `.pst`/`.msg` import, languages, printing, Action Shortcuts and the long tail of the catalog | After beta (items 3, 4, 12 and 15 above); languages partly done: seventeen preview languages |
 
 ## Progress log
 

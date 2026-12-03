@@ -81,6 +81,9 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         background: false,
         messages: graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0,
         drafts,
+        // (Looked for once an hour, with the full sweep, and at the first run after the mailbox is opened.)
+        bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
+        clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
         // Mail moved or copied here from another mailbox of the same owner's (#70).
         places: super::graph_place::place_changes(s, account, MAX_PLACES).0,
@@ -94,6 +97,19 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         rename: s.mailbox.mail_rename(account),
     })
 }
+
+/// The Message-IDs of what waits in `account`'s Outbox: the messages whose Bcc copies' drafts are
+/// not to be taken away. `None` (no clean-up this time) when there are more than
+/// [`MAX_BCC_KEEP`]: a list that left one out would let its copy be taken away while it waits.
+fn outbox_message_ids(s: &Session, account: Id) -> Option<Vec<String>> {
+    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return Some(Vec::new()) };
+    let ids: Vec<String> =
+        s.mailbox.messages_in(outbox).filter(|m| !m.message_id.is_empty()).map(|m| m.message_id.clone()).take(MAX_BCC_KEEP + 1).collect();
+    (ids.len() <= MAX_BCC_KEEP).then_some(ids)
+}
+
+/// The most Outbox messages a Bcc copies' clean-up is run with ([`outbox_message_ids`]).
+pub(crate) const MAX_BCC_KEEP: usize = 1_000;
 
 /// How long after a full sweep of an account's folders the next one is due (#276).
 pub const FULL_SWEEP_EVERY: i64 = 60 * 60;
@@ -253,6 +269,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
+    super::graph_send::hold_kept_encrypted(s, account);
     serde_json::to_value(graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))
 }
 
@@ -444,6 +461,13 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
             taken.updated += 1;
             // A draft's server id is new or gone: where each message is, is looked at afresh.
             s.graph_index = Default::default();
+        }
+    }
+    // The clear copies looked for of messages sent Encrypted (#30 part 7).
+    for looked in &result.cleared {
+        let now = s.now();
+        if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
+            taken.updated += 1;
         }
     }
     // What was sent (R3.4.2): gone from the Outbox, or held there with what happened.
