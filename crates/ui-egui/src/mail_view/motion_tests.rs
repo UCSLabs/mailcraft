@@ -253,6 +253,54 @@ fn the_pointers_shade_and_the_unread_dot_fade_in() {
     assert!(!moving(&harness));
 }
 
+#[test]
+fn quick_actions_fade_out_after_their_hit_targets_are_removed() {
+    let icon_alpha = |harness: &Window, at: Rect, flag: bool| {
+        shapes(harness)
+            .into_iter()
+            .filter(|s| at.contains_rect(s.visual_bounding_rect()))
+            .filter_map(|s| match s {
+                Shape::Mesh(mesh) if flag => mesh.vertices.iter().map(|v| v.color.a()).max(),
+                Shape::Path(path) if !flag => match path.stroke.color {
+                    egui::epaint::ColorMode::Solid(color) => Some(color.a()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    };
+
+    for still in [false, true] {
+        let mut harness = window(0, still);
+        harness.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+        harness.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+        harness.run_steps(15);
+        let (_, _, (id, row)) = rows(&mut harness);
+        harness.state_mut().execute("mail.toggleFlag", json!({"ids": [id]})).unwrap();
+        harness.event(egui::Event::PointerMoved(row.center()));
+        harness.run_steps(15);
+
+        let (delete, flag) = ("messageDelete", "messageFlag");
+        let delete_at = harness.state().hit.rect(delete, id).unwrap();
+        let flag_at = harness.state().hit.rect(flag, id).unwrap();
+        let opacity = |harness: &Window| [icon_alpha(harness, delete_at, false), icon_alpha(harness, flag_at, true)];
+        assert_eq!(opacity(&harness), [255, 255]);
+
+        harness.event(egui::Event::PointerMoved(pos2(5.0, 5.0)));
+        harness.step();
+        assert!(harness.state().hit.rect(delete, id).is_none() && harness.state().hit.rect(flag, id).is_none());
+        let fading = opacity(&harness);
+        if still {
+            assert_eq!(fading, [0, 0]);
+        } else {
+            assert!(fading.iter().all(|alpha| (1..255).contains(alpha)), "{fading:?}");
+            harness.run_steps(15);
+            assert_eq!(opacity(&harness), [0, 0]);
+        }
+    }
+}
+
 /// With Animations off, everything is where it ends in the very frame it changes.
 #[test]
 fn with_animations_off_everything_is_where_it_ends_at_once() {

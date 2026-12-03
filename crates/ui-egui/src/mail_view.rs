@@ -1209,8 +1209,10 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // overdue one in red, "[Draft]") is fitted to what they make, which no one colour of the
     // palette is (#1657).
     let layers = t.list_row_layers(shade, flag_tint, selected.then_some(focus), hovered);
-    // The pointer's coming and going fades in and out (#1183): its shade, and the quick actions.
+    // The pointer's coming and going fades in and out (#1183): its shade, and the quick actions,
+    // which go on fading after their hit targets are gone.
     let pointer = motion.toward("pointer", hovered, crate::motion::HOVER);
+    let quick_opacity = motion.toward("quick", quick.is_some(), crate::motion::HOVER);
     // A shaded row's band is laid under everything else, from the list's edge to the row's end.
     if let Some(band) = layers.band {
         p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - 1.0)), 0.0, band);
@@ -1328,7 +1330,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
                 line2,
                 flag_target,
                 delete_rect,
-                quick: quick.is_some(),
+                quick_opacity,
                 preview_lines: lines,
                 said,
                 nothing_said,
@@ -1338,17 +1340,17 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         );
     }
 
-    if let Some((delete, flag)) = &quick {
-        let p = ui.painter();
-        for (resp, at, icon, already_flagged) in [(delete, delete_rect, "delete", false), (flag, flag_target, "flag", flagged)] {
-            let lit = motion.toward(icon, resp.hovered(), crate::motion::HOVER) * pointer;
+    if quick_opacity > 0.0 {
+        let mut p = ui.painter().clone();
+        p.multiply_opacity(quick_opacity);
+        let (delete_hovered, flag_hovered) = quick.as_ref().map_or((false, false), |(delete, flag)| (delete.hovered(), flag.hovered()));
+        let flag_ink = if flagged { t.icon } else { t.text_dim };
+        for (hovered, at, icon, ink) in [(delete_hovered, delete_rect, "delete", t.text_dim), (flag_hovered, flag_target, "flag", flag_ink)] {
+            let lit = motion.toward(icon, hovered, crate::motion::HOVER);
             if lit > 0.0 {
                 p.rect_filled(at, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.pressed, lit));
             }
-            let (ink, strength) = if already_flagged { (t.icon, 1.0) } else { (t.text_dim, pointer) };
-            let ink = crate::motion::mix(Color32::TRANSPARENT, ink, strength);
-            let accent = crate::motion::mix(Color32::TRANSPARENT, t.accent, strength);
-            icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, accent);
+            icons::paint(&p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, t.accent);
         }
     }
 
@@ -1418,7 +1420,7 @@ struct LineLook {
     line2: f32,
     flag_target: Rect,
     delete_rect: Rect,
-    quick: bool,
+    quick_opacity: f32,
     /// How many lines of preview, the preview's text (none for a message that has none yet), and
     /// whether it was empty (#1657).
     preview_lines: u8,
@@ -1440,15 +1442,15 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         unread_shown,
         flag_target,
         delete_rect,
-        quick,
+        quick_opacity,
         preview_lines,
         said,
         nothing_said,
         row_bottom,
         under,
     } = look;
-    let (unread, overdue, one, line1, line2, flag_target, delete_rect, quick, preview_lines, nothing_said, row_bottom, under) =
-        (*unread, *overdue, *one, *line1, *line2, *flag_target, *delete_rect, *quick, *preview_lines, *nothing_said, *row_bottom, *under);
+    let (unread, overdue, one, line1, line2, flag_target, delete_rect, quick_opacity, preview_lines, nothing_said, row_bottom, under) =
+        (*unread, *overdue, *one, *line1, *line2, *flag_target, *delete_rect, *quick_opacity, *preview_lines, *nothing_said, *row_bottom, *under);
     let t = Tokens::get(ui.ctx());
     let ink = |c: Color32| t.text_ink_on(c, under);
     let p = ui.painter();
@@ -1479,20 +1481,23 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
-    if quick {
+    if quick_opacity > 0.0 {
         // The marks keep clear of delete, so a click meant for the row doesn't land on it.
         x = delete_rect.min.x - QUICK_GAP;
-    } else {
+    }
+    if quick_opacity < 1.0 && m.flag != FlagStatus::None {
+        let mut p = p.clone();
+        p.multiply_opacity(1.0 - quick_opacity);
         match m.flag {
-            FlagStatus::Flagged => icons::paint(p, flag_mark, "flag", t.icon, t.accent),
-            FlagStatus::Complete => icons::paint(p, flag_mark, "complete", t.icon, t.accent),
+            FlagStatus::Flagged => icons::paint(&p, flag_mark, "flag", t.icon, t.accent),
+            FlagStatus::Complete => icons::paint(&p, flag_mark, "complete", t.icon, t.accent),
             FlagStatus::None => {}
         }
     }
     // In a single line the time comes before the marks, and the quick actions take its place
     // while the pointer is over the row.
     let mut one_date_w = 0.0;
-    if one && !quick {
+    if one && quick_opacity == 0.0 {
         one_date_w = p.text(pos2(sender_line_end, line1), Align2::RIGHT_CENTER, &date, date_font.clone(), date_color).width();
         x = sender_line_end - one_date_w - 10.0;
     }
