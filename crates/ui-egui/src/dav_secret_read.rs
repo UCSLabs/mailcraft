@@ -47,6 +47,11 @@ pub(crate) struct DavSecretRead {
 
 impl DavSecretRead {
     /// Whether a read of the store is under way.
+    /// These names may be asked again (the servers were given a password of their own again).
+    pub(crate) fn ask_again(&mut self, keys: &[String]) {
+        self.asked.retain(|key| !keys.contains(key));
+    }
+
     pub(crate) fn is_reading(&self) -> bool {
         self.reading.is_some()
     }
@@ -58,7 +63,7 @@ impl MailApp {
     fn dav_names_to_read(&self) -> Vec<String> {
         let mut names = Vec::new();
         for a in &self.session.mailbox.accounts {
-            let Some(server) = a.dav.as_ref().filter(|d| d.separate_password) else { continue };
+            let Some(server) = a.dav.as_ref().filter(|_| a.dav_own_password()) else { continue };
             for origin in server.home_origins() {
                 if self.dav_passwords.contains_key(&(a.id, origin.clone())) {
                     continue;
@@ -136,10 +141,10 @@ impl MailApp {
         }
     }
 
-    /// Take in what the store gave, for the names the settings still give, no forget is pending
-    /// for, and none started for since the read did.
+    /// Take in what the store gave, for the names the settings still give as the servers' own, no
+    /// forget is pending for, and none started for since the read did.
     fn take_in_dav_secrets(&mut self, answers: Vec<(String, Option<String>)>) {
-        let now: HashSet<String> = self.session.mailbox.accounts.iter().flat_map(Self::dav_secret_keys).collect();
+        let now = self.dav_own_secret_keys();
         let forgotten = std::mem::take(&mut self.dav.secrets.forgotten);
         for (key, secret) in answers {
             if !now.contains(&key) || self.dav_forget_pending(&key) || forgotten.contains(&key) {

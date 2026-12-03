@@ -27,7 +27,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.add", "Add Account", "File › Info", add).params(ACCOUNT),
-        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add, "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft or Exchange server account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
+        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft or Exchange server account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
         CommandSpec::new("account.forgetEwsCertificate", "Forget Trusted Certificate", "File › Info", forget_ews_certificate)
             .params(r#"{"id": number} — an Exchange server account stops trusting the one certificate it was told to trust although the system doesn't: its fingerprint is forgotten, so the server's certificate is judged by the system alone and the owner is asked again if it isn't trusted. Answers {"id": id, "forgotten": bool}"#),
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
         CommandSpec::new("account.preset", "Suggest Account Settings", "File › Info", preset)
             .pure()
-            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
+            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho"|"infomaniak", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
         CommandSpec::new("sync.request", "Send/Receive All Folders", "Send / Receive", request)
             .pure()
             .key("F9")
@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -95,6 +95,7 @@ fn sign_in(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     };
     match p::str(v, "auth").map(|x| x.trim().to_ascii_lowercase()) {
         None => {}
+        Some(x) if x == "goa" && a.goa.is_some() => {}
         Some(x) if x == "password" => a.oauth = None,
         Some(x) if x == "oauth2" || x == "oauth" => {
             if a.oauth.is_none() {
@@ -152,9 +153,10 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
     };
     // The owner says whose the account is: that settles it.
     let named = match p::str(v, "service") {
-        Some(name) => {
-            Some(provider::by_name(name).ok_or_else(|| bad("`service` is microsoft365, outlook.com, google, yahoo, icloud, fastmail, aol or zoho"))?)
-        }
+        Some(name) => Some(
+            provider::by_name(name)
+                .ok_or_else(|| bad("`service` is microsoft365, outlook.com, google, yahoo, icloud, fastmail, aol, zoho or infomaniak"))?,
+        ),
         None => None,
     };
     let own = provider::by_domain(&domain);
@@ -355,6 +357,12 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         Some(k) if k == "imap" || k == "local" => AccountKind::Imap,
         Some(_) => return Err(bad("`kind` is imap, local, microsoft, jmap, exchange or zimbra")),
     };
+    // (Whether the account may have a calendar and contacts server before it changes.)
+    let had_no_dav = !a.may_have_dav();
+    let goa = v.get("goa").filter(|value| !value.is_null());
+    if goa.is_some() && ["auth", "provider", "clientId", "tenant"].iter().any(|key| v.get(key).is_some()) {
+        return Err(bad("this account's sign-in is managed by GNOME Online Accounts"));
+    }
     match kind {
         AccountKind::Microsoft => {
             // Graph and nothing else: no mail servers, and a sign-in with Microsoft.
@@ -388,15 +396,34 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         _ => {
             a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
-            // An account that only lives here has no calendar and contacts server.
-            if a.kind == AccountKind::Local {
-                a.dav = None;
-            }
         }
+    }
+    // An account of a kind that may have no calendar and contacts server (one that only lives
+    // here, a Zimbra account) has none, nor one that had such a kind: settings kept unused never
+    // come into use, unshown, with another kind (#2280).
+    if had_no_dav || !a.may_have_dav() {
+        a.dav = None;
     }
     // Only an account with an outgoing server that signs in with a password has the choice.
     if a.oauth.is_some() || a.outgoing.is_none() {
         a.outgoing_without_sign_in = false;
+    }
+    if let Some(value) = goa {
+        let linked: mailcraft_model::GoaAccount = serde_json::from_value(value.clone()).map_err(|_| bad("`goa` has an id and provider"))?;
+        let valid = |s: &str| !s.is_empty() && s.len() <= 128 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
+        if !valid(&linked.id)
+            || !valid(&linked.provider)
+            || a.kind != AccountKind::Imap
+            // GNOME's own generic provider is the one that signs in to IMAP and SMTP with a
+            // password; the others keep tokens or reach other servers, and could never sync.
+            || linked.provider != "imap_smtp"
+            || [&a.incoming, &a.outgoing].into_iter().flatten().any(|server| server.security == Security::None)
+            || a.oauth.is_some()
+            || a.outgoing_without_sign_in
+        {
+            return Err(bad("GOA requires a valid account reference and supported mail settings, without a MailCraft sign-in"));
+        }
+        a.goa = Some(linked);
     }
     if a.name.is_empty() {
         a.name = a.email.clone();
@@ -576,11 +603,32 @@ pub(crate) fn edited(old: &Account, v: &Value) -> Option<Account> {
     Some(a)
 }
 
-/// Where an account's mail goes, in words: `imap host:port, smtp host:port`, or Microsoft. An
-/// Exchange server account that trusts a certificate the system doesn't says which, whole, so
-/// that a question naming its servers names that too (Confirm Servers, an agent's
-/// `account.add` and `account.edit`, AU3-02).
+/// Where an account connects, in words: its mail's servers (`imap host:port, smtp host:port`, or
+/// Microsoft), then the origin of each of its calendar and contacts homes (`dav https://…`), since
+/// its password may go there too (#2280). A server trusted by a certificate the system
+/// doesn't trust says which, whole, so that a question naming its servers names that too (Confirm
+/// Servers, an agent's `account.add` and `account.edit`, AU3-02). Every host an account sends a
+/// secret to is here: `unconfirmed_tests::every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted`.
 pub fn servers_text(a: &Account) -> String {
+    let mail = mail_servers_text(a);
+    // (Settings an account may not have are never used, [`Account::may_have_dav`]: nothing to show.)
+    match a.dav.as_ref().filter(|_| a.may_have_dav()) {
+        Some(dav) => {
+            let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {origin}")).collect();
+            if parts.is_empty() {
+                return mail;
+            }
+            if !dav.trusted.is_empty() {
+                parts.push(format!("trusting the certificate {} for dav", pin_text(&dav.trusted)));
+            }
+            format!("{mail}, {}", parts.join(", "))
+        }
+        None => mail,
+    }
+}
+
+/// Where an account's mail goes, in words ([`servers_text`]).
+fn mail_servers_text(a: &Account) -> String {
     let one = |name: &str, s: &Option<Server>| match s {
         Some(s) if s.port == 0 => Some(format!("{name} {}", s.host)),
         Some(s) => Some(format!("{name} {}:{}", s.host, s.port)),
@@ -614,7 +662,8 @@ pub fn servers_text(a: &Account) -> String {
         };
     }
     let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing)].into_iter().flatten().collect();
-    if parts.is_empty() { "no server".to_string() } else { parts.join(", ") }
+    let servers = if parts.is_empty() { "no server".to_string() } else { parts.join(", ") };
+    if a.goa.is_some() { format!("GNOME Online Accounts (uses GNOME-managed credentials): {servers}") } else { servers }
 }
 
 /// A certificate's SHA-256 fingerprint as it is shown: in pairs of upper-case digits.
@@ -705,6 +754,15 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if a.kind == AccountKind::Unknown {
         return Err(added_by_newer(&a, "which keeps its settings: change them there"));
     }
+    if v.get("goa").is_some_and(|value| !value.is_null()) {
+        return Err(fail("link a GNOME account through Import accounts from GNOME"));
+    }
+    if a.goa.is_some()
+        && (v.get("auth").is_some_and(|auth| !auth.as_str().is_some_and(|value| value.trim().eq_ignore_ascii_case("goa")))
+            || ["provider", "clientId", "tenant"].iter().any(|key| v.get(key).is_some()))
+    {
+        return Err(fail("this account's sign-in is managed by GNOME Online Accounts"));
+    }
     let before = a.clone();
     let named_by_address = before.named_by_address();
     // The settings of a Zimbra account are not changed while the switch is off (its address sent
@@ -716,6 +774,18 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let was_cloud = before.ews.as_ref().is_some_and(|e| e.cloud_archive);
     apply_fields(&mut a, v)?;
     check_address(&a, Some(&before))?;
+    if before.goa.is_some()
+        && (a.goa != before.goa
+            || a.email != before.email
+            || a.username != before.username
+            || a.incoming != before.incoming
+            || a.outgoing != before.outgoing
+            || a.oauth != before.oauth
+            || a.kind != before.kind
+            || a.outgoing_without_sign_in != before.outgoing_without_sign_in)
+    {
+        return Err(fail("this account is managed by GNOME Online Accounts; remove it and link it again to change its connection"));
+    }
     // A Zimbra account is the same: its ids are the server's.
     if (before.kind == AccountKind::Zimbra) != (a.kind == AccountKind::Zimbra) {
         return Err(fail("an account becomes a Zimbra account, or stops being one, only by being removed and added again"));
@@ -840,7 +910,18 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // A longer one on a device that lists only its window's mail (a phone, MB3.16): its folders
     // are listed afresh, to bring the older mail it now covers.
     let lengthened = a.keep_offline > before.keep_offline && s.mailbox.device_limits.is_some();
+    // Calendar and contacts settings an account of its new kind may not have went (`apply_fields`):
+    // what their server gave is kept as the mailbox's own (#2280 review).
+    let dav_dropped: Option<Vec<String>> =
+        before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
     *s.mailbox.account_mut(id)? = a;
+    if let Some(collections) = dav_dropped {
+        // (A read asked for before this is not taken in.)
+        let generation = s.dav_generation.entry(id).or_default();
+        *generation = generation.wrapping_add(1);
+        s.dav_listed.remove(&id);
+        s.mailbox.keep_dav_as_own(id, &collections);
+    }
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -912,10 +993,14 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
 
 /// An Exchange server account's sync states belong to the mailbox they were given for: forgotten,
 /// where the account's folder list went on from and where each of its folders did, so that the
-/// next run reads from the start (#252).
+/// next run reads from the start (#252); and the signature the old one's server gave (#484), so
+/// that the other mailbox's is taken in as the first one is, beside the old one's, which stays as
+/// a signature of the owner's.
 fn forget_ews_states(mb: &mut mailcraft_model::Mailbox, account: Id) {
     if let Some(server) = mb.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
         server.hierarchy.clear();
+        server.signature_seen = 0;
+        server.signature_name.clear();
     }
     for f in mb.folders.iter_mut().filter(|f| f.account == account) {
         if let Some(server) = f.server.as_mut() {
@@ -1077,7 +1162,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
@@ -2547,6 +2632,81 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
     let find = |mb: &Mailbox, at: &HashMap<Id, usize>, id: Id| -> Option<usize> {
         at.get(&id).copied().filter(|i| mb.folders.get(*i).is_some_and(|f| f.id == id)).or_else(|| mb.folders.iter().position(|f| f.id == id))
     };
+    // The levels above a mailbox a folder here follows that stand for that folder's parent here
+    // (#2036). A server may list the levels above a mailbox it made as mailboxes of their own
+    // (RFC 3501, 6.3.3), and the parent here follows none when the run that made the mailbox was
+    // cut off, or when its own mail is still to go up. A level stands for the parent only when
+    // the two trees agree all the way up:
+    // - each level's last part is the parent's name as the push makes a level of it
+    //   ([`made_level`]), parted by the delimiter the list shows below it;
+    // - each parent here is an ordinary folder of the account that follows no mailbox and holds
+    //   no mail but what waits to go up;
+    // - the walk ends where the level above is followed by the parent's own parent here, or at
+    //   the top of both trees.
+    // Folder moves here aren't made on the server, so the trees can differ: then nothing is tied.
+    // A level two parents would stand for, or a parent standing for two levels, is tied to neither.
+    let mut stands: Vec<(&str, Id)> = Vec::new();
+    let mut holding: Option<HashSet<Id>> = None;
+    for f in listed {
+        let Some(&child) = on_server.by_remote.get(&f.remote) else { continue };
+        let parent_of = |mb: &Mailbox, id: Id| find(mb, &at, id).and_then(|i| mb.folders.get(i)).and_then(|here| here.parent);
+        let mut delimiter = f.remote.strip_prefix(f.parent.as_str()).filter(|_| !f.parent.is_empty()).and_then(|rest| rest.chars().next());
+        let (mut level, mut below) = (f.parent.as_str(), child);
+        let mut chain: Vec<(&str, Id)> = Vec::new();
+        let agree = loop {
+            if level.is_empty() {
+                break parent_of(mb, below).is_none();
+            }
+            if let Some(&followed) = on_server.by_remote.get(level) {
+                break parent_of(mb, below) == Some(followed);
+            }
+            if chain.len() >= MAX_LEVELS {
+                break false;
+            }
+            let Some(up) = parent_of(mb, below) else { break false };
+            let Some(here) = find(mb, &at, up).and_then(|i| mb.folders.get(i)) else { break false };
+            if here.account != account || !here.remote.is_empty() || here.kind != FolderKind::Custom {
+                break false;
+            }
+            // The level above as the list has it, or, for one it leaves out, by the delimiter.
+            let level_above =
+                parents.get(level).copied().unwrap_or_else(|| delimiter.and_then(|d| level.rsplit_once(d)).map_or("", |(above, _)| above));
+            if !level_above.is_empty() {
+                delimiter = level.strip_prefix(level_above).and_then(|rest| rest.chars().next()).or(delimiter);
+            }
+            let last = match (level_above.is_empty(), delimiter) {
+                (false, Some(d)) => level.get(level_above.len() + d.len_utf8()..).unwrap_or_default(),
+                _ => level,
+            };
+            if made_level(&here.name, delimiter) != last {
+                break false;
+            }
+            let holds = holding.get_or_insert_with(|| {
+                let waiting = waiting_messages(mb, account);
+                mb.messages.values().filter(|m| !waiting.contains(&m.id)).map(|m| m.folder).collect()
+            });
+            if holds.contains(&up) {
+                break false;
+            }
+            chain.push((level, up));
+            (below, level) = (up, level_above);
+        };
+        if agree {
+            stands.extend(chain);
+        }
+    }
+    let mut above: HashMap<&str, Option<Id>> = {
+        let (mut ups, mut levels): (HashMap<&str, HashSet<Id>>, HashMap<Id, HashSet<&str>>) = (HashMap::new(), HashMap::new());
+        for (level, up) in &stands {
+            ups.entry(level).or_default().insert(*up);
+            levels.entry(*up).or_default().insert(level);
+        }
+        stands
+            .iter()
+            .filter(|(level, up)| ups.get(level).is_some_and(|u| u.len() == 1) && levels.get(up).is_some_and(|l| l.len() == 1))
+            .map(|(level, up)| (*level, Some(*up)))
+            .collect()
+    };
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
@@ -2615,6 +2775,19 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                 }
             }
             None => {
+                // A level above a mailbox a folder here follows, whose parent here follows none:
+                // that parent's mailbox (`above`, #2036), not a new folder's.
+                if f.kind == FolderKind::Custom
+                    && !f.holds_only
+                    && let Some(id) = above.remove(f.remote.as_str()).flatten()
+                    && find(mb, &at, id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty())
+                {
+                    if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                        here.remote = f.remote.clone();
+                    }
+                    on_server.by_remote.insert(f.remote.clone(), id);
+                    continue;
+                }
                 let standard = if f.kind == FolderKind::Custom { None } else { mb.folder_of_kind(account, f.kind) };
                 let standard = standard.filter(|id| find(mb, &at, *id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty()));
                 // Its parent isn't here: the whole path says where it belongs. Should that label
@@ -2662,6 +2835,27 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
             f.name = name;
         }
     }
+}
+
+/// A folder's name as the push makes a level of a server path of it (`mailcraft_net`'s
+/// `name_below`): control characters left out, `delimiter` made `_`, trimmed.
+fn made_level(name: &str, delimiter: Option<char>) -> String {
+    let level: String = name.chars().filter(|c| !c.is_control()).map(|c| if Some(c) == delimiter { '_' } else { c }).collect();
+    level.trim().to_string()
+}
+
+/// The messages of `account` waiting to go up to its server: moved into one of its folders from
+/// another of its mailboxes ([`Pending::Move`]), or from elsewhere ([`Queued::PlaceMessage`]).
+fn waiting_messages(mb: &Mailbox, account: Id) -> HashSet<Id> {
+    let moved = mb.pending.iter().filter_map(|p| match p {
+        Pending::Move { message, .. } => Some(*message),
+        Pending::Delete { .. } => None,
+    });
+    let placed = mb.queued.iter().filter_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, .. } if *a == account => Some(*message),
+        _ => None,
+    });
+    moved.chain(placed).collect()
 }
 
 /// The standard folders (Sent Items, Drafts, Deleted Items, Junk Email, Archive) that follow a

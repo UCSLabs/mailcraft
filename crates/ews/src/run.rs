@@ -43,8 +43,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
-    ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, FolderChange, GraphFetchResult,
-    GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
 };
 
 use crate::client::Client;
@@ -55,12 +55,13 @@ use crate::http::{HttpExchange, RESPONSE_LIMIT, TransportError};
 use crate::items::{GetItemConversations, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_RECIPIENTS_ASKED, Shape, SyncFolderItems};
 use crate::reply::Reply;
 use crate::soap::Element;
+use crate::userconfig::GetUserOptions;
 
 /// How many changes one page of a folder asks for: enough that a large folder is a few hundred
 /// requests, few enough that a page is quick to take in.
 pub const PAGE: u32 = 200;
 /// How many times one request is made again for a busy server.
-const BUSY_TRIES: u32 = 3;
+pub(crate) const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
 const MAX_FOLDERS: usize = 2_000;
 const MAX_PAGES: usize = 5_000;
@@ -92,6 +93,7 @@ pub(crate) enum Asked {
 }
 
 /// What ends a run.
+#[derive(Clone)]
 pub(crate) enum Stop {
     Cancelled,
     Auth,
@@ -139,6 +141,9 @@ impl Outcome {
     }
 }
 
+/// How many items, all told, a run asks for one at a time when the batch they were in failed.
+pub(crate) const ONE_AT_A_TIME: u32 = 200;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -161,6 +166,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) needs_change_key: bool,
     /// The recipients of some messages couldn't be had with `GetItem`: said once a run.
     pub(crate) recipients_unsaid: bool,
+    /// How many more items a batch `GetItem` failed for may be asked for one at a time this
+    /// run (none once a batch's every item failed so too).
+    pub(crate) one_at_a_time: u32,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -180,6 +188,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             reread_folders: false,
             needs_change_key: false,
             recipients_unsaid: false,
+            one_at_a_time: crate::run::ONE_AT_A_TIME,
             store: Store::Primary,
         }
     }
@@ -513,7 +522,15 @@ impl<E: HttpExchange> Run<'_, E> {
 }
 
 pub(crate) fn base(request: &EwsMailRequest) -> EwsMailResult {
-    EwsMailResult { account: request.account, email: request.email.clone(), url: request.url.clone(), ..EwsMailResult::default() }
+    // (The name it signs in as: the user name, or the address when there is none.)
+    let username = if request.username.trim().is_empty() { &request.email } else { &request.username };
+    EwsMailResult {
+        account: request.account,
+        email: request.email.clone(),
+        url: request.url.clone(),
+        username: username.clone(),
+        ..EwsMailResult::default()
+    }
 }
 
 /// Runs `request` against the server `client` speaks to, handing the run back in pieces through
@@ -553,6 +570,28 @@ pub(crate) async fn sync_store<E: HttpExchange>(
             }
         }
     }
+    // The calendars, in a run of their own after the mail. A calendar part that fails doesn't make
+    // the mail fail: its lines stay with it (the calendar's own piece says them, and a stretch it
+    // didn't read is not taken for read), and the next run asks again. Only what holds for the
+    // whole session (the sign-in turned down, a busy server) is the mail's too.
+    if let Some(directory) =
+        request.directory.as_deref().filter(|_| !request.push_only && !out.auth_refused && !out.stopped && out.busy_for.is_none())
+    {
+        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        if result.auth_refused {
+            out.auth_refused = true;
+        }
+        if let Some(seconds) = result.busy_for {
+            out.busy_for = Some(seconds);
+        }
+        log::info!(
+            "ews calendar: {} calendars, {} event lists, {} calendar changes",
+            result.calendars.as_ref().map_or(0, |list| list.calendars.len()),
+            result.events.len(),
+            result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
+        );
+        emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
+    }
     // Then the conversations of mail listed before they were asked for (#795), unless the run was
     // stopped or the server asked to be left alone. Never worth failing the run for. (A run that
     // only goes up reads nothing, whatever else the request carries.)
@@ -560,6 +599,12 @@ pub(crate) async fn sync_store<E: HttpExchange>(
         Vec::new()
     } else {
         run.conversations(&request.threads, &mut out).await
+    };
+    // And the signature the server keeps for the owner (#484), on the same terms: never worth failing the run for.
+    let signature = if request.signature && !request.inbox_pass && !out.stopped && out.busy_for.is_none() && !out.auth_refused {
+        run.signature(&mut out).await
+    } else {
+        None
     };
     if !out.blocked.is_empty() {
         // (Once a run, and no id: the engine names the folders by what the owner calls them.)
@@ -588,11 +633,43 @@ pub(crate) async fn sync_store<E: HttpExchange>(
         auth_refused: out.auth_refused,
         blocked: out.blocked,
         threads,
+        signature,
         ..base(request)
     });
 }
 
 impl<E: HttpExchange> Run<'_, E> {
+    /// The signature the server keeps in the owner's options ([`GetUserOptions`]), or none: the
+    /// server has none, refuses to say, or was not asked for now. Whatever goes wrong is told in
+    /// the log alone; a signature is a convenience. A server too busy to say is told in the log
+    /// too, and the run goes on as whole: all its mail was read, and a server that kept turning
+    /// down only this request would otherwise keep every run from being whole, and mail removed
+    /// on the server would stay here. Cancel or a password turned down still stops the run here,
+    /// and is said in `outcome` as for any request.
+    async fn signature(&mut self, outcome: &mut Outcome) -> Option<EwsSignature> {
+        let op = GetUserOptions;
+        match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+            Ok(found) => {
+                log::info!("ews mail: the server {}", if found.is_some() { "has a signature" } else { "has no signature" });
+                found
+            }
+            Err(Asked::Stop(Stop::Busy(seconds))) => {
+                log::info!("ews mail: the server was too busy to say the signature (it asked for {seconds} s); a later run asks again");
+                None
+            }
+            // (Only these stop the run. A server that won't give this one request, or a line lost at
+            // it, would otherwise put an error in front of the owner on every run, for a convenience.)
+            Err(Asked::Stop(why @ (Stop::Cancelled | Stop::Auth))) => {
+                outcome.stop(why);
+                None
+            }
+            Err(_) => {
+                log::info!("ews mail: the signature wasn't read now; a later run asks again");
+                None
+            }
+        }
+    }
+
     /// The conversation of each of the items `ids` ([`GetItemConversations`]), a hundred to a
     /// request, at most [`MAX_THREAD_ASKS`]: what the server answered for, until it doesn't. A busy
     /// server is said in `outcome`; a request it refused is each of its items refused.

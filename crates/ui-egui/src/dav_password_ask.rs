@@ -41,7 +41,7 @@ impl MailApp {
         if !self.session.dav_enabled {
             return Vec::new();
         }
-        let Some(server) = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()).filter(|d| d.separate_password) else {
+        let Some(server) = self.session.mailbox.account(account).filter(|a| a.dav_own_password()).and_then(|a| a.dav.as_ref()) else {
             return Vec::new();
         };
         server.home_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
@@ -88,11 +88,6 @@ impl DavPasswordAsk {
     }
 }
 
-/// The host of an origin, as it is shown (`sync.example.org`, with its port when it has one).
-fn host(origin: &str) -> &str {
-    origin.strip_prefix("https://").unwrap_or(origin)
-}
-
 pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {
     let watch = app.secret_watch();
     let who = app.session.mailbox.account(d.account).map(|a| a.email.trim().to_string()).unwrap_or_default();
@@ -102,7 +97,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &
         ui.label(crate::i18n::fmt(tl!("The calendars and contacts of {account} have a password of their own."), &[("account", &who)]));
         let room = egui::Margin::from(ui.spacing().button_padding);
         for (origin, password, shown) in &mut d.fields {
-            ui.label(crate::i18n::fmt(tl!("Password for {server}"), &[("server", &crate::forms::kit::shown(host(origin), 80))]));
+            ui.label(crate::i18n::fmt(tl!("Password for {server}"), &[("server", &crate::dav_settings::host_shown(origin))]));
             let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
             crate::text_menu::hold(&resp);
         }
