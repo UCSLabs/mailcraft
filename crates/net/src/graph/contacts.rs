@@ -295,8 +295,11 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
     // another one never come. So the list of changes is followed again from where it stood before
     // the list, and a folder that changed meanwhile isn't complete: what was read stands, nothing
     // is taken as gone, and the next read is whole again. (With no position there is nothing to
-    // follow: the list counts as it is.)
-    if download.complete && !position.is_empty() {
+    // follow it from, so nothing says the list is all of it: not complete either.)
+    if download.complete && position.is_empty() {
+        log::info!("contacts: a folder's list couldn't be checked against its list of changes; it is read whole again next time");
+        download.complete = false;
+    } else if download.complete {
         match followable(graph, &position).map(|url| delta_round(graph, url)) {
             // (A round that names no new position leaves it where it stood, as above.)
             Some(Ok(round)) if !changed_while_listed(&round, &download) => {

@@ -824,14 +824,16 @@ fn a_folder_is_read_whole_again_once_a_day_and_goes_on_from_its_position() {
 }
 
 #[test]
-fn a_whole_read_whose_list_of_changes_fails_is_whole_with_no_position() {
+fn a_whole_read_whose_list_of_changes_fails_brings_every_contact_but_isnt_complete() {
     let state = mailbox();
     state.lock().unwrap().fail_delta = true;
     let server = stand_in(state);
     let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
     assert!(read.errors.is_empty(), "{:?}", read.errors);
     let main = main_of(&read);
-    assert!(main.complete && main.contacts.len() == 2 && main.delta.is_empty(), "{main:?}");
+    // Every contact, but with no position nothing could say the folder stayed the same while it
+    // was listed: not complete, so nothing is taken as gone for not being in it.
+    assert!(!main.complete && main.contacts.len() == 2 && main.delta.is_empty(), "{main:?}");
 }
 
 #[test]
