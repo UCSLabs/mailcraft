@@ -2083,6 +2083,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "İndirilen Yapılacakları Uygula"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "İndirilen Zimbra İletilerini Uygula"
+
+#. command label
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "Apply Read Exchange Calendar"
@@ -9819,7 +9825,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Başka bir programda veya web üzerinde oluşturulmuş; MailCraft'ın gösteremediği bölümler içeriyor"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Posta"
@@ -9979,6 +9985,11 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler."
 #, fuzzy
 msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs natively on macOS, Windows, Linux and BSD, and in the browser."
 msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. macOS, Windows, Linux ve BSD üzerinde yerel olarak ve tarayıcıda çalışır."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18238,6 +18249,11 @@ msgstr "Bu takvimi diğerlerinin yanında göster"
 msgid "Start"
 msgstr "Başlat"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Start In"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -18395,7 +18411,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Sona ulaşmadan durduruldu. Kalanını getirmek için dosyayı yeniden içe aktarın."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "Durduruldu; bir dahaki sefere buradan devam eder"
@@ -20825,7 +20841,7 @@ msgid "The server turned down the sign-in for this account. Use Send/Receive to 
 msgstr "Sunucu bu hesap için oturum açmayı reddetti. Yeniden oturum açmak için Gönder/Al'ı kullanın."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Sunucu {name} için oturum açmayı reddetti: yeniden oturum açın"
@@ -23213,7 +23229,7 @@ msgid "Up to 50 MB"
 msgstr "En fazla 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "Güncel"
@@ -23698,6 +23714,11 @@ msgstr "Kopyalanan veya kesilen öğenin yapıştırılacağı bir zaman yok"
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden kesin"
 
+#. name
+#: crates/ui-egui/src/start_view.rs
+msgid "What was open when it was closed"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
@@ -23765,6 +23786,11 @@ msgstr "Yenilikler ve nasıl edinileceği:"
 #, fuzzy
 msgid "When"
 msgstr "Ne zaman"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When MailCraft starts, show"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -24507,8 +24533,8 @@ msgstr "Zimbra hesapları test aşamasında: denemek için MailCraft'ı MAILCRAF
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Zimbra hesaplarında henüz gönderme ve alma yapılamıyor: bu bölüm henüz geliştirilmedi"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Zimbra hesapları, bir IMAP hesabındaki gibi değil, Zimbra'nın web hizmeti aracılığıyla gönderilir ve alınır"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -26062,7 +26088,7 @@ msgid "no message with id {id}"
 msgstr "{id} kimlikli ileti yok"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "{name} içinde {id} kimlikli ileti yok"
@@ -27440,18 +27466,6 @@ msgid "the request was lost"
 msgstr "istek kayboldu"
 
 #. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "sonuç başka bir Zimbra sunucusuna ait"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "sonuç başka bir hesaba ait"
-
-#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"
@@ -28136,16 +28150,21 @@ msgid "this Exchange server account has no server settings"
 msgstr "bu Exchange sunucusu hesabının sunucu ayarları yok"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "bu Gönder/Al işlemi {name} için değil, başka bir hesap içindi"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "bu Gönder/Al işlemi daha önce belirtilen {name} sunucusu içindi"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -30804,6 +30823,18 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Zimbra hesaplarında henüz gönderme ve alma yapılamıyor: bu bölüm henüz geliştirilmedi"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "sonuç başka bir Zimbra sunucusuna ait"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "sonuç başka bir hesaba ait"
 
 #, fuzzy
 #~ msgid "New rule"
