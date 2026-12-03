@@ -5031,6 +5031,7 @@ pub(crate) mod rules {
                 A::MarkRead => Act { kind: Do::MarkRead, ..base },
                 A::SetImportance(i) => Act { kind: Do::SetImportance, importance: *i, ..base },
                 A::Delete => Act { kind: Do::Delete, ..base },
+                A::MarkJunk => Act { kind: Do::Junk, ..base },
             }
         }
     }
