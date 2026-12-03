@@ -66,14 +66,16 @@ pub struct AccountRow<'a> {
 }
 
 /// Whether `account` signs in with Microsoft itself: an IMAP or a Microsoft account whose sign-in
-/// is Microsoft's. Never a shared mailbox (the account it is opened through signs in for it), never
-/// one linked through GNOME Online Accounts (GNOME keeps its sign-in, and nothing of it is read
-/// through Microsoft here), and never an account of another kind, one of this computer's
-/// included, whatever sign-in a file or a command gives it.
+/// is Microsoft's, or one of this computer's that keeps such a sign-in (as an IMAP account does
+/// once both its servers are cleared on its page; its calendar, to-dos and contacts are still kept
+/// through Microsoft). Never a shared mailbox (the account it is opened through signs in for it),
+/// never one linked through GNOME Online Accounts (GNOME keeps its sign-in, and nothing of it is
+/// read through Microsoft here), and never an account of another kind (JMAP, Exchange server,
+/// Zimbra or unknown), whatever sign-in a file or a command gives it.
 fn signs_in_with_microsoft(account: &Account) -> bool {
     !account.is_shared()
         && account.goa.is_none()
-        && matches!(account.kind, AccountKind::Imap | AccountKind::Microsoft)
+        && matches!(account.kind, AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft)
         && account.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
 }
 
