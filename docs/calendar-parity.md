@@ -13,10 +13,10 @@ server; what has met the real Microsoft 365 service is only what the owner has u
 
 | Outlook does | MailCraft |
 |---|---|
-| Day, Work Week, Week, Month views, switched from the ribbon and with Ctrl+Alt+1…4 | Done (Home › Arrange and View › Arrangement, where the calendar's View tab has them in place of the messages' sorting and preview (#239); the ribbon and the keys are the only switch, as in Outlook; the Simplified ribbon labels them) |
+| Day, Work Week, Week, Month views, switched from the ribbon and with Ctrl+Alt+1…4 | Done (Home › Arrange and View › Arrangement, where the calendar's View tab has them in place of the messages' sorting and preview (#239); the Simplified ribbon labels them) |
 | Schedule view (people or calendars as rows) | Later |
 | Today, Back, Forward; the title names the range; Next 7 Days | Done |
-| Date navigator: click a day, a week, drag over days; shows more months when the pane is tall; bold days have events | Done (a drag is one run of up to 14 days; a click in the week margin shows that week) |
+| Date navigator: click a day, a week, drag over days; shows more months when the pane is tall; bold days have events | Done (a drag over dates shows up to 14 days side by side; click the week margin for one week or drag along it for up to six weeks in rows, #2209) |
 | Go to Date (Ctrl+G) | Done |
 | Alt+1…0 shows that many days; Alt+= month, Alt+- week | Done |
 | Half-hour time scale by default; 60, 15, 10, 6 and 5 minutes on request | Done (right-click the time bar, View › Time Scale, or File › Options); no minute labels at the fine scales yet |

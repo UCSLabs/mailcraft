@@ -123,8 +123,15 @@ fn alone(kind: AccountKind, oauth: Option<OAuth>) -> Vec<&'static str> {
     can(&mb, id)
 }
 
-const KINDS: [AccountKind; 6] =
-    [AccountKind::Local, AccountKind::Imap, AccountKind::Microsoft, AccountKind::Jmap, AccountKind::Exchange, AccountKind::Unknown];
+const KINDS: [AccountKind; 7] = [
+    AccountKind::Local,
+    AccountKind::Imap,
+    AccountKind::Microsoft,
+    AccountKind::Jmap,
+    AccountKind::Exchange,
+    AccountKind::Zimbra,
+    AccountKind::Unknown,
+];
 
 /// What an account can do, written out: an account that signs in with Microsoft has what Microsoft
 /// keeps beside the mail, and one whose mail goes through Microsoft's server what it keeps for the
@@ -210,7 +217,7 @@ fn the_checks_say_what_mains_say_of_an_ordinary_account() {
     let owner = mb.add_account(Account { oauth: work(), ..account("work@example.org", AccountKind::Microsoft) });
     mb.add_account(Account { oauth: signed(OAuthProvider::Microsoft, Directory::Personal), ..account("home@example.org", AccountKind::Microsoft) });
     mb.add_shared_mailbox(owner, "team@example.org").unwrap();
-    assert_eq!(mb.account_rows().len(), 11);
+    assert_eq!(mb.account_rows().len(), 12);
     for row in mb.account_rows() {
         let a = row.account();
         // (A Microsoft account with a password is not one MailCraft adds: main's rules check asks
@@ -271,7 +278,7 @@ fn no_two_checks_contradict_each_other() {
             }
         }
     }
-    assert_eq!(seen, 180);
+    assert_eq!(seen, 210);
 }
 
 /// The id of [`Mailbox::suitable_account`].
@@ -486,4 +493,81 @@ fn an_online_archive_has_a_row_but_isnt_down_the_pane() {
     assert!(mb.account_row(archive).is_some_and(|row| row.is_archive()));
     assert_eq!(pick(&mb, None, |row| row.id != owner), None);
     assert_eq!(pick(&mb, Some(archive), |_| true), Some(archive));
+}
+
+/// The checks of an account at `email` of `kind`, changed by `set`, alone in a mailbox.
+fn alone_with(kind: AccountKind, set: impl FnOnce(&mut Account)) -> Vec<&'static str> {
+    let mut a = account("ada@example.org", kind);
+    set(&mut a);
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(a);
+    can(&mb, id)
+}
+
+/// A calendar server (CalDAV) with a calendar home, and one with only a contacts home.
+fn calendar_server() -> Option<DavServer> {
+    Some(DavServer { calendar_homes: vec!["https://dav.example.org/calendars/ada/".into()], ..Default::default() })
+}
+fn contacts_server() -> Option<DavServer> {
+    Some(DavServer { contact_homes: vec!["https://dav.example.org/contacts/ada/".into()], ..Default::default() })
+}
+
+/// An account's calendar is kept in step whichever server keeps it: an Exchange server account's
+/// through its server (#962), and one with a calendar server through that (#209). Nothing else
+/// of Microsoft's comes with either.
+#[test]
+fn a_calendar_is_kept_whichever_server_keeps_it() {
+    let ews = || Some(EwsServer::default());
+    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar"]);
+    assert!(alone_with(AccountKind::Exchange, |_| {}).is_empty(), "no server set");
+    for kind in [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange] {
+        assert_eq!(alone_with(kind, |a| a.dav = calendar_server()), ["calendar"], "{kind:?}");
+        assert!(alone_with(kind, |a| a.dav = contacts_server()).is_empty(), "{kind:?}: a contacts home has no calendar");
+    }
+    // Settings a file gives an account that may have none are never used.
+    for kind in [AccountKind::Local, AccountKind::Microsoft, AccountKind::Zimbra, AccountKind::Unknown] {
+        assert!(alone_with(kind, |a| a.dav = calendar_server()).is_empty(), "{kind:?}");
+    }
+    // An account that signs in with Microsoft keeps it so, a calendar server or not.
+    assert_eq!(alone_with(AccountKind::Imap, |a| (a.oauth, a.dav) = (work(), calendar_server())), alone(AccountKind::Imap, work()));
+    // Neither a shared mailbox nor an online archive has an Exchange server of its own.
+    let mut mb = Mailbox::default();
+    let owner = mb.add_account(Account { ews: ews(), ..account("ada@example.org", AccountKind::Exchange) });
+    let archive = mb.add_archive(owner).unwrap();
+    let shared = mb.add_account(Account { ews: ews(), shared_of: Some(owner), ..account("team@example.org", AccountKind::Exchange) });
+    assert_eq!(can(&mb, owner), ["calendar"]);
+    assert!(can(&mb, archive).is_empty() && can(&mb, shared).is_empty());
+    mb.account_mut(shared).unwrap().dav = calendar_server();
+    assert!(can(&mb, shared).is_empty(), "a shared mailbox follows its owner's");
+}
+
+/// A JMAP account's contacts are read from its server once the server has listed an address book
+/// of it; before that it has nowhere to put a contact. An address book of an account of another
+/// kind isn't enough, and a contacts server (CardDAV) isn't read yet.
+#[test]
+fn a_jmap_accounts_contacts_are_fetched_once_it_has_an_address_book() {
+    let mut mb = Mailbox::default();
+    let jmap = mb.add_account(account("ada@example.org", AccountKind::Jmap));
+    let other = mb.add_account(account("bea@example.org", AccountKind::Imap));
+    assert!(!mb.account_row(jmap).unwrap().can_fetch_contacts());
+    assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: jmap, remote: "book-1".into(), ..Default::default() }).is_some());
+    assert!(mb.account_row(jmap).unwrap().can_fetch_contacts());
+    assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: other, remote: "book-2".into(), ..Default::default() }).is_some());
+    assert!(!mb.account_row(other).unwrap().can_fetch_contacts());
+    assert!(alone_with(AccountKind::Imap, |a| a.dav = contacts_server()).is_empty());
+}
+
+/// An account linked through GNOME Online Accounts doesn't sign in with Microsoft here, whatever
+/// its file says: GNOME keeps its sign-in, and main reads nothing of it through Microsoft (its
+/// rules, a shared mailbox under it, a Graph run).
+#[test]
+fn an_account_gnome_signs_in_for_does_nothing_through_microsoft() {
+    let goa = || Some(GoaAccount { id: "account_1".into(), provider: "ms_graph".into() });
+    for kind in [AccountKind::Imap, AccountKind::Microsoft] {
+        assert!(alone_with(kind, |a| (a.oauth, a.goa) = (work(), goa())).is_empty(), "{kind:?}");
+    }
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(Account { oauth: work(), goa: goa(), ..account("ada@example.org", AccountKind::Microsoft) });
+    assert_eq!(mb.account_row(id).unwrap().can_sync_rules(), mb.keeps_rules(id));
+    assert!(mb.add_shared_mailbox(id, "team@example.org").is_err() && !mb.account_row(id).unwrap().can_open_shared_mailbox());
 }

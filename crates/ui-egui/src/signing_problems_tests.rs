@@ -37,7 +37,7 @@ fn a_signing_failure_of_the_graph_leg_outlives_a_clean_imap_leg() {
     // Microsoft's leg comes back: the message couldn't be signed.
     let (tx, rx) = mpsc::channel();
     a.graph_rx = Some((id, false, false, a.session.openings(), rx));
-    let unsigned = vec![Unsigned { message, why: "the smartcard isn't there".into() }];
+    let unsigned = vec![Unsigned { message, why: "the smartcard isn't there".into(), encrypting: false }];
     tx.send(GraphResult { account: id, unsigned, ..Default::default() }).unwrap();
     a.poll_graph();
     assert!(!a.session.mailbox.message(message).unwrap().held.is_empty(), "held");

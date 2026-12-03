@@ -930,6 +930,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "secret",
     "token",
     "clientId",
+    "provider", // GOA provider identifier, checked by account.add.
     "tenant",
     "session",
     "remember",
@@ -938,6 +939,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     "window",
     "size",
     "mime",
+    // A language tag supplied by the caller for case rules, not a name from mail.
+    "capitalLanguage",
     "expected",
     "changeKey",
     "delta",
