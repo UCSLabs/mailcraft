@@ -14,7 +14,9 @@
 //! *whole* from its plain list (`/contactFolders/{id}/contacts`), never from a list of changes:
 //! the first time, when the server no longer has the saved position (410, or a `SyncState…`
 //! refusal), and again once [`WHOLE_EVERY`] has passed since it last was. A whole read still
-//! follows the list of changes first, for the position to go on from.
+//! follows the list of changes first, for the position to go on from, and again after the list:
+//! a folder that changed while it was listed (the list is paged by offset, so a contact can be
+//! left out) isn't complete, and nothing is taken as gone for not being in it.
 //!
 //! **Up** ([`push_contacts`]): a contact made here is `POST`ed to its folder, one changed is
 //! `PATCH`ed with the fields the owner changed and no other (so what Graph keeps and MailCraft
@@ -228,6 +230,8 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
     // The list of changes from where it was read up to: the round, or (for a whole read) where
     // the next one goes on from.
     let mut position = None;
+    // (What that round says is deleted: a whole list that isn't complete still takes it in.)
+    let mut removed = Vec::new();
     if let Some(url) = followable(graph, delta) {
         match delta_round(graph, url) {
             Err(Round::Gone) => log::info!("contacts: the server no longer has where a folder was read up to; it is read whole"),
@@ -240,8 +244,14 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
             Ok(download) if !whole => return Ok(download),
             // (A round that named no new position leaves the folder where it was: the list
             // brings what it would have, and the next round goes on from there.)
-            Ok(download) if download.delta.is_empty() => position = Some(delta.to_string()),
-            Ok(download) => position = Some(download.delta),
+            Ok(download) if download.delta.is_empty() => {
+                removed = download.gone;
+                position = Some(delta.to_string());
+            }
+            Ok(download) => {
+                removed = download.gone;
+                position = Some(download.delta);
+            }
         }
     }
     let id = if remote.is_empty() {
@@ -260,7 +270,7 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
     let folder = http::encode(&id);
     // Where the next round goes on from, asked before the folder is listed: what changes after
     // this is in that round, what was there before it is in the list.
-    let position = match position {
+    let mut position = match position {
         Some(position) => position,
         None => {
             let query = http::form(&[("$select", CONTACT_FIELDS)]);
@@ -277,9 +287,44 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
         }
     };
     let mut download = list_round(graph, &format!("{prefix}/contactFolders/{folder}/contacts"))?;
+    // (Deleted before the list was read, and not in it: gone, whole list or not.)
+    let listed: HashSet<&str> = download.contacts.iter().map(|c| c.id.as_str()).collect();
+    removed.retain(|id| !listed.contains(id.as_str()));
+    download.gone = removed;
+    // The list is paged by offset: a contact deleted, moved or changed while it was read can make
+    // another one never come. So the list of changes is followed again from where it stood before
+    // the list, and a folder that changed meanwhile isn't complete: what was read stands, nothing
+    // is taken as gone, and the next read is whole again. (With no position there is nothing to
+    // follow: the list counts as it is.)
+    if download.complete && !position.is_empty() {
+        match followable(graph, &position).map(|url| delta_round(graph, url)) {
+            // (A round that names no new position leaves it where it stood, as above.)
+            Some(Ok(round)) if !changed_while_listed(&round, &download) => {
+                if !round.delta.is_empty() {
+                    position = round.delta;
+                }
+            }
+            Some(Err(Round::Failed(e))) if e.is_refused_sign_in() => return Err(e),
+            _ => {
+                log::info!("contacts: a folder changed while it was listed; it is read whole again next time");
+                download.complete = false;
+            }
+        }
+    }
     // (A whole read that couldn't read every entry keeps no position: the next starts whole again.)
     download.delta = if download.complete { position } else { String::new() };
     Ok(download)
+}
+
+/// A round of the list of changes, followed from where it stood before `listed` was read, says
+/// the folder changed meanwhile: one listed is deleted or moved away, or one is new or not as
+/// listed. (The same contact again, or a deletion of one not listed, is no change since.)
+fn changed_while_listed(round: &ContactsDownload, listed: &ContactsDownload) -> bool {
+    let at: HashMap<&str, &RemoteContact> = listed.contacts.iter().map(|c| (c.id.as_str(), c)).collect();
+    let same = |c: &RemoteContact, was: &RemoteContact| {
+        if c.change_key.is_empty() || was.change_key.is_empty() { c == was } else { c.change_key == was.change_key }
+    };
+    round.gone.iter().any(|id| at.contains_key(id.as_str())) || round.contacts.iter().any(|c| at.get(c.id.as_str()).is_none_or(|was| !same(c, was)))
 }
 
 /// Every contact of the folder at `path` (`…/contactFolders/{id}/contacts`), from its plain
