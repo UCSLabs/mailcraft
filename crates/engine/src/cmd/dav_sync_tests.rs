@@ -1231,11 +1231,7 @@ fn an_appointment_made_here_can_be_changed_once_the_server_has_it() {
     let changes = updates(&mut s, id);
     assert_eq!(changes.len(), 1, "the change isn't stuck");
     assert_eq!((changes[0].href.as_str(), changes[0].etag.as_str()), (format!("{COLLECTION}{name}").as_str(), "\"e2\""));
-    assert!(
-        changes[0].body.contains("SUMMARY:Zahnarzt\\, verschoben") || changes[0].body.contains("SUMMARY:Zahnarzt, verschoben"),
-        "{}",
-        changes[0].body
-    );
+    assert!(changes[0].body.contains("SUMMARY:Zahnarzt\\, verschoben"), "{}", changes[0].body);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1565,5 +1561,82 @@ fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
         assert!(s.mailbox.event(event).is_some_and(|e| e.origin.is_local()), "{edit}: kept, as the mailbox's own");
         assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == COLLECTION), "{edit}");
         assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event), "{edit}: nothing of it goes to a server");
+    }
+}
+
+#[test]
+fn a_change_made_while_a_create_was_out_survives_a_lost_answer_and_a_retry() {
+    // made_first: the first put made it and its answer was lost, so the retry finds it there;
+    // else the retry made it, and the title was set back meanwhile.
+    for made_first in [true, false] {
+        let dir = std::env::temp_dir().join(format!("mc-dav-snapshot-{made_first}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut s, id, _, event) = made();
+        s.path = Some(dir.join("mailbox.mailcraft"));
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+        s.run("calendar.edit", &json!({"id": event, "title": "Unterwegs geändert"})).unwrap();
+        let again = creates(&mut s, id);
+        assert_eq!(again[0].name, up[0].name);
+        let (outcome, theirs, want) = if made_first {
+            (mailcraft_model::DavPut::Exists, &up[0].body, "Unterwegs geändert")
+        } else {
+            s.run("calendar.edit", &json!({"id": event, "title": "Zahnarzt"})).unwrap();
+            (mailcraft_model::DavPut::Created, &again[0].body, "Zahnarzt")
+        };
+        answered(&mut s, id, vec![answer(event, &up[0].name, outcome)]);
+        let name = format!("{}.ics", up[0].name);
+        apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", theirs)], false, true, "t2")]);
+        assert_eq!(s.mailbox.event(event).unwrap().title, want, "made_first={made_first}: the title here stays");
+        let changes = updates(&mut s, id);
+        assert_eq!(changes.len(), 1, "made_first={made_first}");
+        assert!(changes[0].body.contains(&format!("SUMMARY:{want}")), "made_first={made_first}: {changes:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn what_waits_without_an_etag_for_a_resource_the_server_says_is_gone_is_settled() {
+    for (what, listed) in [("change", false), ("change", true), ("deletion", false), ("deletion", true)] {
+        let (mut s, id, _, event) = made();
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Created)]);
+        if what == "change" {
+            s.run("calendar.edit", &json!({"id": event, "title": "Meins"})).unwrap();
+        } else {
+            s.run("calendar.delete", &json!({"id": event})).unwrap();
+        }
+        // Deleted elsewhere before the first read: the server's own word, or a whole listing without it.
+        let name = format!("{}.ics", up[0].name);
+        let said = if listed {
+            apply(&mut s, id, None, vec![read(vec![], true, true, "t2")])
+        } else {
+            apply(&mut s, id, None, vec![read(vec![gone(&name)], false, true, "t2")])
+        };
+        assert!(s.mailbox.event_changes.iter().all(|c| c.account != id), "{what} listed={listed}: nothing waits");
+        assert!(titles(&s).is_empty(), "{what} listed={listed}: it is gone here too");
+        if what == "change" {
+            assert!(
+                said["kept"].to_string().contains("Zahnarzt") || said["kept"].to_string().contains("Meins"),
+                "{what} listed={listed}: told: {said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_series_or_a_meeting_never_reaches_a_calendar_server_from_here() {
+    let (mut s, id, cal, event) = made();
+    let series =
+        s.run("calendar.new", &json!({"title": "Jede Woche", "start": "2026-11-21T10:00", "calendar": cal, "recurrence": {"freq": "weekly"}}));
+    assert!(series.is_err(), "a new series");
+    // One not sent yet doesn't become a meeting or a series by a change either.
+    for change in [json!({"attendees": "bo@example.org", "send": true}), json!({"recurrence": {"freq": "weekly"}})] {
+        let mut v = change.clone();
+        v["id"] = json!(event);
+        assert!(s.run("calendar.edit", &v).is_err(), "{change}");
+        let up = creates(&mut s, id);
+        assert!(up.len() == 1 && !up[0].body.contains("ATTENDEE") && !up[0].body.contains("RRULE"), "{change}: {}", up[0].body);
     }
 }

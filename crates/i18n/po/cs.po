@@ -532,10 +532,16 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Změnu kalendáře zatím nebylo možné odeslat, zkusí se znovu: {error}"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr "Kalendář na kalendářovém serveru odsud přijímá schůzky, zatím ne porady: server by mohl sám rozesílat pozvánky. Ponechte poradu v kalendáři v tomto počítači."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "Kalendář na kalendářovém serveru odsud přijímá jen jednotlivé schůzky, zatím ne série. Ponechte sérii v kalendáři v tomto počítači."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs

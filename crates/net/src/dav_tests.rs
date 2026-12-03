@@ -1341,3 +1341,30 @@ fn a_changed_event_is_put_over_only_while_the_server_has_it_as_it_was_read() {
     assert_ne!(s.etag_of("work", "a.ics"), Some(etag_a));
     assert!(s.body_of("work", "b.ics").is_some_and(|b| b.contains("20261205T090000Z")), "what changed there stays");
 }
+
+#[test]
+fn a_change_that_cannot_be_sent_to_one_origin_leaves_the_others_read_and_a_wrong_password_is_sent_once() {
+    // Two homes on two origins; the second challenges.
+    for password in [None, Some("wrong")] {
+        let x = Scripted::new(|request| {
+            if request.url().starts_with("https://cal.example.org") {
+                HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"x\"")
+            } else {
+                multistatus("")
+            }
+        });
+        let mut ask = collection_ask();
+        ask.homes = vec![format!("{ORIGIN}/cal/"), "https://cal.example.org/cal/".into()];
+        // (The stopped origin's calendar comes first: the other is read all the same.)
+        ask.collections.insert(0, DavAskCollection { href: "https://cal.example.org/cal/home/".into(), ..Default::default() });
+        ask.creates = vec![create(1, "https://cal.example.org/cal/home/".into(), "a"), create(2, "https://cal.example.org/cal/home/".into(), "b")];
+        let held = Held::new(password);
+        let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
+        let expected = if password.is_some() { DavProblem::WrongPassword } else { DavProblem::NeedsPassword };
+        assert_eq!(out.problem, expected, "{password:?}");
+        let seen = x.seen.borrow();
+        assert!(seen.iter().any(|(url, _)| url.starts_with(&format!("{ORIGIN}/cal/work/"))), "{password:?}: the healthy origin is read: {seen:?}");
+        assert!(seen.iter().filter(|(_, credential)| *credential).count() <= 1, "{password:?}: a password is sent once at most: {seen:?}");
+        assert_eq!(out.created.iter().map(|c| c.outcome).collect::<Vec<_>>(), vec![mailcraft_model::DavPut::NotNow; 2], "{password:?}");
+    }
+}

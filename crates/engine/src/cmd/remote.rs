@@ -922,6 +922,23 @@ pub fn dav_addable(mailbox: &Mailbox, calendar: Id) -> bool {
         })
 }
 
+/// Whether `e` may go up to a calendar server as a new event (#209 D6): an appointment, not a
+/// meeting (the server could send invitations by itself), nor a series yet. Asked when it is made
+/// and at each change until the server has it, since it is sent as it is then.
+pub(crate) fn dav_new_fits(e: &Event) -> Result<(), CmdError> {
+    if !e.attendees.is_empty() || e.online.is_some() {
+        return Err(fail(
+            "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer.",
+        ));
+    }
+    if e.recurrence.is_some() {
+        return Err(fail(
+            "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer.",
+        ));
+    }
+    Ok(())
+}
+
 /// Whether a calendar server's event may become `after` from here (#209 D6): what MailCraft
 /// knows of it (title, time, place, description, reminder, categories, private), written into the
 /// document the server sent, which keeps everything else as it was; not a series, nor a meeting
@@ -982,7 +999,7 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
     let Some(account) = keeper(mailbox, &now.origin).map(|account| account.id) else { return Ok(()) };
     // One the server doesn't have yet is sent as it is when it goes.
     if now.origin.id.is_empty() {
-        return Ok(());
+        return if dav_addable(mailbox, now.calendar) { dav_new_fits(&now) } else { Ok(()) };
     }
     if dav_addable(mailbox, before.calendar) {
         dav_changeable(before, &now)?;

@@ -531,12 +531,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
         )));
     }
     if remote::dav_addable(&s.mailbox, e.calendar) {
-        // A calendar server may send invitations by itself: a meeting isn't made there from here.
-        if !e.attendees.is_empty() || e.online.is_some() {
-            return Err(fail(
-                "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer.",
-            ));
-        }
+        remote::dav_new_fits(&e)?;
     } else if served(s, e.calendar) {
         fits_server(s, &e)?;
         // The account whose calendar it is organizes it.

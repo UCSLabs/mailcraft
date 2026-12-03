@@ -134,11 +134,19 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
         };
         let (id, calendar, title) = (event.id, event.calendar, event.title.clone());
         let Some(home) = s.mailbox.calendar(calendar).map(|c| c.origin.id.clone()) else { continue };
-        let drop_change = |s: &mut Session| s.mailbox.event_changes.retain(|c| !(c.kind == EventChangeKind::Create && c.event == id));
+        let drop_change = |s: &mut Session| {
+            s.mailbox.event_changes.retain(|c| !(c.kind == EventChangeKind::Create && c.event == id));
+            s.dav_first_sent.remove(&id);
+        };
+        let first = s.dav_first_sent.get(&id).filter(|_| answer.outcome == DavPut::Exists).cloned();
         match answer.outcome {
             DavPut::Created | DavPut::Exists => {
                 if !within(&home, &answer.href) {
                     continue;
+                }
+                // (There already: made from the first try, whose answer was lost.)
+                if let Some(first) = first {
+                    s.dav_sent.insert(id, first);
                 }
                 let twin = s.mailbox.events.values().any(|e| e.id != id && e.calendar == calendar && e.origin.id == answer.href);
                 drop_change(s);
@@ -434,9 +442,23 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at
     true
 }
 
+/// The server says the resource of the event `id` is gone: a change waiting to go up for it never
+/// can, so it is given up and the owner told. Whether nothing else waits for the event.
+fn gone_there(s: &mut Session, account: Id, id: Id, took: &mut Took) -> bool {
+    let waits = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
+    if let Some(c) = s.mailbox.event_changes.iter().find(|c| waits(c)) {
+        let title = c.base.as_ref().map(|b| b.title.clone()).or_else(|| s.mailbox.event(id).map(|e| e.title.clone()));
+        took.kept.push(title.unwrap_or_default());
+        took.told = true;
+        s.mailbox.event_changes.retain(|c| !waits(c));
+    }
+    !s.mailbox.event_changes.iter().any(|c| c.event == id)
+}
+
 /// [`settle_update`] for a deletion that waits for the resource `change` brings: what the server
 /// has is what it was made on, so it goes with the ETag that came; not, and it had none to go
 /// with, it is given up (`true`: the event comes back as the server has it) and the owner told.
+/// Gone there already: the deletion is done (`true`), with an ETag or without.
 fn settle_delete(
     s: &mut Session,
     account: Id,
@@ -445,10 +467,12 @@ fn settle_delete(
     offset_at: &dyn Fn(i64) -> i32,
     took: &mut Took,
 ) -> bool {
-    if change.gone {
-        return false;
-    }
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Delete && resource_of(&c.remote) == change.href.as_str();
+    // (Gone there already: what was asked for is done, ETag or not.)
+    if change.gone {
+        s.mailbox.event_changes.retain(|c| !waiting(c));
+        return true;
+    }
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
     let Some(c) = s.mailbox.event_changes.get_mut(at) else { return false };
     let remote = c.remote.clone();
@@ -682,8 +706,9 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let creates = creates(s, account.id, &collections);
     let deletes = deletes(s, account.id, &collections);
     let updates = updates(s, account.id, &collections);
-    // What each event is as it goes, for its answer to be taken against.
-    s.dav_sent.retain(|_, e| e.origin.account != account.id);
+    // What each event is as it goes, for its answer to be taken against. A new one sent before
+    // whose answer didn't say it was made keeps what that first try sent as well: the server may
+    // have made it from that one ([`take_created`]).
     let changed = |href: &str| {
         s.mailbox.event_changes.iter().find(|c| c.account == account.id && c.kind == EventChangeKind::Update && c.remote == href).map(|c| c.event)
     };
@@ -694,7 +719,13 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|c| c.account == account.id && c.kind == EventChangeKind::Delete && deletes.iter().any(|d| d.href == c.remote))
         .filter_map(|c| c.base.as_deref().cloned())
         .collect();
-    let going: Vec<Id> = creates.iter().map(|c| c.event).chain(updates.iter().filter_map(|u| changed(&u.href))).collect();
+    let going: HashSet<Id> = creates.iter().map(|c| c.event).chain(updates.iter().filter_map(|u| changed(&u.href))).collect();
+    let made: HashSet<Id> = creates.iter().map(|c| c.event).collect();
+    s.dav_first_sent.retain(|id, e| e.origin.account != account.id || made.contains(id));
+    for (id, e) in s.dav_sent.iter().filter(|(id, e)| e.origin.account == account.id && e.origin.id.is_empty() && made.contains(id)) {
+        s.dav_first_sent.entry(*id).or_insert_with(|| e.clone());
+    }
+    s.dav_sent.retain(|_, e| e.origin.account != account.id);
     for id in going {
         if let Some(e) = s.mailbox.event(id).cloned() {
             s.dav_sent.insert(id, e);
@@ -1165,7 +1196,7 @@ fn take_read(
         let new_keys: HashSet<String> = fresh.iter().map(|(k, _)| k.clone()).collect();
         for (key, id) in old.iter().filter(|(k, _)| (change.gone || whole) && !new_keys.contains(k)) {
             let size = s.mailbox.event(*id).map_or(0, text_size);
-            if !pending.contains(id) && s.mailbox.remove_event(*id).is_ok() {
+            if (!pending.contains(id) || (change.gone && gone_there(s, account, *id, took))) && s.mailbox.remove_event(*id).is_ok() {
                 here.remove(key);
                 if let Some(keys) = of_resource.get_mut(change.href.as_str()) {
                     keys.retain(|k| k != key);
@@ -1265,15 +1296,23 @@ fn take_read(
         let gone: Vec<String> = of_resource
             .iter()
             .filter(|(resource, keys)| {
-                !present.contains(resource.as_str()) && !keys.is_empty() && keys.iter().all(|k| here.get(k).is_some_and(|id| !pending.contains(id)))
+                // (A change waiting for it can't go up any more: it is given up below.)
+                let only_changed = |id: &Id| !s.mailbox.event_changes.iter().any(|c| c.event == *id && c.kind != EventChangeKind::Update);
+                !present.contains(resource.as_str())
+                    && !keys.is_empty()
+                    && keys.iter().all(|k| here.get(k).is_some_and(|id| !pending.contains(id) || only_changed(id)))
             })
             .map(|(resource, _)| resource.clone())
             .collect();
+        // A deletion waiting for a resource that is gone is done.
+        s.mailbox.event_changes.retain(|c| {
+            !(c.account == account && c.kind == EventChangeKind::Delete && within(collection, &c.remote) && !present.contains(resource_of(&c.remote)))
+        });
         for resource in gone {
             for key in of_resource.get(&resource).into_iter().flatten() {
                 let Some(id) = here.get(key) else { continue };
                 let size = s.mailbox.event(*id).map_or(0, text_size);
-                if s.mailbox.remove_event(*id).is_ok() {
+                if gone_there(s, account, *id, took) && s.mailbox.remove_event(*id).is_ok() {
                     room.gone(size);
                     took.removed += 1;
                     swept += 1;

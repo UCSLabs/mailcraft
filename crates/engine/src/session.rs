@@ -1606,6 +1606,10 @@ pub struct Session {
     /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
     /// saved: a request out when the program ends brings no answer.
     pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
+    /// Each new event sent again before an answer to an earlier try came, as that earlier try sent
+    /// it (#209 D6): the server may have made it from that one, and says so by having it already.
+    /// Never saved.
+    pub dav_first_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -1849,6 +1853,7 @@ impl Session {
             dav_seen: Default::default(),
             dav_generation: Default::default(),
             dav_sent: Default::default(),
+            dav_first_sent: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -4241,6 +4246,7 @@ impl Session {
         self.dav_asked.clear();
         self.dav_seen.clear();
         self.dav_sent.clear();
+        self.dav_first_sent.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
         self.openings = self.openings.wrapping_add(1);

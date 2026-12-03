@@ -189,6 +189,9 @@ struct Site {
     anon: Endpoint,
     authed: Option<Endpoint>,
     challenged: bool,
+    /// Why the origin can't be asked any more this run: every later request to it is passed over,
+    /// without being made (a wrong password is never sent twice).
+    stopped: Option<DavProblem>,
 }
 
 /// What a listing says of one calendar besides what the engine keeps.
@@ -251,6 +254,8 @@ struct Run<'a> {
     /// Something couldn't be read for an error of the server's (a home, a collection, a
     /// document): said as [`DavProblem::ServerErrors`] when nothing worse ended the run.
     errors: bool,
+    /// Why a change couldn't be sent: the run reads what it can still, then ends with it.
+    write_stop: Option<DavProblem>,
 }
 
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
@@ -273,6 +278,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         wait: 0,
         redirected: false,
         errors: false,
+        write_stop: None,
     };
     // A site for each origin a home of the settings is on, and for none else.
     let mut homes: Vec<&String> = Vec::new();
@@ -315,7 +321,7 @@ impl Run<'_> {
         }
         let (Ok(origin), Ok(trusted)) = (Origin::parse(url), TrustedOrigin::from_account_settings(url)) else { return false };
         let anon = Endpoint::new(trusted.clone(), None);
-        self.sites.push(Site { key, origin, trusted, anon, authed: None, challenged: false });
+        self.sites.push(Site { key, origin, trusted, anon, authed: None, challenged: false, stopped: None });
         true
     }
 
@@ -331,7 +337,7 @@ impl Run<'_> {
     /// The events made here, put into their collections before anything is read (#209 D6): each
     /// with `If-None-Match: *`, so that nothing the server has is overwritten, and never through a
     /// redirect. The read that follows brings what the server made of them.
-    fn put_creates(&mut self, ask: &DavAsk, out: &mut DavDownload) -> Result<(), Fail> {
+    fn put_creates(&mut self, ask: &DavAsk, out: &mut DavDownload) {
         for create in ask.creates.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
             let mut answer = DavCreated { event: create.event, ..Default::default() };
             let (collection, name, body) = (create.collection.as_str(), create.name.as_str(), create.body.as_str());
@@ -375,18 +381,17 @@ impl Run<'_> {
                 }
                 Err(Fail::Stop(problem)) => {
                     out.created.push(answer);
-                    return Err(Fail::Stop(problem));
+                    self.write_stop.get_or_insert(problem);
                 }
                 Err(_) => out.created.push(answer),
             }
         }
-        Ok(())
     }
 
     /// The resources of events deleted here, deleted on the server after the creates and before
     /// the read (#209 D6): each only while it has the ETag it was read with (`If-Match`), never
     /// through a redirect.
-    fn deletes(&mut self, ask: &DavAsk, out: &mut DavDownload) -> Result<(), Fail> {
+    fn deletes(&mut self, ask: &DavAsk, out: &mut DavDownload) {
         for delete in ask.deletes.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
             let mut answer = DavDeleted { href: delete.href.clone(), ..Default::default() };
             let (collection, href, etag) = (delete.collection.as_str(), delete.href.as_str(), delete.etag.as_str());
@@ -414,18 +419,17 @@ impl Run<'_> {
                 }
                 Err(Fail::Stop(problem)) => {
                     out.deleted.push(answer);
-                    return Err(Fail::Stop(problem));
+                    self.write_stop.get_or_insert(problem);
                 }
                 Err(_) => out.deleted.push(answer),
             }
         }
-        Ok(())
     }
 
     /// The documents of events changed here, put over their resources after the deletes and before
     /// the read (#209 D6): each only while it has the ETag it was read with (`If-Match`), never
     /// through a redirect.
-    fn updates(&mut self, ask: &DavAsk, out: &mut DavDownload) -> Result<(), Fail> {
+    fn updates(&mut self, ask: &DavAsk, out: &mut DavDownload) {
         for update in ask.updates.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
             let mut answer = DavUpdated { href: update.href.clone(), ..Default::default() };
             let (collection, href, etag, body) = (update.collection.as_str(), update.href.as_str(), update.etag.as_str(), update.body.as_str());
@@ -453,18 +457,18 @@ impl Run<'_> {
                 }
                 Err(Fail::Stop(problem)) => {
                     out.updated.push(answer);
-                    return Err(Fail::Stop(problem));
+                    self.write_stop.get_or_insert(problem);
                 }
                 Err(_) => out.updated.push(answer),
             }
         }
-        Ok(())
     }
 
     fn work(&mut self, ask: &DavAsk, homes: &[&String], left_out: bool, out: &mut DavDownload) -> Result<(), Fail> {
-        self.put_creates(ask, out)?;
-        self.deletes(ask, out)?;
-        self.updates(ask, out)?;
+        // (A change that can't be sent stops nothing else: what the other origins have is read.)
+        self.put_creates(ask, out);
+        self.deletes(ask, out);
+        self.updates(ask, out);
         // The calendars of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
         let mut stopped = None;
@@ -537,13 +541,30 @@ impl Run<'_> {
                 return Err(Fail::Stop(problem));
             }
         }
-        Ok(())
+        self.write_stop.map_or(Ok(()), |problem| Err(Fail::Stop(problem)))
     }
 
     /// One request, with its challenge and its redirects. `build` makes the request for an address
     /// on the endpoint it is given. [`Run::redirected`] says afterwards whether the answer came
-    /// from another address than `url`.
+    /// from another address than `url`. An origin that stopped a change ([`Run::write_stop`]) is
+    /// asked nothing more this run: what it holds is passed over, and the other origins are read.
     fn call(&mut self, site: usize, url: &str, build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>) -> Result<HttpResponse, Fail> {
+        if self.sites.get(site).is_some_and(|held| held.stopped.is_some()) {
+            return Err(Fail::Skip);
+        }
+        let answer = self.call_site(site, url, build);
+        if let (Err(Fail::Stop(problem)), Some(held)) = (&answer, self.sites.get_mut(site)) {
+            held.stopped = Some(*problem);
+        }
+        answer
+    }
+
+    fn call_site(
+        &mut self,
+        site: usize,
+        url: &str,
+        build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>,
+    ) -> Result<HttpResponse, Fail> {
         let mut target = url.to_string();
         let mut redirects = 0;
         let mut retried = false;
