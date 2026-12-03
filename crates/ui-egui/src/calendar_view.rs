@@ -542,28 +542,22 @@ pub(crate) fn last_day(start: DateTime, end: DateTime) -> Date {
 
 /// The title of the header strip: `October 14, 2026`, `October 11 – 17, 2026`,
 /// `September 28 – October 4, 2026`, `October 2026`.
-pub(crate) fn range_title(view: CalView, date: Date, from: Date, to: Date) -> String {
+pub(crate) fn range_title(month: Option<Date>, from: Date, to: Date) -> String {
+    if let Some(date) = month {
+        return crate::dates::month_year(date);
+    }
     let fmt = crate::i18n::fmt;
     let year = |d: Date| d.year.to_string();
-    match view {
-        CalView::Month => crate::dates::month_year(date),
-        // (The Day view names its day, or its days when it shows several.)
-        CalView::Day | CalView::Week | CalView::WorkWeek => {
-            use crate::dates::{long_without_weekday, month_day_long, month_name};
-            if from.year != to.year {
-                format!("{} – {}", long_without_weekday(from), long_without_weekday(to))
-            } else if from.month != to.month {
-                fmt(tl!("{from} – {to}, {year}"), &[("from", &month_day_long(from)), ("to", &month_day_long(to)), ("year", &year(to))])
-            } else if from.day != to.day {
-                let (first, last) = (from.day.to_string(), to.day.to_string());
-                fmt(
-                    tl!("{month} {first} – {last}, {year}"),
-                    &[("month", month_name(from.month)), ("first", &first), ("last", &last), ("year", &year(to))],
-                )
-            } else {
-                long_without_weekday(from)
-            }
-        }
+    use crate::dates::{long_without_weekday, month_day_long, month_name};
+    if from.year != to.year {
+        format!("{} – {}", long_without_weekday(from), long_without_weekday(to))
+    } else if from.month != to.month {
+        fmt(tl!("{from} – {to}, {year}"), &[("from", &month_day_long(from)), ("to", &month_day_long(to)), ("year", &year(to))])
+    } else if from.day != to.day {
+        let (first, last) = (from.day.to_string(), to.day.to_string());
+        fmt(tl!("{month} {first} – {last}, {year}"), &[("month", month_name(from.month)), ("first", &first), ("last", &last), ("year", &year(to))])
+    } else {
+        long_without_weekday(from)
     }
 }
 
@@ -1180,6 +1174,7 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
 /// under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct NavDrag {
+    weeks: bool,
     anchor: Date,
     to: Date,
 }
@@ -1226,7 +1221,8 @@ fn paint_week_number(p: &egui::Painter, number: u8, right: f32, y: f32, place: f
 /// The date navigator: `months` small months one under the other, from the one the calendar
 /// shows (the arrows over them go a month back and on). Days on which something happens are
 /// bold; the days the calendar shows have a band behind them. A click on a day goes there, a
-/// click left of a week shows that week, and a drag over days shows exactly those days.
+/// click left of a week shows that week. Dragging along that margin selects whole weeks,
+/// and a drag starting on a day selects individual days.
 fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     let t = Tokens::get(ui.ctx());
     let months = months.clamp(1, MAX_MINI_MONTHS);
@@ -1271,6 +1267,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     let (mut held, mut let_go) = (false, false);
     // Where each day was drawn, for the day under the pointer while days are dragged over.
     let mut cells: Vec<(Rect, Date)> = Vec::with_capacity(months * 42);
+    let mut week_rows = Vec::with_capacity(months * 6);
     let mut step = 0;
     for m in 0..months {
         let month = first_month.add_months(i32::try_from(m).unwrap_or(0));
@@ -1325,7 +1322,15 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
             }
             // Left of the week: a click shows that week; its number in the year, when wanted.
             let margin = Rect::from_min_max(pos2(x0 - MINI_MARGIN - 4.0, top), pos2(x0 - 2.0, top + MINI_ROW_H));
-            let resp = ui.interact(margin, ui.scope_id().with(("mini_week", m, row)), Sense::click());
+            let resp = ui.interact(margin, ui.scope_id().with(("mini_week", m, row)), Sense::click_and_drag());
+            week_rows.push((Rect::from_min_max(margin.min, pos2(grid.max.x, margin.max.y)), day_of(0)));
+            if resp.drag_started_by(egui::PointerButton::Primary) {
+                drag = Some(NavDrag { weeks: true, anchor: day_of(0), to: day_of(0) });
+            }
+            if resp.dragged_by(egui::PointerButton::Primary) || resp.drag_stopped() {
+                held = true;
+                let_go |= resp.drag_stopped();
+            }
             if let Ok(id) = u64::try_from(week_first.to_days()) {
                 app.hit.add("miniWeek", id, margin);
             }
@@ -1375,7 +1380,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
                 let font = if is_today || bold { semibold(11.0) } else { regular(11.0) };
                 p.text(center, Align2::CENTER_CENTER, day.day.to_string(), font, ink);
                 if resp.drag_started_by(egui::PointerButton::Primary) {
-                    drag = Some(NavDrag { anchor: day, to: day });
+                    drag = Some(NavDrag { weeks: false, anchor: day, to: day });
                 }
                 if (resp.dragged_by(egui::PointerButton::Primary) || resp.drag_stopped()) && drag.is_some_and(|d| d.anchor == day) {
                     held = true;
@@ -1398,13 +1403,24 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
     match drag.filter(|_| held && !escape) {
         Some(mut over) => {
             let pointer = ui.input(|i| i.pointer.interact_pos());
-            if let Some(day) = pointer.and_then(|pos| cells.iter().find(|(cell, _)| cell.contains(pos)).map(|(_, day)| *day)) {
+            let targets = if over.weeks { &week_rows } else { &cells };
+            if let Some(day) = pointer.and_then(|pos| targets.iter().find(|(cell, _)| cell.contains(pos)).map(|(_, day)| *day)) {
                 over.to = day;
             }
-            let (start, count) = dragged_days(over.anchor, over.to);
+            let (start, count) = if over.weeks {
+                let offset = over.anchor.days_until(over.to).clamp(-35, 35);
+                (over.anchor.add_days(offset.min(0)), offset.abs() + 7)
+            } else {
+                dragged_days(over.anchor, over.to)
+            };
             if let_go {
                 ui.ctx().data_mut(|d| d.remove::<NavDrag>(drag_id));
-                let _ = if count > 1 {
+                let _ = if over.weeks && count == 7 {
+                    let _ = app.run("view.goToDate", json!({"date": start.iso()}));
+                    app.run("view.week", json!({}))
+                } else if over.weeks {
+                    app.run("view.month", json!({"weeks": count / 7, "start": start.iso()}))
+                } else if count > 1 {
                     app.run("view.days", json!({"count": count, "start": start.iso()}))
                 } else {
                     app.run("view.goToDate", json!({"date": start.iso()}))
@@ -2171,7 +2187,9 @@ fn header(app: &mut MailApp, ui: &mut Ui) {
     // Last, so it names what the buttons just changed to. (The views themselves are on the
     // ribbon, where the one in use is marked: Home > Arrange.)
     let (from, to) = calendar_range(&app.session);
-    let title = range_title(app.session.view.calendar, app.session.view.date, from, to);
+    let view = &app.session.view;
+    let month = (view.calendar == CalView::Month && view.selected_weeks().is_none()).then_some(view.date);
+    let title = range_title(month, from, to);
     paint_clipped(&p, pos2(x, r.center().y), (r.max.x - x - 16.0).max(0.0), &title, semibold(17.0), t.text);
     p.hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
 }
@@ -5021,6 +5039,7 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
     let today = app.session.today();
     let twelve = app.session.prefs.twelve_hour;
     let shown = app.session.view.date;
+    let full_month = app.session.view.selected_weeks().is_none();
 
     // With week numbers, a narrow column of them left of the days; then a month for every
     // block of calendars, side by side.
@@ -5139,9 +5158,10 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                 let Some(day) = day_at(d) else { continue };
                 let cell = cols.span(d, d, top, top + cell_h);
                 let is_today = day == today;
+                let outside = full_month && (day.month != shown.month || day.year != shown.year);
                 if is_today {
                     p.rect_filled(cell, 0.0, t.today);
-                } else if day.month != shown.month || day.year != shown.year {
+                } else if outside {
                     p.rect_filled(cell, 0.0, t.off_hours);
                 }
                 if let Some(picked) = picked.as_ref().filter(|s| picked_in == Some(k) && (s.start.date..=s.last()).contains(&day)) {
@@ -5168,7 +5188,7 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                 }
                 let ink = if is_today {
                     t.on_accent
-                } else if day.month != shown.month || day.year != shown.year {
+                } else if outside {
                     t.text_dim
                 } else {
                     t.text
@@ -5297,6 +5317,7 @@ mod tests {
 
     #[path = "calendar_legacy_diagnostic_tests.rs"]
     mod legacy_diagnostic_tests;
+    mod week_selection_tests;
 
     fn d(y: i32, m: u8, day: u8) -> Date {
         Date::new(y, m, day).unwrap()
@@ -5346,19 +5367,19 @@ mod tests {
     #[test]
     fn range_titles() {
         let (day, mon) = (d(2026, 10, 14), d(2026, 10, 12));
-        assert_eq!(range_title(CalView::Day, day, day, day), "October 14, 2026");
-        assert_eq!(range_title(CalView::Week, day, d(2026, 10, 11), d(2026, 10, 17)), "October 11 – 17, 2026");
-        assert_eq!(range_title(CalView::WorkWeek, day, mon, d(2026, 10, 16)), "October 12 – 16, 2026");
-        assert_eq!(range_title(CalView::Week, d(2026, 10, 1), d(2026, 9, 27), d(2026, 10, 3)), "September 27 – October 3, 2026");
-        assert_eq!(range_title(CalView::WorkWeek, d(2026, 9, 30), d(2026, 9, 28), d(2026, 10, 4)), "September 28 – October 4, 2026");
-        assert_eq!(range_title(CalView::Week, d(2026, 12, 30), d(2026, 12, 27), d(2027, 1, 2)), "December 27, 2026 – January 2, 2027");
+        assert_eq!(range_title(None, day, day), "October 14, 2026");
+        assert_eq!(range_title(None, d(2026, 10, 11), d(2026, 10, 17)), "October 11 – 17, 2026");
+        assert_eq!(range_title(None, mon, d(2026, 10, 16)), "October 12 – 16, 2026");
+        assert_eq!(range_title(None, d(2026, 9, 27), d(2026, 10, 3)), "September 27 – October 3, 2026");
+        assert_eq!(range_title(None, d(2026, 9, 28), d(2026, 10, 4)), "September 28 – October 4, 2026");
+        assert_eq!(range_title(None, d(2026, 12, 27), d(2027, 1, 2)), "December 27, 2026 – January 2, 2027");
         // A work week of one working day.
-        assert_eq!(range_title(CalView::WorkWeek, day, day, day), "October 14, 2026");
+        assert_eq!(range_title(None, day, day), "October 14, 2026");
         // The month is the one the date is in, whatever weeks the grid shows.
-        assert_eq!(range_title(CalView::Month, day, d(2026, 9, 27), d(2026, 10, 31)), "October 2026");
+        assert_eq!(range_title(Some(day), d(2026, 9, 27), d(2026, 10, 31)), "October 2026");
         // The ends of the calendar.
-        assert_eq!(range_title(CalView::Week, d(9999, 12, 31), d(9999, 12, 26), d(9999, 12, 31)), "December 26 – 31, 9999");
-        assert_eq!(range_title(CalView::Month, d(1, 1, 1), d(1, 1, 1), d(1, 2, 3)), "January 1");
+        assert_eq!(range_title(None, d(9999, 12, 26), d(9999, 12, 31)), "December 26 – 31, 9999");
+        assert_eq!(range_title(Some(d(1, 1, 1)), d(1, 1, 1), d(1, 2, 3)), "January 1");
     }
 
     #[test]
@@ -7634,7 +7655,7 @@ mod tests {
         assert_eq!(rig.range(), (d(2026, 11, 8), d(2026, 11, 14)), "nothing changes until the button is let go");
         rig.drop_at(to);
         assert_eq!((rig.app.session.view.calendar, rig.range()), (CalView::Day, (d(2026, 11, 3), d(2026, 11, 5))));
-        assert_eq!(range_title(CalView::Day, d(2026, 11, 3), d(2026, 11, 3), d(2026, 11, 5)), "November 3 – 5, 2026");
+        assert_eq!(range_title(None, d(2026, 11, 3), d(2026, 11, 5)), "November 3 – 5, 2026");
         assert!(month(&rig, 10).is_some() && month(&rig, 11).is_some());
         let (from, to) = (at_day(&rig, d(2026, 10, 30)), at_day(&rig, d(2026, 10, 27)));
         rig.drag(from, to);

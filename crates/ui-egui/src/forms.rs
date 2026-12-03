@@ -5531,7 +5531,7 @@ pub(crate) mod rules {
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
-                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.sel.focus()));
+                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
             }
             // Edit an existing rule if requested
             #[allow(clippy::collapsible_if)]

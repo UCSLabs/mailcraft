@@ -292,9 +292,11 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     let a = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     a.kind = AccountKind::Microsoft;
     (a.incoming, a.outgoing) = (None, None);
-    // (Microsoft keeps its calendars through Graph: no calendar and contacts server of its own.)
-    a.dav = None;
+    // (Microsoft keeps its calendars through Graph: no calendar and contacts server of its own.
+    // What one gave is kept as the mailbox's own, #2280 review.)
+    let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
     a.graph_switch = GraphSwitch::NotAsked;
+    mb.keep_dav_as_own(account, &dav_collections);
     // What the session kept of the messages that went.
     let mb = &s.mailbox;
     s.sel.messages.retain(|id| mb.messages.contains_key(id));

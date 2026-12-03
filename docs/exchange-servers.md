@@ -3,7 +3,8 @@
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-14 · **Change:** minor
 
 An Exchange server account (#252) reaches an organisation's own mail server through Exchange Web
-Services, for mail (its calendar and contacts are not kept in step yet). This page says what has been seen
+Services, for mail and, as a preview, its own calendars (contacts and to-dos are not kept in step
+yet). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
@@ -43,6 +44,30 @@ This does not close every window. If MailCraft is killed, or the computer loses 
 ### Not fixed
 
 - A Calendar (or Contacts, Tasks) folder taken in as a mail folder by the earlier trial build stays in the folder list as an empty stub on a delta run, until the next fresh read of the folders. It only affects accounts added with that build, which needed a testing switch to add one.
+
+### Calendar (preview, #962)
+
+**Seen:** the same deployment, Gromox 3.14.72 (December 2026), the made-up mailboxes only. The
+account's own calendar was driven through the engine's commands and a calendar run, then read
+again by a second, fresh copy of the account; the window was not used.
+
+| What | Result | Notes |
+|---|---|---|
+| A new appointment | Works | Made once; a second read finds it, not a copy. One whose first try may have reached the server is looked for by its mark before it is made again |
+| A change | Works | Only the changed fields go, with the version they were made to; the server is told never to overwrite a newer version |
+| A change to an item changed elsewhere meanwhile | Refused, as meant | The server refused it (its version was newer); the server's version is kept here and the owner told "it was changed on the server meanwhile" |
+| A deletion | Works | |
+| A series (Tuesday and Thursday, six times) | Works | Both days kept |
+| One day of it changed, another deleted | Works | Both in one run; a fresh read shows five days, one with the changed room |
+| A whole-day event | Works | The same days as here |
+| A meeting, with the owner's yes | Sent by the server | The server sent the invitation; this container's delivery couldn't store it in the other mailbox (a local setup fault, for any mail), so answering it was not tried here |
+| Crashes | None | |
+
+**Not tried:** answering an invitation, an update or a cancellation reaching the people invited,
+a calendar other than the main one, a series deleted on the server, and any of it against
+Exchange Server. Notes or people that MailCraft keeps only in part (notes longer than it keeps,
+somebody with no address it can write back) are never written back; that was tried only against
+made-up answers.
 
 ## Exchange Server 2019
 
@@ -121,7 +146,7 @@ flag isn't read from the server.
 
 ## Not yet tried
 
-Exchange Server Subscription Edition, SmarterMail, changes sent up and sending against Exchange Server itself, NTLM against a real server, Kerberos
+Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
 and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
 
 ## Revision history
