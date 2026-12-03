@@ -190,7 +190,7 @@ fn shown(app: &MailApp, way: Way) -> Way {
 /// The question asked before `ui.unsubscribe` goes ahead: what will be sent, to whom, or opened.
 /// `None` when the message offers nothing (the command then says why).
 pub(crate) fn question(app: &MailApp, p: &Value) -> Option<crate::dialogs::Question> {
-    let id = p.get("message").and_then(Value::as_u64).or_else(|| app.session.sel.focus())?;
+    let id = p.get("message").and_then(Value::as_u64).or_else(|| app.session.reading())?;
     let m = app.session.mailbox.messages.get(&id)?;
     let host = |url: &str| mailcraft_link::WebLink::parse(url).map_or_else(String::new, |l| l.host().to_string());
     let (text, action) = match shown(app, way(app.session.mailbox.account(m.account), m)?) {
@@ -253,7 +253,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 fn chosen(app: &MailApp, p: &Value) -> Result<Vec<u64>, String> {
     mailcraft_engine::p::only(p, &["ids", "mail"]).map_err(|e| e.to_string())?;
     match p.get("ids") {
-        None | Some(Value::Null) => Ok(app.session.sel.messages.clone()),
+        None | Some(Value::Null) => Ok(app.session.selected_alone_now()),
         Some(ids) => Ok(mailcraft_engine::p::ids_strict(&json!({"ids": ids})).map_err(|e| e.to_string())?.unwrap_or_default()),
     }
 }
@@ -430,7 +430,7 @@ fn many(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 fn unsubscribe(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     poll(app);
     let id = match p.get("message") {
-        None | Some(Value::Null) => app.session.sel.focus().ok_or_else(|| tl!("Select a message first").to_string())?,
+        None | Some(Value::Null) => app.session.reading().ok_or_else(|| tl!("Select a message first").to_string())?,
         Some(id) => id.as_u64().ok_or_else(|| "`message` is a message's id".to_string())?,
     };
     if app.unsubscribing.busy() {

@@ -134,6 +134,9 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
 /// The line under an account's name on its card in File › Info: what kind of account it is, and
 /// for one on a mail server, its servers.
 pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> String {
+    if a.goa.is_some() {
+        return tl!("Managed by GNOME Online Accounts · IMAP and SMTP").to_string();
+    }
     let server = |s: &Option<mailcraft_model::Server>| {
         s.as_ref().map(|s| {
             if s.security == Security::None { crate::i18n::fmt(tl!("{host} (not encrypted)"), &[("host", &s.host)]) } else { s.host.clone() }
@@ -332,6 +335,8 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         // Its calendar servers want a password of their own that nothing here has (#209).
         crate::dav_password_ask::info_row(app, ui, t, a.id);
+        // Where its calendars and contacts are kept, on a calendar server (#209).
+        crate::dav_settings::info_row(app, ui, t, a);
         // Where keeping the to-dos, the rules, the automatic replies and the categories in step
         // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
         // is its tip.
@@ -431,6 +436,11 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         t,
     ) {
         let _ = app.run("ui.dialog", json!({"name": "account"}));
+    }
+    if app.services.gnome_discovery().is_some()
+        && tile(ui, "account", tl!("Import accounts from GNOME…"), tl!("Link an existing GNOME mail account or set it up separately"), t)
+    {
+        let _ = app.run("ui.dialog", json!({"name": "gnomeAccounts"}));
     }
     crate::auto_replies::info_tiles(app, ui, t);
     // The calendar of an account that signs in with Microsoft is kept on its server: the owner
@@ -669,6 +679,8 @@ fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let save_out = [
         ("save", tl!("Save Mailbox As"), tl!("Everything here in one .mailcraft file"), "file.saveAs"),
         ("save", tl!("Save Message As"), tl!("The selected message, as .eml"), "file.exportMessage"),
+        ("print", tl!("Print"), tl!("The selected messages, on a printer"), "file.print"),
+        ("save", tl!("Save as PDF"), tl!("The selected messages as they print, as .pdf"), "file.saveAsPdf"),
         ("export", tl!("Export Folder"), tl!("The messages of the folder in view, as .mbox"), "file.exportFolder"),
         ("calendar", tl!("Save Calendar"), tl!("Every event and task, as .ics"), "file.exportCalendar"),
         ("people", tl!("Export Contacts"), tl!("Every contact, as .vcf"), "file.exportContacts"),
