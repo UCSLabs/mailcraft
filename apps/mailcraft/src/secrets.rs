@@ -85,10 +85,44 @@ mod os {
         match e {
             // No store answered: on Linux no Secret Service on the session bus, or no session bus.
             Error::PlatformFailure(_) | Error::NoDefaultStore => Some(StoreTrouble::Unavailable),
+            // An item another build made, that this one may read but not remove: the store works.
+            Error::NoStorageAccess(_) if not_ours(e) => None,
             // The store is there but locked, and unlocking it was dismissed or refused.
             Error::NoStorageAccess(_) => Some(StoreTrouble::Locked),
             _ => None,
         }
+    }
+
+    /// Whether `e` says the item belongs to another program, which this one may not remove: in
+    /// the macOS keychain an item another build made (an ad-hoc signed build is told apart by its
+    /// code hash) is removed only by a build the owner answered Always Allow, and for one he
+    /// answered Allow macOS refuses the removal without asking. Told by the error's code
+    /// (`errSecInvalidOwnerEdit`, -25244, or `wrPermErr`, -61), never its text.
+    pub(super) fn not_ours(e: &Error) -> bool {
+        let Error::NoStorageAccess(inner) = e else { return false };
+        #[cfg(target_os = "macos")]
+        if let Some(e) = inner.downcast_ref::<security_framework::base::Error>() {
+            return matches!(e.code(), -25244 | -61);
+        }
+        // (Tests stand in for the keychain's refusal, on any system, with a refused permission.)
+        #[cfg(test)]
+        if let Some(e) = inner.downcast_ref::<std::io::Error>() {
+            return e.kind() == std::io::ErrorKind::PermissionDenied;
+        }
+        let _ = inner;
+        false
+    }
+
+    /// What became of an item asked to go.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum Removal {
+        /// Removed, or not there.
+        Gone,
+        /// Another build's, which this build may not remove ([`not_ours`]): there it stays, and
+        /// trying again in this run won't change that.
+        NotOurs,
+        /// The store couldn't remove it (locked, unreachable): worth trying again.
+        Failed,
     }
 
     /// The name of the one item a secret is kept in where it is kept whole (the macOS keychain):
@@ -130,8 +164,8 @@ mod os {
         /// Kept whole: the writes and deletes made through this store. Held while one is made,
         /// so that moving a secret out of its old pieces (read on the background thread, with no
         /// lock held while the keychain may ask) writes only if no write or delete of that key
-        /// came in since it looked: never over a newer secret, nor bringing back one the owner
-        /// removed.
+        /// came in since it looked, and never for a key deleted in this run: never over a newer
+        /// secret, nor bringing back one the owner removed.
         writes: Mutex<Writes>,
     }
 
@@ -149,10 +183,16 @@ mod os {
         /// The count at the last write of a key that found no room in `last`: a change to any key
         /// since then may have been to the one asked about.
         unnoted: u64,
+        /// The keys deleted in this run and not written since: what an earlier version left of
+        /// them in pieces is never moved into one item again (a removal this build couldn't make
+        /// leaves the pieces in the keychain; reading them back would undo the owner's removal).
+        removed: std::collections::HashSet<String>,
+        /// A key was deleted past the keys that can be noted one by one: any key may be one.
+        removed_unnoted: bool,
     }
 
     impl Writes {
-        /// Note a write or delete of `key`.
+        /// Note a write of `key` (or, through [`note_removed`](Self::note_removed), a delete).
         pub(super) fn note(&mut self, key: &str) {
             self.count = self.count.wrapping_add(1);
             if self.last.len() < NOTED || self.last.contains_key(key) {
@@ -160,6 +200,22 @@ mod os {
             } else {
                 self.unnoted = self.count;
             }
+            self.removed.remove(key);
+        }
+
+        /// Note a delete of `key`.
+        pub(super) fn note_removed(&mut self, key: &str) {
+            self.note(key);
+            if self.removed.len() < NOTED {
+                self.removed.insert(key.to_string());
+            } else {
+                self.removed_unnoted = true;
+            }
+        }
+
+        /// Whether `key` may have been deleted in this run and not written since.
+        pub(super) fn was_removed(&self, key: &str) -> bool {
+            self.removed_unnoted || self.removed.contains(key)
         }
 
         /// Whether `key` may have been written or deleted since the count was `before`.
@@ -234,15 +290,16 @@ mod os {
         }
 
         /// Remove one item, without reading it (reading is what the macOS keychain asks the
-        /// owner about). Gives whether it is gone: removed, or not there, which is what removing
-        /// wants anyway.
-        fn remove_part(&self, key: &str, part: &str) -> bool {
-            let Some(e) = self.entry(key, part) else { return false };
+        /// owner about). Gives what became of it.
+        fn remove_part(&self, key: &str, part: &str) -> Removal {
+            let Some(e) = self.entry(key, part) else { return Removal::Failed };
             match e.delete_credential() {
-                Ok(()) | Err(Error::NoEntry) => true,
+                // (Not there is what removing wants anyway.)
+                Ok(()) | Err(Error::NoEntry) => Removal::Gone,
+                Err(err) if not_ours(&err) => Removal::NotOurs,
                 Err(err) => {
                     self.note(&err);
-                    false
+                    Removal::Failed
                 }
             }
         }
@@ -320,14 +377,15 @@ mod os {
 
         /// Remove every piece an earlier version may have left under `key`, reading none of them
         /// (a missing one is not asked about; a present one is removed, not read). Noted as done
-        /// only when every one is gone: a piece the store wouldn't remove is tried again with the
-        /// next write.
+        /// when every one is gone, or is another build's that this one may not remove (that won't
+        /// change in this run; a later build tries again): a piece the store couldn't remove just
+        /// then (locked) is tried again with the next write.
         fn clear_pieces_unread(&self, key: &str) {
-            let mut all_gone = true;
+            let mut all_done = true;
             for part in (0..MAX_PIECES).map(|i| i.to_string()).chain(["n".to_string()]) {
-                all_gone &= self.remove_part(key, &part);
+                all_done &= self.remove_part(key, &part) != Removal::Failed;
             }
-            if all_gone
+            if all_done
                 && let Ok(mut cleared) = self.cleared.lock()
                 && cleared.len() < CLEARED
             {
@@ -347,7 +405,16 @@ mod os {
             // Counted before the item is looked for: a write of this key after this, even one that
             // lands between the look and the pieces' read and couldn't sweep the pieces, stops the
             // move. (Another key's write doesn't.)
-            let before = self.writing().count;
+            let (before, removed) = {
+                let writes = self.writing();
+                (writes.count, writes.was_removed(key))
+            };
+            // Deleted in this run (Remove Account, then its check that the secret is gone): only
+            // the one item is looked for. Pieces an earlier build made, which this build may not
+            // have been allowed to remove, are neither read (no questions) nor moved back.
+            if removed {
+                return self.read_whole(key).ok().flatten();
+            }
             match self.read_whole(key) {
                 Ok(Some(secret)) => Some(secret),
                 Err(()) => None,
@@ -456,7 +523,7 @@ mod os {
                 Layout::Whole => {
                     // (Held while the write is made: the move out of pieces waits for it.)
                     let mut writes = self.writing();
-                    writes.note(key);
+                    writes.note_removed(key);
                     self.delete_whole(key);
                 }
             }

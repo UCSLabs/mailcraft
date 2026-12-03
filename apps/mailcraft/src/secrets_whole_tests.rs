@@ -13,7 +13,7 @@ use keyring_core::api::{CredentialApi, CredentialStoreApi};
 use keyring_core::{Credential, CredentialStore, Entry, Error, mock};
 use mailcraft_host::{SecretError, SecretStore, StoreTrouble};
 
-use super::os::{Layout, NOTED, OsStore, SERVICE, WHOLE, Writes};
+use super::os::{Layout, NOTED, OsStore, SERVICE, WHOLE, Writes, trouble};
 use super::{MAX_PIECES, PIECE};
 
 /// What the store was asked, by item name.
@@ -34,6 +34,11 @@ struct Asked {
     on_read: Option<(String, Box<dyn FnOnce() + Send>)>,
     /// Done once, just before the item of this name is removed.
     on_delete: Option<(String, Box<dyn FnOnce() + Send>)>,
+    /// Items another build made: read as with the owner's Allow, but this build's removal of one
+    /// is refused, as the macOS keychain refuses it (`errSecInvalidOwnerEdit`), with no question.
+    foreign: std::collections::HashSet<String>,
+    /// Removals refused so.
+    refused: Vec<String>,
 }
 
 struct Counting {
@@ -99,6 +104,10 @@ impl CredentialApi for Counted {
         };
         if let Some(hook) = hook {
             hook();
+        }
+        if self.there() && self.asked.lock().unwrap().foreign.contains(&self.user) {
+            self.asked.lock().unwrap().refused.push(self.user.clone());
+            return Err(Error::NoStorageAccess(Box::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied))));
         }
         if self.asked.lock().unwrap().stuck && self.there() {
             return Err(Error::NoStorageAccess(Box::new(std::io::Error::other("locked"))));
@@ -564,4 +573,99 @@ fn the_move_sweeps_the_pieces_with_no_lock_held() {
     assert_eq!(store.get(key).as_deref(), Some("old-token"));
     assert_eq!(*held.lock().unwrap(), Some(false), "the sweep ran, and with the lock free");
     assert_eq!(there(&mock, &format!("{key}#0")), None);
+}
+
+/// Pieces an earlier build made, kept as the earlier version kept a password, that this build may
+/// read (the owner answered Allow) but not remove.
+fn foreign_pieces(mock: &Arc<CredentialStore>, asked: &Arc<Mutex<Asked>>, key: &str, secret: &str) {
+    put(mock, &format!("{key}#n"), "1");
+    put(mock, &format!("{key}#0"), secret);
+    let mut asked = asked.lock().unwrap();
+    asked.foreign.insert(format!("{key}#n"));
+    asked.foreign.insert(format!("{key}#0"));
+}
+
+/// A removal the keychain refuses because the item is another build's is not a locked keychain:
+/// the owner isn't told the store can't be used.
+#[test]
+fn another_builds_item_that_cant_be_removed_is_no_trouble() {
+    let refused = keyring_core::Error::NoStorageAccess(Box::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied)));
+    assert_eq!(trouble(&refused), None);
+    let locked = keyring_core::Error::NoStorageAccess(Box::new(std::io::Error::other("locked")));
+    assert_eq!(trouble(&locked), Some(StoreTrouble::Locked));
+}
+
+/// The move out of pieces this build may not remove: the item is written and used, the pieces
+/// stay, the owner hears of no trouble, and the sweep isn't tried again at each write of the run.
+#[test]
+fn a_move_whose_pieces_are_another_builds_tells_no_trouble_and_tries_once() {
+    let (store, mock, asked) = backend();
+    let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
+    foreign_pieces(&mock, &asked, key, "the-password");
+
+    assert_eq!(store.get(key).as_deref(), Some("the-password"));
+    assert_eq!(there(&mock, &format!("{key}#{WHOLE}")).as_deref(), Some("the-password"));
+    assert_eq!(there(&mock, &format!("{key}#0")).as_deref(), Some("the-password"), "not this build's to remove");
+    assert_eq!(store.take_trouble(), None, "no locked notice");
+
+    let tries = asked.lock().unwrap().refused.len();
+    store.set(key, "a-new-password").unwrap();
+    store.set(key, "another-one").unwrap();
+    assert_eq!(asked.lock().unwrap().refused.len(), tries, "the sweep isn't tried again in this run");
+    assert_eq!(store.get(key).as_deref(), Some("another-one"));
+}
+
+/// Remove Account after the move, where the pieces are another build's: the check that follows
+/// the removal reads no piece (asks nothing) and finds nothing, and nothing is written back.
+#[test]
+fn a_removed_sign_in_is_not_brought_back_from_pieces_this_build_couldnt_remove() {
+    let (store, mock, asked) = backend();
+    let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
+    foreign_pieces(&mock, &asked, key, "the-password");
+    assert_eq!(store.get(key).as_deref(), Some("the-password"));
+
+    forget_counts(&asked);
+    store.delete(key);
+    assert_eq!(store.get(key), None, "the check after the removal finds nothing");
+    assert_eq!(there(&mock, &format!("{key}#{WHOLE}")), None, "nothing written back");
+    assert!(asked.lock().unwrap().reads.is_empty(), "no piece read, so no question: {:?}", asked.lock().unwrap().reads);
+    assert_eq!(store.take_trouble(), None, "no locked notice");
+    // The pieces are still there: this build may not remove them.
+    assert_eq!(there(&mock, &format!("{key}#0")).as_deref(), Some("the-password"));
+
+    // Signing in again afterwards is kept, and read, as ever.
+    store.set(key, "signed-in-again").unwrap();
+    assert_eq!(store.get(key).as_deref(), Some("signed-in-again"));
+}
+
+/// Removed before the move ever ran (the account removed before its secret was first read, in a
+/// run where the pieces can't be removed): a read doesn't move them back either.
+#[test]
+fn a_key_removed_before_its_first_read_is_not_moved_back() {
+    let (store, mock, asked) = backend();
+    let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
+    foreign_pieces(&mock, &asked, key, "the-password");
+    store.delete(key);
+    assert_eq!(store.get(key), None);
+    assert_eq!(there(&mock, &format!("{key}#{WHOLE}")), None);
+}
+
+/// Deleted keys are told apart, a write takes a key off the list, and past the keys that can be
+/// noted one by one any key counts as removed (the move is put off, never run over a removal).
+#[test]
+fn removals_are_noted_by_key_and_too_many_count_for_all() {
+    let mut writes = Writes::default();
+    writes.note_removed("a");
+    assert!(writes.was_removed("a"));
+    assert!(!writes.was_removed("b"));
+    writes.note("a");
+    assert!(!writes.was_removed("a"), "written since");
+
+    let mut full = Writes::default();
+    for i in 0..NOTED {
+        full.note_removed(&format!("key-{i}"));
+    }
+    assert!(!full.was_removed("never-removed"));
+    full.note_removed("one-too-many");
+    assert!(full.was_removed("never-removed"));
 }
