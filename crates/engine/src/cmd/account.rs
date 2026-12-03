@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
         CommandSpec::new("account.preset", "Suggest Account Settings", "File › Info", preset)
             .pure()
-            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
+            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho"|"infomaniak", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
         CommandSpec::new("sync.request", "Send/Receive All Folders", "Send / Receive", request)
             .pure()
             .key("F9")
@@ -153,9 +153,10 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
     };
     // The owner says whose the account is: that settles it.
     let named = match p::str(v, "service") {
-        Some(name) => {
-            Some(provider::by_name(name).ok_or_else(|| bad("`service` is microsoft365, outlook.com, google, yahoo, icloud, fastmail, aol or zoho"))?)
-        }
+        Some(name) => Some(
+            provider::by_name(name)
+                .ok_or_else(|| bad("`service` is microsoft365, outlook.com, google, yahoo, icloud, fastmail, aol, zoho or infomaniak"))?,
+        ),
         None => None,
     };
     let own = provider::by_domain(&domain);
@@ -356,6 +357,8 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         Some(k) if k == "imap" || k == "local" => AccountKind::Imap,
         Some(_) => return Err(bad("`kind` is imap, local, microsoft, jmap, exchange or zimbra")),
     };
+    // (Whether the account may have a calendar and contacts server before it changes.)
+    let had_no_dav = !a.may_have_dav();
     let goa = v.get("goa").filter(|value| !value.is_null());
     if goa.is_some() && ["auth", "provider", "clientId", "tenant"].iter().any(|key| v.get(key).is_some()) {
         return Err(bad("this account's sign-in is managed by GNOME Online Accounts"));
@@ -393,11 +396,13 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         _ => {
             a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
-            // An account that only lives here has no calendar and contacts server.
-            if a.kind == AccountKind::Local {
-                a.dav = None;
-            }
         }
+    }
+    // An account of a kind that may have no calendar and contacts server (one that only lives
+    // here, a Zimbra account) has none, nor one that had such a kind: settings kept unused never
+    // come into use, unshown, with another kind (#2280).
+    if had_no_dav || !a.may_have_dav() {
+        a.dav = None;
     }
     // Only an account with an outgoing server that signs in with a password has the choice.
     if a.oauth.is_some() || a.outgoing.is_none() {
@@ -598,11 +603,32 @@ pub(crate) fn edited(old: &Account, v: &Value) -> Option<Account> {
     Some(a)
 }
 
-/// Where an account's mail goes, in words: `imap host:port, smtp host:port`, or Microsoft. An
-/// Exchange server account that trusts a certificate the system doesn't says which, whole, so
-/// that a question naming its servers names that too (Confirm Servers, an agent's
-/// `account.add` and `account.edit`, AU3-02).
+/// Where an account connects, in words: its mail's servers (`imap host:port, smtp host:port`, or
+/// Microsoft), then the origin of each of its calendar and contacts homes (`dav https://…`), since
+/// its password may go there too (#2280). A server trusted by a certificate the system
+/// doesn't trust says which, whole, so that a question naming its servers names that too (Confirm
+/// Servers, an agent's `account.add` and `account.edit`, AU3-02). Every host an account sends a
+/// secret to is here: `unconfirmed_tests::every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted`.
 pub fn servers_text(a: &Account) -> String {
+    let mail = mail_servers_text(a);
+    // (Settings an account may not have are never used, [`Account::may_have_dav`]: nothing to show.)
+    match a.dav.as_ref().filter(|_| a.may_have_dav()) {
+        Some(dav) => {
+            let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {origin}")).collect();
+            if parts.is_empty() {
+                return mail;
+            }
+            if !dav.trusted.is_empty() {
+                parts.push(format!("trusting the certificate {} for dav", pin_text(&dav.trusted)));
+            }
+            format!("{mail}, {}", parts.join(", "))
+        }
+        None => mail,
+    }
+}
+
+/// Where an account's mail goes, in words ([`servers_text`]).
+fn mail_servers_text(a: &Account) -> String {
     let one = |name: &str, s: &Option<Server>| match s {
         Some(s) if s.port == 0 => Some(format!("{name} {}", s.host)),
         Some(s) => Some(format!("{name} {}:{}", s.host, s.port)),
@@ -884,7 +910,18 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // A longer one on a device that lists only its window's mail (a phone, MB3.16): its folders
     // are listed afresh, to bring the older mail it now covers.
     let lengthened = a.keep_offline > before.keep_offline && s.mailbox.device_limits.is_some();
+    // Calendar and contacts settings an account of its new kind may not have went (`apply_fields`):
+    // what their server gave is kept as the mailbox's own (#2280 review).
+    let dav_dropped: Option<Vec<String>> =
+        before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
     *s.mailbox.account_mut(id)? = a;
+    if let Some(collections) = dav_dropped {
+        // (A read asked for before this is not taken in.)
+        let generation = s.dav_generation.entry(id).or_default();
+        *generation = generation.wrapping_add(1);
+        s.dav_listed.remove(&id);
+        s.mailbox.keep_dav_as_own(id, &collections);
+    }
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -2595,6 +2632,81 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
     let find = |mb: &Mailbox, at: &HashMap<Id, usize>, id: Id| -> Option<usize> {
         at.get(&id).copied().filter(|i| mb.folders.get(*i).is_some_and(|f| f.id == id)).or_else(|| mb.folders.iter().position(|f| f.id == id))
     };
+    // The levels above a mailbox a folder here follows that stand for that folder's parent here
+    // (#2036). A server may list the levels above a mailbox it made as mailboxes of their own
+    // (RFC 3501, 6.3.3), and the parent here follows none when the run that made the mailbox was
+    // cut off, or when its own mail is still to go up. A level stands for the parent only when
+    // the two trees agree all the way up:
+    // - each level's last part is the parent's name as the push makes a level of it
+    //   ([`made_level`]), parted by the delimiter the list shows below it;
+    // - each parent here is an ordinary folder of the account that follows no mailbox and holds
+    //   no mail but what waits to go up;
+    // - the walk ends where the level above is followed by the parent's own parent here, or at
+    //   the top of both trees.
+    // Folder moves here aren't made on the server, so the trees can differ: then nothing is tied.
+    // A level two parents would stand for, or a parent standing for two levels, is tied to neither.
+    let mut stands: Vec<(&str, Id)> = Vec::new();
+    let mut holding: Option<HashSet<Id>> = None;
+    for f in listed {
+        let Some(&child) = on_server.by_remote.get(&f.remote) else { continue };
+        let parent_of = |mb: &Mailbox, id: Id| find(mb, &at, id).and_then(|i| mb.folders.get(i)).and_then(|here| here.parent);
+        let mut delimiter = f.remote.strip_prefix(f.parent.as_str()).filter(|_| !f.parent.is_empty()).and_then(|rest| rest.chars().next());
+        let (mut level, mut below) = (f.parent.as_str(), child);
+        let mut chain: Vec<(&str, Id)> = Vec::new();
+        let agree = loop {
+            if level.is_empty() {
+                break parent_of(mb, below).is_none();
+            }
+            if let Some(&followed) = on_server.by_remote.get(level) {
+                break parent_of(mb, below) == Some(followed);
+            }
+            if chain.len() >= MAX_LEVELS {
+                break false;
+            }
+            let Some(up) = parent_of(mb, below) else { break false };
+            let Some(here) = find(mb, &at, up).and_then(|i| mb.folders.get(i)) else { break false };
+            if here.account != account || !here.remote.is_empty() || here.kind != FolderKind::Custom {
+                break false;
+            }
+            // The level above as the list has it, or, for one it leaves out, by the delimiter.
+            let level_above =
+                parents.get(level).copied().unwrap_or_else(|| delimiter.and_then(|d| level.rsplit_once(d)).map_or("", |(above, _)| above));
+            if !level_above.is_empty() {
+                delimiter = level.strip_prefix(level_above).and_then(|rest| rest.chars().next()).or(delimiter);
+            }
+            let last = match (level_above.is_empty(), delimiter) {
+                (false, Some(d)) => level.get(level_above.len() + d.len_utf8()..).unwrap_or_default(),
+                _ => level,
+            };
+            if made_level(&here.name, delimiter) != last {
+                break false;
+            }
+            let holds = holding.get_or_insert_with(|| {
+                let waiting = waiting_messages(mb, account);
+                mb.messages.values().filter(|m| !waiting.contains(&m.id)).map(|m| m.folder).collect()
+            });
+            if holds.contains(&up) {
+                break false;
+            }
+            chain.push((level, up));
+            (below, level) = (up, level_above);
+        };
+        if agree {
+            stands.extend(chain);
+        }
+    }
+    let mut above: HashMap<&str, Option<Id>> = {
+        let (mut ups, mut levels): (HashMap<&str, HashSet<Id>>, HashMap<Id, HashSet<&str>>) = (HashMap::new(), HashMap::new());
+        for (level, up) in &stands {
+            ups.entry(level).or_default().insert(*up);
+            levels.entry(*up).or_default().insert(level);
+        }
+        stands
+            .iter()
+            .filter(|(level, up)| ups.get(level).is_some_and(|u| u.len() == 1) && levels.get(up).is_some_and(|l| l.len() == 1))
+            .map(|(level, up)| (*level, Some(*up)))
+            .collect()
+    };
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
@@ -2663,6 +2775,19 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                 }
             }
             None => {
+                // A level above a mailbox a folder here follows, whose parent here follows none:
+                // that parent's mailbox (`above`, #2036), not a new folder's.
+                if f.kind == FolderKind::Custom
+                    && !f.holds_only
+                    && let Some(id) = above.remove(f.remote.as_str()).flatten()
+                    && find(mb, &at, id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty())
+                {
+                    if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                        here.remote = f.remote.clone();
+                    }
+                    on_server.by_remote.insert(f.remote.clone(), id);
+                    continue;
+                }
                 let standard = if f.kind == FolderKind::Custom { None } else { mb.folder_of_kind(account, f.kind) };
                 let standard = standard.filter(|id| find(mb, &at, *id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty()));
                 // Its parent isn't here: the whole path says where it belongs. Should that label
@@ -2710,6 +2835,27 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
             f.name = name;
         }
     }
+}
+
+/// A folder's name as the push makes a level of a server path of it (`mailcraft_net`'s
+/// `name_below`): control characters left out, `delimiter` made `_`, trimmed.
+fn made_level(name: &str, delimiter: Option<char>) -> String {
+    let level: String = name.chars().filter(|c| !c.is_control()).map(|c| if Some(c) == delimiter { '_' } else { c }).collect();
+    level.trim().to_string()
+}
+
+/// The messages of `account` waiting to go up to its server: moved into one of its folders from
+/// another of its mailboxes ([`Pending::Move`]), or from elsewhere ([`Queued::PlaceMessage`]).
+fn waiting_messages(mb: &Mailbox, account: Id) -> HashSet<Id> {
+    let moved = mb.pending.iter().filter_map(|p| match p {
+        Pending::Move { message, .. } => Some(*message),
+        Pending::Delete { .. } => None,
+    });
+    let placed = mb.queued.iter().filter_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, .. } if *a == account => Some(*message),
+        _ => None,
+    });
+    moved.chain(placed).collect()
 }
 
 /// The standard folders (Sent Items, Drafts, Deleted Items, Junk Email, Archive) that follow a

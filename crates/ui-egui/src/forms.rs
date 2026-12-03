@@ -1655,6 +1655,13 @@ mod event {
         job
     }
 
+    #[derive(Clone, Default)]
+    struct AttendeeChipNames {
+        text: String,
+        revision: u64,
+        by_email: std::collections::HashMap<String, Option<String>>,
+    }
+
     /// An attendee line. As it is typed in, recipients are suggested underneath, as the composer
     /// suggests them ([`crate::compose::recipient_line`]); a line that is only passed through
     /// (with Tab, say) is suggested nothing and stays exactly as it is. When it is left,
@@ -1668,11 +1675,24 @@ mod event {
         // chips (by their contacts' names), each with its ×; a click on the line edits it as text.
         if t.cards && !focused && !text.trim().is_empty() && !pass.focus_pending() && !crate::text_menu::menu_up(ui.ctx(), id) {
             let (at, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::hover());
+            let kept = id.with("chip_names");
+            let revision = s.rev();
+            let mut names = ui
+                .data_mut(|d| d.remove_temp::<AttendeeChipNames>(kept))
+                .filter(|names| names.text == *text && names.revision == revision)
+                .unwrap_or_else(|| AttendeeChipNames { text: text.clone(), revision, by_email: Default::default() });
             let name_of = |who: &Address| {
-                s.mailbox.contact_by_email(&who.email).map(|c| c.name()).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| who.display().to_string())
+                names
+                    .by_email
+                    .entry(who.email.clone())
+                    .or_insert_with(|| s.mailbox.contact_by_email(&who.email).map(|c| c.name()).filter(|n| !n.trim().is_empty()))
+                    .clone()
+                    .unwrap_or_else(|| who.display().to_string())
             };
-            if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, hint, &name_of) {
+            if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, hint, name_of) {
                 *text = rest;
+            } else {
+                ui.data_mut(|d| d.insert_temp(kept, names));
             }
             return;
         }
@@ -5878,7 +5898,7 @@ pub(crate) mod rules {
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
-                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.sel.focus()));
+                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
             }
             // Edit an existing rule if requested
             #[allow(clippy::collapsible_if)]

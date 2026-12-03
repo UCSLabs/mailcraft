@@ -52,6 +52,7 @@ use super::{
     MessageChangeDone, PlaceDone, PlaceUp, ReadState, SendDone, SendUp, ThreadOf, Timings, is_false,
 };
 use crate::Id;
+use crate::remote::{CalendarsDownload, EventsUpload, EventsUploaded};
 
 /// Longest server id of a folder or an item, in bytes ([`crate::AccountKind::Exchange`]'s ids hold
 /// an id and a change key in one opaque string).
@@ -113,6 +114,150 @@ pub struct EwsFolderState {
     pub folder: String,
     /// The sync state: opaque.
     pub state: String,
+}
+
+/// Where an Exchange server run reads its calendars ([`EwsMailRequest::directory`]).
+///
+/// The calendar is read for a stretch of time. What was changed here goes up first, as mail does,
+/// and what the server says of each change comes back in [`EwsDirectoryResult`].
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EwsDirectoryRequest {
+    /// The account whose directory it is.
+    pub account: Id,
+    /// The account's address, as a run's is.
+    pub email: String,
+    /// The name the account's owner goes by: the organizer's name on an appointment made there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The address of the Exchange Web Services endpoint. Never logged.
+    pub url: String,
+    /// The name the password is sent with; empty means `email`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
+    /// The mailbox the folders are in, when it is not the account's own (a shared mailbox opened
+    /// under this account). Empty for the account's own mailbox.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mailbox: String,
+    /// The fingerprint of the one certificate the owner trusts; empty when none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub trusted: String,
+    /// The series the mailbox has in each calendar and expects in the stretch: one the read
+    /// doesn't bring is asked about by name, and goes here when the server has no such item.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<crate::remote::CalendarAsk>,
+    /// Read the account's calendars (their list, and what is in them).
+    #[serde(skip_serializing_if = "is_false")]
+    pub calendars: bool,
+    /// The stretch of the calendar to read (Unix seconds, UTC): from, and up to.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub from: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub to: i64,
+    /// The calendar changes made here, first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changes: Option<EventsUpload>,
+    /// Nobody is waiting: it gets the share of requests background work has.
+    #[serde(skip_serializing_if = "is_false")]
+    pub background: bool,
+}
+
+fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
+/// What an Exchange server run brought for its calendars.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EwsDirectoryResult {
+    pub account: Id,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub email: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    /// The user name the run signed in as (empty: not said).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
+    /// The account's calendars, when they were listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calendars: Option<CalendarsDownload>,
+    /// The events of each calendar read: the main one (no calendar name), then the others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<crate::remote::EventsDownload>,
+    /// What became of the calendar changes sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uploaded: Option<EventsUploaded>,
+    /// Problems worth telling the owner; empty when all went well.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<String>,
+    /// The server said it was busy and to stay away this many seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub busy_for: Option<u32>,
+    /// The server turned the password down (a 401).
+    #[serde(skip_serializing_if = "is_false")]
+    pub auth_refused: bool,
+    /// A certificate the system doesn't trust and the account doesn't either.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub untrusted: String,
+    /// How the run signed in, `basic` or `ntlm`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub signed_in_with: String,
+}
+
+impl EwsDirectoryResult {
+    /// Whether this answer is within what is taken in, or why not.
+    pub fn check(&self) -> Result<(), &'static str> {
+        const TOO_MANY: &str = "has more in it than is taken in";
+        if self.email.len() > crate::EwsServer::MAX_USERNAME || self.url.len() > crate::EwsServer::MAX_URL {
+            return Err("names an account or a server that is too long");
+        }
+        if self.errors.len() > MAX_EWS_ERRORS || self.errors.iter().any(|e| e.chars().take(MAX_EWS_ERROR + 1).count() > MAX_EWS_ERROR) {
+            return Err("has a problem told at too great a length");
+        }
+        if crate::EwsServer::check_fingerprint(&self.untrusted).is_err() {
+            return Err("has a certificate fingerprint that can't be one");
+        }
+        if !matches!(self.signed_in_with.as_str(), "" | "basic" | "ntlm") {
+            return Err("has a way of signing in that MailCraft doesn't speak");
+        }
+        if self.events.len() > crate::remote::MAX_REMOTE_CALENDARS {
+            return Err(TOO_MANY);
+        }
+        // (A calendar with more events than are taken is taken as far as they go, and not as
+        // whole, by the merge: never refused here with what became of the changes sent.)
+        Ok(())
+    }
+
+    /// Nothing went wrong in this part of the run.
+    pub fn whole(&self) -> bool {
+        self.errors.is_empty() && !self.auth_refused && self.busy_for.is_none() && self.untrusted.is_empty()
+    }
+}
+
+impl std::fmt::Debug for EwsDirectoryRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsDirectoryRequest")
+            .field("account", &self.account)
+            .field("calendars", &self.calendars)
+            .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
+            .field("background", &self.background)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for EwsDirectoryResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsDirectoryResult")
+            .field("account", &self.account)
+            .field("calendars", &self.calendars.as_ref().map(|list| list.calendars.len()))
+            .field("events", &self.events.len())
+            .field("uploaded", &self.uploaded.as_ref().map(|upload| upload.outcomes.len()))
+            .field("errors", &self.errors.len())
+            .field("busy_for", &self.busy_for)
+            .field("auth_refused", &self.auth_refused)
+            .field("untrusted", &!self.untrusted.is_empty())
+            .finish()
+    }
 }
 
 /// What a run for a [`crate::AccountKind::Exchange`] account is asked to do: the changes made here
@@ -177,6 +322,9 @@ pub struct EwsMailRequest {
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
+    /// The calendars to keep in step after the mail: none in a light run or an Inbox pass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<Box<EwsDirectoryRequest>>,
     /// Only what was done here goes up (changes, drafts, what waits in the Outbox): nothing is read
     /// afterwards. A run of this kind goes beside a long read of another account's mail, so that
     /// a message deleted or sent meanwhile doesn't wait for it.
@@ -455,6 +603,9 @@ pub struct EwsMailResult {
     /// measured by the host, which makes the requests.
     #[serde(skip_serializing_if = "Timings::is_empty")]
     pub timings: Timings,
+    /// What the calendars came to, when the run was asked for them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<Box<EwsDirectoryResult>>,
     /// What the server said of an online archive, when the request asked
     /// ([`EwsMailRequest::probe_archive`]): in the last piece.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -570,6 +721,9 @@ impl EwsMailResult {
         if self.pages.iter().any(|p| !state_ok(&p.state) || !state_ok(&p.from)) {
             return Err("has a sync state that can't be one");
         }
+        if let Some(directory) = &self.directory {
+            directory.check()?;
+        }
         if let Some(folders) = &self.folders {
             if folders.changed.len() > MAX_LISTED_FOLDERS
                 || folders.deleted.len() > MAX_LISTED_FOLDERS
@@ -654,6 +808,9 @@ impl EwsMailResult {
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
+        if piece.directory.is_some() {
+            self.directory = piece.directory;
+        }
         if piece.archive.is_some() {
             self.archive = piece.archive;
         }
@@ -698,6 +855,7 @@ impl std::fmt::Debug for EwsMailRequest {
             .field("inbox_pass", &self.inbox_pass)
             .field("full", &self.full)
             .field("background", &self.background)
+            .field("directory", &self.directory.is_some())
             .field("signature", &self.signature)
             .field("archive", &self.archive)
             .field("probe_archive", &self.probe_archive)
@@ -743,6 +901,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("untrusted", &!self.untrusted.is_empty())
             .field("signed_in_with", &self.signed_in_with)
             .field("timings", &self.timings)
+            .field("directory", &self.directory.is_some())
             .field("archive", &self.archive)
             .finish()
     }

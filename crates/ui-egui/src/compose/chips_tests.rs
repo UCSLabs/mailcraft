@@ -80,6 +80,33 @@ fn a_chips_x_takes_its_recipient_off_the_line() {
 }
 
 #[test]
+fn control_click_removes_a_cc_chip_without_removing_to() {
+    use crate::control::{ControlRequest, Outcome, handle};
+
+    let mut a = app();
+    a.execute("ui.theme", json!({"value": "light"})).unwrap();
+    a.execute("mail.new", json!({"to": "ada@example.org", "cc": "grace@example.org"})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.run_steps(3);
+
+    assert!(h.state().hit.rect("recipientChipRemove:to:0", 0).is_some());
+    let (request, _reply) = ControlRequest::new("ui.click", json!({"kind": "recipientChipRemove:cc:0", "id": 0}));
+    let ctx = h.ctx.clone();
+    let Outcome::Done(result) = handle(h.state_mut(), &ctx, &request) else { panic!("expected a click response") };
+    assert_eq!(result["result"]["queued"], true, "{result}");
+    for _ in 0..5 {
+        let mut raw = std::mem::take(h.input_mut());
+        h.state_mut().raw_input_hook(&mut raw);
+        *h.input_mut() = raw;
+        h.step();
+    }
+    let draft = h.state().session.compose.as_ref().unwrap();
+    assert_eq!(draft.to, "ada@example.org");
+    assert!(draft.cc.is_empty(), "{}", draft.cc);
+}
+
+#[test]
 fn classic_light_keeps_its_lines_as_text() {
     let h = written("classicLight");
     assert!(h.query_by_label("Remove Maya Okafor").is_none());

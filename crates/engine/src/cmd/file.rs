@@ -75,7 +75,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     settle(s)?;
     let mailbox =
         if p::bool(v, "sample") == Some(true) { crate::sample::mailbox(s.now(), s.offset_at(s.now())) } else { Mailbox::with_local_account("", "") };
-    s.replace_mailbox(mailbox);
+    s.replace_mailbox(mailbox, None);
     s.path = None;
     Ok(json!({"sample": p::bool(v, "sample") == Some(true)}))
 }
@@ -183,9 +183,10 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     // First, so that opening the file the mailbox is kept in reads what was just written.
     settle(s)?;
     let (mailbox, left) = read(v)?;
-    s.replace_mailbox(mailbox);
     // Only a real file is a place to save back to.
-    s.path = if v.get("data").is_some() { None } else { p::str(v, "path").map(Into::into) };
+    let path: Option<std::path::PathBuf> = if v.get("data").is_some() { None } else { p::str(v, "path").map(Into::into) };
+    s.replace_mailbox(mailbox, path.clone());
+    s.path = path;
     let after = after_opening(s);
     let (favorites_now_graph, fetched_again) = (after.favorites_now_graph, after.fetched_again());
     Ok(json!({
@@ -361,7 +362,7 @@ fn import_pst(s: &mut Session, v: &Value) -> CmdResult {
 /// this computer keeps of it, and the answer says so (`asReceived`, and `why`). A message only part
 /// of which is here is not saved at all.
 fn export_message(s: &mut Session, v: &Value) -> CmdResult {
-    let id = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     let Some(m) = s.mailbox.message(id) else { return Err(failed!("no message with id {id}", id)) };
     let (name, kind) = (eml_name(m), s.mailbox.account(m.account).map(|a| a.kind));
     let copy = s.take_for_save(id);
@@ -460,7 +461,8 @@ fn item_ids(v: &Value, kind: &str) -> Result<Vec<Id>, crate::CmdError> {
 
 /// The name of a print as a file: its first message's subject, as `.pdf`.
 pub fn pdf_name(s: &Session, ids: &[Id]) -> String {
-    let first = ids.first().copied().or_else(|| s.sel.messages.first().copied()).or(s.sel.focus());
+    // (Never a collapsed group's row, which prints nothing, #929.)
+    let first = ids.first().copied().or_else(|| s.selected_alone_now().first().copied());
     let subject = first.and_then(|id| s.mailbox.message(id)).map(|m| m.subject.clone()).unwrap_or_default();
     export_name_or(&subject, "pdf", "message")
 }

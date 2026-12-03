@@ -186,8 +186,13 @@ impl DavSettings {
     }
 
     /// Start the search: from the typed addresses, else from the account's domain. Nothing is
-    /// sent before this. False when the host can't search or there is no password.
+    /// sent before this. False when the host can't search, there is no password, or the mailbox
+    /// came from a file whose servers the owner hasn't confirmed: the addresses filled in, and the
+    /// mail server, are the file's (#2280).
     pub(crate) fn find(&mut self, app: &MailApp) -> bool {
+        if app.unconfirmed {
+            return false;
+        }
         // (Typed before an address, the password is for the server the address names now.)
         self.bind_typed_password();
         let (Some(search), Some(password)) = (app.services.dav_find.as_ref(), self.find_password(app)) else { return false };
@@ -377,7 +382,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     if d.ask_store(app) {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
-    let can_find = app.services.dav_find.is_some() && d.finding.is_none() && d.find_password(app).is_some();
+    let can_find = app.services.dav_find.is_some() && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
@@ -431,7 +436,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         }
         if app.services.dav_find.is_some() {
             ui.horizontal(|ui| {
-                let tip = if d.own_password() && d.contacts_elsewhere() {
+                let tip = if app.unconfirmed {
+                    tl!("This mailbox was opened from a file: confirm its servers first")
+                } else if d.own_password() && d.contacts_elsewhere() {
                     tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
                 } else if d.find_password(app).is_none() {
                     tl!("Give the password first.")

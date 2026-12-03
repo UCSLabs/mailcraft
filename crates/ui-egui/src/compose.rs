@@ -25,6 +25,8 @@ mod picture_tests;
 #[cfg(test)]
 mod several_tests;
 #[cfg(test)]
+mod signature_room_tests;
+#[cfg(test)]
 mod tests;
 
 const MIN_LABEL_WIDTH: f32 = 62.0;
@@ -296,7 +298,7 @@ const CHIP_AVATAR: f32 = 9.0;
 fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: Rect, text: &str) {
     let hint = tl!("Names or addresses, separated by ;");
     let name_of = |who: &mailcraft_model::Address| who.display().to_string();
-    if let Some(rest) = chips_line(ui, Some((&mut app.hit, crate::ribbon::hit_id(key))), id, at, text, hint, "", &name_of) {
+    if let Some(rest) = chips_line(ui, Some((&mut app.hit, key)), id, at, text, hint, "", name_of) {
         let _ = app.execute("compose.set", json!({ key: rest }));
     }
 }
@@ -306,24 +308,24 @@ fn recipient_chips(app: &mut MailApp, ui: &mut Ui, key: &str, id: egui::Id, at: 
 /// address under the pointer) and an × that takes it off the line; those that don't fit counted
 /// at the end, the `hint` when there are none, and `after` (when it isn't empty) after them all
 /// where it has room. A click on the line gives it the keyboard, and it is its text again. It is
-/// read out as its text. `hit`: the map its parts go in, and the line's id there. The line's text
+/// read out as its text. `hit`: the map its parts go in, and the line's key there. The line's text
 /// without the chip taken off, when one was.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn chips_line(
     ui: &mut Ui,
-    mut hit: Option<(&mut crate::control::HitMap, u64)>,
+    mut hit: Option<(&mut crate::control::HitMap, &str)>,
     id: egui::Id,
     at: Rect,
     text: &str,
     hint: &str,
     after: &str,
-    name_of: &dyn Fn(&mailcraft_model::Address) -> String,
+    mut name_of: impl FnMut(&mailcraft_model::Address) -> String,
 ) -> Option<String> {
     let t = Tokens::get(ui.ctx());
     let line = ui.interact(at, id.with("chips"), Sense::click()).on_hover_cursor(egui::CursorIcon::Text);
     line.widget_info(|| egui::WidgetInfo::text_edit(true, text, text, hint));
     if let Some((map, key)) = hit.as_mut() {
-        map.add("recipientChips", *key, at);
+        map.add("recipientChips", crate::ribbon::hit_id(key), at);
     }
     if line.clicked() || line.has_focus() {
         ui.memory_mut(|m| m.request_focus(id));
@@ -374,8 +376,8 @@ pub(crate) fn chips_line(
         icons::paint(&painter, x_at.shrink(4.0), "close", t.text_dim, t.text_dim);
         let label = crate::i18n::fmt(tl!("Remove {name}"), &[("name", &name)]);
         remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-        if let Some((map, _)) = hit.as_mut() {
-            map.add("recipientChipRemove", n as u64, x_at);
+        if let Some((map, key)) = hit.as_mut() {
+            map.add_key(format!("recipientChipRemove:{key}:{n}"), x_at);
         }
         if remove.on_hover_text(&label).clicked() {
             removed = Some(n);
@@ -527,7 +529,16 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
         let left = lines(&t).left as i8;
         egui::Frame::NONE.inner_margin(egui::Margin { left, right: left, top: if t.cards { 14 } else { 10 }, bottom: 16 }).show(ui, |ui| {
             let below = c.quote || editor::unedited_html_signature(app).is_some();
-            let room = if below { 8.0 * 19.0 } else { (ui.available_height() - 26.0).max(8.0 * 19.0) };
+            // Room to write above what comes under the text; but a signature laid out in the text
+            // already ends it, and the original follows it as it goes out: room there would be
+            // blank lines under a short signature that the message doesn't have.
+            let room = if editor::signature_in_text(app) && c.quote {
+                0.0
+            } else if below {
+                8.0 * 19.0
+            } else {
+                (ui.available_height() - 26.0).max(8.0 * 19.0)
+            };
             editor::show(app, ui, room, fresh && !focus_to);
             signature(app, ui);
             if c.quote {
@@ -535,11 +546,13 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
                 // The original senses the pointer over all of the view it is drawn in: kept to
                 // below where it begins, so that it doesn't lie over the owner's text and take a
                 // click meant for it (the body then never got the keyboard back, #158).
-                let below = Rect::everything_below(ui.cursor().min.y);
+                let top = ui.cursor().min.y;
+                let below = Rect::everything_below(top);
                 ui.scope(|ui| {
                     ui.set_clip_rect(ui.clip_rect().intersect(below));
                     crate::reading::show_quote(app, ui);
                 });
+                app.hit.add("composeQuote", 0, Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y)));
             }
         });
     });

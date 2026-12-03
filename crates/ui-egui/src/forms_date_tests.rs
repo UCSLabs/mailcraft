@@ -144,3 +144,16 @@ fn the_card_looks_appointment_is_the_designs() {
     assert_eq!(dates, 1, "the start's day alone");
     assert_eq!(h.get_all_by_label(tl!("Pick a date")).count(), 2, "the start's calendar and the end's");
 }
+
+#[test]
+fn an_attendee_chip_uses_the_edited_contact_name_with_the_same_address() {
+    let email = "maya@lumen.example";
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": email}));
+    assert!(h.query_by_label("Remove Maya Okafor").is_some());
+    let id = h.state().session.mailbox.contact_by_email(email).unwrap().id;
+    h.state_mut().session.run("people.edit", &json!({"id": id, "first": "Amaya"})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("Remove Amaya Okafor").is_some());
+    assert!(h.query_by_label("Remove Maya Okafor").is_none());
+    assert_eq!(field(&h, "attendees"), email);
+}

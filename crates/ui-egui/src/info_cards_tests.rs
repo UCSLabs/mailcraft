@@ -89,7 +89,7 @@ fn the_account_chosen_for_info_stays_with_its_mailbox() {
     assert_eq!(crate::backstage::info_account(app), Some(imap));
     let same = app.session.mailbox.clone();
     let first = same.accounts_in_order().first().map(|a| a.id);
-    app.session.replace_mailbox(same);
+    app.session.replace_mailbox(same, None);
     assert_eq!(crate::backstage::info_account(app), first, "a mailbox opened since: its first account");
 }
 

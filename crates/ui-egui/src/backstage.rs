@@ -1285,6 +1285,50 @@ fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
+/// A row of File › Options whose value is picked from a list, set by a `ui.*` command that takes
+/// `{"value": code}`.
+struct Choice<'a, T> {
+    /// The picker's egui id.
+    id: &'static str,
+    /// Its name in the hit map.
+    hit: &'static str,
+    command: &'static str,
+    all: &'a [T],
+    cur: T,
+}
+
+/// Draws `pick` after `label`; `names` gives each value's English name and its code.
+fn choice_row<T: Copy + PartialEq>(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    label: &str,
+    hover: &str,
+    pick: Choice<'_, T>,
+    names: fn(T) -> (&'static str, &'static str),
+) {
+    let mut rect = egui::Rect::NOTHING;
+    row(ui, label, |ui| {
+        let shown = tl!(names(pick.cur).0).to_string();
+        let combo = egui::ComboBox::from_id_salt(pick.id).selected_text(shown.clone()).show_ui(ui, |ui| {
+            for &v in pick.all {
+                let (name, code) = names(v);
+                if ui.selectable_label(v == pick.cur, tl!(name)).clicked() {
+                    let _ = app.run(pick.command, json!({"value": code}));
+                }
+            }
+        });
+        // (Its name for a screen reader: the row's label is painted.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        rect = combo.response.rect;
+        combo.response.on_hover_text(hover);
+    });
+    app.hit.add(pick.hit, 0, rect);
+}
+
 /// The card look's rows of Options: the width of a row's name, the most a row of a switch runs,
 /// and the air above and under a row.
 const LINE_LABEL_W: f32 = 260.0;
@@ -1572,29 +1616,38 @@ fn general_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
     }
-    let mut animations = egui::Rect::NOTHING;
-    row(ui, tl!("Animations"), |ui| {
-        let cur = app.ui.animations;
-        let combo = egui::ComboBox::from_id_salt("opt_animations").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for m in crate::motion::Motion::ALL {
-                if ui.selectable_label(m == cur, tl!(m.label())).clicked() {
-                    let _ = app.run("ui.animations", json!({"value": m.code()}));
+    let pick =
+        Choice { id: "opt_animations", hit: "optionAnimations", command: "ui.animations", all: &crate::motion::Motion::ALL, cur: app.ui.animations };
+    let hover = tl!(
+        "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+    );
+    choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
+    // Mail, or what was open when MailCraft was closed (#1400).
+    let pick = Choice {
+        id: "opt_start_view",
+        hit: "optionStartView",
+        command: "ui.startView",
+        all: &crate::start_view::StartView::ALL,
+        cur: app.ui.start_view,
+    };
+    let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
+    choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
+    row(ui, tl!("Clock"), |ui| {
+        let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
+        let now = (chosen == Some(true)).then_some(twelve);
+        let name = |c: Option<bool>| match c {
+            None => tl!("Automatic (the language's)"),
+            Some(true) => tl!("12-hour (3:05 PM)"),
+            Some(false) => tl!("24-hour (15:05)"),
+        };
+        egui::ComboBox::from_id_salt("opt_clock").selected_text(name(now)).show_ui(ui, |ui| {
+            for (c, code) in [(None, "auto"), (Some(true), "12"), (Some(false), "24")] {
+                if ui.selectable_label(c == now, name(c)).clicked() {
+                    let _ = app.run("file.options", json!({"clock": code}));
                 }
             }
         });
-        // (Its name for a screen reader: the row's label is painted.)
-        let shown = tl!(cur.label()).to_string();
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Animations"));
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-        animations = combo.response.rect;
-        combo.response.on_hover_text(tl!(
-            "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-        ));
     });
-    app.hit.add("optionAnimations", 0, animations);
     // Where the system can show them (not in the browser).
     if app.services.alert.is_some() {
         sub_heading(ui, tl!("Desktop alerts"), t);
@@ -1676,26 +1729,10 @@ fn classic_appearance_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
-    let mut dark_style = egui::Rect::NOTHING;
-    row(ui, tl!("Dark theme"), |ui| {
-        let cur = app.ui.dark_style;
-        let combo = egui::ComboBox::from_id_salt("opt_dark_style").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for s in crate::theme::DarkStyle::ALL {
-                if ui.selectable_label(s == cur, tl!(s.label())).clicked() {
-                    let _ = app.run("ui.darkStyle", json!({"value": s.code()}));
-                }
-            }
-        });
-        let shown = tl!(cur.label()).to_string();
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dark theme"));
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-        dark_style = combo.response.rect;
-        combo.response.on_hover_text(tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."));
-    });
-    app.hit.add("optionDarkStyle", 0, dark_style);
+    let pick =
+        Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
+    let hover = tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is.");
+    choice_row(app, ui, tl!("Dark theme"), hover, pick, |s| (s.label(), s.code()));
     let mut strong = app.ui.high_contrast;
     if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
         let _ = app.run("ui.highContrast", json!({"on": strong}));

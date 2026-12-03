@@ -152,11 +152,8 @@ impl Session {
     /// takes, as it takes them.
     pub fn print_targets(&self, ids: &[Id]) -> Result<Vec<Id>, CmdError> {
         let ids: Vec<Id> = if ids.is_empty() {
-            let mut sel = self.sel.messages.clone();
-            if sel.is_empty() {
-                sel.extend(self.sel.focus());
-            }
-            sel
+            // Less a collapsed group's row, which stands for no message (#929).
+            self.selected_alone_now()
         } else {
             ids.to_vec()
         };

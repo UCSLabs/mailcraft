@@ -93,6 +93,7 @@ pub(crate) enum Asked {
 }
 
 /// What ends a run.
+#[derive(Clone)]
 pub(crate) enum Stop {
     Cancelled,
     Auth,
@@ -140,6 +141,9 @@ impl Outcome {
     }
 }
 
+/// How many items, all told, a run asks for one at a time when the batch they were in failed.
+pub(crate) const ONE_AT_A_TIME: u32 = 200;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -162,6 +166,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) needs_change_key: bool,
     /// The recipients of some messages couldn't be had with `GetItem`: said once a run.
     pub(crate) recipients_unsaid: bool,
+    /// How many more items a batch `GetItem` failed for may be asked for one at a time this
+    /// run (none once a batch's every item failed so too).
+    pub(crate) one_at_a_time: u32,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -181,6 +188,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             reread_folders: false,
             needs_change_key: false,
             recipients_unsaid: false,
+            one_at_a_time: crate::run::ONE_AT_A_TIME,
             store: Store::Primary,
         }
     }
@@ -561,6 +569,28 @@ pub(crate) async fn sync_store<E: HttpExchange>(
                 out.line("The server's answer couldn't be used");
             }
         }
+    }
+    // The calendars, in a run of their own after the mail. A calendar part that fails doesn't make
+    // the mail fail: its lines stay with it (the calendar's own piece says them, and a stretch it
+    // didn't read is not taken for read), and the next run asks again. Only what holds for the
+    // whole session (the sign-in turned down, a busy server) is the mail's too.
+    if let Some(directory) =
+        request.directory.as_deref().filter(|_| !request.push_only && !out.auth_refused && !out.stopped && out.busy_for.is_none())
+    {
+        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        if result.auth_refused {
+            out.auth_refused = true;
+        }
+        if let Some(seconds) = result.busy_for {
+            out.busy_for = Some(seconds);
+        }
+        log::info!(
+            "ews calendar: {} calendars, {} event lists, {} calendar changes",
+            result.calendars.as_ref().map_or(0, |list| list.calendars.len()),
+            result.events.len(),
+            result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
+        );
+        emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
     }
     // Then the conversations of mail listed before they were asked for (#795), unless the run was
     // stopped or the server asked to be left alone. Never worth failing the run for. (A run that

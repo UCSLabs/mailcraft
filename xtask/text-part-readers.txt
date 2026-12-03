@@ -26,6 +26,7 @@ crates/mime/src/mbox.rs 5  # writing a message out whole
 crates/mime/src/write.rs 8  # writing a message out whole (send, save, export)
 crates/mime-model/src/lib.rs 5  # the mailbox's message to and from mime's, as it is; mime's message taken apart
 crates/ews/src/standin_write.rs 2  # the EWS stand-in server's own XML (a test server)
+crates/ews/src/directory.rs 3  # an EWS calendar item's Body element (an XML node, not a mail Message): the appointment's notes as plain text, and whether they were cut
 crates/engine/src/import_pst.rs 1  # size of what was imported
 crates/engine/src/import_pst/item.rs 2  # import: hashing a copy, an empty body
 crates/engine/src/cmd/account.rs 2  # bytes in memory; the note an Encrypted Sent copy is given as its text (#30 part 7)
@@ -93,6 +94,7 @@ crates/ui-egui/src/spelling.rs 1  # a spelling scan's text
 # Another type's body, by the forms around a whole body (`.body,` `.body)` …): HTTP replies and
 # requests, stand-in servers, forms, alerts. Listed so that a new read in these files is looked at.
 apps/mailcraft/src/ews_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
+apps/mailcraft/src/jmap_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
 crates/dav/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
 crates/engine/src/cmd/encrypting.rs 1  # a draft kept Encrypted is given a note as its text, never its own (#30 part 7)
 crates/engine/src/cmd/graph_drafts.rs 2  # a draft's body compared to send its change up; a Graph change's body
