@@ -153,7 +153,7 @@ fn each_account_can_do_what_the_table_says() {
         assert_eq!(alone(kind, None), nothing, "{kind:?} with a password");
         assert_eq!(alone(kind, signed(OAuthProvider::Google, Directory::Unknown)), nothing, "{kind:?} signed in with Google");
         if !matches!(kind, AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft) {
-            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a sign-in a file gave it");
+            assert_eq!(alone(kind, work()), nothing, "{kind:?} with a Microsoft sign-in");
         }
     }
 }
