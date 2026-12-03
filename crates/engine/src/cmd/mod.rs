@@ -17,6 +17,8 @@ mod agent_owners_message_tests;
 mod answered_tests;
 pub mod auto_replies;
 #[cfg(test)]
+mod auto_replies_ews_tests;
+#[cfg(test)]
 mod auto_replies_tests;
 pub mod calendar;
 pub mod calendar_extra;
