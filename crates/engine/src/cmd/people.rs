@@ -88,9 +88,9 @@ fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262), down
-/// the folder pane.
+/// the folder pane: an online archive too, after its account, as the pane shows it.
 pub fn address_lists(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.account_rows().into_iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
+    mailbox.pane_order().into_iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
 }
 
 /// The account whose address list People shows in place of the contacts, while it has one.
