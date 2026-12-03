@@ -377,6 +377,8 @@ pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
 #[cfg(test)]
+mod unkept_sign_in_tests;
+#[cfg(test)]
 mod update_switches_tests;
 pub mod updates;
 mod view_source;
@@ -4007,6 +4009,7 @@ impl MailApp {
         if account.kind == mailcraft_model::AccountKind::Jmap {
             return;
         }
+        let id = account.id;
         let key = Self::secret_key(kind, account);
         let Some(store) = &self.services.secrets else { return };
         match store.set(&key, secret) {
@@ -4020,6 +4023,12 @@ impl MailApp {
                 log::warn!("couldn't keep a sign-in in the operating system's credential store");
                 store.delete(&key);
                 self.secret_cache.remove(&key);
+                // The sign-in is still good for this session: kept in memory, as it is when the
+                // owner doesn't let MailCraft remember it, so Send/Receive goes on by itself
+                // (#2328). The new refresh token, not the one the store had: that may be spent.
+                if kind == "refresh" {
+                    self.tokens.entry(id).or_default().refresh = secret.to_string();
+                }
             }
         }
     }
