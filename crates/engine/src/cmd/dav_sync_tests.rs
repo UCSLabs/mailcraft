@@ -1667,9 +1667,7 @@ fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_th
         let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
         assert_eq!(said["kept"].to_string().contains("Unterwegs geändert"), edited, "edited={edited}: told: {said}");
         assert_eq!(titles(&s), ["Zahnarzt"], "edited={edited}: the server's version");
-        if !edited {
-            assert!(updates(&mut s, id).iter().all(|u| u.body.contains("SUMMARY:Zahnarzt")), "edited={edited}");
-        }
+        assert!(updates(&mut s, id).is_empty(), "edited={edited}: nothing is left to send");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -1688,4 +1686,8 @@ fn switched_off_nothing_is_made_changed_or_deleted_for_a_calendar_server() {
     assert!(t.run("calendar.delete", &json!({"id": e})).is_err());
     assert_eq!(titles(&t), ["Vom Server"]);
     assert!(t.mailbox.event_changes.iter().all(|c| c.account != tid));
+    // Whatever rights a saved file gives the calendar.
+    s.mailbox.calendars.iter_mut().find(|c| c.id == cal).unwrap().rights = mailcraft_model::Rights::Edit;
+    assert!(s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-21T10:00", "end": "2026-11-21T11:00", "calendar": cal})).is_err());
+    assert_eq!(s.mailbox.event_changes.len(), before);
 }

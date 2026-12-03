@@ -427,11 +427,17 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
+    let same_here = s.mailbox.event(id).is_some_and(|now| super::remote::changed_fields(theirs, now, offset_at).is_empty());
     let Some(base) = s.mailbox.event_changes.get_mut(at).and_then(|c| c.base.as_deref_mut()) else { return false };
     if base.origin.change_key == theirs.origin.change_key {
         return false;
     }
     if super::remote::changed_fields(base, theirs, offset_at).is_empty() {
+        // (The server has it as it is here already: nothing is left to send.)
+        if same_here {
+            s.mailbox.event_changes.remove(at);
+            return true;
+        }
         base.origin.change_key = theirs.origin.change_key.clone();
         return false;
     }

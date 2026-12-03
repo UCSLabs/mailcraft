@@ -880,12 +880,11 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         }
         // A calendar on a calendar server (#209): one the server lets new events into takes
         // what [`writable_for_new`] and [`dav_changeable`] allow (D6), and nothing else yet; one
-        // it doesn't is read only.
+        // it doesn't is read only. (Whatever rights a file says it has: the server says them.)
         Some(c)
-            if !c.can_edit()
-                && keeper(mailbox, &c.origin)
-                    .and_then(|a| a.dav.as_ref())
-                    .is_some_and(|d| d.collections.iter().any(|s| !s.contacts && s.href == c.origin.id)) =>
+            if keeper(mailbox, &c.origin)
+                .and_then(|a| a.dav.as_ref())
+                .is_some_and(|d| d.collections.iter().any(|s| !s.contacts && s.href == c.origin.id)) =>
         {
             if dav_addable(mailbox, calendar) {
                 Err(failed!("The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet.", name = c.name))
