@@ -107,8 +107,9 @@ const CHECKS: [Check; 13] = [
     ("switch_to_graph", |a| a.can_switch_to_graph()),
 ];
 
-/// What an account that signs in with Microsoft can do, whatever keeps its mail.
-const SIGNED_IN: [&str; 7] = ["calendar", "tasks", "contacts", "favorites", "working_hours", "auto_replies", "free_busy"];
+/// What an account that signs in with Microsoft can do, whatever keeps its mail, at a work or school
+/// and at home alike.
+const SIGNED_IN: [&str; 6] = ["calendar", "tasks", "contacts", "favorites", "working_hours", "auto_replies"];
 
 /// The checks that say yes of the account `id`, in the order above.
 fn can(mb: &Mailbox, id: Id) -> Vec<&'static str> {
@@ -135,13 +136,14 @@ const KINDS: [AccountKind; 7] = [
 
 /// What an account can do, written out: an account that signs in with Microsoft has what Microsoft
 /// keeps beside the mail, and one whose mail goes through Microsoft's server what it keeps for the
-/// mail too. No other account can do any of it, whatever sign-in a file gives it.
+/// mail too. Only one at a work or school sees other people's calendars and when they are busy. No
+/// other account can do any of it, whatever sign-in a file gives it.
 #[test]
 fn each_account_can_do_what_the_table_says() {
     let with = |more: &[&'static str]| SIGNED_IN.iter().chain(more).copied().collect::<Vec<_>>();
-    assert_eq!(alone(AccountKind::Imap, work()), with(&["shared_calendar", "switch_to_graph"]));
+    assert_eq!(alone(AccountKind::Imap, work()), with(&["free_busy", "shared_calendar", "switch_to_graph"]));
     assert_eq!(alone(AccountKind::Imap, signed(OAuthProvider::Microsoft, Directory::Personal)), with(&["switch_to_graph"]));
-    assert_eq!(alone(AccountKind::Microsoft, work()), with(&["rules", "categories", "search", "shared_calendar", "shared_mailbox"]));
+    assert_eq!(alone(AccountKind::Microsoft, work()), with(&["free_busy", "rules", "categories", "search", "shared_calendar", "shared_mailbox"]));
     assert_eq!(alone(AccountKind::Microsoft, signed(OAuthProvider::Microsoft, Directory::Personal)), with(&["rules", "categories", "search"]));
     let nothing: [&str; 0] = [];
     for kind in KINDS {
@@ -263,7 +265,9 @@ fn no_two_checks_contradict_each_other() {
                     assert_eq!(has("rules"), has("categories"), "{when}");
                     assert!(!has("rules") || (has("tasks") && has("search")), "{when}");
                     // Opening other people's asks for a sign-in, and a shared mailbox for more.
+                    // Their time is seen where their calendars can be opened.
                     assert!(!has("shared_calendar") || has("tasks"), "{when}");
+                    assert_eq!(has("free_busy"), has("shared_calendar"), "{when}");
                     assert!(!has("shared_mailbox") || (has("shared_calendar") && has("rules")), "{when}");
                     // Mail is on Microsoft's server, or can switch to it: never both.
                     assert!(!(has("switch_to_graph") && has("search")), "{when}");

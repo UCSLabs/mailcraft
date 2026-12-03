@@ -263,9 +263,11 @@ impl<'a> AccountRow<'a> {
         self.signs_in()
     }
 
-    /// Whether its server can be asked when a meeting's attendees are free or busy.
+    /// Whether its server can be asked when a meeting's attendees are free or busy: it signs in
+    /// with Microsoft at a work or school, as for opening another person's calendar. Microsoft
+    /// doesn't answer it for a personal account (Outlook.com).
     pub fn can_see_attendees_free_busy(&self) -> bool {
-        self.signs_in()
+        opens_others_calendars(self.account)
     }
 
     /// Whether its rules can be kept in step with its server (#566): its mail goes through
