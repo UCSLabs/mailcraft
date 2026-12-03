@@ -1640,3 +1640,52 @@ fn a_series_or_a_meeting_never_reaches_a_calendar_server_from_here() {
         assert!(up.len() == 1 && !up[0].body.contains("ATTENDEE") && !up[0].body.contains("RRULE"), "{change}: {}", up[0].body);
     }
 }
+
+/// The answer to a create was lost, and the mailbox was opened again before the retry: what the
+/// first try sent is no longer known, so the next read shows whether the server has the event as
+/// it is here. A change made in between is never taken back without the owner being told.
+#[test]
+fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_the_server() {
+    for edited in [true, false] {
+        let dir = std::env::temp_dir().join(format!("mc-dav-reopen-{edited}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut s, id, _, event) = made();
+        s.path = Some(dir.join("mailbox.mailcraft"));
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+        if edited {
+            s.run("calendar.edit", &json!({"id": event, "title": "Unterwegs geändert"})).unwrap();
+        }
+        // Opened again: what was sent is kept for one run only.
+        s.dav_sent.clear();
+        s.dav_first_sent.clear();
+        let again = creates(&mut s, id);
+        assert_eq!(again[0].name, up[0].name);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Exists)]);
+        let name = format!("{}.ics", up[0].name);
+        let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
+        assert_eq!(said["kept"].to_string().contains("Unterwegs geändert"), edited, "edited={edited}: told: {said}");
+        assert_eq!(titles(&s), ["Zahnarzt"], "edited={edited}: the server's version");
+        if !edited {
+            assert!(updates(&mut s, id).iter().all(|u| u.body.contains("SUMMARY:Zahnarzt")), "edited={edited}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Switched off, a calendar server's calendar takes nothing from here: nothing would send it.
+#[test]
+fn switched_off_nothing_is_made_changed_or_deleted_for_a_calendar_server() {
+    let (mut s, id, cal, _) = made();
+    let (mut t, tid, e) = theirs();
+    s.dav_enabled = false;
+    t.dav_enabled = false;
+    let before = s.mailbox.event_changes.len();
+    assert!(s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-21T10:00", "end": "2026-11-21T11:00", "calendar": cal})).is_err());
+    assert_eq!(s.mailbox.event_changes.len(), before, "nothing more waits for account {id}");
+    assert!(t.run("calendar.edit", &json!({"id": e, "title": "Anders"})).is_err());
+    assert!(t.run("calendar.delete", &json!({"id": e})).is_err());
+    assert_eq!(titles(&t), ["Vom Server"]);
+    assert!(t.mailbox.event_changes.iter().all(|c| c.account != tid));
+}

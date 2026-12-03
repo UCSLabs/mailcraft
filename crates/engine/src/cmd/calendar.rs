@@ -126,7 +126,7 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
         // (A calendar server's event is checked for what may change when it is noted.)
-        remote::writable_for_new(&s.mailbox, e.calendar)?;
+        remote::writable_for_new(s, e.calendar)?;
         if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
             remote::dav_changeable(e, e)?;
         }
@@ -576,7 +576,7 @@ fn new_meeting(s: &mut Session, v: &Value) -> CmdResult {
 fn may_change(s: &Session, v: &Value, before: &Event, e: &Event) -> Result<bool, CmdError> {
     let Some(who) = kept_by(s, before) else { return Ok(false) };
     // (What a calendar server's event may change is checked when the change is noted.)
-    remote::writable_for_new(&s.mailbox, before.calendar)?;
+    remote::writable_for_new(s, before.calendar)?;
     let fields = remote::changed_fields(before, e, &remote::offset_of(s));
     if before.origin.guest {
         let why = if fields.attendees.is_some() {
@@ -933,7 +933,7 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = kept_by(s, &before).is_some();
     if kept {
-        remote::writable_for_new(&s.mailbox, before.calendar)?;
+        remote::writable_for_new(s, before.calendar)?;
     }
     // Somebody else's meeting can be declined rather than only taken out of the calendar.
     let decline = p::bool(v, "decline") == Some(true) && kept && before.origin.guest && !before.origin.id.is_empty();

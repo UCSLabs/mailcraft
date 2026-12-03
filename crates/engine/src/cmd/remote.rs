@@ -962,18 +962,20 @@ pub(crate) fn dav_changeable(before: &Event, after: &Event) -> Result<(), CmdErr
 }
 
 /// [`writable`] for an event about to be made in `calendar`: also a CalDAV calendar new events
-/// may go into ([`dav_addable`]).
-pub(crate) fn writable_for_new(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> {
-    if dav_addable(mailbox, calendar) { Ok(()) } else { writable(mailbox, calendar) }
+/// may go into ([`dav_addable`]), while the feature is switched on (`Session::dav_enabled`):
+/// switched off, nothing would send the change, so it is refused as before.
+pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError> {
+    if s.dav_enabled && dav_addable(&s.mailbox, calendar) { Ok(()) } else { writable(&s.mailbox, calendar) }
 }
 
 /// An event was made in (or put into) a calendar that a server keeps: it is that server's from
 /// now on, and the server is to be told. Nothing to do for a calendar of the mailbox's own;
 /// refused for one the account may only read.
 pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    let Some(calendar) = s.mailbox.event(id).map(|event| event.calendar) else { return Ok(()) };
+    writable_for_new(s, calendar)?;
     let mailbox = &s.mailbox;
     let Some(event) = mailbox.event(id) else { return Ok(()) };
-    writable_for_new(mailbox, event.calendar)?;
     let dav = dav_addable(mailbox, event.calendar);
     let account = mailbox.calendar(event.calendar).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
     let Some(account) = account else { return Ok(()) };

@@ -139,6 +139,9 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
             s.dav_first_sent.remove(&id);
         };
         let first = s.dav_first_sent.get(&id).filter(|_| answer.outcome == DavPut::Exists).cloned();
+        // There already, and the first try was not in this run (the mailbox was opened since):
+        // what it sent is not known, so the next read is to show whether the server has this.
+        let unknown = answer.outcome == DavPut::Exists && first.is_none();
         match answer.outcome {
             DavPut::Created | DavPut::Exists => {
                 if !within(&home, &answer.href) {
@@ -158,7 +161,7 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
                     e.origin = Origin { account, id: answer.href.clone(), ..Default::default() };
                     let origin = e.origin.clone();
                     // Changed while it was on its way: that change goes up too, over what was sent.
-                    changed_while_out(s, account, id, origin, offset_at);
+                    changed_while_out(s, account, id, origin, offset_at, unknown);
                 }
                 took.sent += 1;
                 took.told = true;
@@ -359,7 +362,7 @@ fn take_updated(s: &mut Session, account: Id, updated: &[DavUpdated], offset_at:
             e.origin.change_key.clear();
             let origin = e.origin.clone();
             if answer.outcome == DavPutOver::Done {
-                changed_while_out(s, account, change.event, origin, offset_at);
+                changed_while_out(s, account, change.event, origin, offset_at, false);
             }
         }
         s.dav_sent.remove(&change.event);
@@ -381,7 +384,7 @@ fn taken_back(s: &mut Session, account: Id, href: &str, offset_at: &dyn Fn(i64) 
     {
         e.origin.change_key.clear();
         let origin = e.origin.clone();
-        changed_while_out(s, account, id, origin, offset_at);
+        changed_while_out(s, account, id, origin, offset_at, false);
         return true;
     }
     let Some(mut sent) = s.dav_sent.remove(&id) else { return false };
@@ -396,10 +399,10 @@ fn taken_back(s: &mut Session, account: Id, href: &str, offset_at: &dyn Fn(i64) 
 /// The server took the event `id` as it was sent ([`Session::dav_sent`]): when it was changed here
 /// since, that change waits to go up over what the server has now (`origin`, without an ETag until
 /// the next read gives one: [`adopt_etag`]).
-fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offset_at: &dyn Fn(i64) -> i32) {
+fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offset_at: &dyn Fn(i64) -> i32, unknown: bool) {
     let Some(mut sent) = s.dav_sent.remove(&id) else { return };
     let Some(now) = s.mailbox.event(id) else { return };
-    if super::remote::changed_fields(&sent, now, offset_at).is_empty() {
+    if !unknown && super::remote::changed_fields(&sent, now, offset_at).is_empty() {
         return;
     }
     sent.origin = origin;
