@@ -517,9 +517,10 @@ fn contacts_server() -> Option<DavServer> {
 /// of Microsoft's comes with either.
 #[test]
 fn a_calendar_is_kept_whichever_server_keeps_it() {
-    let ews = || Some(EwsServer::default());
+    let ews = || Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
     assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar"]);
     assert!(alone_with(AccountKind::Exchange, |_| {}).is_empty(), "no server set");
+    assert!(alone_with(AccountKind::Exchange, |a| a.ews = Some(EwsServer::default())).is_empty(), "a server that can't be used");
     for kind in [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange] {
         assert_eq!(alone_with(kind, |a| a.dav = calendar_server()), ["calendar"], "{kind:?}");
         assert!(alone_with(kind, |a| a.dav = contacts_server()).is_empty(), "{kind:?}: a contacts home has no calendar");
