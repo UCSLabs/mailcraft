@@ -8,10 +8,13 @@
 //!   [`AccountRow`]s: an account with what the list says of it.
 //! - What an account can do is a `can_…` check of its row, one for each thing, whatever server
 //!   does it: a calendar is kept in step through Microsoft, an Exchange server or a calendar
-//!   server (CalDAV) alike. Where only Microsoft's server does a thing in this version, its check
-//!   says yes only of an account that signs in with Microsoft: that is the check's to know, not
-//!   its caller's. The facts the checks answer from are worked out in one place each, so no two
-//!   of them contradict each other, whatever a file says of an account.
+//!   server (CalDAV). Whether one item can be changed is the item's to say: a calendar server's
+//!   calendars are only read in this version, as is a calendar its owner only lets others read.
+//!   Where only Microsoft's server does a thing in this version, its check says yes only of an
+//!   account read through Microsoft (with its own sign-in, or for a shared mailbox the sign-in of
+//!   the account it is opened through): that is the check's to know, not its caller's. The facts
+//!   the checks answer from are worked out in one place each, so no two of them contradict each
+//!   other, whatever a file says of an account.
 //! - [`Mailbox::suitable_account`] picks the account to do something with when none is named.
 //! - What an account is called is [`AccountRow::name_or_address`], and where two of one name must
 //!   be told apart [`AccountRow::address_or_name`].
@@ -21,11 +24,11 @@
 //!   [`AccountRow::sign_in_account`], and an account's shared mailboxes are
 //!   [`Mailbox::shared_mailbox_rows`].
 //!
-//! New code that needs a yes or no asks here, and doesn't look at [`Account::kind`] or
-//! [`Account::oauth`] to find out. Code that speaks to a server reads [`Account::kind`] and that
-//! server's settings, which it needs anyway. Whether the owner has given a sign-in the permission
-//! a thing needs, or whether something has been read from the server yet, is the caller's to
-//! check:
+//! New code that needs one of these yes-or-nos asks here, and doesn't look at [`Account::kind`]
+//! or [`Account::oauth`] to find out. Code that speaks to a server reads [`Account::kind`] and
+//! that server's settings, which it needs anyway. Whether the owner has given a sign-in the
+//! permission a thing needs, or whether something has been read from the server yet, is the
+//! caller's to check:
 //!
 //! ```
 //! # let mailbox = mailcraft_model::Mailbox::default();
@@ -35,9 +38,9 @@
 //! let default = mailbox.account_rows().into_iter().find(|row| row.is_default());
 //! // The accounts with to-dos kept by their server.
 //! let todo = mailbox.account_rows().into_iter().filter(AccountRow::can_sync_tasks);
-//! // Where a new meeting goes: the account in view if it has a calendar, else the first that has.
-//! let meeting = mailbox.suitable_account(in_view, AccountRow::can_sync_calendar);
-//! # let _ = (names, default, todo.count(), meeting);
+//! // The account in view if its calendar is kept in step with a server, else the first that is.
+//! let calendar = mailbox.suitable_account(in_view, AccountRow::can_sync_calendar);
+//! # let _ = (names, default, todo.count(), calendar);
 //! ```
 
 use std::collections::HashSet;
@@ -47,7 +50,8 @@ use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, SenderAddress, mai
 
 /// One account of the list: the account itself (its fields read as the account's: `row.id`,
 /// `row.email`), and what the list of accounts says of it. It is worked out when the row is made
-/// and holds nothing else of the mailbox, which can't change while a row is borrowed from it.
+/// and holds nothing else of the mailbox but, for a shared mailbox, the account it is opened
+/// through. The mailbox can't change while a row is borrowed from it.
 #[derive(Clone, Copy, Debug)]
 pub struct AccountRow<'a> {
     account: &'a Account,
@@ -55,16 +59,17 @@ pub struct AccountRow<'a> {
     /// The account whose sign-in reads it: itself, and for a shared mailbox the account it is
     /// opened through, while that one is here and can open one.
     reader: Option<&'a Account>,
-    /// Whether one of its calendars is ticked.
+    /// Whether it is a shared mailbox with one of its calendars ticked.
     has_ticked_calendar: bool,
-    /// Whether its server has listed an address book of it.
+    /// Whether it is a JMAP account whose server has listed an address book of it.
     has_address_book: bool,
 }
 
 /// Whether `account` signs in with Microsoft itself: an IMAP or a Microsoft account whose sign-in
 /// is Microsoft's. Never a shared mailbox (the account it is opened through signs in for it), never
 /// one linked through GNOME Online Accounts (GNOME keeps its sign-in, and nothing of it is read
-/// through Microsoft here), and never an account of another kind, whatever sign-in its file names.
+/// through Microsoft here), and never an account of another kind, one of this computer's
+/// included, whatever sign-in a file or a command gives it.
 fn signs_in_with_microsoft(account: &Account) -> bool {
     !account.is_shared()
         && account.goa.is_none()
@@ -135,8 +140,10 @@ impl<'a> AccountRow<'a> {
                 .filter(|_| owner != account.id && has_mail_on_microsoft(account) && mailbox_address(&account.email).is_some())
                 .filter(|owner| opens_shared_mailboxes(owner)),
         };
-        let has_ticked_calendar = mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
-        let has_address_book = mailbox.contact_folders.iter().any(|f| f.account == account.id);
+        // (Each is worked out only for an account whose check asks, so that the row of any other
+        // account doesn't go through every calendar and address book.)
+        let has_ticked_calendar = account.is_shared() && mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
+        let has_address_book = account.kind == AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == account.id);
         AccountRow { account, is_default, reader, has_ticked_calendar, has_address_book }
     }
 
@@ -223,9 +230,10 @@ impl<'a> AccountRow<'a> {
     /// Whether its calendar can be kept in step with a server: through Microsoft when it signs in
     /// with Microsoft, or when it is a shared mailbox with a calendar that was ticked (#70), read
     /// with the sign-in of the account it is opened through; through its Exchange server (#962);
-    /// or through a calendar server set for it (CalDAV, #209). Whether the sign-in has given the
-    /// permission for it, and whether the host runs that server's synchronisation, is the
-    /// caller's to check.
+    /// or through a calendar server set for it (CalDAV, #209), whose calendars this version only
+    /// reads. Whether a calendar can be changed is its own to say ([`crate::Calendar::can_edit`]);
+    /// whether the sign-in has given the permission for it, and whether the host runs that
+    /// server's synchronisation, is the caller's to check.
     pub fn can_sync_calendar(&self) -> bool {
         self.signs_in()
             || (self.account.is_shared() && self.has_ticked_calendar && self.reader.is_some())
@@ -239,11 +247,11 @@ impl<'a> AccountRow<'a> {
         self.signs_in() && self.account.keeps_tasks()
     }
 
-    /// Whether its contacts can be read from a server: from Microsoft ([`Account::keeps_contacts`],
-    /// of an account that signs in with Microsoft), or from its JMAP server once that has listed an
-    /// address book of it (one that keeps none has nowhere to put a contact). A contacts server
-    /// (CardDAV) set for it isn't read in this version.
-    pub fn can_fetch_contacts(&self) -> bool {
+    /// Whether its contacts can be kept in step with a server: through Microsoft
+    /// ([`Account::keeps_contacts`], of an account that signs in with Microsoft), or its JMAP
+    /// server once that has listed an address book of it (one that keeps none has nowhere to put a
+    /// contact). A contacts server (CardDAV) set for it isn't read in this version.
+    pub fn can_sync_contacts(&self) -> bool {
         (self.signs_in() && self.account.keeps_contacts()) || (self.account.kind == AccountKind::Jmap && self.has_address_book)
     }
 
@@ -387,7 +395,8 @@ impl Mailbox {
     /// The account to do something with when none is named: `preferred` (the account in view, say)
     /// when `is_suitable` says yes of it, else the first down the folder pane
     /// ([`Mailbox::account_rows`]) of which it does. `None` when it says yes of none. An online
-    /// archive comes back only as `preferred`.
+    /// archive comes back only as `preferred`. When any account will do, the default one is
+    /// [`Mailbox::default_account_row`].
     pub fn suitable_account<'a>(&'a self, preferred: Option<Id>, is_suitable: impl Fn(&AccountRow<'a>) -> bool) -> Option<AccountRow<'a>> {
         let preferred = preferred.and_then(|id| self.account_row(id)).filter(|row| is_suitable(row));
         preferred.or_else(|| self.account_rows().into_iter().find(|row| is_suitable(row)))
