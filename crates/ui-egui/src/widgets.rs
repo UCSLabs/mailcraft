@@ -334,24 +334,52 @@ pub(crate) fn search_found_query(app: &MailApp, t: &Tokens) -> mailcraft_model::
     mailcraft_model::search::Query::parse(&app.session.view.search)
 }
 
-/// Lay out text with the matching ranges on the find highlight.
+/// Lay out text with the matching ranges on the find highlight (a range out of order, past the
+/// end or off a character's edge is left unmarked).
 pub(crate) fn found_job(text: &str, spans: Vec<std::ops::Range<usize>>, format: egui::text::TextFormat, t: &Tokens) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let mut at = 0;
     for r in spans {
-        if r.start < at || r.end > text.len() {
+        if r.start < at {
             continue;
         }
-        if r.start > at {
-            job.append(&text[at..r.start], 0.0, format.clone());
+        let (Some(before), Some(found)) = (text.get(at..r.start), text.get(r.clone())) else { continue };
+        if !before.is_empty() {
+            job.append(before, 0.0, format.clone());
         }
-        job.append(&text[r.clone()], 0.0, egui::text::TextFormat { background: t.find_highlight, ..format.clone() });
+        job.append(found, 0.0, egui::text::TextFormat { background: t.find_highlight, ..format.clone() });
         at = r.end;
     }
-    if at < text.len() {
-        job.append(&text[at..], 0.0, format);
+    if let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
+        job.append(rest, 0.0, format);
     }
     job
+}
+
+/// One line of `text` cut to `width` with an ellipsis, as [`crate::theme::paint_clipped`] paints
+/// it, with what `spans` cover on the find highlight. Returns the width used.
+pub(crate) fn paint_found_clipped(
+    p: &egui::Painter,
+    pos: egui::Pos2,
+    width: f32,
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    font: egui::FontId,
+    color: Color32,
+    t: &Tokens,
+) -> f32 {
+    if spans.is_empty() {
+        return crate::theme::paint_clipped(p, pos, width, text, font, color);
+    }
+    if width <= 4.0 || text.is_empty() {
+        return 0.0;
+    }
+    let mut job = found_job(text, spans, egui::text::TextFormat { font_id: font, color, ..Default::default() }, t);
+    job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let galley = p.layout_job(job);
+    let size = galley.size();
+    p.galley(pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    size.x
 }
 
 /// A small heading over the items of a menu (Categorize's Categories, an account's folders in

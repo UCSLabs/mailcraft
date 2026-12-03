@@ -931,3 +931,21 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
         assert_eq!((f.scope, f.apart, f.command().1), (None, 0, json!({"id": id})), "{p}");
     }
 }
+
+/// The attendee lines keep the names they looked up on their form, not in egui's memory, so that
+/// they go when the form does: each meeting window's fields are told apart by its number, so what
+/// was kept there for a window would stay for good once it closed.
+#[test]
+fn attendee_lines_keep_the_names_they_looked_up_on_their_form() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut w = crate::people_view::testing::window("view.calendar");
+    let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    let meeting = json!({"name": "meeting", "title": "Sync", "attendees": "maya@lumen.example", "optional": "priya@lumen.example"});
+    w.state_mut().execute("ui.dialog", meeting).unwrap();
+    w.run_steps(3);
+    assert!(w.query_by_label("Remove Maya Okafor").is_some(), "the attendee as a chip, by the contact's name");
+    let Some(crate::dialogs::Dialog::Form(crate::forms::Form::Event(f))) = &w.state().dialog else { panic!("no meeting form") };
+    let maya = f.attendee_caches.required.chips.as_ref().and_then(|c| c.by_email.get("maya@lumen.example").cloned());
+    assert_eq!(maya, Some(Some("Maya Okafor".to_string())), "the required line's names, on the form");
+    assert!(f.attendee_caches.optional.chips.is_some(), "and the optional line's");
+}

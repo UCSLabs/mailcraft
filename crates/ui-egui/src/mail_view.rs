@@ -805,6 +805,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let local: std::collections::HashSet<Id> =
         if searching { rows.iter().flat_map(|r| r.members.iter().copied()).collect() } else { Default::default() };
     let below = if searching { server_rows::height(app, &local, server_h) } else { 0.0 };
+    // What the search found is marked in every row: read once for the whole list.
+    let found = crate::widgets::search_found_query(app, &t);
     let overlay = app.overlay_scroll_bars;
     let lane_w = lane_width(app);
     let swipe_scope = crate::swipe::Scope { opening: app.session.openings(), folder: app.session.view.folder, list: ui.scope_id() };
@@ -833,7 +835,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
                     ui.set_style(plain);
                     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), below), Sense::hover());
                     let (left, width) = (area.min.x, (area.width() - lane_w).max(0.0));
-                    server_rows::show(app, ui, &local, left, area.min.y, width, server_h, viewport.translate(area.min.to_vec2()), in_columns);
+                    server_rows::show(app, ui, &local, left, area.min.y, width, server_h, viewport.translate(area.min.to_vec2()), in_columns, &found);
                 });
             });
         }
@@ -934,11 +936,22 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             if row.folded.is_none() {
                 let rect = Rect::from_min_size(pos2(origin.x, origin.y + top), vec2(width, row_h));
                 let shade = shaded.get(i).copied().unwrap_or(false);
-                message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, in_columns }, swipe_scope);
+                message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, in_columns, found: &found }, swipe_scope);
             }
         }
         if below > 0.0 {
-            server_rows::show(app, ui, &local, origin.x, origin.y + rows_end, width, server_h, viewport.translate(origin.to_vec2()), in_columns);
+            server_rows::show(
+                app,
+                ui,
+                &local,
+                origin.x,
+                origin.y + rows_end,
+                width,
+                server_h,
+                viewport.translate(origin.to_vec2()),
+                in_columns,
+                &found,
+            );
         }
     });
     if arrows {
@@ -1167,6 +1180,8 @@ struct Look<'a> {
     shade: bool,
     /// Whether the list is in columns (#344).
     in_columns: bool,
+    /// What a search found, to mark ([`crate::widgets::search_found_query`]).
+    found: &'a mailcraft_model::search::Query,
 }
 
 fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>, scope: crate::swipe::Scope) {
@@ -1213,7 +1228,7 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
 }
 
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
-    let Look { drawn, focus, shade, in_columns } = look;
+    let Look { drawn, focus, shade, in_columns, found } = look;
     let t = Tokens::get(ui.ctx());
     // The shared pointer, not a copy of the message.
     let Some(m) = app.session.mailbox.messages.get(&row.id).cloned() else { return };
@@ -1380,7 +1395,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     if in_columns {
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
-        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false);
+        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false, found);
         if let Some((delete, flag)) = &quick {
             for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, "flag")] {
                 if resp.hovered() {
@@ -1412,6 +1427,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
                 nothing_said,
                 row_bottom,
                 under,
+                found,
             },
         );
     }
@@ -1491,6 +1507,8 @@ struct LineLook<'a> {
     /// The row's bottom before its lines were moved, and the ground the ink is read on.
     row_bottom: f32,
     under: Color32,
+    /// What a search found, to mark.
+    found: &'a mailcraft_model::search::Query,
 }
 
 /// The row's lines: who, the subject, the time, the marks and the preview (not in columns, #344).
@@ -1510,6 +1528,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         nothing_said,
         row_bottom,
         under,
+        found,
     } = look;
     let (unread, overdue, one, line1, line2, flagged, flag_target, delete_rect, preview_lines, nothing_said, row_bottom, under) =
         (*unread, *overdue, *one, *line1, *line2, *flagged, *flag_target, *delete_rect, *preview_lines, *nothing_said, *row_bottom, *under);
@@ -1750,19 +1769,10 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (false, _) => (regular(subject_size), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
-    // What a search found is marked, in the card look as the design has it.
-    let search = crate::widgets::search_found_query(app, &t);
-    let subject_matches = search.found_spans(&m.subject, mailcraft_model::words::SUBJECT);
-    let subject_w = (subject_end - subject_x).max(0.0);
-    if subject_matches.is_empty() {
-        paint_clipped(p, pos2(subject_x, line2), subject_w, subject, sfont, scolor);
-    } else {
-        let format = egui::text::TextFormat { font_id: sfont, color: scolor, ..Default::default() };
-        let mut job = crate::widgets::found_job(subject, subject_matches, format, &t);
-        job.wrap = egui::text::TextWrapping { max_width: subject_w.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-        let galley = p.layout_job(job);
-        p.galley(pos2(subject_x, line2 - galley.size().y / 2.0), galley, scolor);
-    }
+    // What a search found is marked, in the card look as the design has it ("(no subject)" is
+    // never found).
+    let subject_matches = found.found_spans(&m.subject, mailcraft_model::words::SUBJECT);
+    crate::widgets::paint_found_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, subject_matches, sfont, scolor, &t);
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
     let preview_end = text_end.min(sx - 6.0);
@@ -1771,7 +1781,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     {
         let format =
             egui::text::TextFormat { font_id: regular(small_size), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
-        let preview_matches = search.found_spans(said, mailcraft_model::words::BODY);
+        let preview_matches = found.found_spans(said, mailcraft_model::words::BODY);
         let mut job = crate::widgets::found_job(said, preview_matches, format, &t);
         job.wrap = egui::text::TextWrapping {
             max_width: preview_end - left,

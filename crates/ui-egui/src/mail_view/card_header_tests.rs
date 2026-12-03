@@ -138,7 +138,7 @@ fn a_rows_time_is_on_the_senders_line_and_an_unread_sender_in_the_texts_colour()
 }
 
 /// The texts drawn in the last frame that have a part on `fill`.
-fn marked(h: &Window, fill: Color32) -> Vec<String> {
+pub(super) fn marked(h: &egui_kittest::Harness<'static, MailApp>, fill: Color32) -> Vec<String> {
     fn find(shapes: &[egui::Shape], fill: Color32, out: &mut Vec<String>) {
         for s in shapes {
             match s {
@@ -170,4 +170,27 @@ fn what_a_search_found_is_marked_in_the_card_look() {
     h.run_steps(4);
     let t = Tokens::get(&h.ctx);
     assert!(marked(&h, t.find_highlight).is_empty());
+}
+
+/// In columns, whose rows are drawn without the lines of the list's other looks, the subject's
+/// match is marked too, after a mark in front of a draft's ("[Draft]").
+#[test]
+fn what_a_search_found_is_marked_in_columns() {
+    let mut h = window();
+    h.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+    h.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+    h.state_mut().execute("view.search", json!({"query": "subject:atlas"})).unwrap();
+    h.run_steps(4);
+    let t = Tokens::get(&h.ctx);
+    let id = h.state_mut().session.rows().first().map(|r| r.id).expect("a message found");
+    assert!(
+        h.state().hit.rect("messageColumn", id.saturating_mul(16).saturating_add(mailcraft_engine::columns::Column::Subject as u64)).is_some(),
+        "in columns"
+    );
+    let found = marked(&h, t.find_highlight);
+    assert!(found.iter().any(|s| s.starts_with("Welcome to the Atlas project")), "{found:?}");
+    h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    h.run_steps(4);
+    let t = Tokens::get(&h.ctx);
+    assert!(marked(&h, t.find_highlight).is_empty(), "Classic Light marks nothing");
 }

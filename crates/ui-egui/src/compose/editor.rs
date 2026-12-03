@@ -61,12 +61,21 @@ const QUOTE_INDENT: f32 = 14.0;
 /// The paragraph that opens a quoted original written into the text ("-----Original Message-----"
 /// in whichever language wrote it): from it on, the card look draws the original as a block.
 fn quote_opening(paragraphs: &[Paragraph]) -> Option<usize> {
-    let markers: Vec<&str> = mailcraft_i18n::Lang::ALL.iter().map(|lang| lang.t("-----Original Message-----")).collect();
-    paragraphs.iter().position(|p| {
-        let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-        let text = text.trim();
-        !text.is_empty() && markers.contains(&text)
-    })
+    // (A marker with white space round it could never be a paragraph's trimmed text.)
+    let markers: Vec<&str> = mailcraft_i18n::Lang::ALL
+        .iter()
+        .map(|lang| lang.t("-----Original Message-----"))
+        .filter(|marker| !marker.is_empty() && marker.trim() == *marker)
+        .collect();
+    paragraphs.iter().position(|p| markers.iter().any(|marker| reads_as(p, marker)))
+}
+
+/// Whether a paragraph's text, without the white space round it, is `marker`. Read from its runs
+/// as they are, never copied (this is asked of every paragraph of the message in every pass), and
+/// given up at the first character that differs.
+fn reads_as(p: &Paragraph, marker: &str) -> bool {
+    let mut text = p.runs.iter().flat_map(|r| r.text.chars()).skip_while(|c| c.is_whitespace());
+    marker.chars().all(|wanted| text.next() == Some(wanted)) && text.all(char::is_whitespace)
 }
 
 /// How many characters at the start of a quoted paragraph name its header line ("From:",

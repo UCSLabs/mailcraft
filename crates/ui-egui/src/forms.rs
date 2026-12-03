@@ -1655,6 +1655,8 @@ mod event {
         job
     }
 
+    /// The card look's chips: the line's text and the mailbox's revision they were named at, and
+    /// each address's contact name.
     #[derive(Clone, Default)]
     struct AttendeeChipNames {
         text: String,
@@ -1662,12 +1664,43 @@ mod event {
         by_email: std::collections::HashMap<String, Option<String>>,
     }
 
+    /// What an attendee line keeps between frames, so that it need not look through the contacts
+    /// every frame. Kept on its form, so that it goes when the form does.
+    #[derive(Clone, Default)]
+    struct AttendeeCache {
+        chips: Option<AttendeeChipNames>,
+        /// Otherwise the line laid out as the people it names, and a stamp of what for.
+        names: Option<(u64, egui::text::LayoutJob)>,
+        /// Something was typed into the line since the keyboard came to it.
+        typed: bool,
+    }
+
+    /// The two attendee lines' [`AttendeeCache`]s. Not part of what the form says: forms that
+    /// differ only here are the same.
+    #[derive(Clone, Default)]
+    struct AttendeeCaches {
+        required: AttendeeCache,
+        optional: AttendeeCache,
+    }
+
+    impl PartialEq for AttendeeCaches {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    impl std::fmt::Debug for AttendeeCaches {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("AttendeeCaches")
+        }
+    }
+
     /// An attendee line. As it is typed in, recipients are suggested underneath, as the composer
     /// suggests them ([`crate::compose::recipient_line`]); a line that is only passed through
     /// (with Tab, say) is suggested nothing and stays exactly as it is. When it is left,
     /// the names on it that stand for one contact become that contact, and from then on it reads
     /// as the people it names.
-    fn attendee_line(ui: &mut Ui, pass: &mut Pass, s: &Session, key: &'static str, text: &mut String, hint: &str) {
+    fn attendee_line(ui: &mut Ui, pass: &mut Pass, s: &Session, key: &'static str, text: &mut String, cache: &mut AttendeeCache, hint: &str) {
         let t = pass.t;
         let id = kit::field_id(key);
         let focused = ui.memory(|m| m.has_focus(id));
@@ -1675,10 +1708,10 @@ mod event {
         // chips (by their contacts' names), each with its ×; a click on the line edits it as text.
         if t.cards && !focused && !text.trim().is_empty() && !pass.focus_pending() && !crate::text_menu::menu_up(ui.ctx(), id) {
             let (at, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::hover());
-            let kept = id.with("chip_names");
             let revision = s.rev();
-            let mut names = ui
-                .data_mut(|d| d.remove_temp::<AttendeeChipNames>(kept))
+            let mut names = cache
+                .chips
+                .take()
                 .filter(|names| names.text == *text && names.revision == revision)
                 .unwrap_or_else(|| AttendeeChipNames { text: text.clone(), revision, by_email: Default::default() });
             let name_of = |who: &Address| {
@@ -1692,13 +1725,11 @@ mod event {
             if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, hint, name_of) {
                 *text = rest;
             } else {
-                ui.data_mut(|d| d.insert_temp(kept, names));
+                cache.chips = Some(names);
             }
             return;
         }
-        // Something was typed into the line since the keyboard came to it.
-        let typing = id.with("typed");
-        let was_typed = ui.data(|d| d.get_temp::<bool>(typing)).unwrap_or(false);
+        let was_typed = cache.typed;
         let typed = focused && was_typed;
         // While nobody types in it, it reads as the people it names. (Laid out once for a text,
         // not every frame: finding a contact's name looks through the contacts.)
@@ -1709,15 +1740,10 @@ mod event {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             (text.as_str(), s.rev(), t.dark, font.size.to_bits()).hash(&mut hasher);
             let stamp = hasher.finish();
-            let kept = id.with("names");
-            match ui.data(|d| d.get_temp::<(u64, egui::text::LayoutJob)>(kept)).filter(|(at, _)| *at == stamp) {
-                Some((_, job)) => job,
-                None => {
-                    let job = names_job(s, text, font.clone(), &t);
-                    ui.data_mut(|d| d.insert_temp(kept, (stamp, job.clone())));
-                    job
-                }
+            if cache.names.as_ref().is_none_or(|(at, _)| *at != stamp) {
+                cache.names = Some((stamp, names_job(s, text, font.clone(), &t)));
             }
+            cache.names.as_ref().map(|(_, job)| job.clone()).unwrap_or_default()
         });
         let mut as_names = |ui: &Ui, _: &dyn egui::TextBuffer, _: f32| ui.painter().layout_job(names.clone().unwrap_or_default());
         let mut edit = kit::boxed(ui, egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).hint_text(hint.to_owned()));
@@ -1736,7 +1762,7 @@ mod event {
                 *text = checked;
             }
         }
-        ui.data_mut(|d| d.insert_temp(typing, typed && !left));
+        cache.typed = typed && !left;
     }
 
     /// A menu entry with a mark when it is the current choice. `true` when it was chosen.
@@ -2350,6 +2376,8 @@ mod event {
         picked_zones: Vec<String>,
         /// The zone the calendar is shown in, by name: what an empty zone stands for.
         shown_zone: String,
+        /// What the attendee lines keep between frames.
+        attendee_caches: AttendeeCaches,
     }
 
     impl EventForm {
@@ -3313,7 +3341,7 @@ mod event {
                 ui.add_enabled_ui(!self.guest, |ui| {
                     icon_row(ui, "people", tl!("Required"), |ui| {
                         if links.is_empty() {
-                            attendee_line(ui, pass, s, "required", &mut self.required, need);
+                            attendee_line(ui, pass, s, "required", &mut self.required, &mut self.attendee_caches.required, need);
                             return;
                         }
                         let gap = ui.spacing().item_spacing.x;
@@ -3325,7 +3353,7 @@ mod event {
                         let h = kit::icon_row_h(ui);
                         let line_w = (ui.available_width() - room).max(40.0);
                         ui.allocate_ui_with_layout(vec2(line_w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            attendee_line(ui, pass, s, "required", &mut self.required, need);
+                            attendee_line(ui, pass, s, "required", &mut self.required, &mut self.attendee_caches.required, need);
                         });
                         // (After the line, so the keyboard comes to them after it.)
                         for ((key, label, tip), w) in links.iter().zip(widths) {
@@ -3339,7 +3367,9 @@ mod event {
                         }
                     });
                     if optional_line {
-                        icon_row(ui, "", tl!("Optional"), |ui| attendee_line(ui, pass, s, "optional", &mut self.optional, may));
+                        icon_row(ui, "", tl!("Optional"), |ui| {
+                            attendee_line(ui, pass, s, "optional", &mut self.optional, &mut self.attendee_caches.optional, may);
+                        });
                     }
                 });
                 match picked {
