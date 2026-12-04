@@ -327,3 +327,11 @@ fn undoing_a_new_contact_puts_the_list_back_on_the_account() {
     run(&mut s, "edit.redo", json!({}));
     assert_eq!((shown_account(&s), s.sel.contact), (AccountChoice::Here, Some(made)));
 }
+
+#[test]
+fn the_accounts_with_contacts_go_in_the_folder_panes_order() {
+    // #775: they went in the order the accounts were added, whatever the folder pane showed.
+    let (mut s, work, home, ..) = session();
+    run(&mut s, "account.move", json!({"id": home, "before": work}));
+    assert_eq!(contact_accounts(&s.mailbox), [home, work]);
+}
