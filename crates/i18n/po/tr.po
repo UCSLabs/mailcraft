@@ -10012,8 +10012,9 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. ma
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr ""
+msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvim, Kişiler ya da Görevler."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -16057,6 +16058,18 @@ msgstr "İletiyi Farklı Kaydet…"
 msgid "Save Message File As"
 msgstr "İleti Dosyasını Farklı Kaydet"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Save Picture As"
+msgstr "Resmi farklı kaydet"
+
+#. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Save Picture As…"
+msgstr "Resmi farklı kaydet…"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18287,8 +18300,9 @@ msgstr "Başlat"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Start In"
-msgstr ""
+msgstr "Başlangıç Görünümü"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -22499,6 +22513,12 @@ msgid "This phone"
 msgstr "Bu telefon"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "This picture can't be copied"
+msgstr "Bu resim kopyalanamıyor"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
@@ -23774,8 +23794,9 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 
 #. name
 #: crates/ui-egui/src/start_view.rs
+#, fuzzy
 msgid "What was open when it was closed"
-msgstr ""
+msgstr "Kapatıldığında açık olan"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -23847,8 +23868,9 @@ msgstr "Ne zaman"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "When MailCraft starts, show"
-msgstr ""
+msgstr "MailCraft başladığında göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -24905,6 +24927,12 @@ msgstr "bir iletideki resim PNG, JPEG, GIF veya WebP dosyası olmalıdır"
 #, fuzzy
 msgid "a picture in a message is at most {mb} MB"
 msgstr "bir iletideki resim en fazla {mb} MB olabilir"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "a picture is at most {mb} MB"
+msgstr "bir resim en fazla {mb} MB olabilir"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -26134,13 +26162,13 @@ msgid "no message being written has the id {id}"
 msgstr "yazılmakta olan hiçbir iletinin kimliği {id} değil"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "yazılmakta olan ileti yok"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "{id} kimlikli ileti yok"
@@ -26590,7 +26618,7 @@ msgid "select a conversation in conversation view first"
 msgstr "önce konuşma görünümünde bir konuşma seçin"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "önce bir ileti seçin"
@@ -26772,6 +26800,12 @@ msgstr "bu hesap bir çevrimiçi arşiv değil"
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "bu etkinlik yinelenmiyor"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "that is not a PNG, JPEG, GIF or WebP picture"
+msgstr "bu bir PNG, JPEG, GIF veya WebP resmi değil"
 
 #. what a command says
 #: crates/mobile/src/message.rs
@@ -27414,6 +27448,12 @@ msgstr "iletide kaydedilecek ek yok"
 #, fuzzy
 msgid "the message has no recipients"
 msgstr "iletinin alıcısı yok"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "the message has no such picture"
+msgstr "iletide böyle bir resim yok"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs

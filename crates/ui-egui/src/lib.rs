@@ -817,6 +817,12 @@ pub trait RichClipboard {
     fn put_text(&self, _text: &str) -> Result<(), String> {
         Err("the clipboard cannot write plain text".into())
     }
+    /// Put a picture on the clipboard as a picture, as other programs paste one (a drawing
+    /// program, a document): `bytes` are a picture file's (PNG, JPEG, GIF or WebP), a
+    /// moving one as its first frame.
+    fn put_image(&self, _bytes: &[u8]) -> Result<(), String> {
+        Err("the clipboard cannot write a picture".into())
+    }
     /// The HTML on the clipboard, when what is on it has HTML.
     fn html(&self) -> Option<String>;
     /// The picture on the clipboard as PNG, when what is on it is a picture.
@@ -834,6 +840,8 @@ pub trait RichClipboard {
         None
     }
 }
+
+pub use reading::images::picture_rgba;
 
 /// The largest side of a picture taken from the clipboard, in pixels.
 pub const MAX_PICTURE_SIDE: usize = 4096;
@@ -1728,7 +1736,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.copySelection",
         "Copy Selected Text",
         "Message",
-        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text"#,
+        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text and HTML; a lone picture goes as the picture (answer {"picture":true,"bytes":n}), else {"chars":n}"#,
     ),
     (
         "ui.selectAllInMessage",
