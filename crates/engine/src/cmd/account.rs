@@ -2632,6 +2632,81 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
     let find = |mb: &Mailbox, at: &HashMap<Id, usize>, id: Id| -> Option<usize> {
         at.get(&id).copied().filter(|i| mb.folders.get(*i).is_some_and(|f| f.id == id)).or_else(|| mb.folders.iter().position(|f| f.id == id))
     };
+    // The levels above a mailbox a folder here follows that stand for that folder's parent here
+    // (#2036). A server may list the levels above a mailbox it made as mailboxes of their own
+    // (RFC 3501, 6.3.3), and the parent here follows none when the run that made the mailbox was
+    // cut off, or when its own mail is still to go up. A level stands for the parent only when
+    // the two trees agree all the way up:
+    // - each level's last part is the parent's name as the push makes a level of it
+    //   ([`made_level`]), parted by the delimiter the list shows below it;
+    // - each parent here is an ordinary folder of the account that follows no mailbox and holds
+    //   no mail but what waits to go up;
+    // - the walk ends where the level above is followed by the parent's own parent here, or at
+    //   the top of both trees.
+    // Folder moves here aren't made on the server, so the trees can differ: then nothing is tied.
+    // A level two parents would stand for, or a parent standing for two levels, is tied to neither.
+    let mut stands: Vec<(&str, Id)> = Vec::new();
+    let mut holding: Option<HashSet<Id>> = None;
+    for f in listed {
+        let Some(&child) = on_server.by_remote.get(&f.remote) else { continue };
+        let parent_of = |mb: &Mailbox, id: Id| find(mb, &at, id).and_then(|i| mb.folders.get(i)).and_then(|here| here.parent);
+        let mut delimiter = f.remote.strip_prefix(f.parent.as_str()).filter(|_| !f.parent.is_empty()).and_then(|rest| rest.chars().next());
+        let (mut level, mut below) = (f.parent.as_str(), child);
+        let mut chain: Vec<(&str, Id)> = Vec::new();
+        let agree = loop {
+            if level.is_empty() {
+                break parent_of(mb, below).is_none();
+            }
+            if let Some(&followed) = on_server.by_remote.get(level) {
+                break parent_of(mb, below) == Some(followed);
+            }
+            if chain.len() >= MAX_LEVELS {
+                break false;
+            }
+            let Some(up) = parent_of(mb, below) else { break false };
+            let Some(here) = find(mb, &at, up).and_then(|i| mb.folders.get(i)) else { break false };
+            if here.account != account || !here.remote.is_empty() || here.kind != FolderKind::Custom {
+                break false;
+            }
+            // The level above as the list has it, or, for one it leaves out, by the delimiter.
+            let level_above =
+                parents.get(level).copied().unwrap_or_else(|| delimiter.and_then(|d| level.rsplit_once(d)).map_or("", |(above, _)| above));
+            if !level_above.is_empty() {
+                delimiter = level.strip_prefix(level_above).and_then(|rest| rest.chars().next()).or(delimiter);
+            }
+            let last = match (level_above.is_empty(), delimiter) {
+                (false, Some(d)) => level.get(level_above.len() + d.len_utf8()..).unwrap_or_default(),
+                _ => level,
+            };
+            if made_level(&here.name, delimiter) != last {
+                break false;
+            }
+            let holds = holding.get_or_insert_with(|| {
+                let waiting = waiting_messages(mb, account);
+                mb.messages.values().filter(|m| !waiting.contains(&m.id)).map(|m| m.folder).collect()
+            });
+            if holds.contains(&up) {
+                break false;
+            }
+            chain.push((level, up));
+            (below, level) = (up, level_above);
+        };
+        if agree {
+            stands.extend(chain);
+        }
+    }
+    let mut above: HashMap<&str, Option<Id>> = {
+        let (mut ups, mut levels): (HashMap<&str, HashSet<Id>>, HashMap<Id, HashSet<&str>>) = (HashMap::new(), HashMap::new());
+        for (level, up) in &stands {
+            ups.entry(level).or_default().insert(*up);
+            levels.entry(*up).or_default().insert(level);
+        }
+        stands
+            .iter()
+            .filter(|(level, up)| ups.get(level).is_some_and(|u| u.len() == 1) && levels.get(up).is_some_and(|l| l.len() == 1))
+            .map(|(level, up)| (*level, Some(*up)))
+            .collect()
+    };
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
@@ -2700,6 +2775,19 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
                 }
             }
             None => {
+                // A level above a mailbox a folder here follows, whose parent here follows none:
+                // that parent's mailbox (`above`, #2036), not a new folder's.
+                if f.kind == FolderKind::Custom
+                    && !f.holds_only
+                    && let Some(id) = above.remove(f.remote.as_str()).flatten()
+                    && find(mb, &at, id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty())
+                {
+                    if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
+                        here.remote = f.remote.clone();
+                    }
+                    on_server.by_remote.insert(f.remote.clone(), id);
+                    continue;
+                }
                 let standard = if f.kind == FolderKind::Custom { None } else { mb.folder_of_kind(account, f.kind) };
                 let standard = standard.filter(|id| find(mb, &at, *id).and_then(|i| mb.folders.get(i)).is_some_and(|here| here.remote.is_empty()));
                 // Its parent isn't here: the whole path says where it belongs. Should that label
@@ -2747,6 +2835,27 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
             f.name = name;
         }
     }
+}
+
+/// A folder's name as the push makes a level of a server path of it (`mailcraft_net`'s
+/// `name_below`): control characters left out, `delimiter` made `_`, trimmed.
+fn made_level(name: &str, delimiter: Option<char>) -> String {
+    let level: String = name.chars().filter(|c| !c.is_control()).map(|c| if Some(c) == delimiter { '_' } else { c }).collect();
+    level.trim().to_string()
+}
+
+/// The messages of `account` waiting to go up to its server: moved into one of its folders from
+/// another of its mailboxes ([`Pending::Move`]), or from elsewhere ([`Queued::PlaceMessage`]).
+fn waiting_messages(mb: &Mailbox, account: Id) -> HashSet<Id> {
+    let moved = mb.pending.iter().filter_map(|p| match p {
+        Pending::Move { message, .. } => Some(*message),
+        Pending::Delete { .. } => None,
+    });
+    let placed = mb.queued.iter().filter_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, .. } if *a == account => Some(*message),
+        _ => None,
+    });
+    moved.chain(placed).collect()
 }
 
 /// The standard folders (Sent Items, Drafts, Deleted Items, Junk Email, Archive) that follow a

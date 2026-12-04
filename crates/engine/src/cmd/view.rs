@@ -16,6 +16,8 @@ use crate::session::{enum_code, parse_enum};
 use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, TaskFilter, ViewState, p};
 
 pub mod display;
+#[cfg(test)]
+mod week_range_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     let mut specs = vec![
@@ -82,7 +84,8 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.day", "Day", "Home › Arrange", day).reads().key(mac_or("Mod+Ctrl+1", "Mod+Alt+1")),
         CommandSpec::new("view.workWeek", "Work Week", "Home › Arrange", work_week).reads().key(mac_or("Mod+Ctrl+2", "Mod+Alt+2")),
         CommandSpec::new("view.week", "Week", "Home › Arrange", week).reads().key(mac_or("Mod+Ctrl+3", "Mod+Alt+3")),
-        CommandSpec::new("view.month", "Month", "Home › Arrange", month).reads().key(mac_or("Mod+Ctrl+4", "Mod+Alt+4")),
+        CommandSpec::new("view.month", "Month", "Home › Arrange", month).reads().key(mac_or("Mod+Ctrl+4", "Mod+Alt+4"))
+            .params(r#"{"weeks"?: 2-6, "start"?: "YYYY-MM-DD"} — show whole weeks from the week containing start, or the full month by default"#),
         CommandSpec::new("view.today", "Today", "Home › Go To", today).reads(),
         CommandSpec::new("view.next", "Forward", "Home › Go To", forward).reads(),
         CommandSpec::new("view.previous", "Back", "Home › Go To", back).reads(),
@@ -592,28 +595,35 @@ fn one_line(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"value": s.prefs.one_line}))
 }
 
-fn cal(s: &mut Session, view: CalView) -> CmdResult {
+fn cal(s: &mut Session, view: CalView, weeks: u8) -> CmdResult {
     s.view.calendar = view;
     // The view as its button has it: Day is the one day again (`view.days` shows more).
     s.view.days = 0;
+    s.view.weeks = weeks;
     s.view.module = Module::Calendar;
     Ok(json!({"view": view, "range": range_json(s)}))
 }
 
 fn day(s: &mut Session, _: &Value) -> CmdResult {
-    cal(s, CalView::Day)
+    cal(s, CalView::Day, 0)
 }
 
 fn work_week(s: &mut Session, _: &Value) -> CmdResult {
-    cal(s, CalView::WorkWeek)
+    cal(s, CalView::WorkWeek, 0)
 }
 
 fn week(s: &mut Session, _: &Value) -> CmdResult {
-    cal(s, CalView::Week)
+    cal(s, CalView::Week, 0)
 }
 
-fn month(s: &mut Session, _: &Value) -> CmdResult {
-    cal(s, CalView::Month)
+fn month(s: &mut Session, v: &Value) -> CmdResult {
+    let weeks = match v.get("weeks") {
+        Some(_) => p::u64(v, "weeks").filter(|n| (2..=6).contains(n)).ok_or_else(|| bad("`weeks` is 2 to 6"))? as u8,
+        None => 0,
+    };
+    let date = p::date(v, "start")?.unwrap_or(s.view.date);
+    s.view.date = date;
+    cal(s, CalView::Month, weeks)
 }
 
 /// The days the calendar shows for the view and date in effect (inclusive).
@@ -640,6 +650,10 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             }
         }
         CalView::Month => {
+            if let Some(weeks) = s.view.selected_weeks() {
+                let start = d.start_of_week(s.prefs.week_start);
+                return (start, start.add_days(7 * weeks - 1));
+            }
             // Whole weeks covering the month, as a month grid shows them.
             let first = d.start_of_month().start_of_week(s.prefs.week_start);
             let last = d.end_of_month().start_of_week(s.prefs.week_start).add_days(6);
@@ -662,7 +676,10 @@ fn shift(s: &mut Session, sign: i32) -> CmdResult {
     s.view.date = match s.view.calendar {
         CalView::Day => s.view.date.add_days(i64::from(sign) * super::calendar_extra::days_shown(s)),
         CalView::Week | CalView::WorkWeek => s.view.date.add_days(7 * i64::from(sign)),
-        CalView::Month => s.view.date.add_months(sign),
+        CalView::Month => match s.view.selected_weeks() {
+            Some(weeks) => s.view.date.add_days(7 * weeks * i64::from(sign)),
+            None => s.view.date.add_months(sign),
+        },
     };
     Ok(range_json(s))
 }

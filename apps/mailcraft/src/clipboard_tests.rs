@@ -14,9 +14,9 @@ fn a_picture_on_the_clipboard_is_kept_as_png() {
     image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(2, 1, image::Rgba([255, 0, 0, 255])))
         .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
         .unwrap();
-    let (w, h, rgba) = pixels(&png_bytes).unwrap();
+    let (w, h, rgba) = mailcraft_ui_egui::picture_rgba(&png_bytes).unwrap();
     assert_eq!((w, h, rgba.as_slice()), (2, 1, [255, 0, 0, 255, 255, 0, 0, 255].as_slice()));
-    assert!(pixels(b"<html></html>").is_err());
+    assert!(mailcraft_ui_egui::picture_rgba(b"<html></html>").is_none());
 }
 
 #[test]

@@ -342,6 +342,8 @@ pub struct ViewState {
     /// How many days the Day view shows from `date` on (`view.days`: Alt+1…0, a drag over the
     /// date navigator); 0 and 1 are the one day.
     pub days: u8,
+    /// Weeks selected in the date navigator. Zero shows the full calendar month.
+    pub weeks: u8,
     /// The calendar the owner works in: where new events go (`calendar.setCurrent`). 0 for
     /// none chosen, which is the account's server calendar when there is one.
     pub in_calendar: Id,
@@ -375,6 +377,13 @@ fn lenient_kind<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<mailcra
     Ok(serde_json::from_value(value).ok())
 }
 
+impl ViewState {
+    /// A valid custom row count for the month grid, or None for a full month.
+    pub fn selected_weeks(&self) -> Option<i64> {
+        (2..=6).contains(&self.weeks).then_some(i64::from(self.weeks))
+    }
+}
+
 impl Default for ViewState {
     fn default() -> Self {
         ViewState {
@@ -396,6 +405,7 @@ impl Default for ViewState {
             calendar: CalView::Week,
             date: Date::default(),
             days: 0,
+            weeks: 0,
             in_calendar: 0,
             overlay: Vec::new(),
             overlay_front: 0,

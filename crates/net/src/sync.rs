@@ -942,12 +942,12 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
     };
     // Which of them are others' (RFC 2342): another user's Inbox is not this account's.
-    let others = match imap.namespaces() {
-        Ok(namespaces) => Others::of(&namespaces),
+    let (others, personal) = match imap.namespaces() {
+        Ok(namespaces) => (Others::of(&namespaces), namespaces.personal.into_iter().next()),
         // As a server without NAMESPACE: every folder listed is taken for the account's own.
         Err(ProtoError::Rejected(_)) => {
             log::debug!("NAMESPACE refused: without the server's namespaces, every folder listed is taken as the account's own, as before");
-            Others::default()
+            (Others::default(), None)
         }
         Err(e) => {
             let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
@@ -963,6 +963,11 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     }
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others);
+    // And, in the same piece, the folders here that wait for a mailbox it lists (made by a run
+    // whose answer was never kept, #2036): taken in before the list, so that the list doesn't
+    // give that mailbox a new folder of its own.
+    let made = crate::push::already_made(request, &mailboxes, personal.as_ref());
+    run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Listed, "", 0, found));
@@ -980,7 +985,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() {
         return Some(imap);
     }
-    let arrived = push(run, &mut imap, &mailboxes)?;
+    let arrived = push(run, &mut imap, &mailboxes, made)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
     gmail_moves(run, host);
