@@ -9132,6 +9132,12 @@ msgid "Keep Both"
 msgstr "ორივეს შენარჩუნება"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9172,6 +9178,12 @@ msgstr "ანგარიშის დატოვება"
 #, fuzzy
 msgid "Keep data"
 msgstr "მონაცემების დატოვება"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -12918,6 +12930,12 @@ msgstr "ოქტომბერი"
 #, fuzzy
 msgid "Off"
 msgstr "გამორთულია"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "გამორთულია: სურათები მხოლოდ მეხსიერებაში ინახება და შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მათმა სერვერმა შეიძლება მეტი გახსნა დაინახოს."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -23915,6 +23933,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "გამორთვისას ვებიდან მიღებული სურათებიდან არაფერი იწერება ამ კომპიუტერის დისკზე. ისინი მეხსიერებაში ინახება მხოლოდ მანამ, სანამ MailCraft მუშაობს, და იშლება, როცა ფანჯარა იმალება ან სურათებს გაასუფთავებთ. შემდეგ სურათი შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მისმა სერვერმა შეიძლება მეტი გახსნა დაინახოს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -30862,6 +30886,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "გამორთულია: შეტყობინების ყოველ გახსნაზე მისი სურათები თავიდან იტვირთება და მათი სერვერი ყოველ გახსნას ხედავს."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "გამორთულ მდგომარეობაში ვებ-სურათი მეხსიერებაში ინახება მხოლოდ ჩვენების დროს და ამ კომპიუტერის დისკზე არაფერი იწერება. ამ დროს იგივე სურათი შეტყობინების ყოველ გახსნაზე თავიდან იტვირთება, ამიტომ მისი სერვერი ყოველ გახსნას გებულობს, არა მხოლოდ პირველს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

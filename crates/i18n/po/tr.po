@@ -9135,6 +9135,12 @@ msgid "Keep Both"
 msgstr "İkisini de Koru"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "İndirilen resimleri bu bilgisayarda tut"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9175,6 +9181,12 @@ msgstr "Hesabı koru"
 #, fuzzy
 msgid "Keep data"
 msgstr "Verileri koru"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "İndirilen resimleri bu bilgisayarda tut"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -12921,6 +12933,12 @@ msgstr "Ekim"
 #, fuzzy
 msgid "Off"
 msgstr "Kapalı"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "Kapalı: görseller yalnızca bellekte tutulur ve bir sonraki gereksinimde yeniden indirilir, bu yüzden sunucuları daha fazla açılış görebilir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -23917,6 +23935,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows, sertifikayı ve özel anahtarını sertifika deponuzda saklar; MailCraft kullanmadan önce size sorar."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "Bu kapalıyken web görsellerinden hiçbir şey bu bilgisayarın diskine yazılmaz. MailCraft çalıştığı sürece yalnızca bellekte tutulur, pencere gizlendiğinde veya görselleri temizlediğinizde bırakılır. Bir görsel sonra bir sonraki gereksinimde yeniden indirilir, bu yüzden sunucusu daha fazla açılış görebilir. Zaten saklanmış görseller siz temizleyene kadar kalır."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -30864,6 +30888,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "Kapalı: bir ileti her açıldığında resimleri yeniden indirilir ve sunucuları her açılışı görür."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "Kapalıyken web'deki bir resim yalnızca gösterildiği sürece bellekte tutulur ve bu bilgisayarın diskine hiçbir şey yazılmaz. Aynı resim, iletiyi her açışınızda yeniden indirilir; böylece sunucusu yalnızca ilkini değil her açılışı öğrenir. Önceden saklanan resimler siz temizleyene kadar kalır."
 
 #, fuzzy
 #~ msgid "New rule"

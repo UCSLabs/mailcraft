@@ -9110,6 +9110,12 @@ msgid "Keep Both"
 msgstr "两者都保留"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "在此计算机上保留已下载的图片"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9150,6 +9156,12 @@ msgstr "保留账户"
 #, fuzzy
 msgid "Keep data"
 msgstr "保留数据"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "在此计算机上保留已下载的图片"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -12891,6 +12903,12 @@ msgstr "10月"
 #, fuzzy
 msgid "Off"
 msgstr "关"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "关闭：图片只保存在内存中，下次需要时重新下载，因此其服务器可能看到更多次打开。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -23851,6 +23869,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 MailCraft 使用前征求您的同意。"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 MailCraft 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -30653,6 +30677,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "关闭：每次打开邮件时都会重新下载其图片，其服务器会看到每一次打开。"
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "关闭后，来自网络的图片仅在显示期间保存在内存中，不会向此计算机的磁盘写入任何内容。此后每次打开邮件都会重新下载同一图片，因此其服务器会知道每一次打开，而不只是第一次。已保留的图片会一直保留，直到您清除。"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

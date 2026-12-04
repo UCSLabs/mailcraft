@@ -9147,6 +9147,12 @@ msgid "Keep Both"
 msgstr "Le păstrez pe amândouă"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "Păstrează imaginile descărcate pe acest computer"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9187,6 +9193,12 @@ msgstr "Păstrare cont"
 #, fuzzy
 msgid "Keep data"
 msgstr "Păstrează datele"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "Păstrează imaginile descărcate pe acest computer"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -12936,6 +12948,12 @@ msgstr "octombrie"
 #, fuzzy
 msgid "Off"
 msgstr "Dezactivat"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "Dezactivat: imaginile se păstrează doar în memorie și se descarcă din nou când sunt necesare, deci serverul lor poate vedea mai multe deschideri."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -23964,6 +23982,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows păstrează certificatul și cheia lui privată în depozitul dvs. de certificate și vă întreabă înainte ca MailCraft să le folosească."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "Când este dezactivat, nimic din imaginile de pe web nu se scrie pe discul acestui computer. Se păstrează doar în memorie cât timp rulează MailCraft și se elimină când fereastra este ascunsă sau ștergeți imaginile. Apoi o imagine se descarcă din nou când este necesară, deci serverul ei poate vedea mai multe deschideri. Imaginile deja păstrate rămân până le ștergeți."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -31054,6 +31078,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "Dezactivat: la fiecare deschidere a unui mesaj, imaginile lui sunt descărcate din nou, iar serverul lor vede fiecare deschidere."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "Când este dezactivată, o imagine de pe web este ținută doar în memorie cât timp este afișată și nu se scrie nimic pe discul acestui computer. Aceeași imagine este apoi descărcată din nou la fiecare deschidere a mesajului, deci serverul ei află de fiecare deschidere, nu doar de prima. Imaginile deja păstrate rămân până le ștergeți."
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
