@@ -18,11 +18,11 @@ const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const MARK: &str = "zq-secret-mark";
 
 fn microsoft() -> Expected<'static> {
-    Expected { provider: OAuthProvider::Microsoft, client_id: CLIENT }
+    Expected { provider: OAuthProvider::Microsoft, client_id: CLIENT, issuer: "" }
 }
 
 fn google() -> Expected<'static> {
-    Expected { provider: OAuthProvider::Google, client_id: CLIENT }
+    Expected { provider: OAuthProvider::Google, client_id: CLIENT, issuer: "" }
 }
 
 fn token(claims: &Value) -> String {
@@ -220,4 +220,28 @@ fn a_google_renewal_checks_the_identity_token() {
     assert_eq!(tokens.email, "ada@example.org");
     let why = refresh_google_at(&endpoints_of(&server), &oauth, "test-secret", "re-fresh").unwrap_err().to_string();
     assert!(why.contains("identity token") && !why.contains("test-secret") && !why.contains("evil"), "{why}");
+}
+
+/// The owner's own identity provider, as its settings name it.
+const OWN_ISSUER: &str = "https://id.example.org/realms/mail";
+
+fn own(issuer: &'static str) -> Expected<'static> {
+    Expected { provider: OAuthProvider::Custom, client_id: CLIENT, issuer }
+}
+
+fn from_own() -> Value {
+    json!({"iss": OWN_ISSUER, "aud": CLIENT, "iat": NOW - 60, "exp": NOW + 3_540, "email": "ada@example.org"})
+}
+
+#[test]
+fn an_own_providers_identity_token_is_held_to_the_issuer_its_settings_name() {
+    taken(&from_own(), own(OWN_ISSUER)).unwrap();
+    // Byte for byte: another server, a trailing slash, another scheme or none at all is refused.
+    for iss in [json!("https://evil.example/realms/mail"), json!(format!("{OWN_ISSUER}/")), json!("http://id.example.org/realms/mail"), Value::Null] {
+        refused(&with(from_own(), "iss", iss), own(OWN_ISSUER));
+    }
+    // Settings that name no issuer leave nothing to hold `iss` to; it is still for us and good.
+    taken(&with(from_own(), "iss", json!("https://anything.example")), own("")).unwrap();
+    refused(&with(from_own(), "aud", json!("eve-client")), own(""));
+    refused(&with(from_own(), "exp", json!(NOW - CLOCK_SKEW - 1)), own(OWN_ISSUER));
 }
