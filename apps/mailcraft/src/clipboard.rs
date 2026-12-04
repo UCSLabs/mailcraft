@@ -154,6 +154,8 @@ impl RichClipboard for Board {
 
     fn put_image(&self, bytes: &[u8]) -> Result<(), String> {
         // Decoded only by the reading pane's guarded decoder: what is on a message is hostile.
+        // Under Wayland in the Flatpak, which has neither data-control nor X11, this write
+        // fails: that clipboard stores text only (#1217).
         let (width, height, pixels) = mailcraft_ui_egui::picture_rgba(bytes).ok_or("the picture can't be copied")?;
         let data = arboard::ImageData { width, height, bytes: std::borrow::Cow::Owned(pixels) };
         let r = self.with(|b| b.set_image(data));

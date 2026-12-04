@@ -4448,6 +4448,11 @@ msgstr "リンク アドレスのコピー"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Copy Picture"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Selected Text"
 msgstr "選択したテキストのコピー"
@@ -10573,7 +10578,7 @@ msgid "Merged PRs"
 msgstr "マージされた PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "メッセージ"
@@ -15988,6 +15993,11 @@ msgstr "メッセージに名前を付けて保存…"
 msgid "Save Message File As"
 msgstr "メッセージ ファイルに名前を付けて保存"
 
+#. command label
+#: crates/engine/src/cmd/save_picture.rs crates/ui-egui/src/lib.rs
+msgid "Save Picture As…"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19070,6 +19080,11 @@ msgid "That paste was just made, so nothing was pasted again"
 msgstr "貼り付けたばかりのため、もう一度は貼り付けませんでした"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+msgid "That picture can't be copied"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "That printer can't be printed to."
@@ -21658,6 +21673,12 @@ msgstr "このビルドはメール サーバーに接続できません。Excha
 #, fuzzy
 msgid "This build can't connect to mail servers. Use the desktop app, or bring mail in with File › Import."
 msgstr "このビルドはメール サーバーに接続できません。デスクトップ アプリを使うか、ファイル › インポートでメールを取り込んでください。"
+
+#. interface
+#: crates/ui-egui/src/reading/select.rs crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This build can't copy a picture"
+msgstr "このビルドは画像をコピーできません"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -26472,7 +26493,7 @@ msgid "select a conversation in conversation view first"
 msgstr "先にスレッド表示でスレッドを選択してください"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "先にメッセージを選択してください"
@@ -26656,7 +26677,7 @@ msgid "that event doesn't repeat"
 msgstr "そのイベントは繰り返されません"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/save_picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "that is not a picture that can be shown"
 msgstr "表示できる画像ではありません"
@@ -27297,6 +27318,11 @@ msgstr "メッセージに保存できる添付ファイルがありません"
 msgid "the message has no recipients"
 msgstr "メッセージに受信者がいません"
 
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+msgid "the message has no such picture"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
 #, fuzzy
@@ -27370,10 +27396,15 @@ msgid "the picture could not be read"
 msgstr "画像を読み取れませんでした"
 
 #. what a command says
-#: crates/mobile/src/message.rs
+#: crates/engine/src/cmd/save_picture.rs crates/mobile/src/message.rs
 #, fuzzy
 msgid "the picture is too large"
 msgstr "画像が大きすぎます"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+msgid "the picture isn't kept here, and nothing is downloaded"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/rich/find.rs
