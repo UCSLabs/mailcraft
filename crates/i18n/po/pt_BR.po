@@ -491,8 +491,9 @@ msgstr "60 minutos"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "<- Remove"
-msgstr ""
+msgstr "<- Remover"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -1132,15 +1133,19 @@ msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Add\n"
 "Columns"
 msgstr ""
+"Adicionar\n"
+"Colunas"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add ->"
-msgstr ""
+msgstr "Adicionar ->"
 
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
@@ -1156,8 +1161,9 @@ msgstr "Adicionar Calendário"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add Columns…"
-msgstr ""
+msgstr "Adicionar Colunas…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2802,11 +2808,6 @@ msgid "Availability only: when you are free or busy"
 msgstr "Somente disponibilidade: quando você está livre ou ocupado"
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Available columns:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Available formats:"
@@ -4203,6 +4204,18 @@ msgstr "Cor"
 #, fuzzy
 msgid "Columns"
 msgstr "Colunas"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "Colunas não exibidas:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "Colunas exibidas, da esquerda para a direita:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -15174,8 +15187,9 @@ msgstr "Remover Caixa de Correio Compartilhada"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Remove This Column"
-msgstr ""
+msgstr "Remover Esta Coluna"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17347,8 +17361,9 @@ msgstr "Mostrar Calendário"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Show Columns"
-msgstr ""
+msgstr "Mostrar Colunas"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17623,11 +17638,6 @@ msgstr "Mostrar a imagem no tamanho original"
 #, fuzzy
 msgid "Show the whole original"
 msgstr "Mostrar o original completo"
-
-#. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Show these columns in this order:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -20248,6 +20258,18 @@ msgstr "A mensagem é grande demais para baixar no telefone."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "A mensagem não está mais lá"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "A lista de mensagens é estreita demais para todas estas colunas, então mantém suas linhas habituais até ficar mais larga."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "A lista de mensagens é estreita demais para todas estas colunas, então mantém suas linhas habituais. Deixe-a mais larga, ou mova o painel de leitura para baixo ou desative-o."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs

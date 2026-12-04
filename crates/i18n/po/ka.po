@@ -491,8 +491,9 @@ msgstr "60 წუთი"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "<- Remove"
-msgstr ""
+msgstr "<- წაშლა"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -1132,15 +1133,19 @@ msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Add\n"
 "Columns"
 msgstr ""
+"სვეტების\n"
+"დამატება"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add ->"
-msgstr ""
+msgstr "დამატება ->"
 
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
@@ -1156,8 +1161,9 @@ msgstr "კალენდრის დამატება"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add Columns…"
-msgstr ""
+msgstr "სვეტების დამატება…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2802,11 +2808,6 @@ msgid "Availability only: when you are free or busy"
 msgstr "მხოლოდ ხელმისაწვდომობა: როდის ხართ თავისუფალი ან დაკავებული"
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Available columns:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Available formats:"
@@ -4203,6 +4204,18 @@ msgstr "ფერი"
 #, fuzzy
 msgid "Columns"
 msgstr "სვეტები"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "დამალული სვეტები:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "ნაჩვენები სვეტები, მარცხნიდან მარჯვნივ:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -15176,8 +15189,9 @@ msgstr "საერთო საფოსტო ყუთის წაშლა
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Remove This Column"
-msgstr ""
+msgstr "ამ სვეტის წაშლა"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17349,8 +17363,9 @@ msgstr "კალენდრის ჩვენება"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Show Columns"
-msgstr ""
+msgstr "სვეტების ჩვენება"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17625,11 +17640,6 @@ msgstr "სურათის ჩვენება რეალური ზო
 #, fuzzy
 msgid "Show the whole original"
 msgstr "მთელი საწყისი წერილის ჩვენება"
-
-#. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Show these columns in this order:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -20250,6 +20260,18 @@ msgstr "წერილი ზედმეტად დიდია ტელე
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "წერილი აღარ არსებობს"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "შეტყობინებების სია ამ ყველა სვეტისთვის ზედმეტად ვიწროა, ამიტომ ჩვეულებრივ სტრიქონებს აჩვენებს, სანამ არ გაფართოვდება."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "შეტყობინებების სია ამ ყველა სვეტისთვის ზედმეტად ვიწროა, ამიტომ ჩვეულებრივ სტრიქონებს აჩვენებს. გააფართოვეთ ის, ან კითხვის პანელი ქვემოთ გადაიტანეთ ან გამორთეთ."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs

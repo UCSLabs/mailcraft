@@ -1342,7 +1342,7 @@ fn view_of_any(app: &MailApp) -> Tab {
             vec![
                 Item::big_menu("arrangeBy", "sort", "Arrange\nBy", "Arrange By", Menu::ArrangeBy).at(2, 2),
                 Item::big("reverseSort", "Reverse\nSort", "view.reverseSort", no()).at(2, 3),
-                Item::big("sort", "Add\nColumns", "ui.dialog", json!({"name": "showColumns"})).key("view.addColumns").at(2, 4),
+                Item::big("addColumns", "Add\nColumns", "ui.dialog", json!({"name": "showColumns"})).key("view.addColumns").at(2, 4),
             ],
         ),
         g("Search", vec![Item::big_menu("recentSearches", "recentSearches", "Recent\nSearches", "Recent Searches", Menu::RecentSearches).at(2, 4)]),

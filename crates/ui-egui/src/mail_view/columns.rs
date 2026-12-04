@@ -178,7 +178,8 @@ pub(super) fn header(app: &mut MailApp, ui: &mut Ui, room: f32, lane: f32) {
     if let Some((column, at)) = dragging.and_then(|(i, at)| Some((cells.get(i)?.0, at))) {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("column_drag")));
         if off(at) && column != Column::Subject {
-            p.text(at, Align2::CENTER_CENTER, "✕", semibold(22.0), t.red);
+            // The close icon, beside the pointer rather than under it, and large enough to read.
+            icons::paint(&p, Rect::from_center_size(at + vec2(24.0, 0.0), vec2(28.0, 28.0)), "close", t.red, t.accent);
         } else {
             let x = match place(&cells, at.x) {
                 Some(j) => cells.get(j).map(|c| c.1.min.x).or_else(|| cells.last().map(|c| c.1.max.x)).unwrap_or(rect.min.x + LEFT),
@@ -336,6 +337,9 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
 /// ones shown in their order on the right, with Add, Remove, Move Up and Move Down between.
 /// Nothing changes until OK, which also turns the columns on.
 pub struct Chooser {
+    /// The columns as they were when the dialog opened, so that OK applies only what was changed
+    /// here to the columns as they are then (an agent may have changed them meanwhile).
+    base: Vec<Column>,
     shown: Vec<ColumnSpec>,
     /// The column picked in either list.
     available: Option<Column>,
@@ -349,7 +353,20 @@ impl Chooser {
     pub(crate) fn new(app: &MailApp) -> Chooser {
         let mut columns = app.session.prefs.columns.clone();
         columns.sanitize();
-        Chooser { shown: columns.items, available: None, picked: None, error: String::new() }
+        Chooser { base: columns.items.iter().map(|s| s.column).collect(), shown: columns.items, available: None, picked: None, error: String::new() }
+    }
+
+    /// What OK would make the columns, from the current ones; None when nothing was changed here.
+    fn result(&self, current: &Columns) -> Option<Columns> {
+        let shown: Vec<Column> = self.shown.iter().map(|s| s.column).collect();
+        if shown == self.base {
+            return None;
+        }
+        let mut current = current.clone();
+        current.sanitize();
+        let mut next = Columns { enabled: true, items: merged(&self.base, &self.shown, &current.items) };
+        next.sanitize();
+        Some(next)
     }
 
     /// The dialog's content; `true` when it is done with.
@@ -384,7 +401,7 @@ impl Chooser {
         let shown: Vec<Column> = self.shown.iter().map(|s| s.column).collect();
         let at = self.picked.and_then(|c| shown.iter().position(|s| *s == c));
         ui.horizontal_top(|ui| {
-            list(ui, tl!("Available columns:"), &rest, &mut self.available, "columnAvailable", app);
+            list(ui, tl!("Columns not shown:"), &rest, &mut self.available, "columnAvailable", app);
             ui.vertical(|ui| {
                 ui.add_space(90.0);
                 let r = ui.add_enabled(self.available.is_some(), egui::Button::new(tl!("Add ->")).min_size(vec2(90.0, 24.0)));
@@ -396,7 +413,7 @@ impl Chooser {
                 remove = r.clicked();
             });
             ui.vertical(|ui| {
-                list(ui, tl!("Show these columns in this order:"), &shown, &mut self.picked, "columnShown", app);
+                list(ui, tl!("Columns shown, from left to right:"), &shown, &mut self.picked, "columnShown", app);
                 ui.horizontal(|ui| {
                     let r = ui.add_enabled(at.is_some_and(|i| i > 0), egui::Button::new(tl!("Move Up")));
                     app.hit.add("columnsUp", 0, r.rect);
@@ -424,18 +441,81 @@ impl Chooser {
         if down && let Some(i) = at.filter(|i| i + 1 < self.shown.len()) {
             self.shown.swap(i, i + 1);
         }
+        // The list falls back to its usual rows when it is too narrow for every column: say so
+        // here, from what OK would make the columns, before OK seems to do nothing.
+        let next = self.result(&app.session.prefs.columns);
+        if let Some((room, lane)) = app.list_room {
+            let would = next.clone().unwrap_or_else(|| Columns { enabled: true, ..app.session.prefs.columns.clone() });
+            if !fits(&would, room, lane) {
+                let text = if app.session.view.reading_pane == mailcraft_engine::Pane::Right {
+                    tl!(
+                        "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+                    )
+                } else {
+                    tl!("The message list is too narrow for all these columns, so it keeps its usual rows until it is wider.")
+                };
+                let r = ui.add(egui::Label::new(egui::RichText::new(text).color(t.text_dim)).wrap());
+                app.hit.add("columnsTooNarrow", 0, r.rect);
+            }
+        }
         if !self.error.is_empty() {
             ui.label(egui::RichText::new(self.error.as_str()).color(t.red));
         }
         let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"), true);
         if ok {
-            match app.run("view.columns", json!({"enabled": true, "items": self.shown})) {
+            let params = match next {
+                Some(next) => json!(next),
+                None => json!({"enabled": true}),
+            };
+            match app.run("view.columns", params) {
                 Ok(_) => return true,
                 Err(e) => self.error = e,
             }
         }
         cancel
     }
+}
+
+/// The columns after Show Columns' OK: what the dialog changed (`base` as it opened, `shown` as it
+/// is now) applied to `current`, the columns as they are at OK. Columns added or removed in the
+/// dialog come or go; any other column is as `current` has it, so one that an agent added or
+/// removed meanwhile stays so. The dialog's order wins only when it was changed there (Move Up,
+/// Move Down); otherwise `current`'s is kept. Widths are always `current`'s where it has the column.
+pub(crate) fn merged(base: &[Column], shown: &[ColumnSpec], current: &[ColumnSpec]) -> Vec<ColumnSpec> {
+    let in_current = |c: Column| current.iter().find(|s| s.column == c).cloned();
+    let shown_cols: Vec<Column> = shown.iter().map(|s| s.column).collect();
+    let added: Vec<Column> = shown_cols.iter().copied().filter(|c| !base.contains(c)).collect();
+    let removed: Vec<Column> = base.iter().copied().filter(|c| !shown_cols.contains(c)).collect();
+    // The order of the columns both had, as it opened and as it is now.
+    let kept_then: Vec<Column> = base.iter().copied().filter(|c| shown_cols.contains(c)).collect();
+    let kept_now: Vec<Column> = shown_cols.iter().copied().filter(|c| base.contains(c)).collect();
+    let spec = |c: Column| in_current(c).or_else(|| shown.iter().find(|s| s.column == c).cloned()).unwrap_or_else(|| ColumnSpec::new(c));
+    // `order` holds the columns in place; each of `rest`, in `from`'s order, goes after the nearest
+    // column before it in `from` that is already placed, else first.
+    let slot = |order: &mut Vec<Column>, rest: &[Column], from: &[Column]| {
+        for &c in rest {
+            if order.contains(&c) {
+                continue;
+            }
+            let before = from.iter().position(|f| *f == c).and_then(|i| from.get(..i)).and_then(|b| b.iter().rev().find(|p| order.contains(p)));
+            let at = before.and_then(|p| order.iter().position(|o| o == p)).map_or(0, |i| i + 1);
+            order.insert(at.min(order.len()), c);
+        }
+    };
+    let current_cols: Vec<Column> = current.iter().map(|s| s.column).collect();
+    let mut order: Vec<Column>;
+    if kept_now != kept_then {
+        // Reordered here: the dialog's order, without what went meanwhile, then what came meanwhile.
+        order = shown_cols.iter().copied().filter(|c| added.contains(c) || current_cols.contains(c)).collect();
+        let came: Vec<Column> = current_cols.iter().copied().filter(|c| !base.contains(c)).collect();
+        slot(&mut order, &came, &current_cols);
+    } else {
+        // Only added or removed here: the order as it is now, with the dialog's changes; a column
+        // added here goes where it was put here, even if it came meanwhile too.
+        order = current_cols.iter().copied().filter(|c| !removed.contains(c) && !added.contains(c)).collect();
+        slot(&mut order, &added, &shown_cols);
+    }
+    order.into_iter().map(spec).collect()
 }
 
 #[cfg(test)]

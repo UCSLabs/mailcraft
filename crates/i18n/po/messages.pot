@@ -2331,11 +2331,6 @@ msgid "Availability only: when you are free or busy"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Available columns:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Available formats:"
 msgstr ""
@@ -3494,6 +3489,16 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Columns"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+msgid "Columns not shown:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+msgid "Columns shown, from left to right:"
 msgstr ""
 
 #. interface
@@ -14602,11 +14607,6 @@ msgid "Show the whole original"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Show these columns in this order:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/reading/remote.rs
 msgid "Show this message's pictures, this once. Whoever sent it can then tell that you opened it."
 msgstr ""
@@ -16783,6 +16783,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 msgid "The message isn't there any more"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
 msgstr ""
 
 #. interface

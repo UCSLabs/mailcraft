@@ -494,8 +494,9 @@ msgstr "60 perc"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "<- Remove"
-msgstr ""
+msgstr "<- Eltávolítás"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -1135,15 +1136,19 @@ msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Add\n"
 "Columns"
 msgstr ""
+"Oszlopok\n"
+"hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add ->"
-msgstr ""
+msgstr "Hozzáadás ->"
 
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
@@ -1159,8 +1164,9 @@ msgstr "Naptár hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add Columns…"
-msgstr ""
+msgstr "Oszlopok hozzáadása…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2801,11 +2807,6 @@ msgid "Availability only: when you are free or busy"
 msgstr "Csak akkor érhető el: ha szabad vagy elfoglalt"
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Available columns:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Available formats:"
@@ -4200,6 +4201,18 @@ msgstr "Szín"
 #, fuzzy
 msgid "Columns"
 msgstr "Oszlopok"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "Nem látható oszlopok:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "Látható oszlopok, balról jobbra:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -15149,8 +15162,9 @@ msgstr "Megosztott postafiók eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Remove This Column"
-msgstr ""
+msgstr "Oszlop eltávolítása"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17316,8 +17330,9 @@ msgstr "Naptár megjelenítése"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Show Columns"
-msgstr ""
+msgstr "Oszlopok megjelenítése"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17592,11 +17607,6 @@ msgstr "A kép megjelenítése a saját méretében"
 #, fuzzy
 msgid "Show the whole original"
 msgstr "A teljes eredeti megjelenítése"
-
-#. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Show these columns in this order:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -20217,6 +20227,18 @@ msgstr "Az üzenet túl nagy ahhoz, hogy a telefonon letölthető legyen."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "Az üzenet már nincs ott."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "Az üzenetlista túl keskeny ezekhez az oszlopokhoz, ezért a szokásos sorait mutatja, amíg szélesebb nem lesz."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "Az üzenetlista túl keskeny ezekhez az oszlopokhoz, ezért a szokásos sorait mutatja. Tegye szélesebbé, vagy helyezze az olvasóablakot alulra, illetve kapcsolja ki."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs

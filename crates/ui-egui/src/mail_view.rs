@@ -612,6 +612,7 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     // width, so that the heading and every row agree.
     let room = ui.available_width();
     let lane = lane_width(app);
+    app.list_room = Some((room, lane));
     let in_columns = app.session.prefs.columns.enabled && columns::fits(&app.session.prefs.columns, room, lane);
     if in_columns {
         columns::header(app, ui, room, lane);

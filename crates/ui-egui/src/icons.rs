@@ -955,6 +955,14 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line(&[(14.0, 3.5), (14.0, 16.5)]);
             pen.head(14.0, 16.5, 90.0, 2.75, c);
         }
+        // Add Columns (#344): a list with a heading row over its columns, and the "new" plus.
+        "addColumns" => {
+            pen.cut_box(2.5, 3.5, 17.5, 16.5, c);
+            pen.line_c(&[(2.5, 7.5), (17.5, 7.5)], c);
+            pen.line_c(&[(7.5, 3.5), (7.5, 16.5)], c);
+            pen.line_c(&[(12.5, 3.5), (12.5, 10.0)], c);
+            pen.new_plus();
+        }
         "previewLines" | "list" => {
             for y in [5.0, 10.0, 15.0] {
                 pen.fcircle(4.0, y, 1.0, c);
@@ -1452,6 +1460,7 @@ pub const NAMES: &[&str] = &[
     "ribbon",
     "sort",
     "reverseSort",
+    "addColumns",
     "previewLines",
     "list",
     "changeView",

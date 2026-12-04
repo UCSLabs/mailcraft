@@ -494,8 +494,9 @@ msgstr "60 Dakika"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "<- Remove"
-msgstr ""
+msgstr "<- Kaldır"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -1135,15 +1136,19 @@ msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid ""
 "Add\n"
 "Columns"
 msgstr ""
+"Sütun\n"
+"Ekle"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add ->"
-msgstr ""
+msgstr "Ekle ->"
 
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
@@ -1159,8 +1164,9 @@ msgstr "Takvim Ekle"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Add Columns…"
-msgstr ""
+msgstr "Sütun Ekle…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2805,11 +2811,6 @@ msgid "Availability only: when you are free or busy"
 msgstr "Yalnızca uygunluk durumu: uygun veya meşgul olduğunuz zamanlar"
 
 #. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Available columns:"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Available formats:"
@@ -4206,6 +4207,18 @@ msgstr "Renk"
 #, fuzzy
 msgid "Columns"
 msgstr "Sütunlar"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "Gösterilmeyen sütunlar:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "Gösterilen sütunlar, soldan sağa:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -15179,8 +15192,9 @@ msgstr "Paylaşılan Posta Kutusunu Kaldır"
 
 #. interface
 #: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
 msgid "Remove This Column"
-msgstr ""
+msgstr "Bu Sütunu Kaldır"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -17352,8 +17366,9 @@ msgstr "Takvimi Göster"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Show Columns"
-msgstr ""
+msgstr "Sütunları Göster"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17628,11 +17643,6 @@ msgstr "Resmi kendi boyutunda göster"
 #, fuzzy
 msgid "Show the whole original"
 msgstr "Orijinalinin tamamını göster"
-
-#. interface
-#: crates/ui-egui/src/mail_view/columns.rs
-msgid "Show these columns in this order:"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -20253,6 +20263,18 @@ msgstr "İleti telefona indirilemeyecek kadar büyük."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "İleti artık orada değil"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "İleti listesi bu sütunların tümü için çok dar, bu yüzden genişleyene kadar olağan satırlarını korur."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "İleti listesi bu sütunların tümü için çok dar, bu yüzden olağan satırlarını korur. Listeyi genişletin ya da okuma bölmesini alta taşıyın veya kapatın."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs

@@ -1915,6 +1915,9 @@ pub struct MailApp {
     pub(crate) input_trail: std::collections::VecDeque<String>,
     /// The message list should scroll to the selected row (after a keyboard move).
     pub(crate) reveal_selection: bool,
+    /// This frame's message list: the room it had and its scroll bar's lane, for Show Columns to
+    /// say when the columns chosen would not fit (#344). None while no list is drawn.
+    pub(crate) list_room: Option<(f32, f32)>,
     /// The list was rearranged (#1511): the scroll to the selected row puts it in the middle of
     /// the list, not at the nearest edge as for a move from the keyboard.
     pub(crate) reveal_centered: bool,
@@ -2370,6 +2373,7 @@ impl MailApp {
             signature_rename: None,
             input_trail: std::collections::VecDeque::new(),
             reveal_selection: false,
+            list_room: None,
             reveal_centered: false,
             drawn: None,
             list_page_rows: 10,
@@ -6442,6 +6446,7 @@ impl MailApp {
         }
         let t = theme::Tokens::get(&ctx);
         self.hit.clear();
+        self.list_room = None;
         // What was chosen in a text's menu, for a text of the main window, before anything reads
         // the input.
         let menus = text_menu::deliver(&ctx);
