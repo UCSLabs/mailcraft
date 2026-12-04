@@ -617,11 +617,19 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     // nothing at all changes nothing, the selection included. Lines left blank on purpose are
     // something. (What is looked at is what would be pasted, once cleaned of what a text never
     // keeps.)
+    // (Pictures a copy in the reading pane wrote into the HTML as `data:` addresses are kept, in a
+    // message or a signature, where they stood in the text: `pasted_pictures`.)
+    let mut kept_pictures = 0;
     let from_html = match html {
         _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
-            let rich = if !plain && s.signature_edit.is_none() {
+            let with_pictures = if plain { None } else { super::pasted_pictures::take(html) };
+            let rich = if let Some(found) = &with_pictures {
+                let (rich, kept) = super::pasted_pictures::read(s, found)?;
+                kept_pictures = kept;
+                rich
+            } else if !plain && s.signature_edit.is_none() {
                 mailcraft_mime_model::rich::from_html_for_compose(html)
             } else {
                 mailcraft_mime_model::rich::from_html(html)
@@ -644,7 +652,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.
-    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().contains("<img"));
+    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().matches("<img").count() > kept_pictures);
     if pictures && let Some(o) = out.as_object_mut() {
         o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
     }

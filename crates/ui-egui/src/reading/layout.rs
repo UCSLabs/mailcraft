@@ -216,6 +216,9 @@ pub struct TextItem {
     pub join: Join,
     /// What a copy that starts at its beginning writes in front of it: a list item's marker.
     pub lead: String,
+    /// The spans the text was made of, as the message gave them (their own colours and sizes, not
+    /// the pane's): a copy writes them as HTML, so that what it is pasted into keeps the look.
+    pub spans: Arc<[Span]>,
     /// Over one of the message's own pictures, painted as it is, whose colours aren't looked at:
     /// the colour of a thin edge round each letter, black or white, whichever stands further from
     /// the text's own, so that no picture can hide it (GHSA-xh67-66vf-wmp6: what the pane shows is
@@ -912,8 +915,17 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
         };
         begun = true;
         let halo = paper.picture.then(|| one_halo(&mut job, cx.t.text));
-        let item =
-            TextItem { job: Arc::new(job), anchor, links, paper: paper.fill, chars: u32::try_from(chars).unwrap_or(u32::MAX), join, lead, halo };
+        let item = TextItem {
+            job: Arc::new(job),
+            anchor,
+            links,
+            paper: paper.fill,
+            chars: u32::try_from(chars).unwrap_or(u32::MAX),
+            join,
+            lead,
+            spans: Arc::from(piece.as_slice()),
+            halo,
+        };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
         cx.stats.texts += 1;
@@ -982,7 +994,17 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
     };
     let rect = Rect::from_min_size(pos2(at_x, y), galley.size());
     // Not a text of the message: it is not selected, and a copy writes it with its item.
-    let number = TextItem { job: Arc::new(job), anchor: 0.0, links: Vec::new(), paper, chars: 0, join: Join::default(), lead: String::new(), halo };
+    let number = TextItem {
+        job: Arc::new(job),
+        anchor: 0.0,
+        links: Vec::new(),
+        paper,
+        chars: 0,
+        join: Join::default(),
+        lead: String::new(),
+        spans: Arc::from(Vec::<Span>::new()),
+        halo,
+    };
     cx.push(rect, ItemKind::Text(number));
 }
 
