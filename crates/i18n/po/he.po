@@ -12055,7 +12055,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "לא ניתן לפתוח מנהל קבצים להצגת התיקייה."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "לא נמצאו תיקיות מתאימות"
@@ -16357,7 +16357,7 @@ msgid "Search contacts"
 msgstr "חיפוש אנשי קשר"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "חיפוש תיקיות"
@@ -16411,7 +16411,7 @@ msgid "Searching the server…"
 msgstr "מחפש בשרת…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "מחפש…"
