@@ -1144,9 +1144,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
     let delete_rect = flag_target.translate(vec2(-(QUICK_TARGET.x + QUICK_GAP), 0.0));
     let flagged = m.flag == FlagStatus::Flagged;
+    // A completed message keeps its check mark under the pointer, and a click clears it rather
+    // than flagging it again (#2001).
+    let complete = m.flag == FlagStatus::Complete;
     let quick = over.then(|| {
         let delete = ui.interact(delete_rect, ui.scope_id().with(("msg_delete", key)), Sense::click()).on_hover_text(tl!("Delete"));
-        let flag = ui.interact(flag_target, ui.scope_id().with(("msg_flag", key)), Sense::click()).on_hover_text(if flagged {
+        let flag = ui.interact(flag_target, ui.scope_id().with(("msg_flag", key)), Sense::click()).on_hover_text(if flagged || complete {
             tl!("Clear flag")
         } else {
             tl!("Flag for follow-up")
@@ -1250,11 +1253,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         let count = if row.conversation() { row.size() } else { 1 };
         columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false);
         if let Some((delete, flag)) = &quick {
-            for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, "flag")] {
+            let flag_icon = if complete { "complete" } else { "flag" };
+            for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, flag_icon)] {
                 if resp.hovered() {
                     p.rect_filled(at, 4.0, t.pressed);
                 }
-                let ink = if icon == "flag" && flagged { t.icon } else { t.text_dim };
+                let ink = if icon != "delete" && (flagged || complete) { t.icon } else { t.text_dim };
                 icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, t.accent);
             }
         }
@@ -1304,7 +1308,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             return;
         }
         if flag.clicked() {
-            let _ = app.run("mail.toggleFlag", json!({"ids": [row.id]}));
+            let command = if complete { "mail.clearFlag" } else { "mail.toggleFlag" };
+            let _ = app.run(command, json!({"ids": [row.id]}));
         }
     }
     if let Some(arrow) = &arrow
@@ -1381,6 +1386,8 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     } = look;
     let (unread, overdue, one, line1, line2, flagged, flag_target, delete_rect, preview_lines, nothing_said, row_bottom, under) =
         (*unread, *overdue, *one, *line1, *line2, *flagged, *flag_target, *delete_rect, *preview_lines, *nothing_said, *row_bottom, *under);
+    // A completed message keeps its check mark under the pointer (#2001).
+    let complete = m.flag == FlagStatus::Complete;
     let t = Tokens::get(ui.ctx());
     let ink = |c: Color32| t.text_ink_on(c, under);
     let p = ui.painter();
@@ -1412,9 +1419,10 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
     if let Some((delete, flag)) = &quick {
-        for (resp, at, icon, color) in
-            [(delete, delete_rect, "delete", t.text_dim), (flag, flag_target, "flag", if flagged { t.icon } else { t.text_dim })]
-        {
+        for (resp, at, icon, color) in [
+            (delete, delete_rect, "delete", t.text_dim),
+            (flag, flag_target, if complete { "complete" } else { "flag" }, if flagged || complete { t.icon } else { t.text_dim }),
+        ] {
             if resp.hovered() {
                 p.rect_filled(at, 4.0, t.pressed);
             }
@@ -1727,6 +1735,8 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
 
 #[cfg(test)]
 mod account_stripe_tests;
+#[cfg(test)]
+mod complete_quick_tests;
 #[cfg(test)]
 mod density_tests;
 #[cfg(test)]
