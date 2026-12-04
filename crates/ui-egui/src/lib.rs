@@ -72,6 +72,8 @@ mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
 #[cfg(test)]
+mod keep_pictures_tests;
+#[cfg(test)]
 mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
@@ -659,6 +661,10 @@ pub struct Services {
     /// any download; this is only for saying how much is kept and for forgetting it. Absent
     /// where nothing is kept (the browser, the tests, the sample mailbox).
     pub picture_cache: Option<Box<dyn PictureCache>>,
+    /// Set by the window each frame to `true` when the owner turned off keeping downloaded
+    /// pictures (`UiState::keep_pictures`, #1346): the host then neither reads nor writes its
+    /// picture cache for `pictures` and `sender_images`.
+    pub pictures_memory_only: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Desktop: the picture of a sender, by their address, on a background thread, once the
     /// owner turned sender images on ([`sender_images`]): what Gravatar has for the address,
     /// else the icon favicon.im (or else Google) has for its domain, downloaded and kept like
@@ -1163,6 +1169,9 @@ pub struct UiState {
     /// in the message list, from Gravatar, favicon.im and Google. Off unless the owner turns it on:
     /// asking tells those services whose pictures are looked at.
     pub sender_images: bool,
+    /// Keep the pictures downloaded from the web on this computer's disk (#1346). On unless the
+    /// owner turns it off: then they live in memory only, are fetched again when next needed.
+    pub keep_pictures: bool,
     pub attachment_previews: bool,
     /// Attachment formats the owner chose to preview without a separate confirmation.
     #[serde(deserialize_with = "read_attachment_preview_without_warning", skip_serializing_if = "std::collections::BTreeSet::is_empty")]
@@ -1264,6 +1273,7 @@ impl Default for UiState {
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
+            keep_pictures: true,
             attachment_previews: false,
             attachment_preview_without_warning: Default::default(),
             collapsed_calendar_groups: Vec::new(),
@@ -1714,6 +1724,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.downloadPicturesAutomatically", "Download Pictures in Mail Automatically", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.downloadPicturesFromContacts", "Download Pictures in Mail from Contacts", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
+    (
+        "ui.keepPictures",
+        "Keep Downloaded Pictures on This Computer",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — on (the default): pictures from the web, and sender images, are kept on disk for up to 30 days; off: nothing is written to disk; held in memory only while the program runs, and fetched again when next needed, so their server may see more openings. What is already kept stays until Clear Downloaded Pictures"#,
+    ),
     (
         "ui.senderImages",
         "Show Sender Images",

@@ -1213,6 +1213,8 @@ fn services(
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
+    // The owner's "Keep downloaded pictures on this computer" (#1346): the cache's own switch.
+    let memory_only = kept_pictures.as_ref().map(|kept| kept.memory_only_switch()).unwrap_or_default();
     let busy_ctx = ctx.clone();
     let check_ctx = ctx.clone();
     let approval_ctx = ctx.clone();
@@ -1488,6 +1490,7 @@ fn services(
             let kept = images_kept.clone();
             background(&images_ctx, "sender image", move || sender_images::look_up(&address, kept.as_ref(), &wanted, mailcraft_net::pictures::fetch))
         })),
+        pictures_memory_only: memory_only,
         picture_cache: kept_pictures.map(|kept| Box::new(picture_cache::Kept(kept)) as Box<dyn mailcraft_ui_egui::PictureCache>),
         // When the people of a meeting are free and busy, while its Find a Time page is open.
         free_busy: Some(Box::new({
