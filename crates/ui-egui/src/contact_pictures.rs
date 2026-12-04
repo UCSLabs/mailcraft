@@ -10,11 +10,11 @@
 //! ([`images::decode`]), one picture a frame, once, and kept as a small texture for as long as the
 //! contact's picture stays the same; one that isn't a picture within the caps keeps the initials.
 //!
-//! Beside mail, a contact's face lends a message their trust, so it is shown as a sender's
-//! picture from the web is ([`crate::sender_images`]): for the sender only when the server that
-//! took the mail in vouches for them ([`crate::reading::remote::vouched`]), never for mail in Junk
-//! E-mail, and never for a contact an agent made or gave an address that the owner hasn't
-//! confirmed (`Contact::by_agent`). Whoever the owner's own mail went to is the owner's word.
+//! Beside mail it is shown as Outlook shows it: for whoever the mail is from or to that is one of
+//! the contacts, whatever the server said of the sender and whoever made the contact, but never
+//! for mail in Junk E-mail (or a folder under it), where a forged `From:` is most at home. Nothing
+//! is fetched for it, so it tells nobody anything. A sender's picture from the web keeps its own,
+//! stricter rules ([`crate::sender_images`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -153,15 +153,11 @@ pub fn contact_of(app: &mut MailApp, ctx: &egui::Context, address: &str) -> Opti
     app.contact_pictures.by_address.get(&key).copied()
 }
 
-/// The picture of the contact `who` is, beside the mail `m`: for its sender only when the server
-/// vouches for them, never in Junk E-mail, never for a contact an agent made unconfirmed.
+/// The picture of the contact `who` is, beside the mail `m`, as Outlook shows it: never in Junk
+/// E-mail.
 pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address) -> Option<egui::TextureHandle> {
     let id = contact_of(app, ctx, &who.email)?;
-    if app.session.mailbox.contact(id).is_none_or(|c| c.by_agent) || app.session.mailbox.in_junk(m.folder) {
-        return None;
-    }
-    let sender = key(&m.from.email).is_some_and(|from| key(&who.email).is_some_and(|w| w == from));
-    if sender && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+    if app.session.mailbox.in_junk(m.folder) {
         return None;
     }
     of_contact(app, ctx, id)

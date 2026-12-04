@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Contacts' own pictures: decoded once within the caps, shown in People and on the contact form,
-//! and beside mail only as a sender's picture may be.
+//! and beside mail as Outlook shows them, never in Junk E-mail.
 
 use mailcraft_engine::Session;
 use mailcraft_model::{AccountKind, Contact, ContactPicture, FolderKind, Labeled, Mailbox, Security, Server};
@@ -125,8 +125,10 @@ fn a_changed_or_removed_picture_is_made_again_or_let_go() {
 }
 
 #[test]
-fn beside_mail_only_as_a_senders_picture_may_be() {
+fn beside_mail_as_outlook_shows_it_but_never_in_junk() {
     let (mut mailbox, inbox, junk) = mailbox();
+    let account = mailbox.accounts[0].id;
+    let under_junk = mailbox.add_folder(account, Some(junk), "Later").unwrap();
     mailbox.add_contact(pictured("Ada", " Ada@Example.org ", png(4, 4)));
     let made_by_agent = mailbox.add_contact(pictured("Cy", "cy@example.org", png(4, 4)));
     mailbox.contact_mut(made_by_agent).unwrap().by_agent = true;
@@ -134,8 +136,9 @@ fn beside_mail_only_as_a_senders_picture_may_be() {
     let shown: Vec<Message> = [
         mail(inbox, "ada@example.org", true),
         mail(inbox, "ADA@example.org", false),
+        mail(inbox, "cy@example.org", false),
         mail(junk, "ada@example.org", true),
-        mail(inbox, "cy@example.org", true),
+        mail(under_junk, "ada@example.org", true),
         mail(inbox, "stranger@example.net", true),
     ]
     .into_iter()
@@ -147,13 +150,54 @@ fn beside_mail_only_as_a_senders_picture_may_be() {
     let mut app = app(mailbox);
     let ctx = egui::Context::default();
     let got = frames(&mut app, &ctx, 3, |app, ctx| shown.iter().map(|m| on_mail(app, ctx, m, &m.from).is_some()).collect::<Vec<_>>());
-    // Vouched for: shown. Not vouched for, in Junk E-mail, an agent's unconfirmed contact, a stranger: initials.
-    assert_eq!(got, Some(vec![true, false, false, false, false]));
-    // Whoever the owner's mail went to is the owner's word: no server needs to vouch for them.
+    // Vouched for or not, a contact an agent made too: shown. In Junk E-mail or a folder under
+    // it, and for a stranger: initials.
+    assert_eq!(got, Some(vec![true, true, true, false, false, false]));
+    // Whoever the owner's mail went to has theirs too.
     let mut sent = mail(inbox, "avery@lumen-works.example", false);
     sent.to = vec![Address::new("Ada", "ada@example.org")];
     let to = sent.to[0].clone();
     assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to).is_some()), Some(true));
+}
+
+#[test]
+fn a_contacts_picture_on_mail_leaves_the_sender_image_rules_as_they_are() {
+    // Sender images on, with a host that would answer every address with a picture.
+    let (mut mailbox, inbox, junk) = mailbox();
+    mailbox.add_contact(pictured("Ada", "ada@example.org", png(4, 4)));
+    mailbox.add_contact(Contact { display_name: "Bo".into(), emails: vec![Labeled::new("work", "bo@example.org")], ..Default::default() });
+    let shown: Vec<Message> = [mail(inbox, "ada@example.org", false), mail(inbox, "bo@example.org", false), mail(junk, "bo@example.org", true)]
+        .into_iter()
+        .map(|m| {
+            let id = mailbox.add_message(m).unwrap();
+            (**mailbox.messages.get(&id).unwrap()).clone()
+        })
+        .collect();
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let noted = asked.clone();
+    let services = Services {
+        sender_images: Some(Box::new(move |address: String, _| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            tx.send(Ok(png(4, 4))).unwrap();
+            noted.lock().unwrap().push(address);
+            rx
+        })),
+        ..Default::default()
+    };
+    let mut app = MailApp::new(Session::at(mailbox, NOW, 0), services);
+    app.ui.sender_images = true;
+    let ctx = egui::Context::default();
+    let looked = |app: &mut MailApp, ctx: &egui::Context| {
+        shown
+            .iter()
+            .map(|m| (on_mail(app, ctx, m, &m.from).is_some(), crate::sender_images::picture(app, ctx, m, &m.from).is_some()))
+            .collect::<Vec<_>>()
+    };
+    let got = frames(&mut app, &ctx, 4, looked);
+    // Ada's own picture is shown although the server didn't vouch for her; a picture from the web
+    // still needs its word, and is never asked for Junk E-mail: nobody was asked anything.
+    assert_eq!(got, Some(vec![(true, false), (false, false), (false, false)]));
+    assert!(asked.lock().unwrap().is_empty());
 }
 
 #[test]
