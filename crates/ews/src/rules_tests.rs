@@ -6,7 +6,7 @@
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::remote_rules::{RemoteRule, RuleOp, RuleOpKind, RuleResult, RulesUpload};
-use mailcraft_model::{Action, Condition, Importance};
+use mailcraft_model::{Action, Condition, Importance, RulePart};
 use proptest::prelude::*;
 
 use crate::soap::{MESSAGES, SOAP, TYPES};
@@ -65,7 +65,8 @@ pub(crate) fn read_rules(reply: &Reply) {
                 let _xml = e.write();
             }
             let _xml = crate::rules::rule_element(rule).map(|e| e.write());
-            let _xml = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
+            let _xml = read.edited(&rule.id, rule, &[], Some(true), None).map(|e| e.write());
+            let _xml = read.edited(&rule.id, rule, &[RulePart::Name, RulePart::Exceptions], None, Some(2)).map(|e| e.write());
         }
     }
     if let Some(update) = UpdateInboxRules::delete(OWNER, "x") {
@@ -229,13 +230,15 @@ fn known_rule_changed() -> RemoteRule {
 }
 
 #[test]
-fn a_rule_changed_whole_goes_back_and_reads_as_it_was_changed() {
+fn a_rule_changed_in_every_part_goes_back_and_reads_as_it_was_changed() {
     let standin = mailbox();
     let body = known_rule_changed();
-    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(body.clone()), edit: 4, ..Default::default() }];
+    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(body.clone()), ..Default::default() }];
     let run = job(&standin, ops, false);
     let [done] = run.uploaded.outcomes.as_slice() else { panic!("{:?}", run.uploaded.outcomes) };
-    assert_eq!((done.result, done.edit, done.id.as_str()), (RuleResult::Done, 4, "dCsAAABjzvB="));
+    assert_eq!((done.result, done.id.as_str()), (RuleResult::Done, "dCsAAABjzvB="));
+    // What went is given back, for the engine to take as the server's.
+    assert_eq!(done.body.as_ref().map(|b| b.name.as_str()), Some(body.name.as_str()));
     // Read again, it is as it was changed, under its own id, still switched off and second.
     let download = run.download.unwrap();
     let back = download.rules.iter().find(|r| r.id == "dCsAAABjzvB=").unwrap();
@@ -258,14 +261,7 @@ fn a_rule_changed_whole_goes_back_and_reads_as_it_was_changed() {
 #[test]
 fn a_change_of_one_rule_leaves_an_outlook_rule_byte_for_byte_as_it_was() {
     let standin = mailbox();
-    let ops = vec![RuleOp {
-        kind: RuleOpKind::Update,
-        rule: 11,
-        id: "dCsAAABjzvB=".into(),
-        body: Some(known_rule_changed()),
-        edit: 1,
-        ..Default::default()
-    }];
+    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(known_rule_changed()), ..Default::default() }];
     let run = job(&standin, ops, false);
     assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
     let state = standin.state();
@@ -274,13 +270,13 @@ fn a_change_of_one_rule_leaves_an_outlook_rule_byte_for_byte_as_it_was() {
 }
 
 #[test]
-fn a_rule_with_parts_not_known_here_or_that_can_t_be_changed_is_never_changed_whole() {
+fn a_rule_with_parts_not_known_here_or_that_can_t_be_changed_is_never_rewritten() {
     // The Outlook rule, with parts MailCraft has no name for: what it would lose is said.
     let standin = mailbox();
     let mut body = known_rule_changed();
     body.name = "Board papers, changed".into();
     let edit = |id: &str, body: &RemoteRule| {
-        vec![RuleOp { kind: RuleOpKind::Update, rule: 10, id: id.into(), body: Some(body.clone()), edit: 1, ..Default::default() }]
+        vec![RuleOp { kind: RuleOpKind::Update, rule: 10, id: id.into(), body: Some(body.clone()), ..Default::default() }]
     };
     let run = job(&standin, edit("dCsAAABjzvA=", &body), false);
     assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Refused);
@@ -310,6 +306,94 @@ fn a_rule_with_parts_not_known_here_or_that_can_t_be_changed_is_never_changed_wh
     standin.state().rules.outlook_copy = true;
     let run = job(&standin, edit("dCsAAABjzvB=", &known_rule_changed()), false);
     assert!(run.outlook_copy && run.uploaded.outcomes.is_empty());
+    assert!(standin.state().writes.is_empty());
+}
+
+fn change(parts: Vec<RulePart>, body: RemoteRule) -> Vec<RuleOp> {
+    vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(body), parts, ..Default::default() }]
+}
+
+#[test]
+fn a_change_of_one_part_writes_the_server_s_copy_with_that_part_alone_changed() {
+    // The name alone: every other part goes back byte for byte as the server gave it, even where
+    // the body sent says otherwise (it is what MailCraft had, which the server may have changed).
+    let standin = mailbox();
+    let body = RemoteRule { name: "Newsletters, renamed".into(), actions: vec![Action::Delete], ..known_rule_changed() };
+    let run = job(&standin, change(vec![RulePart::Name], body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
+    assert_eq!(run.uploaded.outcomes[0].parts, vec![RulePart::Name]);
+    let expected = crate::standin_rules::canonical(&KNOWN_RULE.replace(">Newsletters<", ">Newsletters, renamed<"));
+    assert!(!expected.is_empty());
+    assert_eq!(standin.state().rules.rules[1].inner, expected);
+    // The actions alone: the name, conditions and exceptions as they were.
+    let standin = mailbox();
+    let body = RemoteRule { name: "Not sent".into(), actions: vec![Action::MarkRead], move_to: INBOX_CHILD.into(), ..known_rule_changed() };
+    let run = job(&standin, change(vec![RulePart::Actions], body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
+    let inner = standin.state().rules.rules[1].inner.clone();
+    let had = crate::standin_rules::canonical(KNOWN_RULE);
+    let until_actions = &had[..had.find("<t:Actions>").unwrap()];
+    assert!(inner.starts_with(until_actions), "{inner}");
+    assert!(inner.contains("<t:MarkAsRead>true</t:MarkAsRead><t:MoveToFolder>") && !inner.contains("AssignCategories"), "{inner}");
+    assert!(!inner.contains("Not sent") && !inner.contains("weekly"), "{inner}");
+    // The exceptions taken away: the server's go, the rest stays.
+    let standin = mailbox();
+    let body = RemoteRule { exceptions: Vec::new(), ..known_rule_changed() };
+    let run = job(&standin, change(vec![RulePart::Exceptions], body), false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
+    let expected = crate::standin_rules::canonical(
+        &KNOWN_RULE.replace("<t:Exceptions><t:ContainsBodyStrings><t:String>urgent</t:String></t:ContainsBodyStrings></t:Exceptions>", ""),
+    );
+    assert_eq!(standin.state().rules.rules[1].inner, expected);
+}
+
+#[test]
+fn a_switch_and_a_move_go_with_a_change_of_parts_in_one_operation() {
+    let standin = mailbox();
+    let body = RemoteRule { name: "Newsletters, on".into(), ..known_rule_changed() };
+    let mut ops = change(vec![RulePart::Name], body);
+    ops[0].enabled = Some(true);
+    ops[0].sequence = Some(1);
+    let run = job(&standin, ops, false);
+    let done = &run.uploaded.outcomes[0];
+    assert_eq!((done.result, done.enabled, done.sequence), (RuleResult::Done, Some(true), Some(1)), "{done:?}");
+    let expected = crate::standin_rules::canonical(
+        &KNOWN_RULE
+            .replace(">Newsletters<", ">Newsletters, on<")
+            .replace("<t:Priority>2</t:Priority><t:IsEnabled>false</t:IsEnabled>", "<t:Priority>1</t:Priority><t:IsEnabled>true</t:IsEnabled>"),
+    );
+    assert_eq!(standin.state().rules.rules[1].inner, expected);
+    assert_eq!(standin.state().writes.iter().filter(|w| *w == "UpdateInboxRules").count(), 1);
+}
+
+#[test]
+fn a_part_the_server_s_rules_can_t_hold_is_refused_and_given_back() {
+    for (parts, body) in [
+        (vec![RulePart::Conditions], RemoteRule { conditions: Vec::new(), ..known_rule_changed() }),
+        (vec![RulePart::Actions], RemoteRule { actions: vec![Action::Flag], ..known_rule_changed() }),
+        (vec![RulePart::Actions], RemoteRule { actions: Vec::new(), move_to: String::new(), ..known_rule_changed() }),
+    ] {
+        let standin = mailbox();
+        let run = job(&standin, change(parts.clone(), body), false);
+        let refused = &run.uploaded.outcomes[0];
+        assert_eq!(refused.result, RuleResult::Refused, "{parts:?}");
+        // (Given back as it went: the engine puts that part back as the server has it.)
+        assert!(refused.body.is_some() && refused.parts == parts, "{refused:?}");
+        assert!(standin.state().writes.is_empty(), "{parts:?}");
+    }
+    // A part not named isn't looked at: the flag that couldn't go isn't sent.
+    let standin = mailbox();
+    let body = RemoteRule { name: "Renamed".into(), actions: vec![Action::Flag], ..known_rule_changed() };
+    assert_eq!(job(&standin, change(vec![RulePart::Name], body), false).uploaded.outcomes[0].result, RuleResult::Done);
+}
+
+#[test]
+fn a_change_of_a_rule_gone_from_the_server_is_gone() {
+    let standin = mailbox();
+    let mut ops = change(vec![RulePart::Name], known_rule_changed());
+    ops[0].id = "dCsAAABgone=".into();
+    let run = job(&standin, ops, false);
+    assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Gone);
     assert!(standin.state().writes.is_empty());
 }
 
@@ -368,7 +452,14 @@ fn a_person_named_by_directory_name_goes_back_as_the_server_gave_it() {
         let mut body = read.rules.iter().find(|r| r.id == "dCsAAABjzvD=").cloned().unwrap();
         body.name = "From Ada, read".into();
         body.actions = vec![Action::MarkRead];
-        let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 12, id: "dCsAAABjzvD=".into(), body: Some(body), edit: 1, ..Default::default() }];
+        let ops = vec![RuleOp {
+            kind: RuleOpKind::Update,
+            rule: 12,
+            id: "dCsAAABjzvD=".into(),
+            body: Some(body),
+            parts: vec![RulePart::Name, RulePart::Actions],
+            ..Default::default()
+        }];
         let run = job(&standin, ops, false);
         assert_eq!(run.uploaded.outcomes[0].result, RuleResult::Done, "{:?}", run.uploaded.outcomes);
         let inner = standin.state().rules.rules[2].inner.clone();
@@ -380,14 +471,8 @@ fn a_person_named_by_directory_name_goes_back_as_the_server_gave_it() {
         assert!(inner.contains("ChangeKey=\"AQAAAA==\""), "{inner}");
         // A change of another rule leaves it byte for byte as it is.
         let before = standin.state().rules.rules[2].clone();
-        let ops = vec![RuleOp {
-            kind: RuleOpKind::Update,
-            rule: 11,
-            id: "dCsAAABjzvB=".into(),
-            body: Some(known_rule_changed()),
-            edit: 1,
-            ..Default::default()
-        }];
+        let ops =
+            vec![RuleOp { kind: RuleOpKind::Update, rule: 11, id: "dCsAAABjzvB=".into(), body: Some(known_rule_changed()), ..Default::default() }];
         assert_eq!(job(&standin, ops, false).uploaded.outcomes[0].result, RuleResult::Done);
         assert_eq!(standin.state().rules.rules[2], before);
         assert_eq!(standin.state().rules.rules[0], StoredRule { id: "dCsAAABjzvA=".into(), inner: OUTLOOK_RULE.into() });
@@ -400,7 +485,14 @@ fn a_person_named_by_directory_name_goes_back_as_the_server_gave_it() {
         move_to: INBOX_CHILD.into(),
         ..Default::default()
     };
-    let ops = vec![RuleOp { kind: RuleOpKind::Update, rule: 12, id: "dCsAAABjzvD=".into(), body: Some(body), edit: 1, ..Default::default() }];
+    let ops = vec![RuleOp {
+        kind: RuleOpKind::Update,
+        rule: 12,
+        id: "dCsAAABjzvD=".into(),
+        body: Some(body),
+        parts: vec![RulePart::Name, RulePart::Conditions],
+        ..Default::default()
+    }];
     assert_eq!(job(&standin, ops, false).uploaded.outcomes[0].result, RuleResult::Done);
     let inner = standin.state().rules.rules[2].inner.clone();
     assert!(inner.contains(&format!("<t:EmailAddress>{DN}</t:EmailAddress><t:RoutingType>EX</t:RoutingType>")), "{inner}");

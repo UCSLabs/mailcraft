@@ -50,7 +50,8 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
                 let names: Vec<(String, String)> = read.directory_names().into_iter().map(|dn| (dn, "ada@example.org".to_string())).collect();
                 read.resolved(&names);
                 for rule in &read.rules {
-                    let _ = read.edited(&rule.id, rule, Some(true), None).map(|e| e.write());
+                    let _ = read.edited(&rule.id, rule, &[], Some(true), None).map(|e| e.write());
+                    let _ = read.edited(&rule.id, rule, &[mailcraft_model::RulePart::Name], None, Some(2)).map(|e| e.write());
                     if let Some(element) = read.patched(&rule.id, Some(false), Some(2)) {
                         let _ = element.write();
                     }

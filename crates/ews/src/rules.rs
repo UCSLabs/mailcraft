@@ -18,9 +18,11 @@
 //! server's own copy of the rule, read just before, with only `IsEnabled` or `Priority` changed
 //! and everything else written back as the server gave it ([`ServerRules::patched`]): a rule made
 //! in Outlook keeps its parts, known here or not. A change of the rule's name, conditions,
-//! exceptions or actions is made on that copy too ([`ServerRules::edited`]), only of a rule every
-//! part of which is known here and that the service may change; what the change leaves as it was
-//! goes back as the server gave it. One that couldn't be read whole is never written back.
+//! exceptions or actions goes part by part, as for a Microsoft account (the engine's
+//! [`RuleOp::parts`]), and is made on that copy too ([`ServerRules::edited`]): only the parts it
+//! names are written anew, only of a rule every part of which is known here and that the service
+//! may change; every other part goes back as the server gave it. One that couldn't be read whole
+//! is never written back.
 //!
 //! **Outlook's own copy.** A mailbox Outlook has kept rules in may hold them a second time, in a
 //! form of Outlook's own (`OutlookRuleBlobExists`). The service changes rules only if that copy is
@@ -38,7 +40,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::remote_rules::{
     MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded,
 };
-use mailcraft_model::{Action, Condition, Importance, Sensitivity};
+use mailcraft_model::{Action, Condition, Importance, RulePart, Sensitivity};
 
 use crate::client::Client;
 use crate::error::{Error, ResponseClass, ResponseCode};
@@ -115,16 +117,24 @@ impl ServerRules {
         Some(element)
     }
 
-    /// The rule `id` as the server has it, changed whole into `body` (its name, conditions,
-    /// exceptions, actions and whether the rules after it run), with `enabled` and `priority`
-    /// changed where given: the element for a `SetRuleOperation` (#2110). It is written on the
-    /// server's own copy: the rule's id, and each condition, exception and move or copy that the
-    /// change leaves as it was, go back as the server gave them (a person's name beside an address,
-    /// a folder's change key). Refused, with why, for a rule the server doesn't have, one with a
-    /// part this version doesn't know or that the service may not change (writing it whole would
-    /// lose what isn't known here), one that couldn't be read whole, and a change that is no rule
-    /// the server could have.
-    pub fn edited(&self, id: &str, body: &RemoteRule, enabled: Option<bool>, priority: Option<i32>) -> Result<Element, &'static str> {
+    /// The rule `id` as the server has it, with the parts of it that `parts` names taken from
+    /// `body` (its name, conditions, exceptions, or actions with whether the rules after it run;
+    /// none named: all four), and `enabled` and `priority` changed where given: the element for a
+    /// `SetRuleOperation`, which replaces the rule whole (#2110). It is written on the server's own
+    /// copy: the rule's id and every part the change doesn't name go back as the server gave them,
+    /// and so does each condition, exception and move or copy of a part it names that is the same
+    /// there (a person's name beside an address, a folder's change key). Refused, with why, for a
+    /// rule the server doesn't have, one with a part this version doesn't know or that the service
+    /// may not change (writing it whole could lose what isn't known here), one that couldn't be
+    /// read whole, and a part that is none the server's rules could have.
+    pub fn edited(
+        &self,
+        id: &str,
+        body: &RemoteRule,
+        parts: &[RulePart],
+        enabled: Option<bool>,
+        priority: Option<i32>,
+    ) -> Result<Element, &'static str> {
         let (_, node) = self.raw.iter().find(|(had, _)| had == id).ok_or(NOT_WHOLE)?;
         let rule = self.rules.iter().find(|r| r.id == id).ok_or(NOT_WHOLE)?;
         if rule.read_only || node.child_in(TYPES, "IsNotSupported").is_some_and(|n| is_true(&n.text)) {
@@ -133,34 +143,57 @@ impl ServerRules {
         if !rule.unknown.is_empty() {
             return Err("the server's copy of this rule has parts MailCraft doesn't know, which writing it whole would lose");
         }
-        whole(body)?;
-        let conditions = predicate_list(&body.conditions, false)?;
-        let exceptions = predicate_list(&body.exceptions, true)?;
-        let part = |name: &str| node.child_in(TYPES, name);
-        let actions = actions_element(body, part("Actions"))?;
+        if !body.unknown.is_empty() {
+            return Err("a rule with parts this version doesn't know isn't rewritten");
+        }
         // Every part of the server's copy has its place in what is written back.
         if node.children.iter().any(|c| *c.namespace != *TYPES || !RULE_PARTS.contains(&c.name.as_str())) {
             return Err(NOT_WHOLE);
         }
-        let back = |name: &str| part(name).and_then(|n| written_back(n, 0)).ok_or(NOT_WHOLE);
+        let changes = |part: RulePart| parts.is_empty() || parts.contains(&part);
+        let part = |name: &str| node.child_in(TYPES, name);
+        // A part as the server gave it: none when its copy has none, refused when it wasn't read whole.
+        let kept = |name: &str| part(name).map(|n| written_back(n, 0).ok_or(NOT_WHOLE)).transpose();
+        let name = if changes(RulePart::Name) { Some(Element::new("t:DisplayName").text(&body.name)) } else { kept("DisplayName")? };
         let priority = match priority {
-            Some(p) => Element::new("t:Priority").text(&p.max(1).to_string()),
-            None => back("Priority")?,
+            Some(p) => Some(Element::new("t:Priority").text(&p.max(1).to_string())),
+            None => kept("Priority")?,
         };
         let enabled = match enabled {
-            Some(on) => Element::new("t:IsEnabled").text(if on { "true" } else { "false" }),
-            None => back("IsEnabled")?,
+            Some(on) => Some(Element::new("t:IsEnabled").text(if on { "true" } else { "false" })),
+            None => kept("IsEnabled")?,
         };
-        let mut element = Element::new("t:Rule")
-            .child(back("RuleId")?)
-            .child(Element::new("t:DisplayName").text(&body.name))
-            .child(priority)
-            .child(enabled)
-            .child(kept_predicates("t:Conditions", part("Conditions"), &conditions, &self.names)?);
-        if !exceptions.is_empty() {
-            element = element.child(kept_predicates("t:Exceptions", part("Exceptions"), &exceptions, &self.names)?);
+        let conditions = if changes(RulePart::Conditions) {
+            if body.conditions.is_empty() {
+                // On the server it would act on every message.
+                return Err("a rule without conditions isn't made on the server");
+            }
+            let list = predicate_list(&body.conditions, false)?;
+            Some(kept_predicates("t:Conditions", part("Conditions"), &list, &self.names)?)
+        } else {
+            kept("Conditions")?
+        };
+        let exceptions = if changes(RulePart::Exceptions) {
+            let list = predicate_list(&body.exceptions, true)?;
+            // (None left: the server's go too.)
+            if list.is_empty() { None } else { Some(kept_predicates("t:Exceptions", part("Exceptions"), &list, &self.names)?) }
+        } else {
+            kept("Exceptions")?
+        };
+        let actions = if changes(RulePart::Actions) {
+            if body.actions.is_empty() && body.move_to.is_empty() && body.copy_to.is_empty() {
+                return Err("a rule that does nothing isn't made on the server");
+            }
+            Some(actions_element(body, part("Actions"))?)
+        } else {
+            kept("Actions")?
+        };
+        // In the schema's order (`RuleType`).
+        let mut element = Element::new("t:Rule").child(kept("RuleId")?.ok_or(NOT_WHOLE)?);
+        for child in [name, priority, enabled, conditions, exceptions, actions].into_iter().flatten() {
+            element = element.child(child);
         }
-        Ok(element.child(actions))
+        Ok(element)
     }
 
     /// The Exchange directory names (`EX`, `/o=…/cn=…`) of the people the rules' conditions and
@@ -900,7 +933,8 @@ pub async fn rules<E: HttpExchange>(
                         }
                     }
                 }
-                // A change whole, written on the server's own copy (#2110).
+                // A change of some of its parts, written on the server's own copy (#2110): the
+                // parts it names as it says them, the rest as the server has it.
                 RuleOpKind::Update if let Some(body) = op.body.as_ref() => {
                     if !server.rules.iter().any(|r| r.id == op.id) {
                         run.uploaded.outcomes.push(gone_or_unread(&server, &outcome));
@@ -908,7 +942,7 @@ pub async fn rules<E: HttpExchange>(
                     }
                     let mut body = body.clone();
                     body.tidy();
-                    match server.edited(&op.id, &body, op.enabled, op.sequence) {
+                    match server.edited(&op.id, &body, &op.parts, op.enabled, op.sequence) {
                         Ok(element) => UpdateInboxRules::set(address, element),
                         Err(why) => {
                             run.uploaded.outcomes.push(outcome(RuleResult::Refused, why));

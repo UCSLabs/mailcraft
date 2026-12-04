@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Rules kept on an Exchange server (#2110): an Exchange server account keeps a rule there when
 //! the server can run it, in the same model as a Microsoft account's; what stays here says why; an
-//! Outlook rule with parts not known here is only switched, moved and deleted; the host is given
-//! the account's own server; and an agent needs the owner for what changes the server's rules.
+//! Outlook rule with parts not known here is only switched, moved and deleted; a change made with
+//! `rules.edit` goes part by part, as a Microsoft account's (#1177); the host is given the
+//! account's own server; and an agent needs the owner for what changes the server's rules.
 
-use mailcraft_model::remote_rules::{RemoteRule, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded};
-use mailcraft_model::{Action, Condition, FolderKind, Id, Keep, ServerFolder};
+use mailcraft_model::remote_rules::{RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded};
+use mailcraft_model::{Action, Condition, FolderKind, Id, Keep, RulePart, ServerFolder};
 use serde_json::{Value, json};
 
-use super::rules_remote::{apply_rule_outcomes, edited_on_exchange, ews_rules_request, merge_rules, rule_accounts, rule_upload};
+use super::rules_remote::{apply_rule_outcomes, ews_rules_request, merge_rules, rule_accounts, rule_upload};
 use crate::Session;
 use crate::agent::{self, Access, Class};
 
@@ -151,90 +152,120 @@ fn download(account: Id, rules: Vec<RemoteRule>) -> RulesDownload {
     RulesDownload { account, email: EMAIL.into(), complete: true, rules }
 }
 
-/// The rule `name`, changed as an edit command changes it (#2110).
-fn edit(s: &mut Session, name: &str, change: impl FnOnce(&mut mailcraft_model::Rule)) -> Id {
-    let i = s.mailbox.rules.iter().position(|r| r.name == name).unwrap();
-    let old = s.mailbox.rules[i].clone();
-    let mut new = old.clone();
-    change(&mut new);
-    if let Some(gone) = edited_on_exchange(&old, &mut new) {
-        s.mailbox.rule_gone.push(gone);
-    }
-    s.mailbox.rules[i] = new;
-    old.id
+/// The rule `name`, changed by `rules.edit` (#2110, the same command as for a Microsoft account).
+fn edit(s: &mut Session, name: &str, change: Value) -> Id {
+    let id = s.mailbox.rules.iter().find(|r| r.name == name).map(|r| r.id).unwrap();
+    let mut params = change;
+    params["id"] = json!(id);
+    run(s, "rules.edit", params);
+    id
 }
 
-#[test]
-fn a_server_rule_changed_whole_goes_whole_and_stays_so_until_the_server_says() {
-    let (mut s, account, news) = session();
-    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
-    let id = edit(&mut s, "Newsletters", |r| {
-        r.name = "News, filed".into();
-        r.conditions.push(Condition::SubjectContains(vec!["weekly".into()]));
-        r.actions = vec![Action::MoveTo(news), Action::MarkRead];
-    });
-    let rule = |s: &Session| s.mailbox.rules.iter().find(|r| r.id == id).cloned().unwrap();
-    assert!(rule(&s).changed_here());
-    // What goes up: the rule whole, by the server's id, its folder by the server's.
-    let upload = rule_upload(&s.mailbox, account).unwrap();
-    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
-    let body = op.body.clone().unwrap();
-    assert_eq!((op.kind, op.id.as_str(), op.edit, op.enabled, op.sequence), (RuleOpKind::Update, "dCsAAABjzvB=", 1, None, None));
-    assert_eq!((body.name.as_str(), body.move_to.as_str(), body.actions.clone()), ("News, filed", "AAMkNews=", vec![Action::MarkRead]));
-    // A read before the server has it keeps the change.
-    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
-    assert_eq!(rule(&s).name, "News, filed");
-    assert_eq!(rule(&s).conditions.len(), 2);
-    // Changed again meanwhile: the answer for the first change doesn't count for the second.
-    edit(&mut s, "News, filed", |r| r.name = "News, filed again".into());
-    let told = |result, edit| RulesUploaded {
-        account,
-        email: EMAIL.into(),
-        outcomes: vec![RuleOutcome { kind: RuleOpKind::Update, rule: id, id: "dCsAAABjzvB=".into(), result, edit, ..Default::default() }],
-        token_refused: false,
-    };
-    apply_rule_outcomes(&mut s.mailbox, &told(RuleResult::Done, 1)).unwrap();
-    assert!(rule(&s).changed_here());
-    apply_rule_outcomes(&mut s.mailbox, &told(RuleResult::Done, 2)).unwrap();
-    assert!(!rule(&s).changed_here());
-    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
-}
-
-#[test]
-fn a_change_the_server_refuses_gives_the_rule_back_as_the_server_has_it() {
-    let (mut s, account, _) = session();
-    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
-    let id = edit(&mut s, "Newsletters", |r| r.name = "Not taken".into());
-    let refused = RulesUploaded {
+/// What the host gives back for `op`: the change, as it went, with `result`.
+fn told(account: Id, op: &RuleOp, result: RuleResult) -> RulesUploaded {
+    RulesUploaded {
         account,
         email: EMAIL.into(),
         outcomes: vec![RuleOutcome {
-            kind: RuleOpKind::Update,
-            rule: id,
-            id: "dCsAAABjzvB=".into(),
-            result: RuleResult::Refused,
-            edit: 1,
-            error: "the Exchange server refused it".into(),
+            kind: op.kind,
+            rule: op.rule,
+            id: op.id.clone(),
+            result,
+            enabled: op.enabled,
+            sequence: op.sequence,
+            body: op.body.clone(),
+            parts: op.parts.clone(),
+            error: if result == RuleResult::Refused { "the Exchange server refused it (FolderDoesNotExist)".into() } else { String::new() },
             ..Default::default()
         }],
         token_refused: false,
-    };
-    let merged = apply_rule_outcomes(&mut s.mailbox, &refused).unwrap();
-    assert!(merged.messages.iter().any(|m| m.contains("Not taken")), "{:?}", merged.messages);
+    }
+}
+
+#[test]
+fn a_server_rule_changed_here_goes_part_by_part_as_for_a_microsoft_account() {
+    let (mut s, account, news) = session();
     merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
+    // The name alone: only it goes, with the rule's parts for the host to write on the server's copy.
+    let id = edit(&mut s, "Newsletters", json!({"name": "News, filed"}));
+    let rule = |s: &Session| s.mailbox.rules.iter().find(|r| r.id == id).cloned().unwrap();
+    assert!(rule(&s).changed_here());
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    assert_eq!(
+        (op.kind, op.id.as_str(), op.parts.clone(), op.enabled, op.sequence),
+        (RuleOpKind::Update, "dCsAAABjzvB=", vec![RulePart::Name], None, None)
+    );
+    assert_eq!(op.body.as_ref().map(|b| b.name.as_str()), Some("News, filed"));
+    // A read before the server has it keeps the change.
+    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
+    assert_eq!(rule(&s).name, "News, filed");
+    // Taken: nothing more to go.
+    let op = op.clone();
+    apply_rule_outcomes(&mut s.mailbox, &told(account, &op, RuleResult::Done)).unwrap();
+    assert!(!rule(&s).changed_here(), "{:?}", rule(&s).server);
+    // The actions next: the folder by the server's id, and the name isn't sent again.
+    edit(&mut s, "News, filed", json!({"actions": [{"type": "moveTo", "value": news}, {"type": "markRead"}]}));
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    assert_eq!(op.parts, vec![RulePart::Actions]);
+    let body = op.body.clone().unwrap();
+    assert_eq!((body.move_to.as_str(), body.actions.clone()), ("AAMkNews=", vec![Action::MarkRead]));
+    // Changed again meanwhile: the answer for the first change doesn't count for the second.
+    let first = op.clone();
+    edit(
+        &mut s,
+        "News, filed",
+        json!({"conditions": [{"type": "from", "value": "news@example.org"}, {"type": "subjectContains", "value": "weekly"}]}),
+    );
+    apply_rule_outcomes(&mut s.mailbox, &told(account, &first, RuleResult::Done)).unwrap();
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    assert_eq!(op.parts, vec![RulePart::Conditions]);
+}
+
+#[test]
+fn a_switch_or_a_move_goes_alone_without_the_rule() {
+    let (mut s, account, _) = session();
+    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
+    let id = s.mailbox.rules.iter().find(|r| r.name == "Newsletters").map(|r| r.id).unwrap();
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    assert_eq!((op.enabled, op.body.is_none(), op.parts.is_empty()), (Some(false), true, true));
+}
+
+#[test]
+fn a_change_the_server_refuses_gives_the_part_back_as_the_server_has_it() {
+    let (mut s, account, _) = session();
+    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
+    let id = edit(&mut s, "Newsletters", json!({"name": "Not taken"}));
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    let merged = apply_rule_outcomes(&mut s.mailbox, &told(account, op, RuleResult::Refused)).unwrap();
+    assert!(merged.messages.iter().any(|m| m.contains("Not taken") && m.contains("FolderDoesNotExist")), "{:?}", merged.messages);
     let r = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
     assert_eq!(r.name, "Newsletters");
     assert!(!r.changed_here());
 }
 
 #[test]
+fn a_rule_gone_from_the_exchange_server_is_gone_here_too() {
+    let (mut s, account, _) = session();
+    merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
+    let id = edit(&mut s, "Newsletters", json!({"name": "Gone meanwhile"}));
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    let [op] = upload.ops.as_slice() else { panic!("{:?}", upload.ops) };
+    let merged = apply_rule_outcomes(&mut s.mailbox, &told(account, op, RuleResult::Gone)).unwrap();
+    assert!(!s.mailbox.rules.iter().any(|r| r.id == id));
+    assert!(!merged.messages.is_empty());
+}
+
+#[test]
 fn a_server_rule_kept_here_after_a_change_leaves_the_server() {
     let (mut s, account, _) = session();
     merge_rules(&mut s.mailbox, &download(account, vec![known_rule()])).unwrap();
-    let id = edit(&mut s, "Newsletters", |r| {
-        r.actions.push(Action::Flag);
-        r.keep = Keep::Here;
-    });
+    let id = edit(&mut s, "Newsletters", json!({"actions": [{"type": "markRead"}, {"type": "flag"}], "server": false}));
     let r = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
     assert!(r.server.is_none() && r.keep == Keep::Here);
     // The server is told to delete its copy, never to change it.
@@ -244,28 +275,17 @@ fn a_server_rule_kept_here_after_a_change_leaves_the_server() {
 }
 
 #[test]
-fn an_outlook_rule_with_unknown_parts_or_a_read_only_one_is_never_sent_whole() {
+fn an_outlook_rule_with_unknown_parts_or_a_read_only_one_is_never_rewritten() {
     let (mut s, account, _) = session();
     let read_only = RemoteRule { id: "dCsAAABjzvC=".into(), name: "Locked".into(), read_only: true, ..known_rule() };
     merge_rules(&mut s.mailbox, &download(account, vec![outlook_rule(), read_only])).unwrap();
+    for name in ["Board papers", "Locked"] {
+        let id = s.mailbox.rules.iter().find(|r| r.name == name).map(|r| r.id).unwrap();
+        assert!(s.run("rules.edit", &json!({"id": id, "name": "Changed"})).is_err(), "{name}");
+    }
+    // A change that got here anyway is never sent.
     for rule in s.mailbox.rules.iter_mut() {
         rule.name = format!("{} (changed)", rule.name);
-        rule.mark_edited();
     }
-    // (The edit command refuses both; a change that got here anyway is never sent.)
-    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
-}
-
-#[test]
-fn a_change_whole_is_told_to_an_exchange_server_alone() {
-    let mut s = Session::empty();
-    let added = s.run("account.add", &json!({"email": "ms@example.org", "kind": "microsoft"})).unwrap();
-    let account = added["id"].as_u64().unwrap();
-    assert!(s.mailbox.keeps_rules(account) && !s.mailbox.keeps_rules_on_exchange(account));
-    merge_rules(&mut s.mailbox, &RulesDownload { account, email: "ms@example.org".into(), complete: true, rules: vec![known_rule()] }).unwrap();
-    let i = s.mailbox.rules.iter().position(|r| r.name == "Newsletters").unwrap();
-    s.mailbox.rules[i].name = "Changed".into();
-    s.mailbox.rules[i].mark_edited();
-    // (Graph's host is told only of a switch or a move: a change whole would be lost there.)
     assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
 }
