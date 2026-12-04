@@ -1881,6 +1881,12 @@ msgstr "Un element care se repetă nu poate fi dus în alt calendar în acest fe
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Un element ar ajunge unde este deja; nu s-a mutat nimic."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "O arhivă online nu are răspunsuri automate proprii: acestea se setează pentru cutia poștală căreia îi aparține"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2288,6 +2294,12 @@ msgid "Ask again"
 msgstr "Întrebați din nou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Întrebați din nou dacă propria copie a regulilor din Outlook poate fi eliminată, ca serverul să preia regulile din MailCraft. Fără aceasta, regulile noi și modificările rămân pe acest computer."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2657,8 +2669,8 @@ msgstr "Se trimit răspunsuri automate pentru {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Răspunsurile automate se păstrează pe serverul de e-mail, iar MailCraft le poate seta deocamdată doar pentru conturile care se conectează cu Microsoft: IMAP nu are o metodă standard pentru ele (răspunsurile de concediu Sieve pot veni mai târziu)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Răspunsurile automate se păstrează pe serverul de e-mail, iar MailCraft le poate seta deocamdată doar pentru conturile care se conectează cu Microsoft și pentru conturile de server Exchange: IMAP nu are o metodă standard pentru ele (răspunsurile de concediu Sieve pot veni mai târziu)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13820,6 +13832,12 @@ msgstr "Mesaje de trimis"
 msgid "Outgoing mail (SMTP)"
 msgstr "E-mail de ieșire (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Copia Outlook a regulilor"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15125,6 +15143,12 @@ msgstr "Eliminare date MailCraft de pe acest computer…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "Eliminare e-mailuri mai vechi de pe acest computer"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Eliminați copia Outlook a regulilor"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18957,6 +18981,12 @@ msgstr "Vă mulțumim. Echipa MailCraft l-a primit cu această referință."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Mulțumesc, joi la zece îmi convine. Aduc schițele."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Acest cont nu își păstrează regulile pe un server Exchange"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19203,6 +19233,18 @@ msgstr "Semnătura digitală a expirat."
 msgid "The Entire Series"
 msgstr "Toată seria"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Serverul Exchange păstrează copia Outlook a regulilor pentru {address} și modifică regulile doar după ce copia Outlook a regulilor este eliminată. Regulile în sine rămân pe server și continuă să funcționeze, iar MailCraft le afișează; ce avea doar copia Outlook a regulilor, cum ar fi regulile care rulează pe un singur computer, se pierde.\n"
+"\n"
+"Până când permiteți, regulile noi și modificările rămân pe acest computer și rulează aici, iar copia Outlook a regulilor rămâne neschimbată."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -19300,7 +19342,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Se folosește parola de e-mail a contului, și doar pentru aceste adrese."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Mai întâi este necesară parola contului: apăsați Trimitere/primire și tastați-o"
@@ -22539,6 +22581,12 @@ msgstr "Această imagine a fost descărcată, dar nu poate fi afișată."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Aceasta elimină tot ce păstrează MailCraft pe acest computer: e-mailurile, atașamentele, contactele, calendarul și setările tuturor conturilor, conectările memorate în depozitul de acreditări al sistemului, imaginile descărcate, atașamentele deschise și jurnalele."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Acest răspuns este prea lung pentru serverul de e-mail: scurtați-l și încercați din nou"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23068,6 +23116,12 @@ msgstr "Tip"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Tastați un nume în caseta de căutare pentru a căuta în lista de adrese a organizației"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Tastați mai întâi parola contului la Trimitere/Primire, apoi modificați răspunsurile automate."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27823,6 +27877,12 @@ msgstr "serverul a salutat cu un refuz: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "serverul nu a spus încă dacă a creat această regulă: modificați-o după următoarea Trimitere/primire"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "serverul păstrează copia Outlook a regulilor: se așteaptă răspunsul dvs. (Fișier › Informații › Întreabă din nou)"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -31054,6 +31114,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Răspunsurile automate se păstrează pe serverul de e-mail, iar MailCraft le poate seta deocamdată doar pentru conturile care se conectează cu Microsoft: IMAP nu are o metodă standard pentru ele (răspunsurile de concediu Sieve pot veni mai târziu)"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

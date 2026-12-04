@@ -1563,6 +1563,11 @@ msgstr ""
 msgid "An item would land where it already is; nothing was moved."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "An unsubscribe is already on its way."
@@ -1900,6 +1905,11 @@ msgid "Ask again"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Ask before deleting a conversation"
 msgstr ""
@@ -2205,7 +2215,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 msgstr ""
 
 #. interface
@@ -11441,6 +11451,11 @@ msgstr ""
 msgid "Outgoing mail (SMTP)"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "Outlook's Copy of the Rules"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Outlook's Favorites"
@@ -12517,6 +12532,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/offline.rs
 msgid "Remove Older Mail from This Computer"
+msgstr ""
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+msgid "Remove Outlook's Copy of the Rules"
 msgstr ""
 
 #. command label, interface
@@ -15681,6 +15701,11 @@ msgstr ""
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 msgid "That account is gone."
@@ -15886,6 +15911,14 @@ msgstr ""
 msgid "The Entire Series"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 msgid "The GNOME account changed. Try again."
@@ -15967,7 +16000,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr ""
 
@@ -18652,6 +18685,11 @@ msgstr ""
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "This report is too long to send: shorten what you wrote, or untick Include diagnostics."
@@ -19077,6 +19115,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/address_book.rs
 msgid "Type a name in the search box to search the organisation's address list"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
 msgstr ""
 
 #. interface
@@ -23034,6 +23077,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
 msgstr ""
 
 #. why a mail server couldn't be used

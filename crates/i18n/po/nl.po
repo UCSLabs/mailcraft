@@ -1842,6 +1842,12 @@ msgstr "Een terugkerend item kan niet op deze manier naar een andere agenda word
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Een item zou terechtkomen waar het al staat; er is niets verplaatst."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Een onlinearchief heeft geen eigen automatische antwoorden: die worden ingesteld voor het postvak waartoe het behoort"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2217,6 +2223,12 @@ msgid "Ask again"
 msgstr "Opnieuw vragen"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Opnieuw vragen of de eigen kopie van de regels van Outlook mag worden verwijderd, zodat de server de regels van MailCraft overneemt. Zonder dat blijven nieuwe regels en wijzigingen op deze computer."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2576,8 +2588,8 @@ msgstr "Er worden automatische antwoorden verzonden voor {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Automatische antwoorden blijven op de e-mailserver, en MailCraft kan ze tot nu toe alleen instellen voor accounts die zich aanmelden met Microsoft: IMAP heeft geen standaardmanier om ze in te stellen (vakantieantwoorden via Sieve kunnen later komen)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Automatische antwoorden blijven op de e-mailserver, en MailCraft kan ze tot nu toe alleen instellen voor accounts die zich aanmelden met Microsoft en voor Exchange-serveraccounts: IMAP heeft geen standaardmanier om ze in te stellen (vakantieantwoorden via Sieve kunnen later komen)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13380,6 +13392,12 @@ msgstr "Postvak UIT"
 msgid "Outgoing mail (SMTP)"
 msgstr "Uitgaande e-mail (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Outlook-kopie van de regels"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Outlook's Favorites"
@@ -14638,6 +14656,12 @@ msgstr "Gegevens van MailCraft van deze computer verwijderen…"
 #: crates/engine/src/cmd/offline.rs
 msgid "Remove Older Mail from This Computer"
 msgstr "Oudere e-mail van deze computer verwijderen"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Outlook-kopie van de regels verwijderen"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18335,6 +18359,12 @@ msgstr "Dank u. Het MailCraft-team heeft het onder deze referentie."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Bedankt, donderdag om tien uur komt mij goed uit. Ik neem de tekeningen mee."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Dat account bewaart zijn regels niet op een Exchange-server"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -18581,6 +18611,18 @@ msgstr "De digitale handtekening is verlopen."
 msgid "The Entire Series"
 msgstr "De hele reeks"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"De Exchange-server heeft de Outlook-kopie van de regels van {address}, en wijzigt regels pas zodra die Outlook-kopie van de regels is verwijderd. De regels zelf blijven op de server en blijven werken, en MailCraft toont ze; wat alleen in de Outlook-kopie van de regels stond, zoals regels die op één computer worden uitgevoerd, gaat verloren.\n"
+"\n"
+"Tot u het toestaat, blijven nieuwe regels en wijzigingen op deze computer en worden ze hier uitgevoerd, en de Outlook-kopie van de regels blijft zoals ze is."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -18678,7 +18720,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Het e-mailwachtwoord van het account wordt gebruikt, en alleen voor deze adressen."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Eerst is het wachtwoord van het account nodig: druk op Verzenden/ontvangen en typ het"
@@ -21888,6 +21930,12 @@ msgstr "Deze afbeelding is gedownload, maar kan niet worden weergegeven."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Hiermee verwijdert u alles wat MailCraft op deze computer bewaart: de e-mail, bijlagen, contactpersonen, agenda en instellingen van elk account, de aanmeldingen die in de referentieopslag van het systeem zijn onthouden, gedownloade afbeeldingen, geopende bijlagen en logboeken."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Dit antwoord is te lang voor de mailserver: maak het korter en probeer het opnieuw"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -22400,6 +22448,12 @@ msgstr "Typen"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Typ een naam in het zoekvak om de adreslijst van de organisatie te doorzoeken"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Typ eerst het wachtwoord van het account bij Verzenden/ontvangen en wijzig daarna uw automatische antwoorden."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27107,6 +27161,12 @@ msgstr "de server groette met een weigering: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "de server heeft nog niet gemeld of hij deze regel heeft gemaakt: wijzig hem na de volgende Verzenden/ontvangen"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "de server heeft de Outlook-kopie van de regels: wacht op uw antwoord (Bestand › Info › Opnieuw vragen)"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -30192,6 +30252,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatische antwoorden blijven op de e-mailserver, en MailCraft kan ze tot nu toe alleen instellen voor accounts die zich aanmelden met Microsoft: IMAP heeft geen standaardmanier om ze in te stellen (vakantieantwoorden via Sieve kunnen later komen)"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

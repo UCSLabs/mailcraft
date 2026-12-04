@@ -351,6 +351,21 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             });
             ui.add_space(4.0);
         }
+        // An Exchange server account's rules on its server (#2110), with Ask again when the owner
+        // is to answer the question about Outlook's own copy of them.
+        if app.session.mailbox.keeps_rules_on_exchange(a.id)
+            && let Some((line, again)) = app.rules_line(a.id)
+        {
+            ui.horizontal(|ui| {
+                ui.add_space(36.0);
+                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+                let tip = tl!("Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer.");
+                if again && ui.link(tl!("Ask again")).on_hover_text(tip).clicked() {
+                    app.ask_outlook_copy(a.id);
+                }
+            });
+            ui.add_space(4.0);
+        }
         // To-dos that exist only here, with the way to send them to To Do (#248).
         if app.tasks_line(a.id).is_some()
             && let Some((line, _)) = app.local_tasks_line().filter(|_| app.tasks_working_first() == Some(a.id))

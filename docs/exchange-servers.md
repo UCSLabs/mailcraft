@@ -147,7 +147,10 @@ flag isn't read from the server.
 ## Not yet tried
 
 Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
-and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
+and modern sign-in (not built), a shared mailbox, Autodiscover from an address, and the rules kept on the server (#2110,
+tried against the stand-in alone: a change made in Rules and Alerts goes part by part, as a Microsoft
+account's, each written on the server's own copy of the rule, read just before, with every other part
+as the server gave it).
 
 ## Revision history
 

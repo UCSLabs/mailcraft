@@ -1883,6 +1883,12 @@ msgstr "Um item recorrente não pode ir para outro calendário assim. Segure Ctr
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Um item cairia onde já está; nada foi movido."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Um arquivo online não tem respostas automáticas próprias: elas são definidas para a caixa de correio à qual ele pertence"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2288,6 +2294,12 @@ msgid "Ask again"
 msgstr "Perguntar de novo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Perguntar de novo se a cópia própria das regras do Outlook pode ser removida, para que o servidor aceite as regras do MailCraft. Sem isso, regras novas e alterações ficam neste computador."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2656,8 +2668,8 @@ msgstr "Respostas automáticas estão sendo enviadas para {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Respostas automáticas ficam no servidor de email, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Respostas automáticas ficam no servidor de email, e o MailCraft só as define por agora para contas que entram com a Microsoft e para contas de servidor Exchange: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13799,6 +13811,12 @@ msgstr "Caixa de Saída"
 msgid "Outgoing mail (SMTP)"
 msgstr "Email de saída (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Cópia do Outlook das regras"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15102,6 +15120,12 @@ msgstr "Remover os dados do MailCraft deste computador…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "Remover Email Antigo deste Computador"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Remover a cópia das regras do Outlook"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18929,6 +18953,12 @@ msgstr "Obrigado. A equipe do MailCraft tem sob esta referência."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Obrigado, quinta às dez serve para mim. Levo os desenhos."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Essa conta não guarda as regras em um servidor Exchange"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19175,6 +19205,18 @@ msgstr "A assinatura digital expirou."
 msgid "The Entire Series"
 msgstr "Toda a Série"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"O servidor Exchange guarda a cópia do Outlook das regras de {address} e só altera regras depois que a cópia do Outlook das regras é removida. As regras em si continuam no servidor e seguem funcionando, e o MailCraft as mostra; o que só a cópia do Outlook das regras tinha, como regras que rodam em um único computador, se perde.\n"
+"\n"
+"Até você permitir, regras novas e alterações ficam neste computador e funcionam aqui, e a cópia do Outlook das regras fica como está."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -19272,7 +19314,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A senha de email da conta é usada, e só para estes endereços."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "A senha da conta é necessária primeiro: pressione Enviar/Receber e digite-a"
@@ -22491,6 +22533,12 @@ msgstr "Esta imagem foi baixada, mas não pode ser mostrada."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Isto remove tudo que o MailCraft guarda neste computador: email de cada conta, anexos, contatos, calendário e configurações, entradas lembradas no armazenamento de credenciais, imagens baixadas, anexos abertos e logs."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Esta resposta é longa demais para o servidor de email: encurte-a e tente novamente"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23020,6 +23068,12 @@ msgstr "Tipo"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Digite um nome na caixa de pesquisa para pesquisar a lista de endereços da organização"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Digite primeiro a senha da conta em Enviar/Receber e depois altere suas respostas automáticas."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27770,6 +27824,12 @@ msgstr "o servidor cumprimentou com uma recusa: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "o servidor ainda não disse se criou esta regra: altere-a depois do próximo Enviar/receber"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "o servidor guarda a cópia do Outlook das regras: aguardando sua resposta (Arquivo › Informações › Perguntar de novo)"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -30859,6 +30919,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Respostas automáticas ficam no servidor de email, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

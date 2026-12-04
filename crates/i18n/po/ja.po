@@ -1883,6 +1883,12 @@ msgstr "定期的なアイテムは、この方法では別の予定表に移せ
 msgid "An item would land where it already is; nothing was moved."
 msgstr "アイテムが今の場所に移動することになるため、何も移動されませんでした。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "オンライン アーカイブには独自の自動応答はありません。自動応答は、アーカイブが属するメールボックスに設定されます"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2286,6 +2292,12 @@ msgid "Ask again"
 msgstr "アクセス許可を求める"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "サーバーが MailCraft のルールを受け付けるよう、Outlook 独自のルールのコピーを削除してよいかをもう一度確認します。許可しない場合、新しいルールと変更はこのコンピューターに残ります。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2653,8 +2665,8 @@ msgstr "{address}の自動応答を送信中です"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントと Exchange サーバー アカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13778,6 +13790,12 @@ msgstr "送信トレイ"
 msgid "Outgoing mail (SMTP)"
 msgstr "送信メール (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "ルールの Outlook のコピー"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15079,6 +15097,12 @@ msgstr "このコンピューター上の MailCraft のデータの削除…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "このコンピューター上の古いメールの削除"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Outlook のルールのコピーを削除"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18901,6 +18925,12 @@ msgstr "ありがとうございます。MailCraft チームがこの整理番�
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "ありがとうございます。木曜の10時で大丈夫です。図面を持っていきます。"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "このアカウントはルールを Exchange サーバーに保存していません"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19147,6 +19177,18 @@ msgstr "電子署名の有効期限が切れています。"
 msgid "The Entire Series"
 msgstr "定期的なアイテム全体"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange サーバーには {address} のルールの Outlook のコピーがあり、サーバーはルールの Outlook のコピーが削除されて初めてルールを変更します。ルール自体はサーバーに残って引き続き動作し、MailCraft に表示されます。ルールの Outlook のコピーにしかなかったもの (1 台のコンピューターでのみ実行されるルールなど) は失われます。\n"
+"\n"
+"許可するまで、新しいルールと変更はこのコンピューターに残ってここで実行され、ルールの Outlook のコピーはそのまま残ります。"
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -19244,7 +19286,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "アカウントのメール用パスワードが使われ、これらのアドレスにのみ送信されます。"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "先にアカウントのパスワードが必要です。送受信を押して入力してください"
@@ -22443,6 +22485,12 @@ msgstr "この画像はダウンロードされましたが、表示できませ
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "MailCraft がこのコンピューターに保存しているすべてを削除します。全アカウントのメール、添付ファイル、連絡先、予定表、設定、システムの資格情報ストアに記憶されたサインイン、ダウンロードした画像、開いた添付ファイル、ログが対象です。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "この返信はメール サーバーには長すぎます。短くしてもう一度お試しください"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -22972,6 +23020,12 @@ msgstr "種類"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "検索ボックスに名前を入力すると、組織のアドレス一覧を検索できます"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "先に [送受信] でアカウントのパスワードを入力してから、自動応答を変更してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27711,6 +27765,12 @@ msgstr "サーバーが拒否で応答しました: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "サーバーはこのルールを作成したかどうかをまだ伝えていません: 次の送受信の後で変更してください"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "サーバーにルールの Outlook のコピーがあります: 回答待ち ([ファイル] › [情報] › [もう一度確認])"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -30658,6 +30718,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

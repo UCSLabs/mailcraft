@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Fuzzes every reader of an Exchange Web Services answer: the hostile XML reader, the SOAP
 //! envelope and fault, the response messages, `GetFolder`'s answer, and the mail operations'
-//! (`SyncFolderHierarchy`, `SyncFolderItems`, `GetItem` and its base64), and `ResolveNames`'.
+//! (`SyncFolderHierarchy`, `SyncFolderItems`, `GetItem` and its base64), `ResolveNames`', and the automatic replies' (`GetUserOofSettings`,
+//! `SetUserOofSettings`, and a change made to what was read) and the Inbox rules' (`GetInboxRules`,
+//! a rule written back as read, `UpdateInboxRules`).
 //!
 //! Invariant: nothing panics, and an accepted answer can be inspected.
 
 #![no_main]
 
-use mailcraft_ews::{DistinguishedFolder, GetFolder, GetItemMime, HttpResponse, Reply, ResolveNames, Shape, SyncFolderHierarchy, SyncFolderItems};
+use mailcraft_ews::{
+    DistinguishedFolder, GetFolder, GetInboxRules, GetItemMime, GetUserOofSettings, UpdateInboxRules, HttpResponse, Reply, ResolveNames, SetUserOofSettings, Shape,
+    SyncFolderHierarchy, SyncFolderItems,
+};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let _ = mailcraft_ews::xml::parse(data);
@@ -26,6 +31,35 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = GetItemMime::new("AAMk").answer(&reply);
             if let Some(lookup) = ResolveNames::new("ada") {
                 let _ = lookup.answer(&reply);
+            }
+            if let Some(get) = GetUserOofSettings::new("owner@example.org")
+                && let Ok(read) = get.answer(&reply)
+            {
+                let graph = read.to_graph();
+                if let Ok(changed) = read.with_change(&graph)
+                    && let Some(set) = SetUserOofSettings::new("owner@example.org", &changed)
+                {
+                    let _ = set.element().write();
+                    let _ = set.answer(&reply);
+                }
+            }
+            if let Some(get) = GetInboxRules::new("owner@example.org")
+                && let Ok(mut read) = get.answer(&reply)
+            {
+                let _ = read.download();
+                let names: Vec<(String, String)> = read.directory_names().into_iter().map(|dn| (dn, "ada@example.org".to_string())).collect();
+                read.resolved(&names);
+                for rule in &read.rules {
+                    let _ = read.edited(&rule.id, rule, &[], Some(true), None).map(|e| e.write());
+                    let _ = read.edited(&rule.id, rule, &[mailcraft_model::RulePart::Name], None, Some(2)).map(|e| e.write());
+                    if let Some(element) = read.patched(&rule.id, Some(false), Some(2)) {
+                        let _ = element.write();
+                    }
+                    let _ = mailcraft_ews::rules::rule_element(rule).map(|e| e.write());
+                }
+            }
+            if let Some(update) = UpdateInboxRules::delete("owner@example.org", "dCsAAABjzvA=") {
+                let _ = update.answer(&reply);
             }
             let _ = reply.busy();
         }

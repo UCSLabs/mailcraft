@@ -1884,6 +1884,12 @@ msgstr "Egy olyan elem, amely ismétli nem lehet más naptárba így. Tartsa Ctr
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Egy elem oda kerülne, ahol már van; semmi sem lett áthelyezve."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Az online archívumnak nincsenek saját automatikus válaszai: ezeket ahhoz a postafiókhoz kell beállítani, amelyhez tartozik"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2287,6 +2293,12 @@ msgid "Ask again"
 msgstr "Újbóli engedélykérés"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Ismét rákérdez, hogy eltávolítható-e az Outlook saját szabálymásolata, hogy a kiszolgáló átvegye a MailCraft szabályait. Enélkül az új szabályok és módosítások ezen a számítógépen maradnak."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2655,8 +2667,8 @@ msgstr "Az automatikus válaszok be vannak kapcsolva ehhez a fiókhoz: {address}
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Az automatikus válaszok a levelezőkiszolgálón tárolódnak, és a MailCraft egyelőre csak a Microsofttal bejelentkező fiókokhoz és az Exchange-kiszolgálói fiókokhoz tudja beállítani őket: az IMAP-nak nincs szabványos módja a beállításukra (a Sieve távolléti válaszok később jöhetnek)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13778,6 +13790,12 @@ msgstr "Postázandó üzenetek"
 msgid "Outgoing mail (SMTP)"
 msgstr "Kimenő posta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "A szabályok Outlook-másolata"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15077,6 +15095,12 @@ msgstr "Távolítsa el MailCraft adatait erről a számítógépről…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "Az idősebb levél eltávolítása ebből a számítógépből"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "A szabályok Outlook-másolatának eltávolítása"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18898,6 +18922,12 @@ msgstr "A MailCraft csapatnak ez a referencia."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Köszönöm, csütörtökön tízkor ráérek. Viszem a rajzokat."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Ez a fiók nem Exchange-kiszolgálón tárolja a szabályait"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19144,6 +19174,18 @@ msgstr "A digitális aláírás lejárt."
 msgid "The Entire Series"
 msgstr "Az egész sorozat"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Az Exchange-kiszolgáló tárolja {address} szabályainak Outlook-másolatát, és csak akkor módosítja a szabályokat, ha a szabályok Outlook-másolatát eltávolítják. Maguk a szabályok a kiszolgálón maradnak és tovább működnek, a MailCraft pedig megjeleníti őket; ami csak a szabályok Outlook-másolatában volt meg, például az egyetlen számítógépen futó szabályok, elvész.\n"
+"\n"
+"Amíg nem engedélyezi, az új szabályok és módosítások ezen a számítógépen maradnak és itt futnak, a szabályok Outlook-másolata pedig érintetlen marad."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -19241,7 +19283,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A fiók levelezési jelszavát használjuk, és csak ezekhez a címekhez."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Előbb meg kell adni a fiók jelszavát: nyomja meg a Küldés/fogadás gombot, és írja be"
@@ -22460,6 +22502,12 @@ msgstr "Ezt a képet letöltötték, de nem lehet megmutatni."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Ez eltávolít mindent, amit a MailCraft a számítógépen tart: minden fiók levele, mellékletei, kapcsolatai, naptár és beállítások, a rendszer hiteles boltjában található bejelentkezések, letöltött képek, megnyitott mellékletek és naplók."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Ez a válasz túl hosszú a levelezőkiszolgáló számára: rövidítse le, és próbálja újra"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -22987,6 +23035,12 @@ msgstr "Típus"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Írjon be egy nevet a keresőmezőbe a szervezet címlistájában való kereséshez"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Először adja meg a fiók jelszavát a Küldés/fogadás során, majd módosítsa az automatikus válaszait."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27733,6 +27787,12 @@ msgstr "a szerver nem fogadta el: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "a kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: a következő Küldés/fogadás után módosítsa"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "a kiszolgáló tárolja a szabályok Outlook-másolatát: a válaszára vár (Fájl › Információ › Kérdezés újra)"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -30822,6 +30882,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
 
 #, fuzzy
 #~ msgid "New rule"

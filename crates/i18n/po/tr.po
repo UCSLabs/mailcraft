@@ -1886,6 +1886,12 @@ msgstr "Yinelenen bir öğe bu şekilde başka bir takvime taşınamaz. Yalnızc
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Bir öğe zaten bulunduğu yere denk geliyor; hiçbir şey taşınmadı."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Çevrimiçi arşivin kendine ait otomatik yanıtları yoktur: bunlar arşivin ait olduğu posta kutusu için ayarlanır"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2291,6 +2297,12 @@ msgid "Ask again"
 msgstr "Yeniden sor"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Sunucunun MailCraft'ın kurallarını alabilmesi için Outlook'un kural kopyasının kaldırılıp kaldırılamayacağını yeniden sorun. Bu olmadan yeni kurallar ve değişiklikler bu bilgisayarda kalır."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -2659,8 +2671,8 @@ msgstr "{address} için otomatik yanıtlar gönderiliyor"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar ve Exchange sunucusu hesapları için ayarlayabilir: IMAP'in bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra gelebilir)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13804,6 +13816,12 @@ msgstr "Giden Kutusu"
 msgid "Outgoing mail (SMTP)"
 msgstr "Giden posta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Outlook'un Kural Kopyası"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15107,6 +15125,12 @@ msgstr "MailCraft verilerini bu bilgisayardan kaldır…"
 #, fuzzy
 msgid "Remove Older Mail from This Computer"
 msgstr "Eski E-postaları Bu Bilgisayardan Kaldır"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Outlook'un Kural Kopyasını Kaldır"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -18934,6 +18958,12 @@ msgstr "Teşekkür ederiz. MailCraft ekibi bunu bu başvuru numarasıyla aldı."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Teşekkürler, Perşembe saat on bana uyar. Çizimleri getireceğim."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Bu hesap kurallarını bir Exchange sunucusunda tutmuyor"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19180,6 +19210,18 @@ msgstr "Dijital imzanın süresi dolmuş."
 msgid "The Entire Series"
 msgstr "Tüm Seri"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange sunucusu {address} hesabının kurallarının Outlook kopyasını tutuyor ve kuralları ancak Outlook'un kural kopyası kaldırıldıktan sonra değiştiriyor. Kuralların kendisi sunucuda kalır ve çalışmaya devam eder, MailCraft da bunları gösterir; yalnızca Outlook'un kural kopyasında olanlar, örneğin yalnızca tek bir bilgisayarda çalışan kurallar, kaybolur.\n"
+"\n"
+"Siz izin verene kadar yeni kurallar ve değişiklikler bu bilgisayarda kalır ve burada çalışır, Outlook'un kural kopyası da olduğu gibi bırakılır."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -19277,7 +19319,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Hesabın posta parolası kullanılır, yalnızca bu adresler için."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Önce hesabın parolası gerekiyor: Gönder/Al'a basın ve parolayı yazın"
@@ -22496,6 +22538,12 @@ msgstr "Bu resim indirildi ancak gösterilemiyor."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Bu işlem, MailCraft'ın bu bilgisayarda tuttuğu her şeyi kaldırır: tüm hesapların postaları, ekleri, kişileri, takvimi ve ayarları, sistem kimlik bilgileri deposunda hatırlanan oturum açma bilgileri, indirilen resimler, açılan ekler ve günlükler."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Bu yanıt posta sunucusu için çok uzun: kısaltıp yeniden deneyin"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23025,6 +23073,12 @@ msgstr "Tür"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Kuruluşun adres listesinde arama yapmak için arama kutusuna bir ad yazın"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Önce Gönder/Al ile hesabın parolasını yazın, ardından otomatik yanıtlarınızı değiştirin."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27775,6 +27829,12 @@ msgstr "sunucu bir ret yanıtıyla karşıladı: {reason}"
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: sonraki Gönder/Al işleminden sonra değiştirin"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "sunucu Outlook'un kural kopyasını tutuyor: yanıtınız bekleniyor (Dosya › Bilgi › Yeniden sor)"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
 #, fuzzy
@@ -30864,6 +30924,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
 
 #, fuzzy
 #~ msgid "New rule"
