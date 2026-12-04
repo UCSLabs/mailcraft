@@ -24,7 +24,7 @@ mod utf7;
 pub use idle::IdleEvent;
 pub use status::{FolderStatus, MAX_STATUS_BATCH};
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
 
 use parse::{Piece, Status, StatusLine, Value};
@@ -110,6 +110,8 @@ pub struct Imap<S> {
     /// What the server said it can do, upper-cased; `None` until it has.
     capabilities: Option<Vec<String>>,
     authenticated: bool,
+    /// An actual tagged NO to the last password authentication, excluding service outages.
+    password_refused: bool,
     /// What the mailbox being opened has said about itself so far.
     selected: Selected,
     /// Every `COPYUID` answer since the last copy or move was sent (`None` for one that couldn't
@@ -145,13 +147,26 @@ pub struct Mailbox {
     pub flags: Vec<String>,
 }
 
-/// The personal IMAP namespace (RFC 2342): `prefix` (as the server spells it, e.g. `"INBOX."`) and
+/// An IMAP namespace (RFC 2342): `prefix` (as the server spells it, e.g. `"INBOX."`, `"shared/"`) and
 /// hierarchy `delimiter` (`'.'`, `'/'`), if any.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Namespace {
     pub prefix: String,
     pub delimiter: Option<char>,
 }
+
+/// Every namespace the server names (RFC 2342): the account's own (`personal`), other users'
+/// mailboxes shared with it (`other_users`, often `shared/` or `Other Users/`) and mailboxes
+/// shared by everyone (`shared`, often `Public/`). At most [`MAX_NAMESPACES`] of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Namespaces {
+    pub personal: Vec<Namespace>,
+    pub other_users: Vec<Namespace>,
+    pub shared: Vec<Namespace>,
+}
+
+/// Most namespaces of each kind kept from one NAMESPACE answer.
+pub const MAX_NAMESPACES: usize = 16;
 
 impl Mailbox {
     /// Whether the mailbox has `flag` (`\Noselect`), whatever the letter case.
@@ -370,14 +385,24 @@ fn mailbox_from(values: Vec<Value>) -> Option<Mailbox> {
     Some(Mailbox { name: decode_utf7(&raw), raw, delimiter, flags: short_flags(flags) })
 }
 
-/// From `NAMESPACE ((prefix delimiter) ...) other shared` (RFC 2342): the first personal namespace.
-fn namespace_from(values: Vec<Value>) -> Option<Namespace> {
+/// From `NAMESPACE personal other shared` (RFC 2342), each `NIL` or `((prefix delimiter
+/// [extensions]) ...)`: every namespace of each kind, up to [`MAX_NAMESPACES`]. A group the
+/// server writes otherwise is taken as empty.
+fn namespaces_from(values: Vec<Value>) -> Option<Namespaces> {
     let mut values = values.into_iter();
     if !values.next()?.atom()?.eq_ignore_ascii_case("NAMESPACE") {
         return None;
     }
-    let Value::List(personal) = values.next()? else { return None };
-    let Value::List(desc) = personal.into_iter().next()? else { return None };
+    let mut group = || match values.next() {
+        Some(Value::List(descs)) => descs.into_iter().take(MAX_NAMESPACES).filter_map(namespace_of).collect(),
+        _ => Vec::new(),
+    };
+    Some(Namespaces { personal: group(), other_users: group(), shared: group() })
+}
+
+/// One `(prefix delimiter ...)` of a NAMESPACE answer.
+fn namespace_of(desc: Value) -> Option<Namespace> {
+    let Value::List(desc) = desc else { return None };
     let mut desc = desc.into_iter();
     let prefix = desc.next()?.into_text()?;
     if prefix.len() > MAX_MAILBOX_NAME {
@@ -388,6 +413,29 @@ fn namespace_from(values: Vec<Value>) -> Option<Namespace> {
         _ => None,
     };
     Some(Namespace { prefix, delimiter })
+}
+
+/// The flags of a mailbox named twice in one listing, `more` being the second naming's: each
+/// flag once (at most [`MAX_FLAGS`]); one that can be opened if either naming says so (neither
+/// `\Noselect` nor `\NonExistent` then), and with mailboxes inside if either says that.
+pub(crate) fn merge_flags(flags: &mut Vec<String>, more: Vec<String>) {
+    let open = |flags: &[String]| !flags.iter().any(|f| f.eq_ignore_ascii_case("\\Noselect") || f.eq_ignore_ascii_case("\\NonExistent"));
+    let either_open = open(flags) || open(&more);
+    // Before the cap is looked at, so that `\HasChildren` has room even when it is reached.
+    if more.iter().any(|f| f.eq_ignore_ascii_case("\\HasChildren")) {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\HasNoChildren"));
+    }
+    for flag in more {
+        if flags.len() < MAX_FLAGS && !flags.iter().any(|f| f.eq_ignore_ascii_case(&flag)) {
+            flags.push(flag);
+        }
+    }
+    if either_open {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\Noselect") && !f.eq_ignore_ascii_case("\\NonExistent"));
+    }
+    if flags.iter().any(|f| f.eq_ignore_ascii_case("\\HasChildren")) {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\HasNoChildren"));
+    }
 }
 
 /// The flags of a list, as many as are kept and each cut at a character boundary.
@@ -679,6 +727,7 @@ impl<S: Read + Write> Imap<S> {
             secrets: Secrets::default(),
             capabilities: None,
             authenticated: false,
+            password_refused: false,
             selected: Selected::default(),
             copied: Vec::new(),
             appended: Vec::new(),
@@ -726,8 +775,10 @@ impl<S: Read + Write> Imap<S> {
         Ok(self.wire.into_inner())
     }
 
-    /// LOGIN with properly quoted (or literal) strings. NO → `ProtoError::Auth`.
+    /// LOGIN with properly quoted (or literal) strings. A credential refusal becomes
+    /// `ProtoError::Auth`; temporary UNAVAILABLE remains a non-authentication rejection.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
+        self.password_refused = false;
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
@@ -739,13 +790,52 @@ impl<S: Read + Write> Imap<S> {
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
         let line = self.exchange(command, &mut ignore)?;
         match line.status {
-            Status::Ok => {
-                self.authenticated = true;
-                Ok(())
-            }
-            Status::No => Err(ProtoError::Auth(self.refusal(&line))),
+            Status::Ok => self.signed_in(&line),
+            Status::No => Err(self.password_refusal(&line)),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
+    }
+
+    /// Tells the server which client this is, in the `ID` command of RFC 2971, where it offers
+    /// that: Coremail's servers (163.com, 126.com) refuse every mailbox until a client has said,
+    /// their answer to anything else being `Unsafe Login`. Sent after a sign-in has succeeded.
+    ///
+    /// Nothing is sent to a server that doesn't offer `ID`, and a server that refuses the command
+    /// (NO or BAD) still leaves the owner signed in: what the command says is a courtesy, never
+    /// what the session rests on. A server that hasn't said what it can do yet — after STARTTLS,
+    /// whose [`resume`] clears the list — is asked for its capabilities first. Only the program's
+    /// name goes out, `("name" "MailCraft")`: no version, and nothing of the owner or the sign-in.
+    fn identify(&mut self) -> Result<(), ProtoError> {
+        // A server that hasn't said what it can do (after STARTTLS, whose `resume` clears them, or
+        // one whose greeting had no `CAPABILITY` code) is asked first: RFC 3501 §6.2.1 has the
+        // client re-issue `CAPABILITY` after STARTTLS, and `ID` can't be offered without them.
+        if self.capabilities.is_none() {
+            self.capabilities()?;
+        }
+        if !self.offers("ID") {
+            return Ok(());
+        }
+        let id = "(\"name\" \"MailCraft\")";
+        let _ = self.exchange(Command::new("ID").arg(id), &mut ignore)?;
+        Ok(())
+    }
+
+    /// The sign-in the server accepted: signed in, with what it can do read afresh unless the
+    /// tagged OK restated the list (RFC 3501 §6.2.1: it can differ once signed in, and a server
+    /// may offer `ID` only then), then [`identify`](Self::identify).
+    ///
+    /// Neither the `CAPABILITY` asked for there nor `ID` itself can take the sign-in back: a
+    /// server that fails either is logged and the owner stays signed in, none of it being what
+    /// the session rests on.
+    fn signed_in(&mut self, line: &StatusLine) -> Result<(), ProtoError> {
+        self.authenticated = true;
+        if line.code != "CAPABILITY" {
+            self.capabilities = None;
+        }
+        if let Err(error) = self.identify() {
+            log::debug!("the server was not told which client this is: {error}");
+        }
+        Ok(())
     }
 
     /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`.
@@ -791,10 +881,7 @@ impl<S: Read + Write> Imap<S> {
             _ if asked == answers.len() => Err(ProtoError::Auth(said!("the server asked for more than a user name and access token"))),
             // Nobody is signed in by a token that was never sent.
             Status::Ok if asked == 0 => Err(ProtoError::Protocol(said!("the server ended the command early"))),
-            Status::Ok => {
-                self.authenticated = true;
-                Ok(())
-            }
+            Status::Ok => self.signed_in(&line),
             Status::No => Err(ProtoError::Auth(self.refusal(&line))),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
@@ -808,20 +895,30 @@ impl<S: Read + Write> Imap<S> {
     /// [`list`](Self::list), and how many more mailboxes the server listed that were read and
     /// dropped because the list was full ([`MAX_MAILBOXES`], [`MAX_LIST_BYTES`]): 0 when it
     /// was kept whole.
+    ///
+    /// A mailbox the server names twice (Dovecot names another user's Inbox twice when it has
+    /// mailboxes inside) is listed once, where it first came, with the flags of both
+    /// ([`merge_flags`]): one named once as `\Noselect` and once as a mailbox can be opened.
     pub fn list_counted(&mut self) -> Result<(Vec<Mailbox>, usize), ProtoError> {
         let mut out: Vec<Mailbox> = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
         let (mut kept, mut dropped) = (0usize, 0usize);
         self.run(Command::new("LIST").arg("\"\"").arg("\"*\""), &mut |values| {
             let full = out.len() >= MAX_MAILBOXES || kept >= MAX_LIST_BYTES;
-            // A mailbox the server names twice is listed once; past either cap, nothing is kept.
+            // Past either cap, nothing is kept.
             let Some(mailbox) = mailbox_from(values) else { return };
             if full {
                 dropped = dropped.saturating_add(1);
-            } else if seen.insert(mailbox.raw.clone()) {
+            } else if let Some(first) = seen.get(&mailbox.raw).and_then(|at| out.get_mut(*at)) {
+                let before: usize = first.flags.iter().map(String::len).sum();
+                merge_flags(&mut first.flags, mailbox.flags);
+                let after: usize = first.flags.iter().map(String::len).sum();
+                kept = kept.saturating_add(after.saturating_sub(before));
+            } else {
                 // The name twice (as written, decoded) and once more in `seen`, and the flags.
                 let size = mailbox.raw.len().saturating_mul(2).saturating_add(mailbox.name.len());
                 kept = mailbox.flags.iter().fold(kept.saturating_add(size), |kept, flag| kept.saturating_add(flag.len()));
+                seen.insert(mailbox.raw.clone(), out.len());
                 out.push(mailbox);
             }
         })?;
@@ -831,16 +928,22 @@ impl<S: Read + Write> Imap<S> {
     /// NAMESPACE (RFC 2342): the server's first personal namespace, or `None` when the server
     /// offers no `NAMESPACE` capability or names no personal namespace.
     pub fn namespace(&mut self) -> Result<Option<Namespace>, ProtoError> {
+        Ok(self.namespaces()?.personal.into_iter().next())
+    }
+
+    /// NAMESPACE (RFC 2342): every namespace the server names; none when it offers no
+    /// `NAMESPACE` capability.
+    pub fn namespaces(&mut self) -> Result<Namespaces, ProtoError> {
         if !self.offers("NAMESPACE") {
-            return Ok(None);
+            return Ok(Namespaces::default());
         }
         let mut found = None;
         self.run(Command::new("NAMESPACE"), &mut |values| {
             if found.is_none() {
-                found = namespace_from(values);
+                found = namespaces_from(values);
             }
         })?;
-        Ok(found)
+        Ok(found.unwrap_or_default())
     }
 
     /// EXAMINE (read-only) or SELECT.
@@ -1379,8 +1482,24 @@ impl<S: Read + Write> Imap<S> {
         }
     }
 
+    /// Whether the last password authentication received a tagged refusal from the server.
+    /// Local validation, unsupported mechanisms, protocol errors and temporary service
+    /// unavailability do not count. No error text is inspected by the caller.
+    pub fn password_was_refused(&self) -> bool {
+        self.password_refused
+    }
+
+    fn password_refusal(&mut self, line: &StatusLine) -> ProtoError {
+        // RFC 9051 section 7.1: UNAVAILABLE is a temporary authentication backend outage,
+        // not evidence that the saved password is wrong.
+        if line.code == "UNAVAILABLE" {
+            return ProtoError::Rejected(self.refusal(line));
+        }
+        self.password_refused = true;
+        ProtoError::Auth(self.refusal(line))
+    }
+
     /// The server's own words for why it said no, fit to show.
-    /// What the server said for itself, as it said it; MailCraft's words when it said nothing.
     fn refusal(&self, line: &StatusLine) -> Text {
         // Hidden before it is shortened: a secret cut in half would no longer be recognised.
         let text = tidy(&self.secrets.hide(&line.text));

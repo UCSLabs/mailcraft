@@ -169,8 +169,9 @@ fn a_message_on_exchange_2010_is_marked_read_with_its_change_key() {
     let change =
         |message, id: &str| MessageChange::Update { message, id: id.to_owned(), read: Some(true), flag: None, categories: None, importance: None };
     let result = run(&standin, &EwsMailRequest { messages: vec![change(1, &first), change(2, &second)], ..request() });
-    for at in 0..2 {
-        assert!(matches!(result.messages[at].outcome, MessageOutcome::Done { .. }), "{:?}", result.messages[at].outcome);
+    assert_eq!(result.messages.len(), 2);
+    for message in &result.messages {
+        assert!(matches!(message.outcome, MessageOutcome::Done { .. }), "{:?}", message.outcome);
     }
     let state = standin.state();
     assert!(state.item(&first).unwrap().read && state.item(&second).unwrap().read);
@@ -230,8 +231,9 @@ fn a_flag_stays_here_and_the_read_mark_goes_up_on_exchange_2010() {
         importance: None,
     };
     let result = run(&standin, &EwsMailRequest { messages: vec![change(1, &one), change(2, &two)], ..request() });
-    for at in 0..2 {
-        assert!(matches!(result.messages[at].outcome, MessageOutcome::Refused { .. }), "{:?}", result.messages[at].outcome);
+    assert_eq!(result.messages.len(), 2);
+    for message in &result.messages {
+        assert!(matches!(message.outcome, MessageOutcome::Refused { .. }), "{:?}", message.outcome);
     }
     assert!(!standin.state().item(&one).unwrap().read);
     assert_eq!(codes(&standin, "UpdateItem"), ["ErrorChangeKeyRequiredForWriteOperations", "ErrorSchemaValidation", "ErrorSchemaValidation"]);
@@ -253,7 +255,7 @@ fn a_send_after_the_version_steps_down_makes_one_message() {
         body: mailcraft_model::Body { text: "Numbers attached.".into(), ..Default::default() },
         ..Default::default()
     });
-    let send = SendUp { message: 3, draft: None, mime: Some(message) };
+    let send = SendUp { message: 3, draft: None, mime: Some(message), discard: String::new() };
     let result = run(&standin, &EwsMailRequest { sends: vec![send], list_folders: false, ..request() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
     let state = standin.state();
@@ -290,4 +292,37 @@ fn a_version_word_inside_an_answer_is_not_a_reason_to_ask_again() {
     let client = client();
     assert_eq!(block_on(client.check(&server)).unwrap(), Err(Error::Server(ResponseCode::InvalidServerVersion)));
     assert_eq!((server.asked.get(), client.version()), (1, Version::Exchange2013));
+}
+
+// ---- the personal archive (#1818) ----
+
+fn probe(client: &Client, server: &impl HttpExchange) -> ArchiveProbe {
+    block_on(probe_archive(client, server, &AtomicBool::new(false), &mut |_| true)).unwrap()
+}
+
+#[test]
+fn an_exchange_2010_archive_is_found_in_a_version_that_has_it() {
+    let standin = exchange2010();
+    standin.state().add_archive(true);
+    let client = client();
+    assert_eq!(probe(&client, &standin), ArchiveProbe::Present);
+    let state = standin.state();
+    let last = state.versions.last().unwrap();
+    assert_eq!(last, Version::FALLBACK.as_str(), "stepped down once, to a version that has the archive");
+    assert!(Version::FALLBACK >= Version::Exchange2010Sp1);
+}
+
+#[test]
+fn a_server_that_doesnt_know_the_archives_names_has_no_archive() {
+    let standin = exchange2010();
+    standin.state().add_archive(true);
+    standin.state().unknown_names = vec!["archivemsgfolderroot".into(), "archiveinbox".into()];
+    assert_eq!(probe(&client(), &standin), ArchiveProbe::Absent);
+}
+
+#[test]
+fn a_server_older_than_any_version_asked_for_has_no_archive() {
+    // (Exchange 2007: neither 2013 nor the fallback is a version it knows.)
+    let server = VersionInMessage { asked: Cell::new(0) };
+    assert_eq!(probe(&client(), &server), ArchiveProbe::Absent);
 }

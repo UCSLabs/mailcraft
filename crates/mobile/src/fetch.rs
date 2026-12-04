@@ -227,6 +227,11 @@ impl Fetching {
         !self.running.is_empty() || !self.wanted.is_empty()
     }
 
+    /// Whether a background batch is under way.
+    pub(crate) fn background_running(&self) -> bool {
+        self.running.values().any(|j| matches!(j.what, What::Background))
+    }
+
     fn wanted_or_running(&self, message: Id) -> bool {
         self.running.values().any(|j| matches!(j.what, What::Open(m) if m == message))
             || self.wanted.iter().any(|w| matches!(w, Want::Open { message: m, .. } if *m == message))
@@ -388,7 +393,7 @@ impl SyncHost {
         let ticket = inner.fetch.ticket;
         inner.fetch.searches.insert(account, Searched { query: query.clone(), next: next.clone(), ticket });
         let reply: SearchReply = Queue::new();
-        let request = GraphSearchRequest { account, email, shared: false, ticket, folder: String::new(), query, next };
+        let request = GraphSearchRequest { account, email, shared: false, ticket, folder: String::new(), query, next, received: None };
         self.want(&mut inner, Want::Search { account, request, reply: reply.clone() });
         self.start_wanted(&mut inner, session);
         drop(inner);
@@ -559,7 +564,7 @@ impl SyncHost {
         }
         let accounts = session.fetch_background_accounts(|kind| kind == AccountKind::Microsoft, now);
         for account in accounts {
-            if inner.fetch.running.contains_key(&account) || !self.runs(session, account) {
+            if inner.fetch.running.contains_key(&account) || !self.runs(session, account) || inner.sr.held(account) {
                 continue;
             }
             let Ok(mut request) = graph_mail::graph_fetch_request(session, account, None, BACKGROUND_BATCH) else { continue };

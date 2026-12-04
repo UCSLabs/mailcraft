@@ -35,6 +35,18 @@ fn with_password(service: &'static str, imap: &str, smtp: (&str, u16, Security),
     Preset { service, oauth: None, incoming: server(imap, 993, Security::Tls), outgoing: server(smtp.0, smtp.1, smtp.2), note }
 }
 
+/// Infomaniak's mail server, for every domain it hosts: Infomaniak's help page "Understanding
+/// messaging ports and protocols" (FAQ 468) names one host for IMAP (993, TLS) and SMTP (587,
+/// STARTTLS), the full address as the user name.
+const INFOMANIAK_MAIL: &str = "mail.infomaniak.com";
+
+/// Infomaniak: mail at the owner's own domain. Infomaniak's documents name no domain of its own
+/// for addresses, so it is found by name only ([`by_name`]), or by its IMAP host for calendars
+/// and contacts ([`dav_by_imap_host`]).
+fn infomaniak() -> Preset {
+    with_password("Infomaniak", INFOMANIAK_MAIL, (INFOMANIAK_MAIL, 587, Security::StartTls), "")
+}
+
 /// Outlook.com (`consumer`) or Microsoft 365 work and school mail.
 pub fn microsoft(consumer: bool) -> Preset {
     // Outlook.com sends through its own host; work and school mail through Office 365's.
@@ -250,6 +262,29 @@ pub fn by_mx(host: &str) -> Option<Preset> {
     if under("zoho.com") {
         return Some(with_password("Zoho", "imap.zoho.com", ("smtp.zoho.com", 465, tls), ""));
     }
+    // IONOS (formerly 1&1): one mail system, a server name per country of contract, told apart by
+    // the exchangers. IONOS's help pages "Default DNS settings for IONOS domains" and "IONOS mail
+    // server details for IMAP, POP3 and SMTP" name both.
+    let ionos = if under("ionos.co.uk") || under("1and1.co.uk") {
+        Some("co.uk")
+    } else if under("ionos.de") || under("kundenserver.de") {
+        Some("de")
+    } else if under("ionos.es") || under("1and1.es") {
+        Some("es")
+    } else if under("ionos.fr") || under("1and1.fr") {
+        Some("fr")
+    } else if under("ionos.it") || under("servercliente.it") {
+        Some("it")
+    } else if under("ionos.mx") {
+        Some("mx")
+    } else if under("ionos.com") || under("1and1.com") || under("perfora.net") {
+        Some("com")
+    } else {
+        None
+    };
+    if let Some(cc) = ionos {
+        return Some(with_password("IONOS", &format!("imap.ionos.{cc}"), (&format!("smtp.ionos.{cc}"), 465, tls), ""));
+    }
     None
 }
 
@@ -300,13 +335,18 @@ pub struct DavPreset {
 }
 
 impl DavPreset {
+    /// Whether `host` (lower case, no port) is exactly the host of one of the preset's two
+    /// addresses: not a numbered one, and nothing that only looks like it.
+    pub fn names(&self, host: &str) -> bool {
+        let named = |address: &str| address.strip_prefix("https://").and_then(|rest| rest.split('/').next()) == Some(host);
+        named(self.caldav) || named(self.carddav)
+    }
+
     /// Whether `host` (lower case, no port) is one of the provider's own DAV hosts: the two
     /// addresses' hosts, or a numbered one (`p07-caldav.icloud.com`).
     pub fn trusts(&self, host: &str) -> bool {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
-        let named = |address: &str| address.strip_prefix("https://").and_then(|rest| rest.split('/').next()).is_some_and(|own| own == host);
-        named(self.caldav)
-            || named(self.carddav)
+        self.names(&host)
             || self.shards.iter().any(|tail| {
                 host.strip_suffix(tail)
                     .and_then(|front| front.strip_prefix('p'))
@@ -324,10 +364,17 @@ const ICLOUD_DAV: DavPreset = DavPreset {
 };
 const FASTMAIL_DAV: DavPreset =
     DavPreset { service: "Fastmail", caldav: "https://caldav.fastmail.com/", carddav: "https://carddav.fastmail.com/", shards: &[] };
+/// Infomaniak's help pages for CalDAV and CardDAV (FAQ 1544, 2046, 2047) name one server for
+/// both, `sync.infomaniak.com`; its `/.well-known/caldav` and `/.well-known/carddav` lead to the
+/// root, which names the signed-in account's principal (#1832). The DAV user name is a short
+/// account name and the password the Infomaniak account's (or an app password), not the mail ones.
+const INFOMANIAK_DAV: DavPreset =
+    DavPreset { service: "Infomaniak", caldav: "https://sync.infomaniak.com/", carddav: "https://sync.infomaniak.com/", shards: &[] };
 
 /// The calendar and contacts servers of the provider whose address's domain this is (`icloud.com`,
 /// `fastmail.com`), or whose IMAP server (`imap.fastmail.com`) holds the account; `None` for any
-/// other domain. Only iCloud and Fastmail: the others wait until their public documents are checked.
+/// other domain. Only iCloud, Fastmail and (by its IMAP host) Infomaniak: the others wait until
+/// their public documents are checked.
 pub fn dav_by_domain(domain: &str) -> Option<DavPreset> {
     match domain.trim().trim_end_matches('.').to_ascii_lowercase().as_str() {
         "icloud.com" | "me.com" | "mac.com" => Some(ICLOUD_DAV),
@@ -341,12 +388,13 @@ pub fn dav_by_imap_host(imap_host: &str) -> Option<DavPreset> {
     match imap_host.trim().trim_end_matches('.').to_ascii_lowercase().as_str() {
         "imap.mail.me.com" => Some(ICLOUD_DAV),
         "imap.fastmail.com" => Some(FASTMAIL_DAV),
+        INFOMANIAK_MAIL => Some(INFOMANIAK_DAV),
         _ => None,
     }
 }
 
 /// From the provider's name, for an owner who says whose the account is (`microsoft365`,
-/// `outlook.com`, `google`, `yahoo`, `icloud`, `fastmail`).
+/// `outlook.com`, `google`, `yahoo`, `icloud`, `fastmail`, `infomaniak`).
 pub fn by_name(name: &str) -> Option<Preset> {
     let name: String = name.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     match name.as_str() {
@@ -358,6 +406,7 @@ pub fn by_name(name: &str) -> Option<Preset> {
         "fastmail" => by_domain("fastmail.com"),
         "aol" => by_domain("aol.com"),
         "zoho" => by_domain("zoho.com"),
+        "infomaniak" => Some(infomaniak()),
         _ => None,
     }
 }
@@ -498,8 +547,35 @@ mod tests {
         assert_eq!(by_mx("aspmx.l.google.com").unwrap().service, "Google Workspace");
         assert_eq!(by_mx("in1-smtp.messagingengine.com").unwrap().service, "Fastmail");
         assert_eq!(by_mx("mx01.mail.icloud.com").unwrap().service, "iCloud");
+        for (mx, cc) in [
+            ("mx00.ionos.co.uk", "co.uk"),
+            ("mx01.1and1.co.uk.", "co.uk"),
+            ("mx00.ionos.de", "de"),
+            ("emig.kundenserver.de", "de"),
+            ("mx00.ionos.es", "es"),
+            ("mx00.1and1.fr", "fr"),
+            ("mx00.servercliente.it", "it"),
+            ("mx00.ionos.mx", "mx"),
+            ("mx00.ionos.com", "com"),
+            ("mx00.perfora.net", "com"),
+        ] {
+            let ionos = by_mx(mx).unwrap();
+            assert_eq!((ionos.service, ionos.oauth, ionos.note), ("IONOS", None, ""), "{mx}");
+            assert_eq!(ionos.incoming, server(&format!("imap.ionos.{cc}"), 993, Security::Tls), "{mx}");
+            assert_eq!(ionos.outgoing, server(&format!("smtp.ionos.{cc}"), 465, Security::Tls), "{mx}");
+        }
         // A look-alike is not the provider, nor is a host that isn't one.
-        for host in ["evilgoogle.com", "mail.protection.outlook.com.evil.example", "mx.lumen.example", "", "a b", "x/../mx.microsoft"] {
+        for host in [
+            "evilgoogle.com",
+            "evilionos.co.uk",
+            "ionos.co.uk.evil.example",
+            "mx00.ionos.co.uk.example",
+            "mail.protection.outlook.com.evil.example",
+            "mx.lumen.example",
+            "",
+            "a b",
+            "x/../mx.microsoft",
+        ] {
             assert_eq!(by_mx(host), None, "{host}");
         }
     }

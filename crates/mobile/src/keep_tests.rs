@@ -204,6 +204,7 @@ fn the_sending_mark_is_on_disk_before_the_send_job_starts() {
         },
         SendReceive::with_runner(move |req| runner(req)),
         Some(dir.path().to_string()),
+        &[],
     )
     .unwrap();
     let account = fill(&core);
@@ -312,7 +313,10 @@ fn removing_the_data_removes_the_files_and_the_sign_ins() {
     block_on(core.save_now()).unwrap();
     std::fs::write(dir.0.join("mailbox.mailcraft.unreadable-1"), b"old").unwrap();
     assert!(dir.0.join("mailbox.mailcraft.blobs").exists());
+    block_on(core.hold_background_sync(account, true)).unwrap();
     block_on(core.delete_local_data()).unwrap();
+    // The holds went with the mailbox: a new account given the same number is not held back.
+    assert!(!core.sync.lock().sr.held(account));
     assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
     assert!(platform.secrets.kept.lock().unwrap().is_empty());
     assert!(subjects(&core).is_empty());
@@ -322,6 +326,20 @@ fn removing_the_data_removes_the_files_and_the_sign_ins() {
     fill(&core);
     block_on(core.save_now()).unwrap();
     assert_eq!(on_disk(&dir.file()).len(), 3);
+}
+
+/// After Remove account and data the session still keeps its mailbox in the phone's file (#929
+/// review): letting go of bodies and the word index are keyed on that path, so an account added
+/// afterwards and synchronised in full would otherwise hold every body in memory until restart.
+#[test]
+fn removing_the_data_keeps_the_mailbox_file() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    block_on(core.save_now()).unwrap();
+    block_on(core.delete_local_data()).unwrap();
+    let path = block_on(core.call(|s| Ok(s.path.clone()))).unwrap();
+    assert_eq!(path, Some(dir.file()));
 }
 
 /// A core with a mailbox, its sign-in kept, and the platform that holds it.

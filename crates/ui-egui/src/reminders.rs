@@ -112,13 +112,32 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What a reminder is known by: its event and the occurrence it is for.
-pub(crate) fn key(event: u64, occurrence: &str) -> String {
-    format!("{event}@{occurrence}")
+/// What a reminder is known by: its event and the occurrence it is for. An event a server keeps
+/// is known by what the server calls it (or its UID), so that a read that gives it a new id here
+/// does not bring a dismissed reminder back.
+pub(crate) fn key(app: &MailApp, event: u64, occurrence: &str) -> String {
+    let identity = app.session.mailbox.event(event).map_or_else(
+        || format!("id:{event}"),
+        |e| {
+            if !e.uid.trim().is_empty() {
+                format!("uid:{}:{}:{}", e.origin.account, e.calendar, e.uid)
+            } else if !e.origin.id.trim().is_empty() {
+                format!("remote:{}:{}", e.origin.account, e.origin.id)
+            } else {
+                format!("id:{event}")
+            }
+        },
+    );
+    format!("{identity}@{occurrence}")
 }
 
-fn key_of(r: &Reminder) -> String {
-    key(r.event, &r.start.iso())
+fn key_of(app: &MailApp, r: &Reminder) -> String {
+    key(app, r.event, &r.start.iso())
+}
+
+/// The key reminders had before they were known by their server identity.
+fn old_key(r: &Reminder) -> String {
+    format!("{}@{}", r.event, r.start.iso())
 }
 
 /// `in 10 minutes`, `now`, `25 minutes ago`, `in 2 hours`, `3 days ago`.
@@ -145,7 +164,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     refresh(app);
     let mut fresh = Vec::new();
     for r in &app.reminders.showing {
-        if app.reminders.announced.insert(key_of(r)) {
+        if app.reminders.announced.insert(key_of(app, r)) {
             fresh.push(r.clone());
         }
     }
@@ -166,8 +185,17 @@ fn refresh(app: &mut MailApp) {
     let now = now_ms();
     app.reminders.snoozed.retain(|_, until| *until > now);
     let due = due_reminders(&app.session, app.session.local_now());
-    app.reminders.showing =
-        due.into_iter().filter(|r| !app.ui.dismissed_reminders.contains(&key_of(r)) && !app.reminders.snoozed.contains_key(&key_of(r))).collect();
+    app.reminders.showing = due
+        .into_iter()
+        .filter(|r| {
+            let key = key_of(app, r);
+            let old = old_key(r);
+            !app.ui.dismissed_reminders.contains(&key)
+                && !app.ui.dismissed_reminders.contains(&old)
+                && !app.reminders.snoozed.contains_key(&key)
+                && !app.reminders.snoozed.contains_key(&old)
+        })
+        .collect();
     app.reminders.mail = mail_rows(app);
 }
 
@@ -207,8 +235,8 @@ fn anything(app: &MailApp) -> bool {
 /// Dismiss one reminder (`event` and `occurrence`), or all that are showing.
 pub fn dismiss(app: &mut MailApp, one: Option<(u64, &str)>) -> usize {
     let keys: Vec<String> = match one {
-        Some((event, occurrence)) => vec![key(event, occurrence)],
-        None => app.reminders.showing.iter().map(key_of).collect(),
+        Some((event, occurrence)) => vec![key(app, event, occurrence)],
+        None => app.reminders.showing.iter().map(|r| key_of(app, r)).collect(),
     };
     let mut n = keys.len();
     for k in keys {
@@ -239,8 +267,8 @@ pub fn dismiss(app: &mut MailApp, one: Option<(u64, &str)>) -> usize {
 pub fn snooze(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usize {
     let until = now_ms() + minutes.clamp(1, 10_080) as f64 * 60_000.0;
     let keys: Vec<String> = match one {
-        Some((event, occurrence)) => vec![key(event, occurrence)],
-        None => app.reminders.showing.iter().map(key_of).collect(),
+        Some((event, occurrence)) => vec![key(app, event, occurrence)],
+        None => app.reminders.showing.iter().map(|r| key_of(app, r)).collect(),
     };
     let mut n = keys.len();
     for k in keys {
@@ -267,6 +295,19 @@ pub fn snooze(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usiz
 
 fn viewport() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("mailcraft_reminders")
+}
+
+/// The Reminders window as a window of the system, while it is one: the deferred viewport the last
+/// main-window pass asked the backend for and the next would ask for again. The flag that says it
+/// was on screen is not enough by itself — a Close, or the last reminder put off or dismissed, is
+/// carried out in the main window's logic before the pass that takes the window away, and a window
+/// that is already going has no say — so whether it is wanted now is asked again here, as [`show`]
+/// asks it; a window being let go (minimized for a main window with no passes) is no window of the
+/// system either. Reads the window's own state only: nothing is asked of egui and nothing changes.
+/// Asked only where the host gives these windows their own viewports (`ctx.embed_viewports()` is
+/// false); inside the main window it is drawn in that one, and no window of the system is it.
+pub(crate) fn live_viewport(app: &MailApp) -> Option<egui::ViewportId> {
+    (app.reminders.on_screen && !app.reminders.minimized && (anything(app) || app.reminders.asked_for)).then(viewport)
 }
 
 /// The window's layer where egui draws it inside the main one (in a browser).
@@ -696,19 +737,19 @@ mod tests {
         let saved = crate::dialogs::as_opened(&mut app, "calendar.edit", json!({"id": daily, "title": "Daily sync, moved"}));
         assert_eq!((saved["scope"].as_str(), saved["occurrence"].as_str()), (Some("occurrence"), Some("2026-10-13")));
         let _ = app.execute("ui.closeWindow", json!({"all": true}));
-        app.dialog = None;
+        app.set_dialog(None);
 
         // Today's, by its start; and an appointment that doesn't repeat simply opens.
         open(&mut app, daily, at(day(14), 16, 10));
         assert_eq!(app.session.driver.calendar.opened, Some((daily, Some(day(14)))));
         let _ = app.execute("ui.closeWindow", json!({"all": true}));
-        app.dialog = None;
+        app.set_dialog(None);
         open(&mut app, single, at(day(14), 16, 20));
         assert_eq!((app.session.driver.calendar.opened, app.session.sel.event), (None, Some(single)));
         assert!(app.windows.of_event(single).is_some() || app.dialog.is_some());
         // An item that is gone opens nothing, and a start nobody could mean is still a day.
         let _ = app.execute("ui.closeWindow", json!({"all": true}));
-        app.dialog = None;
+        app.set_dialog(None);
         open(&mut app, 999_999, at(day(14), 16, 20));
         assert!(app.dialog.is_none() && app.windows.of_event(999_999).is_none());
         open(&mut app, daily, at(Date::new(9999, 12, 31).unwrap(), 23, 59));

@@ -78,6 +78,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::io::{BackgroundSave, ContentSource, MAX_FILE, MAX_MAILBOX_JSON, OpenProgress, SaveProgress, SaveReport, SaveStage};
 
+#[path = "store_export.rs"]
+mod export;
 #[path = "store_index.rs"]
 mod index;
 #[path = "store_pack.rs"]
@@ -163,6 +165,15 @@ pub fn blob_dir(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Where the documents a calendar server sent are kept as they came (#209, ADR 0026): `<file>.dav`
+/// beside the mailbox file, a folder for each account, a file for each resource named by a hash of
+/// its address. Never named by anything the server wrote.
+pub fn dav_dir(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".dav");
+    path.with_file_name(name)
+}
+
 /// Where the word index of the mailbox file at `path` is kept: `<file>.words` beside the file it
 /// stands for ([`crate::words`]).
 pub fn words_file(path: &Path) -> PathBuf {
@@ -193,7 +204,7 @@ impl Reader {
 /// The file a mailbox path stands for: itself, or where it leads when it is a link. A mailbox
 /// kept somewhere else through a link stays there, with its content beside it, instead of the
 /// link being replaced by a file the first time it is saved.
-fn resolve(path: &Path) -> PathBuf {
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
         _ => path.to_path_buf(),
@@ -313,8 +324,16 @@ impl Parts {
 
     /// The parts kept as content files of their own (a header block in a pack is not one).
     fn all(&self) -> impl Iterator<Item = &Part> {
-        let loose_headers = self.headers.iter().filter(|_| self.headers_at.is_none());
-        self.text.iter().chain(&self.html).chain(&self.hidden).chain(self.attachments.iter().flatten()).chain(&self.original).chain(loose_headers)
+        self.all_with_kind().map(|(_, part)| part)
+    }
+
+    /// The same, each with whether it is the header block, told by the field it is kept in and
+    /// never by its bytes: an attachment may hold the very same ones (#1399).
+    fn all_with_kind(&self) -> impl Iterator<Item = (bool, &Part)> {
+        let ordinary =
+            self.text.iter().chain(&self.html).chain(&self.hidden).chain(self.attachments.iter().flatten()).chain(&self.original).map(|p| (false, p));
+        let loose_headers = self.headers.iter().filter(|_| self.headers_at.is_none()).map(|p| (true, p));
+        ordinary.chain(loose_headers)
     }
 
     /// As the mailbox file has it under `blobs`: `{"text":[hash,length],"attachments":[…,null]}`.
@@ -3217,6 +3236,10 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
     if seq < st.newest {
         return Ok(Saved { unchanged: true, ..Saved::default() });
     }
+    // (Nothing of an online archive is written: it is read from its server while connected, #1818.
+    // Worked out only for a save that writes, #1834 review.)
+    let on_disk = mailbox.for_disk();
+    let mailbox: &Mailbox = &on_disk;
     // (The header blocks of messages held in memory, an Undo step, taken through this mailbox's own
     // `Shared`: the file a link leads to has another.)
     let held = lock(&shared.held).kept_blocks();
@@ -3236,23 +3259,37 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
 /// Save `mailbox` to `path` as one self-contained file (an export, a copy to carry somewhere),
 /// written whole and atomically. Returns the bytes written.
 pub fn save_single(path: &Path, mailbox: &Mailbox) -> Result<u64, String> {
-    let bytes = crate::io::write_mailbox(mailbox)?;
-    // Never write a file a later open would refuse.
-    if bytes.len() as u64 > MAX_MAILBOX_JSON {
-        return Err(format!(
-            "the mailbox is {} MB, more than one file holds ({} MB); nothing was written. A mailbox this large is kept by saving it where it is kept (content in a folder beside the mailbox file), not as one file",
-            bytes.len() >> 20,
-            MAX_MAILBOX_JSON >> 20
-        ));
-    }
+    save_single_with(path, mailbox, |id| mailbox.messages.get(&id).cloned().ok_or_else(|| format!("no message with id {id}")))
+}
+
+/// [`save_single`], fetching content only while its message is being written. The caller keeps
+/// the source mailbox alive throughout the write; no fully loaded copy or whole-file buffer.
+pub(crate) fn save_single_with(path: &Path, mailbox: &Mailbox, load: impl Fn(Id) -> Result<Arc<Message>, String>) -> Result<u64, String> {
     let shared = shared(path);
+    // (A copy of the mailbox holds nothing of its online archives either, #1818.)
+    let on_disk = mailbox.for_disk();
     let mut st = lock(&shared.state);
-    write_atomic(&resolve(path), &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut file = AtomicFile::create(&resolve(path)).map_err(|e| format!("{}: {e}", path.display()))?;
+    // (A message `load` brings is as the mailbox in memory has it: one whose move into an online
+    // archive the server hasn't made is written where `for_disk` put it back, #1834 review.)
+    let placed = |id: Id| -> Result<Arc<Message>, String> {
+        let m = load(id)?;
+        match on_disk.message(id) {
+            Some(there) if (there.account, there.folder) != (m.account, m.folder) => {
+                let mut m = Arc::unwrap_or_clone(m);
+                m.lies_in(there.folder, there.account, there.uid, there.synced);
+                Ok(Arc::new(m))
+            }
+            _ => Ok(m),
+        }
+    };
+    let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
+    file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
     // still waiting to be written has had its turn.
     let (pins, named_before) = (std::mem::take(&mut st.pins), std::mem::take(&mut st.named_before));
     *st = State { newest: next_seq(), swept: st.swept, pins, named_before, ..State::default() };
-    Ok(bytes.len() as u64)
+    Ok(bytes)
 }
 
 /// The content files message `m` names as it would be saved: what it keeps on disk, and what of
@@ -3382,8 +3419,12 @@ fn prepare(
 /// than every later save failing.
 fn on_disk_here(id: Id, parts: &Parts, st: &State, dir: &Path, folders: &Folders) -> Result<(), String> {
     // (A header block that is gone is unavailable, never a save refused: the message has the lines
-    // it reads by name, #1376.)
-    for p in parts.all().filter(|p| !p.held && Some(**p) != parts.headers && !st.live.contains_key(&p.r.hash)) {
+    // it reads by name, #1376. Told by the field it is kept in, never by its bytes: an attachment
+    // may hold the very same ones, and is checked like any other, #1399.)
+    for (is_headers, p) in parts.all_with_kind().filter(|(_, p)| !p.held && !st.live.contains_key(&p.r.hash)) {
+        if is_headers {
+            continue;
+        }
         if present(dir, &p.r, folders) {
             continue;
         }

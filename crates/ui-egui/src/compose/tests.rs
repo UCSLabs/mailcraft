@@ -181,7 +181,7 @@ fn enter_goes_on_with_a_list_and_ends_it_on_an_empty_item() {
     assert_eq!(kinds(&h), [ListKind::None, ListKind::Bullet, ListKind::Bullet, ListKind::Bullet]);
     key(&mut h, Key::Enter);
     assert_eq!(kinds(&h), [ListKind::None, ListKind::Bullet, ListKind::Bullet, ListKind::None]);
-    assert_eq!(plain(&h), "Shopping:\nbread\nmilk\n");
+    assert_eq!(plain(&h), "Shopping:\nBread\nMilk\n");
     // Shift+Tab takes an item out of its list; Backspace at an item's start does too.
     key(&mut h, Key::ArrowUp);
     key_with(&mut h, Modifiers::SHIFT, Key::Tab);
@@ -190,7 +190,19 @@ fn enter_goes_on_with_a_list_and_ends_it_on_an_empty_item() {
     key(&mut h, Key::Home);
     key(&mut h, Key::Backspace);
     assert_eq!(kinds(&h), [ListKind::None; 4]);
-    assert_eq!(plain(&h), "Shopping:\nbread\nmilk\n");
+    assert_eq!(plain(&h), "Shopping:\nBread\nMilk\n");
+}
+
+#[test]
+fn keyboard_capitalizes_first_words_and_undo_restores_the_original_case() {
+    let mut h = writing();
+    for text in ["è", " ", "chiaro.", " ", "ora"] {
+        type_in(&mut h, text);
+    }
+    key(&mut h, Key::Enter);
+    assert_eq!(plain(&h), "È chiaro. Ora\n");
+    key_with(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(plain(&h), "È chiaro. ora\n");
 }
 
 #[test]
@@ -602,7 +614,7 @@ fn a_long_message_lays_out_only_what_changes() {
     key(&mut h, Key::Enter);
     assert!(editor::laid(&h.ctx, h.state()) - before <= 5);
     key_with(&mut h, Modifiers::CTRL, Key::End);
-    assert!(plain(&h).starts_with("x\nParagraph 0"));
+    assert!(plain(&h).starts_with("X\nParagraph 0"));
     let t0 = std::time::Instant::now();
     h.run_steps(10);
     // Generous: a debug build on whatever machine runs the tests.
@@ -611,15 +623,40 @@ fn a_long_message_lays_out_only_what_changes() {
 
 /// A clipboard that takes HTML, as the desktop's does: what was put on it, and what it holds.
 #[derive(Clone, Default)]
-struct Board(std::rc::Rc<std::cell::RefCell<(Vec<(String, String)>, Option<String>)>>);
+struct Board(std::rc::Rc<std::cell::RefCell<(Vec<(String, String)>, Option<String>)>>, std::rc::Rc<std::cell::RefCell<Vec<String>>>);
 
 impl crate::RichClipboard for Board {
     fn put(&self, html: &str, text: &str) -> Result<(), String> {
         self.0.borrow_mut().0.push((html.to_string(), text.to_string()));
         Ok(())
     }
+    fn put_text(&self, text: &str) -> Result<(), String> {
+        self.1.borrow_mut().push(text.to_string());
+        Ok(())
+    }
     fn html(&self) -> Option<String> {
         self.0.borrow().1.clone()
+    }
+}
+
+#[test]
+fn copying_or_cutting_plain_text_message_uses_the_system_clipboard() {
+    for event in [Event::Copy, Event::Cut] {
+        let board = Board::default();
+        let mut a = app();
+        a.services.clipboard = Some(Box::new(board.clone()));
+        a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
+        a.execute("compose.set", json!({"body": "alpha beta"})).unwrap();
+        a.execute("compose.formatPlain", json!({})).unwrap();
+        a.execute("compose.select", json!({"from": 6, "to": 10})).unwrap();
+        a.want_body_focus();
+        let mut h = window(a);
+        h.run_steps(2);
+        h.event(event);
+        h.run_steps(2);
+        assert_eq!(board.1.borrow().last().map(String::as_str), Some("beta"));
+        assert!(board.0.borrow().0.is_empty(), "a plain-text message has no rich clipboard payload");
+        assert!(!h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_))));
     }
 }
 
@@ -684,7 +721,7 @@ fn tab_takes_a_list_item_a_level_deeper_and_shift_tab_out() {
     type_in(&mut h, "one.two");
     let levels = |h: &Window| h.state().session.compose.as_ref().unwrap().body.text().paragraphs().iter().map(|p| p.level).collect::<Vec<_>>();
     assert_eq!(levels(&h), [0, 1, 1], "Enter goes on at the same level");
-    assert_eq!(plain(&h), "one\none.one\none.two", "Tab at an item's start is no tab character");
+    assert_eq!(plain(&h), "One\none.one\none.two", "Tab at an item's start is no tab character");
     assert_eq!(mailcraft_model::rich::numbers(h.state().session.compose.as_ref().unwrap().body.text().paragraphs()), [1, 1, 2]);
     // Tab inside an item's text is a tab; the ribbon buttons do what the keys do.
     type_in(&mut h, "");
@@ -795,7 +832,7 @@ fn typing_goes_on_after_the_window_was_left_and_came_back_to() {
     assert_eq!(plain(&h), "Hello again!");
 }
 
-fn click(h: &mut Window, at: egui::Pos2) {
+pub(super) fn click(h: &mut Window, at: egui::Pos2) {
     h.event(Event::PointerMoved(at));
     h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
     h.step();
@@ -962,4 +999,22 @@ fn an_html_signature_is_shown_as_it_goes_out_until_edited_as_text() {
     assert!(!unedited(&h));
     // Edited, it is the copy that goes out: there is no way back to the HTML.
     assert!(h.state().hit.rect("composeSignatureAsHtml", 0).is_none());
+}
+
+/// An HTML signature that comes from a linked file has no "Edit signature as text" link: the
+/// file is read again for each message, so what was edited here would be lost (#1878).
+#[test]
+fn a_signature_from_a_linked_file_has_no_edit_as_text_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("signature.html");
+    std::fs::write(&path, HTML_SIGNATURE).unwrap();
+    let mut a = app();
+    a.execute("signature.html", json!({"name": "Standard", "html": HTML_SIGNATURE})).unwrap();
+    a.execute("ui.signatureFile", json!({"name": "Standard", "path": path, "enabled": true})).unwrap();
+    a.execute("mail.new", json!({"to": "maya@lumen.example", "body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    assert!(h.state().hit.rect("composeSignature", 0).is_some(), "the file signature is not shown");
+    assert!(h.state().hit.rect("composeSignatureAsText", 0).is_none());
 }
