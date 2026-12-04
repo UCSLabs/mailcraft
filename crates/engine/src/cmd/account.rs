@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -286,15 +286,32 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         a.incoming = i;
     }
     if let Some(o) = server(v, "outgoing")? {
-        // A relay tick is for the server it was set for: another host starts without it, unless
-        // the same call says otherwise (#836).
+        // A relay tick, and a sign-in of the outgoing server's own, are for the server they were
+        // set for: another host starts without them, unless the same call says otherwise
+        // (#836, #1089).
         let moved = a.outgoing.as_ref().map(|s| s.host.trim().to_ascii_lowercase()) != o.as_ref().map(|s| s.host.trim().to_ascii_lowercase());
         if moved && v.get("outgoingWithoutSignIn").is_none() {
             a.outgoing_without_sign_in = false;
         }
+        if moved && v.get("outgoingOwnSignIn").is_none() {
+            a.outgoing_own_sign_in = false;
+            a.outgoing_username.clear();
+        }
         a.outgoing = o;
     }
+    if let Some(u) = line("outgoingUsername") {
+        a.outgoing_username = u;
+    }
     sign_in(a, v)?;
+    // The outgoing server signs in with its own user name and password (#1089).
+    match v.get("outgoingOwnSignIn") {
+        None => {}
+        Some(Value::Bool(true)) if a.oauth.is_some() => {
+            return Err(bad("`outgoingOwnSignIn` is for an account that signs in with a password"));
+        }
+        Some(Value::Bool(own)) => a.outgoing_own_sign_in = *own,
+        Some(_) => return Err(bad("`outgoingOwnSignIn` is true or false")),
+    }
     // A relay that takes mail without a sign-in (#836). An account that signs in on the
     // provider's page always shows its token, so it has no such choice.
     match v.get("outgoingWithoutSignIn") {
@@ -304,6 +321,10 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         }
         Some(Value::Bool(without)) => a.outgoing_without_sign_in = *without,
         Some(_) => return Err(bad("`outgoingWithoutSignIn` is true or false")),
+    }
+    // A server that takes mail without a sign-in cannot also have sign-in details of its own.
+    if a.outgoing_without_sign_in && a.outgoing_own_sign_in {
+        return Err(bad("`outgoingWithoutSignIn` and `outgoingOwnSignIn` can't both be true"));
     }
     // Which messages are fetched whole in the background (R3 spec S12).
     if let Some(limit) = p::str(v, "downloadInFull") {
@@ -404,9 +425,13 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     if had_no_dav || !a.may_have_dav() {
         a.dav = None;
     }
-    // Only an account with an outgoing server that signs in with a password has the choice.
+    // Only an account with an outgoing server that signs in with a password has these choices.
     if a.oauth.is_some() || a.outgoing.is_none() {
         a.outgoing_without_sign_in = false;
+        a.outgoing_own_sign_in = false;
+    }
+    if !a.outgoing_own_sign_in {
+        a.outgoing_username.clear();
     }
     if let Some(value) = goa {
         let linked: mailcraft_model::GoaAccount = serde_json::from_value(value.clone()).map_err(|_| bad("`goa` has an id and provider"))?;
@@ -420,6 +445,7 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
             || [&a.incoming, &a.outgoing].into_iter().flatten().any(|server| server.security == Security::None)
             || a.oauth.is_some()
             || a.outgoing_without_sign_in
+            || a.outgoing_own_sign_in
         {
             return Err(bad("GOA requires a valid account reference and supported mail settings, without a MailCraft sign-in"));
         }
@@ -782,7 +808,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             || a.outgoing != before.outgoing
             || a.oauth != before.oauth
             || a.kind != before.kind
-            || a.outgoing_without_sign_in != before.outgoing_without_sign_in)
+            || a.outgoing_without_sign_in != before.outgoing_without_sign_in
+            || a.outgoing_own_sign_in != before.outgoing_own_sign_in
+            || a.outgoing_username != before.outgoing_username)
     {
         return Err(fail("this account is managed by GNOME Online Accounts; remove it and link it again to change its connection"));
     }
@@ -1162,7 +1190,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
@@ -1651,6 +1679,11 @@ pub struct SyncTotals {
     pub stopped: bool,
     /// The last piece is in: the run is over.
     pub finished: bool,
+    /// A piece said the outgoing server refused its own sign-in (#1089): the window forgets that
+    /// password, not the account's.
+    pub smtp_auth_refused: Option<bool>,
+    /// A piece said the outgoing server took its sign-in (#1089): the window keeps that password.
+    pub smtp_signed_in: Option<bool>,
 }
 
 impl SyncTotals {
@@ -1755,6 +1788,12 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     run.matched += counts.matched;
     run.pushed += pushed;
     run.errors.extend(result.errors.iter().cloned());
+    if result.smtp_auth_refused == Some(true) {
+        run.smtp_auth_refused = Some(true);
+    }
+    if result.smtp_signed_in == Some(true) {
+        run.smtp_signed_in = Some(true);
+    }
     run.stopped |= stopped;
     run.finished = !partial;
     if !partial {

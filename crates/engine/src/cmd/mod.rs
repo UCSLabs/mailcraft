@@ -152,6 +152,8 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+#[cfg(test)]
+mod outgoing_own_sign_in_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;

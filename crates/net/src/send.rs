@@ -122,7 +122,9 @@ pub(crate) fn open_smtp_configured<'a>(
 ) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
-    let user = account.login();
+    // An account that signs in on the provider's page shows the token under the account's name;
+    // any other may give the outgoing server a name of its own (#1089).
+    let user = if account.oauth.is_some() { account.login() } else { account.outgoing_login() };
     if account.oauth.is_some() {
         if user.is_empty() {
             return Err(NetError::Config(said!("the account has no user name or e-mail address to sign in with")));
@@ -231,7 +233,8 @@ pub(crate) fn deliver_all(smtp: &mut Smtp<Stream<'_>>, account: &Account, messag
 
 /// Send one message through the account's outgoing server.
 ///
-/// `secret` is the account's password, or the access token of an account that signs in with
+/// `secret` is the account's password (the outgoing server's own when it has one,
+/// [`Account::outgoing_own_sign_in`], #1089), or the access token of an account that signs in with
 /// OAuth ([`Account::oauth`]).
 pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), NetError> {
     // A message that can't be sent is found out before any connection is made.

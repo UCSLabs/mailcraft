@@ -396,8 +396,16 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     }
     let smtp_secret = request.smtp_password.as_deref().unwrap_or_else(|| request.secret());
     let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
-        Ok(smtp) => smtp,
+        Ok(smtp) => {
+            run.out.smtp_signed_in = Some(true);
+            smtp
+        }
         Err(e) => {
+            // A refusal of the outgoing server's own password is not the account password's
+            // refusal: the window forgets the right one (#1089).
+            if e.is_refused_sign_in() && (request.smtp_password.is_some() || smtp_account.outgoing_own_sign_in) {
+                run.out.smtp_auth_refused = Some(true);
+            }
             run.failed(said!("Couldn't send mail"), &e);
             return sent;
         }

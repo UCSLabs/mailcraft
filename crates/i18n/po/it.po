@@ -7003,6 +7003,11 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Per un relay che accetta posta senza password: la tua non gli viene mai inviata."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -11322,6 +11327,11 @@ msgid "My outgoing server needs no sign-in"
 msgstr "Il mio server in uscita non richiede l'accesso"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "My outgoing server uses different sign-in details"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "NBSP"
@@ -13796,6 +13806,16 @@ msgstr "Posta in uscita"
 msgid "Outgoing mail (SMTP)"
 msgstr "Posta in uscita (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Outgoing password"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Outgoing user name"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13975,6 +13995,11 @@ msgstr "Una parte della tua casella è danneggiata"
 #, fuzzy
 msgid "Password"
 msgstr "Password"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Password for the outgoing server of {account}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20276,6 +20301,11 @@ msgstr "Il nome che vedono i destinatari; il tuo se vuoto"
 msgid "The name the calendar gives itself"
 msgstr "Il nome che il calendario si dà"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "The name the outgoing server knows you by"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -20335,6 +20365,11 @@ msgstr "L'organizzatore di questa riunione non accetta proposte di un altro orar
 #, fuzzy
 msgid "The outgoing mail server isn't a host name (letters, digits, dots and dashes)"
 msgstr "Il server della posta in uscita non è un nome host (lettere, cifre, punti e trattini)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "The outgoing server's password is needed: sign in to send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -21192,6 +21227,11 @@ msgstr "L'archivio credenziali del sistema"
 #, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "L'archivio credenziali del sistema è bloccato, oppure lo sblocco è stato rifiutato"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -22995,6 +23035,11 @@ msgstr "Digita un nome nella casella di ricerca per cercare nell'elenco indirizz
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "Digitare il nome del server della posta in arrivo"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Type the outgoing server's password"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25285,7 +25330,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "ogni destinatario Ccn riceve un messaggio a sé"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "inserire una password per accedere"

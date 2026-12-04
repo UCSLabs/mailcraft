@@ -125,6 +125,8 @@ pub enum Dialog {
         password: String,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
+        /// The outgoing (SMTP) server's own password, not the account's (#1089).
+        outgoing: bool,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -486,7 +488,12 @@ impl Dialog {
                 let at = app.session.now();
                 Dialog::DateTime { choices: mailcraft_engine::cmd::writing_tools::date_time_choices(&app.session, at), selected: 0, at }
             }
-            "password" => Dialog::Password { account: id("account")?, password: String::new(), shown: false },
+            "password" => Dialog::Password {
+                account: id("account")?,
+                password: String::new(),
+                shown: false,
+                outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
+            },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
             // owner's click would run what an agent named, past what it may do (#442).
@@ -2934,12 +2941,18 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown } => {
+        Dialog::Password { account, password, shown, outgoing } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
             let token = app.session.mailbox.account(*account).and_then(|a| a.jmap.as_ref()).is_some_and(|server| server.bearer);
-            let asked = if token { tl!("Access token for {account}") } else { tl!("Password for {account}") };
+            let asked = if *outgoing {
+                tl!("Password for the outgoing server of {account}")
+            } else if token {
+                tl!("Access token for {account}")
+            } else {
+                tl!("Password for {account}")
+            };
             let mut submit = false;
             let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
@@ -2958,7 +2971,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let r = app.execute("ui.sync", json!({"account": account, "password": password}));
+                let params =
+                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {

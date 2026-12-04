@@ -1449,3 +1449,37 @@ fn a_wrongly_typed_saved_search_is_skipped_and_the_mailbox_still_opens() {
     assert_eq!(opened.search_favorites.len(), 1);
     assert_eq!(opened.search_favorites[0].name, "Ada");
 }
+
+#[test]
+fn an_outgoing_server_with_its_own_sign_in_uses_its_own_name() {
+    let mut a = Account { email: "ada@example.org".into(), username: "ada".into(), ..Default::default() };
+    assert_eq!(a.outgoing_login(), "ada");
+    a.outgoing_own_sign_in = true;
+    assert_eq!(a.outgoing_login(), "ada", "no name of its own: the incoming one");
+    a.outgoing_username = " ada@relay.example ".into();
+    assert_eq!(a.outgoing_login(), "ada@relay.example");
+    a.outgoing_own_sign_in = false;
+    assert_eq!(a.outgoing_login(), "ada", "the choice is off");
+}
+
+#[test]
+fn outgoing_sign_in_details_are_kept_and_old_files_open_without_them() {
+    let old: Account = serde_json::from_str(r#"{"email":"ada@example.org","username":"ada"}"#).unwrap();
+    assert!(!old.outgoing_own_sign_in);
+    assert!(old.outgoing_username.is_empty());
+    assert_eq!(old.outgoing_login(), "ada");
+
+    let a = Account {
+        email: "ada@example.org".into(),
+        username: "ada".into(),
+        outgoing_own_sign_in: true,
+        outgoing_username: "relay@example.org".into(),
+        ..Default::default()
+    };
+    let written = serde_json::to_string(&a).unwrap();
+    assert!(written.contains("\"outgoingOwnSignIn\":true"));
+    assert!(written.contains("\"outgoingUsername\":\"relay@example.org\""));
+    let back: Account = serde_json::from_str(&written).unwrap();
+    assert_eq!(back.outgoing_username, "relay@example.org");
+    assert!(back.outgoing_own_sign_in);
+}

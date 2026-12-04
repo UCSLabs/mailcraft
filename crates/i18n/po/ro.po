@@ -7023,6 +7023,11 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Pentru un server releu care primește e-mail fără parolă: parola dvs. nu îi este trimisă niciodată."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -11360,6 +11365,11 @@ msgid "My outgoing server needs no sign-in"
 msgstr "Serverul meu de ieșire nu necesită autentificare"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "My outgoing server uses different sign-in details"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "NBSP"
@@ -13838,6 +13848,16 @@ msgstr "Mesaje de trimis"
 msgid "Outgoing mail (SMTP)"
 msgstr "E-mail de ieșire (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Outgoing password"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Outgoing user name"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14017,6 +14037,11 @@ msgstr "O parte din cutia poștală este deteriorată"
 #, fuzzy
 msgid "Password"
 msgstr "Parolă"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Password for the outgoing server of {account}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20352,6 +20377,11 @@ msgstr "Numele pe care îl văd destinatarii; al dumneavoastră, când este gol"
 msgid "The name the calendar gives itself"
 msgstr "Numele pe care și-l dă calendarul"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "The name the outgoing server knows you by"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -20411,6 +20441,11 @@ msgstr "Organizatorul acestei întâlniri nu acceptă propuneri de altă oră."
 #, fuzzy
 msgid "The outgoing mail server isn't a host name (letters, digits, dots and dashes)"
 msgstr "Serverul de e-mail de ieșire nu este un nume de gazdă (litere, cifre, puncte și cratime)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "The outgoing server's password is needed: sign in to send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -21275,6 +21310,11 @@ msgstr "Depozitul de acreditări al sistemului"
 #, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Depozitul de acreditări al sistemului este blocat sau deblocarea a fost refuzată"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -23092,6 +23132,11 @@ msgstr "Tastați un nume în caseta de căutare pentru a căuta în lista de adr
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "Scrieți numele serverului de e-mail de intrare"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Type the outgoing server's password"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25396,7 +25441,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "fiecare destinatar Cci primește un mesaj separat"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "introduceți o parolă pentru conectare"
