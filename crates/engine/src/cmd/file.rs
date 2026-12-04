@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
         ),
     ]
 }
@@ -629,6 +629,10 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(b) = p::bool(v, "markReadOnOpen") {
         prefs.mark_read_on_open = b;
+    }
+    if let Some(d) = v.get("readDelay") {
+        let secs = d.as_u64().ok_or_else(|| bad("`readDelay` is a whole number of seconds"))?;
+        prefs.read_delay = secs.min(u64::from(crate::session::READ_DELAY_MAX)) as u32;
     }
     match v.get("defaultReminder") {
         Some(Value::Null) => prefs.default_reminder = None,

@@ -1493,6 +1493,16 @@ msgstr "Po pošiljanju sporočilo toliko časa čaka v mapi Odpošlji in pokaže
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "Ko v pošti sprejmete, pogojno sprejmete ali zavrnete prošnjo za srečanje ali ko preklicano srečanje odstranite iz koledarja, gre sporočilo v mapo Izbrisano. Če je izklopljeno, ostane, kjer je, in pove, kaj ste odgovorili."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "Po {n} sekundi"
+msgstr[1] "Po {n} sekundah"
+msgstr[2] "Po {n} sekundah"
+msgstr[3] "Po {n} sekundah"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2464,6 +2474,12 @@ msgstr "Naročiti se je mogoče na največ {n} koledarjev: najprej se od enega o
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "Hkrati je poslanih največ {n} zahtev po pošti."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "Takoj"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -10513,6 +10529,12 @@ msgstr "Označi kot nedokončano"
 msgid "Mark Key Verified"
 msgstr "Označi ključ kot preverjen"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "Označi prikazano sporočilo kot prebrano"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10548,6 +10570,12 @@ msgstr "Označi kot neprebrano"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "Označi kot preverjeno"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "Označi kot prebrano"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt

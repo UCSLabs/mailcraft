@@ -1491,6 +1491,13 @@ msgstr "点击发送后，邮件会在发件箱中等待这么久并显示撤销
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "在邮件中接受、暂定接受或拒绝会议请求，或从日历中移除已取消的会议后，邮件将移至“已删除邮件”。关闭此选项后，邮件会留在原处并显示您的答复。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} 秒后"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2456,6 +2463,12 @@ msgstr "最多可订阅 {n} 个日历：请先取消订阅其中一个。"
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "一次最多发送 {n} 个邮件请求。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "立即"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -10450,6 +10463,12 @@ msgstr "标记为未完成"
 msgid "Mark Key Verified"
 msgstr "标记密钥已验证"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "将显示的邮件标为已读"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10485,6 +10504,12 @@ msgstr "标记为未读"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "标记为已验证"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "标为已读"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt

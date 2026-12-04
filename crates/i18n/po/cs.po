@@ -1491,6 +1491,15 @@ msgstr "Po odeslání zpráva po tuto dobu čeká ve složce Pošta k odeslání
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "Když v poště přijmete, předběžně přijmete nebo odmítnete žádost o schůzku nebo odeberete zrušenou schůzku z kalendáře, zpráva se přesune do Odstraněné pošty. Pokud je volba vypnutá, zůstane, kde je, a uvádí, jak jste odpověděli."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "Po {n} sekundě"
+msgstr[1] "Po {n} sekundách"
+msgstr[2] "Po {n} sekundách"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2460,6 +2469,12 @@ msgstr "Odebírat lze nejvýše {n} kalendářů: nejprve jeden přestaňte odeb
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "Najednou lze odeslat nejvýše {n} žádostí e-mailem."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "Hned"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -10491,6 +10506,12 @@ msgstr "Označit jako nedokončené"
 msgid "Mark Key Verified"
 msgstr "Označit klíč jako ověřený"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "Označit zobrazenou zprávu jako přečtenou"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10526,6 +10547,12 @@ msgstr "Označit jako nepřečtené"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "Označit jako ověřený"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "Označit jako přečtenou"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt

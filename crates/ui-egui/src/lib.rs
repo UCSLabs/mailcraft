@@ -265,6 +265,7 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod read_delay;
 pub mod reading;
 mod recent_attachments;
 mod reminder_dialog;
@@ -1854,6 +1855,9 @@ pub struct MailApp {
     attachment_selection: Option<attachment_preview::Selection>,
     attachment_preview: Option<attachment_preview::Preview>,
     pending_attachment_preview: Option<attachment_preview::Click>,
+    /// The message waiting to be marked read ([`mailcraft_engine::Session::read_waiting`]) and the
+    /// time of the frame it was first seen waiting in (#1757).
+    read_wait: Option<((Id, u64), f64)>,
     pub session: Session,
     /// The system's certification authorities for mail, read off the window's thread by the host
     /// (#30): handed to the session when they come, and the window never waits for them.
@@ -2349,6 +2353,7 @@ impl MailApp {
             attachment_selection: None,
             attachment_preview: None,
             pending_attachment_preview: None,
+            read_wait: None,
             services,
             dialog: None,
             people_picked: Vec::new(),
@@ -5983,6 +5988,8 @@ impl MailApp {
         self.snooze_tick();
         // Follow-up reminders that are due, or answered (#948).
         self.follow_up_tick();
+        // A message in the reading pane marked read once File › Options' seconds are up (#1757).
+        self.read_delay_tick(ctx);
         reminders::tick(self, ctx);
         // What was done in the Reminders window, which has passes of its own (#771).
         reminders::carry_out(self, ctx);

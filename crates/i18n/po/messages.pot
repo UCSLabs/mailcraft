@@ -1238,6 +1238,13 @@ msgstr ""
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 msgid "Agenda"
@@ -2042,6 +2049,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "At most {n} requests by mail go at once."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "At once"
 msgstr ""
 
 #. interface
@@ -8684,6 +8696,11 @@ msgstr ""
 msgid "Mark Key Verified"
 msgstr ""
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Mark Shown Message Read"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Mark a message as read when it is opened in the reading pane"
@@ -8712,6 +8729,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/security.rs
 msgid "Mark as verified"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Mark it as read"
 msgstr ""
 
 #. android

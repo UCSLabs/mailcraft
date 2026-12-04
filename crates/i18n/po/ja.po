@@ -1493,6 +1493,13 @@ msgstr "送信後、メッセージはこの時間だけ送信トレイで待機
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "メール内の会議出席依頼を承諾、仮承諾、辞退したとき、またはキャンセルされた会議を予定表から削除したときに、そのメッセージを削除済みアイテムに移動します。オフにすると、メッセージはそのまま残り、返答した内容が表示されます。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} 秒後"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2458,6 +2465,12 @@ msgstr "購読できる予定表は最大 {n} 件です。先にどれか 1 つ�
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "メールでの要求は、一度に最大 {n} 件まで送信できます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "すぐに"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -10453,6 +10466,12 @@ msgstr "未完了にする"
 msgid "Mark Key Verified"
 msgstr "鍵を検証済みにする"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "表示中のメッセージを開封済みにする"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10488,6 +10507,12 @@ msgstr "未読にする"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "検証済みにする"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "開封済みにする"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt

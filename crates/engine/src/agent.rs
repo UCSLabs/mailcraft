@@ -138,6 +138,8 @@ const SAFE: &[&str] = &[
     "edit.redo",
     // Mail.
     "mail.select",
+    // Marks only what selecting marks without File › Options' wait (#1757).
+    "mail.markShownRead",
     "mail.selectAll",
     "mail.next",
     "mail.previous",
