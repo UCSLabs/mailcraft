@@ -1551,6 +1551,12 @@ msgstr "Alle accounts"
 msgid "All day"
 msgstr "Hele dag"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Alle koptekstregels"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4706,6 +4712,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Knippen neemt geen parameters: het knipt wat geselecteerd is"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5126,10 +5144,16 @@ msgid "Detail"
 msgstr "Details"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Details"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "Details van {subject}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10259,6 +10283,11 @@ msgid ""
 "Preview"
 msgstr "Berichtvoorbeeld"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Message Details"
+msgstr ""
+
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Message Preview"
@@ -12839,6 +12868,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Alleen de organisator van de vergadering kan de tijd wijzigen."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Alleen de bovenste regels komen van uw eigen server: de andere kan de afzender schrijven."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -15155,6 +15190,12 @@ msgstr "Nu terugzetten"
 msgid "Return Snoozed Mail"
 msgstr "Uitgestelde e-mail terugzetten"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Retourpad"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -15365,6 +15406,12 @@ msgstr "S/MIME-certificaat"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256-vingerafdruk"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -16387,6 +16434,18 @@ msgstr "Afzender en onderwerp zichtbaar"
 msgid "Sender images"
 msgstr "Afbeeldingen van afzenders"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "IP-adres van de afzender"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "IP-adres van de afzender (zoals de afzender het schreef)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -16550,6 +16609,12 @@ msgstr "Servercertificaat"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Serveradres (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Servercontroles"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -17348,6 +17413,12 @@ msgid "Signed by:"
 msgstr "Ondertekend door:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Aangemeld als"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -17623,6 +17694,12 @@ msgstr "Ruimte die oudere e-mail inneemt"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Ruimte voor e-mail, maximaal"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Spamniveau (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -19610,6 +19687,12 @@ msgstr "Het bericht is te groot om op de telefoon te downloaden."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "Het bericht is er niet meer"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "Het bericht zegt niet waar het vandaan komt."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -23201,6 +23284,12 @@ msgid "Where"
 msgstr "Waar"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Waar het vandaan komt"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Where the calendars and contacts of {account} are kept"
@@ -25611,6 +25700,12 @@ msgstr "niet bekend tot het eerste Verzenden/ontvangen"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "niet verzonden: {why}. Verzend met \"confirmed\": true om het toch te verzenden, of met \"moveToBcc\": true om de personen buiten de organisatie eerst naar BCC te verplaatsen"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "niet vermeld"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -28010,6 +28105,12 @@ msgid "you@example.org"
 msgstr "naam@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "uw server"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -29542,6 +29643,12 @@ msgstr[0] "{n} notitie"
 msgstr[1] "{n} notities"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} van 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -30192,6 +30299,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details is true of false"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

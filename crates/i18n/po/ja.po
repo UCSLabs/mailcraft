@@ -1583,6 +1583,12 @@ msgstr "すべてのアカウント"
 msgid "All day"
 msgstr "終日"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "すべてのヘッダー行"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4855,6 +4861,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "切り取りにはパラメーターはありません。選択されているものを切り取ります"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5290,10 +5308,16 @@ msgid "Detail"
 msgstr "詳細"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "詳細"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "{subject} の詳細"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10588,6 +10612,11 @@ msgstr ""
 "メッセージの\n"
 "プレビュー"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Message Details"
+msgstr ""
+
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -13223,6 +13252,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "会議の時間を変更できるのは、開催者のみです。"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "一番上の行だけがお使いのサーバーによるものです。ほかの行は送信者が書き込める場合があります。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -15622,6 +15657,12 @@ msgstr "今すぐ戻す"
 msgid "Return Snoozed Mail"
 msgstr "再通知中のメールを戻す"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "リターンパス"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15843,6 +15884,12 @@ msgstr "S/MIME 証明書"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256 指紋"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -16902,6 +16949,18 @@ msgstr "差出人と件名を表示"
 msgid "Sender images"
 msgstr "差出人の画像"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "送信者の IP アドレス"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "送信者の IP アドレス (送信者が書いたとおり)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17064,6 +17123,12 @@ msgstr "サーバー証明書"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "サーバー アドレス (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "サーバーによる確認"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -17888,6 +17953,12 @@ msgid "Signed by:"
 msgstr "署名者:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "サインイン名"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18168,6 +18239,12 @@ msgstr "古いメールが占める容量"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "メールに使う容量の上限"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "スパムレベル (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20175,6 +20252,12 @@ msgstr "メッセージが大きすぎるため、このスマートフォンに
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "メッセージはもう存在しません"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "このメッセージには送信元に関する記載がありません。"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -23782,6 +23865,12 @@ msgid "Where"
 msgstr "場所"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "届いた経路"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Where the calendars and contacts of {account} are kept"
@@ -26207,6 +26296,12 @@ msgstr "最初の送受信まで不明です"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "送信されませんでした: {why}。そのまま送信するには \"confirmed\": true を付けて送信し、組織外の宛先を先に BCC へ移動するには \"moveToBcc\": true を付けて送信してください"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "記載なし"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -28612,6 +28707,12 @@ msgid "you@example.org"
 msgstr "you@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "お使いのサーバー"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30049,6 +30150,12 @@ msgid_plural "{n} notes"
 msgstr[0] "メモ {n} 件"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} / 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -30658,6 +30765,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details は true または false です"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

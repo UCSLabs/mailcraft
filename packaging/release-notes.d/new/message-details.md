@@ -1,0 +1,1 @@
+- See where a message came from. Right-click a message and choose Details, or press Details in a message opened in its own window. A window shows what the headers say of the sender: the SPF, DKIM and DMARC checks, the spam level, the return path, the sender's address and the servers the message passed, with all the header lines below to copy. Handy to tell if a message is spam.

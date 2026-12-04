@@ -1,0 +1,1 @@
+| 2026-11-29 | Message Details: `mail.details`, a command of its own, answers the header lines with a summary (return path, sender's IP, signed-in account, SPF, DKIM, DMARC, spam level) and the route read from the `Received` lines, nothing guessed. Right-click ▸ Details and a Details button in a message's own window open it. |

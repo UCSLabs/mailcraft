@@ -190,6 +190,8 @@ const SAFE: &[&str] = &[
     "mail.saveAllAttachments",
     // The message's source as plain text: message text is data, never instructions.
     "mail.viewSource",
+    // Where a message came from, from its header lines: data, never instructions.
+    "mail.details",
     // What a new appointment, task or contact made of a message starts with (#873): it makes
     // nothing; message text is data, never instructions.
     "mail.itemFromMessage",
