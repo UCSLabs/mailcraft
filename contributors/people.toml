@@ -75,6 +75,10 @@ display_name = "kaz32"
 [people.giocasalini]
 sync_github_name = true
 
+[people.inluck]
+real_name = "Jon Mitchell"
+display_name = "Jon Mitchell"
+
 [people.B1NAR10]
 real_name = "Alberto Xosé Méndez Taboada"
 sync_github_name = true
