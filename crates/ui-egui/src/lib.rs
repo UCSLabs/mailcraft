@@ -1094,7 +1094,8 @@ pub struct UiState {
     pub swipe_right: swipe::Action,
     /// Interface size in percent: scales the whole interface on top of the system's display scale.
     pub interface_size: theme::InterfaceSize,
-    /// Desktop: the main window's size and position, restored at the next launch.
+    /// Desktop main window geometry. Saved preferences use egui points at `interface_size`.
+    /// While the app is running, `MailApp::ui` keeps this in native logical points.
     pub window: Option<window_geometry::WindowGeometry>,
     /// Desktop: the size and place each kind of window of its own last had (#286), for the next
     /// one of its kind.
@@ -1286,6 +1287,11 @@ impl UiState {
     /// The colour a custom accent shows: the one saved, or the default when none was picked yet.
     pub fn custom_accent_color(&self) -> egui::Color32 {
         self.custom_accent.unwrap_or(theme::DEFAULT_CUSTOM_COLOR)
+    }
+
+    /// The main window from saved preferences, in the native logical points used at launch.
+    pub fn restored_window(&self) -> Option<window_geometry::WindowGeometry> {
+        self.window?.scaled(self.interface_size.zoom_factor()).sanitized()
     }
 }
 
@@ -2552,6 +2558,7 @@ impl MailApp {
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.
     pub fn prefs(&self) -> UiState {
         let mut ui = self.ui.clone();
+        ui.window = ui.window.map(|window| window.scaled(ui.interface_size.zoom_factor().recip()));
         ui.options = self.session.prefs.clone();
         ui.view = self.session.view.clone();
         // All Accounts only while it is what the list shows (#625).
@@ -2586,7 +2593,7 @@ impl MailApp {
 
     /// Restore preferences saved by [`MailApp::prefs`].
     pub fn apply_prefs(&mut self, ui: UiState) {
-        self.ui = ui;
+        self.ui = UiState { window: ui.restored_window(), ..ui };
         self.ui.backstage = false;
         // As in Outlook, a run starts on Home, and File on Info: where the owner last was isn't
         // where they want to start.
