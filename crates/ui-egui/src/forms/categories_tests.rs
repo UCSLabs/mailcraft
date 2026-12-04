@@ -13,7 +13,7 @@ use mailcraft_model::{Category, Event, FolderKind, Id, Mailbox, Message, Rgb};
 use serde_json::json;
 
 use super::Form;
-use super::categories::CategoriesForm;
+use super::categories::{CategoriesForm, lists};
 use crate::{MailApp, Services};
 
 /// Wednesday 2026-10-14 16:00 UTC.
@@ -380,4 +380,18 @@ fn a_list_that_comes_in_step_with_outlook_while_the_dialog_is_open_adds_in_outlo
     let (command, params) = form.add_command();
     app.execute(command, params).unwrap();
     assert!(app.session.mailbox.category_of(a, "Travel").is_some());
+}
+
+#[test]
+fn the_dialogs_lists_go_in_the_folder_panes_order() {
+    // #775: they went in the order the accounts were added, whatever the folder pane showed.
+    let (mut app, a, b) = rig();
+    app.session.run("account.move", &json!({"id": b, "before": a})).unwrap();
+    let ids: Vec<Id> = lists(&app.session.mailbox).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids, [b, a, 0]);
+    // Each is called by its address, and by its name while it has none.
+    app.session.mailbox.account_mut(a).unwrap().email.clear();
+    app.session.mailbox.account_mut(a).unwrap().name = "Ada at work".into();
+    let names: Vec<String> = lists(&app.session.mailbox).into_iter().map(|(_, name)| name).collect();
+    assert_eq!(names[..2], ["b@example.org".to_string(), "Ada at work".to_string()]);
 }
