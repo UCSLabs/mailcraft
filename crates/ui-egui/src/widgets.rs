@@ -336,8 +336,15 @@ pub(crate) fn search_found_query(app: &MailApp, t: &Tokens) -> mailcraft_model::
 
 /// Lay out text with the matching ranges on the find highlight (a range out of order, past the
 /// end or off a character's edge is left unmarked).
-pub(crate) fn found_job(text: &str, spans: Vec<std::ops::Range<usize>>, format: egui::text::TextFormat, t: &Tokens) -> egui::text::LayoutJob {
+pub(crate) fn found_job(
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    format: egui::text::TextFormat,
+    background: Color32,
+    t: &Tokens,
+) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
+    let mut highlighted = None;
     let mut at = 0;
     for r in spans {
         if r.start < at {
@@ -347,7 +354,12 @@ pub(crate) fn found_job(text: &str, spans: Vec<std::ops::Range<usize>>, format: 
         if !before.is_empty() {
             job.append(before, 0.0, format.clone());
         }
-        job.append(found, 0.0, egui::text::TextFormat { background: t.find_highlight, ..format.clone() });
+        let highlight = highlighted.get_or_insert_with(|| egui::text::TextFormat {
+            color: t.text_ink_on(format.color, crate::theme::over(t.find_highlight, background)),
+            background: t.find_highlight,
+            ..format.clone()
+        });
+        job.append(found, 0.0, highlight.clone());
         at = r.end;
     }
     if let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
@@ -366,6 +378,7 @@ pub(crate) fn paint_found_clipped(
     spans: Vec<std::ops::Range<usize>>,
     font: egui::FontId,
     color: Color32,
+    background: Color32,
     t: &Tokens,
 ) -> f32 {
     if spans.is_empty() {
@@ -374,7 +387,7 @@ pub(crate) fn paint_found_clipped(
     if width <= 4.0 || text.is_empty() {
         return 0.0;
     }
-    let mut job = found_job(text, spans, egui::text::TextFormat { font_id: font, color, ..Default::default() }, t);
+    let mut job = found_job(text, spans, egui::text::TextFormat { font_id: font, color, ..Default::default() }, background, t);
     job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let galley = p.layout_job(job);
     let size = galley.size();

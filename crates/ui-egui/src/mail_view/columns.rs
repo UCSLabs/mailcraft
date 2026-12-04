@@ -156,6 +156,7 @@ pub(super) fn paint(
     ui: &Ui,
     m: &Message,
     rect: Rect,
+    background: egui::Color32,
     unread: bool,
     members: usize,
     under: bool,
@@ -280,7 +281,17 @@ pub(super) fn paint(
                 left += 16.0;
             }
         }
-        crate::widgets::paint_found_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, spans, font.clone(), ink, &t);
+        crate::widgets::paint_found_clipped(
+            &p,
+            pos2(left, cell.center().y),
+            (cell.max.x - left - 7.0).max(0.0),
+            &text,
+            spans,
+            font.clone(),
+            ink,
+            background,
+            &t,
+        );
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {
             app.hit.add("messageColumn", (m.id.saturating_mul(16)).saturating_add(column as u64), cell);

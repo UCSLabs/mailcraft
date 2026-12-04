@@ -1642,7 +1642,7 @@ impl RowLayers {
 }
 
 /// `src` (premultiplied, as egui's colours are) painted over `dst`, blended as the painter does.
-fn over(src: Color32, dst: Color32) -> Color32 {
+pub(crate) fn over(src: Color32, dst: Color32) -> Color32 {
     let keep = 1.0 - f32::from(src.a()) / 255.0;
     let ch = |s: u8, d: u8| (f32::from(s) + f32::from(d) * keep).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb(ch(src.r(), dst.r()), ch(src.g(), dst.g()), ch(src.b(), dst.b()))

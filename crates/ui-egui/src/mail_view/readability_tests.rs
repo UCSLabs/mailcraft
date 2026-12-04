@@ -214,6 +214,7 @@ fn with_server_results(app: &mut MailApp) {
         .map(|i| GraphMessage {
             server: ServerMessage { id: format!("AAkA-{i}"), folder: "in".into(), ..Default::default() },
             subject: format!("Quokka {i}"),
+            preview: format!("A quokka preview {i}"),
             received: NOW - 60 * (i + 1),
             ..Default::default()
         })
@@ -253,4 +254,45 @@ fn what_a_search_found_is_marked_in_the_results_on_the_server() {
     assert!(harness.state().hit.rect("serverResult", 0).is_some(), "the results are drawn in columns");
     let found = super::card_header_tests::marked(&harness, t.find_highlight);
     assert!((0..4).all(|i| found.contains(&format!("Quokka {i}"))), "in columns: {found:?}");
+}
+
+#[test]
+fn matches_on_dark_server_rows_have_readable_ink() {
+    let mut app = app();
+    app.session.prefs.preview_lines = 1;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("view.shadeRows", json!({"value": true})).unwrap();
+    with_server_results(&mut app);
+    let mut harness = window(app);
+    let t = Tokens::get(&harness.ctx);
+    assert!(t.dark);
+
+    let assert_readable = |harness: &Window, label: &str, shaded| {
+        let highlight = harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    text.galley.job.sections.iter().find(|section| section.format.background == t.find_highlight)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no highlighted text in {label}"));
+        let row = t.list_row_layers(shaded, false, None, false).under();
+        let paper = crate::theme::over(highlight.format.background, row);
+        let contrast = crate::reading::colors::contrast(highlight.format.color, paper);
+        assert!(contrast >= 4.5, "{label}: highlight contrast is {contrast:.2}:1");
+    };
+
+    assert_readable(&harness, "Quokka 0", false);
+    assert_readable(&harness, "A quokka preview 0", false);
+    assert_readable(&harness, "Quokka 1", true);
+    assert_readable(&harness, "A quokka preview 1", true);
+    harness.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+    harness.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+    harness.run_steps(4);
+    assert!(harness.state().hit.rect("columnHeader", mailcraft_engine::columns::Column::Subject as u64).is_some());
+    assert_readable(&harness, "Quokka 0", false);
+    assert_readable(&harness, "Quokka 1", true);
 }

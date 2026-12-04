@@ -1395,7 +1395,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     if in_columns {
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
-        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false, found);
+        columns::paint(app, ui, &m, rect, under, unread, count, row.under.is_some(), false, found);
         if let Some((delete, flag)) = &quick {
             for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, "flag")] {
                 if resp.hovered() {
@@ -1772,7 +1772,17 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     // What a search found is marked, in the card look as the design has it ("(no subject)" is
     // never found).
     let subject_matches = found.found_spans(&m.subject, mailcraft_model::words::SUBJECT);
-    crate::widgets::paint_found_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, subject_matches, sfont, scolor, &t);
+    crate::widgets::paint_found_clipped(
+        p,
+        pos2(subject_x, line2),
+        (subject_end - subject_x).max(0.0),
+        subject,
+        subject_matches,
+        sfont,
+        scolor,
+        under,
+        &t,
+    );
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
     let preview_end = text_end.min(sx - 6.0);
@@ -1782,7 +1792,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         let format =
             egui::text::TextFormat { font_id: regular(small_size), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
         let preview_matches = found.found_spans(said, mailcraft_model::words::BODY);
-        let mut job = crate::widgets::found_job(said, preview_matches, format, &t);
+        let mut job = crate::widgets::found_job(said, preview_matches, format, under, &t);
         job.wrap = egui::text::TextWrapping {
             max_width: preview_end - left,
             max_rows: usize::from(preview_lines),

@@ -597,7 +597,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text))
                     } else {
                         let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
-                        egui::Label::new(crate::widgets::found_job(subject, found, format, &t))
+                        egui::Label::new(crate::widgets::found_job(subject, found, format, t.surface, &t))
                     };
                     fields.add(ui, select::Field::Subject, label.wrap());
                 });

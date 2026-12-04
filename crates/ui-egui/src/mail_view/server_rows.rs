@@ -196,7 +196,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let rule = t.rule;
     p.line_segment([pos2(body.min.x, rect.max.y - 0.5), pos2(rect.max.x, rect.max.y - 0.5)], Stroke::new(1.0, rule));
     if in_columns {
-        super::columns::paint(app, ui, &m, rect, unread, 1, false, true, found);
+        super::columns::paint(app, ui, &m, rect, under, unread, 1, false, true, found);
     } else {
         let left = rect.min.x + TEXT_LEFT;
         let (time_end, text_end) = (rect.max.x - TIME_RIGHT, rect.max.x - TEXT_RIGHT);
@@ -251,14 +251,14 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
         // What the search found is marked, as in the rows above ("(no subject)" is never found).
         let subject_found = found.found_spans(&m.subject, mailcraft_model::words::SUBJECT);
-        crate::widgets::paint_found_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, subject_found, font, color, &t);
+        crate::widgets::paint_found_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, subject_found, font, color, under, &t);
         if lines > 0 {
             let end = text_end.min(sx - 6.0);
             // What the reading pane would show of it (`Message::shown_text`), never a text part beside HTML.
             let preview: String = m.shown_text().split_whitespace().collect::<Vec<_>>().join(" ");
             let preview_found = found.found_spans(&preview, mailcraft_model::words::BODY);
             let at = pos2(left, preview_y);
-            crate::widgets::paint_found_clipped(p, at, (end - left).max(0.0), &preview, preview_found, regular(LIST_TEXT), t.text_dim, &t);
+            crate::widgets::paint_found_clipped(p, at, (end - left).max(0.0), &preview, preview_found, regular(LIST_TEXT), t.text_dim, under, &t);
         }
     }
     // Read out as the row shows it, in columns or not: "(no subject)" for a message without one.
