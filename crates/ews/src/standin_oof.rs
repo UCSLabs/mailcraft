@@ -38,6 +38,8 @@ pub struct Oof {
     pub denies_set: bool,
     /// The answer to `GetUserOofSettings` is this, inside the envelope, instead of the settings.
     pub get_answer: Option<String>,
+    /// The same, once a change has been taken: the read after a change fails, the change stays.
+    pub get_answer_after_set: Option<String>,
     /// How many changes were taken.
     pub sets: usize,
 }
@@ -55,6 +57,7 @@ impl Default for Oof {
             allow_external: "All".into(),
             denies_set: false,
             get_answer: None,
+            get_answer_after_set: None,
             sets: 0,
         }
     }
@@ -135,7 +138,8 @@ impl State {
         Check::is(operation, MESSAGES, "GetUserOofSettingsRequest", &[])?;
         let parts = Check::children(operation, TYPES, &["Mailbox"])?;
         self.oof_mailbox(Check::required(operation, parts.first().copied().flatten(), "Mailbox")?)?;
-        if let Some(raw) = &self.oof.get_answer {
+        let after_set = self.oof.get_answer_after_set.as_ref().filter(|_| self.oof.sets > 0);
+        if let Some(raw) = self.oof.get_answer.as_ref().or(after_set) {
             return Ok((200, "NoError".into(), envelope(raw)));
         }
         let o = &self.oof;

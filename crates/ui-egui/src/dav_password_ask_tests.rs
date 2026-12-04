@@ -96,7 +96,7 @@ fn the_dialog_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::DavPassword(_))));
     // Another file, whose account may have the same id: what is typed would be held for it.
     let other = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox;
-    a.session.replace_mailbox(other);
+    a.session.replace_mailbox(other, None);
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none());
 }

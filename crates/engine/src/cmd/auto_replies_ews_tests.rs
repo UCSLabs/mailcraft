@@ -7,7 +7,7 @@ use mailcraft_model::Id;
 use mailcraft_model::auto_replies::{AutoReplies, AutoReplyStatus};
 use serde_json::{Value, json};
 
-use super::auto_replies::{NOT_MICROSOFT, NOT_READ, any_on, ews_request, is_ews, reply_accounts};
+use super::auto_replies::{ARCHIVE, NOT_READ, NOT_SUPPORTED, REPLY_TOO_LONG, any_on, ews_request, is_ews, reply_accounts};
 use crate::Session;
 use crate::agent::{self, Access, Class};
 use crate::sync_driver::{Busy, RepliesCame, RepliesFacts, RepliesPlan};
@@ -95,9 +95,37 @@ fn an_online_archive_or_an_account_without_a_usable_server_has_none() {
         server.url = "http://exchange.example.org/EWS/Exchange.asmx".into();
     }
     assert!(reply_accounts(&s.mailbox).is_empty());
-    assert_eq!(s.run("account.automaticReplies", &json!({"account": account})).unwrap_err().to_string(), NOT_MICROSOFT);
+    // Said as every request of the account says it, never as if Exchange server accounts had none.
+    let said = s.run("account.automaticReplies", &json!({"account": account})).unwrap_err().to_string();
+    assert!(said.contains("has no Exchange server address that can be used") && said != NOT_SUPPORTED, "{said}");
     assert!(ews_request(&s, account, None).is_err());
     assert!(s.run("sync.applyAutomaticReplies", &json!({"account": account, "setting": {"status": "disabled"}})).is_err());
+
+    // An online archive: its mailbox's replies are the ones there are.
+    let (mut s, account) = session();
+    let archive = s.mailbox.accounts.iter().find(|a| a.id == account).cloned().map(|mut a| {
+        a.id = account + 1_000;
+        a.archive_of = Some(account);
+        a
+    });
+    s.mailbox.accounts.extend(archive);
+    assert_eq!(reply_accounts(&s.mailbox), vec![account]);
+    assert_eq!(s.run("account.automaticReplies", &json!({"account": account + 1_000})).unwrap_err().to_string(), ARCHIVE);
+}
+
+#[test]
+fn a_reply_too_long_for_the_server_is_refused_never_cut() {
+    let (mut s, account) = session();
+    run(&mut s, "sync.applyAutomaticReplies", json!({"account": account, "setting": from_server()}));
+    // Short enough to type, too long once written as HTML (a link is written twice, escaped).
+    let typed = vec![format!("https://example.org/?{}a", "&".repeat(1_900)); 7].join(" ");
+    assert!(typed.chars().count() <= mailcraft_model::auto_replies::MAX_REPLY_TEXT);
+    let refused = s.run("account.setAutomaticReplies", &json!({"account": account, "status": "alwaysEnabled", "internal": typed}));
+    assert_eq!(refused.unwrap_err().to_string(), REPLY_TOO_LONG);
+    // One that fits goes whole: its HTML ends as it was written, never inside a tag.
+    let said = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "x".repeat(16_000)}));
+    let html = said["change"]["internalReplyMessage"].as_str().unwrap();
+    assert!(html.ends_with("</p>\n") && html.len() <= mailcraft_model::auto_replies::MAX_REPLY_HTML, "{}", html.len());
 }
 
 #[test]

@@ -15,13 +15,6 @@
 //! stays as it was made. A rule to go to the server and not there yet is sent whole, after those
 //! there; one the server refuses stays on this computer, and says why.
 //!
-//! **A rule changed whole** (its name, conditions, exceptions or actions) is told only to an
-//! Exchange server (#2110), which writes the change on its own copy of the rule, read just before,
-//! and refuses it for one with parts this version doesn't know or that can't be changed
-//! (`mailcraft_ews::rules`). The rule remembers which change it is ([`mailcraft_model::ServerRule::edited`]):
-//! until the server has taken it, a read keeps the rule as it was changed here; once the server
-//! refuses it, the next read gives the rule as the server has it.
-//!
 //! **A lost answer.** A rule whose creation went out and got no answer (the connection dropped,
 //! or MailCraft was closed) may be on the server already: it is marked
 //! ([`mailcraft_model::Rule::unanswered`], from when its job starts, [`mark_sent`]) and not sent
@@ -48,7 +41,7 @@ use mailcraft_model::remote_rules::{
     EwsRulesRequest, MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload,
     RulesUploaded,
 };
-use mailcraft_model::{Action, Condition, Id, Keep, MAX_RULE_GONE, MAX_RULES, Mailbox, Rule, RuleGone, ServerRule, same_word};
+use mailcraft_model::{Action, Condition, Id, Keep, MAX_RULE_GONE, MAX_RULES, Mailbox, Rule, RuleGone, RulePart, ServerRule, same_word};
 use serde_json::{Value, json};
 
 use super::remote::{Merged, owner};
@@ -68,10 +61,10 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("sync.ruleChanges", "Rule Changes to Send", "Send / Receive", rule_changes_command)
             .pure()
-            .params(r#"{"account": number} — what that Microsoft account's server is to be told of rules made, switched on or off, moved or deleted here: {"account", "email", "ops": [{"kind": "create"|"update"|"delete", "rule": number, "id"?: string, "enabled"?: bool, "sequence"?: number, "body"?: RemoteRule, "edit"?: number}]}"#),
+            .params(r#"{"account": number} — what that Microsoft account's server is to be told of rules made, switched on or off, moved or deleted here: {"account", "email", "ops": [{"kind": "create"|"update"|"delete", "rule": number, "id"?: string, "enabled"?: bool, "sequence"?: number, "body"?: RemoteRule, "parts"?: ["name"|"conditions"|"exceptions"|"actions"] (of a change: the parts of `body` to send)}]}"#),
         CommandSpec::new("sync.applyRuleChanges", "Apply Sent Rule Changes", "Send / Receive", apply_rule_changes_command)
             .pure()
-            .params(r#"{"result": RulesUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"kind", "rule": number, "id"?: string, "result": "done"|"gone"|"denied"|"failed"|"refused", "enabled"?: bool, "sequence"?: number, "error"?: string}]} — answers {"done", "failed", "messages": [string]}"#),
+            .params(r#"{"result": RulesUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"kind", "rule": number, "id"?: string, "result": "done"|"gone"|"denied"|"failed"|"refused", "enabled"?: bool, "sequence"?: number, "error"?: string, "body"?: RemoteRule, "parts"?: ["name"|"conditions"|"exceptions"|"actions"] (the op's, given back as they went)}]} — answers {"done", "failed", "messages": [string]}"#),
         CommandSpec::new("sync.applyRules", "Apply Downloaded Rules", "Send / Receive", apply_rules_command)
             .pure()
             .params(r#"{"download": RulesDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "complete": bool, "rules": [{"id", "name", "sequence", "enabled", "readOnly", "error", "conditions", "exceptions", "actions", "moveTo", "copyTo", "stop", "unknown": [string]}]} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete"}"#),
@@ -99,32 +92,6 @@ pub fn ews_rules_request(s: &Session, account: Id, upload: RulesUpload) -> Resul
         trusted: server.trusted.clone(),
         upload,
     })
-}
-
-/// `rule`, kept on an Exchange server, changed into `new` here (its name, conditions, exceptions,
-/// actions, whether the rules after it run, or where it is kept), as an edit command takes it
-/// (#2110): one that stays there is marked for the server to be told of the change, whole; one
-/// that is to be kept on this computer now leaves the server, which is to be told to delete its
-/// copy (the [`RuleGone`] given back); one waiting to go there goes as it is now. Nothing is
-/// marked when nothing the server keeps changed.
-pub fn edited_on_exchange(rule: &Rule, new: &mut Rule) -> Option<RuleGone> {
-    if !rule.on_server() {
-        return None;
-    }
-    if new.keep != Keep::Server {
-        let gone = new.server.take().filter(|s| !s.id.is_empty()).map(|s| RuleGone { account: rule.account, id: s.id, made: None });
-        new.unanswered = false;
-        return gone;
-    }
-    let changed = rule.name != new.name
-        || rule.conditions != new.conditions
-        || rule.exceptions != new.exceptions
-        || rule.actions != new.actions
-        || rule.stop != new.stop;
-    if changed {
-        new.mark_edited();
-    }
-    None
 }
 
 /// How many changes wait to be told to `account`'s server.
@@ -174,26 +141,20 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
         ops.push(RuleOp { kind: RuleOpKind::Delete, id: gone.id.clone(), ..Default::default() });
     }
     let mine = || mailbox.rules.iter().filter(move |r| r.account == account);
-    // A rule changed here whole goes whole, to an Exchange server alone (#2110), and only one every
-    // part of which is known here and that the server lets be changed.
-    let exchange = mailbox.keeps_rules_on_exchange(account);
     for rule in mine().filter(|r| r.changed_here() && !r.read_only()) {
         let Some(server) = rule.server.as_ref() else { continue };
+        // The parts changed here, and only they (one with parts not known here is never rewritten,
+        // only switched and moved): what was changed elsewhere and not read yet stays as it is
+        // there.
+        let parts = rule.changed_parts();
+        let body = (!parts.is_empty()).then(|| remote_of(mailbox, account, rule, server.sequence));
         let enabled = (rule.enabled != server.synced_enabled).then_some(rule.enabled);
         let sequence = (server.sequence != server.synced_sequence).then_some(server.sequence);
-        let edit = if exchange && server.edited != 0 && rule.known() { server.edited } else { 0 };
-        if enabled.is_none() && sequence.is_none() && edit == 0 {
+        // (A change that says nothing would be refused at every look, for ever.)
+        if body.is_none() && enabled.is_none() && sequence.is_none() {
             continue;
         }
-        ops.push(RuleOp {
-            kind: RuleOpKind::Update,
-            rule: rule.id,
-            id: server.id.clone(),
-            enabled,
-            sequence,
-            body: (edit != 0).then(|| remote_of(mailbox, account, rule, server.sequence)),
-            edit,
-        });
+        ops.push(RuleOp { kind: RuleOpKind::Update, rule: rule.id, id: server.id.clone(), enabled, sequence, body, parts });
     }
     // After every rule the server has.
     let last = mine().filter_map(|r| r.server.as_ref()).filter(|s| !s.id.is_empty()).map(|s| s.sequence.max(s.synced_sequence)).max().unwrap_or(0);
@@ -311,6 +272,12 @@ fn same_words(here: &[Condition], there: &[Condition]) -> bool {
     same_parts(here, there, alike)
 }
 
+/// What is said of a rule changed elsewhere, with a part MailCraft doesn't know, while it was
+/// changed here.
+fn changed_elsewhere(name: &str) -> String {
+    format!("The rule \"{name}\" was changed in Outlook or on the web in a way MailCraft can't show, so the change made to it here was let go of")
+}
+
 /// What is said of a rule deleted on the server while it was switched or moved here.
 fn deleted_elsewhere(name: &str) -> String {
     format!("The rule \"{name}\" was deleted in Outlook or on the web, so it is deleted here too, with the change made to it here")
@@ -368,10 +335,14 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             sequence,
             synced_enabled: remote.enabled,
             synced_sequence: remote.sequence,
+            synced_name: remote.name.clone(),
+            synced_conditions: remote.conditions.clone(),
+            synced_exceptions: remote.exceptions.clone(),
+            synced_actions: actions.clone(),
+            synced_stop: remote.stop,
             unknown: unknown.clone(),
             read_only: remote.read_only,
             error: remote.error,
-            edited: 0,
         };
         let at = known.get(&remote.id).and_then(|id| mailbox.rules.iter().position(|r| r.id == *id));
         if let Some(i) = at {
@@ -382,23 +353,46 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             let enabled = if old.enabled != had.synced_enabled { old.enabled } else { remote.enabled };
             let sequence = if had.sequence != had.synced_sequence { had.sequence } else { remote.sequence };
             rule.enabled = enabled;
-            // A rule changed here whole keeps what it was changed to until the server is told
-            // (#2110); not once the server's copy has parts not known here or can't be changed,
-            // which no change whole is written on: it is then as the server has it.
-            let edited = if unknown.is_empty() && !remote.read_only { had.edited } else { 0 };
-            rule.server = Some(ServerRule { edited, ..fresh(sequence) });
-            if edited == 0 {
-                rule.name = if rule.name.eq_ignore_ascii_case(&remote.name) { rule.name } else { remote.name.clone() };
-                if !same_words(&rule.conditions, &remote.conditions) {
-                    rule.conditions = remote.conditions.clone();
-                }
-                if !same_words(&rule.exceptions, &remote.exceptions) {
-                    rule.exceptions = remote.exceptions.clone();
-                }
-                if !same_actions(&rule.actions, &actions) {
-                    rule.actions = actions;
-                }
+            rule.server = Some(fresh(sequence));
+            // What was changed here and not sent yet (against what the server last had, `had.synced_*`)
+            // stays; the rest is the server's, the owner's capitals kept (the server keeps words in
+            // capitals). A rule saved before the server's values were kept has no baseline: all of
+            // it is the server's.
+            // One that has a part not known here now (added in Outlook or on the web) is the
+            // server's whole: a change made here couldn't go to it, and is let go of, and said.
+            let kept = !had.synced_conditions.is_empty() && unknown.is_empty();
+            if !unknown.is_empty() && !old.changed_parts().is_empty() {
+                merged.say(changed_elsewhere(&old.name));
+            }
+            // (A name compares exactly: a rename in capitals alone is one, here or there.)
+            let changed_name = kept && rule.name != had.synced_name;
+            if !changed_name {
+                rule.name.clone_from(&remote.name);
+            }
+            if !(kept && !same_words(&rule.conditions, &had.synced_conditions)) && !same_words(&rule.conditions, &remote.conditions) {
+                rule.conditions = remote.conditions.clone();
+            }
+            if !(kept && !same_words(&rule.exceptions, &had.synced_exceptions)) && !same_words(&rule.exceptions, &remote.exceptions) {
+                rule.exceptions = remote.exceptions.clone();
+            }
+            if !(kept && !same_actions(&rule.actions, &had.synced_actions)) && !same_actions(&rule.actions, &actions) {
+                rule.actions = actions.clone();
+            }
+            if !(kept && rule.stop != had.synced_stop) {
                 rule.stop = remote.stop;
+            }
+            // What the server has is what it said; but where the owner's spelling or order is the
+            // same as that, it is the baseline too, so that a download changes nothing here.
+            if let Some(server) = rule.server.as_mut() {
+                if same_words(&rule.conditions, &remote.conditions) {
+                    server.synced_conditions = rule.conditions.clone();
+                }
+                if same_words(&rule.exceptions, &remote.exceptions) {
+                    server.synced_exceptions = rule.exceptions.clone();
+                }
+                if same_actions(&rule.actions, &actions) {
+                    server.synced_actions = rule.actions.clone();
+                }
             }
             rule.keep = Keep::Server;
             rule.refused.clear();
@@ -425,8 +419,17 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
         if let Some(i) = twin
             && let Some(rule) = mailbox.rules.get_mut(i)
         {
-            // Switched on or off here meanwhile: that stays, and the difference goes up.
+            // The server has the rule as it was sent (deduplicated if needed). Keep local enabled
+            // since it might have changed since sending. Update name/conditions/actions/stop from
+            // server (deduplicated), then set server info.
+            let local_enabled = rule.enabled;
             rule.server = Some(fresh(remote.sequence));
+            rule.enabled = local_enabled;
+            rule.name = remote.name.clone();
+            rule.conditions = remote.conditions.clone();
+            rule.exceptions = remote.exceptions.clone();
+            rule.actions = actions;
+            rule.stop = remote.stop;
             rule.unanswered = false;
             merged.updated += 1;
             continue;
@@ -490,6 +493,59 @@ fn in_server_order(mailbox: &mut Mailbox, account: Id) {
     }
 }
 
+/// A rule as it went to the server, as the mailbox keeps it ([`RuleOutcome::body`]).
+struct Sent {
+    /// The parts that went; none: all of it.
+    parts: Vec<RulePart>,
+    name: String,
+    conditions: Vec<Condition>,
+    exceptions: Vec<Condition>,
+    /// `None` when a folder it moves or copies mail to is no longer known here: what went can't
+    /// be said of the actions, which are then not taken as sent.
+    actions: Option<Vec<Action>>,
+    stop: bool,
+}
+
+impl Sent {
+    fn of(mailbox: &Mailbox, account: Id, body: &RemoteRule, parts: &[RulePart]) -> Sent {
+        let (actions, unknown) = local_of(mailbox, account, body);
+        Sent {
+            parts: parts.to_vec(),
+            name: body.name.clone(),
+            conditions: body.conditions.clone(),
+            exceptions: body.exceptions.clone(),
+            actions: unknown.is_empty().then_some(actions),
+            stop: body.stop,
+        }
+    }
+
+    /// The server has it: it is what was last synced, in the owner's spelling and order where
+    /// `rule` (as it is now) says the same, so that only a change made since differs.
+    fn baseline(&self, server: &mut ServerRule, rule: &Rule) {
+        if self.went(RulePart::Name) {
+            server.synced_name.clone_from(&self.name);
+        }
+        let spelt = |now: &[Condition], went: &[Condition]| if same_words(now, went) { now.to_vec() } else { went.to_vec() };
+        if self.went(RulePart::Conditions) {
+            server.synced_conditions = spelt(&rule.conditions, &self.conditions);
+        }
+        if self.went(RulePart::Exceptions) {
+            server.synced_exceptions = spelt(&rule.exceptions, &self.exceptions);
+        }
+        if self.went(RulePart::Actions) {
+            if let Some(actions) = &self.actions {
+                server.synced_actions = if same_actions(&rule.actions, actions) { rule.actions.clone() } else { actions.clone() };
+            }
+            server.synced_stop = self.stop;
+        }
+    }
+
+    /// Whether `part` went.
+    fn went(&self, part: RulePart) -> bool {
+        self.parts.is_empty() || self.parts.contains(&part)
+    }
+}
+
 /// Take in what a server made of the changes it was told. Not an undo step.
 pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> Result<Merged, CmdError> {
     let account = owner(mailbox, uploaded.account, &uploaded.email)?.id;
@@ -504,6 +560,10 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
         let why = if outcome.error.is_empty() { String::new() } else { format!(": {}", outcome.error) };
         let at = mailbox.rules.iter().position(|r| r.id == outcome.rule && r.account == account);
         let name = at.and_then(|i| mailbox.rules.get(i)).map(|r| r.name.clone()).unwrap_or_default();
+        // What went, as the host gives it back ([`RuleOutcome::body`]): a switch or a place it
+        // doesn't say went only when the change said it.
+        let sent = outcome.body.as_ref().map(|body| Sent::of(mailbox, account, body, &outcome.parts));
+        let (sent_enabled, sent_sequence) = (outcome.enabled, outcome.sequence);
         match (outcome.kind, outcome.result) {
             (RuleOpKind::Delete, RuleResult::Done | RuleResult::Gone | RuleResult::Refused) => {
                 mailbox.rule_gone.retain(|g| !(g.account == account && g.id == outcome.id));
@@ -523,13 +583,15 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
                     }
                     failed += 1;
                 } else if let Some(rule) = at.and_then(|i| mailbox.rules.get_mut(i)) {
-                    rule.server = Some(ServerRule {
-                        id: outcome.id.clone(),
-                        sequence,
-                        synced_enabled: enabled,
-                        synced_sequence: sequence,
-                        ..Default::default()
-                    });
+                    // What the server has is what went, not the rule as it is now: a change made
+                    // here since stays to be sent. Not knowing what went, nothing is taken as
+                    // sent, and the rule goes again whole.
+                    let mut server =
+                        ServerRule { id: outcome.id.clone(), sequence, synced_enabled: enabled, synced_sequence: sequence, ..Default::default() };
+                    if let Some(went) = &sent {
+                        went.baseline(&mut server, rule);
+                    }
+                    rule.server = Some(server);
                     rule.refused.clear();
                     rule.unanswered = false;
                     merged.added += 1;
@@ -542,18 +604,22 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
                 }
             }
             (RuleOpKind::Update, RuleResult::Done) => {
-                if let Some(server) = at.and_then(|i| mailbox.rules.get_mut(i)).and_then(|r| r.server.as_mut()) {
-                    if let Some(enabled) = outcome.enabled {
-                        server.synced_enabled = enabled;
+                if let Some(rule) = at.and_then(|i| mailbox.rules.get_mut(i)) {
+                    let now = rule.clone();
+                    if let Some(server) = rule.server.as_mut() {
+                        if let Some(enabled) = sent_enabled {
+                            server.synced_enabled = enabled;
+                        }
+                        if let Some(sequence) = sent_sequence {
+                            server.synced_sequence = sequence;
+                        }
+                        // The server has what went (a change made here since stays to be sent); of
+                        // a change that didn't say the rule whole, only its switch and place.
+                        if let Some(went) = &sent {
+                            went.baseline(server, &now);
+                        }
+                        merged.updated += 1;
                     }
-                    if let Some(sequence) = outcome.sequence {
-                        server.synced_sequence = sequence;
-                    }
-                    // Told of this change: a later one is still to go.
-                    if outcome.edit != 0 && server.edited == outcome.edit {
-                        server.edited = 0;
-                    }
-                    merged.updated += 1;
                 }
             }
             // The server no longer has it: deleted elsewhere, which wins over the change made here,
@@ -567,18 +633,39 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
             }
             // Refused: the rule is as the server has it again, and that is said.
             (RuleOpKind::Update, RuleResult::Refused) => {
+                // What went is put back as the server has it; a change made here since it went
+                // wasn't refused, and stays to be sent.
                 if let Some(rule) = at.and_then(|i| mailbox.rules.get_mut(i))
                     && let Some(server) = rule.server.as_mut()
                 {
-                    rule.enabled = server.synced_enabled;
-                    server.sequence = server.synced_sequence;
-                    // A change whole is let go of too: the next read gives the rule as the server
-                    // has it (#2110).
-                    if outcome.edit != 0 && server.edited == outcome.edit {
-                        server.edited = 0;
+                    if sent_enabled == Some(rule.enabled) {
+                        rule.enabled = server.synced_enabled;
+                    }
+                    if sent_sequence == Some(server.sequence) {
+                        server.sequence = server.synced_sequence;
+                    }
+                    // (Not to a baseline there is none of, from before the server's parts were kept.)
+                    if let Some(went) = sent.as_ref().filter(|_| !server.synced_conditions.is_empty()) {
+                        if went.went(RulePart::Name) && rule.name == went.name {
+                            rule.name.clone_from(&server.synced_name);
+                        }
+                        if went.went(RulePart::Conditions) && same_words(&rule.conditions, &went.conditions) {
+                            rule.conditions.clone_from(&server.synced_conditions);
+                        }
+                        if went.went(RulePart::Exceptions) && same_words(&rule.exceptions, &went.exceptions) {
+                            rule.exceptions.clone_from(&server.synced_exceptions);
+                        }
+                        if went.went(RulePart::Actions) {
+                            if went.actions.as_ref().is_some_and(|a| same_actions(&rule.actions, a)) {
+                                rule.actions.clone_from(&server.synced_actions);
+                            }
+                            if rule.stop == went.stop {
+                                rule.stop = server.synced_stop;
+                            }
+                        }
                     }
                 }
-                merged.say(format!("The server didn't take the change to the rule \"{name}\"{why}"));
+                merged.say(format!("The server didn't take the change to the rule \"{}\"{}", name, why));
                 failed += 1;
             }
             (RuleOpKind::Create, RuleResult::Refused) => {

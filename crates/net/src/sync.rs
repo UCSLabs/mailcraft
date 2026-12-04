@@ -30,9 +30,9 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 
 use crate::kinds::Others;
 use crate::push::push;
-use crate::send::{dated, deliver_all, open_smtp_with, relay_hint};
+use crate::send::{dated, deliver_all, open_smtp_configured, relay_hint};
 use crate::transport::{self, Patience, Service, Stream};
-use crate::{NetError, kinds, not_signed_in, scrub};
+use crate::{NetError, blank_all, kinds, not_signed_in, scrub};
 use mailcraft_i18n::{Arg, Text, said};
 
 /// Most mailboxes read in one run (#991): as many as a listing of a Microsoft account's folders
@@ -174,6 +174,12 @@ pub(crate) fn sync_within(request: &SyncRequest, limits: Limits) -> SyncResult {
 /// [`sync_with`], told how far to go and what is known of the server from its name (the tests'
 /// servers are all on this machine).
 pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel: &AtomicBool, emit: &mut dyn FnMut(SyncResult)) {
+    if request.account.goa.is_some() {
+        let mut result = blank(request);
+        result.problem(said!("This account is managed by GNOME Online Accounts. Use a GOA-capable MailCraft desktop on Linux."));
+        emit(result);
+        return;
+    }
     let mut run = Run {
         request,
         limits,
@@ -282,11 +288,26 @@ impl Run<'_> {
         // Whatever a server wrote back, the password or the token doesn't leave in an error line,
         // in English or in the texts the window says it with.
         let (password, token) = (&self.request.password, &self.request.access_token);
-        for line in &mut piece.errors {
-            *line = scrub(&scrub(line, password), token);
+        match self.request.smtp_password.as_deref() {
+            // A GNOME account's outgoing password is hidden as well, all of them at once.
+            Some(outgoing) => {
+                let hidden = [password.as_str(), token.as_str(), outgoing];
+                for line in &mut piece.errors {
+                    *line = blank_all(line, &hidden);
+                }
+                piece.said =
+                    std::mem::take(&mut piece.said).into_iter().map(|said| said.map_plain(&|text: String| blank_all(&text, &hidden))).collect();
+            }
+            None => {
+                for line in &mut piece.errors {
+                    *line = scrub(&scrub(line, password), token);
+                }
+                piece.said = std::mem::take(&mut piece.said)
+                    .into_iter()
+                    .map(|said| said.map_plain(&|text: String| scrub(&scrub(&text, password), token)))
+                    .collect();
+            }
         }
-        piece.said =
-            std::mem::take(&mut piece.said).into_iter().map(|said| said.map_plain(&|text: String| scrub(&scrub(&text, password), token))).collect();
         (self.emit)(piece);
         self.handed_over = Instant::now();
     }
@@ -369,7 +390,12 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     }
     let waiting = request.outbox.len();
     run.hand_over(SyncStep::new(SyncStage::Sending, "", 0, waiting));
-    let mut smtp = match open_smtp_with(&request.account, request.secret(), &run.limits.patience, Some(run.cancel)) {
+    let mut smtp_account = request.account.clone();
+    if let Some(username) = &request.smtp_username {
+        smtp_account.username = username.clone();
+    }
+    let smtp_secret = request.smtp_password.as_deref().unwrap_or_else(|| request.secret());
+    let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
         Ok(smtp) => smtp,
         Err(e) => {
             run.failed(said!("Couldn't send mail"), &e);
@@ -476,6 +502,9 @@ pub(crate) fn is_microsoft_host(host: &str) -> bool {
 /// and no build but a test's sends one to this computer (AU3-19): a loopback address is not
 /// Microsoft's, whatever listens there.
 pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) -> Result<(), NetError> {
+    if account.goa.is_some() {
+        return Err(NetError::Config(said!("Resolve this account through GNOME Online Accounts before connecting.")));
+    }
     match account.oauth.as_ref().map(|oauth| oauth.provider) {
         None => Ok(()),
         Some(OAuthProvider::Google) => crate::google_destination(account, &server.host, google_host),
@@ -913,12 +942,12 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
     };
     // Which of them are others' (RFC 2342): another user's Inbox is not this account's.
-    let others = match imap.namespaces() {
-        Ok(namespaces) => Others::of(&namespaces),
+    let (others, personal) = match imap.namespaces() {
+        Ok(namespaces) => (Others::of(&namespaces), namespaces.personal.into_iter().next()),
         // As a server without NAMESPACE: every folder listed is taken for the account's own.
         Err(ProtoError::Rejected(_)) => {
             log::debug!("NAMESPACE refused: without the server's namespaces, every folder listed is taken as the account's own, as before");
-            Others::default()
+            (Others::default(), None)
         }
         Err(e) => {
             let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
@@ -934,6 +963,11 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     }
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others);
+    // And, in the same piece, the folders here that wait for a mailbox it lists (made by a run
+    // whose answer was never kept, #2036): taken in before the list, so that the list doesn't
+    // give that mailbox a new folder of its own.
+    let made = crate::push::already_made(request, &mailboxes, personal.as_ref());
+    run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Listed, "", 0, found));
@@ -951,7 +985,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() {
         return Some(imap);
     }
-    let arrived = push(run, &mut imap, &mailboxes)?;
+    let arrived = push(run, &mut imap, &mailboxes, made)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
     gmail_moves(run, host);

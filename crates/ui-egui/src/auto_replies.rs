@@ -414,14 +414,22 @@ impl MailApp {
         if change.is_none() || asked {
             return;
         }
-        // A change the owner asked for: said whichever way it went.
+        // A change the owner asked for: said whichever way it went. When the read after it failed,
+        // what is known is from before it: what was set is the change's (#2255 review).
+        let set = change.as_ref().and_then(|c| c.status).filter(|_| result.setting.is_none());
         let said = if result.changed {
-            match self.auto_replies_known(account).map(|k| k.on_at(self.session.now())) {
-                Some(true) => tl!("Automatic replies are on").to_string(),
-                Some(false) if self.auto_replies_known(account).is_some_and(|k| k.status == AutoReplyStatus::Scheduled) => {
-                    tl!("Automatic replies are set for the time range you chose").to_string()
-                }
-                _ => tl!("Automatic replies are off").to_string(),
+            let known = self.auto_replies_known(account);
+            let on = match set {
+                Some(status) => status == AutoReplyStatus::AlwaysEnabled,
+                None => known.is_some_and(|k| k.on_at(self.session.now())),
+            };
+            let scheduled = set.or(known.map(|k| k.status)) == Some(AutoReplyStatus::Scheduled);
+            if on {
+                tl!("Automatic replies are on").to_string()
+            } else if scheduled {
+                tl!("Automatic replies are set for the time range you chose").to_string()
+            } else {
+                tl!("Automatic replies are off").to_string()
             }
         } else {
             let unchanged = if result.write_consent_needed {
@@ -558,6 +566,16 @@ impl MailApp {
         Ok(answer)
     }
 
+    /// Whether `account` is an Exchange server account whose replies wait to be read for want of
+    /// its password (none typed for Send/Receive, none remembered): said where they are shown,
+    /// never by itself (#2255 review).
+    pub(crate) fn auto_replies_need_password(&self, account: Id) -> bool {
+        is_ews(&self.session.mailbox, account)
+            && self.auto_replies_known(account).is_none()
+            && self.auto_replies.busy_for(account).is_none()
+            && self.ews_secret(account).is_none_or(|secret| secret.is_empty())
+    }
+
     /// What File › Info says of `account`'s automatic replies, and the way back it offers.
     /// `None` for an account that has none here.
     pub(crate) fn auto_replies_line(&self, account: Id) -> Option<(String, Option<Again>)> {
@@ -589,6 +607,10 @@ impl MailApp {
                     let line = match self.auto_replies_known(account) {
                         Some(known) => summary(self, known),
                         None if self.auto_replies.busy_for(account).is_some() => tl!("Automatic replies: reading…").to_string(),
+                        None if self.auto_replies_need_password(account) => crate::i18n::fmt(
+                            tl!("Automatic replies: couldn't be read ({why})"),
+                            &[("why", tl!("The account's password is needed first: press Send/Receive and type it"))],
+                        ),
                         None => tl!("Automatic replies: not read yet").to_string(),
                     };
                     if given.is_some() {
@@ -828,7 +850,9 @@ impl Draft {
             };
             notice(ui, &t, &text, |_| {});
         }
-        if !self.filled && trouble.is_none() {
+        if !self.filled && trouble.is_none() && app.auto_replies_need_password(self.account) {
+            notice(ui, &t, tl!("The account's password is needed first: press Send/Receive and type it"), |_| {});
+        } else if !self.filled && trouble.is_none() {
             ui.label(RichText::new(tl!("Reading your automatic replies from the server…")).color(t.text_dim));
         } else if app.offline() {
             ui.label(RichText::new(crate::send_receive::said()).color(t.text_dim));

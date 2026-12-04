@@ -26,6 +26,8 @@
 //!   server offers.
 //! - [`folder`], [`client`]: `GetFolder` by distinguished name, and [`Client::check`], which
 //!   tests an account with it.
+//! - [`userconfig`]: `GetUserConfiguration` of the options Outlook on the web keeps in a mailbox, read for
+//!   the owner's signature (#484).
 //! - [`hierarchy`], [`items`], [`run`]: mail down (#252, E6): `SyncFolderHierarchy`,
 //!   `SyncFolderItems` (headers and a preview first) and `GetItem` with the MIME content, each a
 //!   request and a reader of its answer; and [`sync_mail`] and [`fetch_messages`], which run them
@@ -37,6 +39,9 @@
 //! - [`rules`]: rules kept on the server (#2110), `GetInboxRules` and `UpdateInboxRules` of
 //!   [MS-OXWSRULES], and [`rules::rules`], which tells the server of the changes made here, by
 //!   rule id, and reads its rules whole.
+//! - [`directory`], [`directory_run`]: calendars: `FindFolder`, `FindItem` (with a
+//!   `CalendarView` for the days on screen), `CreateItem`, `UpdateItem` and `DeleteItem` for
+//!   appointments and meetings ([`sync_directory`]).
 //!
 //! Everything a server sends is hostile: nothing indexes into what came over the wire, and a
 //! server's ids stay behind types whose `Debug` shows nothing ([`FolderId`], [`Secret`]).
@@ -63,6 +68,12 @@ pub mod client;
 pub mod compose;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 mod delete_check;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod directory;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod directory_run;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod error;
@@ -103,6 +114,9 @@ pub mod run;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod soap;
 mod up;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod userconfig;
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod xml;
 
@@ -124,6 +138,8 @@ pub mod standin_oab;
 pub mod standin_oof;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_rules;
+#[cfg(any(test, feature = "stand-in"))]
+pub mod standin_userconfig;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_write;
 
@@ -164,6 +180,8 @@ pub use basic::CredentialError;
 pub use changes::{DeleteMode, ItemUpdate};
 pub use client::Client;
 pub use compose::Unsendable;
+pub use directory::{Answer as MeetingAnswer, FindItems};
+pub use directory_run::sync_directory;
 pub use error::{Error, PolicyReason, ResponseClass, ResponseCode};
 pub use folder::{DistinguishedFolder, FolderId, FolderInfo, GetFolder, Store};
 pub use hierarchy::{HierarchyPage, SyncFolderHierarchy};
@@ -176,3 +194,4 @@ pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
 pub use rules::{GetInboxRules, RulesRun, ServerRules, UpdateInboxRules};
 pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
 pub use soap::{Element, Version};
+pub use userconfig::GetUserOptions;

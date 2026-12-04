@@ -15,9 +15,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Longest reply taken from a server or sent to one, in bytes of its HTML. Exchange's own limit
-/// is about this; a reply longer than that is cut.
-pub const MAX_REPLY_HTML: usize = 128 * 1024;
+/// Longest reply taken from a server or sent to one, in bytes of its HTML: the 128 000 bytes the
+/// schema of Exchange's automatic replies advises ([MS-OXWOOF]), past which a server refuses one.
+/// A longer reply read from a server is cut for showing; one the owner wrote is refused with the
+/// reason, never cut (a cut can split a tag or a character reference).
+pub const MAX_REPLY_HTML: usize = 128_000;
 /// Longest reply the owner may type, in characters of plain text (written as HTML it grows).
 pub const MAX_REPLY_TEXT: usize = 16 * 1024;
 /// Longest time and name of a time zone taken.

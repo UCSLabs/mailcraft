@@ -883,7 +883,8 @@ pub async fn rules<E: HttpExchange>(
                 result,
                 enabled: op.enabled,
                 sequence: op.sequence,
-                edit: op.edit,
+                body: op.body.clone(),
+                parts: op.parts.clone(),
                 error: error.into(),
                 ..Default::default()
             };

@@ -5,7 +5,7 @@
 //!
 //! What a server answers is read as hostile as everything else: the state, the audience outside
 //! the organisation, the time range and the two replies, each capped (a reply to
-//! [`MAX_REPLY_HTML`] bytes, the schema's own advice being 128 000), and nothing more. A reply whose
+//! [`MAX_REPLY_HTML`] bytes, the schema's own advice), and nothing more. A reply whose
 //! text was too long to be read, or that held a reference to who knows what, makes the whole
 //! answer unreadable ([`Error::TooLarge`]): read as empty, it would be written back as empty, over
 //! the owner's words.
@@ -17,7 +17,9 @@
 //!
 //! `SetUserOofSettings` replaces the whole setting (its state and audience are required), so a
 //! change is always made on what was just read ([`automatic_replies`]: read, change, read again):
-//! what the owner left alone goes back as the server had it, a reply byte for byte.
+//! what the owner left alone goes back as the server had it, a reply byte for byte. A reply the
+//! owner wrote that is longer than [`MAX_REPLY_HTML`] is refused ([`Error::TooLarge`],
+//! [`OofRun::refused`]), never cut: a cut could end inside a tag, and a server refuses it too.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -178,7 +180,8 @@ impl OofSettings {
     /// These settings with `change` (in Graph's names, only what changes) made to them. A time
     /// that can't be read refuses the change ([`Error::Unexpected`]), and so does a schedule with
     /// no range or one that ends before it starts: nothing is sent that the server would have to
-    /// guess at.
+    /// guess at. A reply longer than [`MAX_REPLY_HTML`] is refused ([`Error::TooLarge`]), never
+    /// cut.
     pub fn with_change(&self, change: &AutoReplies) -> Result<OofSettings, Error> {
         let mut out = self.clone();
         if let Some(status) = change.status {
@@ -192,11 +195,13 @@ impl OofSettings {
             (None, None) => {}
             _ => return Err(Error::Unexpected),
         }
-        if let Some(internal) = &change.internal_reply_message {
-            out.internal = cut(internal, MAX_REPLY_HTML);
-        }
-        if let Some(external) = &change.external_reply_message {
-            out.external = cut(external, MAX_REPLY_HTML);
+        for (reply, to) in [(&change.internal_reply_message, &mut out.internal), (&change.external_reply_message, &mut out.external)] {
+            if let Some(reply) = reply {
+                if reply.len() > MAX_REPLY_HTML {
+                    return Err(Error::TooLarge);
+                }
+                reply.clone_into(to);
+            }
         }
         if let Some(audience) = change.external_audience {
             out.audience = Audience::of_graph(audience);
@@ -292,7 +297,7 @@ impl SetUserOofSettings {
 }
 
 /// What a job of [`automatic_replies`] came to.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct OofRun {
     /// The setting as the server has it at the end, in Graph's names, when it could be read.
     pub setting: Option<AutoReplies>,
@@ -300,8 +305,24 @@ pub struct OofRun {
     pub changed: bool,
     /// A change was asked for and the server said the account may not make it (`ErrorAccessDenied`).
     pub denied: bool,
+    /// A change was asked for and never went: it was no change a server takes (a reply too long,
+    /// [`Error::TooLarge`]; a time that can't be read, [`Error::Unexpected`]).
+    pub refused: bool,
     /// What went wrong, when something did.
     pub error: Option<Error>,
+}
+
+impl std::fmt::Debug for OofRun {
+    /// Whether the setting was read, and how the change went: the replies are the owner's words.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OofRun")
+            .field("setting", &self.setting.is_some())
+            .field("changed", &self.changed)
+            .field("denied", &self.denied)
+            .field("refused", &self.refused)
+            .field("error", &self.error)
+            .finish()
+    }
 }
 
 /// Reads the automatic replies of the mailbox of `address`, after making `change` to them when
@@ -329,10 +350,14 @@ pub async fn automatic_replies<E: HttpExchange>(
         }
     };
     if let Some(change) = change {
-        let set = read.with_change(change).ok().and_then(|settings| SetUserOofSettings::new(address, &settings));
-        let Some(set) = set else {
-            run.error = Some(Error::Unexpected);
-            return run;
+        let set = read.with_change(change).and_then(|settings| SetUserOofSettings::new(address, &settings).ok_or(Error::Unexpected));
+        let set = match set {
+            Ok(set) => set,
+            Err(e) => {
+                run.refused = true;
+                run.error = Some(e);
+                return run;
+            }
         };
         match ask(client, exchange, &set.element(), &|r| set.answer(r), cancel, wait).await {
             Ok(()) => run.changed = true,
@@ -475,33 +500,28 @@ fn address_of(text: &str) -> Option<String> {
 }
 
 /// A reply as HTML: as it is when it has markup; plain text (no `<` at all) escaped, with its
-/// line breaks kept as breaks.
+/// line breaks kept as breaks. Escaped text that grows past [`MAX_REPLY_HTML`] (it is shown, never
+/// written back: a change goes from the server's own text) ends before the character that would
+/// take it past, so that it never ends inside a `<br>` or a reference.
 fn as_html(text: &str) -> String {
     if text.contains('<') || text.trim().is_empty() {
         return text.to_owned();
     }
-    let mut out = String::with_capacity(text.len().saturating_add(16));
+    let mut out = String::with_capacity(text.len().saturating_add(16).min(MAX_REPLY_HTML));
+    let mut one = [0u8; 4];
     for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\n' => out.push_str("<br>"),
-            '\r' => {}
-            c => out.push(c),
+        let piece = match c {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '\n' => "<br>",
+            '\r' => "",
+            c => c.encode_utf8(&mut one),
+        };
+        if out.len().saturating_add(piece.len()) > MAX_REPLY_HTML {
+            break;
         }
+        out.push_str(piece);
     }
-    cut(&out, MAX_REPLY_HTML)
-}
-
-/// `text` cut to at most `max` bytes at a character's boundary.
-fn cut(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
-    }
-    let mut end = max;
-    while end > 0 && !text.is_char_boundary(end) {
-        end = end.saturating_sub(1);
-    }
-    text.get(..end).unwrap_or_default().to_owned()
+    out
 }

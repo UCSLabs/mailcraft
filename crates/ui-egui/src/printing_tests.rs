@@ -50,9 +50,9 @@ fn window(printers: bool) -> (Window, Jobs, Arc<Mutex<Vec<String>>>) {
 
 /// The frames it takes the dialog to lay the pages out and list the printers.
 fn settle(h: &mut Window) {
-    for _ in 0..2000 {
+    for _ in 0..3000 {
         h.run_steps(1);
-        let busy = matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Print(d)) if d.busy());
+        let busy = matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Print(d)) if d.busy(h.state()));
         if !busy {
             return;
         }
@@ -216,7 +216,7 @@ fn the_dialog_stays_while_a_job_is_on_its_way() {
     settle(&mut h);
     press(&mut h, "printGo");
     h.run_steps(3);
-    let sending = |h: &Window| matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Print(d)) if d.sending());
+    let sending = |h: &Window| matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Print(d)) if d.sending(h.state()));
     assert!(sending(&h), "the job is out");
     testing::key(&mut h, egui::Key::Escape);
     h.run_steps(3);
@@ -235,4 +235,133 @@ fn the_dialog_stays_while_a_job_is_on_its_way() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(h.state().dialog.is_none(), "it closes once the job has reported back");
+}
+
+#[test]
+fn the_calendar_prints_in_the_style_chosen() {
+    use mailcraft_engine::print::{Request, What};
+    use mailcraft_engine::print_views::CalendarStyle;
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("view.calendar", json!({})).unwrap();
+    h.run_steps(2);
+    h.state_mut().run("file.print", json!({"what": "calendar", "style": "agenda"})).unwrap();
+    settle(&mut h);
+    assert!(h.state().hit.rect_in(0, "printMonth", 0).is_some(), "the calendar asks for its style");
+    press(&mut h, "printMonth");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    settle(&mut h);
+    let jobs = jobs.lock().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].title, "Calendar");
+    // The pages sent are the month's, not the days' the dialog was opened with.
+    let pdf = |style| {
+        let request =
+            Request { what: What::Calendar { from: None, to: None, style: Some(style) }, labels: crate::printing::labels(), ..Request::default() };
+        h.state().session.print_pdf(&request).unwrap().0
+    };
+    assert_eq!(jobs[0].pdf, pdf(CalendarStyle::Month));
+    assert_ne!(jobs[0].pdf, pdf(CalendarStyle::Agenda));
+}
+
+#[test]
+fn the_dialog_keeps_the_days_and_the_style_it_was_asked_for() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({"what": "calendar", "from": "2026-10-12", "to": "2026-10-16", "style": "agenda"})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.month(), Some(false));
+    let what = d.request().what;
+    let day = |s: &str| mailcraft_time::Date::parse_iso(s);
+    assert_eq!(
+        what,
+        mailcraft_engine::print::What::Calendar {
+            from: day("2026-10-12"),
+            to: day("2026-10-16"),
+            style: Some(mailcraft_engine::print_views::CalendarStyle::Agenda)
+        }
+    );
+}
+
+/// A printer that answers what `answer` says when the test lets it.
+fn held_printer(h: &mut Window, answer: Result<(), crate::printing::PrintError>) -> std::sync::mpsc::Sender<()> {
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let answer = Mutex::new(Some(answer));
+    if let Some(host) = h.state_mut().services.print.as_mut() {
+        host.submit = Arc::new(move |_| {
+            let _ = held.lock().map(|rx| rx.recv());
+            answer.lock().ok().and_then(|mut a| a.take()).unwrap_or(Ok(()))
+        });
+    }
+    release
+}
+
+fn status(h: &Window) -> String {
+    h.state().status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default()
+}
+
+#[test]
+fn a_dialog_opened_over_a_job_on_its_way_leaves_its_report_said() {
+    for (answer, want) in
+        [(Ok(()), "Printing 1 page on Inkjet".to_string()), (Err(crate::printing::PrintError::Refused), crate::printing::PrintError::Refused.said())]
+    {
+        let (mut h, _, _) = window(true);
+        let release = held_printer(&mut h, answer);
+        h.state_mut().run("file.print", json!({})).unwrap();
+        settle(&mut h);
+        press(&mut h, "printGo");
+        h.run_steps(3);
+        // Another dialog takes the Print dialog's place while the job is out (#2263).
+        h.state_mut().dialog = Some(crate::dialogs::Dialog::Refused { text: "Not now".into() });
+        h.run_steps(2);
+        h.state_mut().status_msg = None;
+        release.send(()).unwrap();
+        for _ in 0..400 {
+            if !status(&h).is_empty() {
+                break;
+            }
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(status(&h), want);
+        assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("refused"), "the dialog on top stays");
+    }
+}
+
+#[test]
+fn the_web_pictures_a_message_shows_are_handed_to_the_print_and_none_is_fetched() {
+    let (mut h, _, _) = window(true);
+    let asked: Arc<Mutex<Vec<String>>> = Default::default();
+    let app = h.state_mut();
+    let sink = asked.clone();
+    app.services.pictures = Some(Box::new(move |url: String| {
+        sink.lock().unwrap().push(url);
+        std::sync::mpsc::channel().1
+    }));
+    let inbox = app.session.mailbox.inbox().unwrap();
+    let mut m = mailcraft_model::Message { folder: inbox, subject: "Only pictures".into(), ..Default::default() };
+    m.body.html = Some(r#"<img src="https://pictures.example/a.png" alt="Spring sale" width="40" height="40"><img src="https://pictures.example/b.png" alt="Shop now" width="40" height="40">"#.into());
+    let id = app.session.mailbox.add_message(m).unwrap();
+    let ctx = h.ctx.clone();
+    crate::reading::images::Pictures::of(&ctx).lock().unwrap().set_remote(
+        Arc::from("https://pictures.example/a.png"),
+        crate::reading::images::Remote::Ready(Arc::new(vec![1, 2, 3])),
+        0,
+    );
+    let request = |h: &mut Window| {
+        h.state_mut().run("file.print", json!({"id": id})).unwrap();
+        settle(h);
+        let Some(crate::dialogs::Dialog::Print(d)) = h.state_mut().dialog.take() else { panic!("no dialog") };
+        d.request().clone()
+    };
+    // Pictures the owner hasn't let show: nothing of the window's is handed over.
+    let r = request(&mut h);
+    assert!(r.pictures_shown.is_empty() && r.web_pictures.is_empty());
+    // Let show: what has come is, and nothing more is asked for.
+    h.state_mut().ui.download_pictures = true;
+    let r = request(&mut h);
+    assert_eq!(r.pictures_shown, vec![id]);
+    assert_eq!(r.web_pictures.keys().collect::<Vec<_>>(), ["https://pictures.example/a.png"]);
+    assert!(asked.lock().unwrap().is_empty(), "printing fetches nothing");
 }

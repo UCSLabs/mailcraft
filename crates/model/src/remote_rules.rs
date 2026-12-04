@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::remote::{key, line};
-use crate::{Account, Action, Condition, Id, MAX_NAME, MAX_RULES, MAX_WORDS_EACH, clean_name};
+use crate::{Account, Action, Condition, Id, MAX_NAME, MAX_RULES, MAX_WORDS_EACH, RulePart, clean_name};
 
 /// Most rules one download is taken to hold; what is beyond is left out and the download is not
 /// complete.
@@ -175,8 +175,7 @@ pub enum RuleOpKind {
     /// Make it, whole ([`RuleOp::body`]).
     #[default]
     Create,
-    /// Switch it on or off, or move it ([`RuleOp::enabled`], [`RuleOp::sequence`]), or change
-    /// it whole ([`RuleOp::body`], an Exchange server's rule, #2110).
+    /// Switch it on or off, or move it ([`RuleOp::enabled`], [`RuleOp::sequence`]).
     Update,
     Delete,
 }
@@ -195,17 +194,14 @@ pub struct RuleOp {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i32>,
-    /// For a creation, or a change of an Exchange server's rule (#2110): the rule, with what the
-    /// server calls the folder it moves mail to.
+    /// For a creation, and a change of a rule known here whole: the rule, with what the server
+    /// calls the folder it moves mail to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<RemoteRule>,
-    /// For a change with a `body`: which change of the rule it is ([`crate::ServerRule::edited`]).
-    #[serde(skip_serializing_if = "is_zero")]
-    pub edit: u32,
-}
-
-fn is_zero(n: &u32) -> bool {
-    *n == 0
+    /// For a change with a `body`: the parts of it that are sent, the others being left as the
+    /// server has them (none: all of it).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<RulePart>,
 }
 
 /// What a host is to tell an account's server.
@@ -248,19 +244,32 @@ pub struct RuleOutcome {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<i32>,
-    /// Which change of the rule it was, for one sent whole ([`RuleOp::edit`]); 0 for none.
-    #[serde(skip_serializing_if = "is_zero")]
-    pub edit: u32,
     /// The status of the answer; 0 when there was none.
     pub status: u16,
     /// Why not, in a few words (never what was sent).
     pub error: String,
+    /// The rule as it went (its [`RuleOp::body`], given back as it was): what the server has once
+    /// it took it, and what it didn't take when it refused it. A change made here since is not in
+    /// it, and stays to be sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<RemoteRule>,
+    /// The parts of `body` that went ([`RuleOp::parts`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<RulePart>,
 }
 
 impl RuleOutcome {
     pub fn tidy(&mut self) {
         self.id = key(&self.id);
         self.error = line(&self.error, MAX_WHY);
+        self.parts.truncate(4);
+        // Cut as a download is; one that couldn't be kept whole says nothing of what went.
+        if let Some(body) = self.body.as_mut() {
+            body.tidy();
+            if !body.unknown.is_empty() {
+                self.body = None;
+            }
+        }
     }
 }
 

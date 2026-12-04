@@ -60,6 +60,17 @@ fn utc(text: &str) -> ZonedTime {
     ZonedTime { date_time: text.into(), time_zone: "UTC".into() }
 }
 
+/// `text` as XML can carry it, and its reader reads it back: what the writer leaves out (a control
+/// character), and line ends as the reader keeps them.
+fn clean(text: &str) -> String {
+    let written = crate::xml::escape_text(text);
+    crate::xml::parse(format!("<a>{written}</a>").as_bytes()).map(|n| n.text).unwrap_or_default()
+}
+
+fn too_long() -> String {
+    "x".repeat(mailcraft_model::auto_replies::MAX_REPLY_HTML + 1)
+}
+
 #[test]
 fn the_specification_example_is_read_into_graph_names() {
     // [MS-OXWOOF] 4.2, with times that say UTC and some that don't.
@@ -366,19 +377,111 @@ proptest! {
 
     #[test]
     fn any_change_is_written_escaped_or_refused(text in "\\PC{0,300}", start in "\\PC{0,30}", zone in "\\PC{0,20}") {
+        // Times that can be read: the reply the owner wrote is written, and reads back as it was.
         let change = AutoReplies {
             status: Some(AutoReplyStatus::Scheduled),
-            scheduled_start_date_time: Some(ZonedTime { date_time: start.clone(), time_zone: zone.clone() }),
-            scheduled_end_date_time: Some(ZonedTime { date_time: start, time_zone: zone }),
+            scheduled_start_date_time: Some(utc("2027-01-04T07:30:00")),
+            scheduled_end_date_time: Some(utc("2027-01-05T07:30:00")),
             internal_reply_message: Some(text.clone()),
             ..Default::default()
+        };
+        let changed = OofSettings::default().with_change(&change);
+        prop_assert!(changed.is_ok(), "{:?}", changed);
+        let set = changed.ok().and_then(|changed| SetUserOofSettings::new(OWNER, &changed));
+        prop_assert!(set.is_some());
+        let xml = set.map(|set| set.element().write()).unwrap_or_default();
+        let tree = crate::xml::parse(xml.as_bytes());
+        prop_assert!(tree.is_ok(), "{xml}");
+        let tree = tree.unwrap_or_default();
+        let settings = tree.children.iter().find(|n| n.name == "UserOofSettings");
+        let message = settings.and_then(|s| s.children.iter().find(|n| n.name == "InternalReply")).and_then(|r| r.children.first());
+        let expected = clean(&text);
+        prop_assert_eq!(message.map(|m| (m.name.as_str(), m.text.as_str(), m.children.len())), Some(("Message", expected.as_str(), 0)));
+        // Nothing the owner wrote became an element.
+        let names: Vec<&str> = settings.map(|s| s.children.iter().map(|n| n.name.as_str()).collect()).unwrap_or_default();
+        prop_assert_eq!(names, ["OofState", "ExternalAudience", "Duration", "InternalReply", "ExternalReply"]);
+
+        // Times that may be anything: refused, or written whole.
+        let change = AutoReplies {
+            scheduled_start_date_time: Some(ZonedTime { date_time: start.clone(), time_zone: zone.clone() }),
+            scheduled_end_date_time: Some(ZonedTime { date_time: start, time_zone: zone }),
+            ..change
         };
         if let Ok(changed) = OofSettings::default().with_change(&change)
             && let Some(set) = SetUserOofSettings::new(OWNER, &changed)
         {
-            let xml = set.element().write();
-            prop_assert!(crate::xml::parse(xml.as_bytes()).is_ok() || xml.contains("<m:"));
+            prop_assert!(crate::xml::parse(set.element().write().as_bytes()).is_ok());
         }
         let _xml = GetUserOofSettings::new(&text).map(|get| get.element().write());
     }
+}
+
+#[test]
+fn a_change_that_went_through_is_said_as_changed_when_the_read_after_it_fails() {
+    // #2255 review: the change is the server's now; only the read after it failed.
+    let standin = StandIn::new();
+    standin.state().oof.get_answer_after_set = Some("<not-an-answer/>".into());
+    let change = AutoReplies { status: Some(AutoReplyStatus::AlwaysEnabled), ..Default::default() };
+    let run = job(&standin, Some(&change));
+    assert!(run.changed && !run.denied && !run.refused, "{run:?}");
+    assert!(run.error.is_some() && run.setting.is_none(), "{run:?}");
+    assert_eq!(standin.state().oof.state, "Enabled");
+}
+
+#[test]
+fn a_reply_too_long_for_the_server_is_refused_never_cut() {
+    let read = OofSettings { internal: "<p>kept</p>".into(), ..OofSettings::default() };
+    let long = AutoReplies { external_reply_message: Some(too_long()), ..Default::default() };
+    assert_eq!(read.with_change(&long), Err(Error::TooLarge));
+    let fits = "x".repeat(mailcraft_model::auto_replies::MAX_REPLY_HTML);
+    let changed = read.with_change(&AutoReplies { internal_reply_message: Some(fits.clone()), ..Default::default() }).unwrap();
+    assert_eq!(changed.internal, fits);
+    // Nothing goes to the server: the run says the change was refused, and why.
+    let standin = StandIn::new();
+    let run = job(&standin, Some(&long));
+    assert!(run.refused && !run.changed, "{run:?}");
+    assert_eq!(run.error, Some(Error::TooLarge));
+    assert!(standin.state().writes.is_empty());
+}
+
+#[test]
+fn a_plain_reply_too_long_to_show_whole_ends_between_characters_never_inside_one() {
+    // A server's plain text grows when written as HTML: what is shown stops before what won't fit.
+    let max = mailcraft_model::auto_replies::MAX_REPLY_HTML;
+    for text in ["&".repeat(max / 4), "a\n".repeat(max / 3), "é&".repeat(max / 5)] {
+        let read = OofSettings { internal: text, ..OofSettings::default() };
+        let html = read.to_graph().internal_reply_message.unwrap();
+        assert!(html.len() <= max, "{}", html.len());
+        let tail = html.get(html.len().saturating_sub(5)..).unwrap_or_default();
+        assert!(tail.ends_with("&amp;") || tail.ends_with("<br>") || tail.ends_with('a') || tail.ends_with('é'), "{tail}");
+    }
+}
+
+#[test]
+fn a_run_s_debug_shows_how_it_went_never_the_replies() {
+    let run = OofRun {
+        setting: Some(AutoReplies { internal_reply_message: Some("<p>Ada is in hospital</p>".into()), ..Default::default() }),
+        changed: true,
+        ..Default::default()
+    };
+    let shown = format!("{run:?}");
+    assert!(!shown.contains("hospital") && shown.contains("changed: true") && shown.contains("setting: true"), "{shown}");
+}
+
+#[test]
+fn only_an_automatic_reply_s_message_has_the_room_of_one() {
+    let long = "a".repeat(64 * 1024);
+    let tree = crate::xml::parse(
+        format!(
+            "<r><InternalReply><Message>{long}</Message></InternalReply><ExternalReply><Message>{long}</Message></ExternalReply>\
+             <Items><Message>{long}</Message></Items></r>"
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let message = |at: usize| tree.children.get(at).and_then(|n| n.children.first()).unwrap();
+    assert!(!message(0).text_cut && message(0).text.len() == long.len());
+    assert!(!message(1).text_cut && message(1).text.len() == long.len());
+    // Any other element of that name keeps the text any element keeps.
+    assert!(message(2).text_cut && message(2).text.is_empty());
 }

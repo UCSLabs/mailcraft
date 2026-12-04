@@ -58,6 +58,40 @@ fn a_run_without_a_certificate_problem_is_left_as_it_was_and_a_piece_under_way_i
     assert!(fetched.errors[0].contains("not one this computer trusts"));
 }
 
+/// A read of the calendar alone (#1274) has the certificate question and the words for a sign-in
+/// that could not be had, as a run's last piece has them.
+#[test]
+fn a_calendar_read_has_the_certificate_question_as_a_run_has_it() {
+    let failed = || EwsDirectoryResult { errors: vec![NO_SECURE_LINE.into()], ..Default::default() };
+    let asked = settled_directory(failed(), Some(&CertificateProblem::NotTrusted(info())), None);
+    assert_eq!(asked.untrusted, "ab".repeat(32));
+    assert!(asked.errors.is_empty());
+    let told = settled_directory(failed(), Some(&CertificateProblem::Unacceptable(CertificateFault::Expired, info())), None);
+    assert!(told.untrusted.is_empty());
+    assert_eq!(told.errors.len(), 1);
+    assert!(!told.errors[0].contains("mail.example.org"));
+    assert_eq!(settled_directory(EwsDirectoryResult::default(), None, None), EwsDirectoryResult::default());
+}
+
+/// A read that can't begin says why, and goes nowhere: a Microsoft host is never signed in to.
+#[test]
+fn a_calendar_read_that_cannot_begin_ends_with_a_line() {
+    let request = EwsDirectoryRequest {
+        account: 7,
+        email: "ada@example.org".into(),
+        url: "https://outlook.office365.com/EWS/Exchange.asmx".into(),
+        username: "ada".into(),
+        calendars: true,
+        ..Default::default()
+    };
+    let result = run_calendar_with(&request, "secret", &AtomicBool::new(false));
+    assert_eq!(result.account, 7);
+    // (Said for the server and user it was for, so that it isn't dropped as another's.)
+    assert_eq!((result.url.as_str(), result.username.as_str()), (request.url.as_str(), "ada"));
+    assert_eq!(result.errors.len(), 1);
+    assert!(result.events.is_empty() && result.calendars.is_none());
+}
+
 #[test]
 fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
     let transport = Transport::new(" ");
@@ -139,6 +173,29 @@ fn rules_never_go_to_a_server_that_is_not_the_account_s_own_exchange() {
         assert!(out.download.is_none() && out.uploaded.is_none() && !out.auth_refused && !out.outlook_copy, "{url}");
         assert!(out.errors.iter().any(|e| e.starts_with("The rules on the server couldn't be read: ")), "{url}: {:?}", out.errors);
     }
+}
+
+#[test]
+fn a_change_the_server_took_is_never_said_as_failed_when_only_the_read_after_it_failed() {
+    // #2255 review: SetUserOofSettings went through, GetUserOofSettings after it didn't.
+    let run = mailcraft_ews::OofRun { changed: true, error: Some(mailcraft_ews::Error::Unexpected), ..Default::default() };
+    let out = auto_replies_result(AutoRepliesResult { account: 7, ..Default::default() }, true, run, None, None);
+    assert!(out.changed && out.setting.is_none(), "{}", out.error);
+    assert!(out.error.starts_with("Couldn't read the automatic replies: "), "{}", out.error);
+    // A change the server refused, or one that never went, is a change that failed.
+    let run = mailcraft_ews::OofRun {
+        error: Some(mailcraft_ews::Error::Server(mailcraft_ews::ResponseCode::Other("ErrorInvalidRequest".into()))),
+        ..Default::default()
+    };
+    let out = auto_replies_result(AutoRepliesResult::default(), true, run, None, None);
+    assert!(!out.changed && out.error.starts_with("Couldn't change the automatic replies: "), "{}", out.error);
+    let run = mailcraft_ews::OofRun { refused: true, error: Some(mailcraft_ews::Error::TooLarge), ..Default::default() };
+    let out = auto_replies_result(AutoRepliesResult::default(), true, run, None, None);
+    assert_eq!(out.error, "Couldn't change the automatic replies: a reply is too long for the server");
+    // A read alone is a read.
+    let run = mailcraft_ews::OofRun { error: Some(mailcraft_ews::Error::Unexpected), ..Default::default() };
+    let out = auto_replies_result(AutoRepliesResult::default(), false, run, None, None);
+    assert!(out.error.starts_with("Couldn't read the automatic replies: "), "{}", out.error);
 }
 
 #[test]

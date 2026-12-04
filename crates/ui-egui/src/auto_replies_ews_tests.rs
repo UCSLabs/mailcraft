@@ -158,3 +158,48 @@ fn the_dialog_shows_what_the_exchange_server_has() {
     assert!(h.query_by_label("Automatic Replies - ada@example.org").is_some());
     assert!(h.query_by_label_contains("Send automatic replies").is_some());
 }
+
+#[test]
+fn a_change_that_went_through_is_said_as_made_when_the_read_after_it_failed() {
+    // #2255 review: replies were off; the owner turns them on, the server takes it, and the read
+    // after it fails. The status says what was set, never what was known before.
+    let (mut app, owner, answers, _) = window();
+    answers.lock().unwrap().push_back(AutoRepliesResult {
+        account: owner,
+        setting: Some(AutoReplies { status: Some(AutoReplyStatus::Disabled), ..away() }),
+        ..Default::default()
+    });
+    assert!(app.auto_replies_tick_at(0.0));
+    app.poll_auto_replies();
+    assert!(app.auto_replies_on().is_empty());
+    answers.lock().unwrap().push_back(AutoRepliesResult {
+        account: owner,
+        changed: true,
+        error: "Couldn't read the automatic replies: the server's answer can't be read".into(),
+        ..Default::default()
+    });
+    app.execute("account.setAutomaticReplies", json!({"account": owner, "status": "alwaysEnabled"})).unwrap();
+    app.poll_auto_replies();
+    assert_eq!(said(&app), "Automatic replies are on");
+    // What File › Info shows is the read's trouble, never a change that failed.
+    let (line, _) = app.auto_replies_line(owner).unwrap();
+    assert!(line.contains("couldn't be read") && !line.contains("Couldn't change"), "{line}");
+}
+
+#[test]
+fn a_read_without_the_password_says_where_the_replies_are_shown() {
+    let (mut app, owner, _, jobs) = window();
+    app.passwords.clear();
+    assert!(!app.auto_replies_tick_at(0.0));
+    assert!(jobs.lock().unwrap().is_empty());
+    // Said in File › Info and in the dialog, never in the status bar each time it is tried.
+    let (line, _) = app.auto_replies_line(owner).unwrap();
+    assert!(line.contains("password is needed first: press Send/Receive"), "{line}");
+    assert!(app.status_msg.is_none());
+    // Once a password is typed, the read goes, and the line no longer asks for it.
+    app.passwords.insert(owner, "pw-2".into());
+    let (line, _) = app.auto_replies_line(owner).unwrap();
+    assert!(!line.contains("password"), "{line}");
+    assert!(app.auto_replies_tick_at(1.0));
+    assert_eq!(jobs.lock().unwrap()[0].1, "pw-2");
+}

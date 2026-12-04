@@ -118,7 +118,7 @@ fn a_job_that_ends_without_an_answer_says_so_and_one_for_another_mailbox_is_let_
     let (tx, rx) = channel::<GraphResult>();
     assert!(jobs.start(&mut s, &plan, auth(), 1_000.0, |_| Some(rx)));
     let mailbox = s.mailbox.clone();
-    s.replace_mailbox(mailbox);
+    s.replace_mailbox(mailbox, None);
     let _ = tx.send(GraphResult::default());
     assert!(matches!(jobs.poll(&s), CalendarPolled::Stale));
     assert!(!jobs.busy());

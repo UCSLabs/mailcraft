@@ -215,7 +215,7 @@ fn digital_signatures_closes_with_its_mailbox_and_offers_no_key() {
     assert_eq!(chosen(&h).0, Some("9C".repeat(20)));
     click(&mut h, "No certificate or key");
     assert_eq!(chosen(&h), (None, false), "no key, and so no Always");
-    h.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    h.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
     h.run_steps(4);
     assert!(!open(&h), "closed with its mailbox");
     let _ = id;
