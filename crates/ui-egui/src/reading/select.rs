@@ -554,6 +554,8 @@ pub struct PlaceState {
     header: Vec<HeaderField>,
     /// The link that was under the pointer when the body's menu was asked for.
     menu_link: Option<Arc<str>>,
+    /// The picture that was under the pointer then, when it is one that is shown.
+    menu_picture: Option<Pick>,
     /// A copy was asked for of a selection that reaches the end of a message that was still
     /// being laid out: it is made when the layout is whole.
     copy_when_laid: bool,
@@ -586,6 +588,7 @@ impl PlaceState {
             extending: false,
             header: Vec::new(),
             menu_link: None,
+            menu_picture: None,
             copy_when_laid: false,
             seen: None,
             mine: false,
@@ -644,6 +647,14 @@ impl PlaceState {
 
     pub(super) fn set_menu_link(&mut self, link: Option<Arc<str>>) {
         self.menu_link = link;
+    }
+
+    pub(super) fn menu_picture(&self) -> Option<Pick> {
+        self.menu_picture.clone()
+    }
+
+    pub(super) fn set_menu_picture(&mut self, picture: Option<&super::layout::PictureItem>) {
+        self.menu_picture = picture.map(|picture| Pick::new(self.message, picture));
     }
 
     /// The picture at `seg` is what is selected in the body (a right click on a picture that is
@@ -883,6 +894,36 @@ pub(super) enum Action {
     Copy,
     SelectAll,
     CopyLink(Arc<str>),
+    SavePicture(Pick),
+}
+
+/// The picture a right click was on, for Save Picture As: of a part of the message (`cid:`) its
+/// address, else the bytes the pane shows (a `data:` picture, or one downloaded from the web at
+/// the owner's yes: the pane's cache holds it, and nothing is fetched again for this).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Pick {
+    message: Id,
+    cid: Option<Arc<str>>,
+    data: Arc<Vec<u8>>,
+}
+
+impl Pick {
+    pub(super) fn new(message: Id, picture: &super::layout::PictureItem) -> Pick {
+        Pick { message, cid: picture.cid.clone(), data: picture.data.clone() }
+    }
+
+    /// The parameters of `mail.savePicture`: a picture's address when the stored message holds
+    /// that part, else the bytes the window showed. A part of an encrypted message the window
+    /// opened is never in the stored message (no command reads what a message opened to, #30),
+    /// whether or not the opened view is still kept when Save is chosen.
+    fn params(&self, session: &mailcraft_engine::Session) -> Value {
+        let stored =
+            |src: &str| session.mailbox.message(self.message).is_some_and(|m| mailcraft_model::shown::part_for(&m.attachments, src).is_some());
+        match &self.cid {
+            Some(src) if stored(src) => json!({"id": self.message, "src": &**src}),
+            _ => json!({"data": mailcraft_engine::cmd::base64_encode(&self.data)}),
+        }
+    }
 }
 
 /// `place` as a command's parameters.
@@ -900,6 +941,10 @@ pub(super) fn act(app: &mut MailApp, place: Place, action: Action) {
         Action::Copy => app.run("ui.copySelection", params(place)),
         Action::SelectAll => app.run("ui.selectAllInMessage", params(place)),
         Action::CopyLink(url) => app.run("ui.copyLinkAddress", json!({"url": &*url})),
+        Action::SavePicture(pick) => {
+            let params = pick.params(&app.session);
+            app.run("mail.savePicture", params)
+        }
     };
 }
 
@@ -1013,9 +1058,9 @@ impl Marks {
     }
 }
 
-/// The items of a text's menu: Copy, and for the body Select All and, on a link, Copy Link
-/// Address. What was chosen.
-pub(super) fn menu(ui: &mut Ui, can_copy: bool, body: bool, link: Option<&Arc<str>>) -> Option<Action> {
+/// The items of a text's menu: Copy, and for the body Select All, on a picture Save Picture As,
+/// and, on a link, Copy Link Address. What was chosen.
+pub(super) fn menu(ui: &mut Ui, can_copy: bool, body: bool, link: Option<&Arc<str>>, picture: Option<&Pick>) -> Option<Action> {
     let item = |ui: &mut Ui, enabled: bool, label: &str, key: &str| crate::text_menu::menu_item(ui, enabled, label, key).clicked();
     let mut chosen = None;
     if item(ui, can_copy, "Copy", "Mod+C") {
@@ -1023,6 +1068,13 @@ pub(super) fn menu(ui: &mut Ui, can_copy: bool, body: bool, link: Option<&Arc<st
     }
     if body && item(ui, true, "Select All", "Mod+A") {
         chosen = Some(Action::SelectAll);
+    }
+    // (Only a picture that is shown has one: a blocked picture is a stand-in, and has no bytes.)
+    if let Some(pick) = picture {
+        ui.separator();
+        if item(ui, true, tl_later!("Save Picture As…"), "") {
+            chosen = Some(Action::SavePicture(pick.clone()));
+        }
     }
     if let Some(url) = link {
         ui.separator();
@@ -1116,7 +1168,7 @@ pub(super) fn header(app: &mut MailApp, ui: &Ui, place: Place, mut fields: Field
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
         }
         field.response.context_menu(|ui| {
-            if let Some(chosen) = menu(ui, selected.is_some(), false, None) {
+            if let Some(chosen) = menu(ui, selected.is_some(), false, None, None) {
                 action = Some(chosen);
             }
         });

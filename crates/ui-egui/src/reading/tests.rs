@@ -4362,6 +4362,7 @@ mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
+mod save_picture;
 mod shown_text;
 mod spacing;
 mod written_pictures;
