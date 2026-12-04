@@ -1180,6 +1180,9 @@ pub enum OpenedWhy {
     NoPermission,
     /// It couldn't be asked just now (no connection, busy): nothing is known.
     Unreachable,
+    /// The address is a Microsoft 365 group's (Graph's `ErrorGroupIsUsedInNonGroupURI`): a
+    /// group's calendar is only at `/groups/{id}`, which isn't read (#2353).
+    IsGroup,
 }
 
 /// A calendar opened by address that the server wouldn't give, and why.
