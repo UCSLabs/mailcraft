@@ -154,6 +154,9 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+mod pasted_pictures;
+#[cfg(test)]
+mod pasted_pictures_tests;
 pub mod people;
 pub mod people_merge;
 pub mod picture;

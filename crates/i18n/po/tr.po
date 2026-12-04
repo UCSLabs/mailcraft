@@ -9994,8 +9994,9 @@ msgstr "Rust ile sıfırdan yazılmış posta, takvim, kişiler ve görevler. ma
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr ""
+msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvim, Kişiler ya da Görevler."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18269,8 +18270,9 @@ msgstr "Başlat"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Start In"
-msgstr ""
+msgstr "Başlangıç Görünümü"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -22477,6 +22479,12 @@ msgid "This phone"
 msgstr "Bu telefon"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "This picture can't be copied"
+msgstr "Bu resim kopyalanamıyor"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
@@ -23764,8 +23772,9 @@ msgstr "Kesilen öğe o zamandan beri değişti; yapıştırmak için yeniden ke
 
 #. name
 #: crates/ui-egui/src/start_view.rs
+#, fuzzy
 msgid "What was open when it was closed"
-msgstr ""
+msgstr "Kapatıldığında açık olan"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -23837,8 +23846,9 @@ msgstr "Ne zaman"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "When MailCraft starts, show"
-msgstr ""
+msgstr "MailCraft başladığında göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -26124,7 +26134,7 @@ msgid "no message being written has the id {id}"
 msgstr "yazılmakta olan hiçbir iletinin kimliği {id} değil"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "yazılmakta olan ileti yok"
