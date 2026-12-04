@@ -41,7 +41,10 @@ pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 mod invitation;
+#[cfg(test)]
+mod picture_rgba_tests;
 // Readable from `crate::fonts`' tests, which lay a message out to see what it is drawn in.
+mod copy_html;
 #[cfg(test)]
 mod font_faces_tests;
 pub(crate) mod layout;
