@@ -3,7 +3,7 @@
 //! The message list in columns (#344): one geometry for the heading row, local messages and
 //! results found on the server, and Outlook's Show Columns dialog to choose them.
 
-use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::columns::{Column, ColumnSpec, Columns};
 use mailcraft_model::{FlagStatus, Importance, Message};
 use serde_json::json;
@@ -186,7 +186,11 @@ pub(super) fn header(app: &mut MailApp, ui: &mut Ui, room: f32, lane: f32) {
                 None => rect.min.x + LEFT,
             };
             p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, t.accent));
-            p.text(at + vec2(12.0, 0.0), Align2::LEFT_CENTER, label(column, outgoing), regular(12.0), t.text_dim);
+            // The column's name on a small card below the pointer, clear of the headings it passes.
+            let name = p.layout_no_wrap(label(column, outgoing).to_string(), regular(12.0), t.text);
+            let card = Rect::from_min_size(at + vec2(14.0, 14.0), name.size() + vec2(12.0, 6.0));
+            p.rect(card, 3.0, t.menu, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+            p.galley(card.min + vec2(6.0, 3.0), name, t.text);
         }
     }
     if let Some((i, column, at)) = dropped.and_then(|(i, at)| Some((i, cells.get(i)?.0, at))) {
@@ -380,7 +384,11 @@ impl Chooser {
         let list = |ui: &mut Ui, title: &str, columns: &[Column], picked: &mut Option<Column>, hit: &'static str, app: &mut MailApp| {
             ui.vertical(|ui| {
                 ui.set_width(170.0);
-                ui.label(title);
+                // The same height for both titles, one line or two, so that the lists line up.
+                ui.allocate_ui(vec2(170.0, 36.0), |ui| {
+                    ui.set_min_height(36.0);
+                    ui.label(title);
+                });
                 egui::Frame::new().stroke(Stroke::new(1.0, t.border)).inner_margin(2.0).show(ui, |ui| {
                     ui.set_min_size(vec2(166.0, 210.0));
                     ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
