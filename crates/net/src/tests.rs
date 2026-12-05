@@ -2903,3 +2903,50 @@ fn each_bcc_copy_has_a_message_id_of_its_own() {
 // (Sending from an account's other addresses, #797: its own file, with these helpers.)
 #[path = "sender_address_tests.rs"]
 mod sender_address_tests;
+
+#[test]
+fn an_outgoing_server_signs_in_with_its_own_name_and_password() {
+    let imap = Fake::imap(imap_world());
+    // The outgoing server knows a different name and password from the incoming one.
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), auth: true, ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+    let folders = local_folders();
+
+    let req = SyncRequest {
+        outbox: vec![hello()],
+        smtp_username: Some("relay".into()),
+        smtp_password: Some("relay-pass".into()),
+        ..request(a.clone(), folders.clone())
+    };
+    let result = sync(&req);
+    assert_eq!(result.errors, Vec::<String>::new(), "{:?}", result.errors);
+    assert_eq!((result.sent.as_slice(), result.smtp_auth_refused), (&[9][..], None));
+
+    // The outgoing password alone is enough: the name comes from the account (#1089).
+    let req = SyncRequest { outbox: vec![hello()], smtp_password: Some("relay-pass".into()), ..request(a.clone(), folders.clone()) };
+    assert_eq!(sync(&req).sent, [9]);
+
+    // The account's own password is not the outgoing server's: it is refused, and said to be the
+    // outgoing server's refusal, so the window forgets the right password.
+    let req = SyncRequest { outbox: vec![hello()], ..request(a, folders) };
+    let result = sync(&req);
+    assert_eq!((result.smtp_auth_refused, result.auth_refused), (Some(true), Some(true)));
+    assert!(result.sent.is_empty());
+}
+
+#[test]
+fn checking_an_account_uses_the_outgoing_servers_own_password() {
+    let imap = Fake::imap(imap_world());
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+
+    crate::test_account_with(&a, PASSWORD, Some("relay-pass")).unwrap();
+    assert!(crate::test_account_with(&a, PASSWORD, Some("not-it")).unwrap_err().is_refused_sign_in());
+    // The account's password alone is never tried on the outgoing server: it is not sent there
+    // at all, so the check asks for one instead.
+    assert!(matches!(crate::test_account(&a, PASSWORD), Err(crate::NetError::Config(_))));
+}
