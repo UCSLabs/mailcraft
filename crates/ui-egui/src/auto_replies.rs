@@ -873,18 +873,26 @@ fn notice(ui: &mut Ui, t: &Tokens, text: &str, add: impl FnOnce(&mut Ui)) {
     ui.add_space(4.0);
 }
 
-/// File › Info's Automatic Replies: a tile for each account that has them here, filled while
-/// replies go out, as Outlook's is; a click opens the dialog. Nothing for a mailbox without one.
-pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+/// File › Info's Automatic Replies: a tile for each account that has them here (`only` that one,
+/// as the card look shows one account at a time), filled while replies go out, as Outlook's is; a
+/// click opens the dialog. Nothing for a mailbox without one.
+pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens, only: Option<mailcraft_model::Id>) {
     if app.services.graph_auto_replies.is_none() {
         return;
     }
-    let accounts = reply_accounts(&app.session.mailbox);
+    let mut accounts = reply_accounts(&app.session.mailbox);
+    if let Some(only) = only {
+        accounts.retain(|a| *a == only);
+    }
     if accounts.is_empty() {
         return;
     }
     ui.add_space(10.0);
-    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(if t.cards { 15.0 } else { 14.0 })).color(if t.cards {
+        t.text
+    } else {
+        t.accent_text
+    }));
     let now = app.session.now();
     for account in accounts {
         let on = app.auto_replies_known(account).is_some_and(|k| k.on_at(now));
@@ -900,13 +908,15 @@ pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         } else {
             crate::i18n::fmt(tl!("Automatic Replies for {address}"), &[("address", &address)])
         };
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 52.0), egui::Sense::click());
+        // As wide as File's other tiles.
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(crate::backstage::PAGE_MAX_W), 52.0), egui::Sense::click());
         let fill = match (on, resp.hovered()) {
             (true, _) => t.flagged_row,
             (false, true) => t.hover,
             (false, false) => t.panel,
         };
-        ui.painter().rect(r, 6.0, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
+        let radius = if t.cards { f32::from(crate::theme::CARD_RADIUS) } else { 6.0 };
+        ui.painter().rect(r, radius, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
         // Hebrew: the icon at the right end, the two lines starting beside it.
         let (rtl, text_x) = (crate::rtl::is_rtl(), crate::rtl::x_at(r, 52.0));
         let icon = egui::Rect::from_center_size(egui::pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0));

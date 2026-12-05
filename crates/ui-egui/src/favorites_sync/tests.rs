@@ -513,7 +513,8 @@ fn the_pane_lists_outlooks_favorites_in_their_order_under_the_heading() {
     let line = at(&harness, "favoritesNote", account).expect("the line");
     let retry = at(&harness, "favoritesRetry", account).expect("Try again");
     let heading = at(&harness, "folderHeading", 0).unwrap();
-    assert!(line.min.y >= heading.max.y - 0.5 && (line.height() - 24.0).abs() < 0.01);
+    let row_h = crate::nav::Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+    assert!(line.min.y >= heading.max.y - 0.5 && (line.height() - row_h).abs() < 0.01);
     assert!(line.contains(retry.center()) && retry.min.x > line.min.x + 40.0, "{retry:?} in {line:?}");
     let first = at(&harness, "folder", receipts).unwrap();
     assert!((first.min.y - line.max.y).abs() < 0.5, "the favourites follow the line");
@@ -534,7 +535,8 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     // One row under the Favorites heading, above the owner's own favourites, which are all there.
     let heading = at(&harness, "folderHeading", 0).unwrap();
     let offer = at(&harness, "favoritesOffer", account).expect("the offer");
-    assert!((offer.min.y - heading.max.y).abs() < 0.5 && (offer.height() - 24.0).abs() < 0.01);
+    let row_h = crate::nav::Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+    assert!((offer.min.y - heading.max.y).abs() < 0.5 && (offer.height() - row_h).abs() < 0.01);
     assert!(at(&harness, "folder", inbox).is_some_and(|row| row.min.y >= offer.max.y - 0.5));
     assert_eq!(favorites(&harness.state().session), own);
     // A click asks for the two permissions on the provider's page, and for nothing by itself.
@@ -551,7 +553,7 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     rig.app.graph_tokens.clear();
     rig.look(0.0);
     let (mut harness, host, [account, ..]) = window(rig);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
     harness.run_steps(3);
@@ -574,7 +576,7 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     // A mailbox without an account that signs in with Microsoft has no such switch.
     let mut plain = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     plain.autosave = false;
-    plain.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    plain.execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     let mut harness =
         egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
             |ui, app: &mut MailApp| {
@@ -790,7 +792,7 @@ fn file_options_offers_an_organisations_account_the_same_connection_as_any_other
     rig.look(0.0);
     let (mut harness, host, [account, ..]) = window(rig);
     let at = |h: &egui_kittest::Harness<'static, MailApp>, kind: &str, id: Id| h.state().hit.rect(kind, id);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
     harness.run_steps(3);

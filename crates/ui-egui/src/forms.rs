@@ -71,6 +71,11 @@ impl Form {
         }
     }
 
+    /// Whether what the dialog shows heads itself, so the card look draws no title over it.
+    pub fn own_heading(&self) -> bool {
+        matches!(self, Form::Account(f) if f.own_heading())
+    }
+
     /// The dialog's title, in the interface language.
     pub fn title(&self) -> String {
         match self {
@@ -279,6 +284,21 @@ pub(crate) mod kit {
     /// Height of a one-line row.
     pub const ROW_H: f32 = 24.0;
 
+    /// The room round the text of a field in the card look: the design's fields are boxes about
+    /// 32 high, not low pills.
+    pub const CARD_FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(10, 8);
+
+    /// `edit` as a field of a form is in the window's look: in the card look with
+    /// [`CARD_FIELD_MARGIN`] round its text.
+    pub fn boxed<'a>(ui: &Ui, edit: egui::TextEdit<'a>) -> egui::TextEdit<'a> {
+        if Tokens::get(ui.ctx()).cards { edit.margin(CARD_FIELD_MARGIN) } else { edit }
+    }
+
+    /// A row's height for its icon ([`icon_row`]): the card look's fields are taller.
+    pub(super) fn icon_row_h(ui: &Ui) -> f32 {
+        if Tokens::get(ui.ctx()).cards { ROW_H + 8.0 } else { ROW_H }
+    }
+
     /// Where a form is laid out when that isn't the dialog: a window of its own
     /// ([`crate::windows`]). Forms in different windows don't share their fields, and a form that
     /// has a window of the system to itself fills it. (Which of them an Enter is for is
@@ -348,6 +368,53 @@ pub(crate) mod kit {
             add(ui);
         });
     }
+
+    /// A row of the card look's appointment: an icon says what it is (its name under the pointer),
+    /// as the design has it; elsewhere a labelled row ([`row`]). An empty `icon` leaves its place
+    /// blank (the end of what the row above starts).
+    pub fn icon_row(ui: &mut Ui, icon: &str, label: &str, add: impl FnOnce(&mut Ui)) {
+        if !Tokens::get(ui.ctx()).cards {
+            row(ui, label, add);
+            return;
+        }
+        ui.horizontal(|ui| {
+            icon_cell(ui, icon, label);
+            add(ui);
+        });
+    }
+
+    /// [`icon_row`] for a control taller than one line: the icon stays at the top.
+    pub fn icon_tall_row(ui: &mut Ui, icon: &str, label: &str, add: impl FnOnce(&mut Ui)) {
+        if !Tokens::get(ui.ctx()).cards {
+            tall_row(ui, label, add);
+            return;
+        }
+        ui.horizontal_top(|ui| {
+            icon_cell(ui, icon, label);
+            ui.vertical(add);
+        });
+    }
+
+    /// The icon of an [`icon_row`], in the quieter ink; its row's name said under the pointer.
+    fn icon_cell(ui: &mut Ui, icon: &str, label: &str) {
+        let t = Tokens::get(ui.ctx());
+        let (r, resp) = ui.allocate_exact_size(vec2(ICON_CELL_W, icon_row_h(ui)), Sense::hover());
+        if !icon.is_empty() {
+            crate::icons::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(pos2(r.min.x + 10.0, r.center().y), vec2(17.0, 17.0)),
+                icon,
+                t.text_dim,
+                t.text_dim,
+            );
+        }
+        if !label.is_empty() {
+            resp.on_hover_text(label);
+        }
+    }
+
+    /// The width of an [`icon_row`]'s icon and the room after it.
+    const ICON_CELL_W: f32 = 30.0;
 
     /// A labelled row for a control taller than one line: the label stays at the top.
     pub fn tall_row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
@@ -483,6 +550,11 @@ pub(crate) mod kit {
     }
 
     impl Pass {
+        /// Whether the next field laid out is to take the keyboard.
+        pub fn focus_pending(&self) -> bool {
+            self.focus
+        }
+
         /// Start a frame. `focus` is taken: the form's first field gets the keyboard once.
         pub fn new(ui: &Ui, s: &Session, focus: &mut bool) -> Pass {
             // Enter is the form's when its window (or dialog) is where the key went (#406): not
@@ -512,8 +584,29 @@ pub(crate) mod kit {
         }
 
         /// A one-line text field `width` points wide (infinity: the rest of the row).
+        /// The title of an appointment or a task in the card look: large, on no box, with a line in
+        /// the accent under it, and no label beside it (the hint says what it is).
+        pub fn title_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, value: &mut String, hint: &str) -> Response {
+            ui.add_space(2.0);
+            let resp = ui.add(
+                egui::TextEdit::singleline(value)
+                    .id(field_id(key))
+                    .frame(egui::Frame::NONE)
+                    .font(crate::theme::semibold(20.0))
+                    .desired_width(f32::INFINITY)
+                    .hint_text(egui::RichText::new(hint).font(crate::theme::semibold(20.0))),
+            );
+            let line = egui::Rect::from_min_max(pos2(resp.rect.min.x, resp.rect.max.y + 4.0), pos2(resp.rect.max.x, resp.rect.max.y + 6.0));
+            ui.painter().rect_filled(line, 1.0, self.t.accent);
+            ui.add_space(10.0);
+            let resp = crate::text_menu::field(resp);
+            self.field(&resp);
+            resp
+        }
+
         pub fn text(&mut self, ui: &mut Ui, key: impl Hash + Debug, value: &mut String, width: f32, hint: &str) -> Response {
-            let resp = ui.add(egui::TextEdit::singleline(value).id(field_id(key)).desired_width(width.max(16.0)).hint_text(hint.to_owned()));
+            let edit = egui::TextEdit::singleline(value).id(field_id(key)).desired_width(width.max(16.0)).hint_text(hint.to_owned());
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             resp
@@ -522,13 +615,14 @@ pub(crate) mod kit {
         /// A date typed as `YYYY-MM-DD`, outlined in red while the text isn't a date. An empty
         /// field is wrong only when `required`.
         pub fn date_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool) -> Response {
-            let resp = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id(field_id(key))
-                    .desired_width(100.0)
-                    .char_limit(10)
-                    .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5)),
-            );
+            // (Wider in the card look, by the room round its text.)
+            let width = if self.t.cards { 120.0 } else { 100.0 };
+            let edit = egui::TextEdit::singleline(text)
+                .id(field_id(key))
+                .desired_width(width)
+                .char_limit(10)
+                .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5));
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if !date_ok(text, required) {
@@ -542,15 +636,42 @@ pub(crate) mod kit {
         pub fn date(&mut self, ui: &mut Ui, key: impl Hash + Debug + Copy, text: &mut String, required: bool) -> bool {
             let before = text.clone();
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 2.0);
-            self.date_text(ui, key, text, required);
-            for (icon, step, tip) in [("previous", -1, tl!("The day before")), ("next", 1, tl!("The day after"))] {
-                if icon_button(ui, icon, tip, 12.0, true).clicked() {
-                    *text = Date::parse_iso(text).map_or(self.today, |d| d.add_days(step)).iso();
+            // The card look's, as the design has it: the day as it is said ("Wed, Oct 14, 2026")
+            // in a box until it is clicked, then the field to type it in; no steps a day back and
+            // forward beside it.
+            let typing = ui.memory(|m| m.has_focus(field_id(key)));
+            if self.t.cards && !typing && date_ok(text, required) && !text.trim().is_empty() {
+                self.date_box(ui, key, text);
+            } else {
+                self.date_text(ui, key, text, required);
+            }
+            if !self.t.cards {
+                for (icon, step, tip) in [("previous", -1, tl!("The day before")), ("next", 1, tl!("The day after"))] {
+                    if icon_button(ui, icon, tip, 12.0, true).clicked() {
+                        *text = Date::parse_iso(text).map_or(self.today, |d| d.add_days(step)).iso();
+                    }
                 }
             }
             self.calendar(ui, key, text, required);
             ui.spacing_mut().item_spacing.x = gap;
             *text != before
+        }
+
+        /// The card look's date `text` (a date) said as people say it, in a box like a field's; a
+        /// click gives the field `key` the keyboard, as the text it is. Read out as that text.
+        fn date_box(&mut self, ui: &mut Ui, key: impl Hash + Debug + Copy, text: &str) {
+            let t = self.t;
+            let shown = Date::parse_iso(text.trim()).map_or_else(|| text.to_string(), crate::dates::weekday_medium);
+            let w = ui.painter().layout_no_wrap(shown.clone(), egui::FontId::proportional(13.5), t.text).size().x + 24.0;
+            let (r, resp) = ui.allocate_exact_size(vec2(w.max(120.0), 30.0), Sense::click());
+            let edge = if resp.hovered() { t.border_strong } else { t.input_border };
+            ui.painter().rect(r, f32::from(t.control_radius), t.input, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            ui.painter().text(pos2(r.min.x + 10.0, r.center().y), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(13.5), t.text);
+            resp.widget_info(|| egui::WidgetInfo::text_edit(true, text, text, ""));
+            if resp.on_hover_cursor(egui::CursorIcon::Text).clicked() {
+                ui.memory_mut(|m| m.request_focus(field_id(key)));
+                ui.ctx().request_repaint();
+            }
         }
 
         /// The calendar after the date field `key`: a day picked is written in, and None, offered
@@ -579,11 +700,10 @@ pub(crate) mod kit {
         pub fn time(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool, after: Option<u32>) -> bool {
             let before = text.clone();
             let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 2.0);
-            let resp = ui.add(egui::TextEdit::singleline(text).id(field_id(key)).desired_width(64.0).char_limit(11).hint_text(time_short(
-                9,
-                0,
-                self.twelve,
-            )));
+            let width = if self.t.cards { 84.0 } else { 64.0 };
+            let edit =
+                egui::TextEdit::singleline(text).id(field_id(key)).desired_width(width).char_limit(11).hint_text(time_short(9, 0, self.twelve));
+            let resp = ui.add(boxed(ui, edit));
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if crate::text_menu::left(&resp)
@@ -703,7 +823,7 @@ pub(crate) mod kit {
     /// A multi-line text field of `rows` lines; a longer text scrolls inside it.
     pub fn multiline(ui: &mut Ui, key: impl Hash + Debug + Copy, value: &mut String, rows: usize) -> Response {
         let room = rows as f32 * 36.0 + 12.0;
-        let edit = egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(rows).desired_width(f32::INFINITY);
+        let edit = boxed(ui, egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(rows).desired_width(f32::INFINITY));
         // Its own room, also when the field is below what the form shows without scrolling.
         ui.allocate_ui(vec2(ui.available_width().max(0.0), room), |ui| {
             egui::ScrollArea::vertical().id_salt(("form_lines", key)).max_height(room).show(ui, |ui| crate::text_menu::field(ui.add(edit))).inner
@@ -723,8 +843,10 @@ pub(crate) mod kit {
         let left = left.min(4000.0);
         // Down to the last point of it: whole lines first, then the rest of the height.
         let lines = (((left - 12.0) / line).floor() as usize).clamp(rows, 400);
-        let edit =
-            egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(lines).desired_width(f32::INFINITY).min_size(vec2(0.0, left - 8.0));
+        let edit = boxed(
+            ui,
+            egui::TextEdit::multiline(value).id(field_id(key)).desired_rows(lines).desired_width(f32::INFINITY).min_size(vec2(0.0, left - 8.0)),
+        );
         ui.allocate_ui(vec2(ui.available_width().max(0.0), left), |ui| {
             egui::ScrollArea::vertical().id_salt(("form_lines", key)).max_height(left).show(ui, |ui| crate::text_menu::field(ui.add(edit))).inner
         })
@@ -969,6 +1091,9 @@ pub(crate) mod kit {
             /// The one that finishes the window (Save & Close, Send): it stands out.
             pub primary: bool,
             pub on: bool,
+            /// What the card look's design leaves out of the row: it goes behind `…` first, before
+            /// any label gives way.
+            pub minor: bool,
         }
 
         /// The id a button of the bar of the window numbered `window` goes by in the hit map
@@ -1017,15 +1142,19 @@ pub(crate) mod kit {
             let mut steps: Vec<(u8, u8, usize, bool)> = Vec::with_capacity(items.len() * 2);
             for (i, item) in items.iter().enumerate() {
                 let first = item.rank <= 1;
+                if item.minor {
+                    steps.push((0, item.rank, i, true));
+                    continue;
+                }
                 let label = if item.plain {
-                    0
-                } else if first {
-                    3
-                } else {
                     1
+                } else if first {
+                    4
+                } else {
+                    2
                 };
                 steps.push((label, item.rank, i, false));
-                steps.push((if first { 4 } else { 2 }, item.rank, i, true));
+                steps.push((if first { 5 } else { 3 }, item.rank, i, true));
             }
             steps.sort_by_key(|(step, rank, place, _)| (*step, std::cmp::Reverse(*rank), std::cmp::Reverse(*place)));
             for (_, _, i, out) in steps {
@@ -1051,11 +1180,42 @@ pub(crate) mod kit {
         /// Lay the bar out across `ui`, for the window numbered `window`. `menu` lists what is
         /// under the `▾` of the button with the key it is given. Answers the key of the button
         /// that was clicked.
+        /// Set while a window inside the main one in the card look is laid out, whose bar then has
+        /// its × at the end (the window has no line of its own for its title, as the design has
+        /// it): by the window's number.
+        pub fn close_here(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_close_here", window))
+        }
+
+        /// Set when the × at the end of the bar was clicked: by the window's number.
+        pub fn closed(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_closed", window))
+        }
+
+        /// The room the × takes at the end of the bar.
+        const CLOSE_ROOM: f32 = 40.0;
+
         pub fn show(ui: &mut Ui, hit: &mut HitMap, window: u64, items: &[Item], menu: &mut dyn FnMut(&mut Ui, &'static str)) -> Option<&'static str> {
             let t = Tokens::get(ui.ctx());
             let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), HEIGHT), Sense::hover());
             ui.painter().rect_filled(strip, 0.0, t.tab_strip);
-            let sheet = Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE, strip.min.y + OVER + BAND_H));
+            let closable = ui.data(|d| d.get_temp::<bool>(close_here(window))).unwrap_or(false);
+            let room = if closable { CLOSE_ROOM } else { 0.0 };
+            let sheet =
+                Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE - room, strip.min.y + OVER + BAND_H));
+            if closable {
+                let button = Rect::from_center_size(pos2(strip.max.x - SIDE - room / 2.0, sheet.center().y), vec2(28.0, 28.0));
+                let resp = ui.interact(button, ui.scope_id().with(("window_bar_close", window)), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+                hit.add("windowClose", window, button);
+                if resp.hovered() {
+                    ui.painter().rect_filled(button, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(button.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+                if resp.on_hover_text(tl!("Close")).clicked() {
+                    ui.data_mut(|d| d.insert_temp(closed(window), true));
+                }
+            }
             // In the dark the sheet stands out by itself; on a light window it needs its edge.
             let line = t.ribbon_edge;
             ui.painter().rect(sheet, t.sheet_radius, t.ribbon, line, egui::StrokeKind::Inside);
@@ -1142,11 +1302,8 @@ pub(crate) mod kit {
                         }
                         before = Some(item.section);
                         if item.menu {
-                            ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
-                        } else if ui
-                            .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
-                            .clicked()
-                        {
+                            crate::widgets::sub_menu(ui, None, None, item.tip.as_str(), |ui| menu(ui, item.key));
+                        } else if crate::widgets::menu_row(ui, item.on, egui::Button::new(item.tip.as_str()).selected(item.checked)).clicked() {
                             clicked = Some(item.key);
                             ui.close();
                         }
@@ -1173,12 +1330,12 @@ mod event {
     use serde_json::{Map, Value, json};
 
     use super::kit::{
-        self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, multiline_rest, object,
-        parse_clock, row, segmented, stamp, tall_row, time_ok,
+        self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, icon_row, icon_tall_row,
+        multiline_rest, object, parse_clock, row, segmented, stamp, tall_row, time_ok,
     };
     use super::{Ask, Verdict};
     use crate::MailApp;
-    use crate::theme::{Tokens, c32, semibold};
+    use crate::theme::{Tokens, c32, medium, semibold};
 
     /// The reminders offered, in minutes before the start (`None`: no reminder).
     const REMINDERS: [Option<u32>; 9] = [None, Some(0), Some(5), Some(10), Some(15), Some(30), Some(60), Some(120), Some(1440)];
@@ -1498,18 +1655,81 @@ mod event {
         job
     }
 
+    /// The card look's chips: the line's text and the mailbox's revision they were named at, and
+    /// each address's contact name.
+    #[derive(Clone, Default)]
+    struct AttendeeChipNames {
+        text: String,
+        revision: u64,
+        by_email: std::collections::HashMap<String, Option<String>>,
+    }
+
+    /// What an attendee line keeps between frames, so that it need not look through the contacts
+    /// every frame. Kept on its form, so that it goes when the form does.
+    #[derive(Clone, Default)]
+    struct AttendeeCache {
+        chips: Option<AttendeeChipNames>,
+        /// Otherwise the line laid out as the people it names, and a stamp of what for.
+        names: Option<(u64, egui::text::LayoutJob)>,
+        /// Something was typed into the line since the keyboard came to it.
+        typed: bool,
+    }
+
+    /// The two attendee lines' [`AttendeeCache`]s. Not part of what the form says: forms that
+    /// differ only here are the same.
+    #[derive(Clone, Default)]
+    struct AttendeeCaches {
+        required: AttendeeCache,
+        optional: AttendeeCache,
+    }
+
+    impl PartialEq for AttendeeCaches {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    impl std::fmt::Debug for AttendeeCaches {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("AttendeeCaches")
+        }
+    }
+
     /// An attendee line. As it is typed in, recipients are suggested underneath, as the composer
     /// suggests them ([`crate::compose::recipient_line`]); a line that is only passed through
     /// (with Tab, say) is suggested nothing and stays exactly as it is. When it is left,
     /// the names on it that stand for one contact become that contact, and from then on it reads
     /// as the people it names.
-    fn attendee_line(ui: &mut Ui, pass: &mut Pass, s: &Session, key: &'static str, text: &mut String, hint: &str) {
+    fn attendee_line(ui: &mut Ui, pass: &mut Pass, s: &Session, key: &'static str, text: &mut String, cache: &mut AttendeeCache, hint: &str) {
         let t = pass.t;
         let id = kit::field_id(key);
         let focused = ui.memory(|m| m.has_focus(id));
-        // Something was typed into the line since the keyboard came to it.
-        let typing = id.with("typed");
-        let was_typed = ui.data(|d| d.get_temp::<bool>(typing)).unwrap_or(false);
+        // The card look's, as the design has it: while nobody types in it, the people it names are
+        // chips (by their contacts' names), each with its ×; a click on the line edits it as text.
+        if t.cards && !focused && !text.trim().is_empty() && !pass.focus_pending() && !crate::text_menu::menu_up(ui.ctx(), id) {
+            let (at, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::hover());
+            let revision = s.rev();
+            let mut names = cache
+                .chips
+                .take()
+                .filter(|names| names.text == *text && names.revision == revision)
+                .unwrap_or_else(|| AttendeeChipNames { text: text.clone(), revision, by_email: Default::default() });
+            let name_of = |who: &Address| {
+                names
+                    .by_email
+                    .entry(who.email.clone())
+                    .or_insert_with(|| s.mailbox.contact_by_email(&who.email).map(|c| c.name()).filter(|n| !n.trim().is_empty()))
+                    .clone()
+                    .unwrap_or_else(|| who.display().to_string())
+            };
+            if let Some(rest) = crate::compose::chips_line(ui, None, id, at, text, hint, hint, name_of) {
+                *text = rest;
+            } else {
+                cache.chips = Some(names);
+            }
+            return;
+        }
+        let was_typed = cache.typed;
         let typed = focused && was_typed;
         // While nobody types in it, it reads as the people it names. (Laid out once for a text,
         // not every frame: finding a contact's name looks through the contacts.)
@@ -1520,18 +1740,13 @@ mod event {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             (text.as_str(), s.rev(), t.dark, font.size.to_bits()).hash(&mut hasher);
             let stamp = hasher.finish();
-            let kept = id.with("names");
-            match ui.data(|d| d.get_temp::<(u64, egui::text::LayoutJob)>(kept)).filter(|(at, _)| *at == stamp) {
-                Some((_, job)) => job,
-                None => {
-                    let job = names_job(s, text, font.clone(), &t);
-                    ui.data_mut(|d| d.insert_temp(kept, (stamp, job.clone())));
-                    job
-                }
+            if cache.names.as_ref().is_none_or(|(at, _)| *at != stamp) {
+                cache.names = Some((stamp, names_job(s, text, font.clone(), &t)));
             }
+            cache.names.as_ref().map(|(_, job)| job.clone()).unwrap_or_default()
         });
         let mut as_names = |ui: &Ui, _: &dyn egui::TextBuffer, _: f32| ui.painter().layout_job(names.clone().unwrap_or_default());
-        let mut edit = egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).hint_text(hint.to_owned());
+        let mut edit = kit::boxed(ui, egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).hint_text(hint.to_owned()));
         if reading {
             edit = edit.layouter(&mut as_names);
         }
@@ -1547,7 +1762,7 @@ mod event {
                 *text = checked;
             }
         }
-        ui.data_mut(|d| d.insert_temp(typing, typed && !left));
+        cache.typed = typed && !left;
     }
 
     /// A menu entry with a mark when it is the current choice. `true` when it was chosen.
@@ -1555,7 +1770,7 @@ mod event {
         // An invisible mark keeps the unchecked labels aligned with the checked one.
         let mark = egui::RichText::new("✓");
         let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        let chosen = ui.add(egui::Button::new((mark, label)).selected(checked).min_size(vec2(190.0, 0.0))).clicked();
+        let chosen = crate::widgets::menu_row(ui, true, egui::Button::new((mark, label)).selected(checked)).clicked();
         if chosen {
             ui.close();
         }
@@ -2101,6 +2316,9 @@ mod event {
         last_start: Option<Date>,
         required: String,
         optional: String,
+        /// The card look's Optional link was clicked: the line for optional attendees, which it
+        /// leaves out while it is empty, is shown.
+        optional_wanted: bool,
         repeat: Repeat,
         reminder: Option<u32>,
         /// The reminder was chosen here, so ticking All day leaves it alone.
@@ -2158,6 +2376,8 @@ mod event {
         picked_zones: Vec<String>,
         /// The zone the calendar is shown in, by name: what an empty zone stands for.
         shown_zone: String,
+        /// What the attendee lines keep between frames.
+        attendee_caches: AttendeeCaches,
     }
 
     impl EventForm {
@@ -2174,6 +2394,7 @@ mod event {
                 location: text("location"),
                 required: text("attendees"),
                 optional: text("optional"),
+                optional_wanted: false,
                 reminder: match p.get("reminder") {
                     Some(Value::Null) => None,
                     Some(v) => v.as_u64().map(|m| u32::try_from(m.min(40_320)).unwrap_or(0)).or(s.prefs.default_reminder),
@@ -2237,6 +2458,7 @@ mod event {
                 location: e.location.clone(),
                 required: line(false),
                 optional: line(true),
+                optional_wanted: false,
                 repeat: Repeat::of(e.recurrence.as_ref(), e.start.date),
                 reminder: e.reminder_minutes,
                 reminder_set: true,
@@ -2880,7 +3102,13 @@ mod event {
         }
 
         /// The buttons of the window's own bar, as the item stands.
+        #[cfg(test)]
         fn bar_items(&self) -> Vec<bar::Item> {
+            self.bar_items_for(false)
+        }
+
+        /// The bar's buttons, `cards` in the card look.
+        fn bar_items_for(&self, cards: bool) -> Vec<bar::Item> {
             let item = |key: &'static str, icon: &'static str, label: &str, section: u8, rank: u8| bar::Item {
                 key,
                 icon,
@@ -2893,7 +3121,10 @@ mod event {
                 checked: false,
                 primary: false,
                 on: true,
+                minor: false,
             };
+            // In the card look the row is the design's: Delete, Recurrence, Show As and the
+            // reminder say what they are; the time zones and the importance go behind `…` first.
             // A meeting the owner organizes is sent; anything else is saved.
             let organizes = self.meeting && !self.guest;
             let sent = organizes && self.id.is_some() && self.was_meeting;
@@ -2902,31 +3133,58 @@ mod event {
                 let label = if sent { tl!("Send Update") } else { tl!("Send") };
                 items.push(bar::Item { primary: true, ..item("send", "send", label, 0, 1) });
             } else {
-                items.push(bar::Item { primary: true, ..item("save", "save", tl!("Save & Close"), 0, 1) });
+                // (With the design's tick in the card look.)
+                let icon = if cards { "check" } else { "save" };
+                items.push(bar::Item { primary: true, ..item("save", icon, tl!("Save & Close"), 0, 1) });
             }
-            items.push(bar::Item { plain: true, ..item("delete", "delete", if sent { tl!("Cancel Meeting") } else { tl!("Delete") }, 0, 3) });
+            items.push(bar::Item { plain: !cards, ..item("delete", "delete", if sent { tl!("Cancel Meeting") } else { tl!("Delete") }, 0, 3) });
             // (Sending it on is for an item that is saved: what goes is what the calendar has.)
             if self.id.is_some() {
                 items.push(bar::Item { plain: true, ..item("forward", "forward", tl!("Forward"), 0, 7) });
             }
             if organizes {
-                items.push(bar::Item { checked: self.page == Page::Appointment, ..item("appointment", "appointment", tl!("Appointment"), 1, 5) });
-                items.push(bar::Item { checked: self.page == Page::Scheduling, ..item("scheduling", "scheduling", tl!("Find a Time"), 1, 2) });
+                // (The card look has the two pages as a segmented control over them too.)
+                items.push(bar::Item {
+                    checked: self.page == Page::Appointment,
+                    minor: cards,
+                    ..item("appointment", "appointment", tl!("Appointment"), 1, 5)
+                });
+                items.push(bar::Item {
+                    checked: self.page == Page::Scheduling,
+                    minor: cards,
+                    ..item("scheduling", "scheduling", tl!("Find a Time"), 1, 2)
+                });
             }
-            items.push(bar::Item { menu: true, tip: tl!("Show As").to_string(), ..item("showAs", "showAs", tl!(self.show_as.label()), 2, 5) });
+            // In the card look Recurrence comes first, as the design has it, and its repeat
+            // arrows say what it is when the row is short of room.
+            let one = matches!(self.scope, Some(Scope::One(_)));
+            let recurrence = (!self.guest && !one).then(|| bar::Item {
+                checked: self.repeat.freq.is_some(),
+                ..item("recurrence", "recurrence", tl!("Recurrence"), 2, if cards { 4 } else { 3 })
+            });
+            let recurrence = if cards {
+                items.extend(recurrence);
+                None
+            } else {
+                recurrence
+            };
+            // (In the card look they say what they are as long as Delete does, with the design's
+            // clock for Show As.)
+            let (show_icon, said) = if cards { ("clock", 3) } else { ("showAs", 5) };
+            items.push(bar::Item { menu: true, tip: tl!("Show As").to_string(), ..item("showAs", show_icon, tl!(self.show_as.label()), 2, said) });
             items.push(bar::Item {
                 menu: true,
                 tip: tl!("Reminder").to_string(),
-                ..item("reminder", "reminder", &reminder_label(self.reminder), 2, 5)
+                ..item("reminder", "reminder", &reminder_label(self.reminder), 2, said)
             });
-            let one = matches!(self.scope, Some(Scope::One(_)));
-            if !self.guest && !one {
-                items.push(bar::Item { checked: self.repeat.freq.is_some(), ..item("recurrence", "recurrence", tl!("Recurrence"), 2, 3) });
+            if !cards && let Some(recurrence) = recurrence {
+                items.push(recurrence);
             }
             // (Whole days have no zones.)
             items.push(bar::Item {
                 checked: self.zones && !self.all_day,
                 on: !self.all_day,
+                minor: cards,
                 ..item("timeZones", "timeZones", tl!("Time Zones"), 2, 4)
             });
             items.push(bar::Item { menu: true, plain: true, ..item("categorize", "categorize", tl!("Categorize"), 3, 6) });
@@ -2935,12 +3193,14 @@ mod event {
             items.push(bar::Item {
                 plain: true,
                 checked: self.importance == Importance::High,
+                minor: cards,
                 ..item("importanceHigh", "importanceHigh", tl!("High Importance"), 3, 6)
             });
             // (The one that is wanted least of all the row: the first to go behind `…`.)
             items.push(bar::Item {
                 plain: true,
                 checked: self.importance == Importance::Low,
+                minor: cards,
                 ..item("importanceLow", "importanceLow", tl!("Low Importance"), 3, 8)
             });
             if organizes {
@@ -2950,6 +3210,8 @@ mod event {
                 items.push(bar::Item {
                     checked: self.online,
                     on: !self.online_made,
+                    // (Its camera says what it is: in the card look its words go first.)
+                    plain: cards,
                     tip: if self.online_made {
                         tl!("The account's server has made this a Teams meeting, and it stays one").to_string()
                     } else {
@@ -2959,11 +3221,17 @@ mod event {
                 });
                 // (Set once for most meetings, if at all: it gives way before what was in the row
                 // before it.)
-                items.push(bar::Item { menu: true, plain: true, ..item("responseOptions", "responseOptions", tl!("Response Options"), 4, 7) });
-                items.push(bar::Item { plain: true, ..item("checkNames", "checkNames", tl!("Check Names"), 4, 6) });
-                items.push(item("invite", "cancel", tl!("Cancel Invitation"), 4, 4));
+                items.push(bar::Item {
+                    menu: true,
+                    plain: true,
+                    minor: cards,
+                    ..item("responseOptions", "responseOptions", tl!("Response Options"), 4, 7)
+                });
+                items.push(bar::Item { plain: true, minor: cards, ..item("checkNames", "checkNames", tl!("Check Names"), 4, 6) });
+                items.push(bar::Item { plain: cards, ..item("invite", "cancel", tl!("Cancel Invitation"), 4, 4) });
             } else if !self.guest {
-                items.push(item("invite", "meeting", tl!("Invite Attendees"), 4, 2));
+                // (In the card look its people say what it is: its words go first.)
+                items.push(bar::Item { plain: cards, ..item("invite", "meeting", tl!("Invite Attendees"), 4, 2) });
             }
             items
         }
@@ -2984,7 +3252,7 @@ mod event {
 
         /// The window's own bar. The key of the button that was clicked.
         fn bar(&mut self, app: &mut MailApp, ui: &mut Ui) -> Option<&'static str> {
-            let items = self.bar_items();
+            let items = self.bar_items_for(Tokens::get(ui.ctx()).cards);
             let categories = self.offered_categories(&app.session);
             let mut menu = |ui: &mut Ui, key: &'static str| match key {
                 "showAs" => {
@@ -3010,30 +3278,17 @@ mod event {
                     }
                     for (name, color) in &categories {
                         let on = self.categories.iter().any(|c| mailcraft_model::sync::same_category(c, name));
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
-                            ui.painter().rect_filled(r.shrink(1.0), 3.0, *color);
-                            if on {
-                                ui.painter().text(
-                                    r.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    "✓",
-                                    crate::theme::medium(10.0),
-                                    Tokens::get(ui.ctx()).on_swatch,
-                                );
+                        if crate::widgets::swatch_row(ui, *color, &kit::shown(name, 60), on).clicked() {
+                            self.categories.retain(|c| !mailcraft_model::sync::same_category(c, name));
+                            if !on {
+                                self.categories.push(name.clone());
                             }
-                            if ui.add(egui::Button::new(kit::shown(name, 60)).selected(on).min_size(vec2(170.0, 0.0))).clicked() {
-                                self.categories.retain(|c| !mailcraft_model::sync::same_category(c, name));
-                                if !on {
-                                    self.categories.push(name.clone());
-                                }
-                                ui.close();
-                            }
-                        });
+                            ui.close();
+                        }
                     }
                     if !self.categories.is_empty() {
                         ui.separator();
-                        if ui.add(egui::Button::new(tl!("Clear All Categories")).min_size(vec2(190.0, 0.0))).clicked() {
+                        if crate::widgets::menu_row(ui, true, egui::Button::new(tl!("Clear All Categories"))).clicked() {
                             self.categories.clear();
                             ui.close();
                         }
@@ -3058,25 +3313,82 @@ mod event {
             let windowed = kit::windowed();
             let (t, twelve) = (pass.t, pass.twelve);
             let mut asked = None;
-            row(ui, tl!("Title"), |ui| {
-                pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-            });
+            if t.cards {
+                pass.title_text(ui, "title", &mut self.title, tl!("Add a title"));
+            } else {
+                row(ui, tl!("Title"), |ui| {
+                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
+                });
+            }
             if self.meeting {
                 // Who is invited to somebody else's meeting is the organizer's to say.
                 let hint = tl!("Names or addresses, separated by ;");
+                // (With no label beside them in the card look, their hints tell the two apart.)
+                let (need, may) = if t.cards { (tl!("Invite people"), tl!("Optional attendees")) } else { (hint, hint) };
+                // The card look's quiet links at the end of the line of people, as the design has
+                // them: Optional brings the line for optional attendees, which is left out while
+                // it is empty; Find a time is the Scheduling page (in a window, which has it).
+                let optional_id = kit::field_id("optional");
+                let optional_line = !t.cards || self.optional_wanted || !self.optional.trim().is_empty() || ui.memory(|m| m.has_focus(optional_id));
+                let links: Vec<(&'static str, &str, &str)> = if t.cards && !self.guest {
+                    let optional = (!optional_line).then_some(("optional", tl!("Optional"), tl!("Add a line for optional attendees")));
+                    let find = windowed.then_some(("scheduling", tl!("Find a time"), tl!("Find a time that suits everyone")));
+                    [optional, find].into_iter().flatten().collect()
+                } else {
+                    Vec::new()
+                };
+                let mut picked = None;
                 ui.add_enabled_ui(!self.guest, |ui| {
-                    row(ui, tl!("Required"), |ui| attendee_line(ui, pass, s, "required", &mut self.required, hint));
-                    row(ui, tl!("Optional"), |ui| attendee_line(ui, pass, s, "optional", &mut self.optional, hint));
+                    icon_row(ui, "people", tl!("Required"), |ui| {
+                        if links.is_empty() {
+                            attendee_line(ui, pass, s, "required", &mut self.required, &mut self.attendee_caches.required, need);
+                            return;
+                        }
+                        let gap = ui.spacing().item_spacing.x;
+                        let widths: Vec<f32> = links
+                            .iter()
+                            .map(|(_, label, _)| ui.painter().layout_no_wrap((*label).to_owned(), medium(13.0), t.text).size().x + 8.0)
+                            .collect();
+                        let room: f32 = widths.iter().map(|w| w + gap).sum();
+                        let h = kit::icon_row_h(ui);
+                        let line_w = (ui.available_width() - room).max(40.0);
+                        ui.allocate_ui_with_layout(vec2(line_w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            attendee_line(ui, pass, s, "required", &mut self.required, &mut self.attendee_caches.required, need);
+                        });
+                        // (After the line, so the keyboard comes to them after it.)
+                        for ((key, label, tip), w) in links.iter().zip(widths) {
+                            let (r, resp) = ui.allocate_exact_size(vec2(w, h), egui::Sense::click());
+                            let color = if resp.hovered() { t.accent } else { t.accent_text };
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, medium(13.0), color);
+                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, *label));
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(*tip).clicked() {
+                                picked = Some(*key);
+                            }
+                        }
+                    });
+                    if optional_line {
+                        icon_row(ui, "", tl!("Optional"), |ui| {
+                            attendee_line(ui, pass, s, "optional", &mut self.optional, &mut self.attendee_caches.optional, may);
+                        });
+                    }
                 });
+                match picked {
+                    Some("optional") => {
+                        self.optional_wanted = true;
+                        ui.memory_mut(|m| m.request_focus(optional_id));
+                    }
+                    Some("scheduling") => asked = Some("scheduling"),
+                    _ => {}
+                }
             }
             self.time_rows(ui, pass, s);
-            row(ui, tl!("Location"), |ui| {
+            icon_row(ui, "location", tl!("Location"), |ui| {
                 pass.text(ui, "location", &mut self.location, f32::INFINITY, "");
             });
             // A Teams meeting: the link to join it by, as its server gave it. It is shown as it
             // is (where it really leads), copied on request, and followed only on a click.
             if self.online {
-                row(ui, tl!("Teams meeting"), |ui| match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
+                icon_row(ui, "onlineMeeting", tl!("Teams meeting"), |ui| match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
                     Some(link) => {
                         if ui.button(tl!("Join")).on_hover_text(link.as_str()).clicked() {
                             asked = Some("join");
@@ -3098,7 +3410,7 @@ mod event {
             }
             // Other times that people invited proposed (a meeting the owner organizes).
             if self.proposals > 0 && !self.guest {
-                row(ui, tl!("Proposals"), |ui| {
+                icon_row(ui, "proposeTime", tl!("Proposals"), |ui| {
                     let words = tln!(self.proposals, "{n} person proposed another time.", "{n} people proposed another time.");
                     ui.label(egui::RichText::new(words).color(t.text));
                     if ui.link(tl!("View All Proposals…")).clicked() {
@@ -3112,13 +3424,23 @@ mod event {
             if matches!(self.scope, Some(Scope::One(_))) {
                 // One occurrence: what it is one of, which is not changed from here.
                 if let Some(line) = &line {
-                    row(ui, tl!("Recurrence"), |ui| {
+                    icon_row(ui, "recurrence", tl!("Recurrence"), |ui| {
                         let words = crate::i18n::fmt(tl!("One of a series: {rule}"), &[("rule", &kit::shown(line, 200))]);
                         ui.add(egui::Label::new(egui::RichText::new(words).color(t.text_dim)).truncate());
                     });
                 }
+            } else if !self.guest && t.cards {
+                // The card look's, as the design has it: how it repeats ("Does not repeat"), a
+                // click away from the dialog that changes it.
+                icon_row(ui, "recurrence", tl!("Recurrence"), |ui| {
+                    let said = line.as_deref().map_or_else(|| tl!("Does not repeat").to_string(), |line| kit::shown(line, 200));
+                    let resp = ui.add(egui::Button::new(egui::RichText::new(format!("{said}  ▾")).color(t.text)).frame(false));
+                    if resp.on_hover_text(tl!("Recurrence")).clicked() {
+                        asked = Some("recurrence");
+                    }
+                });
             } else if !self.guest && (!windowed || line.is_some()) {
-                row(ui, tl!("Recurrence"), |ui| {
+                icon_row(ui, "recurrence", tl!("Recurrence"), |ui| {
                     if let Some(line) = &line {
                         ui.add(egui::Label::new(egui::RichText::new(kit::shown(line, 200)).color(t.text)).truncate());
                     }
@@ -3129,7 +3451,7 @@ mod event {
             }
             if !windowed {
                 // In a window these are in its bar.
-                row(ui, tl!("Reminder"), |ui| {
+                icon_row(ui, "reminder", tl!("Reminder"), |ui| {
                     let current = self.reminder;
                     egui::ComboBox::from_id_salt("reminder").width(150.0).selected_text(reminder_label(current)).show_ui(ui, |ui| {
                         for m in REMINDERS.into_iter().chain((!REMINDERS.contains(&current)).then_some(current)) {
@@ -3140,7 +3462,7 @@ mod event {
                         }
                     });
                 });
-                row(ui, tl!("Show as"), |ui| {
+                icon_row(ui, "showAs", tl!("Show as"), |ui| {
                     egui::ComboBox::from_id_salt("show_as").width(150.0).selected_text(tl!(self.show_as.label())).show_ui(ui, |ui| {
                         for x in ShowAs::ALL {
                             if ui.selectable_label(x == self.show_as, tl!(x.label())).clicked() {
@@ -3152,8 +3474,18 @@ mod event {
             }
             // A calendar that an account's server keeps says whose it is.
             let calendars: Vec<(Id, String)> = s.mailbox.calendars.iter().map(|c| (c.id, crate::calendar_view::calendar_label(s, c))).collect();
+            if calendars.len() == 1 && t.cards {
+                // The card look says which calendar it is in even when there is only one, as the
+                // design has it: its colour and its name.
+                icon_row(ui, "calendar", tl!("Calendar"), |ui| {
+                    let color = s.mailbox.calendars.first().map_or(t.accent, |c| crate::theme::c32(c.color));
+                    let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(dot, 2.0, color);
+                    ui.label(egui::RichText::new(calendars[0].1.as_str()).color(t.text));
+                });
+            }
             if calendars.len() > 1 {
-                row(ui, tl!("Calendar"), |ui| {
+                icon_row(ui, "calendar", tl!("Calendar"), |ui| {
                     let current = calendars.iter().find(|(id, _)| *id == self.calendar).map(|(_, name)| name.clone()).unwrap_or_default();
                     egui::ComboBox::from_id_salt("calendar").width(150.0).selected_text(current).truncate().show_ui(ui, |ui| {
                         for (id, name) in &calendars {
@@ -3165,8 +3497,10 @@ mod event {
                 });
             }
             if !windowed {
-                tall_row(ui, tl!("Categories"), |ui| category_chips(ui, s.mailbox.categories_of(self.category_account(s)), &mut self.categories));
-                row(ui, "", |ui| {
+                icon_tall_row(ui, "categories", tl!("Categories"), |ui| {
+                    category_chips(ui, s.mailbox.categories_of(self.category_account(s)), &mut self.categories)
+                });
+                icon_row(ui, "", "", |ui| {
                     ui.checkbox(&mut self.private, tl!("Private"));
                     ui.add_space(12.0);
                     let mut zones = self.zones && !self.all_day;
@@ -3180,7 +3514,7 @@ mod event {
                 });
             } else if !self.categories.is_empty() {
                 // The categories it has, each taken off with a click (the bar adds them).
-                tall_row(ui, tl!("Categories"), |ui| {
+                icon_tall_row(ui, "categories", tl!("Categories"), |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                         let mut off = None;
@@ -3196,7 +3530,7 @@ mod event {
                     });
                 });
             }
-            tall_row(ui, tl!("Description"), |ui| {
+            icon_tall_row(ui, "notes", tl!("Description"), |ui| {
                 // The last of the fields: it has what is left of a window of its own.
                 multiline_rest(ui, "description", &mut self.description, if windowed { 8 } else { 4 });
             });
@@ -3218,7 +3552,34 @@ mod event {
             let (t, twelve) = (pass.t, pass.twelve);
             let default_reminder = s.prefs.default_reminder;
             let zoned = self.zones && !self.all_day;
-            row(ui, tl!("Start"), |ui| {
+            // The card look's, as the design has it: on one day without zones, its day, its start
+            // and its end on one line, the end's own day a calendar away.
+            if t.cards && !zoned && self.end_date.trim() == self.start_date.trim() {
+                icon_row(ui, "clock", tl!("Start"), |ui| {
+                    if pass.date(ui, "start_date", &mut self.start_date, true) {
+                        self.start_moved(twelve);
+                    }
+                    if !self.all_day {
+                        if pass.time(ui, "start_time", &mut self.start_time, true, None) {
+                            self.start_moved(twelve);
+                        }
+                        ui.label(egui::RichText::new("–").color(t.text_dim));
+                        let after = self.start().filter(|_| !self.two_clocks()).map(|s| s.minutes_of_day());
+                        if pass.time(ui, "end_time", &mut self.end_time, true, after) {
+                            self.end_moved();
+                        }
+                    }
+                    let mut end = self.end_date.clone();
+                    if pass.calendar(ui, "end_date", &mut end, true) {
+                        self.end_date = end;
+                        self.end_moved();
+                    }
+                    ui.add_space(8.0);
+                    self.all_day_switch(ui, t, default_reminder, twelve);
+                });
+                return;
+            }
+            icon_row(ui, "clock", tl!("Start"), |ui| {
                 let mut changed = pass.date(ui, "start_date", &mut self.start_date, true);
                 if !self.all_day {
                     changed |= pass.time(ui, "start_time", &mut self.start_time, true, None);
@@ -3229,14 +3590,14 @@ mod event {
                 if changed {
                     self.start_moved(twelve);
                 }
-                date_note(ui, &self.start_date, true);
-                ui.add_space(8.0);
-                let mut all_day = self.all_day;
-                if ui.checkbox(&mut all_day, tl!("All day")).changed() {
-                    self.set_all_day(all_day, default_reminder, twelve);
+                // (The card look's day says its weekday itself.)
+                if !t.cards {
+                    date_note(ui, &self.start_date, true);
                 }
+                ui.add_space(8.0);
+                self.all_day_switch(ui, t, default_reminder, twelve);
             });
-            row(ui, tl!("End"), |ui| {
+            icon_row(ui, "", tl!("End"), |ui| {
                 let mut changed = pass.date(ui, "end_date", &mut self.end_date, true);
                 if !self.all_day {
                     // On the start's own day the menu lists what comes after the start.
@@ -3251,11 +3612,32 @@ mod event {
                 if changed {
                     self.end_moved();
                 }
-                date_note(ui, &self.end_date, true);
+                if !t.cards {
+                    date_note(ui, &self.end_date, true);
+                }
                 if let Some(length) = self.length() {
                     ui.label(egui::RichText::new(format!("· {length}")).color(t.text_dim));
                 }
             });
+        }
+
+        /// All day: a switch with its name beside it in the card look, as the design has it (a
+        /// click on either turns it); elsewhere a check box.
+        fn all_day_switch(&mut self, ui: &mut Ui, t: Tokens, default_reminder: Option<u32>, twelve: bool) {
+            let mut all_day = self.all_day;
+            let flipped = if t.cards {
+                let flip = crate::widgets::switch(ui, all_day, tl!("All day")).clicked();
+                let named = ui.add(egui::Label::new(tl!("All day")).sense(egui::Sense::click())).clicked();
+                if flip || named {
+                    all_day = !all_day;
+                }
+                flip || named
+            } else {
+                ui.checkbox(&mut all_day, tl!("All day")).changed()
+            };
+            if flipped {
+                self.set_all_day(all_day, default_reminder, twelve);
+            }
         }
 
         /// Lay out the form in the dialog. Returns `true` when the dialog should close.
@@ -3302,6 +3684,17 @@ mod event {
             egui::Frame::NONE.inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                 let refused = error_room(ui, &self.error);
+                // In the card look the meeting's two pages are a segmented control over them too.
+                if windowed && pass.t.cards && self.meeting && !self.guest {
+                    let pages = [tl!("Event"), tl!("Scheduling")];
+                    let chosen = usize::from(self.page == Page::Scheduling);
+                    let (_, picked) = crate::widgets::segmented(ui, kit::field_id("event_pages"), &pages, chosen, 30.0, 13.0);
+                    for (n, resp) in picked.iter().enumerate() {
+                        if resp.clicked() {
+                            self.page = if n == 0 { Page::Appointment } else { Page::Scheduling };
+                        }
+                    }
+                }
                 if windowed && self.page == Page::Scheduling {
                     self.scheduling_page(app, ui, &mut pass, refused);
                 } else {
@@ -4195,9 +4588,13 @@ mod task {
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };
             let held = place != 0 && app.tasks_held(place);
             body(ui, |ui| {
-                row(ui, tl!("Title"), |ui| {
-                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-                });
+                if pass.t.cards {
+                    pass.title_text(ui, "title", &mut self.title, tl!("Add a title"));
+                } else {
+                    row(ui, tl!("Title"), |ui| {
+                        pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
+                    });
+                }
                 if self.id.is_some() && (places.len() > 1 || place != 0) {
                     // Where it is, as it stays there.
                     row(ui, tl!("Account"), |ui| {
