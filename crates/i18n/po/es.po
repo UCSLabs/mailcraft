@@ -10757,6 +10757,11 @@ msgstr "Microsoft respondió: {words}"
 msgid "Microsoft application ID"
 msgstr "Id. de aplicación de Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10812,6 +10817,21 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft guarda tres direcciones de correo por contacto; esta se queda en este equipo."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization unavailable; check the owner's sign-in"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10834,6 +10854,21 @@ msgstr "Microsoft ya no acepta su inicio de sesión. Inicie sesión de nuevo par
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft solo permite que una aplicación registrada muestre su página de inicio de sesión, y esta compilación de MailCraft aún no tiene un registro propio."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or consent required"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or mailbox changed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -20469,6 +20504,11 @@ msgstr "El intervalo necesita un día de inicio"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Los destinatarios cambiaron mientras se le preguntaba: no se envió. Pulse Enviar de nuevo."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

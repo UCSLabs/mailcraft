@@ -493,6 +493,8 @@ pub struct Services {
     /// Desktop: search a Microsoft mailbox on its server, one page, on a background thread
     /// (R6.2: More results on the server, only on the owner's click).
     pub graph_search: Option<Box<dyn Fn(server_search::GraphSearchJob) -> Receiver<mailcraft_model::sync::GraphSearchResult>>>,
+    /// Obtain a Graph mail token without downloading mail, for an explicit server read.
+    pub graph_mail_access: Option<Box<dyn Fn(mailcraft_host::fetch::Access) -> Receiver<mailcraft_host::fetch::Renewal>>>,
     /// Keep a Microsoft account's tasks in step with Microsoft To Do (#248; [`task_sync`]).
     pub graph_tasks: Option<Box<dyn Fn(task_sync::TasksJob) -> Receiver<task_sync::TasksResult>>>,
     /// Keep a Microsoft account's rules on its server (#566; [`rule_sync`]).
@@ -4337,6 +4339,16 @@ impl MailApp {
         // Work Offline: nothing goes to a server; what is sent waits in the Outbox.
         if self.offline() {
             return Err(crate::send_receive::said());
+        }
+        // A short Graph authorization may be in flight. Report the actual job,
+        // rather than describing it as a calendar update. Unrelated mail runs
+        // can still proceed; an all-account round waits for the sign-in.
+        if self.server_searching.renewing_account().is_some_and(|renewing| {
+            p.get("account")
+                .and_then(Value::as_u64)
+                .is_none_or(|target| self.session.mailbox.owner_of(target).map_or(target, |owner| owner.id) == renewing)
+        }) {
+            return Err(tl!("Renewing the sign-in…").to_string());
         }
         // The Inbox checked by itself gives way to a run (#276).
         self.give_up_inbox_check();

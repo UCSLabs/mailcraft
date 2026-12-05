@@ -8930,6 +8930,11 @@ msgstr ""
 msgid "Microsoft application ID"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Microsoft doesn't offer this for this kind of account."
@@ -8976,6 +8981,21 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization unavailable; check the owner's sign-in"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Microsoft needs an application ID"
 msgstr ""
@@ -8993,6 +9013,21 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or consent required"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or mailbox changed"
 msgstr ""
 
 #. interface
@@ -16981,6 +17016,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr ""
 
 #. interface
