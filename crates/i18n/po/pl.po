@@ -1511,11 +1511,25 @@ msgstr "Wyrównaj tekst"
 msgid "All"
 msgstr "Wszystkie"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Wszystkie\n"
+"konta"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Wszystkie konta"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Wszystkie konta w okienku folderów"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9150,6 +9164,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Zachowaj oba"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Przypnij Ulubione na widoku"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9515,6 +9534,11 @@ msgstr "Pominięto 1 wiadomość z „{name}”, której nie udało się pobrać
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Pominięto {count} wiadomości z „{name}”, których nie udało się pobrać w {tries} przebiegach; Ponów pominięte wiadomości próbuje ich ponownie"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Pozwól Ulubionym przewijać się"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

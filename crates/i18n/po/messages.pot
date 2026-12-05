@@ -1253,9 +1253,21 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 msgid "All Accounts"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
 msgstr ""
 
 #. interface
@@ -7568,6 +7580,11 @@ msgstr ""
 msgid "Keep Both"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Keep Downloaded Pictures on This Computer"
@@ -7871,6 +7888,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
 msgstr ""
 
 #. interface

@@ -1511,11 +1511,25 @@ msgstr "Poravnava besedila"
 msgid "All"
 msgstr "Vse"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Vsi\n"
+"računi"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Vsi računi"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Vsi računi v podoknu map"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9169,6 +9183,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Obdrži oba"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Ohrani Priljubljene v pogledu"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9534,6 +9553,11 @@ msgstr "Izpuščeno je 1 sporočilo od „{name}“, ki se v {tries} poskusih ni
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Izpuščenih je {count} sporočil od „{name}“, ki se v {tries} poskusih niso prenesla; Znova prenesi izpuščena sporočila jih poskusi znova"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Dovoli drsenje Priljubljenih"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

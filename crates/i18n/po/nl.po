@@ -1480,11 +1480,25 @@ msgstr "Tekst uitlijnen"
 msgid "All"
 msgstr "Alle"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Alle\n"
+"accounts"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Alle accounts"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Alle accounts in het mappenvenster"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -8821,6 +8835,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Beide behouden"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Favorieten in beeld houden"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9181,6 +9200,11 @@ msgstr "1 bericht van \"{name}\" dat in {tries} rondes niet te downloaden was, w
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} berichten van \"{name}\" die in {tries} rondes niet te downloaden waren, worden overgeslagen; Overgeslagen berichten opnieuw proberen probeert ze weer"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Favorieten laten scrollen"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

@@ -1509,11 +1509,25 @@ msgstr "Zarovnat text"
 msgid "All"
 msgstr "Vše"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Všechny\n"
+"účty"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Všechny účty"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Všechny účty v podokně složek"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9148,6 +9162,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Ponechat obojí"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Ponechat Oblíbené na očích"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9513,6 +9532,11 @@ msgstr "Zpráva ve složce „{name}“, kterou se nepodařilo stáhnout při {t
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} zpráv ve složce „{name}“, které se nepodařilo stáhnout při {tries} spuštěních, se vynechává; Zkusit znovu vynechané zprávy je zkusí znovu"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Nechat Oblíbené posouvat"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

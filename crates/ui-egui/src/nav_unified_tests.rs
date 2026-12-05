@@ -44,6 +44,35 @@ fn all_accounts_shows_with_two_accounts_and_all_inboxes_lists_both() {
     assert_eq!(app.title_stem(), "All Inboxes");
 }
 
+/// View › Layout turns All Accounts off: it leaves the pane, and the list it stood for goes back to
+/// that folder on its own. On until then, and the choice is saved with the settings.
+#[test]
+fn all_accounts_is_turned_off_from_the_view_tab() {
+    let mut harness = window();
+    harness.state_mut().session.mailbox.add_account(mailcraft_model::Account {
+        name: "Work".into(),
+        email: "me@work.example".into(),
+        ..Default::default()
+    });
+    harness.run_steps(3);
+    assert!(harness.state().ui.show_all_accounts);
+    assert!(harness.state().hit.rect("folderHeading", ALL_ACCOUNTS).is_some());
+    harness.state_mut().execute("view.allAccounts", serde_json::json!({"kind": "inbox"})).unwrap();
+    assert!(mailcraft_engine::unified::of(&harness.state().session).is_some());
+
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({"value": false})).unwrap();
+    harness.run_steps(3);
+    assert!(harness.state().hit.rect("folderHeading", ALL_ACCOUNTS).is_none());
+    assert!(harness.state().hit.rect("unifiedFolder", 0).is_none());
+    assert!(mailcraft_engine::unified::of(&harness.state().session).is_none(), "back on an account's own folder");
+    assert_eq!(serde_json::to_value(harness.state().prefs()).unwrap()["showAllAccounts"], false);
+
+    // Without `value` it turns over.
+    harness.state_mut().execute("ui.showAllAccounts", serde_json::json!({})).unwrap();
+    harness.run_steps(3);
+    assert!(harness.state().hit.rect("folderHeading", ALL_ACCOUNTS).is_some());
+}
+
 /// Empty Folder is greyed over every account's Deleted Items (#625): the ribbon can't say whose;
 /// a folder's own menu names it, and the command empties a named folder.
 #[test]

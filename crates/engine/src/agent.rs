@@ -471,6 +471,7 @@ const SAFE: &[&str] = &[
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
+    "ui.showAllAccounts",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",

@@ -1512,11 +1512,25 @@ msgstr "Szöveg igazítása"
 msgid "All"
 msgstr "Mind"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Minden\n"
+"fiók"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Minden fiók"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Minden fiók a mappaablakban"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9112,6 +9126,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Tartsd meg mindkettőt"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Kedvencek mindig látszanak"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9477,6 +9496,11 @@ msgstr "A(z) „{name}” mappa 1 üzenete kimarad, mert {tries} futásban nem s
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "A(z) „{name}” mappa {count} üzenete kimarad, mert {tries} futásban nem sikerült letölteni; az Átugrott üzenetek újrapróbálása újra megpróbálja őket"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Kedvencek görgetése"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

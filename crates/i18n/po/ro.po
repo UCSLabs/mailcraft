@@ -1509,11 +1509,25 @@ msgstr "Aliniere text"
 msgid "All"
 msgstr "Toate"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Toate\n"
+"conturile"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Toate conturile"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Toate conturile în panoul de foldere"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9146,6 +9160,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Le păstrez pe amândouă"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Păstrează Favoritele în vedere"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9511,6 +9530,11 @@ msgstr "1 mesaj din „{name}” care nu s-a putut descărca în {tries} rulări
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} mesaje din „{name}” care nu s-au putut descărca în {tries} rulări sunt omise; Reîncearcă mesajele omise le încearcă din nou"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Lasă Favoritele să deruleze"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
