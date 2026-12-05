@@ -108,6 +108,46 @@ fn deleted_items_and_junk_are_left_out() {
 }
 
 #[test]
+fn a_deleted_folder_or_one_under_junk_takes_its_messages_off_the_list() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    let account = s.mailbox.message(id).unwrap().account;
+    let new_folder = |s: &mut Session, name: &str, parent: Option<Id>| {
+        run(s, "folder.new", json!({"name": name, "account": account, "parent": parent}))["id"].as_u64().unwrap()
+    };
+    // In a folder of the owner's own, it is listed.
+    let projects = new_folder(&mut s, "Projects", None);
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": projects}));
+    assert!(listed_messages(&s, TaskFilter::All).contains(&id));
+    // Deleted, the folder goes under Deleted Items as it is, a custom folder still.
+    run(&mut s, "folder.delete", json!({"id": projects}));
+    let folder = s.mailbox.folder(projects).unwrap();
+    assert_eq!(folder.kind, FolderKind::Custom);
+    assert!(folder.parent.is_some_and(|p| s.mailbox.folder(p).is_some_and(|p| p.kind == FolderKind::Deleted)));
+    assert!(!listed_messages(&s, TaskFilter::All).contains(&id));
+    // Nor in a folder under Junk Email.
+    run(&mut s, "edit.undo", json!({}));
+    assert!(listed_messages(&s, TaskFilter::All).contains(&id));
+    let junk = s.mailbox.folders.iter().find(|f| f.account == account && f.kind == FolderKind::Junk).map(|f| f.id).unwrap();
+    let sub = new_folder(&mut s, "Suspect", Some(junk));
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": sub}));
+    assert!(!listed_messages(&s, TaskFilter::All).contains(&id));
+}
+
+#[test]
+fn a_loop_of_folders_ends() {
+    // A mailbox file can say anything: two folders each the other's parent.
+    let mut s = session();
+    let id = flagged(&s)[0];
+    let account = s.mailbox.message(id).unwrap().account;
+    let a = run(&mut s, "folder.new", json!({"name": "A", "account": account, "parent": null}))["id"].as_u64().unwrap();
+    let b = run(&mut s, "folder.new", json!({"name": "B", "account": account, "parent": a}))["id"].as_u64().unwrap();
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": b}));
+    s.mailbox.folder_mut(a).unwrap().set_parent(Some(b));
+    assert!(listed_messages(&s, TaskFilter::All).contains(&id), "listed, and the walk up ends");
+}
+
+#[test]
 fn the_tasks_alone_leave_the_flagged_mail_out() {
     let mut s = session();
     assert!(todo::shows_mail(&s), "the To-Do List is what Tasks shows first, as in Outlook");

@@ -80,6 +80,52 @@ fn up_and_down_select_a_messages_row() {
 }
 
 #[test]
+fn two_presses_in_a_frame_go_two_rows() {
+    let mut w = testing::window("view.tasks");
+    let ctx = w.state().ctx.clone().unwrap();
+    let l = lists(w.state(), &ctx);
+    // From the task before the first message's row: the message's row is one press, the row
+    // after it the second, whether a task's or a message's.
+    let at = l.layout.rows.iter().position(|r| l.mail.contains_key(&r.id)).unwrap();
+    let (before, after) = (l.layout.rows[at - 1].id, l.layout.rows[at + 1].id);
+    w.state_mut().execute("tasks.select", json!({"id": before})).unwrap();
+    w.run_steps(3);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            w.input_mut().events.push(egui::Event::Key {
+                key: egui::Key::ArrowDown,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+    w.run_steps(2);
+    assert_eq!(selected_row(w.state()), Some(after));
+}
+
+#[test]
+fn another_zone_reads_the_due_day_again() {
+    let mut w = testing::window("view.tasks");
+    let ctx = w.state().ctx.clone().unwrap();
+    let id = flagged(&w)[0];
+    // Due at 01:00 UTC on the 15th: the 15th an hour east of UTC, the 14th (today) in New York.
+    let due = mailcraft_time::DateTime::new(Date::new(2026, 10, 15).unwrap(), 1, 0, 0).unwrap().to_timestamp(0);
+    w.state_mut().session.mailbox.message_mut(id).unwrap().flag_due = Some(due);
+    w.state_mut().session.clock.offset = Some(60);
+    let l = lists(w.state(), &ctx);
+    assert_eq!(l.mail.get(&id).unwrap().due, Date::new(2026, 10, 15));
+    let rev = w.state().session.rev();
+    // Another zone, and nothing in the mailbox says so: the day is read again all the same.
+    w.state_mut().session.clock.offset = Some(-5 * 60);
+    assert_eq!(w.state().session.rev(), rev);
+    assert_eq!(w.state().session.today(), Date::new(2026, 10, 14).unwrap(), "today is the same day");
+    let l = lists(w.state(), &ctx);
+    assert_eq!(l.mail.get(&id).unwrap().due, Date::new(2026, 10, 14));
+}
+
+#[test]
 fn a_flag_due_next_week_is_under_next_week() {
     let mut w = testing::window("view.tasks");
     let ctx = w.state().ctx.clone().unwrap();

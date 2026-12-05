@@ -19,7 +19,7 @@ use mailcraft_engine::cmd::todo::{self, Flagged, Item};
 use mailcraft_engine::cmd::{tasks, tasks_remote};
 use mailcraft_engine::{TaskFilter, TaskSort};
 use mailcraft_model::{AccountChoice, Id, Importance, Task};
-use mailcraft_time::{Date, Weekday};
+use mailcraft_time::{Date, Weekday, Zone};
 use serde_json::json;
 
 use crate::people_view::{
@@ -193,7 +193,7 @@ fn filter_icon(filter: TaskFilter) -> &'static str {
 /// What the panes show, kept between frames with what it was made from.
 #[derive(Clone)]
 struct Lists {
-    key: (u64, usize, i64, TaskFilter, Weekday, TaskSort, AccountChoice, bool),
+    key: (u64, usize, i64, (Zone, i32), TaskFilter, Weekday, TaskSort, AccountChoice, bool),
     /// How many tasks each filter shows, in `TaskFilter::ALL` order.
     counts: [usize; 5],
     /// The list for the filter in view.
@@ -225,7 +225,9 @@ impl Heading {
 }
 
 /// The counts beside the filters and the list in view. Sorting every task five times is the slow
-/// part, so the result is kept until the mailbox, the day or the filter changes.
+/// part, so the result is kept until the mailbox, the day, the zone or the filter changes. (A
+/// flagged message's due day is read on this computer's clock: another zone can move it to
+/// another day when nothing in the mailbox changes.)
 fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     let slot = egui::Id::unique("task_lists");
     let today = app.session.today();
@@ -234,7 +236,9 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     let sort = app.session.view.task_sort;
     let account = tasks::shown_account(&app.session);
     let with_mail = todo::shows_mail(&app.session);
-    let key = (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), filter, week_start, sort, account, with_mail);
+    // The zone, and its offset now, for a clock that has no zone's name but the system's offset.
+    let zone = (app.session.zone(), app.session.offset_at(app.session.now()));
+    let key = (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), zone, filter, week_start, sort, account, with_mail);
     if let Some(cached) = ctx.data(|d| d.get_temp::<Lists>(slot)).filter(|c| c.key == key) {
         return cached;
     }
