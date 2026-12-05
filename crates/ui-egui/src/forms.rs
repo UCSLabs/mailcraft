@@ -51,7 +51,17 @@ impl Form {
             "account" => Form::Account(Box::new(account::AccountForm::open(app, params)?)),
             "gnomeAccounts" => Form::GnomeAccounts(Box::new(crate::gnome_accounts::Import::open(app)?)),
             "categories" => Form::Categories(Box::new(categories::CategoriesForm::new(s, params)?)),
-            "rules" => Form::Rules(Box::new(rules::RulesForm::new(s, params))),
+            "rules" => {
+                let mut f = rules::RulesForm::new(s, params);
+                // Opened on Change Rule for a rule: the same editor as its pencil opens (#2058).
+                if params.get("folder").and_then(Value::as_u64).is_none()
+                    && !f.modal()
+                    && let Some(rule) = params.get("edit").and_then(Value::as_u64)
+                {
+                    f.change_rule(app, rule, false);
+                }
+                Form::Rules(Box::new(f))
+            }
             "junkOptions" => Form::Junk(Box::new(junk::JunkForm::new(s, params))),
             _ => return None,
         })
@@ -196,7 +206,8 @@ impl Form {
             Form::Event(f) => f.dirty(),
             Form::Contact(f) => f.dirty(),
             Form::Task(f) => f.dirty(),
-            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => false,
+            Form::Rules(f) => f.dirty(),
+            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Junk(_) => false,
         }
     }
 
@@ -214,7 +225,8 @@ impl Form {
             Form::Event(f) => (if f.is_meeting() { "meeting" } else { "appointment" }, f.subject().to_string()),
             Form::Contact(f) => ("contact", f.subject()),
             Form::Task(f) => ("task", f.subject().to_string()),
-            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => return None,
+            Form::Rules(f) => ("rule", f.draft_name()),
+            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Junk(_) => return None,
         };
         self.changed().then(|| serde_json::json!({"form": form, "title": title}))
     }
@@ -222,7 +234,7 @@ impl Form {
     /// Whether the keys are for something of the form's own that is open over it (a dialog), or
     /// the form waits for a question to be answered: its window leaves the keys alone.
     pub(crate) fn engaged(&self) -> bool {
-        self.event().is_some_and(|f| f.modal() || f.waiting())
+        self.modal() || self.waiting()
     }
 
     /// Whether a command of the form waits for the answer to a question the main window asks.
@@ -230,9 +242,14 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
-    /// Whether the form has a dialog of its own open over it (the recurrence editor).
+    /// Whether the form has a dialog of its own open over it (the recurrence editor; in Rules
+    /// and Alerts, the rule builder or the Sieve editor).
     pub(crate) fn modal(&self) -> bool {
-        self.event().is_some_and(event::EventForm::modal)
+        match self {
+            Form::Event(f) => f.modal(),
+            Form::Rules(f) => f.modal(),
+            _ => false,
+        }
     }
 }
 
@@ -4575,6 +4592,7 @@ mod categories_tests;
 mod junk;
 #[cfg(test)]
 mod junk_tests;
+mod rules_editors;
 #[cfg(test)]
 mod task_place_tests;
 
@@ -4582,12 +4600,15 @@ mod task_place_tests;
 pub(crate) mod rules {
     use egui::{Sense, Ui, pos2, vec2};
     use mailcraft_engine::Session;
-    use mailcraft_engine::cmd::rules::{NotOnServer, by_address, server_cannot, server_cannot_draft, server_cannot_edit_draft};
+    use mailcraft_engine::cmd::rules::{
+        NotEditable, NotOnServer, by_address, cannot_edit, not_on_server_said, server_cannot, server_cannot_draft, server_cannot_draft_said,
+        server_cannot_edit_draft,
+    };
     use mailcraft_model::time::Date;
     use mailcraft_model::{Action, Condition, FlagDue, FolderKind, Id, Importance, Keep, MAX_WORD, MAX_WORDS_EACH, Mailbox, Rule, Sensitivity};
     use serde_json::{Value, json};
 
-    use super::kit::{Pass, body, close_button, error, row, shown, tall_row};
+    use super::kit::{Pass, close_button, error, error_room, row, shown, tall_row};
     use crate::MailApp;
     use crate::theme::{paint_clipped, regular, semibold};
     use crate::widgets::icon_button;
@@ -4596,6 +4617,19 @@ pub(crate) mod rules {
     const MAX_PARTS: usize = 5;
     /// The width of a rule's button (an icon of 14 points, as `icon_button` lays it out).
     const BUTTON: f32 = 22.0;
+    /// What the Rules dialog takes of the window's height besides its list and what is over it:
+    /// its title, Close, its edges, and the room round it.
+    const LIST_AROUND: f32 = 200.0;
+    /// The least height of the list, however short the window.
+    const MIN_LIST: f32 = 120.0;
+
+    /// The height the list of rules may take before it scrolls, in a window `height` points high
+    /// with `used` points of the dialog over and under the list: what is left, so that the dialog
+    /// stays within the window, and never less than [`MIN_LIST`].
+    pub(crate) fn list_room(height: f32, used: f32) -> f32 {
+        let room = height - LIST_AROUND - used;
+        if room.is_finite() { room.max(MIN_LIST) } else { MIN_LIST }
+    }
 
     /// What a condition looks at, much in the order of Outlook's Rules Wizard. Each can be an
     /// exception too.
@@ -4616,7 +4650,7 @@ pub(crate) mod rules {
         Subject,
         Body,
         SubjectOrBody,
-        Header,
+        HeaderWords,
         Attachment,
         Importance,
         Sensitivity,
@@ -4626,9 +4660,17 @@ pub(crate) mod rules {
         Category,
         Flagged,
         Received,
+        /// A header line named so contains these words: only for a filter of a webmail's Sieve
+        /// script (#2057).
+        Header,
+        /// A header line named so is one of these words: the same.
+        HeaderIs,
     }
 
     impl When {
+        /// What a filter of a webmail's Sieve script can look at (#2057).
+        const WEBMAIL: [When; 3] = [When::To, When::Header, When::HeaderIs];
+
         const ALL: [When; 22] = [
             When::Person,
             When::From,
@@ -4642,7 +4684,7 @@ pub(crate) mod rules {
             When::Subject,
             When::Body,
             When::SubjectOrBody,
-            When::Header,
+            When::HeaderWords,
             When::Attachment,
             When::Importance,
             When::Sensitivity,
@@ -4668,7 +4710,7 @@ pub(crate) mod rules {
                 When::Subject => "Subject contains",
                 When::Body => "Body contains",
                 When::SubjectOrBody => "Subject or body contains",
-                When::Header => "Header contains",
+                When::HeaderWords => "Header contains",
                 When::Attachment => "Has an attachment",
                 When::Importance => "Importance is",
                 When::Sensitivity => "Sensitivity is",
@@ -4678,6 +4720,8 @@ pub(crate) mod rules {
                 When::Category => "Has the category",
                 When::Flagged => "Is flagged",
                 When::Received => "Received between",
+                When::Header => "Message header contains",
+                When::HeaderIs => "Message header is",
             }
         }
 
@@ -4710,7 +4754,7 @@ pub(crate) mod rules {
                 When::Subject => "subjectContains",
                 When::Body => "bodyContains",
                 When::SubjectOrBody => "subjectOrBodyContains",
-                When::Header => "headerContains",
+                When::HeaderWords => "headerContains",
                 When::Attachment => "hasAttachment",
                 When::Importance => "importance",
                 When::Sensitivity => "sensitivity",
@@ -4720,13 +4764,26 @@ pub(crate) mod rules {
                 When::Category => "category",
                 When::Flagged => "flagged",
                 When::Received => "receivedBetween",
+                When::Header | When::HeaderIs => "header",
             }
         }
 
         /// The condition is words to look for, or people's addresses: several, any one of
         /// which is enough, set apart by semicolons.
         fn takes_text(self) -> bool {
-            matches!(self, When::Person | When::From | When::SentTo | When::To | When::Subject | When::Body | When::SubjectOrBody | When::Header)
+            matches!(
+                self,
+                When::Person
+                    | When::From
+                    | When::SentTo
+                    | When::To
+                    | When::Subject
+                    | When::Body
+                    | When::SubjectOrBody
+                    | When::HeaderWords
+                    | When::Header
+                    | When::HeaderIs
+            )
         }
 
         /// It takes people's whole addresses.
@@ -4770,6 +4827,9 @@ pub(crate) mod rules {
         from: String,
         to: String,
         category: String,
+        /// The names of the header lines a message header condition looks in, set apart by
+        /// semicolons (#2057).
+        names: String,
         /// A sender's text Always Move filled in that isn't a whole address: looked for as one
         /// text, a semicolon in it too, as `rules.fromMessage` looks for it, while the field still
         /// holds it as filled in.
@@ -4788,6 +4848,7 @@ pub(crate) mod rules {
                 from: String::new(),
                 to: String::new(),
                 category: String::new(),
+                names: String::new(),
                 whole: None,
             }
         }
@@ -4818,6 +4879,16 @@ pub(crate) mod rules {
                 return Some(too_many_words());
             }
             let ok = match self.kind {
+                When::Header | When::HeaderIs => {
+                    let names = split_words(&self.names);
+                    if names.is_empty() || !names.iter().all(|n| mailcraft_engine::sieve_rainloop::header_name(n)) {
+                        return Some(tl!("A message header condition needs the names of its header lines, such as X-Spam-Flag."));
+                    }
+                    if words.iter().any(|w| w.chars().count() > MAX_WORD) {
+                        return Some(tl!("A word to look for is at most 200 characters."));
+                    }
+                    !words.is_empty()
+                }
                 kind if kind.takes_people() => {
                     // One whole address each, as `rules.add` takes a person: no longer than an
                     // address can be.
@@ -4856,10 +4927,68 @@ pub(crate) mod rules {
             (!ok).then_some(tl!("Each condition and exception needs something to look for."))
         }
 
+        /// The conditions the builder shows `c` as, when changing a rule: one, or for categories an
+        /// exception looks for, one for each (any one holding is enough, as for exceptions; the
+        /// command makes them one again). `None` when the builder can't show it whole: several
+        /// categories that must all be there, or several words of which one has a semicolon,
+        /// which sets words apart in the builder.
+        pub(crate) fn of(c: &Condition, exception: bool) -> Option<Vec<Cond>> {
+            let with = |kind: When| Cond { kind, ..Default::default() };
+            let words = |kind: When, w: &[String]| -> Option<Vec<Cond>> {
+                match w {
+                    [one] if one.contains(';') => Some(vec![Cond { text: one.clone(), whole: Some(one.clone()), ..with(kind) }]),
+                    _ if w.iter().any(|t| t.contains(';')) => None,
+                    _ => Some(vec![Cond { text: w.join("; "), ..with(kind) }]),
+                }
+            };
+            Some(match c {
+                Condition::From(w) => return words(When::Person, w),
+                Condition::FromContains(w) => return words(When::From, w),
+                Condition::SentTo(w) => return words(When::SentTo, w),
+                Condition::ToContains(w) => return words(When::To, w),
+                Condition::SubjectContains(w) => return words(When::Subject, w),
+                Condition::BodyContains(w) => return words(When::Body, w),
+                Condition::SubjectOrBodyContains(w) => return words(When::SubjectOrBody, w),
+                Condition::HeaderContains(w) => return words(When::HeaderWords, w),
+                Condition::SentOnlyToMe => vec![with(When::SentOnlyToMe)],
+                Condition::ToMe => vec![with(When::ToMe)],
+                Condition::CcMe => vec![with(When::CcMe)],
+                Condition::ToOrCcMe => vec![with(When::ToOrCcMe)],
+                Condition::NotToMe => vec![with(When::NotToMe)],
+                Condition::HasAttachment => vec![with(When::Attachment)],
+                Condition::Importance(i) => vec![Cond { importance: *i, ..with(When::Importance) }],
+                Condition::Sensitivity(v) => vec![Cond { sensitivity: *v, ..with(When::Sensitivity) }],
+                Condition::SizeBetween { min, max } => vec![Cond { min: min.to_string(), max: max.to_string(), ..with(When::Size) }],
+                Condition::MeetingRequest => vec![with(When::Meeting)],
+                Condition::AutomaticReply => vec![with(When::AutomaticReply)],
+                Condition::Flagged => vec![with(When::Flagged)],
+                Condition::ReceivedBetween { from, to } => {
+                    vec![Cond { from: from.map(Date::iso).unwrap_or_default(), to: to.map(Date::iso).unwrap_or_default(), ..with(When::Received) }]
+                }
+                // (Only a filter of a webmail's Sieve script has one, #2057.)
+                Condition::Header { names, words: w, exact } => {
+                    if names.iter().chain(w).any(|t| t.contains(';')) {
+                        return None;
+                    }
+                    let kind = if *exact { When::HeaderIs } else { When::Header };
+                    vec![Cond { names: names.join("; "), text: w.join("; "), ..with(kind) }]
+                }
+                Condition::Category(names) => match names.as_slice() {
+                    [] => return None,
+                    [one] => vec![Cond { category: one.clone(), ..with(When::Category) }],
+                    many if exception => many.iter().map(|n| Cond { category: n.clone(), ..with(When::Category) }).collect(),
+                    _ => return None,
+                },
+            })
+        }
+
         /// It as `rules.add` takes it.
         fn param(&self) -> Value {
             let kind = self.kind.code();
             match self.kind {
+                When::Header | When::HeaderIs => {
+                    json!({"type": kind, "value": {"names": split_words(&self.names), "words": self.words(), "exact": self.kind == When::HeaderIs}})
+                }
                 k if k.takes_text() => match self.words().as_slice() {
                     [one] => json!({"type": kind, "value": one}),
                     words => json!({"type": kind, "value": words}),
@@ -4875,49 +5004,6 @@ pub(crate) mod rules {
                 }
                 When::Category => json!({"type": kind, "value": self.category}),
                 _ => json!({"type": kind}),
-            }
-        }
-    }
-
-    impl Cond {
-        /// The condition as the builder shows it, for editing; `None` for one it can't show whole
-        /// (a word with a semicolon in it, the kind a field can't hold).
-        fn of(c: &mailcraft_model::Condition) -> Option<Cond> {
-            use mailcraft_model::Condition as C;
-            let text =
-                |kind: When, w: &[String]| (!w.iter().any(|w| w.contains(';'))).then(|| Cond { kind, text: w.join("; "), ..Default::default() });
-            let plain = |kind: When| Some(Cond { kind, ..Default::default() });
-            match c {
-                C::FromContains(w) => text(When::From, w),
-                C::ToContains(w) => text(When::To, w),
-                C::SubjectContains(w) => text(When::Subject, w),
-                C::BodyContains(w) => text(When::Body, w),
-                C::From(w) => text(When::Person, w),
-                C::SentTo(w) => text(When::SentTo, w),
-                C::SubjectOrBodyContains(w) => text(When::SubjectOrBody, w),
-                C::HeaderContains(w) => text(When::Header, w),
-                C::HasAttachment => plain(When::Attachment),
-                C::SentOnlyToMe => plain(When::SentOnlyToMe),
-                C::ToMe => plain(When::ToMe),
-                C::CcMe => plain(When::CcMe),
-                C::ToOrCcMe => plain(When::ToOrCcMe),
-                C::NotToMe => plain(When::NotToMe),
-                C::MeetingRequest => plain(When::Meeting),
-                C::AutomaticReply => plain(When::AutomaticReply),
-                C::Flagged => plain(When::Flagged),
-                C::Importance(importance) => Some(Cond { kind: When::Importance, importance: *importance, ..Default::default() }),
-                C::Sensitivity(sensitivity) => Some(Cond { kind: When::Sensitivity, sensitivity: *sensitivity, ..Default::default() }),
-                C::SizeBetween { min, max } => Some(Cond { kind: When::Size, min: min.to_string(), max: max.to_string(), ..Default::default() }),
-                C::Category(w) => match w.as_slice() {
-                    [one] => Some(Cond { kind: When::Category, category: one.clone(), ..Default::default() }),
-                    _ => None,
-                },
-                C::ReceivedBetween { from, to } => Some(Cond {
-                    kind: When::Received,
-                    from: from.map(|d| d.iso()).unwrap_or_default(),
-                    to: to.map(|d| d.iso()).unwrap_or_default(),
-                    ..Default::default()
-                }),
             }
         }
     }
@@ -4974,6 +5060,23 @@ pub(crate) mod rules {
     }
 
     impl Act {
+        /// The builder's action for `a`, when changing a rule; what it doesn't do starts as
+        /// `fresh`.
+        fn of(a: &Action, fresh: Act) -> Act {
+            match a {
+                Action::MoveTo(folder) => Act { kind: Do::Move, folder: *folder, ..fresh },
+                Action::CopyTo(folder) => Act { kind: Do::Copy, folder: *folder, ..fresh },
+                Action::Categorize(name) => Act { kind: Do::Categorize, category: name.clone(), ..fresh },
+                Action::ClearCategories => Act { kind: Do::ClearCategories, ..fresh },
+                Action::Flag => Act { kind: Do::Flag, due: None, ..fresh },
+                Action::FlagFor(due) => Act { kind: Do::Flag, due: Some(*due), ..fresh },
+                Action::ClearFlag => Act { kind: Do::ClearFlag, ..fresh },
+                Action::MarkRead => Act { kind: Do::MarkRead, ..fresh },
+                Action::SetImportance(i) => Act { kind: Do::SetImportance, importance: *i, ..fresh },
+                Action::Delete => Act { kind: Do::Delete, ..fresh },
+            }
+        }
+
         /// It as `rules.add` takes it.
         fn param(&self) -> Value {
             match self.kind {
@@ -5011,26 +5114,6 @@ pub(crate) mod rules {
         });
     }
 
-    impl Act {
-        /// The action as the builder shows it, for editing.
-        fn of(a: &mailcraft_model::Action) -> Act {
-            use mailcraft_model::Action as A;
-            let base = Act { kind: Do::Move, folder: 0, category: String::new(), importance: Importance::High, due: None };
-            match a {
-                A::MoveTo(folder) => Act { folder: *folder, ..base },
-                A::CopyTo(folder) => Act { kind: Do::Copy, folder: *folder, ..base },
-                A::Categorize(name) => Act { kind: Do::Categorize, category: name.clone(), ..base },
-                A::ClearCategories => Act { kind: Do::ClearCategories, ..base },
-                A::Flag => Act { kind: Do::Flag, ..base },
-                A::FlagFor(due) => Act { kind: Do::Flag, due: Some(*due), ..base },
-                A::ClearFlag => Act { kind: Do::ClearFlag, ..base },
-                A::MarkRead => Act { kind: Do::MarkRead, ..base },
-                A::SetImportance(i) => Act { kind: Do::SetImportance, importance: *i, ..base },
-                A::Delete => Act { kind: Do::Delete, ..base },
-            }
-        }
-    }
-
     fn sensitivity_label(s: Sensitivity) -> &'static str {
         match s {
             Sensitivity::Normal => tlc!("sensitivity", "Normal"),
@@ -5063,9 +5146,10 @@ pub(crate) mod rules {
         addresses: bool,
         categories: &[String],
         removable: bool,
+        kinds: &[When],
     ) -> bool {
         egui::ComboBox::from_id_salt((part, i)).width(190.0).selected_text(tl!(c.kind.label_as(addresses))).truncate().show_ui(ui, |ui| {
-            for kind in When::ALL {
+            for kind in kinds.iter().copied() {
                 if ui.selectable_label(kind == c.kind, tl!(kind.label_as(addresses))).clicked() {
                     c.kind = kind;
                 }
@@ -5107,6 +5191,13 @@ pub(crate) mod rules {
                         }
                     }
                 });
+            }
+            When::Header | When::HeaderIs => {
+                pass.text(ui, (part, "names", i), &mut c.names, 130.0, tl!("Header name"))
+                    .on_hover_text(tl!("Several header lines: set their names apart with a semicolon (;). Any one of them is enough."));
+                let width = (ui.available_width() - if removable { 30.0 } else { 0.0 }).max(60.0);
+                pass.text(ui, (part, "text", i), &mut c.text, width, tl!("Text to look for"))
+                    .on_hover_text(tl!("Several texts: set them apart with a semicolon (;). Any one of them is enough."));
             }
             kind if kind.takes_people() => {
                 pass.text(ui, (part, "text", i), &mut c.text, width, tl!("Addresses"))
@@ -5251,6 +5342,12 @@ pub(crate) mod rules {
             Condition::AutomaticReply => tl!("is an automatic reply").to_string(),
             Condition::Category(c) => one(tl!("category is {words}"), c),
             Condition::Flagged => tl!("is flagged").to_string(),
+            Condition::Header { names, words: w, exact: false } => {
+                fmt(tl!("message header {names} contains {words}"), &[("words", &words(w)), ("names", &words(names))])
+            }
+            Condition::Header { names, words: w, exact: true } => {
+                fmt(tl!("message header {names} is exactly {words}"), &[("words", &words(w)), ("names", &words(names))])
+            }
             Condition::ReceivedBetween { from, to } => {
                 let day = |d: &mailcraft_time::Date| crate::dates::medium(*d);
                 match (from, to) {
@@ -5294,6 +5391,10 @@ pub(crate) mod rules {
     /// The rule in words, naming the folder a move goes to:
     /// `When from contains "x": move it to Inbox/Projects, flag it`.
     pub fn describe(mb: &Mailbox, r: &Rule) -> String {
+        // A Sieve rule is Sieve the owner wrote (#2057): it runs on the server alone.
+        if r.is_sieve() {
+            return tl!("Sieve rule, run on the server").to_string();
+        }
         let addresses = mb.rule_reads_addresses(r);
         let when = r.conditions.iter().map(|c| condition_text(c, addresses)).collect::<Vec<_>>().join(&format!(" {} ", tl!("and")));
         let except = r.exceptions.iter().map(|c| condition_text(c, addresses)).collect::<Vec<_>>().join(&format!(" {} ", tl!("or")));
@@ -5337,7 +5438,11 @@ pub(crate) mod rules {
     /// Where a rule is kept, and why, as the dialog says it under the rule (#566).
     pub(crate) fn mark(app: &MailApp, r: &Rule, account: Id) -> String {
         let mb = &app.session.mailbox;
-        let why = |n: NotOnServer| tl!(n.said()).to_string();
+        // Two rules that would file one message into two folders: both named, and the folders (#2058).
+        let why = |n: NotOnServer| match n {
+            NotOnServer::FolderClash => not_on_server_said(mb, r, account, n).in_lang(crate::i18n::current()),
+            n => tl!(n.said()).to_string(),
+        };
         let only_here = |why: &str| crate::i18n::fmt(tl!("Only on this computer: {why}"), &[("why", why)]);
         if r.account == 0 {
             return tl!("On this computer, for the mail of every account").to_string();
@@ -5362,7 +5467,7 @@ pub(crate) mod rules {
             let reason = server_cannot(mb, r, account).map_or_else(|| app.rules_wait_reason(account), why);
             return crate::i18n::fmt(tl!("Only on this computer for now: {why}"), &[("why", &reason)]);
         }
-        if !mb.keeps_rules(r.account) {
+        if !mb.keeps_rules(r.account) && !mb.keeps_sieve_rules(r.account) {
             return tl!("On this computer").to_string();
         }
         if !r.refused.is_empty() {
@@ -5380,8 +5485,26 @@ pub(crate) mod rules {
         ui.label(egui::RichText::new(title).font(semibold(12.0)).color(t.text_dim)).on_hover_text(tip);
     }
 
+    /// Why the builder can't change `r` (Change Rule), in words, or `None` when it can: what the
+    /// command refuses, and a rule with a part the builder can't show whole ([`Cond::of`]).
+    pub(crate) fn not_changeable(mb: &Mailbox, r: &Rule) -> Option<&'static str> {
+        if let Some(why) = cannot_edit(mb, r) {
+            return match why {
+                NotEditable::Elsewhere => Some(tl!("Made in another program: MailCraft never changes this rule")),
+                // (Its text is changed in the Sieve rule editor, #2057.)
+                NotEditable::Sieve => None,
+                other => Some(tl!(other.said())),
+            };
+        }
+        // (A rule for every account's mail, which no account's list is for, is changed in the
+        // builder as one, kept on this computer.)
+        let shown = if r.account == 0 { RulesForm::can_edit(&Rule { account: 1, ..r.clone() }) } else { RulesForm::can_edit(r) };
+        (!shown).then_some(tl!("This rule has a part the rule builder can't show: delete it and create it again to change it"))
+    }
+
     /// One rule of a list: switched on or off, its name, what it does and where it is kept; to the
-    /// right, a place up or down, keeping it on the server, deleting it.
+    /// right, changing it, a place up or down, keeping it on the server, deleting it. A double
+    /// click on it changes it too, as in Outlook's list.
     #[allow(clippy::too_many_arguments)]
     fn rule_row(
         ui: &mut Ui,
@@ -5392,10 +5515,14 @@ pub(crate) mod rules {
         account: Id,
         servers: &[(Id, String)],
         run: &mut Option<(&'static str, Value)>,
+        change: &mut Option<(Id, bool)>,
+        lock: Option<&str>,
     ) {
         let t = crate::theme::Tokens::get(ui.ctx());
         let mb = &app.session.mailbox;
-        let fixed = r.read_only();
+        // (A filter of a webmail's script is held still while a change of it is saved, or can't be
+        // changed for a reason of its own, #2057.)
+        let fixed = r.read_only() || lock.is_some();
         // The servers that could keep it: its own account's, or for a rule for every account, any.
         let to: Vec<&(Id, String)> = if r.keep == Keep::Here && !r.on_server() {
             servers.iter().filter(|(id, _)| (r.account == 0 || r.account == *id) && server_cannot(mb, r, *id).is_none()).collect()
@@ -5404,14 +5531,33 @@ pub(crate) mod rules {
         };
         ui.horizontal(|ui| {
             let mut on = r.enabled;
-            let tip = if fixed { tl!("The server doesn't let this rule be changed") } else { tl!("Run this rule on mail as it arrives") };
+            let tip = match lock {
+                Some(why) => why,
+                None if fixed => tl!("The server doesn't let this rule be changed"),
+                None => tl!("Run this rule on mail as it arrives"),
+            };
             if ui.add_enabled(!fixed, egui::Checkbox::without_text(&mut on)).on_hover_text(tip).on_disabled_hover_text(tip).changed() {
                 *run = Some(("rules.enable", json!({"id": r.id, "value": on})));
             }
             // Five buttons to the right, the same in every row, so that they stand in a column.
             let buttons = 5.0 * BUTTON + 5.0 * ui.spacing().item_spacing.x;
             let width = (ui.available_width() - buttons).max(40.0);
-            let (rect, resp) = ui.allocate_exact_size(vec2(width, 54.0), Sense::hover());
+            // (Clicked, not focused: Tab goes from the switch to the buttons.)
+            let (rect, resp) = ui.allocate_exact_size(vec2(width, 54.0), Sense::CLICK);
+            // The rule builder when it loses nothing; else its Sieve text, when it has some (#2057).
+            let own = mailcraft_engine::cmd::sieve_blocks::find(&app.session, r.id).filter(|f| !f.span.filter);
+            let shows_whole = || r.conditions.iter().all(|c| Cond::of(c, false).is_some()) && r.exceptions.iter().all(|c| Cond::of(c, true).is_some());
+            let form_why: Option<&str> = match &own {
+                Some(f) => match f.span.form {
+                    _ if app.sieve_own_busy(r.account) => Some(tl!("Saving your Sieve script…")),
+                    Ok(()) if shows_whole() => None,
+                    Ok(()) => Some(tl!("This rule has a part the rule builder can't show")),
+                    Err(why) => Some(tl!(why.said())),
+                },
+                None => lock.or_else(|| not_changeable(mb, r)),
+            };
+            let text = crate::sieve_editor::text_offered(app, r);
+            let not_changeable: Option<&str> = if text { None } else { form_why };
             let words = if r.known() {
                 shown(&describe(mb, r), 600)
             } else {
@@ -5423,7 +5569,30 @@ pub(crate) mod rules {
             let held = r.changed_here() && app.rules_held(r.account);
             let mark_colour = if r.waiting() || !r.refused.is_empty() || held { t.orange } else { t.text_dim };
             paint_clipped(ui.painter(), pos2(rect.min.x, rect.min.y + 43.0), width, mark, regular(11.0), mark_colour);
-            resp.on_hover_text(format!("{words}\n{mark}"));
+            let resp = resp.on_hover_text(format!("{words}\n{mark}"));
+            if resp.double_clicked() && not_changeable.is_none() {
+                *change = Some((r.id, form_why.is_some()));
+            }
+            // Also as Sieve, when the builder can change it too (#2057).
+            if text {
+                resp.context_menu(|ui| {
+                    if ui.button(tl!("Edit as Sieve…")).on_hover_text(tl!("Change this rule as Sieve text")).clicked() {
+                        *change = Some((r.id, true));
+                        ui.close();
+                    }
+                });
+            }
+            let as_text = match form_why {
+                Some(why) if text => Some(crate::i18n::fmt(tl!("Change this rule as Sieve text: {why}"), &[("why", why)])),
+                _ => None,
+            };
+            let tip = as_text.as_deref().or(not_changeable).unwrap_or(tl!("Change this rule"));
+            let pencil = icon_button(ui, "edit", tip, 14.0, not_changeable.is_none());
+            // (Named, for a screen reader and the tests: the icon alone says nothing.)
+            pencil.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, not_changeable.is_none(), tl!("Change this rule")));
+            if pencil.clicked() && not_changeable.is_none() {
+                *change = Some((r.id, form_why.is_some()));
+            }
             let place = |direction: &str| json!({"id": r.id, "direction": direction, "account": account});
             if icon_button(ui, "moveUp", tl!("Move this rule up: it runs earlier"), 14.0, up && !fixed).clicked() && up && !fixed {
                 *run = Some(("rules.move", place("up")));
@@ -5458,10 +5627,6 @@ pub(crate) mod rules {
                     });
                 }
             }
-            let can_edit = !fixed && RulesForm::can_edit(r);
-            if icon_button(ui, "edit", tl!("Edit this rule"), 14.0, can_edit).clicked() && can_edit {
-                *run = Some(("ui.dialog", json!({"name": "rules", "edit": r.id})));
-            }
             if icon_button(ui, "delete", tl!("Delete this rule"), 14.0, !fixed).clicked() && !fixed {
                 *run = Some(("rules.remove", json!({"id": r.id})));
             }
@@ -5482,10 +5647,8 @@ pub(crate) mod rules {
     pub struct RulesForm {
         /// The account whose rules are shown, and whose arriving mail a new rule is for.
         account: Id,
-        /// The New rule builder is unfolded.
-        open: bool,
-        /// The rule being edited, or 0 if creating a new one.
-        editing: Id,
+        /// The rule builder is open, in a dialog of its own over the list.
+        pub(crate) open: bool,
         name: String,
         conds: Vec<Cond>,
         /// The exceptions: any one of them holding leaves the message alone.
@@ -5497,6 +5660,9 @@ pub(crate) mod rules {
         /// Keep on the server: ticked when the builder starts, the owner's to untick; while the
         /// server can't do the rule it is greyed and the rule stays here.
         server: bool,
+        /// Why the rule being made can't be kept on the server, in full, when it clashes with
+        /// another rule kept there (#2058): both rules and both folders.
+        clash: Option<String>,
         /// Opened by Always Move Messages From This Sender: the folder the message is in, and its
         /// path. Once the rule is added, the rules are run over that folder while this is ticked.
         run_in: Option<(Id, String)>,
@@ -5504,75 +5670,107 @@ pub(crate) mod rules {
         /// Opened so: the sender the name was made of, and that name, so that the name follows
         /// the move's folder while the owner hasn't changed it.
         named_for: Option<(String, String)>,
-        /// The folders a move can go to: id and path.
+        /// The folders a move can go to: id and path, the account's own first.
         folders: Vec<(Id, String)>,
+        /// How many of `folders` are the account's own: all a filter of a webmail's script can
+        /// move mail to (#2058).
+        own_folders: usize,
         /// The folder and category a fresh action starts with.
         first_folder: Id,
         first_category: String,
         /// How many messages the last Run Rules Now matched.
         ran: Option<u64>,
-        error: String,
+        pub(super) error: String,
         focus: bool,
+        /// The builder changes this rule (Change Rule) rather than making one: its id and its
+        /// account (0 for a rule for every account's mail, which stays one).
+        pub(super) editing: Option<(Id, Id)>,
+        /// The Sieve rule editor, in a dialog of its own over the list, when it is open (Advanced…
+        /// › New Sieve rule, or Change on a Sieve rule, #2057). Never open with the builder.
+        pub(crate) sieve: Option<crate::sieve_editor::SieveEditor>,
+        /// The builder makes or changes a filter of the owner's own Sieve script, as the webmail
+        /// writes it (#2057): the digest of the script as it was read when it opened.
+        webmail: Option<String>,
+        /// The builder changes a rule of the owner's own Sieve script that it can change without
+        /// loss (#2057): the digest of the script as it was read when it opened.
+        own: Option<String>,
+        /// The list's height as shown, and its whole height, at the last frame (points).
+        pub(crate) list: (u32, u32),
+        /// The builder's fields as they were when it opened ([`RulesForm::builder_state`]): a
+        /// change since is a draft an agent asks before taking away (#2058).
+        pristine: Option<String>,
         /// The edit's params as the editor opened: Save sends only the parts that differ, so a
         /// part changed elsewhere meanwhile is kept.
         opened: Value,
     }
 
     impl RulesForm {
-        /// The dialog, with the builder unfolded when there are no rules yet. With a `folder`, as
-        /// Always Move Messages From This Sender opens it, the builder is unfolded and filled in to
-        /// move the mail of the selected message's sender (or message `id`'s) there.
-        /// With `params["edit"]`, opens the builder with that rule's current values for editing.
+        /// The dialog, on the list of rules. With a `folder`, as Always Move Messages From This
+        /// Sender opens it, the builder is open over it, filled in to move the mail of the
+        /// selected message's sender (or message `id`'s) there. With `edit`, the builder (or the
+        /// Sieve editor) is open on that rule to change it (Change Rule), when it can be.
         pub fn new(s: &Session, params: &Value) -> RulesForm {
             let first_category = s.mailbox.every_category().into_iter().next().map(|c| c.name).unwrap_or_default();
             let mut f = RulesForm { first_category, focus: true, ..Default::default() };
             f.choose(&s.mailbox, account_in_view(s));
             f.reset();
-            // On an empty mailbox the builder is unfolded: there is nothing else to show.
-            f.open = s.mailbox.rules.is_empty();
+            // (On an empty mailbox the dialog opens on its empty list, as Outlook's does: New Rule…
+            // opens the builder over it.)
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
                 f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
-            }
-            // Edit an existing rule if requested
-            #[allow(clippy::collapsible_if)]
-            if let Some(edit_id) = params.get("edit").and_then(Value::as_u64) {
-                if let Some(rule) = s.mailbox.rules.iter().find(|r| r.id == edit_id) {
-                    if let Some((conds, unless, acts)) = Self::parts_of(rule) {
-                        // Its account's list first: the folders it files into are kept as they
-                        // are, a gone one shown so ([`RulesForm::lacks`]), never swapped.
-                        f.choose(&s.mailbox, rule.account);
-                        f.editing = rule.id;
-                        f.name = rule.name.clone();
-                        (f.conds, f.unless, f.acts) = (conds, unless, acts);
-                        f.stop = rule.stop;
-                        f.alert = rule.alert;
-                        f.server = rule.keep == Keep::Server;
-                        f.open = true;
-                        f.focus = true;
-                        f.opened = f.command().1;
-                    }
+            } else if let Some(rule) = params.get("edit").and_then(Value::as_u64) {
+                // Opened on Change Rule for that rule, on its account's list. (With the window at
+                // hand, what this can't open is opened by [`RulesForm::change_rule`], as the
+                // rule's pencil opens it.)
+                if let Some(account) = s.mailbox.rules.iter().find(|r| r.id == rule).map(|r| r.account).filter(|a| *a != 0) {
+                    f.choose(&s.mailbox, account);
+                }
+                if !f.edit_filter(s, rule) && !f.edit(&s.mailbox, rule) {
+                    f.sieve = crate::sieve_editor::SieveEditor::open(&s.mailbox, rule);
                 }
             }
             f
         }
 
-        /// The builder's conditions, exceptions and actions for `rule`, or `None` when it can't
-        /// show them all (a rule with parts MailCraft doesn't know, a word a field can't hold).
-        fn parts_of(rule: &Rule) -> Option<(Vec<Cond>, Vec<Cond>, Vec<Act>)> {
-            if !rule.known() {
-                return None;
+        /// Open the editor for rule `id`, as its pencil does: a Sieve rule's editor; else the
+        /// builder, on a webmail's filter, a rule of the owner's script it changes without loss, or
+        /// one of MailCraft's; else the rule as Sieve text (`as_text`: asked for that). Whether one
+        /// opened; else why not is said.
+        pub(crate) fn change_rule(&mut self, app: &MailApp, id: Id, as_text: bool) -> bool {
+            let s = &app.session;
+            if let Some(editor) = crate::sieve_editor::SieveEditor::open(&s.mailbox, id) {
+                self.close_builder();
+                self.error.clear();
+                self.sieve = Some(editor);
+            } else if !as_text && (self.edit_filter(s, id) || self.edit_own(s, id) || self.edit(&s.mailbox, id)) {
+                self.sieve = None;
+            } else if let Some(editor) = crate::sieve_editor::SieveEditor::as_sieve(app, id) {
+                // (As Sieve text: the builder can't change it without loss, or the owner asked, #2057.)
+                self.close_builder();
+                self.error.clear();
+                self.sieve = Some(editor);
+            } else {
+                self.error = tl!("This rule can't be changed here.").to_string();
+                return false;
             }
-            let conds = rule.conditions.iter().map(Cond::of).collect::<Option<Vec<_>>>()?;
-            let unless = rule.exceptions.iter().map(Cond::of).collect::<Option<Vec<_>>>()?;
-            Some((conds, unless, rule.actions.iter().map(Act::of).collect()))
+            true
         }
 
-        /// Whether the Rules dialog can open `rule` for editing: not one for every account's mail
-        /// (from before rules had accounts), which no list of the builder is for.
-        /// Nor one the server has whose parts aren't read yet: `rules.edit` waits for the next look.
+        /// Whether the Rules dialog can open `rule` for editing in the builder (#1177): not one for
+        /// every account's mail (from before rules had accounts), which no list of the builder is
+        /// for; nor one the server has whose parts aren't read yet (`rules.edit` waits for the next
+        /// look; a rule of MailCraft's Sieve script is written from here, #2057); nor one with a part
+        /// the builder can't show whole, a word with a semicolon in it among them, which a field
+        /// can't hold.
         pub fn can_edit(rule: &Rule) -> bool {
-            let unread = rule.on_server() && rule.server.as_ref().is_some_and(|s| s.synced_conditions.is_empty());
-            rule.account != 0 && !unread && Self::parts_of(rule).is_some()
+            let unread = rule.on_server()
+                && rule
+                    .server
+                    .as_ref()
+                    .is_some_and(|s| s.synced_conditions.is_empty() && !s.id.starts_with(mailcraft_engine::cmd::sieve_replies::SIEVE_ID));
+            let semicolon = rule.conditions.iter().chain(&rule.exceptions).any(|c| c.words().is_some_and(|w| w.iter().any(|w| w.contains(';'))));
+            let shown = rule.conditions.iter().all(|c| Cond::of(c, false).is_some()) && rule.exceptions.iter().all(|c| Cond::of(c, true).is_some());
+            rule.account != 0 && !unread && !semicolon && rule.known() && shown
         }
 
         /// The name Always Move Messages From This Sender gives a rule.
@@ -5617,12 +5815,13 @@ pub(crate) mod rules {
         fn choose(&mut self, mb: &Mailbox, account: Id) {
             // The rule being edited is the other account's: the edit ends (saved, it would change
             // that rule while this list is shown).
-            if self.editing != 0 && account != self.account {
+            if self.is_editing() && account != self.account {
                 self.reset();
             }
             let before = self.account;
             self.account = account;
             self.folders = move_choices(mb, account);
+            self.own_folders = folder_choices(mb, account).len().min(self.folders.len());
             self.first_folder = mb.folder_of_kind(account, FolderKind::Archive).or(self.folders.first().map(|f| f.0)).unwrap_or(0);
             let (folders, first) = (&self.folders, self.first_folder);
             for a in &mut self.acts {
@@ -5643,8 +5842,119 @@ pub(crate) mod rules {
             }
         }
 
-        /// Start the builder over: one empty condition, one action.
+        /// Open the builder on rule `id` to change it, filled in as it is (Change Rule). `false`,
+        /// and nothing changes, when it can't be changed ([`not_changeable`]) or isn't there.
+        pub(crate) fn edit(&mut self, mb: &Mailbox, id: Id) -> bool {
+            // (A Sieve rule is changed in its own editor.)
+            let Some(r) = mb.rules.iter().find(|r| r.id == id).filter(|r| not_changeable(mb, r).is_none() && !r.is_sieve()) else { return false };
+            let (Some(conds), Some(unless)) = (
+                r.conditions.iter().map(|c| Cond::of(c, false)).collect::<Option<Vec<_>>>(),
+                r.exceptions.iter().map(|c| Cond::of(c, true)).collect::<Option<Vec<_>>>(),
+            ) else {
+                return false;
+            };
+            self.reset();
+            self.name.clone_from(&r.name);
+            self.conds = conds.into_iter().flatten().collect();
+            self.unless = unless.into_iter().flatten().collect();
+            let fresh = self.fresh_action();
+            self.acts = r.actions.iter().map(|a| Act::of(a, fresh.clone())).collect();
+            self.stop = r.stop;
+            self.alert = r.alert;
+            // Where it is wanted: on the server, or there once it can be when it is here only
+            // because the server couldn't keep it (as `rules.edit` reads it); else here.
+            let forced = r.keep == Keep::Here
+                && !r.here_by_choice
+                && r.account != 0
+                && (!r.refused.is_empty()
+                    || server_cannot(mb, r, r.account).is_some_and(|n| !matches!(n, NotOnServer::NoServer | NotOnServer::NotInStep)));
+            self.server = r.keep == Keep::Server || forced;
+            self.editing = Some((r.id, r.account));
+            self.open = true;
+            self.focus = true;
+            self.error.clear();
+            self.opened = self.command().1;
+            true
+        }
+
+        /// Open the builder on the filter of the owner's own Sieve script that rule `id` is shown
+        /// as, to change it in the webmail's own shape (#2057). `false`, and nothing changes, when
+        /// it isn't one or can't be changed.
+        pub(crate) fn edit_filter(&mut self, s: &Session, id: Id) -> bool {
+            use mailcraft_engine::cmd::rules_webmail::find;
+            let Some(found) = find(s, id).filter(|f| f.block.settings.is_ok()) else { return false };
+            let Some(r) = found.script.rules.iter().find(|r| r.id == id) else { return false };
+            let Some(conds) = r.conditions.iter().map(|c| Cond::of(c, false)).collect::<Option<Vec<_>>>() else { return false };
+            let digest = mailcraft_engine::sieve::digest(&found.script.text);
+            let account = found.account;
+            self.reset();
+            self.choose(&s.mailbox, account);
+            self.name.clone_from(&r.name);
+            self.conds = conds.into_iter().flatten().collect();
+            let fresh = self.fresh_action();
+            self.acts = r.actions.iter().map(|a| Act::of(a, fresh.clone())).collect();
+            self.stop = true;
+            self.editing = Some((id, account));
+            self.webmail = Some(digest);
+            self.open = true;
+            self.focus = true;
+            self.error.clear();
+            self.opened = self.command().1;
+            true
+        }
+
+        /// Open the builder on rule `id` of the owner's own Sieve script, when the builder can change
+        /// it without loss (#2057). `false`, and nothing changes, when it isn't one or can't.
+        pub(crate) fn edit_own(&mut self, s: &Session, id: Id) -> bool {
+            let Some(found) = mailcraft_engine::cmd::sieve_blocks::find(s, id).filter(|f| !f.span.filter && f.span.form.is_ok()) else {
+                return false;
+            };
+            let r = found.rule;
+            let (Some(conds), Some(unless)) = (
+                r.conditions.iter().map(|c| Cond::of(c, false)).collect::<Option<Vec<_>>>(),
+                r.exceptions.iter().map(|c| Cond::of(c, true)).collect::<Option<Vec<_>>>(),
+            ) else {
+                return false;
+            };
+            let digest = mailcraft_engine::sieve::digest(&found.script.text);
+            let account = found.account;
+            self.reset();
+            self.choose(&s.mailbox, account);
+            self.name.clone_from(&r.name);
+            self.conds = conds.into_iter().flatten().collect();
+            self.unless = unless.into_iter().flatten().collect();
+            let fresh = self.fresh_action();
+            self.acts = r.actions.iter().map(|a| Act::of(a, fresh.clone())).collect();
+            self.stop = r.stop;
+            self.editing = Some((id, account));
+            self.own = Some(digest);
+            self.open = true;
+            self.focus = true;
+            self.error.clear();
+            self.opened = self.command().1;
+            true
+        }
+
+        /// Open the builder on a new filter of `account`'s own Sieve script, as the webmail writes
+        /// it (#2057).
+        fn new_filter(&mut self, s: &Session, account: Id) {
+            let Some(text) = s.sieve.get(&account).and_then(|k| k.elsewhere.as_ref()).map(|e| e.text.clone()) else { return };
+            self.reset();
+            self.choose(&s.mailbox, account);
+            self.conds = vec![Cond { kind: When::Header, ..Default::default() }];
+            self.stop = true;
+            self.webmail = Some(mailcraft_engine::sieve::digest(&text));
+            self.open = true;
+            self.focus = true;
+            self.error.clear();
+        }
+
+        /// Start the builder over: one empty condition, one action, a new rule.
         fn reset(&mut self) {
+            self.pristine = None;
+            self.editing = None;
+            self.webmail = None;
+            self.own = None;
             self.name.clear();
             self.stop = false;
             self.alert = false;
@@ -5655,51 +5965,79 @@ pub(crate) mod rules {
             self.named_for = None;
             self.conds = vec![Cond::default()];
             self.acts = vec![self.fresh_action()];
-            self.editing = 0;
             self.opened = Value::Null;
-            self.open = false; // Collapse builder after reset
         }
 
         fn fresh_action(&self) -> Act {
             Act { kind: Do::Move, folder: self.first_folder, category: self.first_category.clone(), importance: Importance::High, due: None }
         }
 
-        /// The command Add runs, with its params.
+        /// The command Add (or, changing a rule, Save) runs, with its params.
         pub fn command(&self) -> (&'static str, Value) {
             let conditions: Vec<Value> = self.conds.iter().map(Cond::param).collect();
             let actions: Vec<Value> = self.acts.iter().map(Act::param).collect();
+            let exceptions = || json!(self.unless.iter().map(Cond::param).collect::<Vec<_>>());
+            // A rule of the owner's own script (#2057): under the digest of the script it was opened on.
+            // (An edit says its exceptions whatever they are: none is a change too.)
+            if let (Some(digest), Some((id, _))) = (&self.own, self.editing) {
+                let params = json!({"id": id, "name": self.name, "conditions": conditions, "exceptions": exceptions(), "actions": actions,
+                    "stop": self.stop, "digest": digest});
+                return ("rules.edit", params);
+            }
+            // A filter of the webmail's script (#2057): under the digest of the script it was opened on.
+            if let Some(digest) = &self.webmail {
+                let mut params = json!({"name": self.name, "conditions": conditions, "actions": actions, "stop": true, "digest": digest});
+                return match self.editing {
+                    Some((id, _)) => {
+                        params["id"] = json!(id);
+                        ("rules.edit", params)
+                    }
+                    None => {
+                        params["webmail"] = json!(true);
+                        params["account"] = json!(self.account);
+                        ("rules.add", params)
+                    }
+                };
+            }
             let mut params = json!({"name": self.name, "conditions": conditions, "actions": actions, "stop": self.stop});
             // An edit says them whatever they are: no exceptions, no alert, is a change too.
-            if !self.unless.is_empty() || self.editing != 0 {
-                params["exceptions"] = json!(self.unless.iter().map(Cond::param).collect::<Vec<_>>());
+            if !self.unless.is_empty() || self.is_editing() {
+                params["exceptions"] = exceptions();
             }
-            if self.alert || self.editing != 0 {
+            if self.alert || self.is_editing() {
                 params["alert"] = json!(self.alert);
+            }
+            if let Some((id, account)) = self.editing {
+                params["id"] = json!(id);
+                // (A rule for every account stays one, kept here.) An edit says where it is kept,
+                // either way: a rule kept here stays here unless the owner ticks the box.
+                if account != 0 {
+                    params["account"] = json!(account);
+                    params["server"] = json!(self.server);
+                }
+                return ("rules.edit", params);
             }
             if self.account != 0 {
                 params["account"] = json!(self.account);
-                // An edit says where it is kept, either way: a rule kept here stays here unless
-                // the owner ticks the box.
-                if !self.server || self.editing != 0 {
-                    params["server"] = json!(self.server);
+                if !self.server {
+                    params["server"] = json!(false);
                 }
             }
-            // If editing, include the rule id and use rules.edit
-            if self.editing != 0 {
-                params["id"] = json!(self.editing);
-                ("rules.edit", params)
-            } else {
-                ("rules.add", params)
-            }
+            ("rules.add", params)
         }
 
         /// The command Save runs: for an edit, only the parts the owner changed since the editor
-        /// opened, and the rule kept where `place` (the builder's) says it will be.
+        /// opened, as `rules.edit` takes a change part by part (#1177), so that a part changed
+        /// elsewhere meanwhile is kept; and one of MailCraft's rules kept where `place` (the
+        /// builder's) says it will be. (One that clashes with another rule kept on the server stays
+        /// meant for the server, #2058; a filter or rule of the owner's own script stays in it.)
         pub fn saved(&self, place: Option<&(String, Option<NotOnServer>)>) -> (&'static str, Value) {
             let (command, mut params) = self.command();
-            if self.editing == 0 {
+            if !self.is_editing() {
                 return (command, params);
             }
+            let own_script = self.webmail.is_some() || self.own.is_some();
+            let account = self.editing.map_or(0, |(_, a)| a);
             if let Some(map) = params.as_object_mut() {
                 // Where it is kept too: a move made meanwhile stays.
                 for part in ["name", "conditions", "exceptions", "actions", "stop", "alert", "server"] {
@@ -5707,16 +6045,17 @@ pub(crate) mod rules {
                         map.remove(part);
                     }
                 }
-                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 {
+                let here = place.and_then(|(_, cannot)| *cannot).is_some_and(|n| n != NotOnServer::FolderClash);
+                if here && account != 0 && !own_script {
                     map.insert("server".into(), json!(false));
                 }
             }
             (command, params)
         }
 
-        /// Whether editing an existing rule.
+        /// Whether the builder changes a rule (Edit Rule) rather than making one.
         pub fn is_editing(&self) -> bool {
-            self.editing != 0
+            self.editing.is_some()
         }
 
         /// What the rule still needs before Add can run, in words: a name, all that each
@@ -5760,16 +6099,69 @@ pub(crate) mod rules {
             if self.name.trim().is_empty() || self.conds.is_empty() {
                 return Some(tl!("A rule needs a name, and something to look for."));
             }
+            let own = self.folders.get(..self.own_folders).unwrap_or_default();
+            if self.webmail.is_some() && self.acts.iter().any(|a| a.kind.takes_folder() && !own.iter().any(|(id, _)| *id == a.folder)) {
+                return Some(tl!("A filter of your webmail moves mail to a folder of its own account."));
+            }
             (!acts).then_some(tl!("Move to folder and Copy to folder need a folder; Categorize needs a category."))
         }
 
-        /// Lay out the form. Returns `true` when the dialog should close.
+        /// Whether a dialog of the list's own is open over it (the rule builder, or the Sieve
+        /// editor): the keys are that dialog's.
+        pub(crate) fn modal(&self) -> bool {
+            self.open || self.sieve.is_some()
+        }
+
+        /// The builder's fields, to tell whether anything was changed in it since it opened.
+        fn builder_state(&self) -> String {
+            format!("{:?}", (&self.name, &self.conds, &self.unless, &self.acts, self.stop, self.alert, self.server, self.then_run))
+        }
+
+        /// Whether the builder or the Sieve editor holds a change that isn't saved (#2058): its
+        /// window, and an agent closing the dialog or opening another, ask first.
+        pub(crate) fn dirty(&self) -> bool {
+            let builder = self.open && self.pristine.as_deref().is_some_and(|p| p != self.builder_state());
+            builder || self.sieve.as_ref().is_some_and(crate::sieve_editor::SieveEditor::changed)
+        }
+
+        /// The name of the rule in the builder or the Sieve editor, as typed.
+        pub(crate) fn draft_name(&self) -> String {
+            match &self.sieve {
+                Some(e) => e.own.as_ref().map_or_else(|| e.name.clone(), |o| o.rule.as_ref().map_or_else(|| o.name.clone(), |r| r.name.clone())),
+                None => self.name.clone(),
+            }
+        }
+
+        /// Open the rule builder on a new rule of the account shown.
+        fn new_rule(&mut self) {
+            self.reset();
+            self.sieve = None;
+            self.open = true;
+            self.focus = true;
+            self.error.clear();
+        }
+
+        /// Close the rule builder, and start it over for the next time.
+        fn close_builder(&mut self) {
+            self.reset();
+            self.open = false;
+        }
+
+        /// Lay out the form: whose rules, the buttons over the list, what keeps the rules off the
+        /// server, and the list, which scrolls within the dialog's height. The builder and the Sieve
+        /// editor open in dialogs of their own over it ([`super::rules_editors`]). Returns `true`
+        /// when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
             // A held Space on a rule's button is one press: its repeats would reach the button
             // that takes its place, the next rule's, and delete or move that one too.
             ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Space]));
-            let mut pass = Pass::new(ui, &app.session, &mut false);
-            let t = pass.t;
+            // What the builder had when it opened: a change since is a draft (#2058).
+            if !self.open {
+                self.pristine = None;
+            } else if self.pristine.is_none() {
+                self.pristine = Some(self.builder_state());
+            }
+            let t = crate::theme::Tokens::get(ui.ctx());
             let accounts = rule_accounts(&app.session.mailbox);
             if !accounts.iter().any(|(id, _)| *id == self.account)
                 && let Some(first) = first_with_rules(&app.session.mailbox)
@@ -5777,11 +6169,17 @@ pub(crate) mod rules {
                 self.choose(&app.session.mailbox, first);
             }
             let account = self.account;
+            // What an IMAP account's server keeps is read when the rules are shown (#2057).
+            if app.sieve_account(account) {
+                app.sieve_read_now(account);
+            }
+            let sieve_note = app.sieve_rules_note(account);
             let mb = &app.session.mailbox;
-            let on_server = mb.keeps_rules(account);
+            let on_server = mb.keeps_rules(account) || mb.keeps_sieve_rules(account);
             let rules: Vec<Rule> = mb.rules_in_order(account).into_iter().filter_map(|i| mb.rules.get(i).cloned()).collect();
             let (there, here): (Vec<Rule>, Vec<Rule>) = rules.into_iter().partition(|r| r.account == account && r.keep == Keep::Server);
-            let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id)).collect::<Vec<_>>();
+            // (An IMAP account's server keeps them in MailCraft's Sieve script, #2057.)
+            let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id) || mb.keeps_sieve_rules(*id)).collect::<Vec<_>>();
             let categories: Vec<String> = mb.every_category().into_iter().map(|c| c.name).collect();
             // Run Rules Now runs the rules shown, over the folder in view when it is their account's,
             // else over their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
@@ -5795,100 +6193,305 @@ pub(crate) mod rules {
             let marks: Vec<(Id, String)> = there.iter().chain(&here).map(|r| (r.id, mark(app, r, account))).collect();
             let held = app.rules_held(account);
             let gone = if held { mb.rule_gone.iter().filter(|g| g.account == account && !g.id.is_empty()).count() } else { 0 };
-            // Whether the rule being made could be kept on the server, and why not (an account on
-            // this computer alone has none).
-            let place = mb.account(account).filter(|a| self.open && a.kind != mailcraft_model::AccountKind::Local).map(|a| {
-                let draft = self.command().1;
-                let cannot =
-                    if self.is_editing() { server_cannot_edit_draft(&app.session, &draft) } else { server_cannot_draft(&app.session, &draft) };
-                (a.email.clone(), cannot)
-            });
+            // The rules of a Sieve script MailCraft didn't write, as the server runs them: the
+            // owner's, shown and never changed (#2057); a webmail's of the RainLoop kind has its
+            // filters changed here in its own shape.
+            let elsewhere = app.session.sieve.get(&account).and_then(|k| k.elsewhere.clone()).filter(|_| on_server);
+            let webmail = elsewhere.as_ref().is_some_and(|e| !e.ours && mailcraft_engine::cmd::rules_webmail::takes_new(&app.session, account));
+            let busy = webmail && app.sieve_own_busy(account);
+            // The Sieve rule editor: the server's answer, and the check here once typing pauses.
+            if let Some(editor) = self.sieve.as_mut() {
+                editor.tick(app, ui.ctx());
+            }
+            // (The owner's own script, once saved, closes its editor.)
+            if self.sieve.as_ref().is_some_and(|e| e.closed) {
+                self.sieve = None;
+            }
+            let advanced = crate::sieve_editor::offered(app, account);
+            // The owner's own script the server runs, to edit whole (#2057).
+            let own_script = mailcraft_engine::cmd::sieve_own::own_script(&app.session, account).map(|(name, _)| name.to_string());
+            let mut new_rule = false;
+            let mut new_sieve = false;
+            let mut edit_own = false;
+            let mut new_filter = false;
             let mut run: Option<(&'static str, Value)> = None;
+            let mut replace_sieve = false;
             let mut chosen = None;
-            let mut add = false;
-            body(ui, |ui| {
-                // Whose rules: Outlook's "Apply changes to this folder".
-                if accounts.len() > 1 {
-                    row(ui, tl!("Rules for"), |ui| {
-                        let current = accounts.iter().find(|(id, _)| *id == account).map(|(_, name)| shown(name, 120)).unwrap_or_default();
-                        egui::ComboBox::from_id_salt("rules_account").width(260.0).selected_text(current).truncate().show_ui(ui, |ui| {
-                            for (id, name) in &accounts {
-                                if ui.selectable_label(*id == account, shown(name, 120)).clicked() {
-                                    chosen = Some(*id);
-                                }
+            let mut change = None;
+            // Whose rules: Outlook's "Apply changes to this folder".
+            if accounts.len() > 1 {
+                row(ui, tl!("Rules for"), |ui| {
+                    let current = accounts.iter().find(|(id, _)| *id == account).map(|(_, name)| shown(name, 120)).unwrap_or_default();
+                    egui::ComboBox::from_id_salt("rules_account").width(260.0).selected_text(current).truncate().show_ui(ui, |ui| {
+                        for (id, name) in &accounts {
+                            if ui.selectable_label(*id == account, shown(name, 120)).clicked() {
+                                chosen = Some(*id);
                             }
-                        });
+                        }
                     });
-                    ui.add_space(4.0);
+                });
+            }
+            // The buttons, over the list: a new rule (or filter), Run Rules Now, Advanced…, and
+            // what the last run changed.
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tl!("New Rule…")).clicked() {
+                    new_rule = true;
                 }
-                let mark_of = |id: Id| marks.iter().find(|(m, _)| *m == id).map(|(_, m)| m.as_str()).unwrap_or("");
-                if on_server {
-                    heading(ui, t, tl!("On the server"), tl!("Run by the server as mail arrives, whether MailCraft is open or not"));
-                    for (i, r) in there.iter().enumerate() {
-                        // A rule waiting to go stands after those the server has, and moves among them once it is there.
-                        let up = i > 0 && there.get(i - 1).is_some_and(|p| p.on_server() == r.on_server());
-                        let down = there.get(i + 1).is_some_and(|n| n.on_server() == r.on_server());
-                        rule_row(ui, app, r, mark_of(r.id), (up, down), account, &servers, &mut run);
+                if webmail {
+                    let new = ui.add_enabled(!busy, egui::Button::new(tl!("New Filter…")));
+                    if new.on_hover_text(tl!("A new filter in your webmail's Sieve script, in the format your webmail uses")).clicked() {
+                        new_filter = true;
                     }
-                    if there.is_empty() {
-                        ui.label(egui::RichText::new(tl!("None yet.")).color(t.text_dim).size(11.5));
-                    }
-                    // Deleted here, and still run by the server while it isn't told.
-                    if gone > 0 {
-                        let said = tln!(
-                            gone,
-                            "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again).",
-                            "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-                        );
-                        ui.label(egui::RichText::new(said).color(t.orange).size(11.5));
-                    }
-                    ui.add_space(6.0);
-                    heading(ui, t, tl!("On this computer"), tl!("Run by MailCraft as mail arrives, while it is open"));
                 }
-                for (i, r) in here.iter().enumerate() {
-                    rule_row(ui, app, r, mark_of(r.id), (i > 0, i + 1 < here.len()), account, &servers, &mut run);
+                let tip = crate::i18n::fmt(tl!("Run every rule that is switched on over {folder}"), &[("folder", &folder_over)]);
+                let any = !(there.is_empty() && here.is_empty()) && reach;
+                let button = ui.add_enabled(any, egui::Button::new(tl!("Run Rules Now"))).on_hover_text(tip);
+                if button.clicked()
+                    && let Some(folder) = over
+                {
+                    run = Some(("rules.run", json!({"folder": folder})));
                 }
-                if there.is_empty() && here.is_empty() {
-                    ui.label(egui::RichText::new(tl!("No rules yet. A rule files, flags or deletes mail as it arrives.")).color(t.text_dim));
+                // Sieve written by hand, for an account whose server keeps MailCraft's script
+                // (#2057): not Outlook's, so out of the way.
+                if advanced {
+                    ui.menu_button(tl!("Advanced…"), |ui| {
+                        let tip = tl!("A rule written in Sieve, run by the server");
+                        if ui.button(tl!("New Sieve rule…")).on_hover_text(tip).clicked() {
+                            new_sieve = true;
+                            ui.close();
+                        }
+                        if let Some(name) = &own_script {
+                            let label = crate::i18n::fmt(tl!("Edit your Sieve script \"{name}\"…"), &[("name", &shown(name, 60))]);
+                            let tip = tl!("The whole script your server runs, made in another program, as Sieve text");
+                            if ui.button(label).on_hover_text(tip).clicked() {
+                                edit_own = true;
+                                ui.close();
+                            }
+                        }
+                    });
                 }
-                ui.horizontal(|ui| {
-                    let tip = crate::i18n::fmt(tl!("Run every rule that is switched on over {folder}"), &[("folder", &folder_over)]);
-                    let any = !(there.is_empty() && here.is_empty()) && reach;
-                    let button = ui.add_enabled(any, egui::Button::new(tl!("Run Rules Now"))).on_hover_text(tip);
-                    if button.clicked()
-                        && let Some(folder) = over
-                    {
-                        run = Some(("rules.run", json!({"folder": folder})));
+                if let Some(n) = self.ran {
+                    // (What the rules changed, as the status bar says it.)
+                    let found = tln!(n, "{n} message changed", "{n} messages changed");
+                    ui.label(egui::RichText::new(found).color(t.text_dim));
+                }
+            });
+            // What keeps an IMAP account's server from running them, and the way past a script
+            // changed elsewhere: replacing it, which only the owner's click does (#2057).
+            if let Some((note, replace)) = &sieve_note {
+                ui.label(egui::RichText::new(note.as_str()).color(t.text_dim).size(11.5));
+                if *replace && ui.button(tl!("Replace with MailCraft's")).clicked() {
+                    replace_sieve = true;
+                }
+            }
+            // Deleted here, and still run by the server while it isn't told.
+            if on_server && gone > 0 {
+                let said = tln!(
+                    gone,
+                    "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again).",
+                    "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+                );
+                ui.label(egui::RichText::new(said).color(t.orange).size(11.5));
+            }
+            ui.separator();
+            // The list takes the room the dialog has left within the window, and scrolls.
+            let above = (ui.cursor().top() - ui.max_rect().top()).max(0.0);
+            let below = if self.modal() { 0.0 } else { error_room(ui, &self.error) };
+            let room = list_room(ui.ctx().content_rect().height(), above + below);
+            let list = egui::ScrollArea::vertical().id_salt("rules_list").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+                // Room for the scroll bar beside the rules.
+                let margin = egui::Margin { left: 0, right: 12, top: 1, bottom: 2 };
+                egui::Frame::NONE.inner_margin(margin).show(ui, |ui| {
+                    let mark_of = |id: Id| marks.iter().find(|(m, _)| *m == id).map(|(_, m)| m.as_str()).unwrap_or("");
+                    if on_server {
+                        heading(ui, t, tl!("On the server"), tl!("Run by the server as mail arrives, whether MailCraft is open or not"));
+                        for (i, r) in there.iter().enumerate() {
+                            // A rule waiting to go stands after those the server has, and moves among them once it is there.
+                            let up = i > 0 && there.get(i - 1).is_some_and(|p| p.on_server() == r.on_server());
+                            let down = there.get(i + 1).is_some_and(|n| n.on_server() == r.on_server());
+                            rule_row(ui, app, r, mark_of(r.id), (up, down), account, &servers, &mut run, &mut change, None);
+                        }
+                        if there.is_empty() {
+                            ui.label(egui::RichText::new(tl!("None yet.")).color(t.text_dim).size(11.5));
+                        }
+                        ui.add_space(6.0);
+                        if let Some(e) = &elsewhere {
+                            let title = if e.ours {
+                                tl!("In MailCraft's Sieve script, as it was changed elsewhere").to_string()
+                            } else {
+                                crate::i18n::fmt(tl!("In your Sieve script \"{name}\""), &[("name", &shown(&e.script, 80))])
+                            };
+                            let tip = if e.ours {
+                                tl!("Made in another program: MailCraft shows these rules and never changes them")
+                            } else if webmail {
+                                tl!("Edited here in the format your webmail uses")
+                            } else {
+                                tl!("Made in another program: MailCraft changes a rule of it only as you edit it, in the rule builder when that loses nothing, else as Sieve text")
+                            };
+                            ui.horizontal(|ui| {
+                                heading(ui, t, &title, tip);
+                                // The script itself, edited whole as Sieve (#2057).
+                                if !e.ours && own_script.as_deref() == Some(e.script.as_str()) {
+                                    let edit = ui.small_button(tl!("Edit Your Sieve Script…"));
+                                    let tip = tl!("Change the whole script as Sieve text; it is written back exactly as you leave it");
+                                    if edit.on_hover_text(tip).clicked() {
+                                        edit_own = true;
+                                    }
+                                }
+                            });
+                            let mark = if e.ours {
+                                tl!("On the server, changed elsewhere: Replace with MailCraft's would remove it").to_string()
+                            } else {
+                                tl!("On the server, made in another program: changed only as you edit it here").to_string()
+                            };
+                            for r in &e.rules {
+                                let block = e.blocks.iter().position(|b| b.rule == Some(r.id)).filter(|_| webmail);
+                                let Some(i) = block else {
+                                    rule_row(ui, app, r, &mark, (false, false), account, &servers, &mut run, &mut change, None);
+                                    continue;
+                                };
+                                // Moved past the filter beside it, whole; held while a change is saved.
+                                let movable = |j: Option<usize>| j.and_then(|j| e.blocks.get(j)).is_some_and(|b| b.at.is_some());
+                                let (up, down) = (movable(i.checked_sub(1)), movable(i.checked_add(1)));
+                                let why = mailcraft_engine::cmd::rules_webmail::read_only(&app.session, r.id).map(|why| tl!(why.said()));
+                                let lock = if busy { Some(tl!("Saving your Sieve script…")) } else { why };
+                                let shown_mark = if why.is_some() { mark.as_str() } else { tl!("Edited here in the format your webmail uses") };
+                                rule_row(ui, app, r, shown_mark, (up, down), account, &servers, &mut run, &mut change, lock);
+                            }
+                            if e.unreadable {
+                                ui.label(egui::RichText::new(tl!("MailCraft can't read the rules of this script.")).color(t.text_dim).size(11.5));
+                            } else if e.rules.is_empty() {
+                                ui.label(egui::RichText::new(tl!("None.")).color(t.text_dim).size(11.5));
+                            }
+                            if e.replies && !e.ours {
+                                ui.label(egui::RichText::new(tl!("It also sends automatic replies of its own.")).color(t.text_dim).size(11.5));
+                            }
+                            ui.add_space(6.0);
+                        }
+                        heading(ui, t, tl!("On this computer"), tl!("Run by MailCraft as mail arrives, while it is open"));
                     }
-                    if let Some(n) = self.ran {
-                        // (What the rules changed, as the status bar says it.)
-                        let found = tln!(n, "{n} message changed", "{n} messages changed");
-                        ui.label(egui::RichText::new(found).color(t.text_dim));
+                    for (i, r) in here.iter().enumerate() {
+                        rule_row(ui, app, r, mark_of(r.id), (i > 0, i + 1 < here.len()), account, &servers, &mut run, &mut change, None);
+                    }
+                    // (Rules of the owner's own script shown above are rules too, #2058.)
+                    if there.is_empty() && here.is_empty() && elsewhere.as_ref().is_none_or(|e| e.rules.is_empty()) {
+                        ui.label(egui::RichText::new(tl!("No rules yet. A rule files, flags or deletes mail as it arrives.")).color(t.text_dim));
                     }
                 });
-                ui.separator();
-                // New Rule button: opens the builder for creating a new rule.
-                // When editing, this button resets first.
-                if ui.button(tl!("New Rule")).clicked() {
-                    if self.is_editing() {
-                        self.reset();
-                    }
-                    self.open = true;
-                    self.focus = true;
-                }
-                // The builder.
-                // Show builder only when explicitly opened via "New Rule" button
-                if self.open {
-                    add = self.builder(ui, &mut pass, &categories, place.as_ref(), held);
-                }
             });
+            self.list = (list.inner_rect.height().round() as u32, list.content_size.y.round() as u32);
+            if !self.modal() {
+                error(ui, &self.error);
+            }
+            let close = close_button(ui);
             if let Some(id) = chosen {
+                // A rule being changed is another account's: the builder starts over.
+                if self.editing.is_some() {
+                    self.reset();
+                }
                 self.choose(&app.session.mailbox, id);
                 self.ran = None;
                 self.error.clear();
+                // (A Sieve rule is its account's.)
+                self.sieve = self.sieve.take().filter(|e| e.account == id);
+            }
+            if new_rule {
+                self.new_rule();
+            }
+            if new_sieve {
+                self.close_builder();
+                self.error.clear();
+                self.sieve = Some(crate::sieve_editor::SieveEditor::new_rule(account));
+            }
+            if edit_own {
+                match crate::sieve_editor::SieveEditor::own_script(app, account) {
+                    Some(editor) => {
+                        self.close_builder();
+                        self.error.clear();
+                        self.sieve = Some(editor);
+                    }
+                    None => {
+                        app.sieve_read_now(account);
+                        self.error = tl!("Your Sieve script isn't known just now: MailCraft reads it again.").to_string();
+                    }
+                }
+            }
+            if new_filter {
+                self.new_filter(&app.session, account);
+                self.sieve = None;
+            }
+            if let Some((id, as_text)) = change {
+                self.change_rule(app, id, as_text);
+            }
+            // The dialogs over the list: the builder, and the Sieve editor.
+            let mut add = false;
+            // Whether the rule being made could be kept on the server, and why not (an account on
+            // this computer alone has none). A rule being changed is looked at as `rules.edit`
+            // looks at it (#1177).
+            let place = app
+                .session
+                .mailbox
+                .account(self.editing.map_or(account, |(_, a)| a))
+                .filter(|a| self.open && a.kind != mailcraft_model::AccountKind::Local)
+                .map(|a| {
+                    let draft = self.command().1;
+                    let cannot = if self.is_editing() && self.webmail.is_none() && self.own.is_none() {
+                        server_cannot_edit_draft(&app.session, &draft)
+                    } else {
+                        server_cannot_draft(&app.session, &draft)
+                    };
+                    (a.email.clone(), cannot)
+                });
+            if self.open {
+                // Two rules that would file one message into two folders: which, and the folders (#2058).
+                self.clash = place
+                    .as_ref()
+                    .filter(|(_, n)| *n == Some(NotOnServer::FolderClash))
+                    .and_then(|_| server_cannot_draft_said(&app.session, &self.command().1))
+                    .map(|t| t.in_lang(crate::i18n::current()));
+                match super::rules_editors::builder(self, ui.ctx(), app, &categories, place.as_ref(), held) {
+                    Some(super::rules_editors::Left::Ok) => add = true,
+                    Some(super::rules_editors::Left::Cancel) => {
+                        self.close_builder();
+                        self.error.clear();
+                    }
+                    None => {}
+                }
+            }
+            match super::rules_editors::sieve(self, ui.ctx(), app) {
+                Some(crate::sieve_editor::EditorAsks::Check) => {
+                    if let Some(editor) = self.sieve.as_mut() {
+                        editor.check_on_server(app);
+                    }
+                }
+                Some(crate::sieve_editor::EditorAsks::Save(command, params)) => match app.execute(command, params) {
+                    // (The owner's own script waits for the server, which may say it changed there.)
+                    Ok(_) if self.sieve.as_ref().is_some_and(|e| e.own.is_some()) => {
+                        if let Some(own) = self.sieve.as_mut().and_then(|e| e.own.as_mut()) {
+                            own.saving = true;
+                        }
+                    }
+                    Ok(_) => self.sieve = None,
+                    Err(e) => {
+                        let said = app.refusal_said(&e);
+                        if let Some(editor) = self.sieve.as_mut() {
+                            editor.error = said;
+                        }
+                    }
+                },
+                Some(crate::sieve_editor::EditorAsks::Reload) => {
+                    if let Some(editor) = self.sieve.as_mut() {
+                        editor.reload(app);
+                    }
+                }
+                Some(crate::sieve_editor::EditorAsks::Cancel) => self.sieve = None,
+                None => {}
             }
             if add {
                 run = Some(self.saved(place.as_ref()));
+            }
+            if replace_sieve {
+                app.sieve_rules_write(account, true);
             }
             if let Some((command, params)) = run {
                 let opened_dialog = command == "ui.dialog";
@@ -5897,7 +6500,7 @@ pub(crate) mod rules {
                         self.error.clear();
                         // The count is of the last run; it goes when the rules change.
                         self.ran = v.get("matched").and_then(Value::as_u64).filter(|_| command == "rules.run");
-                        if add || command == "rules.edit" {
+                        if add && command == "rules.add" {
                             // Then the new rule alone over the mail already in the folder, as the
                             // menu that opened it says and Outlook offers.
                             let made = v.get("id").and_then(Value::as_u64);
@@ -5907,7 +6510,10 @@ pub(crate) mod rules {
                                     Err(e) => self.error = app.refusal_said(&e),
                                 }
                             }
-                            self.reset();
+                        }
+                        // Added or saved: the builder closes, ready for a new rule.
+                        if add {
+                            self.close_builder();
                         }
                     }
                     Err(e) => self.error = app.refusal_said(&e),
@@ -5917,41 +6523,21 @@ pub(crate) mod rules {
                     return true;
                 }
             }
-            error(ui, &self.error);
-            close_button(ui)
+            // The rule being changed was deleted, here or by another command (an agent's, say):
+            // nothing is left to change. (A filter of a webmail's script goes when the server is
+            // read again.)
+            if let Some((editing, _)) = self.editing
+                && self.webmail.is_none()
+                && self.own.is_none()
+                && !app.session.mailbox.rules.iter().any(|r| r.id == editing)
+            {
+                self.close_builder();
+            }
+            close
         }
 
-        /// The New rule builder. Returns `true` when Add was asked for and can run.
-        fn builder(
-            &mut self,
-            ui: &mut Ui,
-            pass: &mut Pass,
-            categories: &[String],
-            place: Option<&(String, Option<NotOnServer>)>,
-            held: bool,
-        ) -> bool {
-            let t = pass.t;
-            // A rule kept on the server looks at addresses alone, as the server does; one kept here
-            // at names too.
-            let on_server = self.server && place.is_some_and(|(_, cannot)| cannot.is_none());
-            row(ui, tl!("Name"), |ui| {
-                let resp = pass.text(ui, "rule_name", &mut self.name, f32::INFINITY, "");
-                if std::mem::take(&mut self.focus) {
-                    resp.request_focus();
-                }
-            });
-            let mut drop_cond = None;
-            let many = self.conds.len() > 1;
-            for (i, c) in self.conds.iter_mut().enumerate() {
-                row(ui, if i == 0 { tl!("When") } else { tl!("and") }, |ui| {
-                    if cond_row(ui, pass, c, ("when", i), on_server, categories, many) {
-                        drop_cond = Some(i);
-                    }
-                });
-            }
-            if let Some(i) = drop_cond.filter(|i| *i < self.conds.len()) {
-                self.conds.remove(i);
-            }
+        /// "+ condition", the exceptions and "+ exception" of the builder.
+        fn more_conditions(&mut self, ui: &mut Ui, pass: &mut Pass, categories: &[String], on_server: bool) {
             row(ui, "", |ui| {
                 if ui
                     .add_enabled(self.conds.len() < MAX_PARTS, egui::Button::new(tl!("+ condition")))
@@ -5965,7 +6551,7 @@ pub(crate) mod rules {
             let mut drop_unless = None;
             for (i, c) in self.unless.iter_mut().enumerate() {
                 row(ui, if i == 0 { tl!("Except if") } else { tl!("or") }, |ui| {
-                    if cond_row(ui, pass, c, ("unless", i), on_server, categories, true) {
+                    if cond_row(ui, pass, c, ("unless", i), on_server, categories, true, &When::ALL) {
                         drop_unless = Some(i);
                     }
                 });
@@ -5982,14 +6568,78 @@ pub(crate) mod rules {
                     self.unless.push(Cond::default());
                 }
             });
+        }
+
+        /// "+ action", and the switches to stop the rules after it and show an alert.
+        fn more_actions(&mut self, ui: &mut Ui) {
+            row(ui, "", |ui| {
+                if ui.add_enabled(self.acts.len() < MAX_PARTS, egui::Button::new(tl!("+ action"))).clicked() {
+                    let fresh = self.fresh_action();
+                    self.acts.push(fresh);
+                }
+            });
+            row(ui, "", |ui| {
+                ui.checkbox(&mut self.stop, tl!("Stop processing more rules"));
+                // (A rule of the owner's own Sieve script runs on the server alone, #2057.)
+                if self.own.is_some() {
+                    return;
+                }
+                ui.checkbox(&mut self.alert, tl!("Show a desktop alert")).on_hover_text(tl!(
+                    "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
+                ));
+            });
+        }
+
+        /// The builder's fields, of a new rule or of one being changed
+        /// ([`super::rules_editors::builder`] puts them in a dialog with its buttons). What the
+        /// rule still needs before it can be added or saved, in words; `None` when it can.
+        pub(super) fn builder(
+            &mut self,
+            ui: &mut Ui,
+            pass: &mut Pass,
+            categories: &[String],
+            place: Option<&(String, Option<NotOnServer>)>,
+            held: bool,
+        ) -> Option<&'static str> {
+            let t = pass.t;
+            // A filter of a webmail's script has one condition, one move, and stops (#2057); it
+            // reads the header lines as they are written, names and all.
+            let webmail = self.webmail.is_some();
+            // A rule kept on the server looks at addresses alone, as the server does; one kept here
+            // at names too.
+            let on_server = !webmail && (self.own.is_some() || (self.server && place.is_some_and(|(_, cannot)| cannot.is_none())));
+            row(ui, tl!("Name"), |ui| {
+                let resp = pass.text(ui, "rule_name", &mut self.name, f32::INFINITY, "");
+                if std::mem::take(&mut self.focus) {
+                    resp.request_focus();
+                }
+            });
+            let kinds: &[When] = if webmail { &When::WEBMAIL } else { &When::ALL };
+            let mut drop_cond = None;
+            let many = self.conds.len() > 1;
+            for (i, c) in self.conds.iter_mut().enumerate() {
+                row(ui, if i == 0 { tl!("When") } else { tl!("and") }, |ui| {
+                    if cond_row(ui, pass, c, ("when", i), on_server, categories, many, kinds) {
+                        drop_cond = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = drop_cond.filter(|i| *i < self.conds.len()) {
+                self.conds.remove(i);
+            }
+            if !webmail {
+                self.more_conditions(ui, pass, categories, on_server);
+            }
             let mut drop_act = None;
             // The last action can go when the alert is all the rule does.
             let many = self.acts.len() > 1 || self.alert;
-            let folders = &self.folders;
+            // A filter of a webmail's script moves mail within its own account (#2058).
+            let folders = if webmail { self.folders.get(..self.own_folders).unwrap_or_default() } else { self.folders.as_slice() };
+            let doings: &[Do] = if webmail { &[Do::Move] } else { &Do::ALL };
             for (i, a) in self.acts.iter_mut().enumerate() {
                 row(ui, if i == 0 { tl!("Do") } else { tl!("and") }, |ui| {
                     egui::ComboBox::from_id_salt(("do", i)).width(150.0).selected_text(tl!(a.kind.label())).show_ui(ui, |ui| {
-                        for kind in Do::ALL {
+                        for kind in doings.iter().copied() {
                             if ui.selectable_label(kind == a.kind, tl!(kind.label())).clicked() {
                                 a.kind = kind;
                             }
@@ -6039,23 +6689,27 @@ pub(crate) mod rules {
             if let Some(i) = drop_act.filter(|i| *i < self.acts.len()) {
                 self.acts.remove(i);
             }
-            let mut add = false;
-            let lacks = self.lacks();
-            let ready = lacks.is_none();
-            row(ui, "", |ui| {
-                if ui.add_enabled(self.acts.len() < MAX_PARTS, egui::Button::new(tl!("+ action"))).clicked() {
-                    let fresh = self.fresh_action();
-                    self.acts.push(fresh);
-                }
-            });
-            row(ui, "", |ui| {
-                ui.checkbox(&mut self.stop, tl!("Stop processing more rules"));
-                ui.checkbox(&mut self.alert, tl!("Show a desktop alert")).on_hover_text(tl!(
-                    "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
-                ));
-            });
+            if webmail {
+                // (Stopping is what the webmail's filters do: shown, not changed.)
+                row(ui, "", |ui| {
+                    ui.add_enabled(false, egui::Checkbox::new(&mut true, tl!("Stop processing more rules")));
+                });
+                tall_row(ui, "", |ui| {
+                    ui.label(egui::RichText::new(tl!("Edited here in the format your webmail uses")).color(t.text_dim).size(11.5));
+                });
+            } else {
+                self.more_actions(ui);
+            }
             // Where it is kept: the owner says, while the server can do all of it; greyed, with why,
             // when it can't.
+            if self.own.is_some() {
+                tall_row(ui, "", |ui| {
+                    let said =
+                        tl!("Saved in your own Sieve script, in its place: the comment lines above it and the rest of the script stay as they are.");
+                    ui.label(egui::RichText::new(said).color(t.text_dim).size(11.5));
+                });
+            }
+            let place = place.filter(|_| !webmail && self.own.is_none());
             if let Some((address, cannot)) = place {
                 let can = cannot.is_none();
                 let mut ticked = self.server && can;
@@ -6072,7 +6726,7 @@ pub(crate) mod rules {
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),
-                            &[("why", tl!(why.said()))],
+                            &[("why", self.clash.as_deref().filter(|_| *why == NotOnServer::FolderClash).unwrap_or_else(|| tl!(why.said())))],
                         ),
                         true,
                     ),
@@ -6100,23 +6754,22 @@ pub(crate) mod rules {
                     ui.checkbox(&mut self.then_run, label);
                 });
             }
-            row(ui, "", |ui| {
-                add = ui
-                    .add_enabled(ready, egui::Button::new(if self.is_editing() { tl!("Save") } else { tl!("Add Rule") }).min_size(vec2(84.0, 24.0)))
-                    .clicked();
-            });
-            // Under the button, wrapped within the dialog: what the rule still needs can be long.
-            if let Some(why) = lacks {
-                tall_row(ui, "", |ui| {
-                    ui.label(egui::RichText::new(why).color(t.text_dim).size(11.5));
-                });
-            }
-            ready && (add || pass.submit)
+            self.lacks()
         }
     }
 
     #[cfg(test)]
+    mod clash_tests;
+    #[cfg(test)]
+    mod edit_tests;
+    #[cfg(test)]
     mod keep_tests;
+    #[cfg(test)]
+    mod layout_tests;
+    #[cfg(test)]
+    mod sieve_text_tests;
+    #[cfg(test)]
+    mod webmail_tests;
 
     #[cfg(test)]
     mod tests;

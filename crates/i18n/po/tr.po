@@ -66,6 +66,12 @@ msgstr "\"{line}\" bir IMAP yanıtı değil"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "\"{line}\" bir SMTP yanıtı değil"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "\"{name}\" can't be used as a script name"
+msgstr "\"{name}\" betik adı olarak kullanılamaz"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -145,6 +151,12 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "\"{title}\" iptal edilmiş, bu nedenle seçime eklenemiyor."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
+msgstr "\"{value}\" bir ilişki değil (gt, ge, lt, le, eq veya ne)."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -197,6 +209,12 @@ msgstr "'{subject}' taşındığı yerde kalıyor: Dijital imzalı veya Şifreli
 #, fuzzy
 msgid "(No title)"
 msgstr "(Başlık yok)"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "(Of the text as it was: it has changed since.)"
+msgstr "(Metnin önceki haline göre: o zamandan beri değişti.)"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -492,6 +510,42 @@ msgstr "6 ay"
 msgid "60 Minutes"
 msgstr "60 Dakika"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} can't go with :{other}."
+msgstr ":{tag}, :{other} ile birlikte kullanılamaz."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} is given twice."
+msgstr ":{tag} iki kez verilmiş."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} must come before the other arguments."
+msgstr ":{tag} diğer bağımsız değişkenlerden önce gelmelidir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a number after it."
+msgstr ":{tag} ardından bir sayı gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string after it."
+msgstr ":{tag} ardından bir dize gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string or a list after it."
+msgstr ":{tag} ardından bir dize veya liste gerektirir."
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -521,6 +575,66 @@ msgstr "Dijital imza, {account} hesabından gelen bir iletinin sizden geldiğini
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Bir JMAP hesabının postaları henüz ertelenemiyor."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "A ManageSieve server greets as soon as it is connected to. This port may expect an encrypted connection from the start (on Dovecot, ssl = yes on the sieve listener), which ManageSieve doesn't use: it starts unencrypted and switches to encryption with STARTTLS. Or a proxy in front of the server waits for something MailCraft doesn't send. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator."
+msgstr "Bir ManageSieve sunucusu, bağlanılır bağlanılmaz karşılama gönderir. Bu bağlantı noktası baştan şifreli bir bağlantı bekliyor olabilir (Dovecot'ta sieve dinleyicisinde ssl = yes); ManageSieve bunu kullanmaz: şifresiz başlar ve STARTTLS ile şifrelemeye geçer. Ya da sunucunun önündeki bir proxy, MailCraft'ın göndermediği bir şeyi bekliyordur. Hesap Ayarları'nda Sieve sunucusunu (Otomatik Yanıtlar) denetleyin veya sunucunun yöneticisine sorun."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule is at most 64 KB."
+msgstr "Bir Sieve kuralı en fazla 64 KB olabilir."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is at most {kb} KB."
+msgstr "Bir Sieve kuralı en fazla {kb} KB olabilir."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is kept in the Sieve script on an IMAP account's server; this account has none."
+msgstr "Bir Sieve kuralı, bir IMAP hesabının sunucusundaki Sieve betiğinde tutulur; bu hesapta yok."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs a name."
+msgstr "Bir Sieve kuralı için bir ad gerekir."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs some Sieve."
+msgstr "Bir Sieve kuralının biraz Sieve içermesi gerekir."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A Sieve rule runs on the server alone, on mail as it arrives there."
+msgstr "Bir Sieve kuralı yalnızca sunucuda, postalar oraya ulaştığında çalışır."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script is at most 1 MB."
+msgstr "Bir Sieve betiği en fazla 1 MB olabilir."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "A Sieve script is at most {mb} MB."
+msgstr "Bir Sieve betiği en fazla {mb} MB olabilir."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script needs some Sieve."
+msgstr "Bir Sieve betiğinin biraz Sieve içermesi gerekir."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -570,6 +684,24 @@ msgstr "U+2192 veya 2192 şeklinde yazılan bir kod noktası ya da # işaretinde
 msgid "A colleague's calendar, by their address, with your work or school account. Kept on this computer only"
 msgstr "İş veya okul hesabınızla, adresi üzerinden bir iş arkadaşınızın takvimi. Yalnızca bu bilgisayarda tutulur"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ) was expected here."
+msgstr "Burada virgül veya ) bekleniyordu."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ] was expected here."
+msgstr "Burada virgül veya ] bekleniyordu."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A command was expected here."
+msgstr "Burada bir komut bekleniyordu."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -581,6 +713,12 @@ msgstr "Bir koşul veya aynı türden istisnaların tamamı en fazla 20 sözcük
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "Bir kişi kartı en fazla 32 sertifika ve anahtar saklar"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A control character can't be in a Sieve rule."
+msgstr "Bir Sieve kuralında denetim karakteri bulunamaz."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -643,6 +781,42 @@ msgid "A file dialog is already open."
 msgstr "Bir dosya iletişim kutusu zaten açık."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A filter of your webmail moves mail to a folder of its own account."
+msgstr "Web postanızın bir filtresi, postaları kendi hesabının bir klasörüne taşır."
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's has one condition here, on a recipient or a message header, and no exception."
+msgstr "Web postanızın bir filtresinin burada bir alıcı veya ileti üstbilgisi üzerine tek bir koşulu vardır ve özel durumu yoktur."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's has too much text to look for."
+msgstr "Web postanızın bir filtresinde aranacak çok fazla metin var."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's is kept in your Sieve script on the server."
+msgstr "Web postanızın bir filtresi, sunucudaki Sieve betiğinizde tutulur."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's looks for at most {n} things."
+msgstr "Web postanızın bir filtresi en fazla {n} şey arar."
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's moves mail to one folder of its account and stops the filters after it, with no desktop alert."
+msgstr "Web postanızın bir filtresi postaları hesabının tek bir klasörüne taşır ve masaüstü uyarısı olmadan ondan sonraki filtreleri durdurur."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -677,6 +851,12 @@ msgstr "{named} metnini taşıyan bir bağlantı {host} adresine gidiyor."
 #, fuzzy
 msgid "A link whose text is mostly characters that aren't shown goes to {host}."
 msgstr "Metni çoğunlukla gösterilmeyen karakterlerden oluşan bir bağlantı {host} adresine gidiyor."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A list holds only strings."
+msgstr "Bir liste yalnızca dize içerir."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -750,11 +930,35 @@ msgstr "Yinelenen ve bazı günleri atlayan bir toplantı buradan sunucunun takv
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
 msgstr "Abonelikten çıkma isteği içeren bir ileti Giden Kutusu aracılığıyla {from} adresinden {to} adresine gider."
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A message header condition is only for a filter of your webmail's Sieve script."
+msgstr "İleti üstbilgisi koşulu yalnızca web postanızın Sieve betiğindeki bir filtre içindir."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A message header condition needs the names of its header lines, such as X-Spam-Flag."
+msgstr "İleti üstbilgisi koşulu için X-Spam-Flag gibi üstbilgi satırlarının adları gerekir."
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
 msgstr "Genel anahtarı olmayan birine giden ileti olduğu gibi gider ve pencere bunu Gönder'den önce söyler."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A name must follow the colon."
+msgstr "İki noktadan sonra bir ad gelmelidir."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new filter in your webmail's Sieve script, in the format your webmail uses"
+msgstr "Web postanızın Sieve betiğinde, web postanızın kullandığı biçimde yeni bir filtre"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -834,6 +1038,12 @@ msgstr "Önizleme, özgün dosyadaki bazı içerikleri atlayabilir."
 msgid "A report is written beside your mailbox."
 msgstr "Posta kutunuzun yanına bir rapor yazılır."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule kept on the server can't show a desktop alert."
+msgstr "Sunucuda tutulan bir kural masaüstü uyarısı gösteremez."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -841,16 +1051,40 @@ msgid "A rule needs a name, and something to look for."
 msgstr "Bir kural için bir ad ve aranacak bir ölçüt gerekir."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A rule needs some Sieve."
+msgstr "Bir kuralın biraz Sieve içermesi gerekir."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule needs some Sieve: a command, not only comments."
+msgstr "Bir kuralın biraz Sieve içermesi gerekir: yalnızca yorumlar değil, bir komut."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "Bir kuralın yapacağı bir iş olmalıdır: bir eylem veya masaüstü uyarısı."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule of your own Sieve script is kept in that script on the server."
+msgstr "Kendi Sieve betiğinizin bir kuralı, sunucudaki o betikte tutulur."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
 msgid "A rule this editor doesn't show; it is kept as it is."
 msgstr "Bu düzenleyicinin göstermediği bir kural; olduğu gibi korunur."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule written in Sieve, run by the server"
+msgstr "Sieve ile yazılmış, sunucu tarafından çalıştırılan bir kural"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -875,6 +1109,12 @@ msgstr "Sunucuyla güvenli bağlantı kurulamadı. Adresi denetleyin."
 #, fuzzy
 msgid "A secure connection to the server couldn't be set up. Type the server's address in Server settings."
 msgstr "Sunucuya güvenli bağlantı kurulamadı. Sunucu adresini Sunucu ayarları bölümüne yazın."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A semicolon is missing here."
+msgstr "Burada noktalı virgül eksik."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -923,6 +1163,12 @@ msgstr "{account} oturumuyla okunan paylaşılan bir posta kutusu"
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "E-postaya veya sohbete yapıştırmak için o sayfanın bağlantısını içeren kısa bir not. MailCraft kendisi hiçbir şey göndermez."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A test was expected here."
+msgstr "Burada bir test bekleniyordu."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -1153,7 +1399,7 @@ msgid "Add Reminder…"
 msgstr "Anımsatıcı Ekle…"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms/rules_editors.rs
 #, fuzzy
 msgid "Add Rule"
 msgstr "Kural Ekle"
@@ -1465,6 +1711,12 @@ msgstr "Gelişmiş Arama"
 #, fuzzy
 msgid "Advanced options"
 msgstr "Gelişmiş seçenekler"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Advanced…"
+msgstr "Gelişmiş…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -2077,6 +2329,12 @@ msgid "Apply Downloaded Rules"
 msgstr "İndirilen Kuralları Uygula"
 
 #. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Apply Downloaded Sieve Scripts"
+msgstr "İndirilen Sieve Betiklerini Uygula"
+
+#. command label
 #: crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "Apply Downloaded To-dos"
@@ -2380,6 +2638,24 @@ msgstr "Bu toplantının çevresindeki takvimi şimdi hesabın sunucusundan iste
 msgid "Ask the list to stop sending you its mail. MailCraft asks first and says how."
 msgstr "Listeden size posta göndermeyi durdurmasını isteyin. MailCraft önce sorar ve nasıl yapılacağını söyler."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the server for your automatic replies again."
+msgstr "Otomatik yanıtlarınızı sunucudan yeniden isteyin."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this rule; nothing is changed there"
+msgstr "Sunucuya bu kuralı kabul edip etmediğini sorun; orada hiçbir şey değiştirilmez"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this script; nothing is changed there"
+msgstr "Sunucuya bu betiği kabul edip etmediğini sorun; orada hiçbir şey değiştirilmez"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2405,7 +2681,7 @@ msgid "Asking the server when everybody is free…"
 msgstr "Herkesin ne zaman uygun olduğu sunucuya soruluyor…"
 
 #. interface
-#: crates/ui-egui/src/scheduling.rs
+#: crates/ui-egui/src/scheduling.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Asking the server…"
 msgstr "Sunucuya soruluyor…"
@@ -2659,23 +2935,23 @@ msgstr "{address} için otomatik yanıtlar gönderiliyor"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
+msgid "Automatic replies are kept on the mail server: MailCraft sets them for accounts that sign in with Microsoft, and for IMAP accounts whose server keeps Sieve scripts (ManageSieve)"
+msgstr "Otomatik yanıtlar posta sunucusunda tutulur: MailCraft bunları Microsoft ile oturum açan hesaplar ve sunucusu Sieve betikleri tutan (ManageSieve) IMAP hesapları için ayarlar"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are off"
 msgstr "Otomatik yanıtlar kapalı"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are on"
 msgstr "Otomatik yanıtlar açık"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are set for the time range you chose"
 msgstr "Otomatik yanıtlar seçtiğiniz zaman aralığı için ayarlandı"
@@ -2691,6 +2967,12 @@ msgstr "Otomatik yanıtlar: MailCraft bunları değiştirebilir"
 #, fuzzy
 msgid "Automatic replies: MailCraft needs you to sign in again to read them"
 msgstr "Otomatik yanıtlar: MailCraft'ın bunları okumak için yeniden oturum açmanıza ihtiyacı var"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: MailCraft's Sieve script was changed elsewhere, and is left as it is"
+msgstr "Otomatik yanıtlar: MailCraft'ın Sieve betiği başka bir yerde değiştirildi ve olduğu gibi bırakıldı"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2717,7 +2999,7 @@ msgid "Automatic replies: changing them waits for your permission"
 msgstr "Otomatik yanıtlar: değiştirmek için izniniz bekleniyor"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: couldn't be read ({why})"
 msgstr "Otomatik yanıtlar: okunamadı ({why})"
@@ -2735,7 +3017,25 @@ msgid "Automatic replies: from {start} to {end}"
 msgstr "Otomatik yanıtlar: {start} ile {end} arası"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available ({why})"
+msgstr "Otomatik yanıtlar: kullanılamıyor ({why})"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server doesn't offer Sieve scripts (ManageSieve)"
+msgstr "Otomatik yanıtlar: kullanılamıyor, bu sunucu Sieve betikleri (ManageSieve) sunmuyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server's Sieve scripts can't send them"
+msgstr "Otomatik yanıtlar: kullanılamıyor, bu sunucunun Sieve betikleri bunları gönderemiyor"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: not read yet"
 msgstr "Otomatik yanıtlar: henüz okunmadı"
@@ -2753,10 +3053,22 @@ msgid "Automatic replies: on, until you turn them off"
 msgstr "Otomatik yanıtlar: siz kapatana kadar açık"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: reading…"
 msgstr "Otomatik yanıtlar: okunuyor…"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: set by your Sieve script \"{name}\", which runs on the server"
+msgstr "Otomatik yanıtlar: sunucuda çalışan \"{name}\" Sieve betiğiniz tarafından ayarlanıyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: the server didn't take your sign-in"
+msgstr "Otomatik yanıtlar: sunucu oturum açma bilgilerinizi kabul etmedi"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3227,7 +3539,7 @@ msgid "Can't sign"
 msgstr "İmzalanamıyor"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "İptal"
@@ -3504,6 +3816,18 @@ msgstr "Yinelenen Öğeyi Değiştir"
 msgid "Change Send Time"
 msgstr "Gönderim Zamanını Değiştir"
 
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Change Sieve Rule"
+msgstr "Sieve Kuralını Değiştir"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Change Sieve rule"
+msgstr "Sieve kuralını değiştir"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -3535,6 +3859,12 @@ msgid "Change email address"
 msgstr "E-posta adresini değiştir"
 
 #. interface
+#: crates/ui-egui/src/forms/rules_editors.rs
+#, fuzzy
+msgid "Change rule"
+msgstr "Kuralı değiştir"
+
+#. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
@@ -3547,6 +3877,12 @@ msgid "Change the name the folder pane shows for this shared mailbox, and its co
 msgstr "Bu paylaşılan posta kutusunun klasör bölmesinde görünen adını ve rengini değiştirin"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change the whole script as Sieve text; it is written back exactly as you leave it"
+msgstr "Betiğin tamamını Sieve metni olarak değiştirin; tam olarak bıraktığınız gibi geri yazılır"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Change this account's name, servers and sign-in"
@@ -3557,6 +3893,24 @@ msgstr "Bu hesabın adını, sunucularını ve oturum açma bilgilerini değişt
 #, fuzzy
 msgid "Change this account's name, sign-in and mail to keep offline"
 msgstr "Bu hesabın adını, oturum açma bilgilerini ve çevrimdışı tutulacak e-postaları değiştirin"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule"
+msgstr "Bu kuralı değiştir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text"
+msgstr "Bu kuralı Sieve metni olarak değiştir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text: {why}"
+msgstr "Bu kuralı Sieve metni olarak değiştirin: {why}"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3607,7 +3961,7 @@ msgid "Changing your automatic replies wasn't allowed ({why}). Press OK to ask a
 msgstr "Otomatik yanıtlarınızı değiştirmeye izin verilmedi ({why}). Yeniden izin istemek için Tamam'a basın: tarayıcınızda Microsoft'un sayfası açılır."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Changing your automatic replies…"
 msgstr "Otomatik yanıtlarınız değiştiriliyor…"
@@ -3635,6 +3989,12 @@ msgstr "Karakter (boşluklu)"
 #, fuzzy
 msgid "Chart"
 msgstr "Grafik"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Check"
+msgstr "Denetle"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -3736,6 +4096,18 @@ msgstr "Yazarken yazımı denetle"
 msgid "Check spelling with a local dictionary"
 msgstr "Yerel sözlükle yazım denetimi yap"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings, and that your mail server has ManageSieve switched on."
+msgstr "Hesap Ayarları'nda Sieve sunucusunu (Otomatik Yanıtlar) ve posta sunucunuzda ManageSieve'in açık olduğunu denetleyin."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings: ManageSieve is usually on port 4190 of the incoming mail server."
+msgstr "Hesap Ayarları'nda Sieve sunucusunu (Otomatik Yanıtlar) denetleyin: ManageSieve genellikle gelen posta sunucusunun 4190 numaralı bağlantı noktasındadır."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -3803,7 +4175,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "Denetleniyor: rapor birazdan gelecek…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Denetleniyor…"
@@ -4523,6 +4895,12 @@ msgstr "Klasöre Kopyala"
 #, fuzzy
 msgid "Copy to folder"
 msgstr "Klasöre kopyala"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Correct the mistakes first."
+msgstr "Önce hataları düzeltin."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -5985,6 +6363,12 @@ msgid "Edit Rule"
 msgstr "Kuralı düzenle"
 
 #. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Edit Rule as Sieve"
+msgstr "Kuralı Sieve Olarak Düzenle"
+
+#. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "Edit Signature"
@@ -6002,6 +6386,18 @@ msgstr "İmzayı Metin Olarak Düzenle"
 msgid "Edit Task"
 msgstr "Görevi Düzenle"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit Your Sieve Script…"
+msgstr "Sieve Betiğinizi Düzenleyin…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit as Sieve…"
+msgstr "Sieve olarak düzenle…"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -6013,6 +6409,12 @@ msgstr "Taslağı düzenle"
 #, fuzzy
 msgid "Edit event"
 msgstr "Etkinliği düzenle"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Edit rule as Sieve"
+msgstr "Kuralı Sieve olarak düzenle"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -6029,8 +6431,14 @@ msgstr "Görevi düzenle"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "Bu kuralı düzenle"
+msgid "Edit your Sieve script \"{name}\"…"
+msgstr "\"{name}\" Sieve betiğinizi düzenleyin…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edited here in the format your webmail uses"
+msgstr "Burada web postanızın kullandığı biçimde düzenlenir"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7601,6 +8009,12 @@ msgid "Go to the folder"
 msgstr "Klasöre git"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Go to this place in the text"
+msgstr "Metinde bu yere git"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "Goes to {host}"
@@ -7835,6 +8249,12 @@ msgid "Header contains"
 msgstr "Üstbilgi şunu içerir"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Header name"
+msgstr "Üstbilgi adı"
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -8027,7 +8447,7 @@ msgid "Hold Unsent Mail"
 msgstr "Gönderilmemiş Postayı Beklet"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Giriş"
@@ -8478,6 +8898,12 @@ msgstr "İçe aktarılıyor… {messages} / {total}"
 msgid "In Junk E-mail, preview an attachment from its menu."
 msgstr "Gereksiz E-posta klasöründe bir eki kendi menüsünden önizleyin."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In MailCraft's Sieve script, as it was changed elsewhere"
+msgstr "MailCraft'ın Sieve betiğinde, başka bir yerde değiştirildiği haliyle"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 #, fuzzy
@@ -8543,6 +8969,12 @@ msgstr "Seçimde"
 #, fuzzy
 msgid "In this calendar:"
 msgstr "Bu takvimde:"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In your Sieve script \"{name}\""
+msgstr "\"{name}\" Sieve betiğinizde"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -8771,6 +9203,18 @@ msgstr "Veren:"
 #, fuzzy
 msgid "Issued to"
 msgstr "Verilen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It also sends automatic replies of its own."
+msgstr "Ayrıca kendi otomatik yanıtlarını da gönderir."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "It changed on the server since you opened it: reload it first."
+msgstr "Siz açtığınızdan beri sunucuda değişti: önce yeniden yükleyin."
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -9243,6 +9687,12 @@ msgid "Keep this rule on the server of {address}: it then runs there whether Mai
 msgstr "Bu kuralı {address} sunucusunda tutun: böylece o hesabın postaları için MailCraft açık olsa da olmasa da orada çalışır"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Keep this rule; it goes to the server with your other rules"
+msgstr "Bu kuralı tutun; diğer kurallarınızla birlikte sunucuya gider"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Keep this version"
@@ -9567,6 +10017,60 @@ msgid "Line delta"
 msgstr "Satır farkı"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of the rule: {said}"
+msgstr "Kuralın {line}. satırı: {said}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of your script, outside this rule: {what}"
+msgstr "Betiğinizin bu kuralın dışındaki {line}. satırı: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: a control character can't be in it."
+msgstr "Sieve kuralının {line}. satırı, {column}. sütunu: içinde denetim karakteri bulunamaz."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: {what}"
+msgstr "Sieve kuralının {line}. satırı, {column}. sütunu: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the rule: {what}"
+msgstr "Kuralın {line}. satırı, {column}. sütunu: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: a control character can't be in it."
+msgstr "Sieve betiğinizin {line}. satırı, {column}. sütunu: içinde denetim karakteri bulunamaz."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: {what}"
+msgstr "Sieve betiğinizin {line}. satırı, {column}. sütunu: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}, column {column}: {what}"
+msgstr "{line}. satır, {column}. sütun: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}: {said}"
+msgstr "{line}. satır: {said}"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Lines added"
@@ -9830,6 +10334,24 @@ msgstr "Katkıda bulunanları tarafından yapıldı:"
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Başka bir programda veya web üzerinde oluşturulmuş; MailCraft'ın gösteremediği bölümler içeriyor"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft changes a rule of it only as you edit it, in the rule builder when that loses nothing, else as Sieve text"
+msgstr "Başka bir programda oluşturuldu: MailCraft buradaki bir kuralı yalnızca siz düzenledikçe değiştirir; hiçbir şey kaybolmuyorsa kural oluşturucuda, aksi halde Sieve metni olarak"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft never changes this rule"
+msgstr "Başka bir programda oluşturuldu: MailCraft bu kuralı asla değiştirmez"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft shows these rules and never changes them"
+msgstr "Başka bir programda oluşturuldu: MailCraft bu kuralları gösterir ve asla değiştirmez"
+
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -10004,6 +10526,12 @@ msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvi
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft artık {account} hesabını IMAP yerine web üzerindeki Outlook gibi Microsoft Graph üzerinden Microsoft ile eşzamanlı tutabilir. Böylece klasörleriniz, bayraklarınız, kategorileriniz ve taslaklarınız Outlook'ta gördüklerinizle eşleşir ve kuruluşunuz IMAP'i kapatmış olsa bile postalarınız gelmeye devam eder."
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep automatic replies on this account's server: {why}. {advice}"
+msgstr "MailCraft bu hesabın sunucusunda otomatik yanıtları tutamıyor: {why}. {advice}"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10011,10 +10539,22 @@ msgid "MailCraft can't keep this account's rules on its server"
 msgstr "MailCraft bu hesabın kurallarını sunucusunda saklayamıyor"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep this account's rules on its server, so they run on this computer: {why}. {advice}"
+msgstr "MailCraft bu hesabın kurallarını sunucusunda tutamıyor, bu yüzden bu bilgisayarda çalışıyorlar: {why}. {advice}"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft, dosya türü nedeniyle {name} dosyasını açamıyor."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't read the rules of this script."
+msgstr "MailCraft bu betiğin kurallarını okuyamıyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10027,6 +10567,12 @@ msgstr "MailCraft bu sunucuda henüz bu şekilde oturum açamıyor (Kerberos ist
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft aşağıdaki yazılımları içerir. Çekirdeğindeki Rust kütüphaneleri sürümleriyle birlikte kaynak deposunda listelenmiştir."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft connected to {at}, but the server said nothing"
+msgstr "MailCraft {at} adresine bağlandı, ancak sunucu hiçbir şey söylemedi"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -10070,6 +10616,12 @@ msgstr "MailCraft henüz bir JMAP hesabının klasörlerini silmiyor: bir sonrak
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft'ta hesabın posta parolası henüz yok: Gönder/Al onu sorar. Ya da yukarıdaki kutuyu işaretleyip parolayı buraya yazın."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "MailCraft doesn't know the extension {ext}; what it adds isn't checked."
+msgstr "MailCraft {ext} uzantısını tanımıyor; eklediği şeyler denetlenmez."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -10088,7 +10640,13 @@ msgstr "MailCraft henüz bir JMAP hesabının klasörlerini yeniden adlandırmı
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft henüz POP'u desteklemiyor. Bunun yerine sağlayıcınızın IMAP sunucusunu kullanın (genellikle imap.<alan adınız>, bağlantı noktası 993)."
 
-#. what a command says
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "MailCraft finds no mistakes in it."
+msgstr "MailCraft içinde hata bulmuyor."
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -10220,6 +10778,12 @@ msgstr "MailCraft anahtarı parolası olmadan okur ve dosyayı yine parolasıyla
 msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
 msgstr "MailCraft, {host} sunucusuna bu listenin abonelikten çıkmak için verdiği adresi gönderir — bu sizi ona tanıtabilir — ve başka hiçbir şey göndermez: çerez yok, oturum açma yok. Her bağlantıda olduğu gibi internet adresinizi de gösterir."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft signs in only over an encrypted connection, so it didn't sign in there: your password would cross the network unencrypted. Ask the server's administrator to turn on TLS for ManageSieve."
+msgstr "MailCraft yalnızca şifreli bir bağlantı üzerinden oturum açar, bu yüzden orada oturum açmadı: parolanız ağda şifresiz olarak iletilirdi. Sunucunun yöneticisinden ManageSieve için TLS'yi açmasını isteyin."
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -10243,6 +10807,12 @@ msgstr "MailCraft, .pst dosyasını bitmeden okumayı durdurdu: içeri alınanla
 #, fuzzy
 msgid "MailCraft tries the usual places for your address."
 msgstr "MailCraft adresiniz için olağan yerleri dener."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft waits for you to confirm this mailbox's servers (File › Info)."
+msgstr "MailCraft bu posta kutusunun sunucularını onaylamanızı bekliyor (Dosya › Bilgi)."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10324,6 +10894,42 @@ msgstr "MailCraft {version} yüklenmedi: hâlâ bu sürüm kullanılıyor."
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraft'ın Google Masaüstü kaydı henüz bu derleme için yapılandırılmamış."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
+msgstr "Sunucudaki MailCraft Sieve betiği, onu değiştirmeyi seçtiğinizden bu yana yeniden değişti: değiştirmeden önce ona yeniden bakın."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere"
+msgstr "Sunucudaki MailCraft Sieve betiği başka bir yerde değiştirildi"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
+msgstr "Sunucudaki MailCraft Sieve betiği, MailCraft onu yazdıktan sonra başka bir yerde değiştirildi, bu yüzden MailCraft onu olduğu gibi bırakıyor. Otomatik yanıtlarınızı burada ayarlamak için onu MailCraft'ınkiyle değiştirin: başka bir yerde yapılan değişiklikler kaybolur."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
+msgstr "Sunucudaki MailCraft Sieve betiği başka bir yerde değiştirildi, bu yüzden MailCraft onu olduğu gibi bırakıyor ve bu kurallar bu bilgisayarda çalışıyor. Kuralları sunucuda tutmak için onu MailCraft'ınkiyle değiştirin: başka bir yerde yapılan değişiklikler kaybolur."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere."
+msgstr "Sunucudaki MailCraft Sieve betiği başka bir yerde değiştirildi."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed or removed elsewhere since MailCraft wrote it, and is left as it is"
+msgstr "Sunucudaki MailCraft Sieve betiği, MailCraft onu yazdıktan sonra başka bir yerde değiştirildi veya kaldırıldı ve olduğu gibi bırakıldı"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -10401,6 +11007,18 @@ msgstr "Kuralları Yönet…"
 #, fuzzy
 msgid "Manage Task"
 msgstr "Görevi Yönet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
+msgstr "ManageSieve ilk bayttan şifrelenmez, STARTTLS ile güvenli hale getirilir"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve starts unencrypted and switches to encryption with STARTTLS, so MailCraft doesn't sign in there. On Dovecot, set ssl = no on the sieve listener (the connection is still encrypted, by STARTTLS), or name another port in Account Settings › Sieve server (Automatic Replies)."
+msgstr "ManageSieve şifresiz başlar ve STARTTLS ile şifrelemeye geçer, bu yüzden MailCraft orada oturum açmaz. Dovecot'ta sieve dinleyicisinde ssl = no ayarlayın (bağlantı yine STARTTLS ile şifrelenir) veya Hesap Ayarları › Sieve sunucusu (Otomatik Yanıtlar) bölümünde başka bir bağlantı noktası belirtin."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -10629,6 +11247,18 @@ msgstr ""
 #, fuzzy
 msgid "Message Preview"
 msgstr "İleti Önizleme"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header contains"
+msgstr "İleti üstbilgisi şunu içerir"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header is"
+msgstr "İleti üstbilgisi şudur"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -11026,6 +11656,18 @@ msgstr "Sunucuda daha fazla sonuç şu an istenemiyor"
 msgid "More than one person matches \"{name}\". Choose one:"
 msgstr "\"{name}\" ile birden fazla kişi eşleşiyor. Birini seçin:"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} arguments or tests."
+msgstr "{n} taneden fazla bağımsız değişken veya test."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} commands."
+msgstr "{n} taneden fazla komut."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -11033,7 +11675,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "Gönderenin adının büyük bölümü gösterilmeyen karakterlerden oluşuyor ve ileti {real} adresinden geldi."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "Taşı"
@@ -11351,7 +11993,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Ad"
@@ -11449,6 +12091,12 @@ msgstr "Yeni sürümleri denetleme gerekir."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Google oturumu açma gerektirir"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Nested more than {n} levels deep."
+msgstr "{n} düzeyden daha derin iç içe geçmiş."
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -11598,6 +12246,12 @@ msgstr "Yeni Kişi"
 msgid "New Email"
 msgstr "Yeni E-posta"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Filter…"
+msgstr "Yeni Filtre…"
+
 #. command label, interface
 #: crates/engine/src/cmd/folder.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11631,8 +12285,26 @@ msgstr "Yeni Toplantı"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "New Rule"
-msgstr "Yeni kural"
+msgid "New Rule…"
+msgstr "Yeni Kural…"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "New Sieve Rule"
+msgstr "Yeni Sieve Kuralı"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "New Sieve rule"
+msgstr "Yeni Sieve kuralı"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Sieve rule…"
+msgstr "Yeni Sieve kuralı…"
 
 #. command label, interface
 #: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs
@@ -11699,6 +12371,12 @@ msgstr "Yeni iletiler"
 #, fuzzy
 msgid "New person"
 msgstr "Yeni kişi"
+
+#. interface
+#: crates/ui-egui/src/forms/rules_editors.rs
+#, fuzzy
+msgid "New rule"
+msgstr "Yeni kural"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -11841,6 +12519,12 @@ msgstr "Anımsatıcı Yok"
 #, fuzzy
 msgid "No Send/Receive is running"
 msgstr "Çalışan Gönder/Al işlemi yok"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "No Sieve script of your own runs on this account's server, as MailCraft last read it."
+msgstr "MailCraft'ın son okumasına göre bu hesabın sunucusunda size ait bir Sieve betiği çalışmıyor."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -12190,6 +12874,12 @@ msgstr "Zamanı gelen anımsatıcı yok."
 msgid "No reply yet"
 msgstr "Henüz yanıt yok"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "No require here: MailCraft writes it at the top of its script."
+msgstr "Burada require olmaz: MailCraft onu betiğinin en üstüne yazar."
+
 #. interface, name
 #: crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -12399,6 +13089,12 @@ msgstr "Bu bilgisayardaki anahtarlarınızın hiçbiri bu iletinin şifrelendiğ
 #, fuzzy
 msgid "None yet."
 msgstr "Henüz yok."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "None."
+msgstr "Yok."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
@@ -12683,6 +13379,12 @@ msgid "Nothing has been sent or received yet."
 msgstr "Henüz hiçbir şey gönderilmedi veya alınmadı."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Nothing has changed yet."
+msgstr "Henüz hiçbir şey değişmedi."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Nothing here yet."
@@ -12844,6 +13546,12 @@ msgstr "Hiçbir şey değiştirilmedi: bir kopyası saklansın diye önce bu tar
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
 msgstr "Microsoft'a hiçbir şey gönderilmedi ve parolanız saklanmaz."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Nothing was sent to it. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator about its certificate."
+msgstr "Ona hiçbir şey gönderilmedi. Hesap Ayarları'nda Sieve sunucusunu (Otomatik Yanıtlar) denetleyin veya sunucunun yöneticisine sertifikasını sorun."
+
 #. interface
 #: crates/ui-egui/src/sending.rs
 #, fuzzy
@@ -12997,6 +13705,18 @@ msgstr "Sunucuda · Aranıyor…"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "On the server, changed elsewhere: Replace with MailCraft's would remove it"
+msgstr "Sunucuda, başka bir yerde değiştirildi: MailCraft'ınkiyle Değiştir onu kaldırır"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "On the server, made in another program: changed only as you edit it here"
+msgstr "Sunucuda, başka bir programda oluşturuldu: yalnızca burada düzenledikçe değişir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "On the server, still as it was: your change waits for permission (File › Info)"
 msgstr "Sunucuda hâlâ olduğu gibi: değişikliğiniz izin bekliyor (Dosya › Bilgi)"
 
@@ -13090,6 +13810,12 @@ msgstr "Bir kez çalıştığında sisteminizin kimlik bilgileri deposu bunu bir
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Sunucu kabul ettikten sonra MailCraft onu, Dosya › Seçenekler'in izin verdiği şekilde sisteminizin kimlik bilgisi deposunda saklar."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "One block of Sieve (RFC 5228), run by the server in its place among your rules. MailCraft writes the require for it at the top of its script."
+msgstr "Sunucunun kurallarınız arasındaki yerinde çalıştırdığı bir Sieve (RFC 5228) bloğu. MailCraft bunun için gereken require ifadesini betiğinin en üstüne yazar."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -13144,11 +13870,29 @@ msgstr "Çevrimiçi toplantı"
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Şimdilik telefonda yalnızca bir Microsoft hesabıyla oturum açılabilir."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Only a comment may follow text: on its line."
+msgstr "Satırında text: ifadesinden sonra yalnızca bir yorum gelebilir."
+
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Only a meeting you organize has Find a Time"
 msgstr "Yalnızca düzenlediğiniz bir toplantıda Saat Bul bulunur"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept in the Sieve script on an IMAP account's server can become a Sieve rule; this one has no Sieve."
+msgstr "Yalnızca bir IMAP hesabının sunucusundaki Sieve betiğinde tutulan bir kural Sieve kuralına dönüşebilir; bunun Sieve'i yok."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept on the server can become a Sieve rule; this one is kept on this computer."
+msgstr "Yalnızca sunucuda tutulan bir kural Sieve kuralına dönüşebilir; bu kural bu bilgisayarda tutuluyor."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -14740,6 +15484,12 @@ msgstr "Outlook'taki Sık Kullanılanları şimdi yeniden oku"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Siz sakladığınız sürece {owner} oturumuyla okunur: kişinin takvimini sizinle paylaşmış olması gerekir. Yalnızca bu bilgisayarda tutulur; Outlook'ta veya diğer cihazlarınızda görünmez. Microsoft, MailCraft'ın diğer kişilerin takvimlerini okumasına izin vermenizi bir kez ister."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Read your script from the server again, in place of the text here"
+msgstr "Buradaki metnin yerine betiğinizi sunucudan yeniden okuyun"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
 #, fuzzy
@@ -14793,7 +15543,7 @@ msgid "Reading shared mailboxes needs your permission: use Send/Receive"
 msgstr "Paylaşılan posta kutularını okumak için izniniz gerekir: Gönder/Al'ı kullanın"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Reading the automatic replies stopped unexpectedly"
 msgstr "Otomatik yanıtları okuma işlemi beklenmedik şekilde durdu"
@@ -14975,6 +15725,12 @@ msgstr "Sertifikalarınızı ve Anahtarlarınızı Yenileyin"
 #, fuzzy
 msgid "Related"
 msgstr "İlgili"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Reload"
+msgstr "Yeniden Yükle"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15447,6 +16203,12 @@ msgid "Replace with"
 msgstr "Şununla değiştir"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Replace with MailCraft's"
+msgstr "MailCraft'ınkiyle Değiştir"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Replies and forwards"
@@ -15760,6 +16522,12 @@ msgstr "Sağ"
 msgid "Right before or after: {items}"
 msgstr "Hemen öncesi veya sonrası: {items}"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Rule \"{rule}\" of your Sieve script \"{name}\""
+msgstr "\"{name}\" Sieve betiğinizin \"{rule}\" kuralı"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -15921,7 +16689,7 @@ msgid "Saturday"
 msgstr "Cumartesi"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/rules_editors.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Kaydet"
@@ -16058,6 +16826,18 @@ msgstr "Gönderilen Öğeyi Şuraya Kaydet"
 msgid "Save Signature"
 msgstr "İmzayı Kaydet"
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Save Your Sieve Rule"
+msgstr "Sieve Kuralınızı Kaydedin"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Save Your Sieve Script"
+msgstr "Sieve Betiğinizi Kaydedin"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -16141,6 +16921,12 @@ msgstr "Dosyalara Kaydet"
 #, fuzzy
 msgid "Saved Text"
 msgstr "Kayıtlı Metin"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Saved in your own Sieve script, in its place: the comment lines above it and the rest of the script stay as they are."
+msgstr "Kendi Sieve betiğinizde, yerine kaydedilir: üstündeki yorum satırları ve betiğin geri kalanı olduğu gibi kalır."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -16231,6 +17017,18 @@ msgstr "Posta kutusu kaydediliyor… {done} / {total} gövde ve ek yazılıyor"
 #, fuzzy
 msgid "Saving the mailbox… {done} of {total} messages"
 msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Saving your Sieve script…"
+msgstr "Sieve betiğiniz kaydediliyor…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Saving…"
+msgstr "Kaydediliyor…"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16589,7 +17387,7 @@ msgid "Send & Receive"
 msgstr "Gönder ve Al"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/sieve_replies.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Gönder / Al"
@@ -17197,6 +17995,12 @@ msgstr "Bu alıcılar için gelen postayla birkaç farklı anahtar geldi ve hang
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Several header lines: set their names apart with a semicolon (;). Any one of them is enough."
+msgstr "Birden çok üstbilgi satırı: adlarını noktalı virgülle (;) ayırın. Herhangi birinin eşleşmesi yeterlidir."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Birden çok metin: noktalı virgülle (;) ayırın. Herhangi birinin eşleşmesi yeterlidir."
 
@@ -17704,6 +18508,30 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Yan Yana"
 
+#. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Sieve Script to Send"
+msgstr "Gönderilecek Sieve Betiği"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sieve rule, run on the server"
+msgstr "Sunucuda çalışan Sieve kuralı"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Sieve scripts are only read from and written to the account's own mail server"
+msgstr "Sieve betikleri yalnızca hesabın kendi posta sunucusundan okunur ve oraya yazılır"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sieve server (Automatic Replies)"
+msgstr "Sieve sunucusu (Otomatik Yanıtlar)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17861,10 +18689,16 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "MailCraft'ın Outlook'ta Sık Kullanılanlar altında tuttuğunuz klasörleri okuyabilmesi için Microsoft ile bir kez daha oturum açın. Bunlar yalnızca okunur, asla değiştirilmez ve diğer her şey olduğu gibi kalır."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
 msgstr "Önce Gönder/Al ile oturum açın, ardından otomatik yanıtlarınızı değiştirin."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Sign in with Send/Receive first."
+msgstr "Önce Gönder/Al ile oturum açın."
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -19216,6 +20050,30 @@ msgstr "GNOME hesap bağlantısı değişti. Farklı sunuculardan gelen postalar
 msgid "The GNOME account is unavailable."
 msgstr "GNOME hesabı kullanılamıyor."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve of a filter of your webmail's can't have the webmail's own marks in it (BEGIN:FILTER, END:FILTER)."
+msgstr "Web postanızın bir filtresinin Sieve'i, web postanın kendi işaretlerini (BEGIN:FILTER, END:FILTER) içeremez."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "The Sieve rule has a mistake."
+msgstr "Sieve kuralında bir hata var."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve script can't be read."
+msgstr "Sieve betiği okunamıyor."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The Sieve server is a host name, with a port after a colon if it isn't 4190"
+msgstr "Sieve sunucusu bir ana bilgisayar adıdır; bağlantı noktası 4190 değilse iki noktadan sonra yazılır"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -19269,6 +20127,12 @@ msgstr "Hesap artık yok"
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "Hesap kaldırıldı, ancak oturum açması Google'da iptal edilemedi. Google Hesabınızda, Üçüncü taraf bağlantıları altından MailCraft'ı kaldırın."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The account isn't there any more."
+msgstr "Hesap artık yok."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -19671,6 +20535,12 @@ msgid "The certificates and keys couldn't be looked for."
 msgstr "Sertifikalar ve anahtarlar aranamadı."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The check stopped unexpectedly"
+msgstr "Denetim beklenmedik şekilde durdu"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
@@ -19983,6 +20853,12 @@ msgstr "İçe aktarma yanıt alınamadan durdu. Yeniden deneyin."
 #, fuzzy
 msgid "The incoming mail server isn't a host name (letters, digits, dots and dashes)"
 msgstr "Gelen posta sunucusu bir ana bilgisayar adı değil (harfler, rakamlar, noktalar ve tireler)"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server, port 4190"
+msgstr "Gelen sunucu, bağlantı noktası 4190"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20548,6 +21424,18 @@ msgstr "Rapor hizmeti şu anda çalışmıyor. Daha sonra yeniden deneyin veya r
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Rapor hizmetinin yanıtı MailCraft'ın anladığı biçimde değildi, bu nedenle rapor ulaşmış olabilir. Daha sonra yeniden deneyin veya raporu GitHub üzerinde açın."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The rule builder can't change it: {why}."
+msgstr "Kural oluşturucu bunu değiştiremiyor: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The rule builder can't change this rule of your Sieve script: {why}. Change it as Sieve."
+msgstr "Kural oluşturucu Sieve betiğinizin bu kuralını değiştiremiyor: {why}. Onu Sieve olarak değiştirin."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20583,6 +21471,18 @@ msgstr "Aynı sayfa kişilerinizi değiştirme izni ister; böylece burada oluş
 #, fuzzy
 msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
 msgstr "Aynı sayfa, MailCraft'ın tekrar sormak zorunda kalmaması için erişiminiz olan paylaşılan posta kutularından okuma ve gönderme ile sizinle paylaşılan takvimleri okuma izni ister."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script has too many parts to check."
+msgstr "Betikte denetlenemeyecek kadar çok parça var."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script is larger than {mb} MB."
+msgstr "Betik {mb} MB'tan büyük."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20705,6 +21605,18 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Sunucu yanıt verdi ancak bir Exchange sunucusu gibi değil. Sunucu ayarlarından adresini kontrol edin."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside MailCraft's whole script: its line numbers count from the top of that script."
+msgstr "Sunucu kuralı MailCraft'ın betiğinin tamamı içinde denetledi: satır numaraları o betiğin en üstünden sayılır."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside your whole script: its line numbers count from the top of that script."
+msgstr "Sunucu kuralı betiğinizin tamamı içinde denetledi: satır numaraları o betiğin en üstünden sayılır."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -20715,6 +21627,18 @@ msgstr "Sunucuya ulaşılamadı. MailCraft daha sonra yeniden dener."
 #, fuzzy
 msgid "The server couldn't be searched. Try again in a few minutes."
 msgstr "Sunucuda arama yapılamadı. Birkaç dakika içinde yeniden deneyin."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this rule"
+msgstr "Sunucu bu kuralı denetleyemedi"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this script"
+msgstr "Sunucu bu betiği denetleyemedi"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20771,10 +21695,40 @@ msgid "The server didn't take the change to {name}{why}: it is as the server has
 msgstr "Sunucu {name} üzerindeki değişikliği kabul etmedi{why}: kişi yeniden sunucudaki hâline döndü."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server didn't take your sign-in."
+msgstr "Sunucu oturum açma bilgilerinizi kabul etmedi."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
+msgstr "Sunucu oturum açma bilgilerinizi kabul etmedi. Hesap Ayarları'nda hesabın parolasını denetleyin."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The server doesn't have the extension {ext}."
+msgstr "Sunucuda {ext} uzantısı yok."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server doesn't let this rule be changed"
 msgstr "Sunucu bu kuralın değiştirilmesine izin vermiyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this rule:"
+msgstr "Sunucu bu kuralı kabul etmiyor:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this script:"
+msgstr "Sunucu bu betiği kabul etmiyor:"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -20859,6 +21813,30 @@ msgstr "Sunucu kurulumu şifrelenmemiş bir adrese yönlendirdi; MailCraft bunu 
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "Sunucu onayınızı gerektiren bir sertifika gösteriyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule, with warnings:"
+msgstr "Sunucu bu kuralı uyarılarla kabul ediyor:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule."
+msgstr "Sunucu bu kuralı kabul ediyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script, with warnings:"
+msgstr "Sunucu bu betiği uyarılarla kabul ediyor:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script."
+msgstr "Sunucu bu betiği kabul ediyor."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
@@ -21305,6 +22283,18 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "Kullanıcı adı çok uzun veya bir adda bulunamayacak bir karakter içeriyor"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as Sieve text"
+msgstr "Sunucunuzun çalıştırdığı, başka bir programda oluşturulmuş betiğin tamamı, Sieve metni olarak"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as it was read. Save writes back exactly this text, only while the script on the server is still the one you opened."
+msgstr "Sunucunuzun çalıştırdığı, başka bir programda oluşturulmuş betiğin tamamı, okunduğu haliyle. Kaydet tam olarak bu metni geri yazar; ancak yalnızca sunucudaki betik hâlâ sizin açtığınız betikse."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -21661,10 +22651,46 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "Bu hesabın Sık Kullanılanları Outlook'tan gelir ve orada değiştirilir (Dosya › Seçenekler bölümünden bunun yerine MailCraft'ta tutulanlar gösterilebilir)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
+msgstr "Bu arada bu hesabın Sieve sunucusu Hesap Ayarları'nda değiştirildi: betiğinizi yeniden açın."
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Bu hesabın takvimi henüz sorgulanamıyor: Gönder/Al önce oturum açar."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
+msgstr "Bu hesabın sunucusu Sieve betikleri (ManageSieve) sunmadığından MailCraft orada otomatik yanıt tutamıyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so its rules run on this computer."
+msgstr "Bu hesabın sunucusu Sieve betikleri (ManageSieve) sunmadığından kuralları bu bilgisayarda çalışır."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "Bu hesabın sunucusu Sieve betikleri (ManageSieve) sunmuyor."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
+msgstr "Bu hesabın sunucusu MailCraft'tan otomatik yanıt kabul etmiyor: tatil yanıtları içeren Sieve betikleri (ManageSieve) sunmuyor"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server keeps no Sieve scripts."
+msgstr "Bu hesabın sunucusu Sieve betiği tutmuyor."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -21775,10 +22801,16 @@ msgid "This build can't reach the account's server."
 msgstr "Bu derleme hesabın sunucusuna ulaşamaz."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "This build can't reach the server to change automatic replies. Use the desktop app."
 msgstr "Bu derleme otomatik yanıtları değiştirmek için sunucuya ulaşamaz. Masaüstü uygulamasını kullanın."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This build can't reach the server. Use the desktop app."
+msgstr "Bu sürüm sunucuya ulaşamıyor. Masaüstü uygulamasını kullanın."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21833,6 +22865,18 @@ msgstr "Bu sertifikanın anahtarı MailCraft'ın kullanmadığı bir türde: bur
 #, fuzzy
 msgid "This change is on this computer and goes to the server at the next Send/Receive."
 msgstr "Bu değişiklik bu bilgisayardadır ve bir sonraki Gönder/Al işleminde sunucuya gider."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This character has no meaning here."
+msgstr "Bu karakterin burada bir anlamı yok."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This comment has no */ to end it."
+msgstr "Bu yorumu bitiren bir */ yok."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21973,6 +23017,12 @@ msgstr "Bu dosya içe aktarılamıyor: {why}"
 #, fuzzy
 msgid "This file has a password. Nothing is imported without it."
 msgstr "Bu dosyanın parolası var. Parola olmadan hiçbir şey içe aktarılmaz."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "This filter of your webmail's can't be changed here: {why}."
+msgstr "Web postanızın bu filtresi burada değiştirilemez: {why}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -22448,6 +23498,12 @@ msgid_plural "This moves {n} appointments, the earliest with a time of day to {w
 msgstr[0] "Bu işlem {n} randevuyu, gün içi saati olan en erken randevuyu {when} zamanına ve diğerlerini de aynı miktarda kaydırarak {to} içine taşır."
 msgstr[1] "Bu işlem {n} randevuyu, gün içi saati olan en erken randevuyu {when} zamanına ve diğerlerini de aynı miktarda kaydırarak {to} içine taşır."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This number is too large."
+msgstr "Bu sayı çok büyük."
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -22523,14 +23579,122 @@ msgstr "Bu rapor gönderilemeyecek kadar uzun: Yazdıklarınızı kısaltın vey
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "This rule can't be changed here."
+msgstr "Bu kural burada değiştirilemez."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
 msgstr "Bu kural sunucuda tutulamıyor: {why}. MailCraft açıkken bu bilgisayarda çalışır."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "This rule can't be kept on the server: {why}. It runs on this computer."
+msgstr "Bu kural sunucuda tutulamıyor: {why}. Bu bilgisayarda çalışır."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be said in Sieve: {why}."
+msgstr "Bu kural Sieve ile ifade edilemiyor: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be written in your Sieve script: {why}."
+msgstr "Bu kural Sieve betiğinize yazılamıyor: {why}."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show"
+msgstr "Bu kuralın kural oluşturucunun gösteremediği bir bölümü var"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show: delete it and create it again to change it"
+msgstr "Bu kuralın kural oluşturucunun gösteremediği bir bölümü var: değiştirmek için silip yeniden oluşturun"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule is a Sieve rule already: change its Sieve as it is."
+msgstr "Bu kural zaten bir Sieve kuralı: Sieve'ini olduğu gibi değiştirin."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "This rule isn't a Sieve rule: change it in the rule builder."
+msgstr "Bu kural bir Sieve kuralı değil: kural oluşturucuda değiştirin."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule isn't one of your own Sieve script's."
+msgstr "Bu kural kendi Sieve betiğinizin kurallarından biri değil."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule will be kept as Sieve text from now on: the rule builder no longer changes it. This is the Sieve MailCraft writes for it now."
+msgstr "Bu kural bundan sonra Sieve metni olarak tutulacak: kural oluşturucu artık onu değiştirmez. MailCraft'ın şu anda onun için yazdığı Sieve budur."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule's Sieve alone, as it is in your script. Save puts your text in its place and leaves the rest of the script as it is, only while the script on the server is still the one you opened."
+msgstr "Yalnızca bu kuralın Sieve'i, betiğinizdeki haliyle. Kaydet metninizi onun yerine koyar ve betiğin geri kalanını olduğu gibi bırakır; ancak yalnızca sunucudaki betik hâlâ sizin açtığınız betikse."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail ({webmail}). It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "Bu betik bir web posta ({webmail}) tarafından yazıldı. Filtreleri orada bir sonraki kaydedilişinde burada yaptığınız değişikliklerin üzerine yazabilir veya onları atabilir."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail. It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "Bu betik bir web posta tarafından yazıldı. Filtreleri orada bir sonraki kaydedilişinde burada yaptığınız değişikliklerin üzerine yazabilir veya onları atabilir."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "Bu seri hâlâ hesabın sunucusuna iletiliyor. Sunucuya ulaştığında (birazdan) günlerinden birini değiştirin."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a rule without keeping it: it checks it when the rule is saved."
+msgstr "Bu sunucu bir kuralı saklamadan denetleyemez: kural kaydedildiğinde denetler."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a script without keeping it: it checks it when it is saved."
+msgstr "Bu sunucu bir betiği saklamadan denetleyemez: betik kaydedildiğinde denetler."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server can't send them only during a time range."
+msgstr "Bu sunucu bunları yalnızca belirli bir zaman aralığında gönderemez."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
+msgstr "Bu sunucu Sieve betikleri tutuyor, ancak bunlar otomatik yanıt gönderemiyor (vacation uzantısı yok)."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This server's Sieve scripts can't file mail into folders, so its rules run on this computer."
+msgstr "Bu sunucunun Sieve betikleri postaları klasörlere yerleştiremediğinden kuralları bu bilgisayarda çalışır."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -22550,6 +23714,12 @@ msgstr "Bu paylaşılan posta kutusunun hesabı artık yok: Paylaşılan posta k
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Bu imzada bir resim veya özel bir düzen var. Bilgisayardan değiştirin."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This string has no closing quote."
+msgstr "Bu dizenin kapanış tırnağı yok."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -22568,6 +23738,12 @@ msgstr "Bu sistemde MailCraft'ın bildiği, özel anahtarlı S/MIME sertifikalar
 msgid "This task could not be read."
 msgstr "Bu görev okunamadı."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This text: has no line with a lone dot to end it."
+msgstr "Bu text: ifadesini bitiren, yalnızca bir noktadan oluşan satır yok."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
@@ -22581,10 +23757,22 @@ msgid "This was copied from another mailbox than the one open now"
 msgstr "Bu öğe şu an açık olandan farklı bir posta kutusundan kopyalandı"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This { has no } to close it."
+msgstr "Bu { işaretini kapatan bir } yok."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "This {what} is kept by the server of {who}. Changes made here are not sent back yet, so it can't be changed or deleted here."
 msgstr "Bu {what}, {who} sunucusu tarafından tutuluyor. Burada yapılan değişiklikler henüz geri gönderilmediği için burada değiştirilemez veya silinemez."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This } has no { before it."
+msgstr "Bu } işaretinden önce bir { yok."
 
 #. name
 #: crates/time/src/lib.rs
@@ -22967,7 +24155,7 @@ msgid "Try Signing In Again"
 msgstr "Yeniden Oturum Açmayı Dene"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Yeniden dene"
@@ -23115,6 +24303,24 @@ msgstr "Geri Al: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Genişletilmiş"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown command {name}."
+msgstr "Bilinmeyen komut {name}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown comparator \"{name}\"."
+msgstr "Bilinmeyen karşılaştırıcı \"{name}\"."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown test {name}."
+msgstr "Bilinmeyen test {name}."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23597,6 +24803,12 @@ msgid "Want to be one? Sign up in #11"
 msgstr "Siz de katılmak ister misiniz? #11'de kaydolun"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Warning: {what}"
+msgstr "Uyarı: {what}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
@@ -23833,6 +25045,12 @@ msgid "When opened"
 msgstr "Açıldığında"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "When you press OK, MailCraft's Sieve script on the server is replaced with these automatic replies."
+msgstr "Tamam'a bastığınızda sunucudaki MailCraft Sieve betiği bu otomatik yanıtlarla değiştirilir."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -23879,6 +25097,18 @@ msgstr "Farklı oldukları alanlarda tutulan kişide şu bilgiler yer alır:"
 #, fuzzy
 msgid "Where this account's calendars and contacts are kept"
 msgstr "Bu hesabın takvimlerinin ve kişilerinin tutulduğu yer"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
+msgstr "Bu kuralın Sieve betiğinizde nerede bittiği belli değil (END:FILTER işareti olmayan bir web posta filtresi veya bir filtrenin işaretlerini aşan bir kural), bu yüzden MailCraft onu değiştirmiyor: web postanızda veya betiğin tamamında değiştirin."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Where your server keeps Sieve scripts (ManageSieve), if not on the incoming server at port 4190. Your sign-in is sent there."
+msgstr "Sunucunuzun Sieve betiklerini (ManageSieve) tuttuğu yer; gelen sunucunun 4190 numaralı bağlantı noktası değilse. Oturum açma bilgileriniz oraya gönderilir."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -24061,6 +25291,12 @@ msgid "Working offline: mail you send waits in the Outbox"
 msgstr "Çevrimdışı çalışılıyor: gönderdiğiniz iletiler Giden Kutusu'nda bekler"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Working with the server…"
+msgstr "Sunucuyla çalışılıyor…"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Workplace"
@@ -24077,6 +25313,18 @@ msgstr "Yaz"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Yanıtla Birlikte Not Yaz…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of this rule; the rest of your script stays as it is"
+msgstr "Bu metni bu kuralın yerine sunucuya yazın; betiğinizin geri kalanı olduğu gibi kalır"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of your script; it stays the one that runs"
+msgstr "Bu metni betiğinizin yerine sunucuya yazın; çalışan betik yine o olur"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24288,11 +25536,83 @@ msgstr "{typed} olarak değil, {signedIn} olarak oturum açtınız."
 msgid "You tentatively accepted this meeting."
 msgstr "Bu toplantıyı geçici olarak kabul ettiniz."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "You're working offline."
+msgstr "Çevrimdışı çalışıyorsunuz."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Çevrimdışı çalışıyorsunuz. Bağlanmak için Çevrimdışı Çalış (Gönder / Al) seçeneğini kapatın."
+
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Your Sieve Rule"
+msgstr "Sieve Kuralınız"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve Script"
+msgstr "Sieve Betiğiniz"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\""
+msgstr "\"{name}\" Sieve betiğiniz"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's, so these rules run on this computer. MailCraft never switches your script off."
+msgstr "Sunucuda MailCraft'ınki yerine \"{name}\" Sieve betiğiniz çalışıyor, bu yüzden bu kurallar bu bilgisayarda çalışır. MailCraft betiğinizi asla kapatmaz."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
+msgstr "Sunucuda MailCraft'ınki yerine \"{name}\" Sieve betiğiniz çalışıyor: bu yanıtlar orada tutulur, ancak o çalıştığı sürece gönderilmez. MailCraft betiğinizi asla kapatmaz."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now."
+msgstr "Sieve betiğiniz siz açtığınızdan beri sunucuda değişti, bu yüzden hiçbir şey yazılmadı. Şu anda neler içerdiğini görmek için yeniden yükleyin."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now: the changes made here are lost then."
+msgstr "Sieve betiğiniz siz açtığınızdan beri sunucuda değişti, bu yüzden hiçbir şey yazılmadı. Şu anda neler içerdiğini görmek için yeniden yükleyin: o zaman burada yapılan değişiklikler kaybolur."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script couldn't be read again: the server doesn't run it now, or can't be reached."
+msgstr "Sieve betiğiniz yeniden okunamadı: sunucu şu anda onu çalıştırmıyor veya sunucuya ulaşılamıyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script is saved on the server"
+msgstr "Sieve betiğiniz sunucuya kaydedildi"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your Sieve script isn't known just now: MailCraft reads it again."
+msgstr "Sieve betiğiniz şu anda bilinmiyor: MailCraft onu yeniden okuyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script wasn't saved"
+msgstr "Sieve betiğiniz kaydedilmedi"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -24301,7 +25621,13 @@ msgid "Your automatic replies couldn't be read: {error}"
 msgstr "Otomatik yanıtlarınız okunamadı: {error}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your automatic replies were saved on the server, but another Sieve script of yours runs there, so they aren't sent"
+msgstr "Otomatik yanıtlarınız sunucuya kaydedildi, ancak orada başka bir Sieve betiğiniz çalıştığından gönderilmiyorlar"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Your automatic replies weren't changed"
 msgstr "Otomatik yanıtlarınız değiştirilmedi"
@@ -24553,10 +25879,46 @@ msgid "Your own name."
 msgstr "Kendi adınız."
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules are kept on the server"
+msgstr "Kurallarınız sunucuda tutuluyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules were saved on the server, but another Sieve script of yours runs there, so they run on this computer"
+msgstr "Kurallarınız sunucuya kaydedildi, ancak orada başka bir Sieve betiğiniz çalıştığından bu bilgisayarda çalışıyorlar"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules weren't changed on the server"
+msgstr "Kurallarınız sunucuda değiştirilmedi"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Your smartcard needs its PIN to open this message."
 msgstr "Akıllı kartınızın bu iletiyi açması için PIN'i gerekiyor."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your webmail (RainLoop or SnappyMail) keeps its own copy of this filter's settings, which stay as they are. It may put its version back the next time filters are saved there, and MailCraft changes the filter only as Sieve from now on."
+msgstr "Web postanız (RainLoop veya SnappyMail) bu filtrenin ayarlarının kendi kopyasını tutar ve bunlar olduğu gibi kalır. Filtreler orada bir sonraki kaydedilişinde kendi sürümünü geri koyabilir; MailCraft ise bundan sonra filtreyi yalnızca Sieve olarak değiştirir."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
+msgstr "Web postanızın Sieve betiğinin kendine ait komutları var ve yenisinin arkasına konabileceği bir filtresi yok: filtreyi web postanızda ekleyin veya betiğin tamamını değiştirin."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "Your webmail's Sieve script isn't the one this account's server runs, as MailCraft last read it."
+msgstr "MailCraft'ın son okumasına göre web postanızın Sieve betiği, bu hesabın sunucusunun çalıştırdığı betik değil."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24725,6 +26087,12 @@ msgstr "bir Microsoft veya Exchange hesabı, yalnızca sunucusunun izin verdiği
 #, fuzzy
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "Microsoft oturum açma yöntemi yalnızca Microsoft'un kendi posta sunucularıyla kullanılır: bu hesap başka bir sunucu belirtiyor"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a POP3 server"
+msgstr "bir POP3 sunucusu"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -24949,6 +26317,12 @@ msgid "a rule stays for the mail of its own account: make a new one for another 
 msgstr "Bir kural kendi hesabının postası için kalır: başka bir hesap için yeni bir kural oluşturun"
 
 #. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "a rule stays with its account: delete it and create one for the other account"
+msgstr "bir kural kendi hesabında kalır: onu silin ve diğer hesap için yeni bir tane oluşturun"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "a rule waiting to go to the server goes after those there; it can be moved once it is there"
@@ -24959,6 +26333,12 @@ msgstr "sunucuya gitmeyi bekleyen bir kural oradakilerin ardından gelir; oraya 
 #, fuzzy
 msgid "a sender address has no e-mail address"
 msgstr "bir gönderen adresinde e-posta adresi yok"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a server that encrypts from the first byte"
+msgstr "ilk bayttan şifreleyen bir sunucu"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25032,6 +26412,12 @@ msgstr "bir imzanın resimleri PNG, JPEG veya GIF olmalıdır (birçok posta pro
 msgid "a task needs a title"
 msgstr "bir görev için başlık gereklidir"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a web server"
+msgstr "bir web sunucusu"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -25080,11 +26466,29 @@ msgstr "bir HTML imzası resimleri yalnızca web adreslerinden gösterir: önce 
 msgid "an HTML signature shows pictures from their web address: switch it to rich text to add one"
 msgstr "bir HTML imzası resimleri web adreslerinden gösterir: resim eklemek için zengin metne geçin"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an IMAP server"
+msgstr "bir IMAP sunucusu"
+
 #. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
 msgstr "bir S/MIME sertifikasına sertifika yetkilisi aracılığıyla güvenilir ve Doğrulandı olarak işaretlenmez"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SMTP server"
+msgstr "bir SMTP sunucusu"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SSH server"
+msgstr "bir SSH sunucusu"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25135,7 +26539,7 @@ msgid "and"
 msgstr "ve"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -25157,6 +26561,12 @@ msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "ve {n} tane daha, şimdi birleştirilmedi"
 msgstr[1] "ve {n} tane daha, şimdi birleştirilmedi"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another Sieve script of yours runs on the server"
+msgstr "sunucuda başka bir Sieve betiğiniz çalışıyor"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -25310,6 +26720,12 @@ msgid "copy it to {folder} - {who}"
 msgstr "{folder} - {who} klasörüne kopyala"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {at}: {reason}"
+msgstr "{at} adresine güvenli bağlantı kurulamadı: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
@@ -25346,13 +26762,13 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "her Gizli alıcı kendine ait bir ileti alır"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/sieve.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "oturum açmak için bir parola girin"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a user name to sign in"
 msgstr "oturum açmak için bir kullanıcı adı girin"
@@ -25629,11 +27045,29 @@ msgstr "henüz etkinleştirilmemiş"
 msgid "issued by {issuer}"
 msgstr "{issuer} tarafından verildi"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it and another rule kept on the server can move one message to different folders"
+msgstr "bu kural ve sunucuda tutulan başka bir kural bir iletiyi farklı klasörlere taşıyabilir"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
+msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
+msgstr "bu kural ve \"{other}\" kuralı aynı iletiyle eşleşip onu farklı klasörlere (\"{folder}\" ve \"{other_folder}\") taşıyabilir: sunucu onu ikisine de, MailCraft ise birine yerleştirir"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
 msgid "it can't take it"
 msgstr "bunu kabul edemiyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it changed on the server since you opened it."
+msgstr "siz açtığınızdan beri sunucuda değişti."
 
 #. name
 #: crates/engine/src/agent.rs
@@ -25672,10 +27106,46 @@ msgid "it deletes for good"
 msgstr "kalıcı olarak siler"
 
 #. interface
-#: crates/ui-egui/src/rule_sync.rs
+#: crates/ui-egui/src/rule_sync.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "it goes to the server at the next connection"
 msgstr "bir sonraki bağlantıda sunucuya gider"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has a part MailCraft can't write as Sieve"
+msgstr "MailCraft'ın Sieve olarak yazamadığı bir bölümü var"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has comments inside it, which the rule builder would leave out"
+msgstr "içinde kural oluşturucunun dışarıda bırakacağı yorumlar var"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has elsif or else branches, which the rule builder can't show"
+msgstr "kural oluşturucunun gösteremediği elsif veya else dalları var"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has no conditions, and on the server it would act on every message"
+msgstr "koşulu yok ve sunucuda her iletiye uygulanır"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has parts MailCraft can't show, which changing it here would lose"
+msgstr "MailCraft'ın gösteremediği bölümleri var; burada değiştirmek onları kaybettirir"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has parts the rule builder can't show"
+msgstr "kural oluşturucunun gösteremediği bölümleri var"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -25689,11 +27159,23 @@ msgstr "aynı türden iki koşul içeriyor ve sunucu ikisini birden değil yaln�
 msgid "it has two exceptions of one kind that look for different things, and the server takes one"
 msgstr "farklı şeyler arayan aynı türden iki istisnası var ve sunucu yalnızca birini kabul eder"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is a Sieve rule: its Sieve is changed as Sieve, not in the rule builder"
+msgstr "bir Sieve kuralı: Sieve'i kural oluşturucuda değil, Sieve olarak değiştirilir"
+
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is a drawing of a kind that isn't shown (SVG)"
 msgstr "gösterilmeyen türde bir çizimdir (SVG)"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it is a filter of your webmail's"
+msgstr "web postanızın bir filtresi"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -25708,10 +27190,28 @@ msgid "it is a kind of picture that can't be shown here (AVIF or HEIC)"
 msgstr "burada gösterilemeyen türde bir resimdir (AVIF veya HEIC)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is being written to the server"
+msgstr "sunucuya yazılıyor"
+
+#. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "hasarlı veya gösterilebilecek boyuttan büyük"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is in your own Sieve script on the server, made in another program: MailCraft never changes it"
+msgstr "sunucudaki, başka bir programda oluşturulmuş kendi Sieve betiğinizde: MailCraft onu asla değiştirmez"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is larger than MailCraft sends (1 MB)."
+msgstr "MailCraft'ın gönderdiğinden (1 MB) büyük."
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -25726,10 +27226,22 @@ msgid "it is too long for the platform"
 msgstr "platform için çok uzun"
 
 #. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it isn't an if test, which is what the rule builder writes"
+msgstr "kural oluşturucunun yazdığı türden bir if testi değil"
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "it looks for a name, and the server looks at addresses only"
 msgstr "bir ad arıyor, sunucu ise yalnızca adreslere bakıyor"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it moves mail to a folder MailCraft doesn't have"
+msgstr "postaları MailCraft'ta olmayan bir klasöre taşıyor"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -25767,6 +27279,12 @@ msgstr "pencereyi, sahibinin yazmakta olduğu iletiden ayırır"
 msgid "it took too long"
 msgstr "çok uzun sürdü"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it uses settings of your webmail that MailCraft doesn't know yet"
+msgstr "web postanızın MailCraft'ın henüz tanımadığı ayarlarını kullanıyor"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -25785,17 +27303,47 @@ msgstr "Şifrelenecekti ama şifrelenmedi, bu yüzden gönderilmedi"
 msgid "it writes to other people or reaches out to the web"
 msgstr "başkalarına yazar veya web'e bağlanır"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its Sieve doesn't match its settings: it was changed by hand"
+msgstr "Sieve'i ayarlarıyla uyuşmuyor: elle değiştirilmiş"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its Sieve has a mistake"
+msgstr "Sieve'inde bir hata var"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "its account"
 msgstr "kendi hesabı"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its conditions can't be shown in the rule builder"
+msgstr "koşulları kural oluşturucuda gösterilemiyor"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "adı, sertifika ile doğrulanabilecek bir ad değil"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its settings in the script can't be read"
+msgstr "betikteki ayarları okunamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its sizes are larger than the server takes"
+msgstr "boyutları sunucunun kabul ettiğinden büyük"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -25826,6 +27374,18 @@ msgstr "düşük"
 #, fuzzy
 msgid "mark it as read"
 msgstr "okundu olarak işaretle"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} contains {words}"
+msgstr "ileti üstbilgisi {names}, {words} içerir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} is exactly {words}"
+msgstr "ileti üstbilgisi {names} tam olarak {words}"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -26014,13 +27574,13 @@ msgid "no account is kept in step through Microsoft Graph"
 msgstr "hiçbir hesap Microsoft Graph üzerinden eşitlenmiyor"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "no account with id {account}"
 msgstr "{account} kimlikli hesap yok"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "{id} kimlikli hesap yok"
@@ -26164,7 +27724,7 @@ msgid "no picture {id} was put in this message"
 msgstr "bu iletiye {id} resmi eklenmemiş"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "{id} kimlikli kural yok"
@@ -26294,6 +27854,12 @@ msgstr "ilk Gönder/Al işlemine kadar bilinmiyor"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "gönderilmedi: {why}. Yine de göndermek için \"confirmed\": true ile veya kuruluş dışındaki kişileri önce Gizli alanına taşımak için \"moveToBcc\": true ile gönderin"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "nothing answers at {at} ({reason})"
+msgstr "{at} adresinde yanıt veren yok ({reason})"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -26541,6 +28107,12 @@ msgstr "alıcının adresi {words} içerir"
 msgid "replies can go to at most {n} addresses"
 msgstr "yanıtlar en fazla {n} adrese gönderilebilir"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "require goes before every other command."
+msgstr "require diğer tüm komutlardan önce gelir."
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -26737,6 +28309,18 @@ msgstr "bazı Gizli alıcıların bu iletinin kopyası zaten var, bu yüzden yen
 msgid "someone@example.org or @example.org"
 msgstr "biri@example.org veya @example.org"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server"
+msgstr "{at} adresinde bir şey yanıt veriyor, ancak bu bir ManageSieve sunucusu değil"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server: it looks like {what}"
+msgstr "{at} adresinde bir şey yanıt veriyor, ancak bu bir ManageSieve sunucusu değil: {what} gibi görünüyor"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26911,6 +28495,12 @@ msgstr ".pst dosyası okuyucusu tamamlanmadan durdu"
 msgid "the Inbox of this account hasn't been read yet"
 msgstr "bu hesabın Gelen Kutusu henüz okunmadı"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "the ManageSieve server at {at} doesn't offer STARTTLS"
+msgstr "{at} adresindeki ManageSieve sunucusu STARTTLS sunmuyor"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -26918,7 +28508,25 @@ msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "OpenPGP anahtarı, bir Genel anahtar için saklanabilen boyuttan büyük"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
+msgstr "Sieve betiği UTF-8 metin değil; MailCraft onu bozmadan değiştiremez"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "Sieve sunucusunun son yanıtı sonuna kadar okunmadı, bu yüzden bu bağlantı üzerinden başka bir şey gönderilmiyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account has no address to look for"
+msgstr "hesabın aranacak bir adresi yok"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no incoming server"
 msgstr "hesabın gelen sunucusu yok"
@@ -26942,7 +28550,7 @@ msgid "the account has no usable e-mail address to send from"
 msgstr "hesabın gönderim yapılabilecek kullanılabilir bir e-posta adresi yok"
 
 #. why a mail server couldn't be used
-#: crates/net/src/send.rs crates/net/src/sync.rs
+#: crates/net/src/send.rs crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no user name or e-mail address to sign in with"
 msgstr "hesabın oturum açılabilecek bir kullanıcı adı veya e-posta adresi yok"
@@ -26958,6 +28566,12 @@ msgstr "hesap artık yok"
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "{name} çevrimiçi arşivinin bağlı olduğu hesap artık yok"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account's Deleted Items isn't on the server"
+msgstr "hesabın Silinen Öğeler klasörü sunucuda değil"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -26990,7 +28604,7 @@ msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "ekler toplamda {mb} MB boyutundan büyük: bunları bir klasöre kaydedin"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the automatic replies haven't been read from the server yet: read them first, so that nothing of them is written over unseen"
 msgstr "otomatik yanıtlar henüz sunucudan okunmadı: hiçbir bölümünün görülmeden üzerine yazılmaması için önce bunları okuyun"
@@ -27080,7 +28694,7 @@ msgid "the check stopped unexpectedly"
 msgstr "denetim beklenmedik biçimde durdu"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the command was refused"
 msgstr "komut reddedildi"
@@ -27152,7 +28766,7 @@ msgid "the end is before the start"
 msgstr "bitiş, başlangıçtan önce"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the end of the time range must be after its start"
 msgstr "zaman aralığının bitişi başlangıcından sonra olmalıdır"
@@ -27192,6 +28806,12 @@ msgstr "dosya boş"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "dosya, bir ortak anahtar dosyasının olabileceğinden büyük (1 MB)"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "the filter next to it in your webmail's script has no end, so it can't be moved"
+msgstr "web postanızın betiğinde yanındaki filtrenin sonu olmadığından taşınamıyor"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -27342,6 +28962,12 @@ msgstr "liste gruplar hâlinde gösterilmiyor"
 #, fuzzy
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
 msgstr "liste her hesabın klasörünü gösteriyor: tek bir hesabın klasörünü açın veya klasörü belirtin"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "the mail server doesn't know your contacts: replies outside the organisation go to nobody or to everybody"
+msgstr "posta sunucusu kişilerinizi bilmiyor: kuruluş dışına yanıtlar ya hiç kimseye ya da herkese gider"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -27547,11 +29173,29 @@ msgstr "sonuç, bu hesabın kabul edilenden daha fazla eşitleme durumu tutması
 msgid "the result {why}"
 msgstr "sonuç {why}"
 
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder can't write it back as Sieve"
+msgstr "kural oluşturucu onu Sieve olarak geri yazamıyor"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder would write it as other Sieve (for example an address test where it has a header test), which could change what it does"
+msgstr "kural oluşturucu onu başka bir Sieve olarak yazar (örneğin üstbilgi testinin yerine adres testi), bu da yaptığı şeyi değiştirebilir"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the same calendar item is named twice; nothing was changed"
 msgstr "aynı takvim öğesi iki kez belirtilmiş; hiçbir şey değiştirilmedi"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the script is larger than the {kb} KB MailCraft sends"
+msgstr "betik, MailCraft'ın gönderdiği {kb} KB'tan büyük"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -27626,19 +29270,19 @@ msgid "the server answered {status}"
 msgstr "sunucu {status} yanıtını verdi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server asked for more than a sign-in has"
 msgstr "sunucu bir oturum açmada bulunandan fazlasını istedi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and access token"
 msgstr "sunucu bir kullanıcı adı ve erişim belirtecinden fazlasını istedi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and password"
 msgstr "sunucu bir kullanıcı adı ve paroladan fazlasını istedi"
@@ -27721,6 +29365,12 @@ msgstr "sunucu iptal edilmiş bir parola kimlik doğrulamasını sürdürdü"
 msgid "the server couldn't be reached"
 msgstr "sunucuya ulaşılamadı"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server couldn't be reached."
+msgstr "sunucuya ulaşılamadı."
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -27734,10 +29384,22 @@ msgid "the server didn't end IDLE properly"
 msgstr "sunucu IDLE durumunu düzgün sonlandırmadı"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't greet like a ManageSieve server"
+msgstr "sunucu bir ManageSieve sunucusu gibi karşılamadı"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server didn't greet like an IMAP server"
 msgstr "sunucu bir IMAP sunucusu gibi karşılamadı"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't send the script"
+msgstr "sunucu betiği göndermedi"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27745,13 +29407,19 @@ msgstr "sunucu bir IMAP sunucusu gibi karşılamadı"
 msgid "the server didn't take it ({why})"
 msgstr "sunucu bunu kabul etmedi ({why})"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server didn't take your sign-in."
+msgstr "sunucu oturum açma bilgilerinizi kabul etmedi."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let the rule next to it be moved"
 msgstr "sunucu yanındaki kuralın taşınmasına izin vermiyor"
 
-#. what a command says
+#. name, what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let this rule be changed"
@@ -27762,6 +29430,12 @@ msgstr "sunucu bu kuralın değiştirilmesine izin vermiyor"
 #, fuzzy
 msgid "the server doesn't offer STARTTLS"
 msgstr "sunucu STARTTLS sunmuyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "sunucu Sieve betikleri (ManageSieve) sunmuyor."
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -27776,24 +29450,36 @@ msgid "the server ended the command early"
 msgstr "sunucu komutu erken sonlandırdı"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/status.rs
+#: crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session"
 msgstr "sunucu oturumu sonlandırdı"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session: {reason}"
 msgstr "sunucu oturumu sonlandırdı: {reason}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "sunucu bir ret yanıtıyla karşıladı: {reason}"
 
-#. what a command says
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr "sunucuda MailCraft'ın okuduğundan ({n}) daha fazla Sieve betiği var"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server has no room for it (your quota, or its largest script)."
+msgstr "sunucuda ona yer yok (kotanız veya en büyük betik boyutu)."
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
@@ -27812,13 +29498,19 @@ msgid "the server keeps this folder: it can't be renamed, moved or deleted"
 msgstr "bu klasör sunucu tarafından tutuluyor: yeniden adlandırılamaz, taşınamaz veya silinemez"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server listed a Sieve script whose name MailCraft can't use"
+msgstr "sunucu, adını MailCraft'ın kullanamadığı bir Sieve betiği listeledi"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with a password"
 msgstr "sunucu parola ile oturum açma yolu sunmuyor"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "sunucu erişim belirteciyle oturum açma yolu sunmuyor"
@@ -27860,6 +29552,12 @@ msgid "the server said: {reason}"
 msgstr "sunucu şunu bildirdi: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server sent MailCraft to another server for the Sieve scripts, which it doesn't follow"
+msgstr "sunucu, Sieve betikleri için MailCraft'ı başka bir sunucuya yönlendirdi; MailCraft bu yönlendirmeyi izlemez"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server sent a line longer than {kb} KB"
@@ -27872,7 +29570,7 @@ msgid "the server sent a web page instead of a picture"
 msgstr "sunucu resim yerine bir web sayfası gönderdi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server sent data before the secure connection started"
 msgstr "sunucu güvenli bağlantı başlamadan önce veri gönderdi"
@@ -27890,7 +29588,13 @@ msgid "the server sent nothing"
 msgstr "sunucu hiçbir şey göndermedi"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/managesieve/parse.rs
+#, fuzzy
+msgid "the server sent something that isn't a ManageSieve response"
+msgstr "sunucu ManageSieve yanıtı olmayan bir şey gönderdi"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server sent too many responses to one command"
 msgstr "sunucu tek bir komuta çok fazla yanıt gönderdi"
@@ -27908,7 +29612,7 @@ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailC
 msgstr "sunucu tek parçada {claimed} bayt gönderdi; bu, MailCraft'ın kabul ettiği {mb} MB sınırından fazla"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/proto/src/line.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "sunucu tek parçada {n} bayt gönderdi; bu, MailCraft'ın kabul ettiğinden fazla"
@@ -27937,6 +29641,90 @@ msgstr "sunucu “{subject}” iletisini bütün olarak göndermediği için ek 
 msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
 msgstr "sunucu “{subject}” iletisini tam olarak göndermedi, bu yüzden yazdırılamıyor"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't be reached"
+msgstr "sunucunun Sieve betiklerine ulaşılamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't do one of its actions or conditions"
+msgstr "sunucunun Sieve betikleri eylemlerinden veya koşullarından birini yapamıyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't file mail into folders"
+msgstr "sunucunun Sieve betikleri postaları klasörlere yerleştiremiyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't flag mail for a day"
+msgstr "sunucunun Sieve betikleri postalara bir gün için bayrak koyamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at attachments"
+msgstr "sunucunun Sieve betikleri eklere bakamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at categories"
+msgstr "sunucunun Sieve betikleri kategorilere bakamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at importance"
+msgstr "sunucunun Sieve betikleri önem düzeyine bakamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at sensitivity"
+msgstr "sunucunun Sieve betikleri duyarlılığa bakamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set categories"
+msgstr "sunucunun Sieve betikleri kategori ayarlayamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set importance"
+msgstr "sunucunun Sieve betikleri önem düzeyi ayarlayamıyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell automatic replies"
+msgstr "sunucunun Sieve betikleri otomatik yanıtları ayırt edemiyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell mail sent to you alone"
+msgstr "sunucunun Sieve betikleri yalnızca size gönderilen postaları ayırt edemiyor"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell meeting invitations"
+msgstr "sunucunun Sieve betikleri toplantı davetlerini ayırt edemiyor"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server's answer to one command is too long"
+msgstr "sunucunun bir komuta verdiği yanıt çok uzun"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -27950,7 +29738,7 @@ msgid "the server's reply has too many lines"
 msgstr "sunucunun yanıtında çok fazla satır var"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response has too many parts"
 msgstr "sunucunun yanıtında çok fazla bölüm var"
@@ -27962,7 +29750,7 @@ msgid "the server's response is nested too deeply"
 msgstr "sunucunun yanıtı çok derin iç içe geçmiş"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response is too long"
 msgstr "sunucunun yanıtı çok uzun"
@@ -28046,13 +29834,13 @@ msgid "the user name or access token is too long to be sent"
 msgstr "kullanıcı adı veya erişim belirteci gönderilemeyecek kadar uzun"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the user name or password has a character that can't be sent"
 msgstr "kullanıcı adı veya parola gönderilemeyen bir karakter içeriyor"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the user name or password is too long"
 msgstr "kullanıcı adı veya parola çok uzun"
@@ -28118,7 +29906,7 @@ msgid "there are too many categories"
 msgstr "çok fazla kategori var"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs
 #, fuzzy
 msgid "there are too many rules"
 msgstr "çok fazla kural var"
@@ -28363,6 +30151,12 @@ msgstr "bu dosya özel bir anahtar içeriyor ve Ortak anahtar olarak içe aktar�
 msgid "this isn't a .pst file"
 msgstr "bu bir .pst dosyası değil"
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "this mail server can't send automatic replies only during a time range (its Sieve scripts have no date tests)"
+msgstr "bu posta sunucusu otomatik yanıtları yalnızca belirli bir zaman aralığında gönderemez (Sieve betiklerinde tarih testleri yok)"
+
 #. name
 #: crates/model/src/sync.rs
 #, fuzzy
@@ -28453,11 +30247,17 @@ msgstr "bu ileti gönderildiğinde Şifrelenmişti ve MailCraft şifresini çöz
 msgid "this read was made under the calendar server's earlier settings"
 msgstr "bu okuma takvim sunucusunun önceki ayarlarıyla yapılmıştı"
 
-#. what a command says
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "this rule has parts the server knows but MailCraft doesn't: it can be switched on or off, moved or deleted only"
 msgstr "Bu kuralın sunucunun bildiği ama MailCraft'ın bilmediği parçaları var: yalnızca açılıp kapatılabilir, taşınabilir veya silinebilir"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "this rule is in your Sieve script \"{script}\" on the server, made in another program: MailCraft shows it and never changes it"
+msgstr "bu kural sunucudaki, başka bir programda oluşturulmuş \"{script}\" Sieve betiğinizde: MailCraft onu gösterir ve asla değiştirmez"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -28841,6 +30641,18 @@ msgstr "{address}: {error}. Dosya › Bilgi bölümüne bakın."
 msgid "{answer}: more ways to answer"
 msgstr "{answer}: daha fazla yanıt seçeneği"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} closed the connection without a word"
+msgstr "{at} tek söz söylemeden bağlantıyı kapattı"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} expects an encrypted connection from the start, which ManageSieve doesn't use"
+msgstr "{at} baştan şifreli bir bağlantı bekliyor; ManageSieve bunu kullanmaz"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -29039,6 +30851,12 @@ msgstr "{line} · son çalıştırmada okunamadı: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · sunucu sertifikası onayınızı gerektiriyor"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "{line} · your Sieve script \"{name}\" runs instead"
+msgstr "{line} · yerine \"{name}\" Sieve betiğiniz çalışıyor"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -29162,6 +30980,12 @@ msgid "{name} has declined this meeting."
 msgstr "{name} bu toplantıyı reddetti."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has no :{tag}."
+msgstr "{name} için :{tag} yok."
+
+#. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
@@ -29210,16 +31034,34 @@ msgid "{name} has tentatively accepted this meeting."
 msgstr "{name} bu toplantıyı geçici olarak kabul etti."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has too many arguments."
+msgstr "{name} için çok fazla bağımsız değişken var."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "{name} is a JMAP account, and this version doesn't send and receive with one yet"
 msgstr "{name} bir JMAP hesabıdır ve bu sürüm henüz JMAP hesaplarıyla gönderip alma işlemini desteklemiyor"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a command; a test belongs here."
+msgstr "{name} bir komuttur; buraya bir test gelmelidir."
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name}, hesabı artık bulunmayan bir paylaşılan posta kutusudur: kaldırıp yeniden ekleyin"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a test; a command belongs here."
+msgstr "{name} bir testtir; buraya bir komut gelmelidir."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -29250,6 +31092,12 @@ msgstr "{name} bu bilgisayarda tutuluyor: {folder} artık sunucuda yok ve burada
 #, fuzzy
 msgid "{name} is larger than {mb} MB"
 msgstr "{name}, {mb} MB boyutundan büyük"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is missing an argument."
+msgstr "{name} için bir bağımsız değişken eksik."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
@@ -29347,6 +31195,54 @@ msgstr "{name}, Microsoft Graph üzerinden eşitlenmiyor"
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name} bir Gönder/Al işleminde sırasını beklemiyor"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a block in braces."
+msgstr "{name} süslü parantez içinde bir blok gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a list of tests in brackets."
+msgstr "{name} köşeli parantez içinde bir test listesi gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a number here."
+msgstr "{name} burada bir sayı gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string here."
+msgstr "{name} burada bir dize gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string or a list here."
+msgstr "{name} burada bir dize veya liste gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a test."
+msgstr "{name} bir test gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs one of {tags}."
+msgstr "{name}, {tags} seçeneklerinden birini gerektirir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs require \"{ext}\"."
+msgstr "{name} için require \"{ext}\" gerekir."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -29389,6 +31285,24 @@ msgstr "{name} sizinle bir takvim paylaştı. Takvim listenizde yer alıyor."
 msgid "{name} stays at the top of its account's folders"
 msgstr "{name} hesabın klasörlerinin en üstünde kalır"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no block; end it with a semicolon."
+msgstr "{name} blok almaz; noktalı virgülle bitirin."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no test."
+msgstr "{name} test almaz."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes one test, not a list."
+msgstr "{name} liste değil, tek bir test alır."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -29412,6 +31326,12 @@ msgstr "{name} eklenemedi: bu uygulamanın okuyabileceği bir dosya değil."
 #, fuzzy
 msgid "{name} was not attached: the files on a message can be 50 MB together."
 msgstr "{name} eklenemedi: bir iletideki dosyaların toplam boyutu en fazla 50 MB olabilir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} without an if before it."
+msgstr "Önünde bir if olmadan {name}."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -30737,6 +32657,12 @@ msgid_plural "{used} of {cap} used by {n} messages"
 msgstr[0] "{n} ileti tarafından {used} / {cap} kullanılıyor"
 msgstr[1] "{n} ileti tarafından {used} / {cap} kullanılıyor"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "{used} of {most} KB"
+msgstr "{used} / {most} KB"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -30890,16 +32816,28 @@ msgid "−Lines"
 msgstr "−Satır"
 
 #, fuzzy
-#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
-#~ msgstr "Kapalı: bir ileti her açıldığında resimleri yeniden indirilir ve sunucuları her açılışı görür."
+#~ msgid "Edit this rule"
+#~ msgstr "Bu kuralı düzenle"
 
 #, fuzzy
-#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
-#~ msgstr "Kapalıyken web'deki bir resim yalnızca gösterildiği sürece bellekte tutulur ve bu bilgisayarın diskine hiçbir şey yazılmaz. Aynı resim, iletiyi her açışınızda yeniden indirilir; böylece sunucusu yalnızca ilkini değil her açılışı öğrenir. Önceden saklanan resimler siz temizleyene kadar kalır."
+#~ msgid "Change Rule"
+#~ msgstr "Kuralı Değiştir"
 
 #, fuzzy
-#~ msgid "New rule"
-#~ msgstr "Yeni kural"
+#~ msgid "MailCraft can't yet change a rule kept on a Microsoft account's server: change it in Outlook on the web, or delete it and create it again"
+#~ msgstr "MailCraft bir Microsoft hesabının sunucusunda tutulan bir kuralı henüz değiştiremiyor: web üzerinde Outlook'ta değiştirin veya silip yeniden oluşturun"
+
+#, fuzzy
+#~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
+#~ msgstr "İmzalar bu bilgisayarda saklanır. Outlook ile eşitlenemezler: başka bir aygıtta imzaları orada ayarlayın veya web üzerinde Outlook'tan (Ayarlar › İmzalar) bir imza yapıştırın."
+
+#, fuzzy
+#~ msgid "a rule for every account is kept on this computer: Keep on Server sends it to one account's server"
+#~ msgstr "tüm hesaplar için bir kural bu bilgisayarda tutulur: Sunucuda Tut onu tek bir hesabın sunucusuna gönderir"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
@@ -30950,4 +32888,8 @@ msgstr "−Satır"
 #~ msgid_plural "{n} messages matched"
 #~ msgstr[0] "{n} ileti eşleşti"
 #~ msgstr[1] "{n} ileti eşleşti"
+
+#, fuzzy
+#~ msgid "New Rule"
+#~ msgstr "Yeni kural"
 
