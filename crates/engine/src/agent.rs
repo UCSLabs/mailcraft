@@ -234,6 +234,10 @@ const SAFE: &[&str] = &[
     "compose.removeAttachment",
     "compose.signature",
     "compose.signatureAsText",
+    // The original under a reply or forward made text of the message, or left out (#1006):
+    // nothing is sent, and the message's undo puts it back.
+    "compose.editQuote",
+    "compose.removeQuote",
     "compose.checkNames",
     "compose.suggest",
     "compose.highImportance",

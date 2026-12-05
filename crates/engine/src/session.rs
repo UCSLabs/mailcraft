@@ -740,6 +740,16 @@ pub struct Quote {
     pub pictures: Vec<Attachment>,
 }
 
+/// What Edit Original and Remove Original took out of the message being written (#1006): the
+/// original it carried, while it is out, and the files of a forward that went with it (those the
+/// original drew in its text). The step of the message's undo that did it puts them back, and its
+/// redo takes them out again. Not saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuoteAway {
+    pub quote: Option<Quote>,
+    pub files: Vec<Attachment>,
+}
+
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
 /// spelling replacement of the Subject (the whole line, before and after).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -805,6 +815,9 @@ pub struct Compose {
     /// is quoted in the body instead, as text the owner can edit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+    /// The original Edit Original or Remove Original took out, for undo to put back (#1006).
+    #[serde(skip)]
+    pub quote_away: QuoteAway,
     pub attachments: Vec<Attachment>,
     pub importance: Importance,
     /// Request a Read Receipt: the message asks for one, to its sender (`compose.readReceipt`).
@@ -1000,6 +1013,8 @@ pub struct Prefs {
     pub default_reminder: Option<u32>,
     /// Put the original message under a reply.
     pub quote_on_reply: bool,
+    /// Put a reply's or forward's HTML original straight into the body as editable text.
+    pub edit_original: bool,
     /// Typing `* `, `- `, `1. ` or `1) ` at the start of a paragraph of an HTML message starts a
     /// list (#973; `compose.type` with `autoList`, which only the keyboard sends).
     pub auto_lists: bool,
@@ -1106,6 +1121,7 @@ impl Default for Prefs {
             mark_read_on_open: true,
             default_reminder: Some(15),
             quote_on_reply: true,
+            edit_original: false,
             auto_lists: true,
             auto_capitalize: true,
             preview_lines: 1,
