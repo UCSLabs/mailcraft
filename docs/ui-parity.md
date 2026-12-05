@@ -289,5 +289,3 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-10-12 | minor | The message list measured against the target's: rows, header, scroll bar, previews |
 | 2026-10-12 | patch | The calendar's time bar can show a second time zone |
 | 2026-10-11 | major | First version |
-
-

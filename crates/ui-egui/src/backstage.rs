@@ -7,8 +7,9 @@ use mailcraft_model::{AccountKind, Security};
 use mailcraft_time::Weekday;
 use serde_json::json;
 
+use crate::nav::marks;
 use crate::theme::{Tokens, regular, semibold};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, motion};
 
 /// The pages: code, label, icon.
 pub const PAGES: &[(&str, &str, &str)] = &[
@@ -19,25 +20,37 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("about", "About", "help"),
 ];
 
-pub fn show(app: &mut MailApp, ui: &mut Ui) {
+/// `opened`: how far File has come in as it opens (0 → 1, from [`motion::toward`]): the column
+/// slides in from its side (the left; the right in Hebrew) and the page rises into its place, both
+/// fading in. Only what is
+/// painted moves; everything can be clicked where it is from the first frame.
+pub fn show(app: &mut MailApp, ui: &mut Ui, opened: f32) {
     let t = Tokens::get(ui.ctx());
     let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
+    let coming = if opened.is_finite() { 1.0 - opened.clamp(0.0, 1.0) } else { 0.0 };
+    let opacity = ui.opacity();
+    if coming > 0.0 {
+        ui.multiply_opacity(1.0 - 0.75 * coming);
+    }
+    let column_from = motion::mark(ui);
     // The column of pages: the accent with its ink on a light window; in the dark a neutral
     // column, where the accent only marks the page in view.
     let (column, ink) = (t.backstage_column, t.backstage_ink);
-    let nav = if crate::rtl::is_rtl() { egui::Panel::right("backstage_nav") } else { egui::Panel::left("backstage_nav") };
-    nav.exact_size(210.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(column)).show(ui, |ui| {
+    let rtl = crate::rtl::is_rtl();
+    let nav = if rtl { egui::Panel::right("backstage_nav") } else { egui::Panel::left("backstage_nav") };
+    nav.exact_size(COLUMN_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(column)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
         ui.add_space(top + 10.0);
         // Back to the mailbox.
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-        if resp.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, ink.linear_multiply(0.14));
+        let lift = motion::mix(egui::Color32::TRANSPARENT, ink.linear_multiply(0.14), motion::hovered(ui, &resp));
+        if lift != egui::Color32::TRANSPARENT {
+            ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 5.0, lift);
         }
         icons::paint(
             ui.painter(),
             Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(18.0, 18.0)),
-            if crate::rtl::is_rtl() { "next" } else { "previous" },
+            if rtl { "next" } else { "previous" },
             ink,
             ink,
         );
@@ -46,19 +59,22 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("ui.backstage", json!({"value": false}));
         }
         ui.add_space(10.0);
+        // The page in view is marked by a soft fill with a bar at its reading edge, which glides
+        // to the page chosen: kept a place under the pages, measured from the column's corner.
+        let origin = ui.max_rect().min;
+        let (fill, edge) = (ui.painter().add(egui::Shape::Noop), ui.painter().add(egui::Shape::Noop));
+        let mut marked = None;
         for (code, label, icon) in PAGES {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
             let active = app.ui.backstage_page == *code;
+            // (Followed on the page in view too, so it is where it ends when that changes.)
+            let lift = motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &resp));
             if active {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.accent_soft);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, t.hover);
+                marked = Some((*code, r.shrink2(vec2(8.0, 2.0))));
+            } else if lift != egui::Color32::TRANSPARENT {
+                ui.painter().rect_filled(r.shrink2(vec2(8.0, 2.0)), 6.0, lift);
             }
-            let ink = if active { t.accent_soft_text } else { ink };
-            if active {
-                let mark = if crate::rtl::is_rtl() { r.max.x - 11.0 } else { r.min.x + 8.0 };
-                ui.painter().rect_filled(Rect::from_min_size(pos2(mark, r.center().y - 9.0), vec2(3.0, 18.0)), 1.5, t.backstage_mark);
-            }
+            let ink = motion::mix(ink, t.accent_soft_text, motion::toward(ui, resp.id.with("lit"), active, motion::GLIDE));
             icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 28.0), r.center().y), vec2(16.0, 16.0)), icon, ink, ink);
             ui.painter().text(
                 pos2(crate::rtl::x_at(r, 48.0), r.center().y),
@@ -71,10 +87,23 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
             }
         }
+        if let Some((code, r)) = marked {
+            let r = marks::follow(ui, egui::Id::unique("backstage_page_mark"), code, origin, r);
+            ui.painter().set(fill, egui::Shape::rect_filled(r, 6.0, t.accent_soft));
+            let bar_x = if rtl { r.max.x - 3.0 } else { r.min.x };
+            let bar = Rect::from_min_size(pos2(bar_x, r.center().y - 9.0), vec2(3.0, 18.0));
+            ui.painter().set(edge, egui::Shape::rect_filled(bar, 1.5, t.backstage_mark));
+        }
     });
+    // (From the left; in Hebrew the column is at the right and comes in from there.)
+    let slide = if rtl { COLUMN_SLIDE } else { -COLUMN_SLIDE };
+    motion::shift(ui, column_from, vec2(slide * coming, 0.0));
+    let page_from = motion::mark(ui);
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
         .show(ui, |ui| {
+            // The page chosen comes in where it is; File opened again shows its page at once.
+            marks::fade_in(ui, egui::Id::unique("backstage_page"), app.ui.backstage_page.as_str());
             ui.add_space(top);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // Never more than is on screen: egui would lay the page out wider and cut it off.
@@ -90,7 +119,16 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                 });
             });
         });
+    motion::shift(ui, page_from, vec2(0.0, PAGE_RISE * coming));
+    ui.set_opacity(opacity);
 }
+
+/// How wide File's column of pages is.
+const COLUMN_W: f32 = 210.0;
+/// How far left of its place the column starts as File opens, and how far below its place the
+/// page starts.
+const COLUMN_SLIDE: f32 = 64.0;
+const PAGE_RISE: f32 = 18.0;
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(egui::RichText::new(text).font(semibold(22.0)).color(t.text));
@@ -122,7 +160,7 @@ fn tile(ui: &mut Ui, icon: &str, title: &str, detail: &str, t: &Tokens) -> bool 
     let job = detail_job(detail, width, t, crate::rtl::is_rtl());
     let galley = ui.painter().layout_job(job);
     let (r, resp) = ui.allocate_exact_size(vec2(width, 52.0f32.max(30.0 + galley.size().y)), Sense::click());
-    ui.painter().rect(r, 6.0, if resp.hovered() { t.hover } else { t.panel }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ui.painter().rect(r, 6.0, motion::mix(t.panel, t.hover, motion::hovered(ui, &resp)), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0)), icon, t.icon, t.accent);
     ui.painter().text(pos2(crate::rtl::x_at(r, 52.0), r.min.y + 18.0), crate::rtl::anchor(), title, semibold(13.0), t.text);
     // A right-aligned galley's rows end at its origin, so every row meets the right edge.
@@ -791,8 +829,13 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         app.hit.add("optionAccent", i as u64, r);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, a == cur, name));
         let on = a == cur;
-        if on || resp.hovered() {
-            ui.painter().rect_filled(r, 4.0, if on { t.checked } else { t.hover });
+        let fill = motion::mix(
+            motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &resp)),
+            t.checked,
+            motion::toward(ui, resp.id.with("on"), on, motion::HOVER),
+        );
+        if fill != egui::Color32::TRANSPARENT {
+            ui.painter().rect_filled(r, 4.0, fill);
         }
         let disc = pos2(crate::rtl::x_at(r, 14.0), r.center().y);
         ui.painter().circle_filled(disc, 7.0, disc_color);

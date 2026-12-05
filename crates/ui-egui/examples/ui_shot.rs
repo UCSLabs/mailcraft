@@ -1045,7 +1045,9 @@ fn main() {
             });
             step_n(&mut harness, 1);
         } else if let Some(p) = l.get("shot").and_then(|v| v.as_str()) {
-            step_n(&mut harness, 4);
+            // A third of a second: what the window's animations do has settled (each takes a
+            // quarter at most), so shots show where things end up and compare.
+            step_n(&mut harness, 20);
             match harness.render() {
                 Ok(img) => {
                     img.save(p).expect("save png");

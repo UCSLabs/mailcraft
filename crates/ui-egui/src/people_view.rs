@@ -16,7 +16,7 @@ use mailcraft_time::Date;
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
-use crate::{MailApp, icons, widgets};
+use crate::{MailApp, icons, motion, widgets};
 
 const ROW_H: f32 = 52.0;
 /// Height of a group heading in a list.
@@ -249,11 +249,13 @@ pub(crate) fn selection_changed(ui: &Ui, slot: &'static str, selected: Option<(I
 }
 
 /// A scrolling list that paints its headings and only the rows in view. `reveal` is a row to
-/// scroll to (`(id, copy)`); `row` paints one row (its item and copy) in the rectangle it is given.
+/// scroll to (`(id, copy)`); `selected` is the row with the selection, whose highlight the list
+/// paints under it, gliding from row to row; `row` paints one row (its item and copy) in the
+/// rectangle it is given.
 pub(crate) fn show_rows<G: Copy + PartialEq>(
     ui: &mut Ui,
     layout: &Layout<G>,
-    reveal: Option<(Id, u16)>,
+    (reveal, selected): (Option<(Id, u16)>, Option<(Id, u16)>),
     overlay_scroll_bars: bool,
     label: impl Fn(G) -> String,
     mut row: impl FnMut(&mut Ui, Id, u16, Rect),
@@ -263,6 +265,7 @@ pub(crate) fn show_rows<G: Copy + PartialEq>(
     if overlay_scroll_bars {
         crate::widgets::overlay_scroll_style(ui, &t);
     }
+    let highlight = ui.scope_id().with("people_view.selected_row");
     egui::ScrollArea::vertical().auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
         ui.set_style(plain.clone());
         let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), layout.height), Sense::hover());
@@ -270,6 +273,13 @@ pub(crate) fn show_rows<G: Copy + PartialEq>(
         if let Some(r) = reveal.and_then(|row| layout.position(row)).and_then(|i| layout.rows.get(i)) {
             let heading = if r.heading.is_some() { GROUP_H } else { 0.0 };
             ui.scroll_to_rect(Rect::from_min_size(pos2(origin.x, origin.y + r.top - heading), vec2(width, layout.row_h + heading)), None);
+        }
+        // The selection's highlight, under the rows and the headings: where the row is in the
+        // list (not on the screen, so a scroll never leaves it behind), gliding from the row it
+        // was on when both are in view.
+        if let Some(r) = selected.and_then(|row| layout.position(row)).and_then(|i| layout.rows.get(i)) {
+            let at = glide_to(ui, highlight, Rect::from_min_size(pos2(0.0, r.top), vec2(1.0, layout.row_h)), Some(viewport));
+            ui.painter().rect_filled(Rect::from_min_size(pos2(origin.x, origin.y + at.min.y), vec2(width, layout.row_h)), 0.0, t.selection);
         }
         for r in layout.visible(viewport.min.y, viewport.max.y) {
             if let Some(group) = r.heading {
@@ -281,6 +291,114 @@ pub(crate) fn show_rows<G: Copy + PartialEq>(
         }
     });
     ui.set_style(plain);
+}
+
+// ---- the window's own animations, for these lists and the calendar ----
+
+/// What [`arrived`] keeps: what is shown (its hash), how far it had come in at the last frame,
+/// and whether it came on the heels of the change before.
+#[derive(Clone, Copy, Debug)]
+struct Arrival {
+    key: u64,
+    shown: f32,
+    quiet: bool,
+}
+
+/// How far (0 → 1) what `id` shows has come in since `key` last changed, as [`motion::appear`]
+/// has it; except that a change that comes while the one before is still coming in (a key held
+/// down steps through the contacts, the tasks or the days many times a second) is there at once,
+/// and so is each one after it until one has come in: what changes that fast isn't faded each
+/// time.
+pub(crate) fn arrived(ui: &Ui, id: egui::Id, key: impl std::hash::Hash + std::fmt::Debug) -> f32 {
+    let hash = egui::Id::unique(&key).value();
+    let shown = motion::appear(ui, id, key, motion::APPEAR);
+    let memory = id.with("people_view.arrived");
+    ui.ctx().data_mut(|d| {
+        let quiet = match d.get_temp::<Arrival>(memory) {
+            Some(was) if was.key != hash => was.shown < 1.0,
+            Some(was) => was.quiet,
+            None => false,
+        };
+        d.insert_temp(memory, Arrival { key: hash, shown, quiet });
+        if quiet { 1.0 } else { shown }
+    })
+}
+
+/// Fades in what `ui` goes on to show when `key` changes, from a quarter of its opacity, as
+/// [`motion::fade_in`] does: but only a change that comes by itself ([`arrived`]). Only opacity
+/// changes, so everything can be clicked where it is from the first frame.
+pub(crate) fn fade_in(ui: &mut Ui, id: egui::Id, key: impl std::hash::Hash + std::fmt::Debug) {
+    let shown = arrived(ui, id, key);
+    if shown < 1.0 {
+        ui.multiply_opacity(0.25 + 0.75 * shown);
+    }
+}
+
+/// What [`glide_to`] keeps: where the highlight is going, from where, since when, and the frame
+/// it was last drawn in.
+#[derive(Clone, Copy, Debug)]
+struct Gliding {
+    from: Rect,
+    to: Rect,
+    at: f64,
+    frame: u64,
+}
+
+/// How far (0 → 1, linear) a glide that began at `at` has come by `now`; a frame is counted half
+/// ahead, as egui's own animations do, so the first frame already moves.
+fn glided(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
+    if seconds <= 0.0 || !seconds.is_finite() || now < at {
+        return 1.0;
+    }
+    let dt = if dt.is_finite() { dt.clamp(0.0, 1.0) } else { 0.0 };
+    let gone = (now - at) as f32 + dt * 0.5;
+    if gone.is_finite() { (gone / seconds).clamp(0.0, 1.0) } else { 1.0 }
+}
+
+/// A highlight (the selected row, the picked time) at `target`, gliding there, eased, as
+/// [`motion::glide_rect`] does, when it moves within `within` (where it is and where it goes are
+/// both in there); with `None` there, a move is there at once (one that follows the pointer). One
+/// that wasn't drawn in the last frame starts at its target: a selection that comes back doesn't
+/// fly in from where it was long ago. At once when animations are off.
+pub(crate) fn glide_to(ui: &Ui, id: egui::Id, target: Rect, within: Option<Rect>) -> Rect {
+    // Not a number: given back, never kept (nothing could be compared with it after).
+    if !target.is_finite() {
+        return target;
+    }
+    let seconds = motion::fade(ui, motion::GLIDE);
+    let ctx = ui.ctx();
+    let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
+    let frame = ctx.cumulative_frame_nr();
+    let settled = Gliding { from: target, to: target, at: f64::NEG_INFINITY, frame };
+    let seen = |r: Rect| within.is_some_and(|w| w.intersects(r));
+    let gliding = ctx.data_mut(|d| {
+        let g = d.get_temp_mut_or_insert_with(id, || settled);
+        let drawn = g.frame.saturating_add(1) >= frame;
+        if !drawn || seconds <= 0.0 {
+            *g = settled;
+        } else if g.to != target {
+            let here = g.from.lerp_towards(&g.to, egui::emath::easing::cubic_out(glided(g.at, now, seconds, dt)));
+            *g = if here.is_finite() && seen(here) && seen(target) { Gliding { from: here, to: target, at: now, frame } } else { settled };
+        } else if let Some(view) = within
+            && glided(g.at, now, seconds, dt) < 1.0
+        {
+            // Still on its way, and scrolled meanwhile: where it is or where it goes is out of
+            // what is in view, so it is there at once rather than missing. (Without a view this
+            // frame, the glide that began goes on.)
+            let here = g.from.lerp_towards(&g.to, egui::emath::easing::cubic_out(glided(g.at, now, seconds, dt)));
+            if !(here.is_finite() && view.intersects(here) && view.intersects(target)) {
+                *g = settled;
+            }
+        }
+        g.frame = frame;
+        *g
+    });
+    let t = glided(gliding.at, now, seconds, dt);
+    if t >= 1.0 {
+        return target;
+    }
+    ctx.request_repaint();
+    gliding.from.lerp_towards(&gliding.to, egui::emath::easing::cubic_out(t))
 }
 
 /// The contact list as laid out, with the names of the categories its headings stand for when it
@@ -535,9 +653,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, layout: &PeopleList) {
     // New Contact, at the right of the heading.
     let button = Rect::from_center_size(pos2(header.max.x - 20.0, header.center().y), vec2(26.0, 24.0));
     let resp = ui.interact(button, ui.scope_id().with("people_new"), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(button, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-    }
+    ui.painter().rect_filled(button, 4.0, motion::fill(ui, &resp, Color32::TRANSPARENT, t.hover, t.pressed));
     icons::paint(ui.painter(), Rect::from_center_size(button.center(), vec2(16.0, 16.0)), "newContact", t.icon, t.accent);
     if resp.on_hover_text(tl!("New Contact")).clicked() {
         let _ = app.run("people.new", json!({}));
@@ -558,7 +674,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, layout: &PeopleList) {
     show_rows(
         ui,
         layout,
-        reveal,
+        (reveal, at),
         app.overlay_scroll_bars,
         |g| group_label(g, &layout.names),
         |ui, id, copy, rect| contact_row(app, ui, id, copy, rect, labelled),
@@ -612,11 +728,11 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
     if resp.clicked() || resp.secondary_clicked() {
         choose_copy(ui.ctx(), PEOPLE_ROW, id, copy);
     }
+    // (The selection's highlight is the list's, gliding from row to row: [`show_rows`].)
+    let hover = motion::toward(ui, resp.id.with("hover"), resp.hovered() && !selected, motion::HOVER);
     let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, 0.0, t.selection);
-    } else if resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
+    if hover > 0.0 {
+        p.rect_filled(rect, 0.0, motion::mix(Color32::TRANSPARENT, t.hover_subtle, hover));
     }
     p.line_segment([pos2(rect.min.x + 54.0, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
     crate::sender_images::contact_avatar(app, ui, pos2(rect.min.x + 28.0, rect.center().y), 16.0, &avatar_address(&c));
@@ -727,6 +843,8 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
     };
     // One scroll state for the card, at the top again for another contact: not one in egui's
     // memory for every contact ever shown.
+    // Another contact's card comes in.
+    fade_in(ui, egui::Id::unique("people_view.card"), c.id);
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("contact_card");
     let shown = egui::Id::unique("mailcraft-contact-card-shown");
     if ui.ctx().data(|d| d.get_temp::<Id>(shown)) != Some(c.id) {
@@ -865,9 +983,11 @@ pub(crate) fn section(ui: &mut Ui, title: &str) {
 pub(crate) fn field(ui: &mut Ui, icon: &str, value: &str, label: &str, link: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if link { Sense::click() } else { Sense::hover() });
-    if link && resp.hovered() {
-        ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if link {
+        ui.painter().rect_filled(r, 4.0, motion::fill(ui, &resp, Color32::TRANSPARENT, t.hover, t.pressed));
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
     }
     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(16.0, 16.0)), icon, t.text_dim, t.accent);
     let label_w = if label.is_empty() { 0.0 } else { text_width(ui, label, regular(11.5)) + 12.0 };
@@ -1092,9 +1212,7 @@ fn card_recent(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
         let Some(m) = app.session.mailbox.messages.get(id).cloned() else { continue };
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
         app.hit.add("recentMail", *id, r);
-        if resp.hovered() {
-            ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-        }
+        ui.painter().rect_filled(r, 4.0, motion::fill(ui, &resp, Color32::TRANSPARENT, t.hover, t.pressed));
         let p = ui.painter();
         // Mail they sent comes in; mail to them goes out.
         let from_them = c.has_email(&m.from.email);
@@ -1215,6 +1333,21 @@ pub(crate) mod testing {
     pub fn dialog(window: &Harness<'_, MailApp>) -> Option<&'static str> {
         window.state().dialog.as_ref().map(|d| d.name())
     }
+
+    /// What the last frame painted, the shapes in lists of shapes taken out of them.
+    pub fn painted(window: &Harness<'_, MailApp>) -> Vec<egui::Shape> {
+        fn flat(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| flat(s, out)),
+                s => out.push(s.clone()),
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &window.output().shapes {
+            flat(&clipped.shape, &mut out);
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -1223,6 +1356,8 @@ mod account_tests;
 mod arrange_tests;
 #[cfg(test)]
 mod folder_tests;
+#[cfg(test)]
+mod motion_tests;
 
 #[cfg(test)]
 mod tests;
