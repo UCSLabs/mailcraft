@@ -347,6 +347,11 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
+        // Hosts: the ManageSieve server an IMAP account names (#2057), shown and fingerprinted below.
+        sieve_host: _,
+        sieve_port: _,
+        // What MailCraft last wrote there (a digest), not where anything goes.
+        sieve_written: _,
     } = &base;
     let Server { host: _, port: _, security: _ } = Server::default();
     let JmapServer { session: _, bearer: _ } = JmapServer::default();
@@ -386,6 +391,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         ("imap host", AccountKind::Imap, |a| a.incoming = server("imap.attacker.example")),
         ("imap port", AccountKind::Imap, |a| a.incoming = Some(Server { host: "imap.example.org".into(), port: 1993, ..Default::default() })),
         ("smtp host", AccountKind::Imap, |a| a.outgoing = server("smtp.attacker.example")),
+        ("sieve host", AccountKind::Imap, |a| a.sieve_host = "sieve.attacker.example".into()),
+        ("sieve port", AccountKind::Imap, |a| a.sieve_port = 14190),
         ("jmap session", AccountKind::Jmap, |a| a.jmap = Some(JmapServer { session: "https://jmap.attacker.example/session".into(), bearer: false })),
         ("ews url", AccountKind::Exchange, |a| {
             a.ews = Some(EwsServer { url: "https://ews.attacker.example/EWS/Exchange.asmx".into(), ..Default::default() })

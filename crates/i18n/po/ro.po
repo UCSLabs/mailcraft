@@ -63,6 +63,12 @@ msgstr "„{line}” nu este un răspuns IMAP"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "„{line}” nu este un răspuns SMTP"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "\"{name}\" can't be used as a script name"
+msgstr "„{name}” nu poate fi folosit ca nume de script"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -140,6 +146,12 @@ msgstr "„{title}” este anulată și nu poate fi selectată"
 #, fuzzy
 msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "„{title}” este anulată, deci nu poate fi adăugată la selecție."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
+msgstr "„{value}” nu este o relație (gt, ge, lt, le, eq sau ne)."
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -489,6 +501,42 @@ msgstr "6 luni"
 msgid "60 Minutes"
 msgstr "60 minute"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} can't go with :{other}."
+msgstr ":{tag} nu poate merge cu :{other}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} is given twice."
+msgstr ":{tag} este dat de două ori."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} must come before the other arguments."
+msgstr ":{tag} trebuie să vină înaintea celorlalte argumente."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a number after it."
+msgstr ":{tag} trebuie urmat de un număr."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string after it."
+msgstr ":{tag} trebuie urmat de un șir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string or a list after it."
+msgstr ":{tag} trebuie urmat de un șir sau o listă."
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -518,6 +566,12 @@ msgstr "O semnătură digitală arată că un mesaj de la {account} provine de l
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Mesajele unui cont JMAP nu pot fi amânate încă."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "A ManageSieve server greets as soon as it is connected to. This port may expect an encrypted connection from the start (on Dovecot, ssl = yes on the sieve listener), which ManageSieve doesn't use: it starts unencrypted and switches to encryption with STARTTLS. Or a proxy in front of the server waits for something MailCraft doesn't send. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator."
+msgstr "Un server ManageSieve salută imediat ce se face conexiunea. Este posibil ca acest port să aștepte o conexiune criptată de la început (în Dovecot, ssl = yes pe listener-ul sieve), pe care ManageSieve nu o folosește: începe necriptat și trece la criptare cu STARTTLS. Sau un proxy din fața serverului așteaptă ceva ce MailCraft nu trimite. Verificați serverul Sieve (răspunsuri automate) din setările contului sau întrebați administratorul serverului."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -567,6 +621,24 @@ msgstr "Un punct de cod scris U+2192 sau 2192, ori un număr zecimal după #."
 msgid "A colleague's calendar, by their address, with your work or school account. Kept on this computer only"
 msgstr "Calendarul unui coleg, după adresa lui, cu contul de serviciu sau de școală. Păstrat doar pe acest computer"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ) was expected here."
+msgstr "Aici se aștepta o virgulă sau )."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ] was expected here."
+msgstr "Aici se aștepta o virgulă sau ]."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A command was expected here."
+msgstr "Aici se aștepta o comandă."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -578,6 +650,12 @@ msgstr "O condiție, sau excepțiile de un singur tip luate împreună, pot cău
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "Fișa unei persoane de contact păstrează cel mult 32 de certificate și chei"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A control character can't be in a Sieve rule."
+msgstr "O regulă Sieve nu poate conține un caracter de control."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -675,6 +753,12 @@ msgstr "Un link cu textul {named} duce la {host}."
 msgid "A link whose text is mostly characters that aren't shown goes to {host}."
 msgstr "Un link al cărui text e format în mare parte din caractere invizibile duce la {host}."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A list holds only strings."
+msgstr "O listă conține doar șiruri."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -752,6 +836,12 @@ msgstr "Un mesaj care cere dezabonarea pleacă de la {from} către {to}, prin Me
 #, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
 msgstr "Un mesaj către cineva fără cheie publică pleacă așa cum este, iar fereastra anunță acest lucru înainte de Trimitere."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A name must follow the colon."
+msgstr "După două puncte trebuie să urmeze un nume."
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -874,6 +964,12 @@ msgid "A secure connection to the server couldn't be set up. Type the server's a
 msgstr "Nu s-a putut stabili o conexiune securizată cu serverul. Scrieți adresa serverului în Setări server."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A semicolon is missing here."
+msgstr "Aici lipsește un punct și virgulă."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
@@ -920,6 +1016,12 @@ msgstr "O cutie poștală partajată, citită cu autentificarea contului {accoun
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "O scurtă notă cu linkul către acea pagină, de lipit într-un e-mail sau într-un chat. MailCraft nu trimite nimic singur."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A test was expected here."
+msgstr "Aici se aștepta un test."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -2074,6 +2176,12 @@ msgid "Apply Downloaded Rules"
 msgstr "Aplicare reguli descărcate"
 
 #. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Apply Downloaded Sieve Scripts"
+msgstr "Aplică scripturile Sieve descărcate"
+
+#. command label
 #: crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "Apply Downloaded To-dos"
@@ -2377,6 +2485,12 @@ msgstr "Cereți acum serverului contului calendarul din jurul acestei întâlnir
 msgid "Ask the list to stop sending you its mail. MailCraft asks first and says how."
 msgstr "Cereți listei să nu vă mai trimită mesaje. MailCraft întreabă înainte și spune cum."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the server for your automatic replies again."
+msgstr "Cereți din nou serverului răspunsurile automate."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2657,23 +2771,23 @@ msgstr "Se trimit răspunsuri automate pentru {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Răspunsurile automate se păstrează pe serverul de e-mail, iar MailCraft le poate seta deocamdată doar pentru conturile care se conectează cu Microsoft: IMAP nu are o metodă standard pentru ele (răspunsurile de concediu Sieve pot veni mai târziu)"
+msgid "Automatic replies are kept on the mail server: MailCraft sets them for accounts that sign in with Microsoft, and for IMAP accounts whose server keeps Sieve scripts (ManageSieve)"
+msgstr "Răspunsurile automate se păstrează pe serverul de e-mail: MailCraft le setează pentru conturile care se conectează cu Microsoft și pentru conturile IMAP al căror server păstrează scripturi Sieve (ManageSieve)"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are off"
 msgstr "Răspunsurile automate sunt oprite"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are on"
 msgstr "Răspunsurile automate sunt pornite"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are set for the time range you chose"
 msgstr "Răspunsurile automate sunt setate pentru intervalul ales"
@@ -2689,6 +2803,12 @@ msgstr "Răspunsuri automate: MailCraft are voie să le modifice"
 #, fuzzy
 msgid "Automatic replies: MailCraft needs you to sign in again to read them"
 msgstr "Răspunsuri automate: MailCraft are nevoie să vă conectați din nou ca să le citească"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: MailCraft's Sieve script was changed elsewhere, and is left as it is"
+msgstr "Răspunsuri automate: scriptul Sieve al MailCraft a fost modificat în altă parte și este lăsat așa cum este"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2715,7 +2835,7 @@ msgid "Automatic replies: changing them waits for your permission"
 msgstr "Răspunsuri automate: modificarea așteaptă permisiunea dvs."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: couldn't be read ({why})"
 msgstr "Răspunsuri automate: nu au putut fi citite ({why})"
@@ -2733,7 +2853,25 @@ msgid "Automatic replies: from {start} to {end}"
 msgstr "Răspunsuri automate: de la {start} până la {end}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available ({why})"
+msgstr "Răspunsuri automate: indisponibile ({why})"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server doesn't offer Sieve scripts (ManageSieve)"
+msgstr "Răspunsuri automate: indisponibile, acest server nu oferă scripturi Sieve (ManageSieve)"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server's Sieve scripts can't send them"
+msgstr "Răspunsuri automate: indisponibile, scripturile Sieve ale acestui server nu le pot trimite"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: not read yet"
 msgstr "Răspunsuri automate: încă necitite"
@@ -2751,10 +2889,16 @@ msgid "Automatic replies: on, until you turn them off"
 msgstr "Răspunsuri automate: pornite, până le opriți"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: reading…"
 msgstr "Răspunsuri automate: se citesc…"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: the server didn't take your sign-in"
+msgstr "Răspunsuri automate: serverul nu v-a acceptat conectarea"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3605,7 +3749,7 @@ msgid "Changing your automatic replies wasn't allowed ({why}). Press OK to ask a
 msgstr "Modificarea răspunsurilor automate nu a fost permisă ({why}). Apăsați OK ca să cereți din nou: pagina Microsoft se deschide în browser."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Changing your automatic replies…"
 msgstr "Se modifică răspunsurile automate…"
@@ -3733,6 +3877,18 @@ msgstr "Verifică ortografia în timpul tastării"
 #, fuzzy
 msgid "Check spelling with a local dictionary"
 msgstr "Verifică ortografia cu un dicționar local"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings, and that your mail server has ManageSieve switched on."
+msgstr "Verificați serverul Sieve (răspunsuri automate) din setările contului și dacă serverul de e-mail are ManageSieve activat."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings: ManageSieve is usually on port 4190 of the incoming mail server."
+msgstr "Verificați serverul Sieve (răspunsuri automate) din setările contului: ManageSieve este de obicei pe portul 4190 al serverului de e-mail primit."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10016,6 +10172,12 @@ msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, P
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft poate acum să sincronizeze {account} cu Microsoft prin Microsoft Graph, așa cum face Outlook pe web, în loc de IMAP. Dosarele, marcajele, categoriile și ciornele se vor potrivi cu ce vedeți în Outlook, iar e-mailurile vor continua să vină chiar și acolo unde organizația a dezactivat IMAP."
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep automatic replies on this account's server: {why}. {advice}"
+msgstr "MailCraft nu poate păstra răspunsurile automate pe serverul acestui cont: {why}. {advice}"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10039,6 +10201,12 @@ msgstr "MailCraft nu se poate conecta încă la acest server în acest fel (cere
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft include software-ul de mai jos. Bibliotecile Rust ale nucleului său sunt listate, cu versiunile lor, în depozitul codului sursă."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft connected to {at}, but the server said nothing"
+msgstr "MailCraft s-a conectat la {at}, dar serverul nu a spus nimic"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -10081,6 +10249,12 @@ msgstr "MailCraft nu șterge încă folderele unui cont JMAP: următoarea Trimit
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft nu are încă parola de e-mail a contului: Trimitere/primire o cere. Sau bifați căsuța de mai sus și introduceți-o aici."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "MailCraft doesn't know the extension {ext}; what it adds isn't checked."
+msgstr "MailCraft nu cunoaște extensia {ext}; ce adaugă ea nu este verificat."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10232,6 +10406,12 @@ msgstr "MailCraft citește cheia fără fraza de acces și păstrează fișierul
 msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
 msgstr "MailCraft trimite către {host} adresa pe care lista a dat-o pentru dezabonare, care vă poate identifica în fața ei, și nimic altceva: niciun cookie, nicio autentificare. Ca orice conexiune, arată și adresa dvs. de internet."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft signs in only over an encrypted connection, so it didn't sign in there: your password would cross the network unencrypted. Ask the server's administrator to turn on TLS for ManageSieve."
+msgstr "MailCraft se autentifică doar printr-o conexiune criptată, așa că nu s-a autentificat acolo: parola ar traversa rețeaua necriptată. Cereți administratorului serverului să activeze TLS pentru ManageSieve."
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -10337,6 +10517,30 @@ msgstr "MailCraft {version} nu a fost instalat: aici a rămas tot această versi
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "Înregistrarea Google Desktop a MailCraft nu este încă configurată pentru această versiune."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
+msgstr "Scriptul Sieve al MailCraft de pe server s-a schimbat din nou de când ați ales să-l înlocuiți: uitați-vă din nou la el înainte de a-l înlocui."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
+msgstr "Scriptul Sieve al MailCraft de pe server a fost modificat în altă parte de când l-a scris MailCraft, așa că MailCraft îl lasă așa cum este. Pentru a seta aici răspunsurile automate, înlocuiți-l cu cel al MailCraft: ce s-a modificat în el în altă parte se pierde."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere."
+msgstr "scriptul Sieve al MailCraft de pe server a fost modificat în altă parte."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed or removed elsewhere since MailCraft wrote it, and is left as it is"
+msgstr "Scriptul Sieve al MailCraft de pe server a fost modificat sau șters în altă parte de când l-a scris MailCraft și este lăsat așa cum este"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -10414,6 +10618,18 @@ msgstr "Gestionare reguli…"
 #, fuzzy
 msgid "Manage Task"
 msgstr "Gestionare sarcină"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
+msgstr "ManageSieve este securizat prin STARTTLS, nu criptat de la primul octet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve starts unencrypted and switches to encryption with STARTTLS, so MailCraft doesn't sign in there. On Dovecot, set ssl = no on the sieve listener (the connection is still encrypted, by STARTTLS), or name another port in Account Settings › Sieve server (Automatic Replies)."
+msgstr "ManageSieve începe necriptat și trece la criptare cu STARTTLS, așa că MailCraft nu se autentifică acolo. În Dovecot, setați ssl = no pe listener-ul sieve (conexiunea rămâne criptată, prin STARTTLS) sau indicați alt port în Setări cont › Server Sieve (răspunsuri automate)."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -11040,6 +11256,18 @@ msgstr "Momentan nu se pot cere mai multe rezultate de pe server"
 msgid "More than one person matches \"{name}\". Choose one:"
 msgstr "Mai multe persoane corespund cu „{name}”. Alegeți una:"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} arguments or tests."
+msgstr "Peste {n} argumente sau teste."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} commands."
+msgstr "Peste {n} comenzi."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -11464,6 +11692,12 @@ msgstr "Necesită Verificare versiuni noi."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Necesită conectare Google"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Nested more than {n} levels deep."
+msgstr "Imbricat pe mai mult de {n} niveluri."
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -12205,6 +12439,12 @@ msgstr "Nu este scadent niciun memento."
 msgid "No reply yet"
 msgstr "Încă fără răspuns"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "No require here: MailCraft writes it at the top of its script."
+msgstr "Fără require aici: MailCraft îl scrie la începutul scriptului său."
+
 #. interface, name
 #: crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -12859,6 +13099,12 @@ msgstr "Nu s-a înlocuit nimic: descărcați mai întâi cutia poștală păstra
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
 msgstr "Nu s-a trimis nimic către Microsoft, iar parola dvs. nu este păstrată."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Nothing was sent to it. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator about its certificate."
+msgstr "Nu i s-a trimis nimic. Verificați serverul Sieve (răspunsuri automate) din setările contului sau întrebați administratorul serverului despre certificatul acestuia."
+
 #. interface
 #: crates/ui-egui/src/sending.rs
 #, fuzzy
@@ -13158,6 +13404,12 @@ msgstr "Întâlnire online"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Deocamdată, pe telefon se poate autentifica doar un cont Microsoft."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Only a comment may follow text: on its line."
+msgstr "După text: pe același rând poate urma doar un comentariu."
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -14811,7 +15063,7 @@ msgid "Reading shared mailboxes needs your permission: use Send/Receive"
 msgstr "Citirea cutiilor poștale partajate are nevoie de permisiunea dvs.: folosiți Trimitere/primire"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Reading the automatic replies stopped unexpectedly"
 msgstr "Citirea răspunsurilor automate s-a oprit neașteptat"
@@ -15463,6 +15715,12 @@ msgstr "Înlocuiți ce este deschis cu un fișier .mailcraft"
 #, fuzzy
 msgid "Replace with"
 msgstr "Înlocuire cu"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Replace with MailCraft's"
+msgstr "Înlocuiește cu cel al MailCraft"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
@@ -16610,7 +16868,7 @@ msgid "Send & Receive"
 msgstr "Trimitere și primire"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/sieve_replies.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Trimitere / primire"
@@ -17727,6 +17985,18 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Unul lângă altul"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Sieve scripts are only read from and written to the account's own mail server"
+msgstr "Scripturile Sieve sunt citite și scrise doar pe serverul de e-mail al contului"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sieve server (Automatic Replies)"
+msgstr "Server Sieve (răspunsuri automate)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17884,7 +18154,7 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "Conectați-vă încă o dată cu Microsoft ca MailCraft să poată citi dosarele pe care le țineți la Favorite în Outlook. Sunt doar citite, niciodată modificate, iar restul rămâne cum este."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
 msgstr "Conectați-vă întâi cu Trimitere/primire, apoi modificați răspunsurile automate."
@@ -19240,6 +19510,12 @@ msgid "The GNOME account is unavailable."
 msgstr "Contul GNOME este indisponibil."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The Sieve server is a host name, with a port after a colon if it isn't 4190"
+msgstr "Serverul Sieve este un nume de gazdă, cu un port după două puncte dacă nu este 4190"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
@@ -20011,6 +20287,12 @@ msgid "The incoming mail server isn't a host name (letters, digits, dots and das
 msgstr "Serverul de e-mail de intrare nu este un nume de gazdă (litere, cifre, puncte și cratime)"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server, port 4190"
+msgstr "Serverul de primire, portul 4190"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
@@ -20610,6 +20892,18 @@ msgstr "Aceeași pagină cere și permisiunea de a vă modifica persoanele de co
 msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
 msgstr "Aceeași pagină cere să citească și să trimită din cutiile poștale partajate la care aveți acces și să citească calendarele partajate cu dvs., ca MailCraft să nu mai fie nevoit să întrebe din nou."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script has too many parts to check."
+msgstr "Scriptul are prea multe părți pentru a fi verificat."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script is larger than {mb} MB."
+msgstr "Scriptul depășește {mb} MB."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -20795,6 +21089,18 @@ msgstr "Serverul nu a trimis mesajele. Încercați din nou peste câteva minute.
 #, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "Serverul nu a acceptat modificarea pentru {name}{why}: este din nou cum îl are serverul."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
+msgstr "Serverul nu v-a acceptat conectarea. Verificați parola contului în Setările contului."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The server doesn't have the extension {ext}."
+msgstr "Serverul nu are extensia {ext}."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -21700,6 +22006,18 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "Calendarul acestui cont nu poate fi interogat încă: Trimitere/primire îl conectează întâi."
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
+msgstr "Serverul acestui cont nu oferă scripturi Sieve (ManageSieve), așa că MailCraft nu poate păstra acolo răspunsuri automate."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
+msgstr "Serverul acestui cont nu acceptă răspunsuri automate de la MailCraft: nu oferă scripturi Sieve cu răspunsuri de concediu (ManageSieve)"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -21808,7 +22126,7 @@ msgid "This build can't reach the account's server."
 msgstr "Această versiune nu poate accesa serverul contului."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "This build can't reach the server to change automatic replies. Use the desktop app."
 msgstr "Această versiune nu poate accesa serverul pentru a modifica răspunsurile automate. Folosiți aplicația desktop."
@@ -21866,6 +22184,18 @@ msgstr "Cheia acestui certificat este de un tip pe care MailCraft nu îl folose�
 #, fuzzy
 msgid "This change is on this computer and goes to the server at the next Send/Receive."
 msgstr "Această modificare este pe acest computer și ajunge la server la următorul Trimitere/Primire."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This character has no meaning here."
+msgstr "Acest caracter nu are sens aici."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This comment has no */ to end it."
+msgstr "Acest comentariu nu are */ care să-l încheie."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22491,6 +22821,12 @@ msgstr[0] "Aceasta mută {n} programare, cea mai devreme cu oră la {when} și c
 msgstr[1] "Aceasta mută {n} programări, cea mai devreme cu oră la {when} și celelalte la fel de mult, în {to}."
 msgstr[2] "Aceasta mută {n} de programări, cea mai devreme cu oră la {when} și celelalte la fel de mult, în {to}."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This number is too large."
+msgstr "Acest număr este prea mare."
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -22576,6 +22912,18 @@ msgid "This series is still on its way to the account's server. Change one of it
 msgstr "Această serie este încă pe drum spre serverul contului. Modificați una dintre zilele ei după ce ajunge acolo (imediat)."
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server can't send them only during a time range."
+msgstr "Acest server nu le poate trimite doar într-un interval de timp."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
+msgstr "Acest server păstrează scripturi Sieve, dar acestea nu pot trimite răspunsuri automate (nu are extensia vacation)."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "This shared mailbox's account is gone"
@@ -22592,6 +22940,12 @@ msgstr "Contul acestei cutii poștale partajate nu mai există: eliminați cutia
 #, fuzzy
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Această semnătură are o imagine sau o aranjare proprie. Modificați-o pe computer."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This string has no closing quote."
+msgstr "Acestui șir îi lipsesc ghilimelele de închidere."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -22611,6 +22965,12 @@ msgstr "Acest sistem nu are un loc cunoscut de MailCraft pentru certificatele S/
 msgid "This task could not be read."
 msgstr "Această sarcină nu a putut fi citită."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This text: has no line with a lone dot to end it."
+msgstr "Acest text: nu are un rând cu un punct singur care să-l încheie."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
@@ -22624,10 +22984,22 @@ msgid "This was copied from another mailbox than the one open now"
 msgstr "Aceasta a fost copiată din altă cutie poștală decât cea deschisă acum"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This { has no } to close it."
+msgstr "Această { nu are } care să o închidă."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "This {what} is kept by the server of {who}. Changes made here are not sent back yet, so it can't be changed or deleted here."
 msgstr "Acest {what} este păstrat de serverul lui {who}. Modificările făcute aici nu sunt încă trimise înapoi, deci nu poate fi modificat sau șters aici."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This } has no { before it."
+msgstr "Această } nu are { înaintea ei."
 
 #. name
 #: crates/time/src/lib.rs
@@ -23010,7 +23382,7 @@ msgid "Try Signing In Again"
 msgstr "Încercați din nou conectarea"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Încercați din nou"
@@ -23158,6 +23530,24 @@ msgstr "Anulare {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Extins"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown command {name}."
+msgstr "Comandă necunoscută {name}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown comparator \"{name}\"."
+msgstr "Comparator necunoscut „{name}”."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown test {name}."
+msgstr "Test necunoscut {name}."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -23880,6 +24270,12 @@ msgid "When opened"
 msgstr "La deschidere"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "When you press OK, MailCraft's Sieve script on the server is replaced with these automatic replies."
+msgstr "Când apăsați OK, scriptul Sieve al MailCraft de pe server este înlocuit cu aceste răspunsuri automate."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -23926,6 +24322,12 @@ msgstr "Unde diferă, contactul păstrat are:"
 #, fuzzy
 msgid "Where this account's calendars and contacts are kept"
 msgstr "Unde sunt păstrate calendarele și contactele acestui cont"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Where your server keeps Sieve scripts (ManageSieve), if not on the incoming server at port 4190. Your sign-in is sent there."
+msgstr "Unde serverul dvs. păstrează scripturile Sieve (ManageSieve), dacă nu pe serverul de primire la portul 4190. Conectarea dvs. este trimisă acolo."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -24344,11 +24746,23 @@ msgstr "Lucrați offline. Dezactivați Lucru offline (Trimitere / primire) ca s�
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
+msgstr "Pe server rulează scriptul dvs. Sieve „{name}” în locul celui al MailCraft: aceste răspunsuri sunt păstrate acolo, dar nu sunt trimise cât timp rulează. MailCraft nu vă oprește niciodată scriptul."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
 msgid "Your automatic replies couldn't be read: {error}"
 msgstr "Răspunsurile automate nu au putut fi citite: {error}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your automatic replies were saved on the server, but another Sieve script of yours runs there, so they aren't sent"
+msgstr "Răspunsurile automate au fost salvate pe server, dar acolo rulează alt script Sieve al dvs., așa că nu sunt trimise"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Your automatic replies weren't changed"
 msgstr "Răspunsurile automate nu au fost modificate"
@@ -24773,6 +25187,12 @@ msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permi
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "o conectare Microsoft se folosește doar cu serverele de e-mail ale Microsoft: acest cont numește alt server"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a POP3 server"
+msgstr "un server POP3"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -25007,6 +25427,12 @@ msgstr "o regulă care așteaptă să ajungă pe server vine după cele de acolo
 msgid "a sender address has no e-mail address"
 msgstr "o adresă de expeditor nu conține o adresă de e-mail"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a server that encrypts from the first byte"
+msgstr "un server care criptează de la primul octet"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -25079,6 +25505,12 @@ msgstr "imaginile unei semnături sunt PNG, JPEG sau GIF (multe programe de e-ma
 msgid "a task needs a title"
 msgstr "o sarcină are nevoie de un titlu"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a web server"
+msgstr "un server web"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -25127,11 +25559,29 @@ msgstr "o semnătură HTML afișează imagini doar de la adresa lor web: elimina
 msgid "an HTML signature shows pictures from their web address: switch it to rich text to add one"
 msgstr "o semnătură HTML afișează imagini de la adresa lor web: treceți-o la text formatat ca să adăugați una"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an IMAP server"
+msgstr "un server IMAP"
+
 #. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
 msgstr "un certificat S/MIME este de încredere prin autoritatea sa de certificare și nu este marcat Verificat"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SMTP server"
+msgstr "un server SMTP"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SSH server"
+msgstr "un server SSH"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25360,6 +25810,12 @@ msgid "copy it to {folder} - {who}"
 msgstr "copiază în {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {at}: {reason}"
+msgstr "nu s-a putut stabili o conexiune securizată cu {at}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
@@ -25396,13 +25852,13 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "fiecare destinatar Cci primește un mesaj separat"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/sieve.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "introduceți o parolă pentru conectare"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a user name to sign in"
 msgstr "introduceți un nume de utilizator pentru conectare"
@@ -26063,7 +26519,7 @@ msgid "no account is kept in step through Microsoft Graph"
 msgstr "niciun cont nu este sincronizat prin Microsoft Graph"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "no account with id {account}"
 msgstr "nu există cont cu ID-ul {account}"
@@ -26344,6 +26800,12 @@ msgstr "necunoscut până la prima Trimitere/primire"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "netrimis: {why}. Trimite cu \"confirmed\": true pentru a-l trimite oricum, sau cu \"moveToBcc\": true pentru a muta mai întâi în Cci persoanele din afara organizației"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "nothing answers at {at} ({reason})"
+msgstr "nimic nu răspunde la {at} ({reason})"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -26590,6 +27052,12 @@ msgstr "adresa destinatarului conține {words}"
 msgid "replies can go to at most {n} addresses"
 msgstr "răspunsurile pot merge la cel mult {n} adrese"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "require goes before every other command."
+msgstr "require vine înaintea oricărei alte comenzi."
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -26786,6 +27254,18 @@ msgstr "unii destinatari Bcc au deja copia lor a acestui mesaj, deci nu poate fi
 msgid "someone@example.org or @example.org"
 msgstr "cineva@example.org sau @example.org"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server"
+msgstr "ceva răspunde la {at}, dar nu este un server ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server: it looks like {what}"
+msgstr "ceva răspunde la {at}, dar nu este un server ManageSieve: pare să fie {what}"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26960,6 +27440,12 @@ msgstr "cititorul fișierului .pst s-a oprit înainte de final"
 msgid "the Inbox of this account hasn't been read yet"
 msgstr "dosarul Mesaje primite al acestui cont nu a fost încă citit"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "the ManageSieve server at {at} doesn't offer STARTTLS"
+msgstr "serverul ManageSieve de la {at} nu oferă STARTTLS"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -26967,7 +27453,19 @@ msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "cheia OpenPGP este mai mare decât se păstrează o cheie publică"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
+msgstr "scriptul Sieve nu este text UTF-8, iar MailCraft nu îl poate modifica fără să-l altereze"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "ultimul răspuns al serverului Sieve nu a fost citit până la capăt, așa că nu se mai trimite nimic pe această conexiune"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no incoming server"
 msgstr "contul nu are server de intrare"
@@ -26991,7 +27489,7 @@ msgid "the account has no usable e-mail address to send from"
 msgstr "contul nu are o adresă de e-mail utilizabilă de la care să trimită"
 
 #. why a mail server couldn't be used
-#: crates/net/src/send.rs crates/net/src/sync.rs
+#: crates/net/src/send.rs crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no user name or e-mail address to sign in with"
 msgstr "contul nu are nume de utilizator sau adresă de e-mail cu care să se conecteze"
@@ -27039,7 +27537,7 @@ msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "atașamentele depășesc împreună {mb} MB: salvați-le într-un dosar"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the automatic replies haven't been read from the server yet: read them first, so that nothing of them is written over unseen"
 msgstr "răspunsurile automate nu au fost încă citite de pe server: citiți-le întâi, ca nimic din ele să nu fie suprascris fără să fie văzut"
@@ -27129,7 +27627,7 @@ msgid "the check stopped unexpectedly"
 msgstr "verificarea s-a oprit neașteptat"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the command was refused"
 msgstr "comanda a fost refuzată"
@@ -27201,7 +27699,7 @@ msgid "the end is before the start"
 msgstr "sfârșitul este înainte de început"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the end of the time range must be after its start"
 msgstr "sfârșitul intervalului de timp trebuie să fie după început"
@@ -27390,6 +27888,12 @@ msgstr "lista nu este afișată în grupuri"
 #, fuzzy
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
 msgstr "lista arată dosarul fiecărui cont: deschideți dosarul unui singur cont sau numiți dosarul"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "the mail server doesn't know your contacts: replies outside the organisation go to nobody or to everybody"
+msgstr "serverul de e-mail nu vă cunoaște contactele: răspunsurile din afara organizației merg la nimeni sau la toată lumea"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -27601,6 +28105,12 @@ msgstr "rezultatul {why}"
 msgid "the same calendar item is named twice; nothing was changed"
 msgstr "același element de calendar este numit de două ori; nu s-a schimbat nimic"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the script is larger than the {kb} KB MailCraft sends"
+msgstr "scriptul depășește cei {kb} KB pe care îi trimite MailCraft"
+
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
@@ -27674,19 +28184,19 @@ msgid "the server answered {status}"
 msgstr "serverul a răspuns {status}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server asked for more than a sign-in has"
 msgstr "serverul a cerut mai mult decât conține o conectare"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and access token"
 msgstr "serverul a cerut mai mult decât un nume de utilizator și un token de acces"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and password"
 msgstr "serverul a cerut mai mult decât un nume de utilizator și o parolă"
@@ -27782,16 +28292,34 @@ msgid "the server didn't end IDLE properly"
 msgstr "serverul nu a încheiat corect IDLE"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't greet like a ManageSieve server"
+msgstr "serverul nu a salutat ca un server ManageSieve"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server didn't greet like an IMAP server"
 msgstr "serverul nu a salutat ca un server IMAP"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't send the script"
+msgstr "serverul nu a trimis scriptul"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "serverul nu l-a acceptat ({why})"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server didn't take your sign-in."
+msgstr "serverul nu v-a acceptat conectarea."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27811,6 +28339,12 @@ msgstr "serverul nu permite modificarea acestei reguli"
 msgid "the server doesn't offer STARTTLS"
 msgstr "serverul nu oferă STARTTLS"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "serverul nu oferă scripturi Sieve (ManageSieve)."
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -27824,22 +28358,28 @@ msgid "the server ended the command early"
 msgstr "serverul a încheiat comanda prea devreme"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/status.rs
+#: crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session"
 msgstr "serverul a încheiat sesiunea"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session: {reason}"
 msgstr "serverul a încheiat sesiunea: {reason}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "serverul a salutat cu un refuz: {reason}"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr "serverul are mai multe scripturi Sieve decât citește MailCraft ({n})"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27860,13 +28400,19 @@ msgid "the server keeps this folder: it can't be renamed, moved or deleted"
 msgstr "serverul păstrează acest dosar: nu poate fi redenumit, mutat sau șters"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server listed a Sieve script whose name MailCraft can't use"
+msgstr "serverul a listat un script Sieve al cărui nume MailCraft nu îl poate folosi"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with a password"
 msgstr "serverul nu oferă nicio metodă de conectare cu parolă"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "serverul nu oferă nicio metodă de conectare cu token de acces"
@@ -27908,6 +28454,12 @@ msgid "the server said: {reason}"
 msgstr "serverul a spus: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server sent MailCraft to another server for the Sieve scripts, which it doesn't follow"
+msgstr "serverul a trimis MailCraft la alt server pentru scripturile Sieve, iar MailCraft nu urmează trimiterea"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server sent a line longer than {kb} KB"
@@ -27920,7 +28472,7 @@ msgid "the server sent a web page instead of a picture"
 msgstr "serverul a trimis o pagină web în loc de imagine"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server sent data before the secure connection started"
 msgstr "serverul a trimis date înainte să înceapă conexiunea securizată"
@@ -27938,7 +28490,13 @@ msgid "the server sent nothing"
 msgstr "serverul nu a trimis nimic"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/managesieve/parse.rs
+#, fuzzy
+msgid "the server sent something that isn't a ManageSieve response"
+msgstr "serverul a trimis ceva ce nu este un răspuns ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server sent too many responses to one command"
 msgstr "serverul a trimis prea multe răspunsuri la o singură comandă"
@@ -27956,7 +28514,7 @@ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailC
 msgstr "serverul a trimis {claimed} octeți dintr-o bucată, mai mult decât cei {mb} MB acceptați de MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/proto/src/line.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "serverul a trimis {n} octeți dintr-o bucată, mai mult decât acceptă MailCraft"
@@ -27986,6 +28544,12 @@ msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
 msgstr "serverul nu a trimis „{subject}” complet, deci nu poate fi imprimat"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server's answer to one command is too long"
+msgstr "răspunsul serverului la o comandă este prea lung"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server's answer was longer than {kb} KB"
@@ -27998,7 +28562,7 @@ msgid "the server's reply has too many lines"
 msgstr "răspunsul serverului are prea multe rânduri"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response has too many parts"
 msgstr "răspunsul serverului are prea multe părți"
@@ -28010,7 +28574,7 @@ msgid "the server's response is nested too deeply"
 msgstr "răspunsul serverului este imbricat prea adânc"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response is too long"
 msgstr "răspunsul serverului este prea lung"
@@ -28094,13 +28658,13 @@ msgid "the user name or access token is too long to be sent"
 msgstr "numele de utilizator sau tokenul de acces este prea lung pentru a fi trimis"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the user name or password has a character that can't be sent"
 msgstr "numele de utilizator sau parola conține un caracter care nu poate fi trimis"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the user name or password is too long"
 msgstr "numele de utilizator sau parola este prea lungă"
@@ -28410,6 +28974,12 @@ msgstr "acest fișier conține o cheie privată, care nu se importă ca cheie pu
 #, fuzzy
 msgid "this isn't a .pst file"
 msgstr "acesta nu este un fișier .pst"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "this mail server can't send automatic replies only during a time range (its Sieve scripts have no date tests)"
+msgstr "acest server de e-mail nu poate trimite răspunsuri automate doar într-un interval de timp (scripturile sale Sieve nu au teste de dată)"
 
 #. name
 #: crates/model/src/sync.rs
@@ -28892,6 +29462,18 @@ msgstr "{address}: {error}. Vedeți Fișier › Informații."
 msgid "{answer}: more ways to answer"
 msgstr "{answer}: alte moduri de a răspunde"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} closed the connection without a word"
+msgstr "{at} a închis conexiunea fără niciun cuvânt"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} expects an encrypted connection from the start, which ManageSieve doesn't use"
+msgstr "{at} așteaptă o conexiune criptată de la început, pe care ManageSieve nu o folosește"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -29090,6 +29672,12 @@ msgstr "{line} · nu au putut fi citite la ultima rulare: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · certificatul serverului are nevoie de decizia dvs."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "{line} · your Sieve script \"{name}\" runs instead"
+msgstr "{line} · în schimb rulează scriptul dvs. Sieve „{name}”"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -29214,6 +29802,12 @@ msgid "{name} has declined this meeting."
 msgstr "{name} a refuzat această întâlnire."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has no :{tag}."
+msgstr "{name} nu are :{tag}."
+
+#. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
@@ -29262,16 +29856,34 @@ msgid "{name} has tentatively accepted this meeting."
 msgstr "{name} a acceptat provizoriu această întâlnire."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has too many arguments."
+msgstr "{name} are prea multe argumente."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "{name} is a JMAP account, and this version doesn't send and receive with one yet"
 msgstr "{name} este un cont JMAP, iar această versiune nu trimite și nu primește încă prin el"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a command; a test belongs here."
+msgstr "{name} este o comandă; aici trebuie un test."
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} este o cutie poștală partajată al cărei cont nu mai există: eliminați-o și adăugați-o din nou"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a test; a command belongs here."
+msgstr "{name} este un test; aici trebuie o comandă."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -29302,6 +29914,12 @@ msgstr "{name} rămâne pe acest computer: {folder} nu mai este pe server, iar m
 #, fuzzy
 msgid "{name} is larger than {mb} MB"
 msgstr "{name} este mai mare de {mb} MB"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is missing an argument."
+msgstr "Lui {name} îi lipsește un argument."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
@@ -29399,6 +30017,54 @@ msgstr "{name} nu este sincronizat prin Microsoft Graph"
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name} nu își așteaptă rândul într-o Trimitere/primire"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a block in braces."
+msgstr "{name} necesită un bloc între acolade."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a list of tests in brackets."
+msgstr "{name} necesită o listă de teste între paranteze."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a number here."
+msgstr "{name} necesită aici un număr."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string here."
+msgstr "{name} necesită aici un șir."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string or a list here."
+msgstr "{name} necesită aici un șir sau o listă."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a test."
+msgstr "{name} necesită un test."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs one of {tags}."
+msgstr "{name} necesită unul dintre {tags}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs require \"{ext}\"."
+msgstr "{name} necesită require „{ext}”."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -29441,6 +30107,24 @@ msgstr "{name} v-a partajat un calendar. Este în lista dvs. de calendare."
 msgid "{name} stays at the top of its account's folders"
 msgstr "{name} rămâne în partea de sus a folderelor contului"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no block; end it with a semicolon."
+msgstr "{name} nu primește bloc; încheiați-l cu punct și virgulă."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no test."
+msgstr "{name} nu primește test."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes one test, not a list."
+msgstr "{name} primește un singur test, nu o listă."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -29464,6 +30148,12 @@ msgstr "{name} nu a fost atașat: această aplicație nu poate citi fișierul."
 #, fuzzy
 msgid "{name} was not attached: the files on a message can be 50 MB together."
 msgstr "{name} nu a fost atașat: fișierele unui mesaj pot avea împreună 50 MB."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} without an if before it."
+msgstr "{name} fără un if înainte."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -31080,27 +31770,20 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
-#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
-#~ msgstr "Dezactivat: la fiecare deschidere a unui mesaj, imaginile lui sunt descărcate din nou, iar serverul lor vede fiecare deschidere."
-
-#, fuzzy
-#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
-#~ msgstr "Când este dezactivată, o imagine de pe web este ținută doar în memorie cât timp este afișată și nu se scrie nimic pe discul acestui computer. Aceeași imagine este apoi descărcată din nou la fiecare deschidere a mesajului, deci serverul ei află de fiecare deschidere, nu doar de prima. Imaginile deja păstrate rămân până le ștergeți."
+#~ msgid "New rule"
+#~ msgstr "Regulă nouă"
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "Semnăturile se păstrează pe acest computer. Nu pot fi sincronizate cu Outlook: pe alt dispozitiv configurați-le acolo sau lipiți una din Outlook pe web (Setări › Semnături)."
-
-#~ msgid "New rule"
-#~ msgstr "Regulă nouă"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
 #~ msgstr "acest cont nu trimite mesaje de aici, deci mesajele sale nu pot fi semnate digital: dezactivați Semnare"
 
 #, fuzzy
-#~ msgid "The setting couldn't be changed."
-#~ msgstr "Setarea nu a putut fi modificată."
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Răspunsurile automate se păstrează pe serverul de e-mail, iar MailCraft le poate seta deocamdată doar pentru conturile care se conectează cu Microsoft: IMAP nu are o metodă standard pentru ele (răspunsurile de concediu Sieve pot veni mai târziu)"
 
 #, fuzzy
 #~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
