@@ -121,7 +121,8 @@ impl<S: Read + Write> Smtp<S> {
         Ok(self.wire.into_inner())
     }
 
-    /// AUTH PLAIN when offered, else AUTH LOGIN. 535 and friends → `ProtoError::Auth`.
+    /// AUTH PLAIN when offered, else AUTH LOGIN. 535 and friends → `ProtoError::Auth`; a
+    /// temporary 4xx → `ProtoError::Rejected`.
     pub fn auth(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
@@ -161,7 +162,8 @@ impl<S: Read + Write> Smtp<S> {
     }
 
     /// AUTH XOAUTH2: an OAuth access token in place of a password. A server that doesn't offer
-    /// it isn't shown the token. 535 and friends → `ProtoError::Auth`.
+    /// it isn't shown the token. 535 and friends → `ProtoError::Auth`; a temporary 4xx →
+    /// `ProtoError::Rejected`.
     pub fn auth_xoauth2(&mut self, user: &str, token: &str) -> Result<(), ProtoError> {
         let payload = xoauth2(user, token)?;
         if !self.ext.auth_xoauth2 {
@@ -316,9 +318,12 @@ impl<S: Read + Write> Smtp<S> {
         if matches!(reply.class(), 4 | 5) { ProtoError::Rejected(text.into()) } else { ProtoError::Protocol(text.into()) }
     }
 
+    /// A refused sign-in. Only a permanent refusal (5xx) is `Auth`, a sign-in to ask for again;
+    /// a 4xx ("454 4.7.0 Temporary authentication failure") is temporary and stays `Rejected`,
+    /// so that a good saved password isn't forgotten over it (RFC 4954 §6).
     fn sign_in_failed(&mut self, reply: &Reply) -> ProtoError {
         match self.refused(reply) {
-            ProtoError::Rejected(text) => ProtoError::Auth(text),
+            ProtoError::Rejected(text) if reply.class() == 5 => ProtoError::Auth(text),
             other => other,
         }
     }
