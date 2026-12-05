@@ -304,6 +304,20 @@ pub struct ViewState {
     pub sort_descending: bool,
     /// Show messages grouped into conversations.
     pub conversations: bool,
+    /// Show messages aggregated per correspondent in a chat-like view (#1907).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub contact_conversations: bool,
+    /// In contact-based conversation view, aggregate across all accounts rather than only the
+    /// account of the folder in view (#1907).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub contact_all_accounts: bool,
+    /// Selected correspondent canonical key in contact-based conversation view (#1907).
+    /// Never persisted to settings so no email addresses are written there.
+    #[serde(skip)]
+    pub selected_correspondent: Option<String>,
+    /// Explicit account override for the selected correspondent. An ordinary list selection follows the current view.
+    #[serde(skip)]
+    pub selected_correspondent_all_accounts: Option<bool>,
     /// The conversations opened in the list (#503), each by its account and its key
     /// ([`Session::threads`], #795): their messages are listed under their rows. Another folder, tab
     /// or search starts with all of them closed. Not kept with the view's settings, which would
@@ -392,6 +406,10 @@ impl Default for ViewState {
             sort: SortBy::Date,
             sort_descending: true,
             conversations: false,
+            contact_conversations: false,
+            contact_all_accounts: false,
+            selected_correspondent: None,
+            selected_correspondent_all_accounts: None,
             open: Vec::new(),
             filter: Filter::All,
             gmail: None,
@@ -621,6 +639,42 @@ impl Stays {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct ContactDecisions {
+    attempt: u64,
+    complete: bool,
+    pub(crate) answers: HashMap<Id, Option<bool>>,
+}
+
+/// A correspondent search result and the number of messages it could not verify.
+pub type CountedSearch<T> = (Arc<T>, usize);
+pub type CorrespondentTimeline = (Option<crate::correspondents::CorrespondentSummary>, Vec<Id>);
+
+/// A few active queries (including unread and search) share immutable results across redraws.
+#[derive(Default)]
+struct QueryCache<T>(std::sync::Mutex<Vec<(String, Arc<T>)>>);
+
+impl<T> QueryCache<T> {
+    fn get(&self, key: String, build: impl FnOnce() -> T) -> Arc<T> {
+        self.update(key, |_| true, |_| build())
+    }
+
+    fn update(&self, key: String, fresh: impl FnOnce(&T) -> bool, build: impl FnOnce(Option<&T>) -> T) -> Arc<T> {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = entries.iter().position(|(stored, _)| *stored == key);
+        if let Some((_, result)) = previous.and_then(|i| entries.get(i))
+            && fresh(result)
+        {
+            return Arc::clone(result);
+        }
+        let previous = previous.map(|i| entries.remove(i).1);
+        let result = Arc::new(build(previous.as_deref()));
+        entries.insert(0, (key, Arc::clone(&result)));
+        entries.truncate(6);
+        result
+    }
+}
+
 /// The message list last built ([`Session::rows`]).
 struct ListCache {
     key: String,
@@ -672,7 +726,7 @@ impl Selection {
     }
 
     /// No message selected, and nothing kept for one.
-    pub(crate) fn clear_messages(&mut self) {
+    pub fn clear_messages(&mut self) {
         self.messages.clear();
         self.focus_row = None;
         self.anchor_row = None;
@@ -1317,8 +1371,7 @@ pub(crate) struct Undo {
     pub(crate) touched: crate::undo::Touched,
     sel: Selection,
     folder: Id,
-    /// Whether the step changed mail (a message, a folder), and not only tasks, the calendar or
-    /// the like: only then does undoing it select again what it had selected (#485).
+    /// Changes to messages or folders restore the message view (#485).
     mail: bool,
 }
 
@@ -1484,6 +1537,13 @@ pub struct Session {
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
+    /// Cached word-index + disk phrase results for correspondent searches, keyed by mailbox
+    /// revision, date context, word-index completion, scope tag, and query string (#1907).
+    correspondent_lists: QueryCache<CountedSearch<Vec<crate::correspondents::CorrespondentSummary>>>,
+    correspondent_timelines: QueryCache<CountedSearch<CorrespondentTimeline>>,
+    correspondent_search_cache: QueryCache<ContactDecisions>,
+    correspondent_attempt: u64,
+    correspondent_frame: std::sync::Mutex<Option<(mailcraft_time::Stopwatch, u64)>>,
     /// How many times the list was built ([`Session::list_builds`]).
     list_builds: u64,
     /// The message a selection just opened, to be marked read once the command that selected it
@@ -1808,6 +1868,11 @@ impl Session {
             counts_cache: None,
             conversation_cache: None,
             threads_cache: Default::default(),
+            correspondent_lists: QueryCache::default(),
+            correspondent_timelines: QueryCache::default(),
+            correspondent_search_cache: QueryCache::default(),
+            correspondent_attempt: 0,
+            correspondent_frame: Default::default(),
             list_builds: 0,
             opened: None,
             sender_checks: Default::default(),
@@ -2617,10 +2682,14 @@ impl Session {
 
     /// What the message list is built from, but for the content brought into memory or let go of.
     fn list_state(&self) -> String {
+        self.list_state_on(self.today())
+    }
+
+    fn list_state_on(&self, today: Date) -> String {
         format!(
             "{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{}",
             self.rev,
-            self.today().to_days(),
+            today.to_days(),
             // `received:"last week"` is other days for another first day of the week, and
             // `received:today` other messages in another zone on the same date (#329).
             self.prefs.week_start.index(),
@@ -2645,7 +2714,11 @@ impl Session {
 
     /// The key the message list is kept under ([`Session::rows`]).
     fn list_key(&self) -> String {
-        format!("{}|{}", self.loads, self.shown_key())
+        self.list_key_on(self.today())
+    }
+
+    fn list_key_on(&self, today: Date) -> String {
+        format!("{}|{}", self.loads, self.shown_key_on(today))
     }
 
     /// [`Session::list_key`] but for the content brought into memory or let go of. Which
@@ -2653,10 +2726,14 @@ impl Session {
     /// list lists what was found again, without searching again. They are in it by a hash: up to
     /// 1,000 subjects, on every call.
     fn shown_key(&self) -> String {
+        self.shown_key_on(self.today())
+    }
+
+    fn shown_key_on(&self, today: Date) -> String {
         use std::hash::{Hash, Hasher};
         let mut open = std::hash::DefaultHasher::new();
         self.view.open.hash(&mut open);
-        format!("{}|{}:{:x}", self.list_state(), self.view.open.len(), open.finish())
+        format!("{}|{}:{:x}", self.list_state_on(today), self.view.open.len(), open.finish())
     }
 
     /// Keep the word index of the mailbox file ([`crate::words`]) while [`Session::index_words`]
@@ -2697,20 +2774,31 @@ impl Session {
     /// counts it when it can't either.
     #[cfg(not(target_arch = "wasm32"))]
     fn search_words(&self, budget: &mut mailcraft_model::shown::ShownBudget<'_>) -> (std::collections::HashMap<Id, bool>, usize) {
+        let (decided, unknown) = self.search_words_for(&self.search_query(), crate::list::in_view(self), budget);
+        (decided, unknown.len())
+    }
+
+    /// Answer `query` from the word index (plus bounded disk phrase checks) for messages
+    /// admitted by `in_scope`, within `budget`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn search_words_for(
+        &self,
+        query: &mailcraft_model::search::Query,
+        in_scope: impl Fn(&Message) -> bool,
+        budget: &mut mailcraft_model::shown::ShownBudget<'_>,
+    ) -> (std::collections::HashMap<Id, bool>, HashSet<Id>) {
         use std::cell::Cell;
         let mut decided = std::collections::HashMap::new();
-        let query = self.search_query();
-        let Some(words) = self.words.as_ref().filter(|_| !query.is_empty()) else { return (decided, 0) };
+        let Some(words) = self.words.as_ref().filter(|_| !query.is_empty()) else { return (decided, HashSet::new()) };
         let mut verify: Vec<Id> = Vec::new();
         {
             let guard = words.lock();
-            let Some(index) = guard.as_ref() else { return (decided, 0) };
+            let Some(index) = guard.as_ref() else { return (decided, HashSet::new()) };
             let sets: Vec<Option<crate::words::Bits>> =
                 (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
-            let in_view = crate::list::in_view(self);
             for m in self.mailbox.messages.values() {
                 let Some(slot) = index.slot_of(m.id) else { continue };
-                if !in_view(m) {
+                if !in_scope(m) {
                     continue;
                 }
                 let text_on_disk = crate::words::body_on_disk(m);
@@ -2739,7 +2827,12 @@ impl Session {
                         }
                         None
                     },
-                    || m.shown_within(budget).map(|shown| shown.text),
+                    || {
+                        if (budget.out_of_time)() {
+                            return None;
+                        }
+                        m.shown_within(budget).map(|shown| shown.text)
+                    },
                 );
                 // Said to be there before it was looked at: the whole query is looked at on
                 // the text as it is (a phrase that is there may make a `-` term fail).
@@ -2750,21 +2843,157 @@ impl Session {
                 }
             }
         }
-        let mut unread = 0;
+        let mut unread = HashSet::new();
         for id in verify {
             // (Within the search's budget too: what the pane shows of it is worked out to look.)
-            let hit = if (budget.out_of_time)() {
-                None
-            } else {
-                match self.loaded_message_where(id, |_| false) {
-                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, || m.shown_within(budget).map(|shown| shown.text)),
-                    Err(_) => Some(false),
-                }
-            };
-            unread += usize::from(hit.is_none());
+            let hit =
+                self.mailbox.message(id).and_then(|m| query.matches_within(m, |at| self.offset_at(at), |_| None, || self.search_body(m, budget)));
+            if hit.is_none() {
+                unread.insert(id);
+            }
             decided.insert(id, hit.unwrap_or(false));
         }
         (decided, unread)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn search_words_for(
+        &self,
+        _: &mailcraft_model::search::Query,
+        _: impl Fn(&Message) -> bool,
+        _: &mut mailcraft_model::shown::ShownBudget<'_>,
+    ) -> (std::collections::HashMap<Id, bool>, HashSet<Id>) {
+        (std::collections::HashMap::new(), HashSet::new())
+    }
+
+    /// Folder-scoped correspondent rows for the current rendering state.
+    pub fn correspondent_rows(&self, all: bool, filter: Filter, query: &str) -> Arc<Vec<crate::correspondents::CorrespondentSummary>> {
+        Arc::clone(&self.correspondent_rows_counted(all, filter, query).0)
+    }
+
+    pub fn correspondent_rows_counted(
+        &self,
+        all: bool,
+        filter: Filter,
+        query: &str,
+    ) -> Arc<CountedSearch<Vec<crate::correspondents::CorrespondentSummary>>> {
+        let today = self.today();
+        let key = format!("{}|{all}|{filter:?}|{query:?}", self.correspondent_key_on(today));
+        self.correspondent_lists.get(key, || {
+            let (rows, unread) = crate::correspondents::summaries_counted(self, all, filter, query, today);
+            (Arc::new(rows), unread)
+        })
+    }
+
+    /// Cross-folder timeline for the current rendering state.
+    pub fn correspondent_timeline(
+        &self,
+        contact: &str,
+        all: bool,
+        filter: Filter,
+        query: &str,
+    ) -> Arc<(Option<crate::correspondents::CorrespondentSummary>, Vec<Id>)> {
+        Arc::clone(&self.correspondent_timeline_counted(contact, all, filter, query).0)
+    }
+
+    pub fn correspondent_timeline_counted(&self, contact: &str, all: bool, filter: Filter, query: &str) -> Arc<CountedSearch<CorrespondentTimeline>> {
+        let today = self.today();
+        let key = format!("{}|{contact:?}|{all}|{filter:?}|{query:?}", self.correspondent_key_on(today));
+        self.correspondent_timelines.get(key, || {
+            let (timeline, unread) = crate::correspondents::messages_for_counted(self, contact, all, filter, query, today);
+            (Arc::new(timeline), unread)
+        })
+    }
+
+    fn correspondent_key_on(&self, today: Date) -> String {
+        format!("{}|{}|{:?}|{:?}", self.list_key_on(today), self.search_work, self.search_time, std::mem::discriminant(&self.word_index()))
+    }
+
+    /// Share one allowance across every correspondent query drawn in a window update.
+    pub fn set_correspondent_frame(&mut self, active: bool) {
+        *self.correspondent_frame.get_mut().unwrap_or_else(|e| e.into_inner()) =
+            active.then(|| (mailcraft_time::Stopwatch::start(), self.search_work));
+    }
+
+    fn search_body<'a>(&self, m: &'a Message, budget: &mut mailcraft_model::shown::ShownBudget<'_>) -> Option<std::borrow::Cow<'a, str>> {
+        if m.unfetched || (budget.out_of_time)() || m.kept.as_ref().is_some_and(|kept| kept.failed) {
+            return None;
+        }
+        if let Some(kept) = m.kept.as_ref().filter(|_| m.body_is_kept()) {
+            let bytes = [
+                kept.text.filter(|_| m.body.text.is_empty()),
+                kept.html.filter(|_| m.body.html.is_none()),
+                kept.hidden.filter(|_| m.hidden_text.is_empty()),
+            ]
+            .into_iter()
+            .flatten()
+            .fold(0u64, |total, part| total.saturating_add(part.len));
+            budget.work = budget.work.checked_sub(bytes)?;
+            let loaded = self.loaded_message_where(m.id, |_| false).ok()?;
+            return loaded.shown_within(budget).map(|shown| std::borrow::Cow::Owned(shown.text.into_owned()));
+        }
+        m.shown_within(budget).map(|shown| shown.text)
+    }
+
+    /// Start a fresh search when the owner asks to retry a partial result.
+    pub fn retry_correspondent_search(&mut self) {
+        self.correspondent_attempt = self.correspondent_attempt.wrapping_add(1);
+        self.correspondent_lists = QueryCache::default();
+        self.correspondent_timelines = QueryCache::default();
+    }
+
+    pub(crate) fn cached_search_words_for(
+        &self,
+        query: &mailcraft_model::search::Query,
+        raw_query: &str,
+        today: Date,
+        scope_tag: (u64, Option<&str>),
+        in_scope: impl Fn(&Message) -> bool,
+    ) -> Arc<ContactDecisions> {
+        let key = format!("{}|{scope_tag:?}|{raw_query:?}", self.correspondent_key_on(today));
+        self.correspondent_search_cache.update(
+            key,
+            |old| old.complete || old.attempt == self.correspondent_attempt,
+            |old| {
+                let mut frame = self.correspondent_frame.lock().unwrap_or_else(|e| e.into_inner());
+                let started = mailcraft_time::Stopwatch::start();
+                let clock = frame.as_ref().map_or(&started, |f| &f.0);
+                let out_of_time = || clock.so_far() >= self.search_time;
+                let work = frame.as_ref().map_or(self.search_work, |f| f.1.min(self.search_work));
+                let mut budget = mailcraft_model::shown::ShownBudget { work, out_of_time: &out_of_time };
+                let previous = |id| old.and_then(|old| old.answers.get(&id)).copied().flatten();
+                let (indexed, unread) = self.search_words_for(
+                    query,
+                    |m| in_scope(m) && !m.unfetched && !m.kept.as_ref().is_some_and(|k| k.failed) && previous(m.id).is_none(),
+                    &mut budget,
+                );
+                let answers: HashMap<_, _> = self
+                    .mailbox
+                    .messages
+                    .values()
+                    .filter(|m| in_scope(m))
+                    .map(|m| {
+                        let answer = if let Some(hit) = previous(m.id) {
+                            Some(hit)
+                        } else if crate::correspondents::envelope_match(m, query, raw_query.trim()) {
+                            Some(true)
+                        } else if unread.contains(&m.id) {
+                            None
+                        } else if let Some(hit) = indexed.get(&m.id) {
+                            Some(*hit)
+                        } else {
+                            query.matches_within(m, |at| self.offset_at(at), |_| None, || self.search_body(m, &mut budget))
+                        };
+                        (m.id, answer)
+                    })
+                    .collect();
+                let remaining = budget.work;
+                if let Some(frame) = frame.as_mut() {
+                    frame.1 = remaining;
+                }
+                ContactDecisions { attempt: self.correspondent_attempt, complete: answers.values().all(Option::is_some), answers }
+            },
+        )
     }
 
     /// How far the word index a search answers from has got.
@@ -3665,6 +3894,22 @@ impl Session {
     /// its open conversation there (#503): one gone, taken elsewhere by a run, or left in a folder
     /// the view has left, is let go of.
     fn select_in_view(&mut self) {
+        if self.view.contact_conversations
+            && let Some(key) = self.view.selected_correspondent.as_deref()
+        {
+            if self.sel.messages.is_empty() {
+                return;
+            }
+            let all_accounts = self.view.selected_correspondent_all_accounts.unwrap_or_else(|| crate::correspondents::default_all_accounts(self));
+            let timeline = self.correspondent_timeline(key, all_accounts, Filter::All, "");
+            if self.sel.messages.len() == 1 {
+                self.sel.messages.retain(|id| timeline.1.contains(id));
+            } else {
+                let allowed: HashSet<Id> = timeline.1.iter().copied().collect();
+                self.sel.messages.retain(|id| allowed.contains(id));
+            }
+            return;
+        }
         let outside: HashSet<Id> = {
             let in_view = crate::list::in_view(self);
             self.sel.messages.iter().copied().filter(|id| !self.mailbox.message(*id).is_some_and(&in_view)).collect()
@@ -3764,7 +4009,10 @@ impl Session {
     /// this before it makes a heading a switch, so that a heading never takes a click the engine
     /// would refuse.
     pub fn groups_collapse(&self) -> bool {
-        self.prefs.show_groups && self.view.sort != crate::SortBy::Categories && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+        !self.view.contact_conversations
+            && self.prefs.show_groups
+            && self.view.sort != crate::SortBy::Categories
+            && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
     }
 
     /// The groups kept collapsed have changed, so the list is built again at once (#929).
@@ -4255,6 +4503,11 @@ impl Session {
         self.view.search.clear();
         // Another mailbox starts with every conversation closed, though its folder has the same id.
         self.view.open.clear();
+        self.view.selected_correspondent = None;
+        self.view.selected_correspondent_all_accounts = None;
+        self.correspondent_lists = QueryCache::default();
+        self.correspondent_timelines = QueryCache::default();
+        self.correspondent_search_cache = QueryCache::default();
         // An account's id means another account there, or none.
         self.view.task_account = AccountChoice::All;
         self.view.people_account = AccountChoice::All;
@@ -4557,15 +4810,21 @@ impl Session {
         self.rev += 1;
         self.restored = self.restored.wrapping_add(1);
         self.dirty = true;
+        if !mail {
+            // A step that changed no mail keeps the current message selection (#485).
+            self.sel.messages_of(&cur.sel);
+        }
+        if self.view.selected_correspondent.is_some() && cur.mailbox.correspondent_aliases != self.mailbox.correspondent_aliases {
+            crate::correspondents::reconcile_alias_selection(self);
+        }
         if mail {
             self.view.folder = u.folder;
-            // What it selects again is in the list (#485), in its folder when that isn't the one in
-            // view, and in sight: a step taken back is asked for from outside the list (#929).
-            self.show_selected(true);
-        } else {
-            // A step that changed no mail (a task, an appointment) leaves the message list as it
-            // is, and what is selected in it (#485).
-            self.sel.messages_of(&cur.sel);
+            if self.view.contact_conversations && self.view.selected_correspondent.is_some() {
+                // A timeline can show a message from another folder or account.
+                self.select_in_view();
+            } else {
+                self.show_selected(true);
+            }
         }
         // The contact selected again is shown in People's list (#631): a New Contact that moved
         // the list to this computer, undone, has it back on the account it showed.

@@ -812,6 +812,28 @@ mod answered {
         }
     }
 
+    #[test]
+    fn an_indexed_phrase_obeys_the_deadline_on_disk_and_in_memory() {
+        let tmp = Temp::new("phrase-deadline");
+        let path = mailbox(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        let id = s.mailbox.messages.values().find(|m| m.subject == "Picnic").unwrap().id;
+        let query = r#"body:"meeting notes""#;
+        for in_memory in [false, true] {
+            if in_memory {
+                s.load_message(id).unwrap();
+            }
+            s.search_time = Duration::ZERO;
+            let partial = s.correspondent_rows_counted(true, crate::Filter::All, query);
+            assert!(partial.1 > 0, "a phrase still needs its body checked");
+            s.search_time = Duration::MAX;
+            let confirmed = s.correspondent_rows_counted(true, crate::Filter::All, query);
+            assert_eq!(confirmed.1, 0);
+            assert!(!confirmed.0.is_empty());
+        }
+    }
+
     /// Searching with a complete index reads no body into memory, and says nothing was left
     /// unsearched; while it is built, what it hasn't got is searched as before.
     #[test]

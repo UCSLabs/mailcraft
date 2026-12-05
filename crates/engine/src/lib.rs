@@ -31,6 +31,9 @@ pub mod cmd;
 pub mod columns;
 pub mod composing;
 mod conversations;
+pub mod correspondents;
+#[cfg(test)]
+mod correspondents_tests;
 pub mod counts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
@@ -147,7 +150,10 @@ impl CmdError {
 
 impl From<mailcraft_model::ModelError> for CmdError {
     fn from(e: mailcraft_model::ModelError) -> Self {
-        CmdError::Failed(e.to_string())
+        match e {
+            mailcraft_model::ModelError::Said(t) => CmdError::Said(t),
+            other => CmdError::Failed(other.to_string()),
+        }
     }
 }
 

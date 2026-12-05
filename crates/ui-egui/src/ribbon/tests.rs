@@ -253,7 +253,7 @@ fn the_mail_row_is_in_order() {
 /// sorting and preview, which mean nothing there; Mail › View keeps those and has no views.
 #[test]
 fn the_calendar_view_tab_has_its_views() {
-    let mail_only = ["view.conversations", "preview", "arrangeBy", "view.reverseSort"];
+    let mail_only = ["view.conversations", "view.contactConversations", "preview", "arrangeBy", "view.reverseSort"];
     let views = ["view.day", "view.workWeek", "view.week", "view.month"];
     let checked_view =
         |a: &MailApp| -> Vec<&str> { describe(a).items().filter(|item| views.contains(&item.key) && item.checked).map(|item| item.key).collect() };

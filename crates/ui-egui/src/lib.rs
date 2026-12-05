@@ -90,6 +90,7 @@ pub mod calendar_view;
 pub mod category_sync;
 #[cfg(test)]
 mod category_sync_tests;
+pub mod chat_view;
 pub mod check_names;
 #[cfg(test)]
 mod check_names_tests;
@@ -103,6 +104,9 @@ mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
+pub mod contact_view;
+#[cfg(test)]
+mod contact_view_tests;
 pub mod control;
 pub mod credits;
 pub mod data_removal;
@@ -2316,6 +2320,8 @@ pub struct MailApp {
     pub(crate) resolving: Option<check_names::Resolving>,
     /// People's Address Book while it is shown: who the search found, kept nowhere else (#1262).
     pub(crate) address_book: Option<address_book::AddressBook>,
+    /// Shared chat-style reading pane state (#1907).
+    pub(crate) chat_pane: chat_view::ChatPaneState,
     /// The whole address lists of Exchange server accounts, downloaded from their Offline Address
     /// Books for People's Address Book: in memory while the program runs, never written (#1393).
     pub(crate) address_lists: Vec<address_book::HeldList>,
@@ -2541,6 +2547,7 @@ impl MailApp {
             free_busy: Default::default(),
             resolving: None,
             address_book: None,
+            chat_pane: Default::default(),
             address_lists: Vec::new(),
             updates: Default::default(),
             alerts: Default::default(),
@@ -2644,8 +2651,32 @@ impl MailApp {
         if self.ui.start_view == start_view::StartView::Last {
             v.module = saved.module;
         }
-        (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
-            (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
+        (
+            v.sort,
+            v.sort_descending,
+            v.conversations,
+            v.contact_conversations,
+            v.contact_all_accounts,
+            v.reading_pane,
+            v.folder_pane,
+            v.calendar,
+            v.task_filter,
+        ) = (
+            saved.sort,
+            saved.sort_descending,
+            saved.conversations,
+            saved.contact_conversations,
+            saved.contact_all_accounts,
+            saved.reading_pane,
+            saved.folder_pane,
+            saved.calendar,
+            saved.task_filter,
+        );
+        if v.contact_conversations {
+            v.conversations = false;
+        }
+        v.selected_correspondent = None;
+        v.selected_correspondent_all_accounts = None;
         // How People and Tasks are arranged, likewise.
         v.people_sort = saved.people_sort;
         v.task_sort = saved.task_sort;
@@ -4653,6 +4684,7 @@ impl MailApp {
                 self.dialog,
                 Some(
                     dialogs::Dialog::Confirm { .. }
+                        | dialogs::Dialog::MergeCorrespondents(_)
                         | dialogs::Dialog::SearchFavorite { .. }
                         | dialogs::Dialog::DavPassword(..)
                         | dialogs::Dialog::EncryptStop(_)
