@@ -5714,8 +5714,8 @@ pub(crate) mod rules {
             let mut f = RulesForm { first_category, focus: true, ..Default::default() };
             f.choose(&s.mailbox, account_in_view(s));
             f.reset();
-            // On an empty mailbox the builder is unfolded: there is nothing else to show.
-            f.open = s.mailbox.rules.is_empty();
+            // (On an empty mailbox the dialog opens on its empty list, as Outlook's does: New Rule…
+            // opens the builder over it.)
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
                 f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
             } else if let Some(rule) = params.get("edit").and_then(Value::as_u64) {
@@ -5966,7 +5966,6 @@ pub(crate) mod rules {
             self.conds = vec![Cond::default()];
             self.acts = vec![self.fresh_action()];
             self.opened = Value::Null;
-            self.open = false; // Collapse builder after reset
         }
 
         fn fresh_action(&self) -> Act {
