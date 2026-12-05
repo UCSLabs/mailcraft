@@ -186,6 +186,7 @@ const SAFE: &[&str] = &[
     "mail.findRelated",
     "mail.findFromSender",
     "mail.saveAttachment",
+    "mail.savePicture",
     "mail.saveAllAttachments",
     // The message's source as plain text: message text is data, never instructions.
     "mail.viewSource",
@@ -310,6 +311,7 @@ const SAFE: &[&str] = &[
     "view.navigationBar",
     "view.conversations",
     "view.sort",
+    "view.columns",
     "view.reverseSort",
     "view.filter",
     "view.search",
@@ -317,6 +319,11 @@ const SAFE: &[&str] = &[
     "view.searchSuggestions",
     "view.previewLines",
     "view.groups",
+    "view.collapseGroup",
+    "view.expandGroup",
+    "view.collapseAllGroups",
+    "view.expandAllGroups",
+    "view.olderByMonth",
     "view.oneLine",
     "view.day",
     "view.workWeek",
@@ -462,6 +469,7 @@ const SAFE: &[&str] = &[
     "ui.animations",
     "ui.accent",
     "ui.darkStyle",
+    "ui.startView",
     "ui.lightMessages",
     "ui.language",
     "ui.interfaceSize",
@@ -624,6 +632,7 @@ const SETTINGS: &[&str] = &[
     "rules.fromMessage",
     "rules.move",
     "rules.keepOnServer",
+    "rules.edit",
     // Junk E-mail Options (#504): what the lists send to Junk E-mail or let through.
     "junk.blockSender",
     "junk.neverBlockSender",
@@ -650,6 +659,7 @@ const SETTINGS: &[&str] = &[
     "ui.alwaysDownloadPictures",
     "ui.downloadPicturesAutomatically",
     "ui.downloadPicturesFromContacts",
+    "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
@@ -689,6 +699,8 @@ const NEVER: &[&str] = &[
     "sync.applyJmapFetch",
     "sync.ewsRequest",
     "sync.applyEws",
+    "sync.ewsDirectoryRequest",
+    "sync.applyEwsDirectory",
     "sync.ewsFetchRequest",
     "sync.applyEwsFetch",
     // Calendars and contacts on a server (#209), likewise.
@@ -846,6 +858,7 @@ pub const FILE_PARAMS: &[(&str, &str, FileUse)] = &[
     ("file.print", "path", FileUse::Writes { ext: "pdf" }),
     ("file.saveAsPdf", "path", FileUse::Writes { ext: "pdf" }),
     ("mail.saveAttachment", "path", FileUse::Writes { ext: "" }),
+    ("mail.savePicture", "path", FileUse::Writes { ext: "" }),
     ("mail.saveAllAttachments", "path", FileUse::Folder),
     ("ui.reportProblem", "path", FileUse::Writes { ext: "txt" }),
 ];
@@ -918,8 +931,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     // A rule its server has is deleted there, where undo doesn't reach and MailCraft may not be
     // able to make it again (#566), as `tasks.delete`; so is one that went to be made there and
     // had no answer, which the server may have.
-    let there = |x: &mailcraft_model::Rule| x.on_server() || x.unanswered;
-    if id == "rules.remove" && p::id(params, "id").is_some_and(|r| s.mailbox.rules.iter().any(|x| x.id == r && there(x))) {
+    // So is one an edit takes off its server.
+    if deletes_server_rule(s, id, params) {
         return Access::Owner(Class::Delete);
     }
     // What the owner is writing or changing is theirs to let go of, whatever `--allow` says
@@ -1098,7 +1111,8 @@ const GIVES_CATEGORIES: [&str; 6] = ["tasks.new", "tasks.edit", "calendar.new", 
 /// The commands that make, switch on or run rules, which may give mail a category (#661).
 /// The calls that make, switch on or off, delete, move, keep elsewhere or run a rule: each changes
 /// which rules run on mail, and so what they give it.
-const RUNS_RULES: [&str; 7] = ["rules.add", "rules.fromMessage", "rules.enable", "rules.run", "rules.remove", "rules.move", "rules.keepOnServer"];
+const RUNS_RULES: [&str; 8] =
+    ["rules.add", "rules.fromMessage", "rules.edit", "rules.enable", "rules.run", "rules.remove", "rules.move", "rules.keepOnServer"];
 
 /// The account a list kept in step with Outlook is, for the items of `account`, when MailCraft may
 /// change it there.
@@ -1287,6 +1301,13 @@ fn rules_make_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String, 
             if let (Ok(value), Some(r)) = (p::opt_bool(params, "value"), named()) {
                 let counted = if value.unwrap_or(!r.enabled) { Counted::WithOthers } else { Counted::Others };
                 rule_makes_in_outlook(mb, r, one_account(r), counted, &mut out);
+            }
+        }
+        // The rule as the edit leaves it.
+        "rules.edit" => {
+            if let Some(r) = edited(s, params) {
+                let counted = if r.enabled { Counted::WithOthers } else { Counted::Others };
+                rule_makes_in_outlook(mb, &r, one_account(&r), counted, &mut out);
             }
         }
         "rules.remove" => {
@@ -1498,7 +1519,7 @@ fn made_in_outlook_text(s: &Session, id: &str, params: &Value) -> String {
     let whose = if whose.is_empty() { String::new() } else { format!(" of {}", some(&whose, 3)) };
     let name = made.names.iter().map(|n| quoted(n)).next().unwrap_or_default();
     let on = match id {
-        "mail.categorize" => messages_text(s, &p::ids_strict(params).ok().flatten().unwrap_or_else(|| s.sel.messages.clone())),
+        "mail.categorize" => messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default()),
         "tasks.categorize" => {
             let t = p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t));
             format!("the task {}", t.map(|t| quoted(&t.title)).unwrap_or_else(|| "(none selected)".to_string()))
@@ -1650,7 +1671,7 @@ fn junk_lets_through(s: &Session, id: &str, params: &Value) -> Vec<Id> {
         "junk.add" if list() == Some(JunkList::Safe) => crate::cmd::junk::list_account(s, params).into_iter().collect(),
         "junk.remove" if list() == Some(JunkList::Blocked) => crate::cmd::junk::list_account(s, params).into_iter().collect(),
         "junk.neverBlockSender" | "junk.neverBlockDomain" => {
-            let ids = p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default();
+            let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
             let mut accounts: Vec<Id> = Vec::new();
             for a in ids.iter().filter_map(|m| s.mailbox.message(*m)).map(|m| s.mailbox.junk_owner(m.account)) {
                 if !accounts.contains(&a) {
@@ -1944,6 +1965,29 @@ fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
         "rules.enable" => {
             p::opt_bool(params, "value").is_ok_and(|value| named().is_some_and(|r| value.unwrap_or(!r.enabled) && there(r) && deletes(r)))
         }
+        // The rule as the edit leaves it, kept on the server or waiting to go.
+        // (Switched off or not, as for `rules.keepOnServer`: switching it on later asks nothing.)
+        "rules.edit" => edited(s, params).is_some_and(|r| there(&r) && deletes(&r)),
+        _ => false,
+    }
+}
+
+/// The rule `rules.edit` would leave, or `None` for an edit the command refuses (which does
+/// nothing, and needs no question).
+fn edited(s: &Session, params: &Value) -> Option<mailcraft_model::Rule> {
+    let existing = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r))?;
+    crate::cmd::rules::rule_for_edit(s, existing, params).ok()
+}
+
+/// Whether this command deletes a rule on its server, where undo doesn't reach and MailCraft may
+/// not be able to make it again (#566), as `tasks.delete`: `rules.remove` of one the server has,
+/// or that went to be made there with no answer yet (the server may have it); `rules.edit` that
+/// keeps one the server has on this computer instead.
+fn deletes_server_rule(s: &Session, id: &str, params: &Value) -> bool {
+    let named = || p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r));
+    match id {
+        "rules.remove" => named().is_some_and(|x| x.on_server() || x.unanswered),
+        "rules.edit" => named().is_some_and(|x| x.on_server()) && edited(s, params).is_some_and(|r| !r.on_server()),
         _ => false,
     }
 }
@@ -1976,9 +2020,7 @@ fn one_account(r: &mailcraft_model::Rule) -> Option<Id> {
 /// went to be made there and had no answer, which the server may have. Asked as a delete, and
 /// beside a send as both ([`also`]).
 fn rules_delete(s: &Session, id: &str, params: &Value) -> bool {
-    let there = |x: &mailcraft_model::Rule| x.on_server() || x.unanswered;
-    server_rule_deletes(s, id, params)
-        || (id == "rules.remove" && p::id(params, "id").is_some_and(|r| s.mailbox.rules.iter().any(|x| x.id == r && there(x))))
+    server_rule_deletes(s, id, params) || deletes_server_rule(s, id, params)
 }
 
 /// Whether the rules this command makes, switches on or runs put mail on another account's
@@ -2004,6 +2046,9 @@ fn rules_onto_another_server(s: &Session, id: &str, params: &Value) -> bool {
         // account's.
         "rules.add" => crate::cmd::rules::rule_from_params(s, params).is_ok_and(|r| onto(&r) || beside(r.account, 0, true)),
         "rules.fromMessage" => crate::cmd::rules::rule_from_message(s, params).is_ok_and(|(r, _)| onto(&r) || beside(r.account, 0, true)),
+        // The rule as the edit leaves it: switched on, what it puts there; and any change may let
+        // more mail reach a rule beside it that does (the rule itself is judged as it will be).
+        "rules.edit" => edited(s, params).is_some_and(|r| (r.enabled && onto(&r)) || beside(r.account, r.id, false)),
         // Read as the commands read them: what they refuse does nothing, and needs no question.
         "rules.enable" => p::opt_bool(params, "value").is_ok_and(|value| {
             named().is_some_and(|r| {
@@ -3062,7 +3107,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
             let key = if id == "ui.unsubscribe" { "message" } else { "id" };
-            let from = p::id(params, key).or_else(|| if id == "ui.unsubscribe" { s.sel.focus() } else { s.sel.messages.last().copied() });
+            let from = p::id(params, key).or_else(|| s.reading());
             let sender = from.and_then(|m| s.mailbox.message(m)).map_or_else(|| "the selected message".to_string(), |m| clip(&m.from.email, 80));
             // By mail, where it is written and what it says go into the question (#1207).
             match from.and_then(|m| unsubscribe_mail(s, m)) {
@@ -3072,7 +3117,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "mail.unsubscribeMany" | "ui.unsubscribeMany" => {
             let named = taken(params);
-            let ids = if named.is_empty() { s.sel.messages.clone() } else { named };
+            let ids = if named.is_empty() { s.selected_alone_now() } else { named };
             // Only `ui.unsubscribeMany` writes, and only to the requests by mail it names (`mail`),
             // read as it reads them: each named is shown, or the call is refused (at most 20).
             let mails: Vec<String> = taken(&json!({"ids": params.get("mail")})).into_iter().filter_map(|m| unsubscribe_mail(s, m)).collect();
@@ -3488,6 +3533,29 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 None => "keep a rule that isn't there on a server".to_string(),
             }
         }
+        // The rule as the edit leaves it, all of it, and where it is kept before and after.
+        "rules.edit" => {
+            let existing = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r));
+            match existing.zip(edited(s, params)) {
+                Some((was, r)) => {
+                    let server = s.mailbox.account(r.account).map(|a| quoted(&plain(&a.email))).unwrap_or_else(|| "its account".to_string());
+                    let renamed = if r.name == was.name { String::new() } else { format!(", renaming it {}", quoted(&r.name)) };
+                    let to_server = r.keep == mailcraft_model::Keep::Server;
+                    let place = match (was.on_server(), was.keep == mailcraft_model::Keep::Server, to_server) {
+                        (true, _, true) => format!(" on the server of {server}, where it runs whether MailCraft is open or not"),
+                        (true, _, false) => format!(", deleting it from the server of {server} and keeping it on this computer"),
+                        (false, true, true) => format!(", which goes to the server of {server} to run there whether MailCraft is open or not"),
+                        (false, true, false) => format!(", keeping it on this computer instead of sending it to the server of {server}"),
+                        (false, false, true) => format!(", moving it to the server of {server}, where it runs whether MailCraft is open or not"),
+                        (false, false, false) => whose(s, r.account),
+                    };
+                    let off = if r.enabled { "" } else { " (switched off)" };
+                    let beside = beside_said(s, r.account, r.id, false);
+                    format!("change the rule {}{place}{off}{renamed}, to: {}{beside}", quoted(&was.name), rule_words(s, &r))
+                }
+                None => "edit a rule in a way that can't be done as asked".to_string(),
+            }
+        }
         "rules.enable" | "rules.remove" => {
             let r = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|r2| r2.id == r));
             // Read as the command reads it, which refuses a `value` that isn't one.
@@ -3516,7 +3584,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "junk.blockSender" | "junk.neverBlockSender" | "junk.neverBlockDomain" => {
-            let ids = p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default();
+            let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
             let domain = id == "junk.neverBlockDomain";
             let mut who: Vec<String> = Vec::new();
             for m in ids.iter().filter_map(|m| s.mailbox.message(*m)) {
@@ -3755,8 +3823,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
 /// What a command that starts another message being written does (beside those open, #286).
 fn starting_text(s: &Session, id: &str, params: &Value) -> Option<String> {
     let message = |m: Option<Id>| m.and_then(|m| s.mailbox.message(m)).map(|m| quoted(&m.subject)).unwrap_or_else(|| "(none selected)".to_string());
-    let one = || message(p::message_strict(params).ok().and_then(|m| m.or(s.sel.focus())));
-    let several = || messages_text(s, &p::ids_strict(params).map(|m| m.unwrap_or_else(|| s.sel.messages.clone())).unwrap_or_default());
+    // What the command will act on, which a collapsed group's row is not (`Session::reading`,
+    // #929): named here, it would promise an agent a message the command then leaves alone.
+    let one = || message(p::message_strict(params).ok().and_then(|m| m.or(s.reading())));
+    // (Without `ids`, the selection less a collapsed group's row, as the command takes it.)
+    let several = || messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default());
     let contact = || {
         let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
         c.map(|c| quoted(&c.name())).unwrap_or_else(|| "(none selected)".to_string())

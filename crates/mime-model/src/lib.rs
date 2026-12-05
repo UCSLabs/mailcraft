@@ -54,6 +54,14 @@ pub fn write(message: &Message, opts: &WriteOptions) -> Vec<u8> {
     mime::write(&from_model(message), opts)
 }
 
+/// `message` as it goes to other people (#2350): [`write()`] without the marks that are this
+/// mailbox's alone (read, answered, flagged), which would go out as `Status`, `X-Status` and
+/// `X-MailCraft-Flag`.
+pub fn write_to_send(message: &Message, opts: &WriteOptions) -> Vec<u8> {
+    let unmarked = Message { read: false, answered: false, flag: FlagStatus::None, ..message.clone() };
+    write(&unmarked, opts)
+}
+
 /// `message` as [`write()`] writes it, for a copy put on a mail server
 /// ([`mailcraft_mime::write_placed`]).
 pub fn write_placed(message: &Message, opts: &WriteOptions, marker: &str) -> Vec<u8> {
@@ -339,6 +347,8 @@ mod adapter_tests;
 mod drawn_tests;
 #[cfg(test)]
 mod encrypting_tests;
+#[cfg(test)]
+mod send_tests;
 #[cfg(test)]
 mod signing_tests;
 #[cfg(test)]

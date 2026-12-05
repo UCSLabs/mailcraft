@@ -72,6 +72,8 @@ mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
 #[cfg(test)]
+mod keep_pictures_tests;
+#[cfg(test)]
 mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
@@ -106,6 +108,7 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+pub mod dav_find;
 mod dav_job;
 #[cfg(test)]
 mod dav_job_tests;
@@ -117,6 +120,9 @@ mod dav_secret_read;
 mod dav_secret_read_tests;
 #[cfg(test)]
 mod dav_secrets_tests;
+mod dav_settings;
+#[cfg(test)]
+mod dav_settings_tests;
 pub mod decrypting;
 #[cfg(test)]
 mod dialog_focus_tests;
@@ -138,6 +144,7 @@ mod drag_pointer_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+pub mod ews_calendar;
 #[cfg(test)]
 mod ews_info_tests;
 pub mod ews_mail;
@@ -176,6 +183,7 @@ mod gmail_move_tests;
 mod gmail_tabs;
 #[cfg(test)]
 mod gmail_tabs_tests;
+pub mod gnome_accounts;
 #[cfg(test)]
 #[path = "google_credential_security_tests.rs"]
 mod google_credential_security_tests;
@@ -186,6 +194,8 @@ mod google_revoke;
 mod google_revoke_tests;
 pub mod graph_fetch;
 mod graph_switch;
+#[cfg(test)]
+mod group_heading_tests;
 #[cfg(test)]
 mod host_said_tests;
 pub mod i18n;
@@ -340,6 +350,9 @@ mod spelling_prefs_tests;
 mod spelling_subject;
 #[cfg(test)]
 mod spelling_subject_tests;
+pub mod start_view;
+#[cfg(test)]
+mod start_view_tests;
 mod subscribed;
 #[cfg(test)]
 mod subscribed_tests;
@@ -406,6 +419,12 @@ pub struct Services {
     pub spelling: Option<spelling::Host>,
     /// The Windows host reads the local Recent Items folder on a worker, only when asked by the owner.
     pub recent_attachments: Option<recent_attachments::Loader>,
+
+    /// Linux: discover public GOA account metadata on the explicit import action, off the UI
+    /// thread. Linked accounts resolve their credentials separately during Send/Receive.
+    pub gnome_accounts: Option<gnome_accounts::Discover>,
+    /// Set by the Linux host after its passive session bus check finishes.
+    pub gnome_service_available: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Desktop: the icon and application id of the main window, which every other window of the
     /// system (reminders, messages) takes too.
     pub window_identity: Option<windows::WindowIdentity>,
@@ -485,12 +504,12 @@ pub struct Services {
     /// ([`auto_replies`]): a token of its own, then Graph's mailbox settings. Absent in the
     /// browser: File › Info then has no Automatic Replies.
     pub graph_auto_replies: Option<Box<dyn Fn(auto_replies::AutoRepliesJob) -> Receiver<auto_replies::AutoRepliesResult>>>,
-    /// A host that reaches JMAP servers (over `fetch` in the browser): read an account kept in step
-    /// over JMAP (M6) as the job says, as a task of its own: connect to the account's server with
-    /// the job's secret, read what the request asks for (`mailcraft_jmap::sync_mail`) and hand the
-    /// run back through the channel in pieces as it goes (`JmapMailResult::partial` on all but the
-    /// last), waking the UI for each. Absent where no host does (the desktop app has no runner for
-    /// it yet): a JMAP account then has no Send/Receive ([`jmap_mail`]).
+    /// A host that reaches JMAP servers (over `fetch` in the browser, over HTTPS on a thread of its
+    /// own on the desktop): run an account kept in step over JMAP (M6) as the job says: connect to
+    /// the account's server with the job's secret, take up, send and read what the request asks for
+    /// (`mailcraft_jmap::sync_mail`) and hand the run back through the channel in pieces as it goes
+    /// (`JmapMailResult::partial` on all but the last), waking the UI for each. Absent where no
+    /// host does: a JMAP account then has no Send/Receive ([`jmap_mail`]).
     pub jmap: Option<Box<dyn Fn(jmap_mail::JmapJob) -> Receiver<mailcraft_model::sync::JmapMailResult>>>,
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
@@ -510,6 +529,10 @@ pub struct Services {
     /// thread, waking the UI with the answer. Absent where no host does (the browser): Check
     /// Names then matches the contacts alone ([`check_names`]).
     pub ews_resolve: Option<Box<dyn Fn(check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
+    /// The same host: read an Exchange server account's calendars alone, for the days the owner
+    /// went to (`mailcraft_ews::sync_directory` with a calendar-only request, #1274). Absent where
+    /// no host does: the calendar is then read at Send/Receive only ([`ews_calendar`]).
+    pub ews_calendar: Option<Box<dyn Fn(ews_calendar::EwsCalendarJob) -> Receiver<mailcraft_model::sync::EwsDirectoryResult>>>,
     /// Desktop: set an Exchange server account up on a background thread (#252, E7), once the owner
     /// has pressed Connect and not before: find the server unless its address is given, ask the
     /// owner (through the job's answers) before the sign-in goes to a host outside the domain, and
@@ -638,6 +661,10 @@ pub struct Services {
     /// any download; this is only for saying how much is kept and for forgetting it. Absent
     /// where nothing is kept (the browser, the tests, the sample mailbox).
     pub picture_cache: Option<Box<dyn PictureCache>>,
+    /// Set by the window each frame to `true` when the owner turned off keeping downloaded
+    /// pictures (`UiState::keep_pictures`, #1346): the host then neither reads nor writes its
+    /// picture cache for `pictures` and `sender_images`.
+    pub pictures_memory_only: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Desktop: the picture of a sender, by their address, on a background thread, once the
     /// owner turned sender images on ([`sender_images`]): what Gravatar has for the address,
     /// else the icon favicon.im (or else Google) has for its domain, downloaded and kept like
@@ -664,6 +691,11 @@ pub struct Services {
     /// challenge, over TLS, to the pinned certificate when one is set. Absent in the browser and
     /// the tests.
     pub dav: Option<Box<dyn Fn(DavJob) -> Receiver<DavDone>>>,
+    /// Desktop: search for an account's calendar and contacts servers (#209, D7,
+    /// `mailcraft_net::dav_find`), on a thread of its own, once the owner pressed Find in File ›
+    /// Info › Calendars and Contacts. It asks before the password may go to a host that isn't the
+    /// owner's ([`dav_find::DavFindEvent::Question`]). Absent in the browser and the tests.
+    pub dav_find: Option<Box<dyn Fn(dav_find::DavFindJob) -> Receiver<dav_find::DavFindEvent>>>,
     /// Desktop: remove everything MailCraft keeps on this computer, in the folders the host
     /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
     /// this computer, #177). Absent in the browser and the tests.
@@ -771,6 +803,12 @@ pub struct Services {
 }
 
 impl Services {
+    fn gnome_discovery(&self) -> Option<&gnome_accounts::Discover> {
+        self.gnome_accounts
+            .as_ref()
+            .filter(|_| self.gnome_service_available.as_ref().is_none_or(|probe| probe.load(std::sync::atomic::Ordering::Relaxed)))
+    }
+
     /// Whether this build reaches mail servers at all: with mail connections, over JMAP, or through Exchange Web Services.
     pub fn can_sync(&self) -> bool {
         self.sync.is_some() || self.jmap.is_some() || self.ews.is_some()
@@ -784,6 +822,12 @@ pub trait RichClipboard {
     /// Put plain text on the clipboard when the source document has no HTML.
     fn put_text(&self, _text: &str) -> Result<(), String> {
         Err("the clipboard cannot write plain text".into())
+    }
+    /// Put a picture on the clipboard as a picture, as other programs paste one (a drawing
+    /// program, a document): `bytes` are a picture file's (PNG, JPEG, GIF or WebP), a
+    /// moving one as its first frame.
+    fn put_image(&self, _bytes: &[u8]) -> Result<(), String> {
+        Err("the clipboard cannot write a picture".into())
     }
     /// The HTML on the clipboard, when what is on it has HTML.
     fn html(&self) -> Option<String>;
@@ -802,6 +846,8 @@ pub trait RichClipboard {
         None
     }
 }
+
+pub use reading::images::picture_rgba;
 
 /// The largest side of a picture taken from the clipboard, in pixels.
 pub const MAX_PICTURE_SIDE: usize = 4096;
@@ -1018,6 +1064,9 @@ pub struct UiState {
     pub custom_accent: Option<egui::Color32>,
     /// The greys of the dark theme: neutral (the default) or tinted blue (#1384).
     pub dark_style: theme::DarkStyle,
+    /// What the window shows when MailCraft starts: Mail (the default), or the module that was
+    /// open when it was closed (#1400).
+    pub start_view: start_view::StartView,
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
     /// when the window is dark: the reading pane and a message's own window, not its header.
     pub light_messages: bool,
@@ -1120,6 +1169,9 @@ pub struct UiState {
     /// in the message list, from Gravatar, favicon.im and Google. Off unless the owner turns it on:
     /// asking tells those services whose pictures are looked at.
     pub sender_images: bool,
+    /// Keep the pictures downloaded from the web on this computer's disk (#1346). On unless the
+    /// owner turns it off: then they live in memory only, are fetched again when next needed.
+    pub keep_pictures: bool,
     pub attachment_previews: bool,
     /// Attachment formats the owner chose to preview without a separate confirmation.
     #[serde(deserialize_with = "read_attachment_preview_without_warning", skip_serializing_if = "std::collections::BTreeSet::is_empty")]
@@ -1181,6 +1233,7 @@ impl Default for UiState {
             accent: theme::Accent::default(),
             custom_accent: None,
             dark_style: theme::DarkStyle::default(),
+            start_view: start_view::StartView::default(),
             light_messages: false,
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
@@ -1220,6 +1273,7 @@ impl Default for UiState {
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
+            keep_pictures: true,
             attachment_previews: false,
             attachment_preview_without_warning: Default::default(),
             collapsed_calendar_groups: Vec::new(),
@@ -1287,7 +1341,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dialog",
         "Open Dialog",
         "Window",
-        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve MailCraft first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender) — the first two write to other people only from their own Propose and Send buttons)"#,
+        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"gnomeAccounts"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve MailCraft first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender) — the first two write to other people only from their own Propose and Send buttons)"#,
     ),
     ("ui.closeDialog", "Close Dialog", "Window", "{}"),
     (
@@ -1330,6 +1384,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r##"{"accent": "blue"|"teal"|"violet"|"graphite"|"custom"|"#rrggbb", "color"?: "#rrggbb"|[r, g, b]} — with "custom", "color" picks the colour of your own (without it, the one last picked is kept); "#rrggbb" as "accent" itself picks a custom colour straight away"##,
     ),
     ("ui.darkStyle", "Dark Theme Style", "File › Options", r#"{"value": "neutral"|"blue"}"#),
+    (
+        "ui.startView",
+        "Start In",
+        "File › Options",
+        r#"{"value": "mail"|"last"} — what the window shows when MailCraft starts: Mail, or the module that was open when it was closed (Mail, Calendar, People or Tasks)"#,
+    ),
     (
         "ui.lightMessages",
         "Messages on a Light Background",
@@ -1665,6 +1725,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.downloadPicturesAutomatically", "Download Pictures in Mail Automatically", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.downloadPicturesFromContacts", "Download Pictures in Mail from Contacts", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     (
+        "ui.keepPictures",
+        "Keep Downloaded Pictures on This Computer",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — on (the default): pictures from the web, and sender images, are kept on disk for up to 30 days; off: nothing is written to disk; held in memory only while the program runs, and fetched again when next needed, so their server may see more openings. What is already kept stays until Clear Downloaded Pictures"#,
+    ),
+    (
         "ui.senderImages",
         "Show Sender Images",
         "File › Options",
@@ -1686,7 +1752,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.copySelection",
         "Copy Selected Text",
         "Message",
-        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text"#,
+        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text and HTML; a lone picture goes as the picture (answer {"picture":true,"bytes":n}), else {"chars":n}"#,
     ),
     (
         "ui.selectAllInMessage",
@@ -1956,6 +2022,8 @@ pub struct MailApp {
     pub(crate) server_searching: server_search::ServerSearching,
     /// Keeping the calendar current between Send/Receive runs ([`calendar_sync`]).
     calendar: calendar_sync::CalendarSync,
+    /// Reading an Exchange server account's calendar for the days on screen ([`ews_calendar`]).
+    ews_calendar: ews_calendar::EwsCalendar,
     /// The next sign-in for Microsoft Graph also asks for the Favorites' permissions.
     favorites_next: bool,
     /// With `sync_next`: the shared mailbox that is read once the page is answered
@@ -2228,6 +2296,8 @@ pub struct MailApp {
     pub(crate) windows: windows::Windows,
     /// Pictures from the web: which messages may show them, and the ones on their way.
     pub(crate) remote_pictures: reading::RemotePictures,
+    /// A print job on its way to the printer ([`printing::tick`] says how it went).
+    pub(crate) print_job: Option<printing::Sending>,
     /// The one-click unsubscribe on its way, and what came of the last one (#1207).
     pub(crate) unsubscribing: reading::unsubscribe::Unsubscribing,
     /// The pictures of the senders in the message list, as far as they have come.
@@ -2349,6 +2419,7 @@ impl MailApp {
             fetching: Default::default(),
             server_searching: Default::default(),
             calendar: Default::default(),
+            ews_calendar: Default::default(),
             favorites_next: false,
             shared_next: None,
             sync_next: false,
@@ -2461,6 +2532,7 @@ impl MailApp {
             refused: None,
             windows: Default::default(),
             remote_pictures: Default::default(),
+            print_job: None,
             unsubscribing: Default::default(),
             sender_images: Default::default(),
             out_of_sight: Default::default(),
@@ -2559,11 +2631,19 @@ impl MailApp {
             self.ui.signature_files.retain(|key, _| keys.binary_search(key).is_ok());
         }
         self.ui.collapsed_calendar_groups.truncate(200);
+        // What a settings file holds of collapsed groups is cut to what this MailCraft keeps (#929).
+        self.ui.options.cap_collapsed();
         updates::sanitize(&mut self.ui);
+        self.ui.options.columns.sanitize();
         self.session.prefs = self.ui.options.clone();
         // Layout choices carry over; the folder, the day and the search start fresh.
         let saved = self.ui.view.clone();
         let v = &mut self.session.view;
+        // The module that was open when MailCraft was closed, when the owner chose it (#1400);
+        // otherwise the run starts on Mail, as a new session does.
+        if self.ui.start_view == start_view::StartView::Last {
+            v.module = saved.module;
+        }
         (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
             (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
         // How People and Tasks are arranged, likewise.
@@ -3322,7 +3402,7 @@ impl MailApp {
                 }
             }
             // A print job on its way keeps its dialog, which says how the job went.
-            "ui.closeDialog" if matches!(&self.dialog, Some(dialogs::Dialog::Print(d)) if d.sending()) => {
+            "ui.closeDialog" if matches!(&self.dialog, Some(dialogs::Dialog::Print(d)) if d.sending(self)) => {
                 Err("a print job is on its way: the Print dialog closes when it reports back".into())
             }
             "ui.closeDialog" => {
@@ -3394,6 +3474,13 @@ impl MailApp {
                     Ok(json!({"value": style.code()}))
                 }
                 None => Err("`value` is neutral or blue".into()),
+            },
+            "ui.startView" => match s("value").and_then(start_view::StartView::from_code) {
+                Some(start) => {
+                    self.ui.start_view = start;
+                    Ok(json!({"value": start.code()}))
+                }
+                None => Err("`value` is mail or last".into()),
             },
             "ui.language" => {
                 let code = s("language").unwrap_or_default();
@@ -3732,6 +3819,12 @@ impl MailApp {
         mailcraft_host::secrets::dav_secret_keys(a)
     }
 
+    /// The names of the passwords the servers have of their own now: what a read of the store
+    /// brings under any other name is from before the owner turned that off, and isn't taken in.
+    pub(crate) fn dav_own_secret_keys(&self) -> std::collections::HashSet<String> {
+        self.session.mailbox.accounts.iter().filter(|a| a.dav_own_password()).flat_map(Self::dav_secret_keys).collect()
+    }
+
     /// What was kept for a calendar and contacts server that changed (another home, user name or
     /// certificate, or one gone) is not given to the new: the passwords of the origins the
     /// account's settings no longer name under the same terms are forgotten, in memory and in the
@@ -3934,6 +4027,10 @@ impl MailApp {
             return;
         }
         let Some(account) = self.session.mailbox.account(account) else { return };
+        // (A JMAP account's secret is held in memory alone, M6: whatever asks, it is never kept.)
+        if account.kind == mailcraft_model::AccountKind::Jmap {
+            return;
+        }
         let key = Self::secret_key(kind, account);
         let Some(store) = &self.services.secrets else { return };
         match store.set(&key, secret) {
@@ -4323,7 +4420,9 @@ impl MailApp {
         // A run that only tells the server what changed here, when that is all it was started for.
         request.push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && request.outbox.is_empty();
         let address = request.account.email.clone();
-        if let Some(oauth) = request.account.oauth.clone() {
+        if request.account.goa.is_some() {
+            // The host resolves credentials from GOA on its worker; no local login or fallback.
+        } else if let Some(oauth) = request.account.oauth.clone() {
             // Signed in on the provider's page: a token that is still good goes along; without
             // one the host renews it or the owner signs in, and this runs again after.
             let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
@@ -4622,6 +4721,9 @@ impl MailApp {
         }
         let account = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
         let Some(a) = self.session.mailbox.account(account) else { return false };
+        if a.goa.is_some() {
+            return self.services.gnome_discovery().is_some();
+        }
         // (A JMAP account's secret is in memory only, never with the operating system; and one its
         // server turned down waits for the owner.)
         if a.kind == mailcraft_model::AccountKind::Jmap {
@@ -5880,6 +5982,8 @@ impl MailApp {
             self.calendar_tick(ctx);
             // The calendars subscribed to, when they are due ([`subscribed`]).
             self.subscribed_tick();
+            // An Exchange server account's calendar for the days the owner went to (#1274).
+            self.ews_calendar_tick(ctx);
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
             // The tasks by themselves, after the calendar ([`task_sync`]).
@@ -5946,6 +6050,10 @@ impl MailApp {
         }
         self.by_hand = false;
         self.report_dirty();
+        // A print job on its way is heard from here, which runs while the window is minimised
+        // too, whatever dialog is on top; last, so that nothing else the logic says this frame
+        // takes the place of its report.
+        printing::tick(self, ctx);
     }
 
     /// Keep what was changed in the signature open in File › Signatures, and close it.
@@ -6744,6 +6852,10 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
             }
             (!line.is_empty()).then_some(line)
         }
+        // Collapse All Groups that couldn't keep every group collapsed (#929): how many stayed open.
+        "view.collapseAllGroups" => n("left")
+            .filter(|c| *c > 0)
+            .map(|c| tln!(c, "{n} group stayed open: it can't be kept collapsed", "{n} groups stayed open: they can't be kept collapsed")),
         "calendar.selectAll" => {
             let selected = tln!(n("selected")?, "{n} calendar item selected", "{n} calendar items selected");
             Some(if v.get("capped").and_then(Value::as_bool) == Some(true) {
