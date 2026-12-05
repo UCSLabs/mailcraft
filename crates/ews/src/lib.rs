@@ -141,6 +141,8 @@ mod items_tests;
 #[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
+mod on_screen_tests;
+#[cfg(test)]
 mod own_folders_tests;
 #[cfg(test)]
 mod push_only_tests;
@@ -171,6 +173,6 @@ pub use items::{GetItemMime, GetItemRecipients, ItemsPage, Recipients, Shape, Sy
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
-pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
+pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};
 pub use userconfig::GetUserOptions;
