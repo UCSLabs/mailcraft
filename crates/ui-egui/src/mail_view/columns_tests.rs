@@ -545,3 +545,37 @@ fn a_headings_menu_removes_its_column_but_never_subject() {
     w.run_steps(2);
     assert!(w.query_all_by_label("Remove This Column").next().is_some_and(|n| n.accesskit_node().is_disabled()), "greyed on Subject");
 }
+
+/// A heading dragged off the row passes over the rows; they don't light up or offer their quick
+/// actions while it does, as they would for the pointer alone.
+#[test]
+fn rows_stay_quiet_while_a_heading_is_dragged_over_them() {
+    use egui::{Event, Modifiers};
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.run_steps(45);
+    let id = w.state_mut().session.rows().first().unwrap().id;
+    let row = w.state().hit.rect("message", id).unwrap();
+    let flag = w.state().hit.rect("columnHeader", Column::Flag as u64).unwrap().center();
+    let over_row = pos2(flag.x, row.center().y);
+    // The pointer alone over the row brings its quick actions.
+    w.input_mut().events.push(Event::PointerMoved(over_row));
+    w.run_steps(3);
+    assert!(w.state().hit.rect("messageDelete", id).is_some(), "hovering the row offers Delete");
+    // Flag's heading held and dragged down onto the same row: nothing.
+    w.input_mut().events.push(Event::PointerMoved(flag));
+    w.step();
+    w.input_mut().events.push(Event::PointerButton { pos: flag, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    w.step();
+    for k in 1..=6 {
+        w.input_mut().events.push(Event::PointerMoved(flag + (over_row - flag) * (k as f32 / 6.0)));
+        w.step();
+    }
+    w.run_steps(2);
+    assert!(w.state().hit.rect("messageDelete", id).is_none(), "no quick actions under a dragged heading");
+    assert!(w.state().hit.rect("messageFlag", id).is_none(), "no quick actions under a dragged heading");
+    w.input_mut().events.push(Event::PointerButton { pos: over_row, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    w.run_steps(2);
+}
