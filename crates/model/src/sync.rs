@@ -819,6 +819,11 @@ pub struct SyncResult {
     /// held in the Outbox with why.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsigned: Vec<crate::signing::Unsigned>,
+    /// Outbox messages the outgoing server refused for good (a 5xx reply to the message, RFC 5321
+    /// §4.2.1), with what it said (#2347): not sent, and held in the Outbox with why, as the
+    /// same message sent again would be refused again. The run told the owner already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
     /// tried, and is still to be pushed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -931,6 +936,7 @@ impl SyncResult {
             && self.unsure.is_empty()
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
+            && self.refused.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.pushed_count() == 0)
@@ -952,6 +958,7 @@ impl SyncResult {
             unsure: _,
             blind_sent: _,
             unsigned: _,
+            refused: _,
             flagged: _,
             moved: _,
             deleted: _,
@@ -992,6 +999,7 @@ impl SyncResult {
         self.unsure.extend(later.unsure);
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
+        self.refused.extend(later.refused);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
