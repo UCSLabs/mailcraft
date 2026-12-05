@@ -76,18 +76,28 @@ pub(crate) fn is_inbox(mailbox: &Mailbox) -> bool {
     mailbox.raw.eq_ignore_ascii_case("INBOX")
 }
 
+/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job.
+const JOBS: [(&str, FolderKind); 5] = [
+    ("\\Sent", FolderKind::Sent),
+    ("\\Drafts", FolderKind::Drafts),
+    ("\\Trash", FolderKind::Deleted),
+    ("\\Junk", FolderKind::Junk),
+    ("\\Archive", FolderKind::Archive),
+];
+
 /// The kind the server says the mailbox is.
 fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
-    [
-        ("\\Sent", FolderKind::Sent),
-        ("\\Drafts", FolderKind::Drafts),
-        ("\\Trash", FolderKind::Deleted),
-        ("\\Junk", FolderKind::Junk),
-        ("\\Archive", FolderKind::Archive),
-    ]
-    .into_iter()
-    .find(|(flag, _)| mailbox.has_flag(flag))
-    .map(|(_, kind)| kind)
+    JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
+}
+
+/// Whether the server itself says the mailbox is for `kind`'s job, as [`plan`] gave it: it is
+/// the Inbox, or it carries that job's flag. A kind guessed from the name alone is not the
+/// server's word.
+pub(crate) fn designated(mailbox: &Mailbox, kind: FolderKind) -> bool {
+    match kind {
+        FolderKind::Inbox => is_inbox(mailbox),
+        _ => JOBS.iter().any(|(flag, job)| *job == kind && mailbox.has_flag(flag)),
+    }
 }
 
 /// The kind a mailbox's name suggests, at the top level or directly under the Inbox (where
@@ -216,6 +226,22 @@ mod tests {
         // A server that separates with dots.
         let dotted = Mailbox { name: "INBOX.Trash".into(), raw: "INBOX.Trash".into(), delimiter: Some('.'), flags: Vec::new() };
         assert_eq!(plan(&[dotted], &[])[0].1, FolderKind::Deleted);
+    }
+
+    #[test]
+    fn only_the_inbox_and_a_flagged_mailbox_are_the_servers_word_for_a_job() {
+        let list = [
+            mailbox("INBOX", &[]),
+            mailbox("Spam", &["\\HasNoChildren", "\\Junk"]),
+            mailbox("Sent", &[]),
+            mailbox("Ablage", &["\\ARCHIVE"]),
+            mailbox("Projects", &[]),
+        ];
+        let theirs: Vec<(&str, bool)> = plan(&list, &[]).into_iter().map(|(m, kind)| (m.name.as_str(), designated(m, kind))).collect();
+        assert_eq!(theirs, [("INBOX", true), ("Spam", true), ("Sent", false), ("Ablage", true), ("Projects", false)]);
+        // A flag for another job than the one the plan gave isn't it either.
+        assert!(!designated(&mailbox("Spam", &["\\Junk"]), FolderKind::Archive));
+        assert!(!designated(&mailbox("Spam", &["\\Junk"]), FolderKind::Custom));
     }
 
     #[test]
