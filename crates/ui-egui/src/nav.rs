@@ -1918,16 +1918,15 @@ fn row_backdrop(ui: &Ui, t: &Tokens, row: Rect, selected: bool, resp: &egui::Res
     }
 }
 
-/// The font of a folder's name: heavier when it is the one in view, and in the card look when it
-/// has unread mail too.
+/// A folder's name is heavier while selected or holding unread mail (#2199).
 fn name_font(m: &Metrics, selected: bool, count: Count) -> egui::FontId {
-    let heavy = selected || matches!(count, Count::Unread(_));
-    if m.icons && heavy {
-        crate::theme::semibold(m.name_size)
-    } else if !m.icons && selected {
-        bold(m.name_size)
-    } else {
+    let heavy = selected || matches!(count, Count::Unread(n) if n > 0);
+    if !heavy {
         regular(m.name_size)
+    } else if m.icons {
+        crate::theme::semibold(m.name_size)
+    } else {
+        bold(m.name_size)
     }
 }
 

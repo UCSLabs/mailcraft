@@ -548,14 +548,27 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        // Subject, with the actions on the right (a window has them in its toolbar). A pane too
-        // narrow for the subject's longest word beside them puts them on a line of their own
-        // over it, so that the subject breaks between its words, not in them.
         let has_subject = !m.subject.trim().is_empty();
         let subject = if has_subject { m.subject.as_str() } else { tl!("(no subject)") };
-        let actions = |app: &mut MailApp, ui: &mut Ui| {
-            ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-            if place == Place::Pane {
+        let found = if place == Place::Pane && has_subject {
+            crate::widgets::search_found_query(app, &t).found_spans(subject, mailcraft_model::words::SUBJECT)
+        } else {
+            Vec::new()
+        };
+        let label = if found.is_empty() {
+            egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text))
+        } else {
+            let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
+            egui::Label::new(crate::widgets::found_job(subject, found, format, t.surface, &t))
+        };
+        let show_subject = |ui: &mut Ui| {
+            fields.add(ui, select::Field::Subject, label.wrap());
+        };
+        if place != Place::Pane {
+            show_subject(ui);
+        } else if t.cards {
+            let mut show_actions = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                 for (icon, tip, id) in ACTIONS.iter().rev() {
                     let sc = crate::widgets::shortcut_text(app, id);
                     if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
@@ -563,46 +576,66 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     }
                     // React sits between Forward and Delete (#1544).
                     if *id == "mail.delete" {
-                        ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
+                        ui.push_id(("react", m.id), |ui| react::button(app, ui, m, false));
                     }
                 }
-            }
-        };
-        let apart = place == Place::Pane && {
-            // (Each a button of 17 and its room, with React's beside them.)
+            };
             let actions_w = (ACTIONS.len() + 1) as f32 * (17.0 + 8.0 + 2.0);
             let widest = subject
                 .split_whitespace()
                 .map(|word| ui.painter().layout_no_wrap(word.to_owned(), semibold(17.0), t.text).size().x)
                 .fold(0.0, f32::max);
-            header_actions_apart(ui.available_width(), actions_w, widest)
-        };
-        if apart {
-            ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| actions(app, ui)));
-        }
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                if !apart {
-                    actions(app, ui);
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    // What a search found is marked in the reading pane's subject too, in the card
-                    // look as the design has it.
-                    let found = if place == Place::Pane && has_subject {
-                        crate::widgets::search_found_query(app, &t).found_spans(subject, mailcraft_model::words::SUBJECT)
-                    } else {
-                        Vec::new()
-                    };
-                    let label = if found.is_empty() {
-                        egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text))
-                    } else {
-                        let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
-                        egui::Label::new(crate::widgets::found_job(subject, found, format, t.surface, &t))
-                    };
-                    fields.add(ui, select::Field::Subject, label.wrap());
+            let apart = header_actions_apart(ui.available_width(), actions_w, widest);
+            if apart {
+                ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), &mut show_actions));
+            }
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if !apart {
+                        show_actions(ui);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), show_subject);
                 });
             });
-        });
+        } else {
+            let spacing = 4.0;
+            let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
+                + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
+            let show_actions = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.x = spacing;
+                for (icon, label, id) in ACTIONS {
+                    if id == "mail.delete" && m.id != 0 {
+                        // Reserve the whole button before its ID scope, so a wrapped row moves it together.
+                        let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
+                        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m, true));
+                        });
+                    }
+                    let label = tl!(label);
+                    let key = crate::widgets::shortcut_text(app, id);
+                    let button = crate::widgets::icon_text_button(ui, icon, label, true);
+                    let button = if key.is_empty() { button } else { button.on_hover_text(format!("{label} ({key})")) };
+                    if button.clicked() {
+                        let _ = app.run(id, json!({}));
+                    }
+                }
+            };
+            let subject_fits = subject.len() <= 512 && {
+                let subject_width = ui.painter().layout_no_wrap(subject.to_owned(), semibold(17.0), t.text).size().x;
+                ui.available_width() >= buttons + ui.spacing().item_spacing.x + subject_width
+            };
+            if subject_fits {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), show_subject);
+                    });
+                });
+            } else {
+                show_subject(ui);
+                ui.horizontal_wrapped(show_actions);
+            }
+        }
         ui.add_space(4.0);
         // Who and when.
         ui.horizontal(|ui| {
