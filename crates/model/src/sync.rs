@@ -1773,7 +1773,7 @@ pub enum SharedRefusal {
     /// `MailboxNotEnabledForRESTAPI`: the mailbox can't be reached through Microsoft Graph.
     NotThroughGraph,
     /// `ErrorGroupIsUsedInNonGroupURI`: the address is a Microsoft 365 group's, whose mailbox
-    /// isn't a shared mailbox and is only at `/groups/{id}`, which isn't read (#2353).
+    /// isn't a shared mailbox and is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
     IsGroup,
 }
 

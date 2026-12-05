@@ -28309,8 +28309,9 @@ msgstr "ამ ანგარიშის შესვლას მართა
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "ეს მისამართი Microsoft 365 ჯგუფს ეკუთვნის და MailCraft-ს ჯერ არ შეუძლია ჯგუფის საფოსტო ყუთის გახსნა"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28780,13 +28781,15 @@ msgstr "{address} ვერ გაიხსნა: {error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "{address} არის Microsoft 365 ჯგუფი და არა საერთო საფოსტო ყუთი. MailCraft-ს ჯერ არ შეუძლია ჯგუფის საფოსტო ყუთის გახსნა."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "{address} არის Microsoft 365 ჯგუფი. MailCraft-ს ჯერ არ შეუძლია ჯგუფის კალენდრის გახსნა."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

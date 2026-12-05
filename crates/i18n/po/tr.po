@@ -28311,8 +28311,9 @@ msgstr "bu hesabın oturum açması GNOME Çevrimiçi Hesaplar tarafından yöne
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "bu adres bir Microsoft 365 grubuna ait ve MailCraft henüz bir grubun posta kutusunu açamıyor"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28782,13 +28783,15 @@ msgstr "{address} açılamadı: {error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "{address} bir Microsoft 365 grubu, paylaşılan bir posta kutusu değil. MailCraft henüz bir grubun posta kutusunu açamıyor."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "{address} bir Microsoft 365 grubu. MailCraft henüz bir grubun takvimini açamıyor."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

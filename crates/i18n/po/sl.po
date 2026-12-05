@@ -28424,8 +28424,9 @@ msgstr "prijavo v ta račun upravljajo spletni računi GNOME"
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "ta naslov pripada skupini Microsoft 365, MailCraft pa nabiralnika skupine še ne zna odpreti"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28901,13 +28902,15 @@ msgstr "{address} ni bilo mogoče odpreti: {error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "{address} je skupina Microsoft 365, ne nabiralnik v skupni rabi. MailCraft nabiralnika skupine še ne zna odpreti."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "{address} je skupina Microsoft 365. MailCraft koledarja skupine še ne zna odpreti."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

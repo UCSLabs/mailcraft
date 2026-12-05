@@ -28242,8 +28242,9 @@ msgstr "此帐户的登录由 GNOME 在线帐户管理"
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "此地址属于 Microsoft 365 组，MailCraft 暂时无法打开组的邮箱"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28710,13 +28711,15 @@ msgstr "{address} 无法打开：{error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "{address} 是 Microsoft 365 组，不是共享邮箱。MailCraft 暂时无法打开组的邮箱。"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "{address} 是 Microsoft 365 组。MailCraft 暂时无法打开组的日历。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

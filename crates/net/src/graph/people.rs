@@ -67,7 +67,7 @@ pub(super) fn open_calendar_at(base: &str, token: &str, address: &str) -> Opened
         Err(_) => return Opened::Refused(OpenedWhy::Unreachable),
     };
     let said = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-    // A Microsoft 365 group's address (#2353): its calendar is only at `/groups/{id}`, and Graph
+    // A Microsoft 365 group's address (#2360): its calendar is only at `/groups/{id}`, and Graph
     // says so by its code, not by the status.
     if reply.status != 200 && is_group_address(&said) {
         return Opened::Refused(OpenedWhy::IsGroup);

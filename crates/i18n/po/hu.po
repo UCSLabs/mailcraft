@@ -28269,8 +28269,9 @@ msgstr "ennek a fióknak a bejelentkezését a GNOME Online fiókok kezelik"
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "ez a cím egy Microsoft 365-csoporté, és a MailCraft még nem tudja megnyitni egy csoport postafiókját"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28740,13 +28741,15 @@ msgstr "{address} nem volt kinyitva: {error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "A(z) {address} egy Microsoft 365-csoport, nem megosztott postafiók. A MailCraft még nem tudja megnyitni egy csoport postafiókját."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

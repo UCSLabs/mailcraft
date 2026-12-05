@@ -1181,7 +1181,7 @@ pub enum OpenedWhy {
     /// It couldn't be asked just now (no connection, busy): nothing is known.
     Unreachable,
     /// The address is a Microsoft 365 group's (Graph's `ErrorGroupIsUsedInNonGroupURI`): a
-    /// group's calendar is only at `/groups/{id}`, which isn't read (#2353).
+    /// group's calendar is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
     IsGroup,
 }
 

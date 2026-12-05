@@ -28273,8 +28273,9 @@ msgstr "El inicio de sesión de esta cuenta es administrado por Cuentas en líne
 
 #. name
 #: crates/model/src/sync.rs
+#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr ""
+msgstr "esta dirección es de un grupo de Microsoft 365, y MailCraft aún no puede abrir el buzón de un grupo"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28744,13 +28745,15 @@ msgstr "No se pudo abrir {address}: {error}"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr ""
+msgstr "{address} es un grupo de Microsoft 365, no un buzón compartido. MailCraft aún no puede abrir el buzón de un grupo."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
+#, fuzzy
 msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr ""
+msgstr "{address} es un grupo de Microsoft 365. MailCraft aún no puede abrir el calendario de un grupo."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

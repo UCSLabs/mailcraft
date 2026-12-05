@@ -479,7 +479,7 @@ pub(crate) fn shared_refusal(status: u64, body: &Value) -> Option<SharedRefusal>
 }
 
 /// Whether an answer of Graph's to `/users/{address}/…` says the address is a Microsoft 365
-/// group's (#2353): `ErrorGroupIsUsedInNonGroupURI`, whatever the status. A group's mailbox and
+/// group's (#2360): `ErrorGroupIsUsedInNonGroupURI`, whatever the status. A group's mailbox and
 /// calendar are only at `/groups/{id}`, which isn't read, so asking again never helps.
 pub(crate) fn is_group_address(body: &Value) -> bool {
     body.get("error").and_then(|error| error.get("code")).and_then(Value::as_str) == Some("ErrorGroupIsUsedInNonGroupURI")
