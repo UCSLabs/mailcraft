@@ -34,7 +34,8 @@
 //!   `Email/set`), sends what waits in its Outbox (an upload, `Email/import` and `EmailSubmission/set`,
 //!   where the server offers [`CAPABILITY_SUBMISSION`]), and reads its mailboxes and the newest messages in
 //!   them, as the request the engine worked out says; then keeps its contacts in step both ways, where the server
-//!   offers JMAP for Contacts (RFC 9610, [`mail::contacts`]); and hands what came of each over in pieces ([`mail`]).
+//!   offers JMAP for Contacts (RFC 9610, [`mail::contacts`]); reads its calendars, read only, where the server offers
+//!   JMAP for Calendars ([`mail::calendars`]); and hands what came of each over in pieces ([`mail`]).
 //! - [`fetch`] brings messages whole: the raw octets an email's blob holds.
 //!
 //! Everything a server sends is hostile: sizes, counts, nesting and the length of every string are

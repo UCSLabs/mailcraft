@@ -281,7 +281,9 @@ fn about(s: &Session, invitation: &Invitation) -> About {
     if let Some(own) = with_uid(s, &invitation.own_uid(), invitation.account).first() {
         return About::Event(own.id);
     }
-    let Some(series) = found.iter().find(|event| event.recurrence.is_some()) else { return About::Nothing };
+    let Some(series) = found.iter().find(|event| event.recurrence.is_some()) else {
+        return shown_occurrence(s, &found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
+    };
     // The day as the series here names its days: a series that repeats in a zone of its own
     // has the day written there on the day here that its first occurrence is apart; a time in
     // UTC is the occurrence that starts on that day here.
@@ -304,9 +306,44 @@ fn about(s: &Session, invitation: &Invitation) -> About {
     if super::happens_on(s, series, *day) { About::Occurrence(series.id, *day) } else { About::Nothing }
 }
 
-/// Whether an account's server keeps the event.
+/// One occurrence of a series as a calendar that is only read here shows it (a JMAP account's,
+/// #1072): its server expanded the series, so each occurrence is an event of its own with the
+/// series' `UID` and no rule. Of those in `found`, the one that starts when the invitation
+/// (`event`) says, else the one on the day its `RECURRENCE-ID` (`written`, read as `day`) names:
+/// a time in UTC by the clock here, any other by the event's own clock.
+fn shown_occurrence(s: &Session, found: &[&Event], written: &str, day: Date, event: &Event) -> Option<Id> {
+    let here = remote::offset_of(s);
+    let shown: Vec<&Event> = found.iter().copied().filter(|e| e.recurrence.is_none() && only_read(s, e)).collect();
+    let starts = |e: &Event| (!e.all_day).then(|| e.instants(&here).0);
+    if let Some(at) = starts(event)
+        && let Some(same) = shown.iter().find(|e| starts(e) == Some(at))
+    {
+        return Some(same.id);
+    }
+    let utc = written.ends_with(['Z', 'z']);
+    let on = |e: &Event| match e.zone() {
+        Some(zone) if !utc => zone.wall(e.instants(&here).0).date,
+        _ => e.start.date,
+    };
+    shown.iter().find(|e| on(e) == day).map(|e| e.id)
+}
+
+/// Whether an account's server keeps the event, and takes answers to it there.
 fn on_server(s: &Session, id: Id) -> bool {
-    s.mailbox.event(id).is_some_and(|event| remote::keeper(&s.mailbox, &event.origin).is_some())
+    s.mailbox.event(id).is_some_and(|event| answered_there(s, &event.origin))
+}
+
+/// Whether what comes from `origin` is kept by a server that an invitation is answered on: an
+/// account's server, but not a JMAP account's, whose calendars are only read here (#1072). Its
+/// meetings are answered by mail, as they were before its calendars were read.
+fn answered_there(s: &Session, origin: &Origin) -> bool {
+    remote::keeper(&s.mailbox, origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
+}
+
+/// Whether the event is shown from a calendar a server keeps that is only read here (a JMAP
+/// account's, #1072): an answer to it is mailed, and the meeting stays as the server has it.
+fn only_read(s: &Session, event: &Event) -> bool {
+    remote::keeper(&s.mailbox, &event.origin).is_some() && !answered_there(s, &event.origin)
 }
 
 /// Whether an address is one of the owner's own.
@@ -406,9 +443,10 @@ fn file_away(s: &mut Session, message: Id) -> bool {
     (delete.run)(s, &json!({"id": message})).is_ok()
 }
 
-/// Whether the account a message came to has a calendar that its server keeps.
+/// Whether the account a message came to has a calendar that its server keeps and answers
+/// invitations on (not a JMAP account's, which is only read: [`answered_there`]).
 fn served(s: &Session, account: Id) -> bool {
-    s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && remote::keeper(&s.mailbox, &calendar.origin).is_some())
+    s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && answered_there(s, &calendar.origin))
 }
 
 /// Whether a meeting is over: its end has passed, and for a series the end of its last occurrence.
@@ -482,7 +520,8 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         return Some("incomplete");
     }
     let on_calendar = about.event().and_then(|id| s.mailbox.event(id));
-    let kept = on_calendar.filter(|event| remote::keeper(&s.mailbox, &event.origin).is_some());
+    // (One shown from a calendar that is only read is answered by mail, as one here is.)
+    let kept = on_calendar.filter(|event| answered_there(s, &event.origin));
     if event.organizer.as_ref().is_some_and(|who| is_mine(s, who)) || kept.is_some_and(|event| !event.origin.guest) {
         return Some("organizer");
     }
@@ -577,7 +616,11 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     let message = s.mailbox.message(invitation.message);
     let noted = message.and_then(|message| noted_answer(s, message));
     let listed_answer = on_calendar.and_then(|on_calendar| listed_answer(s, on_calendar));
+    // One shown from a calendar that is only read (#1072) is not changed by an answer from here:
+    // what it lists may be from before, so the note says what the owner answered.
+    let only_shown = on_calendar.is_some_and(|on_calendar| only_read(s, on_calendar));
     let answer = match (listed_answer, noted) {
+        (_, Some((noted, at))) if only_shown => Some((noted, Some(at))),
         (Some(Response::None), _) => None,
         (Some(said), Some((noted, at))) if said == noted => Some((said, Some(at))),
         (Some(said), _) => Some((said, None)),
@@ -785,7 +828,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     if about
         .event()
         .and_then(|id| s.mailbox.event(id))
-        .is_some_and(|have| remote::keeper(&s.mailbox, &have.origin).is_none() && !same_organizer(have, &invitation.event))
+        .is_some_and(|have| !answered_there(s, &have.origin) && !same_organizer(have, &invitation.event))
     {
         return Err(fail("This invitation has the ID of a meeting on your calendar but names another organizer, so it can't change that meeting."));
     }
@@ -796,6 +839,16 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     let proposal = super::meeting::proposed(s, v, invitation.event.response_options.allow_proposals, send, response)?;
     let proposal = proposal.map(|(start, end, _)| (start, end));
     let reply = if send { Some(reply_message(s, &invitation, &owner, response, &note, proposal)?) } else { None };
+    // Shown from a calendar that is only read here (a JMAP account's, #1072): the answer is mailed,
+    // and the meeting is not changed, taken off or put a second time beside it.
+    if let Some(id) = about.event().filter(|id| s.mailbox.event(*id).is_some_and(|have| only_read(s, have))) {
+        if let Some(reply) = reply {
+            s.mailbox.add_message(reply)?;
+        }
+        note_answer(s, invitation.message, response);
+        let deleted = file_away(s, invitation.message);
+        return Ok(json!({"message": invitation.message, "event": id, "response": response, "sent": send, "onServer": false, "deleted": deleted}));
+    }
     let skip_day = |s: &mut Session, series: Id, day: Date| -> Result<(), CmdError> {
         let series = s.mailbox.event_mut(series)?;
         if !series.exceptions.contains(&day) && series.exceptions.len() < 5_000 {
@@ -1266,6 +1319,136 @@ mod tests {
         let forward = json!({"id": event, "to": "dana@example.org", "send": true});
         assert_eq!(run(&mut s, "calendar.forward", forward)["onServer"], false);
         assert_eq!(outbox(&s, account).len(), 2);
+    }
+
+    /// A JMAP account, `ada@example.org`, whose one calendar was read (#1072).
+    fn jmap_with_calendar(s: &mut Session) -> Id {
+        let server = mailcraft_model::JmapServer { session: "https://jmap.example/.well-known/jmap".into(), bearer: true };
+        let jmap = mailcraft_model::Account {
+            name: "Ada".into(),
+            email: "ada@example.org".into(),
+            kind: mailcraft_model::AccountKind::Jmap,
+            jmap: Some(server),
+            ..Default::default()
+        };
+        let account = s.mailbox.add_account(jmap);
+        let list = mailcraft_model::remote::CalendarsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            calendars: vec![mailcraft_model::remote::RemoteCalendar {
+                id: "K1".into(),
+                name: "Work".into(),
+                rights: mailcraft_model::Rights::Read,
+                main: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        remote::apply_calendars(s, &list).unwrap();
+        account
+    }
+
+    /// A JMAP account whose calendars are read (#1072) still answers by mail: a meeting that isn't on
+    /// its calendar yet is answered as before its calendars were read, and one shown from there is
+    /// answered without being changed, as the server has it.
+    #[test]
+    fn a_jmap_account_whose_calendars_are_read_answers_by_mail() {
+        let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+        let account = jmap_with_calendar(&mut s);
+        serve(&mut s, account, vec![theirs("V1", "uid-shown", clock(15, 14, 0))]);
+        let shown = s.mailbox.events.values().find(|e| e.uid == "uid-shown").map(|e| (**e).clone()).unwrap();
+        assert!(remote::keeper(&s.mailbox, &shown.origin).is_some(), "on the JMAP account's calendar");
+
+        // Not on its calendar yet: answered by mail, the meeting put here, as before.
+        let request = mail(&mut s, account, "REQUEST", "uid-new", "");
+        let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!((said["answerable"].as_bool(), said["canSend"].as_bool(), said["served"].as_bool()), (Some(true), Some(true), Some(false)));
+        let events = s.mailbox.events.len();
+        let answered = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+        assert_eq!((answered["onServer"].as_bool(), s.mailbox.events.len()), (Some(false), events + 1), "{answered}");
+        let waiting = outbox(&s, account);
+        assert!(matches!(waiting.as_slice(), [(subject, part)] if subject.starts_with("Accepted:") && part.contains("METHOD:REPLY")), "{waiting:?}");
+
+        // Shown from its calendar: answered by mail, the meeting left as the server has it.
+        let request = mail(&mut s, account, "REQUEST", "uid-shown", "");
+        let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!((said["answerable"].as_bool(), said["blocked"].clone(), said["canSend"].as_bool()), (Some(true), Value::Null, Some(true)));
+        assert_eq!((said["event"].as_u64(), said["onServer"].as_bool()), (Some(shown.id), Some(false)));
+        let events = s.mailbox.events.len();
+        let answered = run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative", "send": true}));
+        assert_eq!((answered["event"].as_u64(), answered["onServer"].as_bool()), (Some(shown.id), Some(false)), "{answered}");
+        assert_eq!(s.mailbox.events.len(), events, "not put a second time beside it");
+        assert_eq!(s.mailbox.event(shown.id), Some(&shown), "not changed");
+        let waiting = outbox(&s, account);
+        assert!(waiting.iter().any(|(subject, part)| subject.starts_with("Tentative:") && part.contains("METHOD:REPLY")), "{waiting:?}");
+        // Declined: the answer goes, and the meeting is not taken off a calendar that is only read.
+        let request = mail(&mut s, account, "REQUEST", "uid-shown", "SEQUENCE:1\r\n");
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "decline", "send": true}));
+        assert_eq!(s.mailbox.event(shown.id), Some(&shown));
+        assert_eq!(outbox(&s, account).len(), 3);
+    }
+
+    /// A JMAP calendar shows a series as its occurrences, each an event of its own with the series'
+    /// `UID` and no rule (#1072). An invitation to one of them is about the one it names, by its
+    /// time or else its day, and answering it puts no second meeting beside it.
+    #[test]
+    fn an_invitation_to_one_occurrence_a_jmap_calendar_shows_is_about_that_occurrence() {
+        let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+        let account = jmap_with_calendar(&mut s);
+        serve(&mut s, account, vec![theirs("V1", "uid-weekly", clock(15, 14, 0)), theirs("V2", "uid-weekly", clock(22, 14, 0))]);
+        let shown = |s: &Session, id: &str| s.mailbox.events.values().find(|e| e.origin.id == id).map(|e| (**e).clone()).unwrap();
+        let (first, second) = (shown(&s, "V1"), shown(&s, "V2"));
+
+        // By its time: the 22nd.
+        let one = "RECURRENCE-ID:20261022T140000Z\r\nDTSTART:20261022T140000Z\r\nDTEND:20261022T150000Z\r\n";
+        let request = mail(&mut s, account, "REQUEST", "uid-weekly", one);
+        let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!((said["event"].as_u64(), said["answerable"].as_bool(), said["blocked"].clone()), (Some(second.id), Some(true), Value::Null));
+        let events = s.mailbox.events.len();
+        let answered = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+        assert_eq!((answered["event"].as_u64(), answered["onServer"].as_bool()), (Some(second.id), Some(false)), "{answered}");
+        assert_eq!(s.mailbox.events.len(), events, "no second meeting beside it");
+        assert_eq!(s.mailbox.event(second.id), Some(&second), "not changed");
+        let waiting = outbox(&s, account);
+        assert!(matches!(waiting.as_slice(), [(subject, part)] if subject.starts_with("Accepted:") && part.contains("RECURRENCE-ID")), "{waiting:?}");
+
+        // Moved to four o'clock, and shown at two still: by its day, the 15th.
+        let moved = "RECURRENCE-ID:20261015T140000Z\r\nDTSTART:20261015T160000Z\r\nDTEND:20261015T170000Z\r\nSEQUENCE:1\r\n";
+        let request = mail(&mut s, account, "REQUEST", "uid-weekly", moved);
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["event"].as_u64(), Some(first.id));
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "decline", "send": true}));
+        assert_eq!((s.mailbox.events.len(), s.mailbox.event(first.id)), (events, Some(&first)));
+
+        // A day it doesn't show: nothing of it is there.
+        let other = "RECURRENCE-ID:20261029T140000Z\r\nDTSTART:20261029T140000Z\r\nDTEND:20261029T150000Z\r\nSEQUENCE:22\r\n";
+        let request = mail(&mut s, account, "REQUEST", "uid-weekly", other);
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["event"], Value::Null);
+    }
+
+    /// A meeting shown from a JMAP calendar is not changed by an answer from here (#1072): the
+    /// invitation, opened again, says what was answered, whatever the calendar still lists.
+    #[test]
+    fn an_answer_to_a_meeting_a_jmap_calendar_shows_is_what_the_message_says() {
+        let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+        let account = jmap_with_calendar(&mut s);
+        let mut accepted = theirs("V3", "uid-accepted", clock(16, 9, 0));
+        accepted.attendees[0].response = Response::Accepted;
+        serve(&mut s, account, vec![theirs("V1", "uid-none", clock(15, 14, 0)), accepted]);
+        let response = |said: &Value| said["answered"]["response"].as_str().map(str::to_string);
+
+        // The calendar lists no answer: the one given from here is the one said.
+        let request = mail(&mut s, account, "REQUEST", "uid-none", "");
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["answered"], Value::Null);
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative", "send": true}));
+        let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!((response(&said).as_deref(), said["answered"]["at"].is_i64()), (Some("tentative"), true), "{said}");
+
+        // The calendar lists an earlier acceptance, and it was declined from here since.
+        let request = mail(&mut s, account, "REQUEST", "uid-accepted", "DTSTART:20261016T090000Z\r\nDTEND:20261016T100000Z\r\n");
+        assert_eq!(response(&run(&mut s, "calendar.invitation", json!({"message": request}))).as_deref(), Some("accepted"));
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "decline", "send": true}));
+        assert_eq!(response(&run(&mut s, "calendar.invitation", json!({"message": request}))).as_deref(), Some("declined"));
     }
 
     #[test]
