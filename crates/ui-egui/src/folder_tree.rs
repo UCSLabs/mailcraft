@@ -1,0 +1,487 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A folder tree to choose a folder from, with a search box over it, as Outlook's Choose a Folder
+//! and Move Items show one (#566, #1176): each account's folders under their parents, a folder with
+//! subfolders opened or closed by its arrow (or the Right and Left keys), and typing narrows the
+//! tree to the folders whose place or account matches, case and accents aside, with the folders
+//! above each match still shown so that it is seen where it is. The arrow keys move the mark among
+//! the folders shown, Enter and a double click choose; the dialog around it has OK and Cancel.
+//!
+//! Made for mailboxes of thousands of folders: only the rows in view are drawn, and a search
+//! looks through at most [`SCAN_PER_FRAME`] folders a frame, going on in the next frames until it
+//! has looked through all of them (the tree shows what it has found so far meanwhile).
+
+use std::collections::HashSet;
+
+use egui::{Key, Sense, Ui, pos2, vec2};
+use mailcraft_model::Id;
+
+use crate::ribbon::FolderRow;
+use crate::theme::{Tokens, regular};
+
+/// Most characters of the search box.
+const QUERY_MAX: usize = 120;
+/// Most folders a search looks through in one frame.
+pub(crate) const SCAN_PER_FRAME: usize = 4_000;
+/// A row's height.
+const ROW: f32 = 26.0;
+/// How far a level of the tree is set in.
+const INDENT: f32 = 16.0;
+/// The deepest level set in further; deeper ones are drawn at that depth.
+const DEEPEST: usize = 12;
+
+/// Which folders show their subfolders when the tree opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Opened {
+    /// Every folder (tests, and a list that wants everything open).
+    #[cfg_attr(not(test), allow(dead_code))]
+    All,
+    /// Only those above this folder (and so it is in view), as Outlook's Move Items and Choose
+    /// a Folder open on the folder in view or already chosen; every other folder is closed.
+    Down(Option<Id>),
+}
+
+/// A line of the tree as shown: an account's name over its folders, or a folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Line {
+    Heading(usize),
+    Folder(usize),
+}
+
+/// The tree's state, kept while its dialog is open.
+#[derive(Clone)]
+pub(crate) struct FolderTree {
+    rows: Vec<FolderRow>,
+    /// Each row's parent row, by index.
+    parent: Vec<Option<usize>>,
+    /// Whether a row has subfolders.
+    kids: Vec<bool>,
+    /// The folders whose subfolders are shown (when nothing is searched for).
+    open: HashSet<Id>,
+    /// Folders shown but not to be chosen (a move into the folder in view).
+    fixed: HashSet<Id>,
+    query: String,
+    /// The search as folded, and its words; empty when there is none.
+    wanted: String,
+    words: Vec<String>,
+    /// For a search: whether a row matches itself, and whether it is shown (it matches, or a
+    /// folder under it does). Only the first `scanned` rows are looked at yet.
+    hit: Vec<bool>,
+    shown: Vec<bool>,
+    scanned: usize,
+    /// A search marks its first match once it has looked through every folder.
+    mark_first: bool,
+    marked: Option<Id>,
+    /// The lines shown, made again when the tree or the search changes.
+    lines: Vec<Line>,
+    stale: bool,
+    /// Scroll to the marked folder at the next frame (it was marked by a key, or the tree opened).
+    reveal: bool,
+    /// The list's scroll offset and height at the last frame.
+    view: (f32, f32),
+    /// More than one mailbox's folders: each tree has its account's name above it.
+    several: bool,
+    /// The search box takes the keyboard at the first frame, so that typing searches at once.
+    focus: bool,
+}
+
+impl FolderTree {
+    /// A tree of `rows` (in tree order, as [`crate::ribbon::folder_rows`] makes them), `opened`
+    /// so, with `marked` marked. The folders of `fixed` are shown and can't be chosen.
+    pub(crate) fn new(rows: Vec<FolderRow>, opened: Opened, marked: Option<Id>, fixed: HashSet<Id>) -> FolderTree {
+        let n = rows.len();
+        // (A row's parent is the nearest row above it one level up; a heading starts afresh.)
+        let mut parent = vec![None; n];
+        let mut stack: Vec<usize> = Vec::new();
+        for (i, r) in rows.iter().enumerate() {
+            if r.heading.is_some() {
+                stack.clear();
+            }
+            while stack.last().is_some_and(|&p| rows.get(p).is_some_and(|pr| pr.depth >= r.depth)) {
+                stack.pop();
+            }
+            if let Some(slot) = parent.get_mut(i) {
+                *slot = stack.last().copied();
+            }
+            stack.push(i);
+        }
+        let kids: Vec<bool> =
+            (0..n).map(|i| rows.get(i + 1).is_some_and(|next| next.heading.is_none() && parent.get(i + 1).copied().flatten() == Some(i))).collect();
+        let several = rows.first().is_some_and(|f| rows.iter().any(|r| r.account != f.account));
+        let open: HashSet<Id> = match opened {
+            Opened::All => rows.iter().enumerate().filter(|(i, _)| kids.get(*i).copied().unwrap_or(false)).map(|(_, r)| r.id).collect(),
+            Opened::Down(to) => {
+                let mut open = HashSet::new();
+                let mut at = to.and_then(|id| rows.iter().position(|r| r.id == id)).and_then(|i| parent.get(i).copied().flatten());
+                // (Each step goes up a row, so this ends; bounded all the same.)
+                for _ in 0..n {
+                    let Some(i) = at else { break };
+                    if let Some(r) = rows.get(i) {
+                        open.insert(r.id);
+                    }
+                    at = parent.get(i).copied().flatten();
+                }
+                open
+            }
+        };
+        let marked = marked.filter(|m| rows.iter().any(|r| r.id == *m) && !fixed.contains(m));
+        FolderTree {
+            hit: vec![false; n],
+            shown: vec![false; n],
+            rows,
+            parent,
+            kids,
+            open,
+            fixed,
+            query: String::new(),
+            wanted: String::new(),
+            words: Vec::new(),
+            scanned: 0,
+            mark_first: false,
+            marked,
+            lines: Vec::new(),
+            stale: true,
+            reveal: marked.is_some(),
+            view: (0.0, 0.0),
+            several,
+            focus: true,
+        }
+    }
+
+    /// Every folder of the tree, in order: each with its depth and its place, for tests.
+    #[cfg(test)]
+    pub(crate) fn listed(&self) -> Vec<(Id, usize, String)> {
+        self.rows.iter().map(|r| (r.id, r.depth, r.path.clone())).collect()
+    }
+
+    /// The folders shown now, in order, for tests.
+    #[cfg(test)]
+    pub(crate) fn shown_folders(&mut self) -> Vec<Id> {
+        self.refresh();
+        self.lines.iter().filter_map(|l| if let Line::Folder(i) = l { self.rows.get(*i).map(|r| r.id) } else { None }).collect()
+    }
+
+    /// The folder marked now.
+    pub(crate) fn marked(&self) -> Option<Id> {
+        self.marked
+    }
+
+    /// Marks `folder`, as a click on its row does; one that isn't shown or can't be chosen isn't.
+    #[cfg(test)]
+    pub(crate) fn mark(&mut self, folder: Id) -> bool {
+        let can = self.shown_folders().contains(&folder) && !self.fixed.contains(&folder);
+        if can {
+            self.marked = Some(folder);
+            self.reveal = true;
+        }
+        can
+    }
+
+    /// Whether `folder` is one of the tree's and can be chosen, for tests.
+    #[cfg(test)]
+    pub(crate) fn offers(&self, folder: Id) -> bool {
+        !self.fixed.contains(&folder) && self.rows.iter().any(|r| r.id == folder)
+    }
+
+    /// What the search box holds, for tests.
+    #[cfg(test)]
+    pub(crate) fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// Searches for `text`, as typing it in the search box does: the search starts afresh, and
+    /// marks its first match once it has looked through every folder (none for no search).
+    pub(crate) fn search(&mut self, text: &str) {
+        self.query = text.chars().filter(|c| !c.is_control()).take(QUERY_MAX).collect();
+        self.restart();
+    }
+
+    /// Whether the search has looked through every folder.
+    pub(crate) fn searched(&self) -> bool {
+        self.wanted.is_empty() || self.scanned >= self.rows.len()
+    }
+
+    /// Opens or closes `folder`'s subfolders.
+    pub(crate) fn set_open(&mut self, folder: Id, open: bool) {
+        if open {
+            self.open.insert(folder);
+        } else {
+            self.open.remove(&folder);
+        }
+        self.stale = true;
+    }
+
+    fn restart(&mut self) {
+        self.wanted = mailcraft_model::words::fold(&self.query);
+        self.words = mailcraft_model::words::words(&self.query);
+        self.hit.iter_mut().for_each(|h| *h = false);
+        self.shown.iter_mut().for_each(|h| *h = false);
+        self.scanned = 0;
+        self.mark_first = !self.wanted.is_empty();
+        if self.wanted.is_empty() {
+            // (The search cleared: the folder marked stays, in view.)
+            self.reveal = self.marked.is_some();
+        }
+        self.stale = true;
+    }
+
+    /// Looks through the next folders for the search, at most [`SCAN_PER_FRAME`] of them. Whether
+    /// any are left to look through.
+    pub(crate) fn scan(&mut self) -> bool {
+        if self.searched() {
+            return false;
+        }
+        let end = self.scanned.saturating_add(SCAN_PER_FRAME).min(self.rows.len());
+        for i in self.scanned..end {
+            let Some(r) = self.rows.get(i) else { break };
+            if r.matches(&self.wanted, &self.words) {
+                if let Some(h) = self.hit.get_mut(i) {
+                    *h = true;
+                }
+                // Shown, and the folders above it (they come before it, so they are looked at).
+                let mut at = Some(i);
+                for _ in 0..=self.rows.len() {
+                    let Some(j) = at else { break };
+                    match self.shown.get_mut(j) {
+                        Some(s) if !*s => *s = true,
+                        _ => break,
+                    }
+                    at = self.parent.get(j).copied().flatten();
+                }
+            }
+        }
+        self.scanned = end;
+        self.stale = true;
+        if self.searched() && std::mem::take(&mut self.mark_first) {
+            let first = (0..self.rows.len())
+                .find(|&i| self.hit.get(i).copied().unwrap_or(false) && self.rows.get(i).is_some_and(|r| !self.fixed.contains(&r.id)));
+            self.marked = first.and_then(|i| self.rows.get(i)).map(|r| r.id);
+            self.reveal = true;
+        }
+        !self.searched()
+    }
+
+    /// Makes the lines shown again, when something changed.
+    fn refresh(&mut self) {
+        if !self.stale {
+            return;
+        }
+        self.stale = false;
+        self.lines.clear();
+        let searching = !self.wanted.is_empty();
+        let mut closed_at: Option<usize> = None;
+        let mut heading: Option<usize> = None;
+        let mut headed = false;
+        for (i, r) in self.rows.iter().enumerate() {
+            if r.heading.is_some() {
+                heading = Some(i);
+                headed = false;
+                closed_at = None;
+            }
+            if searching {
+                if i >= self.scanned || !self.shown.get(i).copied().unwrap_or(false) {
+                    continue;
+                }
+            } else {
+                if closed_at.is_some_and(|d| r.depth > d) {
+                    continue;
+                }
+                closed_at = (self.kids.get(i).copied().unwrap_or(false) && !self.open.contains(&r.id)).then_some(r.depth);
+            }
+            if self.several
+                && !headed
+                && let Some(h) = heading
+            {
+                self.lines.push(Line::Heading(h));
+                headed = true;
+            }
+            self.lines.push(Line::Folder(i));
+        }
+        // A folder that is no longer shown isn't marked (once the search has looked everywhere).
+        if self.searched()
+            && let Some(m) = self.marked
+            && !self.lines.iter().any(|l| matches!(l, Line::Folder(i) if self.rows.get(*i).is_some_and(|r| r.id == m)))
+        {
+            self.marked = None;
+        }
+    }
+
+    /// The search box and the tree, at most `height` high. `enter` is the frame's Enter for the
+    /// dialog. The folder chosen (by Enter or a double click), if one was.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, t: &Tokens, height: f32, enter: bool) -> Option<Id> {
+        let resp =
+            ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(tl!("Search folders")).char_limit(QUERY_MAX).desired_width(f32::INFINITY));
+        let resp = crate::text_menu::field(resp);
+        crate::text_menu::hold(&resp);
+        if std::mem::take(&mut self.focus) {
+            resp.request_focus();
+        }
+        let typing = resp.has_focus();
+        if resp.changed() {
+            let text = self.query.clone();
+            self.search(&text);
+        }
+        if self.scan() {
+            ui.ctx().request_repaint();
+        }
+        self.refresh();
+        let searching = !self.wanted.is_empty();
+        let choosable: Vec<usize> = self
+            .lines
+            .iter()
+            .filter_map(|l| if let Line::Folder(i) = l { Some(*i) } else { None })
+            .filter(|i| self.rows.get(*i).is_some_and(|r| !self.fixed.contains(&r.id)))
+            .collect();
+        let at = self.marked.and_then(|m| choosable.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == m)));
+        let (down, up, right, left) =
+            ui.input(|i| (i.key_pressed(Key::ArrowDown), i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowRight), i.key_pressed(Key::ArrowLeft)));
+        if (down || up) && !choosable.is_empty() {
+            let last = choosable.len() - 1;
+            let next = match (at, down) {
+                (None, true) => 0,
+                (None, false) => last,
+                (Some(i), true) => {
+                    if i >= last {
+                        0
+                    } else {
+                        i + 1
+                    }
+                }
+                (Some(i), false) => i.checked_sub(1).unwrap_or(last),
+            };
+            self.marked = choosable.get(next).and_then(|i| self.rows.get(*i)).map(|r| r.id);
+            self.reveal = true;
+        }
+        // Right opens the marked folder, Left closes it or goes up to the folder above, as in a
+        // tree; not while the search box takes them to move in its text, nor while searching.
+        if (right || left)
+            && !searching
+            && (!typing || self.query.is_empty())
+            && let Some(i) = self.marked.and_then(|m| self.rows.iter().position(|r| r.id == m))
+            && let Some(id) = self.rows.get(i).map(|r| r.id)
+        {
+            let has_kids = self.kids.get(i).copied().unwrap_or(false);
+            if right && has_kids {
+                self.set_open(id, true);
+            } else if left && has_kids && self.open.contains(&id) {
+                self.set_open(id, false);
+            } else if left
+                && let Some(p) = self.parent.get(i).copied().flatten().and_then(|p| self.rows.get(p))
+                && !self.fixed.contains(&p.id)
+            {
+                self.marked = Some(p.id);
+                self.reveal = true;
+            }
+            self.refresh();
+        }
+        let mut chosen = None;
+        let mut toggle = None;
+        let lines = self.lines.len();
+        let mut area = egui::ScrollArea::vertical().id_salt("folder_tree").max_height(height).auto_shrink([false, true]);
+        if std::mem::take(&mut self.reveal)
+            && let Some(m) = self.marked
+            && let Some(at) = self.lines.iter().position(|l| matches!(l, Line::Folder(i) if self.rows.get(*i).is_some_and(|r| r.id == m)))
+        {
+            let spacing = 1.0;
+            let y = at as f32 * (ROW + spacing);
+            let (offset, seen) = self.view;
+            let seen = if seen > 0.0 { seen } else { height };
+            let to = if y < offset {
+                y
+            } else if y + ROW > offset + seen {
+                y + ROW - seen
+            } else {
+                offset
+            };
+            area = area.vertical_scroll_offset(to.max(0.0));
+        }
+        let out = area.show_rows(ui, ROW, lines, |ui, range| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+            for line in range.filter_map(|n| self.lines.get(n).copied()) {
+                match line {
+                    Line::Heading(h) => {
+                        let Some(heading) = self.rows.get(h).and_then(|r| r.heading.clone()) else { continue };
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &heading));
+                        crate::theme::paint_clipped(
+                            ui.painter(),
+                            pos2(r.min.x + 10.0, r.center().y),
+                            (r.max.x - r.min.x - 20.0).max(40.0),
+                            &heading,
+                            crate::theme::bold(12.0),
+                            t.text_dim,
+                        );
+                    }
+                    Line::Folder(i) => {
+                        let Some(row) = self.rows.get(i) else { continue };
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                        let can = !self.fixed.contains(&row.id);
+                        let marked = self.marked == Some(row.id);
+                        let has_kids = self.kids.get(i).copied().unwrap_or(false);
+                        // (Shown open while searching: the matches under it are.)
+                        let is_open = searching || self.open.contains(&row.id);
+                        // (Its name, its account when there are several, whether it is marked and
+                        // whether it can be, for a screen reader.)
+                        let said = if self.several { format!("{} - {}", row.path, row.account) } else { row.path.clone() };
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListBoxOption, can, &said));
+                        ui.ctx().accesskit_node_builder(resp.id, |node| {
+                            node.set_selected(marked);
+                            if has_kids {
+                                node.set_expanded(is_open);
+                            }
+                        });
+                        if marked {
+                            ui.painter().rect_filled(r, 4.0, t.selection);
+                        } else if can && resp.hovered() {
+                            ui.painter().rect_filled(r, 4.0, t.hover);
+                        }
+                        let x = r.min.x + 6.0 + INDENT * row.depth.min(DEEPEST) as f32;
+                        // The arrow that opens or closes it, drawn.
+                        let arrow = egui::Rect::from_min_size(pos2(x, r.min.y), vec2(INDENT, ROW));
+                        if has_kids {
+                            let c = arrow.center();
+                            let ink = if searching { t.text_disabled } else { t.text_dim };
+                            let points = if is_open {
+                                vec![pos2(c.x - 4.0, c.y - 2.0), pos2(c.x + 4.0, c.y - 2.0), pos2(c.x, c.y + 3.0)]
+                            } else {
+                                vec![pos2(c.x - 2.0, c.y - 4.0), pos2(c.x + 3.0, c.y), pos2(c.x - 2.0, c.y + 4.0)]
+                            };
+                            ui.painter().add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
+                        }
+                        let text_x = arrow.max.x + 4.0;
+                        let ink = if can { t.text } else { t.text_disabled };
+                        crate::theme::paint_clipped(
+                            ui.painter(),
+                            pos2(text_x, r.center().y),
+                            (r.max.x - text_x - 10.0).max(40.0),
+                            &row.name,
+                            regular(13.0),
+                            ink,
+                        );
+                        let on_arrow = resp.interact_pointer_pos().is_some_and(|p| arrow.contains(p));
+                        if has_kids && !searching && resp.clicked() && on_arrow {
+                            toggle = Some((row.id, !is_open));
+                        } else if can && resp.double_clicked() {
+                            self.marked = Some(row.id);
+                            chosen = Some(row.id);
+                        } else if can && resp.clicked() {
+                            self.marked = Some(row.id);
+                        }
+                    }
+                }
+            }
+            if lines == 0 {
+                let said = if self.searched() { tl!("No folders match") } else { tl!("Searching…") };
+                ui.label(egui::RichText::new(said).color(t.text_dim));
+            }
+        });
+        self.view = (out.state.clamped_offset().y, out.inner_rect.height());
+        if let Some((id, open)) = toggle {
+            self.set_open(id, open);
+        }
+        if chosen.is_none() && enter && self.searched() {
+            chosen = self.marked;
+        }
+        chosen
+    }
+}
