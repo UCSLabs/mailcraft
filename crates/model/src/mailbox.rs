@@ -690,12 +690,14 @@ impl Account {
     }
 
     /// Keep the calendars opened by address to what can be kept: an address that could be one
-    /// (once, whatever its case), a one-line name, at most [`crate::MAX_OPENED_CALENDARS`].
+    /// (once, whatever its case), a one-line name, a group's id that is one (or none), at most
+    /// [`crate::MAX_OPENED_CALENDARS`].
     pub fn clamp_opened_calendars(&mut self) {
         let mut kept: Vec<crate::OpenedCalendar> = Vec::new();
         for mut opened in std::mem::take(&mut self.opened_calendars) {
             opened.address = crate::calendar::flat_line(&opened.address, crate::calendar::MAX_OWNER_ADDRESS).replace(' ', "");
             opened.name = crate::calendar::flat_line(&opened.name, crate::MAX_NAME);
+            opened.group = crate::remote::group_id(&opened.group).unwrap_or_default();
             let known = kept.iter().any(|have| have.address.eq_ignore_ascii_case(&opened.address));
             if opened.address.is_empty() || known || kept.len() >= crate::MAX_OPENED_CALENDARS {
                 continue;

@@ -19789,8 +19789,8 @@ msgstr "草稿已不再打开"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "要打开其日历的人的电子邮件地址"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "要打开其日历的人员或 Microsoft 365 组的电子邮件地址"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -28240,6 +28240,12 @@ msgstr "此账户的类别未与其服务器同步"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "此帐户的登录由 GNOME 在线帐户管理"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "此地址属于 Microsoft 365 组，MailCraft 暂时无法打开组的邮箱"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28702,6 +28708,24 @@ msgstr "{address} 无法打开。"
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} 无法打开：{error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} 是 Microsoft 365 组，不是共享邮箱。MailCraft 暂时无法打开组的邮箱。"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr "{address} 是 Microsoft 365 组。组织管理员允许 MailCraft 读取组（Group.Read.All）后，其日历即可打开；在此之前，它会在你的列表中等待。"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} 是没有自己日历的组，例如通讯组列表。只能打开 Microsoft 365 组的日历。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30677,6 +30701,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "要打开其日历的人的电子邮件地址"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} 是 Microsoft 365 组。MailCraft 暂时无法打开组的日历。"
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

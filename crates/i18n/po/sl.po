@@ -19896,8 +19896,8 @@ msgstr "Osnutek ni več odprt"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "E-poštni naslov osebe, katere koledar želite odpreti"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "E-poštni naslov osebe ali skupine Microsoft 365, katere koledar želite odpreti"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -28422,6 +28422,12 @@ msgstr "kategorije tega računa se ne usklajujejo z njegovim strežnikom"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "prijavo v ta račun upravljajo spletni računi GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "ta naslov pripada skupini Microsoft 365, MailCraft pa nabiralnika skupine še ne zna odpreti"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28893,6 +28899,24 @@ msgstr "{address} ni bilo mogoče odpreti."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} ni bilo mogoče odpreti: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} je skupina Microsoft 365, ne nabiralnik v skupni rabi. MailCraft nabiralnika skupine še ne zna odpreti."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr "{address} je skupina Microsoft 365. Njen koledar se odpre, ko skrbnik vaše organizacije dovoli MailCraftu branje skupin (Group.Read.All); do takrat čaka na vašem seznamu."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} je skupina brez lastnega koledarja, na primer distribucijski seznam. Odpreti je mogoče samo koledar skupine Microsoft 365."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31285,6 +31309,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "E-poštni naslov osebe, katere koledar želite odpreti"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} je skupina Microsoft 365. MailCraft koledarja skupine še ne zna odpreti."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

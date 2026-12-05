@@ -19860,8 +19860,8 @@ msgstr "Ciorna nu mai este deschisă"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "Adresa de e-mail a persoanei al cărei calendar vreți să-l deschideți"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "Adresa de e-mail a persoanei sau a grupului Microsoft 365 al cărui calendar vreți să-l deschideți"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -28357,6 +28357,12 @@ msgstr "categoriile acestui cont nu sunt sincronizate cu serverul său"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "conectarea acestui cont este gestionată de Conturile online GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "această adresă este a unui grup Microsoft 365, iar MailCraft nu poate încă deschide cutia poștală a unui grup"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28825,6 +28831,24 @@ msgstr "{address} nu a putut fi deschis."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} nu a putut fi deschis: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} este un grup Microsoft 365, nu o cutie poștală partajată. MailCraft nu poate încă deschide cutia poștală a unui grup."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr "{address} este un grup Microsoft 365. Calendarul lui se deschide după ce administratorul organizației permite MailCraft să citească grupuri (Group.Read.All); până atunci așteaptă în lista dvs."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} este un grup fără calendar propriu, cum ar fi o listă de distribuție. Se poate deschide doar calendarul unui grup Microsoft 365."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31078,6 +31102,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Adresa de e-mail a persoanei al cărei calendar vreți să-l deschideți"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} este un grup Microsoft 365. MailCraft nu poate încă deschide calendarul unui grup."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
