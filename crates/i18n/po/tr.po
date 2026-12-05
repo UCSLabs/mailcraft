@@ -1502,6 +1502,18 @@ msgstr "Postadaki bir toplantı isteğini kabul ettikten, geçici olarak kabul e
 msgid "Agenda"
 msgstr "Ajanda"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Sola Hizala"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Sağa Hizala"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3457,6 +3469,12 @@ msgstr "Bilgi: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Kutla"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Ortala"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
