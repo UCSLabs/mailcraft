@@ -424,3 +424,31 @@ fn require_gains_only_what_the_new_text_needs() {
     let flagged = super::sieve_blocks::spliced(&s, first, "addflag \"\\\\Flagged\";\r\n", None).unwrap();
     assert!(flagged.script.contains("imap4flags"), "{}", flagged.script);
 }
+
+/// A change of a rule of the owner's script goes part by part, as `rules.edit` takes it (#1177):
+/// a new name alone writes its `# rule:[…]` comment and leaves its `if` byte for byte; a new
+/// condition writes its `if` anew, with the actions the script has, which the change didn't name.
+#[test]
+fn a_change_of_one_part_writes_that_part_and_keeps_the_rest_as_the_script_has_it() {
+    let (mut s, account, lists) = session(OWN);
+    let spam = named(&s, account, "Spam");
+    let digest_read = digest(OWN);
+    // The name alone: the `if` stays as it was, its spacing too.
+    let renamed = written(&run(&mut s, "rules.edit", json!({"id": spam, "name": "Junk mail", "digest": digest_read})), OWN);
+    assert_eq!(renamed, OWN.replace("# rule:[Spam]", "# rule:[Junk mail]"));
+    // A condition alone: its `if` is written anew, filing and stopping as the script says.
+    let worded = written(
+        &run(&mut s, "rules.edit", json!({"id": spam, "conditions": [{"type": "subjectContains", "value": "offer"}], "digest": digest_read})),
+        OWN,
+    );
+    assert!(!worded.contains("X-Spam-Flag"), "{worded}");
+    let at = worded.find("# rule:[Spam]").unwrap();
+    let rest = &worded[at..];
+    assert!(rest.contains("\"subject\"") && rest.contains("offer") && rest.contains("fileinto \"INBOX/Lists\";") && rest.contains("stop;"), "{rest}");
+    // Every other rule's bytes as they were.
+    assert_eq!(worded[..at], OWN[..OWN.find("# rule:[Spam]").unwrap()]);
+    // Nothing named: the script is the same, and the rule too.
+    let same = written(&run(&mut s, "rules.edit", json!({"id": spam, "digest": digest_read})), OWN);
+    assert_eq!(same, OWN);
+    let _ = lists;
+}
