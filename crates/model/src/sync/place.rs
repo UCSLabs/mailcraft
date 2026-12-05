@@ -75,6 +75,10 @@ pub struct PlaceUp {
     pub categories: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<AttachmentUp>,
+    /// The whole message, for a server that is given the message as it is (an Exchange server
+    /// account: its MIME, headers and files as they came) and not its fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Box<Message>>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -105,12 +109,14 @@ impl PlaceUp {
             read_receipt: m.read_receipt,
             categories: m.categories.clone(),
             attachments: m.attachments.iter().map(AttachmentUp::of).collect(),
+            whole: None,
         }
     }
 
     /// The same without its body's text and its attachments' data, for an answer.
     pub fn without_data(&self) -> PlaceUp {
         let mut out = self.clone();
+        out.whole = None;
         out.body.content.clear();
         for a in &mut out.attachments {
             a.data = Arc::new(Vec::new());
