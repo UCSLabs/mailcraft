@@ -139,6 +139,8 @@ mod keys_tests;
 mod leave_compose_tests;
 pub mod mail;
 #[cfg(test)]
+mod message_summary_tests;
+#[cfg(test)]
 mod moves_between_accounts_tests;
 #[cfg(test)]
 mod navigation_bar_tests;
@@ -567,7 +569,7 @@ pub fn message_summary_within(s: &Session, m: &Message, budget: &mut mailcraft_m
         "to": mailcraft_model::format_list(&m.to),
         "subject": m.subject,
         "date": mailcraft_time::format_iso_utc(m.date),
-        "received": s.local(crate::list::when(m)).iso(),
+        "received": mailcraft_time::format_iso_utc(crate::list::when(m)),
         "read": m.read,
         "flag": m.flag,
         "importance": m.importance,
