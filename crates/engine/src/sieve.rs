@@ -31,6 +31,10 @@ pub const DAYS: u32 = 7;
 /// The `:handle` of each reply, which is also how the reader tells them apart.
 const INSIDE: &str = "mailcraft-internal";
 const OUTSIDE: &str = "mailcraft-external";
+/// What stands in a script for a reply whose text is blank, after its handle in a comment: no
+/// `vacation` is written for it, so nobody is sent an empty message (#2058), and the reader still
+/// knows the replies were on.
+const BLANK: &str = "the reply is blank, so none is sent";
 /// The first line of every script MailCraft writes.
 pub(crate) const HEADER: &str = "# MailCraft: automatic replies kept on this server. Changed elsewhere, MailCraft leaves it as it is.";
 
@@ -363,8 +367,13 @@ pub fn vacation_script(vacation: &Vacation, owner: &Owner) -> String {
 fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> String {
     let mut out = String::new();
     let addresses: Vec<String> = owner.addresses.iter().map(|a| quoted(a)).collect();
+    // A blank reply isn't sent: in its place a comment says so (#2058).
     let reply = |handle: &str, text: &str| {
-        format!("vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n", addresses.join(", "), quoted(handle), quoted(text))
+        if is_blank(text) {
+            format!("# {handle}: {BLANK}\r\n")
+        } else {
+            format!("vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n", addresses.join(", "), quoted(handle), quoted(text))
+        }
     };
     let mut body = String::new();
     let outside = vacation.audience != ExternalAudience::None;
@@ -394,9 +403,15 @@ fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> Stri
     out
 }
 
-/// `body` (Sieve MailCraft wrote, with no comments) with each line that starts outside a quoted
-/// string indented by four spaces: a line of a reply's text, inside its string, is the reply's
-/// own and stays as it is (#2058).
+/// Whether a reply's text is blank as the script would have it: nothing but spaces and line
+/// breaks once the characters [`quoted`] leaves out are gone. Such a reply isn't sent.
+pub fn is_blank(text: &str) -> bool {
+    as_written(text).trim().is_empty()
+}
+
+/// `body` (Sieve MailCraft wrote, whose only comments are [`BLANK`]'s, with no quote in them) with
+/// each line that starts outside a quoted string indented by four spaces: a line of a reply's
+/// text, inside its string, is the reply's own and stays as it is (#2058).
 fn indented(body: &str) -> String {
     let mut out = String::with_capacity(body.len().saturating_add(body.len() / 8));
     let mut in_string = false;
@@ -424,7 +439,8 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
     if !script.starts_with(HEADER) {
         return None;
     }
-    let tokens = tokens(script)?;
+    let lexed = lex(script)?;
+    let tokens: Vec<Tok> = lexed.toks.into_iter().map(|(t, _)| t).collect();
     let mut vacation = Vacation {
         status: AutoReplyStatus::Disabled,
         start: None,
@@ -434,6 +450,17 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
         audience: ExternalAudience::None,
     };
     let mut replies = 0;
+    // A blank reply, which a comment stands for (#2058): on, with no text.
+    for c in &lexed.comments {
+        match c.text(script).trim().strip_suffix(BLANK).map(|h| h.trim_end().trim_end_matches(':')) {
+            Some(INSIDE) => replies += 1,
+            Some(OUTSIDE) => {
+                vacation.audience = ExternalAudience::All;
+                replies += 1;
+            }
+            _ => {}
+        }
+    }
     let mut at = 0;
     while let Some(token) = tokens.get(at) {
         match token {
