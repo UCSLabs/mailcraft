@@ -290,15 +290,26 @@ impl Default for State {
                 },
                 class: if *distinguished == "root" || *distinguished == "msgfolderroot" { String::new() } else { "IPF.Note".into() },
             })
-            .chain([Folder {
-                distinguished: "calendar".into(),
-                id: id_of(100),
-                name: "Calendar".into(),
-                total: 0,
-                unread: 0,
-                parent: id_of(1),
-                class: "IPF.Appointment".into(),
-            }])
+            .chain([
+                Folder {
+                    distinguished: "calendar".into(),
+                    id: id_of(100),
+                    name: "Calendar".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Appointment".into(),
+                },
+                Folder {
+                    distinguished: "contacts".into(),
+                    id: id_of(101),
+                    name: "Contacts".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Contact".into(),
+                },
+            ])
             .collect();
         Self {
             authorization: AUTHORIZATION.into(),
