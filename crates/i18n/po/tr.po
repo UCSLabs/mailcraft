@@ -19816,9 +19816,8 @@ msgstr "Taslak artık açık değil"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "Takvimini açmak istediğiniz kişinin e-posta adresi"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -28763,7 +28762,12 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
 msgstr ""
 
 #. what a command says
@@ -30879,6 +30883,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Takvimini açmak istediğiniz kişinin e-posta adresi"
 
 #, fuzzy
 #~ msgid "New rule"

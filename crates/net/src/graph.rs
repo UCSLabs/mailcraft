@@ -275,6 +275,11 @@ pub struct EventsQuery {
     /// For a shared mailbox's calendar (#70): the mailbox's address. Everything is then asked on
     /// `/users/{address}/…` and nothing on `/me`. Empty for the account's own.
     pub shared: String,
+    /// For the calendar of a Microsoft 365 group opened by its address (#2353): the group's id
+    /// ([`mailcraft_model::remote::group_id`]). Everything is then asked on `/groups/{id}/…`,
+    /// nothing on `/me` or `/users/…`, and the token is one that may read groups. Empty for every
+    /// other calendar.
+    pub group: String,
 }
 
 /// [`events`] of any calendar of the account, with every series that happens in the stretch as
@@ -453,6 +458,15 @@ pub(crate) fn shared_mailbox_path(address: &str) -> Result<String, NetError> {
     Ok(format!("/users/{}@{}", http::encode(local), http::encode(domain)))
 }
 
+/// What stands in an address of Graph's for a Microsoft 365 group (#2353): `/groups/{id}`, the id
+/// checked to be one first ([`mailcraft_model::remote::group_id`]), so that it names that group
+/// and nothing else.
+pub(crate) fn group_path(id: &str) -> Result<String, NetError> {
+    let id = mailcraft_model::remote::group_id(id)
+        .ok_or_else(|| NetError::Proto(ProtoError::Protocol("that isn't the id of a group whose calendar can be read".into())))?;
+    Ok(format!("/groups/{id}"))
+}
+
 /// What [`Graph::call`] goes by.
 struct Pace {
     gate: std::sync::Arc<pace::Gate>,
@@ -584,9 +598,20 @@ impl<'a> Graph<'a> {
         }
     }
 
-    /// Whether the mail asked for is a shared mailbox's.
+    /// The same Graph, asking for the calendar of the Microsoft 365 group `id` (#2353):
+    /// `/groups/{id}/…` for `/me/…`.
+    fn of_group(self, id: &str) -> Result<Graph<'a>, NetError> {
+        Ok(Graph { mailbox: group_path(id)?, ..self })
+    }
+
+    /// Whether the mail asked for is a shared mailbox's (or a group's calendar, #2353).
     fn shared(&self) -> bool {
         self.mailbox != "/me"
+    }
+
+    /// Whether what is asked for is a Microsoft 365 group's calendar (#2353).
+    fn group(&self) -> bool {
+        self.mailbox.starts_with("/groups/")
     }
 
     /// `rest` of the mailbox the mail is asked of, as a path of Graph v1.0: `/v1.0/me{rest}`, or
@@ -1004,7 +1029,16 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
         Some(address) => (address, String::new()),
         None => (query.shared.clone(), calendar.clone()),
     };
-    let graph = Graph::at(base, token)?.of_shared(Some(shared.as_str()).filter(|address| !address.trim().is_empty()))?;
+    // A Microsoft 365 group's (#2353): only a calendar opened by address can be one, and it is
+    // read at the group's own id, never at the address (Graph refuses a group's there).
+    let group = !query.group.trim().is_empty();
+    if group && people::address_of(&calendar).is_none() {
+        return Err(NetError::Config("only a calendar opened by address can be a group's".into()));
+    }
+    let graph = match group {
+        true => Graph::at(base, token)?.of_group(&query.group)?,
+        false => Graph::at(base, token)?.of_shared(Some(shared.as_str()).filter(|address| !address.trim().is_empty()))?,
+    };
     // Graph won't have the question as it is put (400): put as it was before the newest fields
     // were asked for, the calendar still comes.
     let mut listed = Err(nonsense("the calendar wasn't asked for"));
@@ -1026,7 +1060,8 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
     // A somebody-else's main calendar that won't be listed to the owner (403: it is shared for
     // free and busy times only) is drawn from those instead, without what anything is (#70).
     // That holds for a shared mailbox's and for a calendar opened by address alike.
-    if graph.shared() && listed_calendar.is_empty() && matches!(listed, Err(NetError::Forbidden(_))) {
+    // (A group's calendar has no free and busy times to fall back on: a 403 is a 403.)
+    if graph.shared() && !graph.group() && listed_calendar.is_empty() && matches!(listed, Err(NetError::Forbidden(_))) {
         match free_busy_events(&graph, &shared, from, to) {
             Ok(mut download) => {
                 download.calendar = calendar;
@@ -1054,6 +1089,14 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
             Series::Found(event) => download.events.push(*event),
             Series::Gone => download.gone.push(series),
             Series::Unknown => {}
+        }
+    }
+    // A group's events remind nobody here (#2353): the group sets reminders for everybody on
+    // everything (a day off, say, eighteen hours before), which would be an alert for every
+    // colleague's day for every member.
+    if graph.group() {
+        for event in &mut download.events {
+            event.reminder_minutes = None;
         }
     }
     Ok(download)
@@ -1157,7 +1200,10 @@ fn events_with(graph: &Graph<'_>, calendar: &str, from: Timestamp, to: Timestamp
     let mut download = EventsDownload { from, to, complete: true, ..Default::default() };
     let mut seen: HashSet<String> = HashSet::new();
     let mut unread = 0usize;
-    let view = if calendar.is_empty() {
+    let view = if calendar.is_empty() && graph.group() {
+        // (A group has one calendar, at `/calendar`; it is asked there, as it was seen to answer.)
+        graph.mail_path("/calendar/calendarView")
+    } else if calendar.is_empty() {
         graph.mail_path("/calendarView")
     } else {
         graph.mail_path(&format!("/calendars/{}/calendarView", http::encode(calendar)))
@@ -2180,6 +2226,8 @@ fn calendar_of(entry: &Value, group: &str) -> Option<RemoteCalendar> {
             .get("allowedOnlineMeetingProviders")
             .and_then(Value::as_array)
             .map(|allowed| allowed.iter().take(8).filter_map(Value::as_str).filter_map(OnlineProvider::parse).collect()),
+        // (A group's id only on a group's calendar opened by address: #2353.)
+        group_id: String::new(),
     })
 }
 
@@ -2361,7 +2409,7 @@ fn schedule_with(graph: &Graph<'_>, ask: &FreeBusyAsk) -> Result<FreeBusy, NetEr
 }
 
 mod people;
-pub use people::{Opened, open_calendar};
+pub use people::{GroupLookup, Opened, group_of, open_calendar, open_group_calendar};
 
 mod tasks;
 
@@ -2403,6 +2451,8 @@ pub mod standin;
 mod auto_replies_tests;
 #[cfg(test)]
 mod categories_tests;
+#[cfg(test)]
+mod group_calendar_tests;
 #[cfg(test)]
 mod people_tests;
 #[cfg(test)]

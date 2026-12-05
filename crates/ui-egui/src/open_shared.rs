@@ -52,7 +52,12 @@ pub(crate) fn why_words(why: OpenedWhy, address: &str) -> String {
         OpenedWhy::NoSuchPerson => tl!("There's no mailbox at {address}, or its calendar can't be reached through Microsoft."),
         OpenedWhy::NoPermission => tl!("MailCraft isn't allowed to read other people's calendars yet."),
         OpenedWhy::Unreachable => tl!("Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."),
-        OpenedWhy::IsGroup => tl!("{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+        OpenedWhy::IsGroup => tl!(
+            "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+        ),
+        OpenedWhy::GroupPermission => tl!(
+            "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+        ),
     };
     crate::i18n::fmt(words, &[("address", address)])
 }
