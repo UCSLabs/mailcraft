@@ -380,6 +380,25 @@ fn a_port_that_expects_encryption_from_the_start_is_named() {
     hello_reached_the_second_connection(&fake);
 }
 
+/// The TLS hello on a connection of its own is only for a server that says nothing (#2058): one
+/// that greets, as a working Dovecot does, is read, written and checked on one connection each,
+/// and no hello is sent.
+#[test]
+fn a_server_that_greets_gets_no_second_connection_and_no_tls_hello() {
+    let fake = Fake::sieve(world());
+    let (account, server) = account(&fake);
+    read(&account, &server, PASSWORD, "mailcraft").unwrap();
+    assert_eq!(fake.world().connections, 1);
+    write(&account, &server, PASSWORD, &change(OURS, None)).unwrap();
+    assert_eq!(fake.world().connections, 2);
+    check(&account, &server, PASSWORD, OURS).unwrap();
+    let world = fake.world();
+    assert_eq!(world.connections, 3);
+    assert!(world.heard("AUTHENTICATE"));
+    // (Only a connection that wasn't greeted keeps what it was sent unheard: none was.)
+    assert!(world.unheard.is_empty(), "{:?}", world.unheard);
+}
+
 /// The second connection to a silent server got a TLS hello: waited for (the fake keeps what it
 /// received on its own thread), not taken for granted.
 fn hello_reached_the_second_connection(fake: &FakeSieve) {
