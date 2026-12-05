@@ -13,7 +13,7 @@ use mailcraft_model::{Account, AccountKind, Address, FlagStatus, FolderKind, Id,
 use mailcraft_proto::ProtoError;
 
 use crate::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
-use crate::sync::{Host, Limits, sync_as, sync_within};
+use crate::sync::{Host, Limits, still_left_out, sync_as, sync_within};
 use crate::transport::Patience;
 use crate::{NetError, send, sync, sync_with, test_account};
 
@@ -146,6 +146,12 @@ fn applied(before: &[FolderState], result: &SyncResult) -> Vec<FolderState> {
         folder.uid_seen = if anew { delta.uid_seen } else { delta.uid_seen.max(folder.uid_seen) };
         if anew || delta.uid_from != 0 {
             folder.uid_from = delta.uid_from;
+        }
+        if anew {
+            folder.uid_gaps.clear();
+        }
+        if let Some(gaps) = &delta.uid_gaps {
+            folder.uid_gaps.clone_from(gaps);
         }
         folder.known_uids.retain(|uid| !anew && !delta.removed.contains(uid));
         // (A message that came down to be matched with one already here has its UID now too.)
@@ -934,6 +940,40 @@ fn only_the_newest_are_downloaded_when_there_is_a_limit() {
     request.max_per_folder = 0;
     let more = sync(&request);
     assert_eq!((more.new_count(), uids(&delta(&more, "INBOX").new), delta(&more, "INBOX").uid_seen), (1, vec![1], 6));
+}
+
+/// Mail that comes all at once to a folder read before, more of it than the limit takes (#2384):
+/// what the limit leaves out of it is said as a gap, and comes down when the limit grows.
+#[test]
+fn what_the_limit_leaves_out_of_mail_that_came_all_at_once_is_a_gap() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    let read = sync(&request);
+    assert_eq!((delta(&read, "INBOX").uid_from, delta(&read, "INBOX").uid_gaps.clone()), (1, None));
+    request.folders = applied(&request.folders, &read);
+    imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.extend((7..=10).map(|uid| message(uid, "", "More")));
+    request.max_per_folder = 2;
+    let limited = sync(&request);
+    let inbox = delta(&limited, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_seen, inbox.uid_from, inbox.uid_gaps.clone()), (vec![9, 10], 10, 1, Some(vec![(7, 8)])));
+    request.folders = applied(&request.folders, &limited);
+    request.max_per_folder = 0;
+    let raised = sync(&request);
+    let inbox = delta(&raised, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_gaps.clone()), (vec![7, 8], Some(Vec::new())));
+}
+
+/// What of a gap is still left out (#2384): a stretch for each run of messages not here, ended
+/// by one that is here, so that it isn't asked for again once it leaves the folder here.
+#[test]
+fn a_gap_keeps_only_the_stretches_still_left_out() {
+    let listed = mailcraft_proto::imap::Fetched::default();
+    let present: BTreeMap<u32, &mailcraft_proto::imap::Fetched> = [5, 6, 7, 8, 9, 10, 12, 20].into_iter().map(|uid| (uid, &listed)).collect();
+    let here = |uid: u32| [6, 9, 12].contains(&uid);
+    assert_eq!(still_left_out(&[], &present, here), None);
+    assert_eq!(still_left_out(&[(12, 20), (5, 10)], &present, here), Some(vec![(5, 5), (7, 8), (10, 10), (20, 20)]));
+    // Overlapping, backwards or past every message: nothing twice, nothing from nowhere.
+    assert_eq!(still_left_out(&[(5, 8), (7, 10), (11, 4), (30, 40)], &present, |_| false), Some(vec![(5, 8), (9, 10)]));
 }
 
 #[test]

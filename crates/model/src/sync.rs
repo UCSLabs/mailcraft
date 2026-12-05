@@ -43,9 +43,15 @@ pub struct FolderState {
     pub uid_seen: u32,
     /// The oldest UID of the newest messages the folder was last read down to: older ones were
     /// left out by the limit of how many to have here, and come down when it grows. Between this
-    /// and `uid_seen`, what isn't here left the folder here and is not asked for again. 0 until
-    /// the folder is read with it (a mailbox from before it was kept).
+    /// and `uid_seen`, what isn't here left the folder here and is not asked for again, except in
+    /// `uid_gaps`. 0 until the folder is read with it (a mailbox from before it was kept).
     pub uid_from: u32,
+    /// Stretches of UIDs, first and last, between `uid_from` and `uid_seen` whose messages the
+    /// limit left out (#2384): mail that came all at once to a folder read before, more of it
+    /// than the limit takes. What of them isn't here comes down when the limit grows, as what lies
+    /// below `uid_from` does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// UIDs of the messages the mailbox has in this folder (to notice deletions and flag changes).
     pub known_uids: Vec<u32>,
     /// UIDs of messages here that are to be downloaded again, whole, to be read anew (#650:
@@ -608,6 +614,10 @@ pub struct FolderDelta {
     /// How far down the folder is read now ([`FolderState::uid_from`]), said by the last piece
     /// of it; 0 says nothing.
     pub uid_from: u32,
+    /// What the limit has left out above `uid_from` now ([`FolderState::uid_gaps`]), said by every
+    /// piece, each after what it brought; `None` says nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uid_gaps: Option<Vec<(u32, u32)>>,
     /// Newly downloaded messages (`uid` set; `folder` and `account` are filled in when applied).
     pub new: Vec<Message>,
     /// Current flags of messages the mailbox already had.
@@ -1024,6 +1034,7 @@ impl SyncResult {
                         uid_validity: _,
                         uid_seen,
                         uid_from,
+                        uid_gaps,
                         new,
                         flags,
                         removed,
@@ -1043,6 +1054,10 @@ impl SyncResult {
                     folder.uid_seen = folder.uid_seen.max(uid_seen);
                     if uid_from != 0 {
                         folder.uid_from = uid_from;
+                    }
+                    // Each piece says what is left out after it: the latest is the one.
+                    if uid_gaps.is_some() {
+                        folder.uid_gaps = uid_gaps;
                     }
                     folder.new.extend(new);
                     folder.flags.extend(flags);
