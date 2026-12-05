@@ -2379,6 +2379,12 @@ msgstr "请邮件列表停止向你发送邮件。MailCraft 会先询问你，�
 msgid "Ask to be told when the message is read"
 msgstr "请求在邮件被阅读时通知我"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "请求在邮件到达收件人邮箱时通知我。JMAP 帐户尚不能请求"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15497,8 +15503,8 @@ msgstr "报告问题"
 msgid "Request Responses"
 msgstr "请求回复"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "请求送达回执"
@@ -16997,6 +17003,18 @@ msgstr "敏感度为"
 #, fuzzy
 msgid "Sent"
 msgstr "已发送"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "已发送“{subject}”，但没有送达回执：外发服务器不提供"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "已发送“{subject}”，但没有送达回执：JMAP 帐户尚不能请求"
 
 #. name
 #: crates/model/src/mailbox.rs

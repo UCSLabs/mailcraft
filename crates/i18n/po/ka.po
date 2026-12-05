@@ -2383,6 +2383,12 @@ msgstr "სთხოვეთ სიას, აღარ გამოგიგ�
 msgid "Ask to be told when the message is read"
 msgstr "შეტყობინების მოთხოვნა, როცა წერილს წაიკითხავენ"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "შეტყობინების მოთხოვნა, როცა წერილი მიმღების საფოსტო ყუთში მივა. JMAP ანგარიში ამას ჯერ არ ითხოვს"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15529,8 +15535,8 @@ msgstr "პრობლემის მოხსენება"
 msgid "Request Responses"
 msgstr "პასუხების მოთხოვნა"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "მიწოდების დადასტურების მოთხოვნა"
@@ -17034,6 +17040,18 @@ msgstr "კონფიდენციალურობა არის"
 #, fuzzy
 msgid "Sent"
 msgstr "გაგზავნილი"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}“ გაიგზავნა მიწოდების დადასტურების გარეშე: გამავალი სერვერი ამას არ გთავაზობთ"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' გაიგზავნა მიწოდების დადასტურების გარეშე: JMAP ანგარიში ამას ჯერ არ ითხოვს"
 
 #. name
 #: crates/model/src/mailbox.rs

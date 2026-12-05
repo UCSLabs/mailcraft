@@ -112,6 +112,20 @@ fn a_message_the_server_took_leaves_the_outbox_and_its_original_is_marked_answer
 }
 
 #[test]
+fn a_delivery_receipt_is_not_asked_and_the_owner_is_told() {
+    let (mut s, _, jmap, _) = mailbox();
+    s.run("mail.new", &json!({"account": jmap, "to": "bo@example.org", "subject": "Arrive"})).unwrap();
+    s.run("compose.deliveryReceipt", &json!({"value": true})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let answer = answered(&mut s, jmap, id, SendOutcome::Sent);
+    assert_eq!(
+        (answer["sent"].as_u64(), answer["errors"][0].as_str()),
+        (Some(1), Some("Sent 'Arrive' without a delivery receipt: a JMAP account does not ask yet"))
+    );
+    assert!(s.mailbox.message(id).is_none());
+}
+
+#[test]
 fn a_message_the_server_refused_is_held_with_the_reason_until_send_again() {
     let (mut s, _, jmap, _) = mailbox();
     let id = written(&mut s, jmap, "Plans");

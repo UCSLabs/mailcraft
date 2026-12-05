@@ -223,6 +223,7 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         preview: json::line(m.get("fr")),
         has_attachments: Some(has('a')),
         draft: Some(has('d')),
+        delivery_receipt: None,
         cut,
         categories_cut,
     })

@@ -338,6 +338,8 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         importance: server.importance,
         categories: server.categories.clone(),
         draft: there.draft.unwrap_or(false),
+        // Only a draft the owner saved. A request in mail that comes in is never taken up.
+        delivery_receipt: there.draft == Some(true) && there.delivery_receipt == Some(true),
         server: Some(server),
         unfetched: true,
         attachments_on_server: there.has_attachments.unwrap_or(false),
@@ -421,6 +423,16 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     }
     if m.importance == last.importance {
         m.importance = now.importance;
+    }
+    // A delivery receipt is not a header. A draft takes the flag the listing says, and a change
+    // still waiting to go up stays. A toggle in an open message is not on the message until it is
+    // saved, and that save marks the draft pending, so a listing cannot land between the two.
+    // Mail that comes in never sets it.
+    if there.draft == Some(true)
+        && let Some(asked) = there.delivery_receipt
+        && !m.server_draft.as_ref().is_some_and(|d| d.pending)
+    {
+        m.delivery_receipt = asked;
     }
     // (Its categories are the server's, and what a listing left out of them stays left out; its
     // recipients and subject are the listing's only until it is fetched.)
@@ -943,6 +955,10 @@ fn keeps_whole(mb: &Mailbox, account: Id) -> Option<u64> {
     let a = mb.owner_of(account).or(mb.account(account))?;
     a.download_in_full.limit()
 }
+
+#[cfg(test)]
+#[path = "graph_down_delivery_receipt_tests.rs"]
+mod delivery_receipt_tests;
 
 #[cfg(test)]
 #[path = "graph_down_size_tests.rs"]

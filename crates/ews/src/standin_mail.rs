@@ -35,6 +35,7 @@ const FIELD_URIS: &[&str] = &[
     "message:InternetMessageId",
     "item:HasAttachments",
     "item:Attachments",
+    "message:IsDeliveryReceiptRequested",
 ];
 
 /// A message of the mailbox.
@@ -79,6 +80,8 @@ pub struct Item {
     pub reply_to: Vec<(String, String)>,
     /// It asks for a read receipt (`IsReadReceiptRequested`).
     pub read_receipt: bool,
+    /// It asks for a delivery receipt (`IsDeliveryReceiptRequested`).
+    pub delivery_receipt: bool,
     /// The body, and whether it is HTML.
     pub body: (bool, String),
     /// The flag's status as the server has it: `NotFlagged`, `Flagged` or `Complete`.
@@ -175,6 +178,7 @@ impl State {
             cc: Vec::new(),
             reply_to: Vec::new(),
             read_receipt: false,
+            delivery_receipt: false,
             received: when.clone(),
             sent: when,
             read,
@@ -441,6 +445,9 @@ impl State {
         }
         if wants("item:Flag") {
             xml.push_str(&format!("<t:Flag><t:FlagStatus>{}</t:FlagStatus></t:Flag>", if item.flagged { item.flag.as_str() } else { "NotFlagged" }));
+        }
+        if wants("message:IsDeliveryReceiptRequested") {
+            xml.push_str(&format!("<t:IsDeliveryReceiptRequested>{}</t:IsDeliveryReceiptRequested>", item.delivery_receipt));
         }
         if wants("item:ConversationId") {
             xml.push_str(&format!("<t:ConversationId Id=\"{}\"/>", escape(&item.conversation_id())));

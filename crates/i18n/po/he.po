@@ -2382,6 +2382,12 @@ msgstr "בקשו מרשימת התפוצה להפסיק לשלוח לכם דוא
 msgid "Ask to be told when the message is read"
 msgstr "בקשת אישור קריאה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "בקשה לקבל הודעה כשההודעה מגיעה לתיבת הדואר של הנמען. חשבון JMAP עדיין לא מבקש זאת"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15528,8 +15534,8 @@ msgstr "דווח על בעיה"
 msgid "Request Responses"
 msgstr "בקשת תגובות"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "בקשת אישור מסירה"
@@ -17033,6 +17039,18 @@ msgstr "הרגישות היא"
 #, fuzzy
 msgid "Sent"
 msgstr "נשלח"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" נשלח בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' נשלח בלי אישור מסירה: חשבון JMAP עדיין לא מבקש זאת"
 
 #. name
 #: crates/model/src/mailbox.rs
