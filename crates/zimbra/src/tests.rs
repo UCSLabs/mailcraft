@@ -1079,3 +1079,14 @@ fn a_folder_read_that_comes_back_to_an_earlier_page_is_cut_off() {
     assert!(!all.errors.is_empty() && all.token.is_empty() && !all.whole);
     assert_eq!(all.pages.iter().filter(|p| p.folder == "2").count(), 2);
 }
+
+#[test]
+fn a_listed_message_says_whether_it_has_attachments() {
+    // The server's flags answer it either way (#575: `Some`, so a row doesn't go by its parts).
+    let listed = |flags: &str| {
+        crate::items::message(&serde_json::json!({"id": "300", "l": "2", "d": 1_700_000_000_000u64, "su": "Hello", "f": flags}))
+            .unwrap()
+            .has_attachments
+    };
+    assert_eq!((listed("a"), listed("us")), (Some(true), Some(false)));
+}

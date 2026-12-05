@@ -22,7 +22,7 @@
 //! as text and written back as data, never read as instructions.
 
 use mailcraft_i18n::Arg;
-use mailcraft_model::{Action, Condition, Id, Rule};
+use mailcraft_model::{Action, Condition, Id, Rule, RulePart};
 use serde_json::{Value, json};
 
 use super::sieve_elsewhere::{Block, Elsewhere, webmail_conditions};
@@ -112,10 +112,16 @@ fn changeable<'a>(s: &'a Session, v: &Value) -> Result<(Found<'a>, &'a Settings)
 }
 
 /// The settings a rule given as `rules.add` takes it (`v`) is written as on `account`, with the
-/// id `id`, switched on or off as `enabled`; the conditions of `old` kept when the rule's
-/// condition is still theirs.
-fn wanted(s: &Session, v: &Value, account: Id, id: &str, enabled: bool, old: Option<&Settings>) -> Result<Settings, CmdError> {
-    let parts = super::rules::rule_parts(s, v)?;
+/// id `id`, switched on or off as `enabled`. For a change of the filter `old` (shown as the rule
+/// `shown`), only the parts the change makes differ are written anew, as `rules.edit` sends them
+/// (#1177): the name, the condition, the move; every other part is kept as the script has it, its
+/// words byte for byte (" YES " too, #2058).
+fn wanted(s: &Session, v: &Value, account: Id, id: &str, enabled: bool, old: Option<(&Settings, &Rule)>) -> Result<Settings, CmdError> {
+    let (parts, changed) = match old {
+        Some((_, shown)) => super::rules::edited_parts(s, shown, v)?,
+        None => (super::rules::rule_parts(s, v)?, vec![RulePart::Name, RulePart::Conditions, RulePart::Exceptions, RulePart::Actions]),
+    };
+    let changes = |part: RulePart| old.is_none() || changed.contains(&part);
     if p::id_strict(v, "account")?.is_some_and(|a| a != account) {
         return Err(fail("a rule stays with its account: delete it and create one for the other account"));
     }
@@ -127,20 +133,34 @@ fn wanted(s: &Session, v: &Value, account: Id, id: &str, enabled: bool, old: Opt
         _ => return Err(CmdError::Failed(NotWebmail::Condition.said().to_string())),
     };
     // (Stopping is what the webmail's filters do; a rule asked for without saying, does too.)
-    let stops = p::opt_bool(v, "stop")?.unwrap_or(true);
+    let stops = match old {
+        Some(_) => parts.stop,
+        None => p::opt_bool(v, "stop")?.unwrap_or(true),
+    };
     let folder = match parts.actions.as_slice() {
         [Action::MoveTo(f)] if stops && !parts.alert => s.mailbox.folder(*f).filter(|f| f.account == account),
         _ => None,
     };
-    let folder = folder.map(|f| f.remote.clone()).filter(|r| value_ok(r)).ok_or_else(|| CmdError::Failed(NotWebmail::Action.said().to_string()))?;
+    let folder = match (old, changes(RulePart::Actions)) {
+        // The move as the script has it.
+        (Some((o, _)), false) => o.folder.clone(),
+        _ => folder.map(|f| f.remote.clone()).filter(|r| value_ok(r)).ok_or_else(|| CmdError::Failed(NotWebmail::Action.said().to_string()))?,
+    };
     // The same condition, its words as the builder shows them (trimmed): the stored ones are kept
-    // byte for byte, " YES " too (#2058).
-    let kept = old.filter(|o| webmail_conditions(&o.conditions).map(|c| trimmed(&c)) == Some(trimmed(&condition)));
+    // byte for byte (#2058); so they are when the change leaves the condition alone.
+    let kept = old.map(|(o, _)| o).filter(|o| {
+        !(changes(RulePart::Conditions) || changes(RulePart::Exceptions))
+            || webmail_conditions(&o.conditions).map(|c| trimmed(&c)) == Some(trimmed(&condition))
+    });
     let conditions = match kept {
         Some(o) => o.conditions.clone(),
         None => conditions(&condition)?,
     };
-    let settings = Settings { id: id.to_string(), enabled, name: parts.name, conditions, folder };
+    let name = match old {
+        Some((o, _)) if !changes(RulePart::Name) => o.name.clone(),
+        _ => parts.name,
+    };
+    let settings = Settings { id: id.to_string(), enabled, name, conditions, folder };
     // As the script is read again: settings too long to read would make the filter read-only (#2058).
     if settings.json().len() > sieve_rainloop::MAX_JSON {
         return Err(fail("A filter of your webmail's has too much text to look for."));
@@ -215,7 +235,9 @@ fn write(s: &Session, account: Id, text: String, mut answer: Value) -> CmdResult
 pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, String), CmdError> {
     p::only(v, &["id", "name", "conditions", "exceptions", "actions", "stop", "alert", "account", "server", "digest"])?;
     let (found, old) = changeable(s, v)?;
-    let new = wanted(s, v, found.account, &old.id, old.enabled, Some(old))?;
+    // The filter as it is shown: what a change leaves of it stays as the script has it (#1177).
+    let was = found.script.rules.iter().find(|r| Some(r.id) == found.block.rule).cloned().unwrap_or_else(|| shown(s, found.account, old, 0));
+    let new = wanted(s, v, found.account, &old.id, old.enabled, Some((old, &was)))?;
     let at = found.block.at.clone().ok_or_else(|| fail(OWN_CHANGED))?;
     // The same settings: the filter's bytes stay as they are, their spacing too (#2058).
     let text = if new == *old { found.script.text.clone() } else { spliced(&found.script.text, &at, &new.block(line_end(&found.script.text)))? };

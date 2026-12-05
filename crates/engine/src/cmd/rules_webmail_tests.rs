@@ -637,7 +637,7 @@ proptest! {
 /// (as a name with white space at its ends is saved trimmed). The cases CI found for the property
 /// above.
 #[test]
-fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_unchanged() {
+fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_as_it_was() {
     for (name, value, kept) in [("ක\u{115f}𒀀", "𑦪", "ක𒀀"), ("ﹰ\u{3164}a", "À", "ﹰa")] {
         let script = |name: &str| {
             let json = json!({"ID": "0", "Enabled": true, "Name": name, "Conditions": [{"Field": "Recipient", "Type": "Contains", "Value": value, "ValueSecond": ""}],
@@ -652,7 +652,13 @@ fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_uncha
         let rule = e.rules.first().expect("the filter is a rule").clone();
         assert_eq!(rule.name, kept);
         let Condition::ToContains(words) = &rule.conditions[0] else { panic!("{:?}", rule.conditions) };
+        // Saved as it is shown, nothing differs: the filter is written back as the script has it,
+        // its name too (#1177: only the parts a change makes differ are written).
         let got = s.run("rules.edit", &params(rule.id, &rule.name, json!({"type": "toContains", "value": words}), junk)).unwrap();
-        assert_eq!(got["sieve"]["text"].as_str(), Some(script(kept).as_str()), "{name:?}");
+        assert_eq!(got["sieve"]["text"].as_str(), Some(text.as_str()), "{name:?}");
+        // Renamed, the new name is written without the filler.
+        let renamed = format!("{kept}2");
+        let got = s.run("rules.edit", &params(rule.id, &renamed, json!({"type": "toContains", "value": words}), junk)).unwrap();
+        assert_eq!(got["sieve"]["text"].as_str(), Some(script(&renamed).as_str()), "{name:?}");
     }
 }

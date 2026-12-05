@@ -218,10 +218,14 @@ fn the_builder_writes_its_rule_alone_in_the_scripts_style() {
     let old = "if header :is \"X-Spam-Flag\" \"YES\" {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
     let new = "if header :is [\"X-Spam-Flag\"] [\"YES\", \"Maybe\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
     assert_eq!(after, OWN.replace(old, new));
-    // Renamed: its `# rule:[…]` comment says the new name.
+    // Renamed: its `# rule:[…]` comment says the new name. (Whether it stops isn't named: it stops
+    // as the script says, #1177.)
     let edit = json!({"id": spam, "name": "Junk */ mail", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": lists}], "digest": digest(OWN)});
     let after = written(&run(&mut s, "rules.edit", edit), OWN);
-    assert!(after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" [\"x\"] {\r\n  fileinto \"INBOX/Lists\";\r\n}"), "{after}");
+    assert!(
+        after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" [\"x\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}"),
+        "{after}"
+    );
     assert_eq!(after.matches("# rule:[").count(), 2);
     // A desktop alert can't be on the server.
     let edit = json!({"id": spam, "name": "Spam", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": lists}], "alert": true});

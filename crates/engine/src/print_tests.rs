@@ -47,7 +47,7 @@ fn the_window_s_labels_and_paper_are_used() {
     let mut s = sample();
     let id = titled(&s, "Lunch next week?");
     let labels = json!({"from": "Von:", "sent": "Gesendet:", "to": "An:", "page": "Seite {n} von {m}"});
-    let docs = s.print_docs(&Request { ids: vec![id], labels: Labels::from_params(Some(&labels)), paper: None }).unwrap();
+    let docs = s.print_docs(&Request { ids: vec![id], labels: Labels::from_params(Some(&labels)), ..Request::default() }).unwrap();
     assert_eq!(docs[0].fields[0].0, "Von:");
     let r = s.run("file.saveAsPdf", &json!({"id": id, "paper": "letter", "labels": labels})).unwrap();
     let text = String::from_utf8_lossy(&pdf_of(&r)).into_owned();
@@ -228,4 +228,267 @@ fn the_body_printed_is_the_one_the_reading_pane_shows() {
     // Only a picture on the web, which the desktop pane offers to download: the HTML, as the pane.
     let remote = body(&mut s, r#"<img src="https://pictures.example/a.png" alt="A chart" width="40" height="40">"#);
     assert_eq!(remote.contains("text part says"), !mailcraft_model::shown::CAN_DOWNLOAD);
+}
+
+fn page_text(s: &Session, request: &Request) -> String {
+    let docs = s.print_docs(request).unwrap();
+    mailcraft_print::page_text(&docs, &s.print_fonts().unwrap(), &mailcraft_print::Options::default()).unwrap().join("\n")
+}
+
+fn calendar(from: &str, to: &str, style: crate::print_views::CalendarStyle) -> Request {
+    Request {
+        what: crate::print::What::Calendar {
+            from: mailcraft_time::Date::parse_iso(from),
+            to: mailcraft_time::Date::parse_iso(to),
+            style: Some(style),
+        },
+        ..Request::default()
+    }
+}
+
+#[test]
+fn the_calendar_prints_as_a_month_or_day_by_day() {
+    use crate::print_views::CalendarStyle;
+    let s = sample();
+    let month = page_text(&s, &calendar("2026-10-01", "2026-10-31", CalendarStyle::Month));
+    assert!(month.contains("October 2026") && month.contains("Team") && month.contains("Budget"), "{month}");
+    let days = page_text(&s, &calendar("2026-10-12", "2026-10-16", CalendarStyle::Agenda));
+    for want in ["Monday, October 12, 2026", "9:30 AM – 9:45 AM", "Budget sync", "Room Oak", "Friday, October 16, 2026"] {
+        assert!(days.contains(want), "{want:?} missing from:\n{days}");
+    }
+    assert!(days.find("Monday").unwrap() < days.find("Friday").unwrap());
+    let empty = page_text(&s, &calendar("2031-03-01", "2031-03-01", CalendarStyle::Agenda));
+    assert!(empty.contains("Nothing planned"), "{empty}");
+}
+
+#[test]
+fn contacts_and_tasks_print_what_their_lists_show() {
+    let mut s = sample();
+    let contacts = page_text(&s, &Request { what: crate::print::What::Contacts, ..Request::default() });
+    assert!(contacts.contains("Contacts") && contacts.contains("Priya Nair") && contacts.contains("priya@lumen.example"), "{contacts}");
+    let tasks = page_text(&s, &Request { what: crate::print::What::Tasks, ..Request::default() });
+    for want in ["Tasks", "Subject", "Due", "Importance", "Not completed", "High"] {
+        assert!(tasks.contains(want), "{want:?} missing from:\n{tasks}");
+    }
+    s.view.module = crate::Module::Tasks;
+    let r = s.run("file.saveAsPdf", &json!({})).unwrap();
+    assert_eq!(r["name"], "Tasks.pdf");
+}
+
+#[test]
+fn printing_the_module_in_view_and_what_is_refused() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    let r = s.run("file.print", &json!({"labels": {"calendar": "Kalender"}})).unwrap();
+    assert_eq!(r["name"], "Kalender.pdf");
+    assert!(s.run("file.print", &json!({"what": "notes"})).is_err());
+    assert!(s.run("file.print", &json!({"what": "calendar", "style": "year"})).is_err());
+    assert!(s.run("file.print", &json!({"what": "calendar", "from": "2026-01-01", "to": "2028-01-01"})).is_err());
+    assert!(s.run("file.print", &json!({"what": "calendar", "from": "2026-02-01", "to": "2026-01-01"})).is_err());
+    assert!(s.run("file.print", &json!({"what": "contacts", "ids": [999_999]})).is_err());
+}
+
+#[test]
+fn the_month_in_view_prints_that_month_alone() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    s.view.calendar = crate::CalView::Month;
+    s.view.date = mailcraft_time::Date::parse_iso("2026-10-14").unwrap();
+    let text = page_text(&s, &Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() });
+    assert!(text.contains("October 2026"), "{text}");
+    assert!(!text.contains("September 2026"), "a grid of its own for the days before: {text}");
+}
+
+#[test]
+fn an_item_over_several_days_is_in_each_of_them_in_the_month() {
+    let mut s = sample();
+    s.run("calendar.new", &json!({"title": "Holiday week", "start": "2026-09-28", "end": "2026-10-04", "allDay": true})).unwrap();
+    let text = page_text(&s, &calendar("2026-10-01", "2026-10-31", crate::print_views::CalendarStyle::Month));
+    assert!(text.matches("Holiday week").count() >= 3, "{text}");
+}
+
+#[test]
+fn ids_name_messages_whatever_is_in_view() {
+    let mut s = sample();
+    let id = titled(&s, "Lunch next week?");
+    s.view.module = crate::Module::Calendar;
+    let r = s.run("file.saveAsPdf", &json!({"id": id})).unwrap();
+    assert_eq!(r["name"], "Lunch next week_.pdf");
+    let e = s.run("file.print", &json!({"what": "contacts", "ids": [0]})).unwrap_err().to_string();
+    assert!(e.contains("contact ids"), "{e}");
+    assert!(s.run("file.print", &json!({"what": "calendar", "id": id})).is_err());
+}
+
+#[test]
+fn tasks_arranged_by_categories_print_under_their_categories() {
+    let mut s = sample();
+    s.view.task_filter = crate::TaskFilter::All;
+    s.view.task_sort = crate::TaskSort::Categories;
+    let text = page_text(&s, &Request { what: crate::print::What::Tasks, ..Request::default() });
+    assert!(text.contains("No category") || s.mailbox.tasks.values().all(|t| !t.categories.is_empty()), "{text}");
+    for c in s.mailbox.tasks.values().flat_map(|t| t.categories.clone()) {
+        assert!(text.contains(&c), "{c} missing: {text}");
+    }
+}
+
+/// The rows of the tables in `doc`, and the text of its paragraphs.
+fn rows_and_text(doc: &mailcraft_print::Doc) -> (usize, String) {
+    let mut rows = 0;
+    let mut text = String::new();
+    for b in &doc.blocks {
+        match &b.kind {
+            mailcraft_html::BlockKind::Table(t) => rows += t.rows.len(),
+            _ => b.spans.iter().for_each(|s| text.push_str(&s.text)),
+        }
+    }
+    (rows, text)
+}
+
+#[test]
+fn a_crowded_day_by_day_print_stops_writing_appointments_at_its_cap() {
+    let mut s = sample();
+    let day = mailcraft_time::Date::parse_iso("2031-03-03").unwrap();
+    let template = s.mailbox.events.values().find(|e| !e.all_day && e.recurrence.is_none()).map(|e| (**e).clone()).unwrap();
+    let start = mailcraft_time::DateTime { date: day, ..template.start };
+    let end = mailcraft_time::DateTime { date: day, ..template.end };
+    for _ in 0..5_010 {
+        s.mailbox.add_event(mailcraft_model::Event { id: 0, start, end, ..template.clone() }).unwrap();
+    }
+    let doc = s.print_calendar(day, day, crate::print_views::CalendarStyle::Agenda, &Labels::default()).unwrap();
+    let (rows, text) = rows_and_text(&doc);
+    assert_eq!(rows, 5_000);
+    let more = crate::cmd::calendar::occurrences(&s, day, day).len() - 5_000;
+    assert!(more >= 10 && text.ends_with(&format!("+{more}")), "{text}");
+}
+
+#[test]
+fn a_contact_with_endless_addresses_prints_the_first_of_them() {
+    let mut s = sample();
+    let mut c = s.mailbox.contacts.values().next().map(|c| (**c).clone()).unwrap();
+    c.id = 0;
+    c.emails = (0..10_000).map(|n| mailcraft_model::Labeled::new("", format!("a{n}@example.org"))).collect();
+    let id = s.mailbox.add_contact(c);
+    let doc = s.print_contacts(&[id], &Labels::default()).unwrap();
+    let emails = doc.blocks.iter().filter(|b| b.spans.iter().any(|sp| sp.text.contains("@example.org"))).count();
+    assert_eq!(emails, 50);
+}
+
+#[test]
+fn an_overnight_appointment_is_on_the_day_it_ends_but_not_one_ending_at_midnight() {
+    let mut s = sample();
+    s.run("calendar.new", &json!({"title": "Night shift", "start": "2031-03-03T23:00", "end": "2031-03-04T01:00"})).unwrap();
+    s.run("calendar.new", &json!({"title": "Late film", "start": "2031-03-05T21:00", "end": "2031-03-06T00:00"})).unwrap();
+    let text = page_text(&s, &calendar("2031-03-03", "2031-03-06", crate::print_views::CalendarStyle::Agenda));
+    assert_eq!(text.matches("Night shift").count(), 2, "{text}");
+    assert_eq!(text.matches("Late film").count(), 1, "{text}");
+}
+
+#[test]
+fn tasks_past_the_cap_under_their_categories_are_counted_not_dropped() {
+    let mut s = sample();
+    s.view.task_filter = crate::TaskFilter::All;
+    s.view.task_sort = crate::TaskSort::Categories;
+    let mut t = s.mailbox.tasks.values().next().map(|t| (**t).clone()).unwrap();
+    t.categories = vec!["A".into(), "B".into()];
+    t.completed = None;
+    for _ in 0..2_600 {
+        t.id = 0;
+        s.mailbox.add_task(t.clone());
+    }
+    let listed = crate::cmd::tasks::sorted(&s, s.view.task_filter).len();
+    assert!(listed <= crate::print_views::MAX_ITEMS, "{listed}");
+    let doc = s.print_tasks(&[], &Labels::default()).unwrap();
+    let (_, text) = rows_and_text(&doc);
+    assert!(text.starts_with('+'), "the rows past the cap are counted: {text:?}");
+}
+
+#[test]
+fn a_month_fills_the_shaded_days_of_the_months_either_side() {
+    use crate::print_views::CalendarStyle;
+    let mut s = sample();
+    // September 2026 runs Tuesday to Wednesday: its grid shows 31 August and 1–3 October whichever
+    // day the week starts on.
+    s.run("calendar.new", &json!({"title": "Leading item", "start": "2026-08-31T10:00", "end": "2026-08-31T11:00"})).unwrap();
+    s.run("calendar.new", &json!({"title": "Trailing item", "start": "2026-10-02T10:00", "end": "2026-10-02T11:00"})).unwrap();
+    for n in 0..11 {
+        s.run("calendar.new", &json!({"title": format!("Crowd {n:02}"), "start": "2026-10-01T09:00", "end": "2026-10-01T09:30"})).unwrap();
+    }
+    let request = calendar("2026-09-01", "2026-09-30", CalendarStyle::Month);
+    let text = page_text(&s, &request);
+    assert!(text.contains("Leading item") && text.contains("Trailing item"), "{text}");
+    // The cap of a day holds on a shaded day too: eight, then how many more.
+    let oct1 = mailcraft_time::Date::parse_iso("2026-10-01").unwrap();
+    let that_day = crate::cmd::calendar::occurrences(&s, oct1, oct1).len();
+    assert!(that_day >= 11 && text.matches("Crowd").count() <= 8, "{text}");
+    assert!(text.contains(&format!("+{}", that_day - 8)), "{text}");
+    // The days either side are still shaded.
+    let docs = s.print_docs(&request).unwrap();
+    let cells: Vec<_> = docs[0]
+        .blocks
+        .iter()
+        .filter_map(|b| if let mailcraft_html::BlockKind::Table(t) = &b.kind { Some(t) } else { None })
+        .flat_map(|t| t.rows.iter().flat_map(|r| r.cells.iter()))
+        .collect();
+    for title in ["Leading item", "Trailing item"] {
+        let cell = cells.iter().find(|c| format!("{:?}", c.blocks).contains(title)).unwrap();
+        assert!(cell.background.is_some(), "{title} is on a day of another month");
+    }
+    // Asked for a few days, the rest of the month around them is read too.
+    let text = page_text(&s, &calendar("2026-09-10", "2026-09-12", CalendarStyle::Month));
+    assert!(text.contains("Leading item") && text.contains("Trailing item"), "{text}");
+}
+
+/// A one-pixel PNG.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+    0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[test]
+fn web_pictures_print_only_as_the_reading_pane_has_them() {
+    let mut s = sample();
+    let inbox = s.mailbox.inbox().unwrap();
+    let mut m = mailcraft_model::Message { folder: inbox, subject: "Only pictures".into(), ..Default::default() };
+    m.body.html = Some(
+        r#"<table><tr><td><img src="https://pictures.example/a.png" alt="Spring sale" width="40" height="40"></td></tr></table>
+           <img src="https://pictures.example/b.png" alt="Shop now" width="40" height="40">"#
+            .into(),
+    );
+    let id = s.mailbox.add_message(m).unwrap();
+    // Nothing fetched for the print: one plain line says so, never every picture's alt text (#2264).
+    let text = page_text(&s, &Request { ids: vec![id], ..Request::default() });
+    assert!(text.contains("Pictures from the web weren't printed."), "{text}");
+    assert!(!text.contains("Spring sale") && !text.contains("Shop now"), "{text}");
+    // Those the window already has for a message whose pictures the owner let show print; the
+    // rest is said in the line.
+    let mut request = Request { ids: vec![id], pictures_shown: vec![id], ..Request::default() };
+    request.web_pictures.insert("https://pictures.example/a.png".into(), std::sync::Arc::new(PNG.to_vec()));
+    let docs = s.print_docs(&request).unwrap();
+    assert!(docs[0].pictures.contains_key("https://pictures.example/a.png"));
+    let text = page_text(&s, &request);
+    assert!(text.contains("Pictures from the web weren't printed.") && !text.contains("Shop now"), "{text}");
+    // All of them here: no line.
+    request.web_pictures.insert("https://pictures.example/b.png".into(), std::sync::Arc::new(PNG.to_vec()));
+    assert!(!page_text(&s, &request).contains("weren't printed"));
+    // Bytes that turn out not to be a picture are left out with the others, in the one line.
+    request.web_pictures.insert("https://pictures.example/b.png".into(), std::sync::Arc::new(vec![1, 2, 3]));
+    let text = page_text(&s, &request);
+    assert!(text.contains("weren't printed") && !text.contains("Shop now"), "{text}");
+    // Bytes the window has, for a message whose pictures were never let show, aren't used.
+    request.pictures_shown.clear();
+    assert!(s.print_docs(&request).unwrap()[0].pictures.is_empty());
+}
+
+#[test]
+fn web_pictures_past_the_most_looked_up_are_left_out_too() {
+    let mut s = sample();
+    let inbox = s.mailbox.inbox().unwrap();
+    let mut m = mailcraft_model::Message { folder: inbox, subject: "Many pictures".into(), ..Default::default() };
+    let n = crate::print::MAX_PICTURE_ADDRESSES + 5;
+    m.body.html = Some((0..n).map(|i| format!(r#"<img src="https://pictures.example/{i}.png" alt="Alt{i}" width="40" height="40">"#)).collect());
+    let id = s.mailbox.add_message(m).unwrap();
+    let docs = s.print_docs(&Request { ids: vec![id], ..Request::default() }).unwrap();
+    assert!(mailcraft_html::images(&docs[0].blocks).is_empty(), "every picture from the web is left out");
+    assert!(format!("{:?}", docs[0].blocks).contains("weren't printed"));
 }
