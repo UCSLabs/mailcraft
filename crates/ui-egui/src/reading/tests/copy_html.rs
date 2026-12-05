@@ -8,7 +8,7 @@
 use mailcraft_html::{BlockKind, parse_text};
 
 use super::{html_message, in_frame, lay_out};
-use crate::reading::copy_html::copied_html;
+use crate::reading::copy_html::{copied_html, lone_picture};
 use crate::reading::layout::Laid;
 use crate::reading::select::{Point, copied};
 
@@ -144,6 +144,40 @@ fn a_picture_that_is_shown_is_copied_with_its_bytes_its_width_and_its_descriptio
         _ => None,
     });
     assert_eq!(read.as_deref(), Some(png.as_slice()), "{blocks:?}");
+}
+
+/// What a copy of all of `html` is as a lone picture, beside the plain text it has.
+fn copy_all_as_picture(html: &str) -> (Option<Vec<u8>>, String) {
+    in_frame(false, |ctx| {
+        let laid = laid(ctx, html);
+        (lone_picture(&laid, Point::START, Point::END).map(|data| data.to_vec()), copied(&laid, Point::START, Point::END))
+    })
+}
+
+#[test]
+fn a_selection_that_is_one_picture_has_no_text_and_is_that_picture() {
+    let png = small_png();
+    let html = format!("<p><img src=\"data:image/png;base64,{}\" width=48 height=48 alt=\"\"></p>", crate::files::base64_lite::encode(&png));
+    let (picture, text) = copy_all_as_picture(&html);
+    // The plain text of it is nothing, which is why a copy of it used to put nothing on the clipboard.
+    assert_eq!(text.trim(), "");
+    assert_eq!(picture.as_deref(), Some(png.as_slice()));
+}
+
+#[test]
+fn a_picture_with_words_beside_it_or_a_second_picture_is_not_a_lone_picture() {
+    let png = crate::files::base64_lite::encode(&small_png());
+    let img = format!("<img src=\"data:image/png;base64,{png}\" width=48 height=48 alt=\"\">");
+    // Words and a picture: the picture is found, but the copy has words, so a copy is the text with
+    // its picture as HTML (`select::copy` takes a picture alone only when there are no words).
+    let (_, text) = copy_all_as_picture(&format!("<p>{img}</p><p>Avery Quinn</p>"));
+    assert!(text.contains("Avery Quinn"), "{text:?}");
+    // Two pictures are two, not one.
+    assert!(copy_all_as_picture(&format!("<p>{img}</p><p>{img}</p>")).0.is_none());
+    // A picture that is none by its own bytes, and no picture at all.
+    let junk = crate::files::base64_lite::encode(b"<html>not a picture</html>");
+    assert!(copy_all_as_picture(&format!("<p><img src=\"data:image/png;base64,{junk}\" alt=\"x\"></p>")).0.is_none());
+    assert!(copy_all_as_picture("<p>Avery Quinn</p>").0.is_none());
 }
 
 #[test]

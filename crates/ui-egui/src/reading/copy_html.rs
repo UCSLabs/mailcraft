@@ -29,6 +29,26 @@ use super::select::{Point, Surface, char_slice, part};
 /// The longest HTML a copy writes: more is not put on the clipboard (the plain text still is).
 const MAX_HTML: usize = 2 << 20;
 
+/// The bytes of the picture that is all that lies between `lo` and `hi`: one picture that is shown,
+/// whole in the selection, and nothing else but what stands between (no word, no second picture).
+/// `None` for any other selection. The caller says there is no text in it.
+pub fn lone_picture(laid: &Laid, lo: Point, hi: Point) -> Option<std::sync::Arc<Vec<u8>>> {
+    let last = laid.count().checked_sub(1)?;
+    let mut found = None;
+    for seg in lo.seg..=hi.seg.min(last) {
+        let Some(item) = laid.segment(seg) else { continue };
+        let Some(range) = part(lo, hi, seg, laid.len(seg)) else { continue };
+        if let ItemKind::Picture(picture) = &item.kind {
+            // Part of a picture is none, and a second one makes it more than a picture.
+            if !(range.start == 0 && range.end >= 1) || found.is_some() || picture_mime(&picture.data).is_none() {
+                return None;
+            }
+            found = Some(picture.data.clone());
+        }
+    }
+    found
+}
+
 /// What lies between `lo` and `hi` as HTML; `None` when nothing in it has a look to keep (the plain
 /// text says it all) or it is too long.
 pub fn copied_html(laid: &Laid, lo: Point, hi: Point) -> Option<String> {

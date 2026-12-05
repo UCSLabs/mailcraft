@@ -245,6 +245,9 @@ pub struct PictureItem {
     pub alt: String,
     pub link: Option<Arc<str>>,
     pub paper: Paper,
+    /// The picture's address when it is a part of the message (`cid:`): Save Picture As names the
+    /// part (and its file name) rather than carrying the bytes.
+    pub cid: Option<Arc<str>>,
 }
 
 /// What stands where a picture is not shown: it is not the message's own (and was not asked
@@ -1191,7 +1194,10 @@ fn put_tile(cx: &mut Cx<'_>, tile: &Tile<'_>, rect: Rect, paper: Paper, said: &m
     let rect = tile.padding.map_or(rect, |pad| Rect::from_min_max(rect.min + vec2(pad.left, pad.top), rect.max - vec2(pad.right, pad.bottom)));
     let link = link.as_deref().map(Arc::from);
     match &tile.data {
-        Some(data) => cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper })),
+        Some(data) => {
+            let cid = src.trim_start().get(..4).filter(|scheme| scheme.eq_ignore_ascii_case("cid:")).map(|_| Arc::from(src.trim()));
+            cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper, cid }));
+        }
         None => {
             let remote = !mailcraft_html::is_embedded(src);
             // A picture that is not shown is copied as its description, when it has one;
