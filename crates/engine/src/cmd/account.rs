@@ -661,7 +661,13 @@ fn mail_servers_text(a: &Account) -> String {
             None => "zimbra, no server address that can be used".to_string(),
         };
     }
-    let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing)].into_iter().flatten().collect();
+    // The ManageSieve server the owner named, which the sign-in goes to as well (#2057).
+    let sieve = (!a.sieve_host.is_empty() || a.sieve_port != 0).then(|| match (a.sieve_host.as_str(), a.sieve_port) {
+        ("", port) => format!("sieve port {port}"),
+        (host, 0) => format!("sieve {host}"),
+        (host, port) => format!("sieve {host}:{port}"),
+    });
+    let parts: Vec<String> = [one("imap", &a.incoming), one("smtp", &a.outgoing), sieve].into_iter().flatten().collect();
     let servers = if parts.is_empty() { "no server".to_string() } else { parts.join(", ") };
     if a.goa.is_some() { format!("GNOME Online Accounts (uses GNOME-managed credentials): {servers}") } else { servers }
 }
