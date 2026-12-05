@@ -25,13 +25,20 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, Sender};
 
 use mailcraft_engine::cmd::sieve_replies::is_sieve_account;
 use mailcraft_model::{Account, Id};
 use serde_json::{Value, json};
 
 use crate::{MailApp, now_ms};
+
+/// Most answers to the control channel that wait for one account's write of the owner's own script.
+const MOST_WAITING_ANSWERS: usize = 8;
+
+/// An answer to the control channel kept until a write of the owner's own script has ended
+/// ([`MailApp::answer_control`]), and where it goes.
+type Kept = (Sender<Value>, Value);
 
 /// How long what was read is good for before File › Info reads it again (milliseconds).
 pub const REFRESH_MS: f64 = 15.0 * 60_000.0;
@@ -176,6 +183,14 @@ pub struct SieveSync {
     /// without: what a Reload waits on, so that it starts over only from a read that came after
     /// it was asked for (#2058).
     pub(crate) reads: HashMap<Id, (u64, u64)>,
+    /// The account whose own script the command just run queued a write of
+    /// ([`MailApp::sieve_after`]): its answer to the control channel waits for that write.
+    pub(crate) own_queued: Option<Id>,
+    /// The answers to the control channel (an agent's too) whose write of the owner's own script
+    /// waits for its turn, and those whose write is under way, for each account: each sent once the
+    /// server took the script or didn't, saying which (#2058).
+    own_answers_waiting: HashMap<Id, Vec<Kept>>,
+    own_answers_running: HashMap<Id, Vec<Kept>>,
 }
 
 impl SieveSync {
@@ -274,7 +289,11 @@ impl MailApp {
         };
         if own {
             self.sieve.own_saved.remove(&account);
-            self.sieve.own_waiting.insert(account, write);
+            if self.sieve.own_waiting.insert(account, write).is_some() {
+                // The write that waited is never made: its answers say so.
+                let why = tl!("a later change of the script took its place before it was written.");
+                self.own_answered(account, false, Err(crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), why)));
+            }
         } else {
             if rules {
                 self.sieve.rules_writes.insert(account);
@@ -309,7 +328,9 @@ impl MailApp {
         let Some(owner) = self.session.mailbox.account(account).cloned().filter(is_sieve_account) else { return false };
         let Some(secret) = self.sieve_secret(&owner) else {
             if write.as_ref().is_some_and(|w| w.own) {
-                self.sieve.own_saved.insert(account, OwnSaved::Failed(tl!("Sign in with Send/Receive first.").to_string()));
+                let why = tl!("Sign in with Send/Receive first.").to_string();
+                self.own_answered(account, false, Err(crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), &why)));
+                self.sieve.own_saved.insert(account, OwnSaved::Failed(why));
             } else if write.is_some() {
                 self.status(tl!("Sign in with Send/Receive first, then change your automatic replies."));
             }
@@ -322,6 +343,10 @@ impl MailApp {
         // (Taken with the write it was queued for: a rule change queued while another write is under
         // way isn't said to be saved when that one ends, #2058.)
         self.sieve.rx_rules = write.as_ref().is_some_and(|w| !w.own) && self.sieve.rules_writes.remove(&account);
+        if write.as_ref().is_some_and(|w| w.own) {
+            let waiting = self.sieve.own_answers_waiting.remove(&account).unwrap_or_default();
+            self.sieve.own_answers_running.entry(account).or_default().extend(waiting);
+        }
         self.sieve.rx = Some((account, write.clone(), host(job)));
         self.sieve.read.insert(account, now);
         match &write {
@@ -364,6 +389,7 @@ impl MailApp {
         if now_at != std::mem::take(&mut self.sieve.rx_server) {
             if write.as_ref().is_some_and(|w| w.own) {
                 let why = tl!("This account's Sieve server was changed in Account Settings meanwhile: open your script again.").to_string();
+                self.own_answered(account, true, Err(crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), &why)));
                 self.sieve.own_saved.insert(account, OwnSaved::Failed(why));
             }
             self.sieve.wanted.insert(account);
@@ -453,6 +479,8 @@ impl MailApp {
                     (OwnSaved::Failed(why.to_string()), crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), why))
                 }
             };
+            let outcome = if saved == OwnSaved::Done { Ok(()) } else { Err(said.clone()) };
+            self.own_answered(account, true, outcome);
             self.sieve.own_saved.insert(account, saved);
             self.status(said);
             return;
@@ -532,6 +560,7 @@ impl MailApp {
                 return Err(tl!("This build can't reach the server. Use the desktop app.").to_string());
             }
             self.sieve_write(account, &sieve).map_err(|_| tl!("Your Sieve script wasn't saved").to_string())?;
+            self.sieve.own_queued = Some(account);
             return Ok(answer);
         }
         if r.is_err() || !id.starts_with("rules.") || matches!(id, "rules.list" | "rules.run") {
@@ -547,6 +576,7 @@ impl MailApp {
                 return Err(tl!("This build can't reach the server. Use the desktop app.").to_string());
             }
             self.sieve_write(account, sieve).map_err(|_| tl!("Your Sieve script wasn't saved").to_string())?;
+            self.sieve.own_queued = Some(account);
             return r;
         }
         for account in self.sieve_accounts() {
@@ -697,6 +727,46 @@ impl MailApp {
     }
 
     /// Forget everything about the mailbox that was open when another has taken its place.
+    /// Send the answer `v` to a request of the control channel (an agent's too), or, when the
+    /// command it ran queued a write of the owner's own script ([`SieveSync::own_queued`]), keep
+    /// it until that write has ended: the answer then says whether the server took the script
+    /// (`"saved": true`), or is an error saying why it wasn't written, such as a script changed
+    /// on the server since it was read (#2058). The control channel waits 60 s for an answer.
+    pub(crate) fn answer_control(&mut self, reply: &Sender<Value>, v: Value) {
+        let queued = self.sieve.own_queued.take().filter(|_| v.get("ok").and_then(Value::as_bool) == Some(true));
+        let Some(account) = queued else {
+            let _ = reply.send(v);
+            return;
+        };
+        let running = !self.sieve.own_waiting.contains_key(&account)
+            && self.sieve.rx.as_ref().is_some_and(|(a, w, _)| *a == account && w.as_ref().is_some_and(|w| w.own));
+        let kept = if running { &mut self.sieve.own_answers_running } else { &mut self.sieve.own_answers_waiting };
+        let answers = kept.entry(account).or_default();
+        if answers.len() < MOST_WAITING_ANSWERS {
+            answers.push((reply.clone(), v));
+        } else {
+            let _ = reply.send(v);
+        }
+    }
+
+    /// The answers kept for `account`'s write of its own script (the one under way, `running`, or
+    /// the one waiting) sent: as they were, with `"saved": true`, or as the error `outcome` says.
+    fn own_answered(&mut self, account: Id, running: bool, outcome: Result<(), String>) {
+        let kept = if running { &mut self.sieve.own_answers_running } else { &mut self.sieve.own_answers_waiting };
+        for (reply, mut v) in kept.remove(&account).unwrap_or_default() {
+            let out = match &outcome {
+                Ok(()) => {
+                    if let Some(result) = v.get_mut("result").and_then(Value::as_object_mut) {
+                        result.insert("saved".into(), json!(true));
+                    }
+                    v
+                }
+                Err(why) => json!({"ok": false, "error": why}),
+            };
+            let _ = reply.send(out);
+        }
+    }
+
     pub(crate) fn sieve_forget_if_replaced(&mut self) {
         let opening = self.session.openings();
         if self.sieve.opening != opening {
@@ -705,6 +775,13 @@ impl MailApp {
                     || self.session.sync_status == tl!("Saving your Sieve script…"))
             {
                 self.session.sync_status.clear();
+            }
+            let why = tl!("another mailbox was opened before it was written.");
+            let kept: Vec<Id> = self.sieve.own_answers_waiting.keys().chain(self.sieve.own_answers_running.keys()).copied().collect();
+            for account in kept {
+                for running in [false, true] {
+                    self.own_answered(account, running, Err(crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), why)));
+                }
             }
             self.sieve = SieveSync { opening, ..Default::default() };
         }

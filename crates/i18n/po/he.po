@@ -26188,6 +26188,12 @@ msgstr "שם תיקייה אינו יכול להכיל /"
 msgid "a folder needs a name"
 msgstr "תיקייה צריכה שם"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "שינוי מאוחר יותר של הסקריפט תפס את מקומו לפני שנכתב."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26553,6 +26559,12 @@ msgstr[1] "ועוד {n}, לא מוזגו כעת"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "סקריפט Sieve אחר שלך פועל בשרת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "תיבת דואר אחרת נפתחה לפני שנכתב."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

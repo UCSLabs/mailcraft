@@ -21712,6 +21712,11 @@ msgstr ""
 msgid "a folder needs a name"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "a later change of the script took its place before it was written."
+msgstr ""
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 msgid "a link goes to an address like https://..., mailto:... or ms-settings:..., never javascript:, vbscript:, data: or file:"
@@ -22016,6 +22021,11 @@ msgstr[1] ""
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
 msgid "another Sieve script of yours runs on the server"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+msgid "another mailbox was opened before it was written."
 msgstr ""
 
 #. interface

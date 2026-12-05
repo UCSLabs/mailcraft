@@ -137,7 +137,13 @@ fn the_owners_rules_are_listed_and_no_command_changes_or_runs_one() {
     let elsewhere = &listed["elsewhere"][0];
     assert_eq!((elsewhere["script"].as_str(), elsewhere["replies"].as_bool()), (Some("roundcube"), Some(true)));
     assert_eq!(elsewhere["rules"].as_array().unwrap().len(), 4);
-    assert_eq!(elsewhere["rules"][0]["readOnly"], true);
+    // The first, which the rule builder changes without loss, is changed by `rules.edit` alone, and
+    // so isn't read-only (#2058); one that is says why.
+    assert_eq!(elsewhere["rules"][0]["readOnly"], false);
+    assert_eq!(elsewhere["rules"][1]["readOnly"], true);
+    for rule in elsewhere["rules"].as_array().unwrap() {
+        assert_eq!(rule["readOnly"] == true, rule["readOnlyWhy"].is_string(), "{rule}");
+    }
     let id = elsewhere["rules"][0]["id"].as_u64().unwrap();
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
     for (command, params) in [

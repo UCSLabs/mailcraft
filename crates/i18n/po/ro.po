@@ -26237,6 +26237,12 @@ msgstr "numele unui dosar nu poate conține /"
 msgid "a folder needs a name"
 msgstr "un dosar are nevoie de un nume"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "o modificare ulterioară a scriptului i-a luat locul înainte să fie scris."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26605,6 +26611,12 @@ msgstr[2] "și încă {n}, neîmbinate acum"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "pe server rulează alt script Sieve al dvs."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "a fost deschisă altă cutie poștală înainte să fie scris."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

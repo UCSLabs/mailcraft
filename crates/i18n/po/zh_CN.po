@@ -26124,6 +26124,12 @@ msgstr "文件夹名称不能包含 /"
 msgid "a folder needs a name"
 msgstr "文件夹必须有名称"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "在写入之前，脚本的一次后续更改取代了它。"
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26486,6 +26492,12 @@ msgstr[0] "还有 {n} 项，本次未合并"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "服务器上运行着你的另一个 Sieve 脚本"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "在写入之前打开了另一个邮箱。"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

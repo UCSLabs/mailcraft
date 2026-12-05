@@ -26057,6 +26057,12 @@ msgstr "un nom de dossier ne peut pas contenir /"
 msgid "a folder needs a name"
 msgstr "un dossier doit avoir un nom"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "une modification ultérieure du script l'a remplacé avant qu'il soit écrit."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 msgid "a link goes to an address like https://..., mailto:... or ms-settings:..., never javascript:, vbscript:, data: or file:"
@@ -26421,6 +26427,12 @@ msgstr[1] "et {n} autres, non fusionnés pour l'instant"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "un autre de vos scripts Sieve s'exécute sur le serveur"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "une autre boîte aux lettres a été ouverte avant qu'il soit écrit."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

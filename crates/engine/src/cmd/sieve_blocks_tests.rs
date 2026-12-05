@@ -216,14 +216,15 @@ fn the_builder_writes_its_rule_alone_in_the_scripts_style() {
     let edit = json!({"id": spam, "name": "Spam", "conditions": [header], "actions": [{"type": "moveTo", "value": lists}], "stop": true, "digest": digest(OWN)});
     let after = written(&run(&mut s, "rules.edit", edit), OWN);
     let old = "if header :is \"X-Spam-Flag\" \"YES\" {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
-    let new = "if header :is [\"X-Spam-Flag\"] [\"YES\", \"Maybe\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
+    // (A lone string without brackets, as the script writes its tests, #2058.)
+    let new = "if header :is \"X-Spam-Flag\" [\"YES\", \"Maybe\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
     assert_eq!(after, OWN.replace(old, new));
     // Renamed: its `# rule:[…]` comment says the new name. (Whether it stops isn't named: it stops
     // as the script says, #1177.)
     let edit = json!({"id": spam, "name": "Junk */ mail", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": lists}], "digest": digest(OWN)});
     let after = written(&run(&mut s, "rules.edit", edit), OWN);
     assert!(
-        after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" [\"x\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}"),
+        after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" \"x\" {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}"),
         "{after}"
     );
     assert_eq!(after.matches("# rule:[").count(), 2);
@@ -451,4 +452,69 @@ fn a_change_of_one_part_writes_that_part_and_keeps_the_rest_as_the_script_has_it
     let same = written(&run(&mut s, "rules.edit", json!({"id": spam, "digest": digest_read})), OWN);
     assert_eq!(same, OWN);
     let _ = lists;
+}
+
+/// A script as Roundcube writes it (#2058): a lone test in `allof (…)`, the block's braces on lines
+/// of their own, tabs, CRLF, and an Out-of-Office block that also keeps the message.
+const ROUNDCUBE: &str = "require [\"copy\",\"fileinto\",\"vacation\"];\r\n# rule:[mc-test-1]\r\nif allof (header :contains \"subject\" \"mc-test-1\")\r\n{\r\n\tfileinto \"INBOX/Lists\";\r\n}\r\n# rule:[mc-test-2]\r\nif allof (header :contains \"subject\" \"mc-test-2\")\r\n{\r\n\tfileinto :copy \"INBOX/Lists\";\r\n}\r\n# rule:[Out-of-Office]\r\nif true\r\n{\r\n\tvacation :days 7 :addresses \"ada@example.org\" :subject \"Away\" \"Away\";\r\n\tkeep;\r\n}\r\n";
+
+/// A filter changed in the rule builder is written in the script's own layout (#2058): its braces,
+/// its tabs, its `allof (…)` around one test and its lone strings as they were, the rest of the
+/// script byte for byte.
+#[test]
+fn an_edited_filter_keeps_the_layout_of_the_script_that_holds_it() {
+    let (mut s, account, _) = session(ROUNDCUBE);
+    let second = named(&s, account, "mc-test-2");
+    let edit = json!({"id": second, "conditions": [{"type": "subjectContains", "value": "mc-test-2b"}], "digest": digest(ROUNDCUBE)});
+    let after = written(&run(&mut s, "rules.edit", edit), ROUNDCUBE);
+    let old = "if allof (header :contains \"subject\" \"mc-test-2\")\r\n{\r\n\tfileinto :copy \"INBOX/Lists\";\r\n}";
+    let new = "if allof (header :contains \"subject\" \"mc-test-2b\")\r\n{\r\n\tfileinto :copy \"INBOX/Lists\";\r\n}";
+    assert_eq!(after, ROUNDCUBE.replace(old, new));
+    // Two words are a list, and two tests one `allof` of them, braces and tabs as they were.
+    let two = json!({"id": second, "conditions": [{"type": "subjectContains", "value": "a b"}, {"type": "bodyContains", "value": "c"}], "digest": digest(ROUNDCUBE)});
+    let after = written(&run(&mut s, "rules.edit", two), ROUNDCUBE);
+    assert!(after.contains("\r\n# rule:[mc-test-2]\r\nif allof ("), "{after}");
+    assert!(!after.contains("allof (allof"), "{after}");
+    assert!(after.contains(")\r\n{\r\n\tfileinto :copy \"INBOX/Lists\";\r\n}\r\n# rule:[Out-of-Office]"), "{after}");
+}
+
+/// The layout of a rule as the script has it, for a lone test or several, braces on a line of
+/// their own or not, indented or not (#2058); and what isn't a command stays as MailCraft wrote it.
+#[test]
+fn the_layout_follows_the_rule_it_stands_in_for() {
+    use super::sieve_blocks::in_layout;
+    let ours = "if header :contains \"subject\" [\"x\"] {\n    stop;\n}";
+    // MailCraft's own layout: as it is.
+    assert_eq!(in_layout("if header :contains \"subject\" [\"y\"] {\n    stop;\n}", ours, "\n"), ours);
+    // A source without lists: lone strings unbracketed, several kept as a list.
+    assert_eq!(in_layout("if size :over 10 {\n    stop;\n}", ours, "\n"), "if header :contains \"subject\" \"x\" {\n    stop;\n}");
+    let two = "if header :contains [\"subject\"] [\"x\", \"y\"] {\n    stop;\n}";
+    assert_eq!(in_layout("if true {\n    stop;\n}", two, "\n"), "if header :contains \"subject\" [\"x\", \"y\"] {\n    stop;\n}");
+    // Allman braces indented, and `anyof (…)` around a lone test.
+    let source = "if anyof (true)\n  {\n    keep;\n  }";
+    assert_eq!(in_layout(source, ours, "\n"), "if anyof (header :contains \"subject\" \"x\")\n  {\n    stop;\n  }");
+    // Several tests in the source's `allof`: no lone test, no wrapping of a lone one.
+    assert_eq!(in_layout("if allof (true, false) { keep; }", ours, "\n"), "if header :contains \"subject\" \"x\" {\n    stop;\n}");
+    // Either one not Sieve: MailCraft's as it is.
+    assert_eq!(in_layout("if \"open", ours, "\n"), ours);
+    assert_eq!(in_layout(source, "if \"open", "\n"), "if \"open");
+}
+
+/// `rules.list` and `rules.edit` agree (#2058): a rule of the owner's own script that the builder
+/// changes is not read-only, and one it can't change is, saying why.
+#[test]
+fn read_only_in_the_list_is_what_rules_edit_refuses() {
+    for script in [ROUNDCUBE, OWN] {
+        let (mut s, account, lists) = session(script);
+        let listed = run(&mut s, "rules.list", json!({"account": account}));
+        let entries = listed["elsewhere"][0]["rules"].as_array().unwrap().clone();
+        assert!(!entries.is_empty());
+        for entry in entries {
+            let id = entry["id"].as_u64().unwrap();
+            let edit = json!({"id": id, "conditions": [{"type": "subjectContains", "value": "z"}], "actions": [{"type": "moveTo", "value": lists}], "digest": digest(script)});
+            let edited = s.run("rules.edit", &edit);
+            assert_eq!(entry["readOnly"].as_bool(), Some(edited.is_err()), "{entry} {edited:?}");
+            assert_eq!(entry.get("readOnlyWhy").is_some(), edited.is_err(), "{entry}");
+        }
+    }
 }
