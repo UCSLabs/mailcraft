@@ -359,6 +359,10 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
+    /// (`view.todoList`, #2369).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tasks_only: bool,
     /// Whose contacts People shows.
     pub people_account: AccountChoice,
     /// The contacts folder of that account People shows alone (`view.peopleFolder`, #1917); none:
@@ -414,6 +418,7 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
             people_book: None,
@@ -497,6 +502,10 @@ pub struct Selection {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<SelectedEvent>,
     pub task: Option<Id>,
+    /// The flagged message selected in the To-Do List (`todo.select`, #2369): the details pane shows
+    /// it in place of a task.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub todo_message: Option<Id>,
     /// Which of the focused message's rows has the focus, for a message the list shows more than
     /// once (arranged by categories, under each of its categories): the message and the row's
     /// [`copy`](crate::list::Row::copy).
@@ -3959,6 +3968,10 @@ impl Session {
         }
         if self.sel.task.is_some_and(|t| mb.task(t).is_none()) {
             self.sel.task = None;
+        }
+        // A flagged message stays selected in the To-Do List while it is flagged (#2369).
+        if self.sel.todo_message.is_some_and(|m| mb.message(m).is_none_or(|m| m.flag == mailcraft_model::FlagStatus::None)) {
+            self.sel.todo_message = None;
         }
         let fallback = mb.default_account().map_or(0, |a| a.id);
         for c in self.compose.iter_mut().chain(self.composing.iter_mut()) {
