@@ -1549,6 +1549,7 @@ impl FolderSync<'_> {
                 _ => known.iter().copied().filter(|uid| !present.contains_key(uid)).collect(),
             },
             complete: false,
+            left_out: false,
             status: None,
             refetched: Vec::new(),
             refetch_done: Vec::new(),
@@ -1724,6 +1725,7 @@ impl FolderSync<'_> {
         };
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
+        delta.left_out = older > 0;
         // What the server said of it is kept with a reading that came to the end, if the folder
         // was the one that was asked about.
         delta.status =

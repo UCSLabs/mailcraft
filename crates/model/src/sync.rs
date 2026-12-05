@@ -618,6 +618,10 @@ pub struct FolderDelta {
     /// the folder has been read whole once ([`crate::Folder::read_whole`]).
     #[serde(skip_serializing_if = "is_false")]
     pub complete: bool,
+    /// Older messages were left out by the limit of how many to have here: one the server has may
+    /// be missing from what was read even when it is `complete` (#1884).
+    #[serde(skip_serializing_if = "is_false")]
+    pub left_out: bool,
     /// With the piece that ends a folder's reading whole: what the server's STATUS said of it
     /// before it was read ([`crate::Folder::imap_status`], #276).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -728,6 +732,9 @@ pub struct Moved {
     /// `UIDVALIDITY` of the mailbox `new_uid` belongs to; 0 when the server didn't say.
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_validity: u32,
+    /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
+    #[serde(skip_serializing_if = "is_false")]
+    pub gone: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -1028,6 +1035,7 @@ impl SyncResult {
                         flags,
                         removed,
                         complete,
+                        left_out,
                         status,
                         refetched,
                         refetch_done,
@@ -1056,6 +1064,7 @@ impl SyncResult {
                     folder.gmail.extend(gmail);
                     folder.gmail_labels.extend(gmail_labels);
                     folder.complete |= complete;
+                    folder.left_out |= left_out;
                     if status.is_some() {
                         folder.status = status;
                     }
@@ -2001,7 +2010,10 @@ mod tests {
 
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
-            moved: vec![Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9 }, Moved::default()],
+            moved: vec![
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { gone: true, ..Default::default() },
+            ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],
             created: vec![Created { folder: 5, remote: "Receipts".into() }],
             filed: vec![3],

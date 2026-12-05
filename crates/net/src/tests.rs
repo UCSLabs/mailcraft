@@ -927,6 +927,8 @@ fn only_the_newest_are_downloaded_when_there_is_a_limit() {
     let inbox = &result.folders[0];
     // Read down to the oldest the limit allows.
     assert_eq!((uids(&inbox.new), inbox.uid_seen, inbox.uid_from), (vec![2, 5], 6, 2));
+    // Read to its end, with an older one left out (#1884).
+    assert!(inbox.complete && inbox.left_out);
     // The older one is passed over for as long as the limit stays.
     request.folders = applied(&local_folders(), &result);
     assert_eq!(sync(&request).new_count(), 0);
@@ -934,6 +936,7 @@ fn only_the_newest_are_downloaded_when_there_is_a_limit() {
     request.max_per_folder = 0;
     let more = sync(&request);
     assert_eq!((more.new_count(), uids(&delta(&more, "INBOX").new), delta(&more, "INBOX").uid_seen), (1, vec![1], 6));
+    assert!(!delta(&more, "INBOX").left_out);
 }
 
 #[test]
@@ -1141,7 +1144,7 @@ fn deleting(from: &str, uid: u32) -> RemoteOp {
 }
 
 fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity }
+    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
 }
 
 fn deleted(from: &str, uid: u32) -> Deleted {
@@ -1626,9 +1629,10 @@ fn what_is_gone_from_the_server_leaves_nothing_to_do() {
         flags("Old", 6, Some(true), None, None),
     ];
     let result = sync(&pushing(&imap, &folders, ops));
-    // A message that is no longer in its mailbox: finished, not failed. Nobody is told, and
-    // nothing is asked again.
-    assert_eq!(result.moved, [moved(901, "INBOX", 99, PROJECTS, 0, 0), moved(902, "INBOX", 6, PROJECTS, 0, 0)]);
+    // A message that is no longer in its mailbox: finished, not failed. It is said to be gone
+    // (#1884), and nothing is asked again.
+    let gone = |message, uid| Moved { gone: true, ..moved(message, "INBOX", uid, PROJECTS, 0, 0) };
+    assert_eq!(result.moved, [gone(901, 99), gone(902, 6)]);
     assert_eq!(result.deleted, [deleted("INBOX", 98)]);
     // The server takes a flag for a message it doesn't have without a word.
     assert_eq!(result.flagged.iter().map(|f| (f.folder.as_str(), f.uid)).collect::<Vec<_>>(), [("INBOX", 97)]);

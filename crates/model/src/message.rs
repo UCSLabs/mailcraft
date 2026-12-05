@@ -512,6 +512,12 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
+    /// was no longer where it was to be moved from (#1884). Another program may have moved it to
+    /// the same folder; once that has been read whole without its copy, it is kept on this
+    /// computer only. Says nothing of a message that isn't waiting so.
+    #[serde(skip_serializing_if = "is_false")]
+    pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
     /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
     #[serde(skip_serializing_if = "is_false")]
@@ -776,6 +782,8 @@ impl Message {
         if folder != self.folder {
             self.left_gmail_inbox();
         }
+        // (Moved on in its account and back while it waits, it waits as before.)
+        self.vanished &= uid == 0 && account == self.account;
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
