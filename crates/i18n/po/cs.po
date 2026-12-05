@@ -3490,6 +3490,11 @@ msgstr "Nahradit vše"
 msgid "Change Automatic Replies"
 msgstr "Změnit automatické odpovědi"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15435,6 +15440,11 @@ msgstr "Nahradit vše"
 #, fuzzy
 msgid "Replace It"
 msgstr "Nahradit ji"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs

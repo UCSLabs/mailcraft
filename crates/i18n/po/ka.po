@@ -3489,6 +3489,11 @@ msgstr "ყველას ჩანაცვლება"
 msgid "Change Automatic Replies"
 msgstr "ავტომატური პასუხების შეცვლა"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15412,6 +15417,11 @@ msgstr "ყველას ჩანაცვლება"
 #, fuzzy
 msgid "Replace It"
 msgstr "ჩანაცვლება"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs

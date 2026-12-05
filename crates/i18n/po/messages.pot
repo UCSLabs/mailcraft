@@ -2897,6 +2897,11 @@ msgstr ""
 msgid "Change Automatic Replies"
 msgstr ""
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Change Recurring Item"
@@ -12771,6 +12776,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Replace It"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
 msgstr ""
 
 #. command label

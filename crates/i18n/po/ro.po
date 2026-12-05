@@ -3490,6 +3490,11 @@ msgstr "Înlocuire tot"
 msgid "Change Automatic Replies"
 msgstr "Modificare răspunsuri automate"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15433,6 +15438,11 @@ msgstr "Înlocuire peste tot"
 #, fuzzy
 msgid "Replace It"
 msgstr "Înlocuiți-o"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
