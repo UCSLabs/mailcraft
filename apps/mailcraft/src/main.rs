@@ -64,6 +64,9 @@ mod ews_setup;
 mod ews_setup_flow;
 #[cfg(test)]
 mod ews_up_flow;
+mod ews_watch;
+#[cfg(test)]
+mod ews_watch_flow;
 #[cfg(test)]
 mod favorites_flow;
 #[cfg(test)]
@@ -1316,7 +1319,7 @@ fn services(
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, wake) = (stop.clone(), idle_ctx.clone());
             let spawned = std::thread::Builder::new().name("idle".into()).spawn(move || {
-                mailcraft_net::idle::watch(&request, &flag, &mut |note| {
+                let mut tell = |note| {
                     use mailcraft_model::sync::IdleNote;
                     match note {
                         // What matters is that there is news, not how often it was said.
@@ -1328,7 +1331,13 @@ fn services(
                         }
                     }
                     wake.request_repaint();
-                });
+                };
+                // An Exchange server account is told of new mail by its server's notifications, an IMAP one by IDLE.
+                if request.account.kind == mailcraft_model::AccountKind::Exchange {
+                    ews_watch::watch(&request, &flag, &mut tell);
+                } else {
+                    mailcraft_net::idle::watch(&request, &flag, &mut tell);
+                }
             });
             // A dropped sender reads as "ended without a word" in the app.
             if let Err(e) = spawned {

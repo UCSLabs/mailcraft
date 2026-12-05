@@ -384,6 +384,14 @@ pub(crate) fn connect_with(
 /// closes. Without `keep` the request says `Connection: close`, and the answer is never
 /// followed by another.
 pub(crate) fn exchange<S: Read + Write>(stream: &mut S, url: &Url, request: &Request<'_>, keep: bool) -> Result<(Reply, bool), NetError> {
+    let (started, patience) = write_request(stream, url, request, keep)?;
+    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY))?;
+    log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
+    Ok((reply, keep && reusable))
+}
+
+/// Send `request` on `stream`: when it began and how long, from then, its answer may take.
+fn write_request<S: Read + Write>(stream: &mut S, url: &Url, request: &Request<'_>, keep: bool) -> Result<(Instant, Duration), NetError> {
     check_method(request.method)?;
     let started = Instant::now();
     let body: &[u8] = request.body.unwrap_or_default();
@@ -406,9 +414,109 @@ pub(crate) fn exchange<S: Read + Write>(stream: &mut S, url: &Url, request: &Req
         }
     }
     stream.flush().map_err(|e| io_problem(&e))?;
-    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY))?;
-    log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
-    Ok((reply, keep && reusable))
+    Ok((started, patience))
+}
+
+/// The most bytes of one chunk of a [`exchange_streaming`] answer.
+pub(crate) const MAX_STREAM_CHUNK: usize = 64 * 1024;
+
+/// A reader that, when a read waits out its time (the stream was told to wait a little at a
+/// time), asks `tick` whether to go on waiting, and goes on only while `limit` has not gone by
+/// since `started`.
+struct Ticking<'a, R> {
+    inner: &'a mut R,
+    tick: &'a mut dyn FnMut() -> bool,
+    started: Instant,
+    limit: &'a std::cell::Cell<Duration>,
+}
+
+impl<R: Read> Read for Ticking<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            match self.inner.read(buf) {
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    if !(self.tick)() || self.started.elapsed() >= self.limit.get() {
+                        return Err(e);
+                    }
+                }
+                other => return other,
+            }
+        }
+    }
+}
+
+/// Send `request` and read an answer that goes on for a long time, as an Exchange server's
+/// `GetStreamingEvents` does: a `200` whose body comes in chunks, each handed to `on_data` as it
+/// arrives (no more than [`MAX_STREAM_CHUNK`] each), until `on_data` says `false`, the server
+/// ends the body, or `total` from the request has gone by. The stream is to wait only a short time
+/// for any one read (the caller sets it); each time a read waits out that time, `tick` says
+/// whether to go on (it is where the caller looks at the clock and at whether it was told to
+/// stop). Any other answer is read whole, as [`exchange`] reads it. The connection is not
+/// fit for another request afterwards.
+pub(crate) fn exchange_streaming<S: Read + Write>(
+    stream: &mut S,
+    url: &Url,
+    request: &Request<'_>,
+    total: Duration,
+    tick: &mut dyn FnMut() -> bool,
+    on_data: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<Reply, NetError> {
+    let (started, head_patience) = write_request(stream, url, request, true)?;
+    // The head of the answer has the time any request has; a server that takes the request and
+    // says nothing is not waited on for as long as a stream lasts.
+    let limit = std::cell::Cell::new(head_patience);
+    let mut ticking = Ticking { inner: stream, tick, started, limit: &limit };
+    let mut reader = Reader { stream: &mut ticking, buf: Vec::new(), start: 0, ended: false, started, patience: head_patience };
+    let mut head = read_head(&mut reader)?;
+    for _ in 0..4 {
+        if !(100..200).contains(&head.status) {
+            break;
+        }
+        head = read_head(&mut reader)?;
+    }
+    let mut reply = Reply {
+        status: head.status,
+        body: Vec::new(),
+        retry_after: head.retry_after.clone(),
+        location: head.location.clone(),
+        challenges: head.challenges.clone(),
+        policy_reason: head.policy_reason.clone(),
+        content_type: head.content_type.clone(),
+        dav: head.dav.clone(),
+        etag: head.etag.clone(),
+    };
+    if head.status != 200 || !head.chunked {
+        reply.body = read_body(&mut reader, &head, request.max_body.min(MAX_LARGE_BODY))?.0;
+        return Ok(reply);
+    }
+    let broken = || nonsense("the server's answer is garbled");
+    // The head is here, and it is a stream: it may go on for `total` from the request.
+    limit.set(total);
+    reader.patience = total;
+    // A chunk is at least a byte, and the time bounds the rounds as well.
+    loop {
+        let line = reader.line(256)?.ok_or_else(closed)?;
+        let line = String::from_utf8_lossy(&line);
+        let digits = line.split(';').next().unwrap_or("").trim();
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(broken());
+        }
+        let size = u64::from_str_radix(digits, 16).ok().and_then(|n| usize::try_from(n).ok()).unwrap_or(usize::MAX);
+        if size == 0 {
+            return Ok(reply);
+        }
+        if size > MAX_STREAM_CHUNK {
+            return Err(too_long(MAX_STREAM_CHUNK));
+        }
+        if !on_data(&reader.take(size)?) {
+            return Ok(reply);
+        }
+        match reader.line(2)? {
+            Some(rest) if rest.is_empty() => {}
+            Some(_) => return Err(broken()),
+            None => return Err(closed()),
+        }
+    }
 }
 
 /// The request line and the headers of a request, up to the empty line. With `keep` it asks
@@ -720,16 +828,7 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
     if (100..200).contains(&head.status) {
         return Err(nonsense("the server didn't answer"));
     }
-    let (body, delimited) = if matches!(head.status, 204 | 304) {
-        (Vec::new(), true)
-    } else if head.chunked {
-        (read_chunks(&mut reader, max_body)?, true)
-    } else if let Some(length) = head.length {
-        let length = usize::try_from(length).ok().filter(|n| *n <= max_body).ok_or_else(|| too_long(max_body))?;
-        (reader.take(length)?, true)
-    } else {
-        (reader.rest(max_body)?, false)
-    };
+    let (body, delimited) = read_body(&mut reader, &head, max_body)?;
     let reusable = delimited && !head.close && !reader.ended && reader.pending().is_empty();
     let reply = Reply {
         status: head.status,
@@ -743,6 +842,20 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
         etag: head.etag,
     };
     Ok((reply, reusable))
+}
+
+/// The body of an answer whose head is `head`, and whether it ended where the answer said it would.
+fn read_body<R: Read>(reader: &mut Reader<'_, R>, head: &Head, max_body: usize) -> Result<(Vec<u8>, bool), NetError> {
+    Ok(if matches!(head.status, 204 | 304) {
+        (Vec::new(), true)
+    } else if head.chunked {
+        (read_chunks(reader, max_body)?, true)
+    } else if let Some(length) = head.length {
+        let length = usize::try_from(length).ok().filter(|n| *n <= max_body).ok_or_else(|| too_long(max_body))?;
+        (reader.take(length)?, true)
+    } else {
+        (reader.rest(max_body)?, false)
+    })
 }
 
 fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
@@ -857,6 +970,10 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
 #[cfg(test)]
 #[path = "http_content_type_tests.rs"]
 mod content_type_tests;
+
+#[cfg(test)]
+#[path = "http_streaming_tests.rs"]
+mod streaming_tests;
 
 #[cfg(test)]
 mod tests {

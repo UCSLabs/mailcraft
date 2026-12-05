@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! New mail the moment it arrives, on IMAP accounts (#276): while the window is open and
-//! Send/Receive runs by itself, each account whose server can do IDLE has a connection kept open
-//! to its own server, in its Inbox, by the host ([`Services::idle`]). When the server says there
+//! New mail the moment it arrives, on IMAP accounts (#276) and on Exchange server accounts: while
+//! the window is open and Send/Receive runs by itself, each account whose server can do IDLE (an
+//! Exchange server: send notifications) has a connection kept open to its own server, in its
+//! Inbox, by the host ([`Services::idle`]). When the server says there
 //! is more mail, the account's Send/Receive is queued, quietly, as a change made here is: it is
 //! cheap (the Inbox is read first, and folders that haven't changed are passed over), and it
 //! brings the mail through the one way mail comes in.
@@ -170,7 +171,24 @@ impl MailApp {
         {
             return Vec::new();
         }
-        self.session.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap && a.incoming.is_some() && !a.is_shared()).map(|a| a.id).collect()
+        self.session
+            .mailbox
+            .accounts
+            .iter()
+            .filter(|a| {
+                !a.is_shared()
+                    && match a.kind {
+                        AccountKind::Imap => a.incoming.is_some(),
+                        // An Exchange server account (its server's notifications, `mailcraft_ews::events`): not one
+                        // its server turned down, and not an online archive, which its owner's watch stands for.
+                        AccountKind::Exchange => {
+                            a.ews.is_some() && !self.jmap_refused.contains(&a.id) && self.session.mailbox.archive_owner(a.id).is_none()
+                        }
+                        _ => false,
+                    }
+            })
+            .map(|a| a.id)
+            .collect()
     }
 
     /// What a watch of `account` is for: the server, the user name, the way of signing in and the
@@ -180,6 +198,13 @@ impl MailApp {
         use std::hash::{Hash, Hasher};
         let a = self.session.mailbox.account(account)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        if a.kind == AccountKind::Exchange {
+            // The server, the user name, the certificate trusted and the password in memory.
+            let server = a.ews.as_ref()?;
+            (&server.url, &server.username, &server.trusted).hash(&mut hasher);
+            self.ews_secret(account).filter(|p| !p.is_empty())?.hash(&mut hasher);
+            return Some(hasher.finish());
+        }
         let server = a.incoming.as_ref()?;
         (&server.host, server.port, format!("{:?}", server.security), a.login(), a.oauth.is_some()).hash(&mut hasher);
         if a.oauth.is_some() {
@@ -195,6 +220,10 @@ impl MailApp {
     fn idle_request(&self, account: Id) -> Option<SyncRequest> {
         let a = self.session.mailbox.account(account)?;
         let mut request = SyncRequest { account: a.clone(), ..Default::default() };
+        if a.kind == AccountKind::Exchange {
+            request.password = self.ews_secret(account).filter(|p| !p.is_empty())?;
+            return Some(request);
+        }
         if a.oauth.is_some() {
             let token = self.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 600))?;
             request.access_token = token.access.clone();

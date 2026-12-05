@@ -220,3 +220,70 @@ fn a_mailbox_taking_the_place_of_the_open_one_stops_every_watch() {
     app.forget_mail_runs();
     assert!(stop.load(Ordering::Relaxed) && !app.idle.watching(account));
 }
+
+/// The window of [`window`] with an Exchange server account as well (its server's notifications).
+fn exchange_window() -> (MailApp, Id, Id, Arc<Mutex<Host>>) {
+    let (mut app, imap, host) = window();
+    let ews = app
+        .execute(
+            "account.add",
+            json!({"email": "noor@corp.example", "kind": "exchange", "ews": {"url": "https://mail.corp.example/EWS/Exchange.asmx", "username": "CORP\\noor"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    app.session.prefs.sync_minutes = 5;
+    (app, imap, ews, host)
+}
+
+#[test]
+fn an_exchange_account_with_a_password_in_memory_is_listened_for_through_its_servers_notifications() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    // No password: nothing is asked of anybody.
+    app.idle_tick();
+    assert!(host.lock().unwrap().asked.is_empty());
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    app.idle_tick();
+    let asked = host.lock().unwrap().asked.clone();
+    assert_eq!(asked.len(), 1, "one watch for one account");
+    assert_eq!((asked[0].account.id, asked[0].account.kind, asked[0].secret()), (ews, mailcraft_model::AccountKind::Exchange, "hunter2"));
+    assert!(app.idle.watching(ews));
+}
+
+#[test]
+fn an_exchange_account_its_server_turned_down_is_not_listened_for_until_the_owner_signs_in_again() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.jmap_refused.insert(ews);
+    app.idle_tick();
+    assert!(host.lock().unwrap().asked.is_empty() && !app.idle.watching(ews));
+    app.jmap_refused.remove(&ews);
+    app.idle_tick();
+    assert!(app.idle.watching(ews));
+}
+
+#[test]
+fn news_from_an_exchange_server_queues_the_accounts_run_and_a_changed_server_or_password_is_a_new_watch() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    let (tx, first) = {
+        let host = host.lock().unwrap();
+        (host.say[0].0.clone(), host.say[0].1.clone())
+    };
+    tx.send(IdleNote::Arrived).unwrap();
+    app.idle_tick();
+    assert_eq!(app.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), vec![(ews, true)]);
+    // A changed password alone is a new watch, so is a changed server, and so is a changed certificate.
+    app.passwords.insert(ews, "other".into());
+    app.idle_tick();
+    assert!(first.load(Ordering::Relaxed));
+    assert_eq!(host.lock().unwrap().asked.len(), 2);
+    app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = "https://mail2.corp.example/EWS/Exchange.asmx".into();
+    app.idle_tick();
+    assert_eq!(host.lock().unwrap().asked.len(), 3);
+    app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    app.idle_tick();
+    assert_eq!(host.lock().unwrap().asked.len(), 4);
+}
