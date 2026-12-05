@@ -1,0 +1,1 @@
+- A reply or message sent from an Exchange server account now shows at once in Sent Items and in its conversation. It used to appear only after two Send/Receive runs, a minute or two later, although the original already said "a reply was sent".

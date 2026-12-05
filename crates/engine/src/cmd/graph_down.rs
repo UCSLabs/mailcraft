@@ -155,6 +155,28 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
     let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
+    // What was sent from here as MIME and is kept in Sent Items until the server's copy comes down
+    // (`graph_send::send_done_at`): that copy, listed, is the same message, taken by its Message-ID.
+    // Wherever the message is now: one the owner moved out of Sent Items before the server's copy
+    // was listed is still that message (a move clears `sent_here`), so it is looked for by
+    // Message-ID among the account's messages that wait for no server, not only in this folder.
+    let mut sent_waiting: Vec<(String, Id)> = if sent_items {
+        mb.messages
+            .values()
+            .filter(|m| {
+                m.account == account
+                    && m.server.is_none()
+                    && !m.draft
+                    && !m.sending
+                    && m.held.is_empty()
+                    && !m.message_id.is_empty()
+                    && (m.sent_here || m.folder != folder)
+            })
+            .map(|m| (m.message_id.clone(), m.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> =
         mb.messages.values().filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.clone())).collect();
@@ -247,6 +269,17 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // only when the server says so (`update`), and is a draft again when moved back.
                 if sent_items {
                     message.draft = false;
+                    // The copy of a message kept here as sent: the server's id is put on it, and it
+                    // stays the one message it was (its conversation, its place in the list).
+                    if let Some(at) = sent_waiting.iter().position(|(id, _)| *id == message.message_id) {
+                        let (_, mine) = sent_waiting.swap_remove(at);
+                        if let Ok(m) = mb.message_mut(mine) {
+                            m.server = message.server.clone();
+                        }
+                        index.note(mb, account, &there.server.id, mine);
+                        down.changed += 1;
+                        continue;
+                    }
                 }
                 // Mail the account had, moved into the Inbox or Junk E-mail on another device,
                 // where an Exchange server gives it a new id: the lists sort it as any new mail,
