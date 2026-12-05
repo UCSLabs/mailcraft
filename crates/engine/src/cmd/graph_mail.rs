@@ -24,7 +24,7 @@ use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderListing, GraphFetchRequest, GraphFetchResult, GraphFolder, GraphLink, GraphMailRequest, GraphMailResult,
     MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageOutcome, SendOutcome, SyncPhase,
 };
-use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, clean_name};
+use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
@@ -797,7 +797,7 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         if there.id.is_empty() || !listed.insert(there.id.as_str()) {
             continue;
         }
-        let Some(name) = clean_name(&there.name) else { continue };
+        let Some(name) = listed_folder_name(&there.name) else { continue };
         let parent_here = if there.parent.is_empty() { None } else { here.get(&there.parent).copied() };
         // A folder in one this account doesn't have (a calendar, contacts or tasks folder; one that
         // couldn't be read; the root when it couldn't be told) is at the top here, and is kept as
@@ -905,7 +905,11 @@ fn adopt(mb: &Mailbox, account: Id, there: &GraphFolder, parent_here: Option<Id>
         .iter()
         .filter(unsynced)
         .find(|f| {
+            // One made here has on the server the name it was sent: one the server names
+            // otherwise, listed here by its name cleaned, is another folder, however alike (#454).
+            // (One from before the switch was named after IMAP's list, cleaned the same way.)
             f.parent == parent_here
+                && (!there.name_cleaned || f.awaiting_listing)
                 && f.name.to_lowercase() == name
                 && (f.kind == FolderKind::Custom || (exchange && f.kind == FolderKind::Archive && parent_here.is_none() && !f.awaiting_listing))
         })
@@ -982,3 +986,7 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "graph_own_folder_tests.rs"]
 mod own_folder_tests;
+
+#[cfg(test)]
+#[path = "graph_folder_names_tests.rs"]
+mod folder_names_tests;

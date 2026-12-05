@@ -449,3 +449,13 @@ fn a_list_of_more_ids_than_asked_for_is_no_list() {
     assert_eq!(crate::json::ids(Some(&json!("1,x:9")), 1), Some(vec!["1".to_string()]));
     assert_eq!(crate::json::ids(Some(&json!("1,bad id")), 1), None);
 }
+
+#[test]
+fn a_folder_the_server_names_otherwise_than_it_is_kept_says_so() {
+    // (#454) `Team  Projects` is kept as `Team Projects`: such a folder is never taken by its name
+    // for one made here.
+    let folders = json!([{"id": "300", "name": "Team  Projects"}, {"id": "301", "name": "Team Projects"}]);
+    let listed = folders::answer(&answer(200, &json!({"Body": {"GetFolderResponse": {"folder": {"id": "1", "folder": folders}}}}))).unwrap();
+    let cleaned: Vec<(&str, bool)> = listed.folders.iter().map(|f| (f.id.as_str(), f.name_cleaned)).collect();
+    assert_eq!(cleaned, [("300", true), ("301", false)]);
+}
