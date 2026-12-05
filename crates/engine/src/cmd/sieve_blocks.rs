@@ -18,8 +18,10 @@
 //! **The builder only when nothing is lost.** A rule is changed in the builder when it is an `if`
 //! alone whose every part MailCraft knows, and the Sieve the builder would write for it is the
 //! same tests, match types, comparators and actions ([`super::sieve_elsewhere::same_meaning`]);
-//! the builder's Save writes that rule's command again, in the script's indentation and line
-//! breaks, and keeps the comment lines above it (its `# rule:[name]` comment takes a new name).
+//! the builder's Save writes that rule's command again, laid out as it was (its indentation, its
+//! braces on lines of their own or not, a lone test in `allof (…)`, a lone string without
+//! brackets, [`in_layout`]) with the script's line breaks, and keeps the comment lines above it
+//! (its `# rule:[name]` comment takes a new name). Its tests are MailCraft's own words for them.
 //!
 //! **Checked.** The new text is one or more whole commands of its own (it can't open what the
 //! text after it would close, nor begin with an `elsif`), has no `require` and no control
@@ -367,6 +369,7 @@ pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, Rule, String),
     let (mut out, needs) = if changed.iter().any(|p| *p != RulePart::Name) {
         let (sieve, needs) = super::sieve_rules::rule_sieve(&s.mailbox, &new, account, true, &indent_of(source), nl)
             .map_err(|why| failed!("This rule can't be written in your Sieve script: {why}.", why = Arg::words(why.said())))?;
+        let sieve = in_layout(source, &sieve, nl);
         // The command first (it is after the comment naming it), then the name.
         (splice(text, &command, &sieve).ok_or_else(|| fail(OWN_CHANGED))?, needs)
     } else {
@@ -390,6 +393,86 @@ pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, Rule, String),
         out = with_require(&out, ext, nl).ok_or_else(|| fail("The Sieve script can't be read."))?;
     }
     Ok((account, f.rule.clone(), new, out))
+}
+
+/// The `if` MailCraft wrote (`written`: `if <tests> {`, its lines, `}`) laid out as the command
+/// it stands in for (`source`) is (#2058): its block's braces each on a line of their own when
+/// they were, indented as they were; a lone test in `allof (…)` or `anyof (…)` when it was one;
+/// and a list of one string as the string alone when the source's tests have no list. Each of
+/// these means the same in Sieve (RFC 5228 §2.4.2.1, §5.2, §5.3). `written` as it is when either
+/// can't be read.
+pub(crate) fn in_layout(source: &str, written: &str, nl: &str) -> String {
+    laid_out(source, written, nl).unwrap_or_else(|| written.to_string())
+}
+
+fn laid_out(source: &str, written: &str, nl: &str) -> Option<String> {
+    use crate::sieve::Tok;
+    let src = lex(source)?.toks;
+    let new = lex(written)?.toks;
+    let open = |toks: &[(Tok, Range<usize>)]| toks.iter().position(|(t, _)| *t == Tok::Punct('{'));
+    let (src_open, new_open) = (open(&src)?, open(&new)?);
+    let (src_brace, new_brace) = (src.get(src_open)?.1.clone(), new.get(new_open)?.1.clone());
+    let src_tests = src.get(1..src_open)?;
+    let new_tests = new.get(1..new_open)?;
+    // The source's tests: one test in `allof (…)`/`anyof (…)` (no comma between its parentheses
+    // but inside a list), and whether it has a list at all.
+    let wrapped = match src_tests {
+        [(Tok::Ident(word), _), (Tok::Punct('('), _), inner @ .., (Tok::Punct(')'), _)] if word == "allof" || word == "anyof" => {
+            let mut depth = 0usize;
+            let lone = inner.iter().all(|(t, _)| {
+                match t {
+                    Tok::Punct('(' | '[') => depth = depth.saturating_add(1),
+                    Tok::Punct(')' | ']') => depth = depth.saturating_sub(1),
+                    Tok::Punct(',') if depth == 0 => return false,
+                    _ => {}
+                }
+                true
+            });
+            lone.then(|| word.clone())
+        }
+        _ => None,
+    };
+    let lists = src_tests.iter().any(|(t, _)| *t == Tok::Punct('['));
+    // The new tests' text, a list of one string as that string where the source has no list.
+    let from = new_tests.first()?.1.start;
+    let to = new_tests.last()?.1.end;
+    let mut tests = String::new();
+    let mut at = from;
+    let mut i = 0usize;
+    while let Some((t, range)) = new_tests.get(i) {
+        if !lists
+            && *t == Tok::Punct('[')
+            && let (Some((Tok::Str(_), one)), Some((Tok::Punct(']'), close))) =
+                (new_tests.get(i.saturating_add(1)), new_tests.get(i.saturating_add(2)))
+        {
+            tests.push_str(written.get(at..range.start)?);
+            tests.push_str(written.get(one.clone())?);
+            at = close.end;
+            i = i.saturating_add(3);
+            continue;
+        }
+        i = i.saturating_add(1);
+    }
+    tests.push_str(written.get(at..to)?);
+    let one_test = !matches!(new_tests, [(Tok::Ident(w), _), (Tok::Punct('('), _), ..] if w == "allof" || w == "anyof");
+    if let (Some(word), true) = (&wrapped, one_test) {
+        tests = format!("{word} ({tests})");
+    }
+    // Where its opening brace is: on a line of its own, indented as it was, or after the tests.
+    let before_brace = source.get(src.get(src_open.checked_sub(1)?)?.1.end..src_brace.start)?;
+    let line_of = |at: usize| source.get(..at).and_then(|b| b.rfind('\n')).map(|n| n.saturating_add(1));
+    let indent_before =
+        |at: usize| line_of(at).and_then(|l| source.get(l..at)).filter(|i| i.chars().all(|c| c == ' ' || c == '\t')).map(str::to_string);
+    let brace = if before_brace.contains('\n') { format!("{nl}{}{{", indent_before(src_brace.start).unwrap_or_default()) } else { " {".to_string() };
+    // Its block's lines as written, and its closing brace indented as the source's was.
+    let body = written.get(new_brace.end..)?;
+    let body = match (src.last(), body.strip_suffix('}')) {
+        (Some((Tok::Punct('}'), close)), Some(lines)) if lines.ends_with('\n') => {
+            format!("{lines}{}}}", indent_before(close.start).unwrap_or_default())
+        }
+        _ => body.to_string(),
+    };
+    Some(format!("if {tests}{brace}{body}"))
 }
 
 /// `rules.edit` on a rule of the owner's own script that the builder can change.

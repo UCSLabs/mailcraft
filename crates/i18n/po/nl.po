@@ -25544,6 +25544,12 @@ msgstr "een mapnaam mag geen / bevatten"
 msgid "a folder needs a name"
 msgstr "een map heeft een naam nodig"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "een latere wijziging van het script nam de plaats in voordat het werd geschreven."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -25909,6 +25915,12 @@ msgstr[1] "en nog {n}, nu niet samengevoegd"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "op de server draait een ander Sieve-script van u"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "er werd een ander postvak geopend voordat het werd geschreven."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

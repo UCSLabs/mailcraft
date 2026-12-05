@@ -26160,6 +26160,12 @@ msgstr "a mappa neve nem tartalmazhat /"
 msgid "a folder needs a name"
 msgstr "a mappának szüksége van egy névre"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "a szkript egy későbbi módosítása került a helyére, mielőtt kiírásra került volna."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26525,6 +26531,12 @@ msgstr[1] "és még {n}, amelyek most nem lesznek egyesítve"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "a szerveren egy másik Sieve-szkriptje fut"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "egy másik postafiókot nyitottak meg, mielőtt kiírásra került volna."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

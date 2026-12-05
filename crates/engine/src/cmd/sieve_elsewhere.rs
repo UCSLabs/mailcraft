@@ -832,10 +832,15 @@ fn lead(text: &str, comments: &[Comment], from: usize, to: usize) -> usize {
     start
 }
 
-/// The indent of the second line of `text` (the first inside a block), or four spaces.
+/// The indent of the first line inside the block of `text` (a command and its block) that holds
+/// a command, not only its brace (a block opened on a line of its own, as Roundcube writes it,
+/// #2058) or a blank; four spaces when there is none.
 pub(crate) fn indent_of(text: &str) -> String {
-    let second = text.split('\n').nth(1).unwrap_or_default();
-    let indent: String = second.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    let inside = text.split('\n').skip(1).find(|line| {
+        let t = line.trim();
+        !t.is_empty() && !t.starts_with('{') && !t.starts_with('}')
+    });
+    let indent: String = inside.unwrap_or_default().chars().take_while(|c| *c == ' ' || *c == '\t').collect();
     if indent.is_empty() { "    ".to_string() } else { indent }
 }
 

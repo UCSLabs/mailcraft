@@ -240,3 +240,48 @@ fn a_filters_folder_is_one_of_its_own_accounts() {
     f.acts[0].folder = junk;
     assert_eq!(f.lacks(), None);
 }
+
+/// A change of a filter asked for over the control channel answers once the host has written the
+/// script (#2058): `"saved": true` when the server took it, and an error, not `ok`, when the
+/// script changed on the server since it was read and nothing was written.
+#[test]
+fn a_change_asked_for_from_outside_answers_whether_it_was_saved() {
+    use mailcraft_engine::sieve::digest;
+    let (app, account, junk, own) = window();
+    let (tx, rx) = mpsc::channel();
+    let mut app = app.with_control(rx);
+    let ctx = egui::Context::default();
+    let filter = app.session.sieve[&account].elsewhere.as_ref().unwrap().rules[1].id;
+    let read = digest(&own.lock().unwrap().0);
+    let ask = |tx: &mpsc::Sender<crate::ControlRequest>, name: &str| {
+        let params = json!({"id": filter, "name": name, "actions": [{"type": "moveTo", "value": junk}], "digest": read});
+        let (req, answer) = crate::ControlRequest::new("engine.execute", json!({"command": "rules.edit", "params": params}));
+        tx.send(req).unwrap();
+        answer
+    };
+    // Changed elsewhere after MailCraft read it, as a webmail's Save would.
+    own.lock().unwrap().0.push_str("# changed in the webmail\n");
+    let answer = ask(&tx, "Lists");
+    app.drain_control(&ctx);
+    assert!(answer.try_recv().is_err(), "no answer before the write has ended");
+    app.poll_sieve();
+    let said = answer.try_recv().unwrap();
+    assert_eq!(said["ok"], false, "{said}");
+    assert!(said["error"].as_str().unwrap().contains("it changed on the server since you opened it"), "{said}");
+    assert!(own.lock().unwrap().0.ends_with("# changed in the webmail\n"), "nothing was written");
+    // Read again, the same change is written, and says so.
+    let read = digest(&own.lock().unwrap().0);
+    let params = json!({"id": filter, "name": "Lists", "actions": [{"type": "moveTo", "value": junk}], "digest": read});
+    let (req, answer) = crate::ControlRequest::new("engine.execute", json!({"command": "rules.edit", "params": params}));
+    tx.send(req).unwrap();
+    app.drain_control(&ctx);
+    app.poll_sieve();
+    let said = answer.try_recv().unwrap();
+    assert_eq!((said["ok"].as_bool(), said["result"]["saved"].as_bool()), (Some(true), Some(true)), "{said}");
+    assert!(own.lock().unwrap().0.contains("\"Lists\"") || own.lock().unwrap().0.contains("Junk"));
+    // A command that writes nothing answers at once.
+    let (req, answer) = crate::ControlRequest::new("engine.execute", json!({"command": "rules.list", "params": {}}));
+    tx.send(req).unwrap();
+    app.drain_control(&ctx);
+    assert_eq!(answer.try_recv().unwrap()["ok"], true);
+}

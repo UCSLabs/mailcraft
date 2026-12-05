@@ -26309,6 +26309,12 @@ msgstr "ime mape ne sme vsebovati /"
 msgid "a folder needs a name"
 msgstr "mapa potrebuje ime"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "poznejša sprememba skripta je zasedla njegovo mesto, preden je bil zapisan."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26680,6 +26686,12 @@ msgstr[3] "in še {n}, zdaj nezdruženih"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "na strežniku se izvaja drug vaš skript Sieve"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "preden je bil zapisan, je bil odprt drug poštni predal."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

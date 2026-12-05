@@ -26141,6 +26141,12 @@ msgstr "il nome di una cartella non può contenere /"
 msgid "a folder needs a name"
 msgstr "una cartella richiede un nome"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "una modifica successiva dello script ne ha preso il posto prima che venisse scritto."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26506,6 +26512,12 @@ msgstr[1] "e altri {n}, non uniti ora"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "sul server è attivo un altro tuo script Sieve"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "è stata aperta un'altra casella di posta prima che venisse scritto."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

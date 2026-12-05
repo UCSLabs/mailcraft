@@ -6668,10 +6668,11 @@ impl MailApp {
         let Some(rx) = self.control_rx.take() else { return };
         while let Ok(req) = rx.try_recv() {
             let reply = req.reply.clone();
+            // (What an earlier command of the owner's queued is no answer of this one's, #2058.)
+            self.sieve.own_queued = None;
             match control::handle(self, ctx, &req) {
-                control::Outcome::Done(v) => {
-                    let _ = reply.send(v);
-                }
+                // An answer whose command writes the owner's own Sieve script waits for that write.
+                control::Outcome::Done(v) => self.answer_control(&reply, v),
                 control::Outcome::Screenshot { path, inline } => {
                     // (Each waiting one costs a connection's thread: past the cap it is refused.)
                     // (An agent's are counted by themselves, so that they never crowd the owner's out.)

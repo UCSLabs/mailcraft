@@ -26202,6 +26202,12 @@ msgstr "klasör adı / içeremez"
 msgid "a folder needs a name"
 msgstr "bir klasör için ad gereklidir"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "betik yazılmadan önce yerini daha sonraki bir değişiklik aldı."
+
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
 #, fuzzy
@@ -26567,6 +26573,12 @@ msgstr[1] "ve {n} tane daha, şimdi birleştirilmedi"
 #, fuzzy
 msgid "another Sieve script of yours runs on the server"
 msgstr "sunucuda başka bir Sieve betiğiniz çalışıyor"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "betik yazılmadan önce başka bir posta kutusu açıldı."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
