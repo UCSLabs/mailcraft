@@ -83,6 +83,24 @@ fn line_edit<'t>(text: &'t mut String, id: egui::Id, hint: &str, width: f32) -> 
 /// What takes the place of the name being typed on a line of recipients when the suggestion
 /// `who` is taken: the name and the address, then `; ` for the next one; after a space, unless it
 /// is the line's `first`.
+/// The name takes at most this much of a suggestion's row; more is cut with an ellipsis.
+const SUGGESTED_NAME_WIDTH: f32 = 240.0;
+
+/// A suggestion's row: the name, then the address at the far side. Both stay on one line. egui's
+/// own `content(..).description(..)` lets the name be the part that shrinks, so a long address
+/// squeezed it to a letter per line (#2352). Here the address is the part that shrinks, and it is
+/// cut with an ellipsis; a finite maximum width is what makes egui truncate rather than wrap.
+pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
+    use egui::{Atom, AtomExt as _, RichText};
+    let address = Atom::from(RichText::new(who.email).weak()).atom_shrink(true).atom_max_size(vec2(100_000.0, f32::INFINITY));
+    let row = egui::Suggestion::new(insert);
+    if who.name.is_empty() {
+        return row.content(address);
+    }
+    let name = Atom::from(who.name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
+    row.content((name, Atom::grow(), address))
+}
+
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
     let name: String = who.name.chars().filter(|c| !c.is_control() && !"\"<>".contains(*c)).collect();
     let name = name.trim();
@@ -124,13 +142,7 @@ pub(crate) fn recipient_line(
         if !offer || typed.trim().is_empty() {
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed)
-            .into_iter()
-            .map(|who| {
-                let row = egui::Suggestion::new(completed(q.is_at_start(), &who));
-                if who.name.is_empty() { row.content(who.email) } else { row.content(who.name).description(who.email) }
-            })
-            .collect()
+        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
     });
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
