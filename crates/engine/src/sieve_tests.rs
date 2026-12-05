@@ -84,6 +84,39 @@ fn nobody_outside_gets_no_reply_outside() {
     assert_eq!(read_vacation(&script), Some(vacation));
 }
 
+/// A blank reply inside the organisation, the one outside filled in, sends nobody inside an empty
+/// message (#2058): no `vacation` with an empty reason is written, a comment stands in its place,
+/// and the replies read back as on, the inside one blank.
+#[test]
+fn a_blank_reply_is_never_written_as_an_empty_vacation() {
+    for blank in ["", "  ", "\r\n\t", "\u{7}"] {
+        let vacation = on(blank, "Back on Monday.");
+        let script = vacation_script(&vacation, &owner());
+        assert!(!script.contains("mailcraft-internal\" ") && !script.contains("\"\";"), "{script}");
+        assert!(script.contains("# mailcraft-internal: the reply is blank, so none is sent\r\n"), "{script}");
+        assert!(script.contains(":handle \"mailcraft-external\" \"Back on Monday.\";"), "{script}");
+        assert!(crate::sieve_check::check(&script, None).is_ok(), "{script}");
+        let read = read_vacation(&script).unwrap();
+        assert_eq!(read, on("", "Back on Monday."), "{script}");
+        // So does a blank one outside, during a time range too, and both blank.
+        let ranged = Vacation { status: AutoReplyStatus::Scheduled, start: Some(START), end: Some(END), ..on("In.", blank) };
+        let script = vacation_script(&ranged, &owner());
+        assert!(!script.contains("mailcraft-external\" ") && script.contains("    # mailcraft-external: the reply"), "{script}");
+        assert_eq!(read_vacation(&script), Some(Vacation { external: String::new(), ..ranged }));
+        let both = vacation_script(&on(blank, blank), &owner());
+        assert!(!both.contains("vacation :"), "{both}");
+        assert_eq!(read_vacation(&both), Some(on("", "")));
+        // With no domain to tell the organisation by, the one reply there is.
+        let nobody = Owner { domain: String::new(), ..owner() };
+        let script = vacation_script(&on("In.", blank), &nobody);
+        assert!(!script.contains("vacation :"), "{script}");
+        assert_eq!(read_vacation(&script).map(|v| (v.status, v.audience)), Some((AutoReplyStatus::AlwaysEnabled, ExternalAudience::All)));
+    }
+    // A reply that only says the comment's words is a reply, in its string.
+    let words = "# mailcraft-internal: the reply is blank, so none is sent";
+    assert_eq!(read_vacation(&vacation_script(&on(words, "x"), &owner())), Some(on(words, "x")));
+}
+
 #[test]
 fn replies_off_keep_mail_and_send_nothing() {
     let vacation = Vacation { status: AutoReplyStatus::Disabled, ..on("in", "out") };
@@ -159,6 +192,8 @@ proptest! {
     fn any_replies_keep_the_scripts_shape(internal in ".{0,80}", external in ".{0,80}", domain in ".{0,30}", address in ".{0,30}") {
         let owner = Owner { domain: if domain.is_empty() { "x".into() } else { domain }, addresses: vec![address] };
         let plain = vacation_script(&on("a", "b"), &Owner { domain: "x".into(), addresses: vec!["c".into()] });
+        // (A blank reply is a comment instead, #2058: its own test.)
+        prop_assume!(!is_blank(&internal) && !is_blank(&external));
         let script = vacation_script(&on(&internal, &external), &owner);
         prop_assert_eq!(shape(&script), shape(&plain));
         let read = read_vacation(&script).unwrap();
