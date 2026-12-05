@@ -166,6 +166,12 @@ struct App(
     tray::Tray,
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
     #[cfg(target_os = "macos")] Option<menubar::MenuBar>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    /// Whether MailCraft should start hidden in the system tray (Linux/FreeBSD only).
+    bool,
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    /// After the first frame (which eframe forces visible), hide the window on the next frame.
+    bool,
 );
 
 /// A copy that updates itself (`self_update`): where it keeps what it needs, what it is, and what
@@ -206,6 +212,23 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.7, &mut self.0, ctx);
+        // Start hidden in the system tray: eframe forces the window visible on the first
+        // rendered frame (post_rendering), overriding with_visible(false). Hide it on the
+        // next frame instead, and keep it hidden. Only done once.
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+        if self.7 {
+            if self.8 {
+                // Unless the tray has already brought the window back in these first frames
+                // (its icon clicked, a second launch handed over): hiding it now would undo
+                // what the owner asked for. The hide is deferred either way, never retried.
+                if self.6.started_hidden() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                }
+                self.7 = false;
+            } else {
+                self.8 = true;
+            }
+        }
         // MailCraft was started again (the shortcut, a `mailto:` link, a file opened from the
         // file manager): what it was started with opens here, and the window comes forward.
         if let Some(asked) = self.4.as_ref().and_then(single_instance::Guard::handed_over) {
@@ -213,6 +236,11 @@ impl eframe::App for App {
                 self.0.open_from_system(what);
             }
             self.0.note_left_alone(asked.refused);
+            // The window is brought forward, so a start hidden in the tray must not hide it again.
+            self.6.brought_forward();
+            // Shown as well: the deferred hide may have unmapped it already, and an unmapped
+            // window is not brought forward by asking for its focus.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             // Where the system won't let a window step in front by itself, its button says so.
@@ -233,7 +261,14 @@ impl eframe::App for App {
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
         let prev = self.0.ui.window;
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
+        // A window that is not on screen reports no rectangles of its own, so what would be saved
+        // is the size it is drawn at, over the owner's own. That is one started hidden in the tray
+        // and not shown yet, and one the window system says isn't visible: a launch handed over to
+        // it in these first frames brings it forward, but the deferred hide can still have
+        // unmapped it, and clearing the hidden start does not put it back on screen.
+        let started_hidden = self.6.started_hidden();
+        let visible = frame.winit_window().and_then(|w| w.is_visible());
+        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(started_hidden, visible, prev, i.viewport(), i.viewport_rect().size()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
@@ -1843,9 +1878,34 @@ fn main() -> eframe::Result {
     graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    let start_to_tray = prefs.as_ref().is_some_and(|ui| ui.start_to_tray);
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    let start_hidden = start_to_tray && tray::x11_reachable();
+    #[cfg(target_os = "windows")]
+    let start_hidden = start_to_tray;
+    #[cfg(target_os = "macos")]
+    let start_hidden = false;
+    #[cfg(any(target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+    let start_hidden = false;
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    let close_to_tray = close_to_tray || start_hidden;
+    // Restored even when starting hidden: the window is made at the size and place the owner left
+    // it, so the first show from the tray opens there rather than at a default size.
     let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
+    }
+    // Start hidden in the system tray: the window exists but is never shown;
+    // only the tray icon is visible. Requires a reachable tray; otherwise the
+    // window shows as normal so the owner is not left with no way to reach us.
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    if start_hidden {
+        log::info!("starting hidden in the system tray: no window will be shown");
+        options.viewport = options.viewport.with_visible(false);
+    } else if start_to_tray {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        log::warn!("start hidden in system tray was requested but no X11/XWayland server is reachable: showing the window instead");
     }
     // Registered before the event loop starts, so it catches the Finder event that launched us as
     // well as later ones. Lives until the event loop returns; the app creator only borrows it.
@@ -1974,6 +2034,10 @@ fn main() -> eframe::Result {
                     Some(ui) => app.apply_prefs(ui),
                     None => app.fresh_prefs(),
                 }
+                #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+                if start_hidden {
+                    app.ui.close_to_tray = true;
+                }
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
                 app.ui.window = restored;
@@ -1998,6 +2062,12 @@ fn main() -> eframe::Result {
             if let Some(guard) = &guard {
                 guard.wake(&cc.egui_ctx);
             }
+            // Start hidden in the tray requires the tray backend to run, so force
+            // close_to_tray on: otherwise there would be no tray icon to show the window again.
+            #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+            if start_hidden {
+                app.ui.close_to_tray = true;
+            }
             // macOS: the menu bar (File, Edit, View, Folder, Message, Window, Help; every item a
             // command), whose app menu's Quit (Cmd+Q) asks the window to close, so a message being
             // written is asked about first (winit's own quits without asking). Here, after winit
@@ -2020,11 +2090,15 @@ fn main() -> eframe::Result {
                 dialogs,
                 guard,
                 updates,
-                tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc)),
+                tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc), start_hidden),
                 #[cfg(target_os = "macos")]
                 apple_events.connect(&cc.egui_ctx),
                 #[cfg(target_os = "macos")]
                 menu_bar,
+                #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+                start_hidden,
+                #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+                false,
             )))
         }),
         close_to_tray,
