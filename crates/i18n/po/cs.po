@@ -6431,12 +6431,6 @@ msgstr "Upravit úkol"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "Upravit toto pravidlo"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Edit your Sieve script \"{name}\"…"
 msgstr "Upravit váš skript Sieve „{name}“…"
 
@@ -33016,6 +33010,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "Upravit toto pravidlo"
 
 #, fuzzy
 #~ msgid "Change Rule"

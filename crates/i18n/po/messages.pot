@@ -5337,11 +5337,6 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-msgid "Edit this rule"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/forms.rs
 msgid "Edit your Sieve script \"{name}\"…"
 msgstr ""
 

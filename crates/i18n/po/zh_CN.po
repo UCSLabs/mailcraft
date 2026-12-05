@@ -6422,12 +6422,6 @@ msgstr "编辑任务"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "编辑此规则"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Edit your Sieve script \"{name}\"…"
 msgstr "编辑您的 Sieve 脚本“{name}”…"
 
@@ -32609,6 +32603,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "编辑此规则"
 
 #, fuzzy
 #~ msgid "Change Rule"

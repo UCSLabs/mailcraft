@@ -6431,12 +6431,6 @@ msgstr "Görevi düzenle"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "Bu kuralı düzenle"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Edit your Sieve script \"{name}\"…"
 msgstr "\"{name}\" Sieve betiğinizi düzenleyin…"
 
@@ -32820,6 +32814,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "Bu kuralı düzenle"
 
 #, fuzzy
 #~ msgid "Change Rule"

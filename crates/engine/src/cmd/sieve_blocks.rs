@@ -340,7 +340,7 @@ pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, Rule, String),
     }
     // Part by part, as `rules.edit` takes a change (#1177): what it leaves of the rule is as the
     // script has it.
-    let (parts, changed) = super::rules::edited_parts(s, &f.rule, v)?;
+    let (parts, changed) = super::rules::edited_parts(s, f.rule, v)?;
     if parts.alert {
         return Err(fail("A rule kept on the server can't show a desktop alert."));
     }
