@@ -109,6 +109,17 @@ pub(crate) fn open_smtp_with<'a>(
     patience: &Patience,
     cancel: Option<&'a AtomicBool>,
 ) -> Result<Smtp<Stream<'a>>, NetError> {
+    open_smtp_configured(account, secret, patience, cancel, false)
+}
+
+/// GOA's authenticated SMTP configuration must not fall back to anonymous delivery.
+pub(crate) fn open_smtp_configured<'a>(
+    account: &Account,
+    secret: &str,
+    patience: &Patience,
+    cancel: Option<&'a AtomicBool>,
+    require_password: bool,
+) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
     let user = account.login();
@@ -133,6 +144,9 @@ pub(crate) fn open_smtp_with<'a>(
         let plain = smtp.starttls()?;
         smtp = Smtp::resume(transport::upgrade(plain, &host)?);
         offered = smtp.hello(CLIENT_NAME)?;
+    }
+    if require_password && (!offered.auth_plain && !offered.auth_login || secret.is_empty() || user.is_empty()) {
+        return Err(NetError::Config(said!("GNOME requires SMTP authentication, but this server does not offer a supported sign-in.")));
     }
     if account.oauth.is_some() {
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
@@ -184,12 +198,34 @@ pub(crate) fn relay_hint(account: &Account, e: NetError) -> NetError {
     }
 }
 
+/// Whether `e`, from handing a message to `smtp`, says the server will never take that message
+/// as it is (#2347): it refused it with a 5xx ([`Smtp::refused_for_good`]). Not when a relay told
+/// "no sign-in" asks for one after all (#836): that is the account's to put right, and the message
+/// goes once it is. Any other refusal of class 7 ("550 5.7.1 rejected by policy") is for good.
+pub(crate) fn refused_for_good(smtp: &Smtp<Stream<'_>>, account: &Account, e: &NetError) -> bool {
+    match e {
+        NetError::Proto(ProtoError::Rejected(why)) => {
+            smtp.refused_for_good() && !(account.outgoing_without_sign_in && asks_for_sign_in(&why.to_string()))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a refusal asks for a sign-in in so many words: a 530, or one that names
+/// authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for STARTTLS.
+/// Only the server's reply is read, from its code on: never the address put in front of it.
+pub(crate) fn asks_for_sign_in(said: &str) -> bool {
+    let reply: Vec<&str> = said.split_whitespace().skip_while(|word| !(word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit()))).collect();
+    let lower = reply.join(" ").to_ascii_lowercase();
+    !lower.contains("starttls") && (reply.first() == Some(&"530") || lower.contains("authenticat") || lower.contains("relay"))
+}
+
 /// Hand one message to an open session.
 pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<(), NetError> {
     let message = dated(message);
     // Bcc recipients are in the envelope only.
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
-    let bytes = mailcraft_mime_model::write(&message, &options);
+    let bytes = mailcraft_mime_model::write_to_send(&message, &options);
     let recipients: Vec<&str> = envelope.recipients.iter().map(String::as_str).collect();
     smtp.send(&envelope.from, &recipients, &bytes)?;
     Ok(())

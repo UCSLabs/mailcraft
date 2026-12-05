@@ -39,6 +39,9 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+mod dav_find;
+#[cfg(test)]
+mod dav_find_flow;
 mod decrypting;
 #[cfg(test)]
 mod decrypting_tests;
@@ -81,6 +84,9 @@ mod fake;
 #[allow(dead_code)]
 #[path = "../../../crates/net/src/fake_sieve.rs"]
 mod fake_sieve;
+
+#[cfg(target_os = "linux")]
+mod gnome_accounts;
 // OpenPGP keys kept in GnuPG, through gpg-agent (#30): signing and decrypting (parts 5 and 6) use it.
 mod encrypting;
 #[cfg(test)]
@@ -97,6 +103,7 @@ mod graphics;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
+mod jmap_runner;
 mod key_holders;
 mod launch;
 #[cfg(test)]
@@ -1214,14 +1221,19 @@ fn services(
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
+    let dav_find_ctx = ctx.clone();
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
+    // The owner's "Keep downloaded pictures on this computer" (#1346): the cache's own switch.
+    let memory_only = kept_pictures.as_ref().map(|kept| kept.memory_only_switch()).unwrap_or_default();
     let busy_ctx = ctx.clone();
     let check_ctx = ctx.clone();
     let approval_ctx = ctx.clone();
     let fetch_ctx = ctx.clone();
-    let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
+    let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
+        (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
+    let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
     let rules_ctx = ctx.clone();
@@ -1239,6 +1251,8 @@ fn services(
     let autodiscover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
+    #[cfg(target_os = "linux")]
+    let goa_ctx = ctx.clone();
     let revoke_ctx = ctx.clone();
     let (sync_ctx, sign_in_ctx, graph_ctx, mx_ctx, test_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx);
     let sync_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1260,6 +1274,11 @@ fn services(
     };
     Services {
         platform_calls,
+
+        #[cfg(target_os = "linux")]
+        gnome_service_available: Some(gnome_accounts::watch_availability(goa_ctx.clone())),
+        #[cfg(target_os = "linux")]
+        gnome_accounts: Some(Box::new(move || background(&goa_ctx, "gnome account discovery", gnome_accounts::discover))),
         file_dialog: Some(file_dialog),
         spelling: Some(spelling::host()),
         #[cfg(windows)]
@@ -1286,7 +1305,14 @@ fn services(
                     request,
                     &signing::sign_now,
                     &|| cancel.load(Ordering::Relaxed),
-                    |request, deliver| mailcraft_net::sync_with_password_retry(request, &cancel, deliver),
+                    |request, deliver| {
+                        #[cfg(target_os = "linux")]
+                        if request.account.goa.is_some() {
+                            gnome_accounts::sync(request, &cancel, deliver);
+                            return;
+                        }
+                        mailcraft_net::sync_with_password_retry(request, &cancel, deliver);
+                    },
                     &mut deliver,
                 );
             });
@@ -1352,6 +1378,8 @@ fn services(
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
+        // Its calendar alone, for the days the owner went to (#1274).
+        ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
         // Digital signatures (#30): the owner's keys, and a smartcard's PIN.
         signing: Some(signing::host()),
@@ -1359,6 +1387,9 @@ fn services(
         decrypting: Some(signing::host()),
         // Names looked up in its address list, on the owner's Check Names (#1262).
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
+        // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
+        jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
+        jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
         graph_search: Some(Box::new(move |job: mailcraft_ui_egui::server_search::GraphSearchJob| {
             background(&search_ctx, "server search", move || mailcraft_net::graph::search_messages(&job.access, &job.request))
@@ -1466,12 +1497,16 @@ fn services(
                 mailcraft_ui_egui::DavDone { download }
             })
         })),
+        // Find in File › Info › Calendars and Contacts: the search, on the owner's click, asking
+        // the window before the password may go to a host that isn't the owner's (#209).
+        dav_find: Some(Box::new(move |job| dav_find::run(job, &dav_find_ctx))),
         // A sender's picture for the message list, once the owner turned that on: from
         // Gravatar, favicon.im or Google, downloaded and kept like a message's pictures.
         sender_images: Some(Box::new(move |address, wanted| {
             let kept = images_kept.clone();
             background(&images_ctx, "sender image", move || sender_images::look_up(&address, kept.as_ref(), &wanted, mailcraft_net::pictures::fetch))
         })),
+        pictures_memory_only: memory_only,
         picture_cache: kept_pictures.map(|kept| Box::new(picture_cache::Kept(kept)) as Box<dyn mailcraft_ui_egui::PictureCache>),
         // When the people of a meeting are free and busy, while its Find a Time page is open.
         free_busy: Some(Box::new({

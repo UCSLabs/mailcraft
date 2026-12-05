@@ -907,6 +907,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     // A Sieve script's text, and the extensions its server names (`sync.applySieve`, host only, #2057).
     "script",
     "extensions",
+    // A picture's bytes as base64 (`mail.savePicture`), never a name.
+    "data",
     "query",
     "text",
     "html",
@@ -933,6 +935,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "secret",
     "token",
     "clientId",
+    "provider", // GOA provider identifier, checked by account.add.
     "tenant",
     "session",
     "remember",

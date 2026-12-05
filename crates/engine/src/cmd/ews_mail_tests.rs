@@ -787,6 +787,15 @@ fn an_archive_the_server_says_is_there_is_added_once_and_read_with_the_owners_se
 }
 
 #[test]
+fn an_online_archives_run_asks_for_no_signature() {
+    let (mut s, account) = session();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    let archive = s.mailbox.archive_of(account).map(|a| a.id).expect("added");
+    assert!(ews_mail_request(&s, account, false).unwrap().signature, "the mailbox's own run asks (#484)");
+    assert!(!ews_mail_request(&s, archive, false).unwrap().signature, "an archive has no options of its own");
+}
+
+#[test]
 fn one_absent_answer_keeps_the_archive_and_two_take_it_away() {
     let (mut s, account) = session();
     apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
@@ -1385,4 +1394,16 @@ fn mail_moved_back_from_the_archive_is_no_new_mail() {
     assert_eq!(copy.flag, FlagStatus::None, "no rule acted on it");
     assert!(crate::arrivals::arrivals(&s.mailbox, &mark).is_empty(), "no new mail to tell of");
     assert!(s.mailbox.moved_across.is_empty());
+}
+
+/// An online archive's run reads no calendar (its calendars are the mailbox's): only the
+/// mailbox's own full run does (CodeRabbit on #962).
+#[test]
+fn only_the_mailbox_s_own_full_run_reads_its_calendars() {
+    let (mut s, account) = session();
+    assert!(ews_mail_request(&s, account, false).unwrap().directory.is_some());
+    assert!(ews_mail_request(&s, account, true).unwrap().directory.is_none());
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    let archive = s.mailbox.archive_of(account).map(|a| a.id).unwrap();
+    assert!(ews_mail_request(&s, archive, false).unwrap().directory.is_none());
 }

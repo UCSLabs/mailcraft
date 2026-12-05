@@ -58,6 +58,8 @@ pub enum Dialog {
     SendLater(crate::send_later::Ask),
     /// The password of an account's calendar servers (#209).
     DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
+    /// Where an account's calendars and contacts are kept (#209).
+    DavSettings(Box<crate::dav_settings::DavSettings>),
     /// Direct Replies To: where replies to the message being written go; runs `compose.replyTo`.
     ReplyTo {
         text: String,
@@ -336,6 +338,7 @@ impl Dialog {
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
             Dialog::DavPassword(d) => d.name(),
+            Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
             Dialog::OpenCalendar { .. } => "openCalendar",
             Dialog::Subscribe { .. } => "subscribe",
@@ -427,11 +430,19 @@ impl Dialog {
             "sendLater" => Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Send)?),
             "sendTime" => {
                 let queued = id("id")
-                    .or(app.session.sel.focus())
+                    .or(app.session.reading())
                     .filter(|id| app.session.mailbox.message(*id).is_some_and(|m| crate::send_later::waits(app, m)))?;
                 Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Change(queued))?)
             }
             "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
+            "davSettings" => {
+                // For the account named, else the first that can have them.
+                let account = match id("id") {
+                    Some(id) => id,
+                    None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
+                };
+                Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+            }
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {
                 // Under the account named, else the first that can open one.
@@ -626,11 +637,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
-            // shows (#503).
-            let selected = || match app.session.view.conversations {
-                true => app.session.acting_on_in(&list_rows(&app.session)),
-                false => app.session.sel.messages.to_vec(),
-            };
+            // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.
+            let selected = || app.session.acting_on_in(&list_rows(&app.session));
             // The messages named, read as the command reads them (`{"id": 12.0}` is message 12).
             // Named wrongly, the command refuses it without a question, and the selection is never
             // taken for it (#503).
@@ -1093,8 +1101,9 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         }
         // The message the question was about, not whatever is selected when the owner says yes
         // (#1207); `null` reads as the selection there too.
-        "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => sel.focus().map(|m| ("message", json!(m))),
-        "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(sel.messages))),
+        // (Never a collapsed group's row, which stands for no message, #929.)
+        "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };
     if let (Some((key, value)), Some(map)) = (pin, params.as_object_mut()) {
@@ -2288,6 +2297,8 @@ pub(crate) fn all_commands(app: &MailApp) -> Vec<(String, String, String, String
                     | "calendar.select"
                     | "people.select"
                     | "tasks.select"
+                    // Without data it only reads; View › Message Preview › Columns turns them on.
+                    | "view.columns"
             ) && !c.id.ends_with(".get")
                 && !c.id.ends_with(".list")
                 // Not even greyed while it waits for Google's review (#911).
@@ -2625,6 +2636,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::DavPassword(d) => {
             if matches!(crate::dav_password_ask::show(ctx, d, app, &t, enter), crate::dav_password_ask::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::DavSettings(d) => {
+            if matches!(crate::dav_settings::show(ctx, d, app, &t, enter), crate::dav_settings::Outcome::Close) {
                 close = true;
             }
         }
@@ -3287,7 +3303,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, tl!("Print"), crate::printing::WIDTH, |ui| done = dialog.show(app, ui, enter));
             // Escape and the window's close do nothing while a job is on its way (it reports back
             // to the dialog); `done` is only true once it has.
-            close = (close || !open || done) && !dialog.sending();
+            close = (close || !open || done) && !dialog.sending(app);
         }
         Dialog::MoveContacts(dialog) => {
             let mut done = false;

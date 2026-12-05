@@ -615,7 +615,7 @@ fn a_message_shown_in_one_mailbox_gets_its_lines_in_the_next_one_opened() {
     s.run("mail.select", &json!({"id": id})).unwrap();
     assert_eq!(s.mailbox.message(id).unwrap().header("List-Unsubscribe"), Some("<mailto:leave@example.org>"));
     let (_, opened) = session_on(&second.file(), &mb, 2);
-    s.replace_mailbox(opened.mailbox);
+    s.replace_mailbox(opened.mailbox, None);
     s.path = Some(second.file());
     assert!(s.mailbox.message(id).unwrap().header("List-Unsubscribe").is_none(), "not found before it is shown");
     s.run("mail.select", &json!({"id": id})).unwrap();
