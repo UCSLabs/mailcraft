@@ -5985,6 +5985,12 @@ msgstr "Uredi dogodek"
 msgid "Edit Message"
 msgstr "Uredi sporočilo"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "Uredi izvirnik"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6020,6 +6026,12 @@ msgstr "Uredi osnutek"
 #, fuzzy
 msgid "Edit event"
 msgstr "Uredi dogodek"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "Uredi izvirnik"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9523,6 +9535,12 @@ msgstr "Pusti nepreverjeno"
 msgid "Leave this account out of this Send/Receive"
 msgstr "Izpusti ta račun iz tega Pošlji/prejmi"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "Izpusti izvirnik iz vašega sporočila. Razveljavitev ga vrne nazaj."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10415,6 +10433,12 @@ msgstr "Ustvari podpis iz teh podatkov"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Ustvari en preizkusni sestanek leto od danes v koledarju vašega računa, ga spremeni, znova izbriše in pokaže, kaj je strežnik odgovoril"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "Vključi izvirnik v vaše besedilo, da lahko kateri koli del izrežete, kopirate ali izbrišete. Razveljavitev ga vrne, kot je bil."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10648,7 +10672,7 @@ msgid "Merged PRs"
 msgstr "Združene zahteve"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "Sporočilo"
@@ -15173,6 +15197,12 @@ msgstr "Odstrani podatke programa MailCraft s tega računalnika…"
 msgid "Remove Older Mail from This Computer"
 msgstr "Odstrani starejšo pošto s tega računalnika"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "Odstrani izvirnik"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15296,6 +15326,12 @@ msgstr "Odstrani povezavo"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Odstrani lokalne podatke"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "Odstrani izvirnik"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -25116,6 +25152,12 @@ msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "pravila skupnega poštnega predala so njegova: ta različica jih ne ustvarja"
 
 #. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "odprt je podpis"
+
+#. why a command can't run
 #: crates/engine/src/cmd/picture.rs
 #, fuzzy
 msgid "a signature is open: add its pictures with signature.picture.add"
@@ -26235,7 +26277,7 @@ msgid "no message being written has the id {id}"
 msgstr "nobeno sporočilo, ki se piše, nima identifikatorja {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nobeno sporočilo se ne piše"
@@ -27491,6 +27533,12 @@ msgstr "sporočila, kot je bilo shranjeno, zdaj ni mogoče prebrati, zato ostane
 #, fuzzy
 msgid "the message can't hold that much text"
 msgstr "sporočilo ne more sprejeti toliko besedila"
+
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "sporočilo pod besedilom nima izvirnika v HTML"
 
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
@@ -30693,6 +30741,16 @@ msgstr[0] "{n} slika v sporočilu"
 msgstr[1] "{n} sliki v sporočilu"
 msgstr[2] "{n} slike v sporočilu"
 msgstr[3] "{n} slik v sporočilu"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "{n} slike izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelika)."
+msgstr[1] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali preveliki)."
+msgstr[2] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
+msgstr[3] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

@@ -5781,6 +5781,12 @@ msgstr "Gebeurtenis bewerken"
 msgid "Edit Message"
 msgstr "Bericht bewerken"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "Origineel bewerken"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -5813,6 +5819,12 @@ msgstr "Concept bewerken"
 #, fuzzy
 msgid "Edit event"
 msgstr "Afspraak bewerken"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "Origineel bewerken"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9170,6 +9182,12 @@ msgstr "Niet geverifieerd laten"
 msgid "Leave this account out of this Send/Receive"
 msgstr "Dit account overslaan bij deze Verzenden/ontvangen"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "Laat het origineel uit uw bericht weg. Ongedaan maken zet het terug."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10041,6 +10059,12 @@ msgstr "De handtekening uit deze gegevens maken"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Maakt één testafspraak een jaar na vandaag in de agenda van uw account, wijzigt die, verwijdert die weer en toont wat de server antwoordde"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "Maakt het origineel onderdeel van uw tekst, zodat u elk deel kunt knippen, kopiëren en verwijderen. Ongedaan maken zet het terug zoals het was."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 msgid "Manage Calendars"
@@ -10260,7 +10284,7 @@ msgid "Merged PRs"
 msgstr "Samengevoegde PR's"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Message"
 msgstr "Bericht"
 
@@ -14657,6 +14681,12 @@ msgstr "Gegevens van MailCraft van deze computer verwijderen…"
 msgid "Remove Older Mail from This Computer"
 msgstr "Oudere e-mail van deze computer verwijderen"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "Origineel verwijderen"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 msgid "Remove Picture"
@@ -14774,6 +14804,12 @@ msgstr "Koppeling verwijderen"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Lokale gegevens verwijderen"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "Origineel verwijderen"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -24351,6 +24387,12 @@ msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "de regels van een gedeeld postvak zijn van dat postvak: deze versie maakt ze niet"
 
 #. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "er is een handtekening geopend"
+
+#. why a command can't run
 #: crates/engine/src/cmd/picture.rs
 #, fuzzy
 msgid "a signature is open: add its pictures with signature.picture.add"
@@ -25462,7 +25504,7 @@ msgid "no message being written has the id {id}"
 msgstr "geen bericht dat wordt geschreven, heeft het id {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "er wordt geen bericht geschreven"
@@ -26715,6 +26757,12 @@ msgstr "het bericht zoals het is bewaard kan nu niet worden gelezen, dus het bli
 #, fuzzy
 msgid "the message can't hold that much text"
 msgstr "het bericht kan niet zoveel tekst bevatten"
+
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "het bericht bevat geen HTML-origineel onder de tekst"
 
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
@@ -29680,6 +29728,14 @@ msgid "{n} picture in the message"
 msgid_plural "{n} pictures in the message"
 msgstr[0] "{n} afbeelding in het bericht"
 msgstr[1] "{n} afbeeldingen in het bericht"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "{n} afbeelding uit het origineel kon niet in uw tekst worden geplaatst (van het web of te groot)."
+msgstr[1] "{n} afbeeldingen uit het origineel konden niet in uw tekst worden geplaatst (van het web of te groot)."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

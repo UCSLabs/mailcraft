@@ -246,6 +246,18 @@ impl RichBody {
         self.typing = None;
     }
 
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as one step
+    /// whose [`Mark`] its holder puts back when it is undone or redone. The selection stays.
+    pub fn append_marked(&mut self, fragment: &RichText, mark: Mark) -> Result<(), ModelError> {
+        let mut text = self.text.clone();
+        text.append(fragment)?;
+        self.push_step(Some(mark));
+        self.text = text;
+        self.pending = None;
+        self.typing = None;
+        Ok(())
+    }
+
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
         self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });

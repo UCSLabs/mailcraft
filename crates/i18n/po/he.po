@@ -5974,6 +5974,12 @@ msgstr "עריכת אירוע"
 msgid "Edit Message"
 msgstr "עריכת הודעה"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "ערוך מקור"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6009,6 +6015,12 @@ msgstr "עריכת טיוטה"
 #, fuzzy
 msgid "Edit event"
 msgstr "עריכת אירוע"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "ערוך מקור"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9484,6 +9496,12 @@ msgstr "השארה ללא אימות"
 msgid "Leave this account out of this Send/Receive"
 msgstr "דילוג על חשבון זה בפעולת השליחה והקבלה הנוכחית"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "משמיט את המקור מההודעה שלך. ביטול יחזיר אותו."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10374,6 +10392,12 @@ msgstr "יצירת החתימה מהפרטים האלה"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "יוצר פגישת בדיקה אחת בעוד שנה מהיום בלוח השנה של החשבון שלך, משנה אותה ומוחק אותה שוב, ומציג את תשובת השרת"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "הופך את המקור לחלק מהטקסט שלך כדי שתוכל לגזור, להעתיק ולמחוק כל חלק ממנו. ביטול יחזיר אותו כפי שהיה."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10605,7 +10629,7 @@ msgid "Merged PRs"
 msgstr "בקשות מיזוג ממוזגות (PRs)"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "הודעה"
@@ -15122,6 +15146,12 @@ msgstr "הסרת הנתונים של MailCraft ממחשב זה…"
 msgid "Remove Older Mail from This Computer"
 msgstr "הסרת דואר ישן יותר ממחשב זה"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "הסר מקור"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15245,6 +15275,12 @@ msgstr "הסרת קישור"
 #, fuzzy
 msgid "Remove local data"
 msgstr "מחיקת נתונים מקומיים"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "הסר מקור"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -25007,6 +25043,12 @@ msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "כללי תיבת דואר משותפת שייכים לתיבה עצמה: גרסה זו אינה יוצרת אותם"
 
 #. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "חתימה פתוחה"
+
+#. why a command can't run
 #: crates/engine/src/cmd/picture.rs
 #, fuzzy
 msgid "a signature is open: add its pictures with signature.picture.add"
@@ -26120,7 +26162,7 @@ msgid "no message being written has the id {id}"
 msgstr "אין הודעה בכתיבה עם המזהה {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "אין הודעה שנמצאת כעת בכתיבה"
@@ -27376,6 +27418,12 @@ msgstr "לא ניתן לקרוא כרגע את ההודעה כפי שנשמרה,
 #, fuzzy
 msgid "the message can't hold that much text"
 msgstr "ההודעה אינה יכולה להכיל כמות כזו של טקסט"
+
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "ההודעה אינה כוללת מקור ב-HTML מתחת לטקסט שלה"
 
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
@@ -30350,6 +30398,14 @@ msgid "{n} picture in the message"
 msgid_plural "{n} pictures in the message"
 msgstr[0] "{n} תמונה בהודעה"
 msgstr[1] "{n} תמונות בהודעה"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "לא ניתן היה להוסיף תמונה {n} מהמקור לטקסט שלך (מהאינטרנט או גדולה מדי)."
+msgstr[1] "לא ניתן היה להוסיף {n} תמונות מהמקור לטקסט שלך (מהאינטרנט או גדולות מדי)."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

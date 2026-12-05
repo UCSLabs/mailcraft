@@ -254,6 +254,8 @@ like the text above.
 
 **Custom dictionary.** The window's commands `ui.dictionary.add`, `ui.dictionary.remove` and `ui.dictionary.list` are class `settings`: an agent needs the owner's yes to change the custom dictionary or read it. `ui.dictionary.ignore` (Ignore All, kept until MailCraft quits and never saved) is `safe`.
 
+**Editing the original.** `compose.editQuote` and `compose.removeQuote` (class `safe`, through `execute`; need a message being written that carries an HTML original below its text, #1006) turn the carried original into editable rich text in the body (keeping its `cid:` pictures within the caps, dropping web pictures and links outside what a reader follows) or remove it whole, each as one step of the message's undo. They return only `{"picturesLeftOut": number}` or `{}` and return no message text.
+
 A headless session works on the mailbox file only. It does not connect to mail servers: sending
 from an account with a server puts the message in its Outbox, and `mailcraft-cli sync` (or the
 app's Send/Receive) delivers it.

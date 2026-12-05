@@ -391,6 +391,14 @@ pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Opt
     read(&marked, claimed, true, true)
 }
 
+/// [`from_html_with_pictures`] for the original a reply or forward carries (#1006), received
+/// mail made fit to quote: its pictures that `claim` takes stand in the text, and a link keeps
+/// only an address a reader follows, as in [`from_html`].
+pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
+    let (marked, claimed) = mark_pictures(html, claim);
+    read(&marked, claimed, true, false)
+}
+
 /// `html` with each picture `claim` takes written as `OBJECT id OBJECT` in its place, and no
 /// other literal `OBJECT`; and the ids written, one for each picture taken. The HTML can still
 /// write an `OBJECT` as a character reference (`&#65532;`), which reading decodes: only a mark

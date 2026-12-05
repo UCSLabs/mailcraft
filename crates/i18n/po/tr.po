@@ -5978,6 +5978,12 @@ msgstr "Etkinliği Düzenle"
 msgid "Edit Message"
 msgstr "İletiyi Düzenle"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "Özgün iletiyi düzenle"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6013,6 +6019,12 @@ msgstr "Taslağı düzenle"
 #, fuzzy
 msgid "Edit event"
 msgstr "Etkinliği düzenle"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "Özgün iletiyi düzenle"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9488,6 +9500,12 @@ msgstr "Doğrulanmamış bırak"
 msgid "Leave this account out of this Send/Receive"
 msgstr "Bu hesabı bu Gönder/Al işleminin dışında bırak"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "Özgün iletiyi iletinizden çıkarır. Geri Al, geri koyar."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10378,6 +10396,12 @@ msgstr "İmzayı bu bilgilerden oluştur"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Hesabınızın takviminde bugünden bir yıl sonrası için bir deneme randevusu oluşturur, değiştirir, yeniden siler ve sunucunun yanıtını gösterir"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "Özgün iletiyi metninizin bir parçası hâline getirir; böylece herhangi bir bölümünü kesebilir, kopyalayabilir ve silebilirsiniz. Geri Al, eski hâline getirir."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10609,7 +10633,7 @@ msgid "Merged PRs"
 msgstr "Birleştirilen PR'ler"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "İleti"
@@ -15126,6 +15150,12 @@ msgstr "MailCraft verilerini bu bilgisayardan kaldır…"
 msgid "Remove Older Mail from This Computer"
 msgstr "Eski E-postaları Bu Bilgisayardan Kaldır"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "Özgün iletiyi kaldır"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15249,6 +15279,12 @@ msgstr "Bağlantıyı kaldır"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Yerel verileri kaldır"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "Özgün iletiyi kaldır"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -25009,6 +25045,12 @@ msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "paylaşılan bir posta kutusunun kuralları kendine aittir: bu sürüm onları oluşturmaz"
 
 #. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "bir imza açık"
+
+#. why a command can't run
 #: crates/engine/src/cmd/picture.rs
 #, fuzzy
 msgid "a signature is open: add its pictures with signature.picture.add"
@@ -26122,7 +26164,7 @@ msgid "no message being written has the id {id}"
 msgstr "yazılmakta olan hiçbir iletinin kimliği {id} değil"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "yazılmakta olan ileti yok"
@@ -27378,6 +27420,12 @@ msgstr "saklanan ileti şu anda okunamadığı için bekletilmeye devam ediyor"
 #, fuzzy
 msgid "the message can't hold that much text"
 msgstr "ileti bu kadar çok metin alamaz"
+
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "iletinin metninin altında HTML biçiminde özgün ileti yok"
 
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
@@ -30352,6 +30400,14 @@ msgid "{n} picture in the message"
 msgid_plural "{n} pictures in the message"
 msgstr[0] "İletide {n} resim"
 msgstr[1] "İletide {n} resim"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
+msgstr[1] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

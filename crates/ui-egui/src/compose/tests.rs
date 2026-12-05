@@ -1018,3 +1018,27 @@ fn a_signature_from_a_linked_file_has_no_edit_as_text_link() {
     assert!(h.state().hit.rect("composeSignature", 0).is_some(), "the file signature is not shown");
     assert!(h.state().hit.rect("composeSignatureAsText", 0).is_none());
 }
+
+/// Edit original, above the original of a reply in HTML, makes it part of the text, where the
+/// keyboard reaches it; Remove original leaves it out; undo puts it back (#1006).
+#[test]
+fn the_original_of_a_reply_is_edited_or_removed_from_the_links_above_it() {
+    let mut a = app();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.is_some()).map(|m| m.id).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    let quote = |h: &Window| h.state().session.compose.as_ref().unwrap().quote.is_some();
+    let before = plain(&h);
+    assert!(quote(&h));
+    let edit = h.state().hit.rect("composeEditQuote", 0).unwrap();
+    click(&mut h, edit.center());
+    assert!(!quote(&h) && plain(&h).len() > before.len(), "{:?}", plain(&h));
+    assert!(h.state().hit.rect("composeEditQuote", 0).is_none() && h.state().hit.rect("composeRemoveQuote", 0).is_none());
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(quote(&h) && plain(&h) == before);
+    let remove = h.state().hit.rect("composeRemoveQuote", 0).unwrap();
+    click(&mut h, remove.center());
+    assert!(!quote(&h) && plain(&h) == before);
+}
