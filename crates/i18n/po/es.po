@@ -28271,6 +28271,11 @@ msgstr "las categorías de esta cuenta no se sincronizan con su servidor"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "El inicio de sesión de esta cuenta es administrado por Cuentas en línea de GNOME."
 
+#. name
+#: crates/model/src/sync.rs
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28736,6 +28741,16 @@ msgstr "No se pudo abrir {address}."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "No se pudo abrir {address}: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
