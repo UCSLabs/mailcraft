@@ -97,11 +97,12 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
     // A box in the ribbon's colour on the window's, with an edge that shows on both: a bright one
-    // on the near-black of the dark window, a quiet one on the light.
-    let edge = t.field_edge;
+    // on the near-black of the dark window, a quiet one on the light. In the card look, a card's
+    // edge and corners.
+    let edge = if t.cards { t.border_strong } else { t.field_edge };
     ui.painter().rect(
         rect,
-        4.0,
+        if t.cards { 10.0 } else { 4.0 },
         if focused { t.input } else { t.ribbon },
         Stroke::new(1.0, if focused { t.accent } else { edge }),
         egui::StrokeKind::Inside,
@@ -349,8 +350,42 @@ pub(crate) fn caret_at_end(ctx: &egui::Context, text: &str) {
     state.store(ctx, id);
 }
 
+/// The card look's title bar ([`Tokens::cards`]): its height, the search box's, the account's
+/// picture's, a button's side, and the widest the search box gets.
+pub const CARD_TITLE_BAR: f32 = 52.0;
+const CARD_SEARCH: f32 = 32.0;
+const CARD_AVATAR: f32 = 28.0;
+const CARD_BUTTON: f32 = 30.0;
+const CARD_SEARCH_W: f32 = 460.0;
+/// The most of the title bar the status takes ("Up to date", what Send/Receive is doing).
+const CARD_STATUS_MAX: f32 = 260.0;
+/// The width the search box is given room for before the tabs draw closer and buttons give way,
+/// and the least it is shown at.
+const CARD_SEARCH_MIN: f32 = 220.0;
+const CARD_SEARCH_LEAST: f32 = 180.0;
+
+/// Whether the tabs stand in the title bar: in the card look ([`Tokens::cards`]), unless the title
+/// bar is the band a Mac draws the window's own buttons in (which is too short for them).
+pub(crate) fn tabs_in_title(app: &MailApp, t: &Tokens) -> bool {
+    t.cards && !app.integrated_titlebar
+}
+
+/// Whether the window has a status bar at its foot: not where the card look's title bar says what
+/// it would; macOS' integrated title bar, which the card look leaves as it is, doesn't, so there it
+/// stays; nor does a title row too narrow for it (laid out before the status bar, this frame).
+pub(crate) fn shows_status_bar(app: &MailApp, t: &Tokens, ctx: &egui::Context) -> bool {
+    !tabs_in_title(app, t) || ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(STATUS_CRAMPED))).unwrap_or(false)
+}
+
+/// Where the card look's title bar says that it had no room for the status this frame.
+const STATUS_CRAMPED: &str = "card_status_cramped";
+
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    if tabs_in_title(app, &t) {
+        card_title_bar(app, ui, &t);
+        return;
+    }
     let mac = app.integrated_titlebar;
     // The first button stands over the module bar's icons.
     let left = if mac { MAC_CONTENT_LEFT as i8 } else { 10 };
@@ -421,6 +456,193 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
         });
 }
 
+/// The account in use, as its picture (or initials) `side` across; a click opens File › Info.
+fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
+    let me = app
+        .session
+        .mailbox
+        .folder(app.session.view.folder)
+        .and_then(|f| app.session.mailbox.account(f.account))
+        .or(app.session.mailbox.default_account());
+    let address = me.map(|a| a.address()).unwrap_or_default();
+    let (r, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+    crate::widgets::avatar(ui, r.center(), side / 2.0 - 1.0, &address);
+    let tip = if address.email.is_empty() { tl!("No account yet: File › Add Account").to_string() } else { address.full() };
+    if resp.on_hover_text(tip).clicked() {
+        // File › Info on the account it shows, when there is one.
+        let params = match me.map(|a| a.id) {
+            Some(id) => json!({"value": true, "page": "info", "account": id}),
+            None => json!({"value": true, "page": "info"}),
+        };
+        let _ = app.run("ui.backstage", params);
+    }
+}
+
+/// A quiet square button of the card look's title bar, its icon 16 across, that runs `id`.
+fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let enabled = app.enabled(id);
+    let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
+    if resp.hovered() && enabled {
+        ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    let c = if enabled { t.icon } else { t.text_disabled };
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
+    let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
+    if resp.clicked() && enabled {
+        let _ = app.run(id, json!({}));
+    }
+    resp
+}
+
+/// The card look's title bar ([`Tokens::cards`]): the tabs at its left, the search box in its
+/// middle, and at its right what the status bar said (what Send/Receive is doing or did, Working
+/// Offline, a new version, the work in the background; a message just said, for a while), then
+/// Send/Receive, Undo, Redo, Report a Problem and the account. Copy Diagnostics is on File's
+/// column and the Help tab.
+fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    egui::Panel::top("title_bar")
+        .exact_size(CARD_TITLE_BAR)
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 }))
+        .show(ui, |ui| {
+            let full = ui.max_rect();
+            // Drag the window by the title bar, where nothing else takes the pointer.
+            let drag = ui.interact(full, ui.scope_id().with("title_drag"), Sense::click_and_drag());
+            if drag.drag_started() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+            if drag.double_clicked() {
+                let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+            }
+            let mut tabs_end = full.min.x;
+            let mut right_start = full.max.x;
+            // In a narrow window the tabs draw closer together, then Undo and Redo give way (Ctrl+Z
+            // and Ctrl+Y stay), so that the search box keeps a usable width.
+            let mark = crate::nav::foot_in_use(&app.session);
+            let room_for = |tabs: f32, right: f32| full.width() - tabs - right - if mark { 32.0 } else { 0.0 } - 24.0 >= CARD_SEARCH_MIN;
+            // (Options is a button there too while the modules are at the foot of the pane.)
+            let right_full = CARD_AVATAR + 12.0 + if mark { 5.0 } else { 4.0 } * CARD_BUTTON + 12.0;
+            let (wide, narrow) = (
+                crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD),
+                crate::ribbon::title_tabs_width(app, ui, crate::ribbon::TITLE_TAB_PAD_NARROW),
+            );
+            let (pad, short) = if room_for(wide, right_full) {
+                (crate::ribbon::TITLE_TAB_PAD, false)
+            } else if room_for(narrow, right_full) {
+                (crate::ribbon::TITLE_TAB_PAD_NARROW, false)
+            } else {
+                (crate::ribbon::TITLE_TAB_PAD_NARROW, true)
+            };
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                // Without the module bar beside it (at the foot of the pane instead, #1174), the
+                // title bar starts with MailCraft's mark.
+                if mark {
+                    let (mark, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                    if let Some(icon) = title_icon(ui.ctx()) {
+                        ui.painter().image(icon.id(), mark, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    }
+                    // And its name, as the design has it, where the window is wide enough.
+                    if !short {
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("MailCraft").font(crate::theme::semibold(14.0)).color(t.text));
+                    }
+                    ui.add_space(14.0);
+                }
+                crate::ribbon::title_tabs(app, ui, pad);
+                tabs_end = ui.min_rect().max.x;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    account_button(app, ui, CARD_AVATAR);
+                    ui.add_space(6.0);
+                    ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+                    // Options, which the module bar has at its foot, while it is at the foot of the
+                    // pane instead.
+                    if mark {
+                        let (r, resp) = ui.allocate_exact_size(vec2(CARD_BUTTON, CARD_BUTTON), Sense::click());
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                r,
+                                f32::from(t.control_radius),
+                                if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                            );
+                        }
+                        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "gear", t.icon, t.icon);
+                        app.hit.add("moduleOptions", 0, r);
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+                        if resp.on_hover_text(tl!("Options")).clicked() {
+                            let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+                        }
+                    }
+                    card_button(ui, app, "report", tl!("Report a Problem"), "ui.reportProblem");
+                    if !short {
+                        let redo = crate::i18n::fmt(tl!("Redo {what}"), &[("what", tl!(app.session.redo_label().unwrap_or("")))]);
+                        card_button(ui, app, "redo", redo.trim(), "edit.redo");
+                        let undo = crate::i18n::fmt(tl!("Undo {what}"), &[("what", tl!(app.session.undo_label().unwrap_or("")))]);
+                        card_button(ui, app, "undo", undo.trim(), "edit.undo");
+                    }
+                    let sync_tip = if app.syncing() { tl!("Sending and receiving…") } else { tl!("Send/Receive All Folders") };
+                    card_button(ui, app, "sync", sync_tip, "ui.sync");
+                    ui.add_space(6.0);
+                    // What the status bar said, as wide as it needs and no wider than the search box
+                    // leaves it: what doesn't fit ends in an ellipsis.
+                    let room = (ui.available_width() - CARD_SEARCH_MIN - 24.0).clamp(0.0, CARD_STATUS_MAX);
+                    // (Too narrow for it: the status bar at the window's foot says it instead.)
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STATUS_CRAMPED), room <= 40.0));
+                    if room > 40.0 {
+                        ui.scope(|ui| {
+                            ui.set_max_width(room);
+                            let end = ui.max_rect().max.x;
+                            ui.set_clip_rect(Rect::from_min_max(pos2(end - room, full.min.y), pos2(end, full.max.y)).intersect(ui.clip_rect()));
+                            card_status(app, ui, t);
+                        });
+                    }
+                    right_start = ui.min_rect().min.x;
+                });
+            });
+            // The search box, centred in the window where it can be, as wide as the space allows.
+            let room = (right_start - tabs_end - 24.0).max(0.0);
+            let w = room.min(CARD_SEARCH_W);
+            app.search_box_shown = w >= CARD_SEARCH_LEAST;
+            if app.search_box_shown {
+                let lo = tabs_end + 12.0 + w / 2.0;
+                let hi = (right_start - 12.0 - w / 2.0).max(lo);
+                let cx = full.center().x.clamp(lo, hi);
+                search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, CARD_SEARCH)));
+            }
+        });
+}
+
+/// What the card look's title bar says where the status bar would have ([`card_title_bar`]),
+/// right to left: what the status bar said at its right end, and before it a message just said
+/// (for six seconds) or when delayed mail goes (#950).
+fn card_status(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let recent = app.status_msg.as_ref().is_some_and(|(_, at)| crate::now_ms() - at < 6000.0);
+    if recent {
+        let room = ui.available_width() * (1.0 - STATUS_MSG_SHARE) - 10.0;
+        ui.scope(|ui| {
+            ui.set_max_width(room.max(0.0));
+            status_right(app, ui, t, false);
+        });
+    } else {
+        status_right(app, ui, t, false);
+    }
+    if let Some((msg, _)) = &app.status_msg
+        && recent
+    {
+        ui.add_space(10.0);
+        let shown = status_text(ui, msg, t.accent_text);
+        app.hit.add("statusMessage", 0, shown.rect);
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+    } else if let Some(note) = crate::send_later::status_text(app, ui.ctx()) {
+        ui.add_space(10.0);
+        status_text(ui, &note, t.text_dim);
+    }
+}
+
 /// How tall the status bar is.
 pub const STATUS_BAR_H: f32 = 30.0;
 /// The size of the status bar's text.
@@ -483,22 +705,11 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                 let full_w = ui.available_width();
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
-                    // One line of text, no wider than `most` or the room there is: what doesn't fit
-                    // ends in an ellipsis, and the whole of it is shown under the pointer.
-                    let st_most = |ui: &mut Ui, s: &str, color: egui::Color32, most: f32| {
-                        let font = regular(STATUS_TEXT);
-                        let whole = text_width(ui.painter(), s, &font, 0.0, color);
-                        let w = whole.min(most).min(ui.available_width() - 2.0).max(0.0);
-                        let (r, resp) = ui.allocate_exact_size(vec2(w + 1.0, STATUS_TEXT * 1.4), Sense::hover());
-                        crate::theme::paint_clipped(ui.painter(), pos2(r.min.x, r.center().y), w + 1.0, s, font, color);
-                        if w + 0.5 < whole { resp.on_hover_text(s) } else { resp }
-                    };
-                    let st = |ui: &mut Ui, s: &str, color: egui::Color32| st_most(ui, s, color, f32::INFINITY);
                     match app.session.view.module {
                         Module::Mail => {
                             let shown = mailcraft_engine::list::listed(&app.session.rows());
                             let folder = app.session.view.folder;
-                            st(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
+                            status_text(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
                             // (Counted once per change, not at every frame: `Session::folder_counts`.)
                             // Of the Gmail category in view, when one is (#911).
                             let counts = app.session.folder_counts();
@@ -511,170 +722,201 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 },
                             };
                             if unread > 0 {
-                                st(ui, &crate::i18n::fmt(tl!("Unread: {n}"), &[("n", &unread.to_string())]), t.text_dim);
+                                status_text(ui, &crate::i18n::fmt(tl!("Unread: {n}"), &[("n", &unread.to_string())]), t.text_dim);
                             }
                             let picked = app.session.sel.messages.len();
                             if picked > 1 {
-                                st(ui, &tln!(picked, "{n} selected", "{n} selected"), t.text_dim);
+                                status_text(ui, &tln!(picked, "{n} selected", "{n} selected"), t.text_dim);
                             }
                             // Delayed mail waiting in an Outbox (#950): when the next goes, or that it went late.
                             if let Some(note) = crate::send_later::status_text(app, ui.ctx()) {
-                                st(ui, &note, t.text_dim);
+                                status_text(ui, &note, t.text_dim);
                             }
                         }
                         Module::Calendar => {
                             let (from, to) = mailcraft_engine::cmd::view::calendar_range(&app.session);
                             let count = mailcraft_engine::cmd::calendar::occurrences(&app.session, from, to).len();
-                            st(ui, &tln!(count, "{n} event in view", "{n} events in view"), t.text_dim);
+                            status_text(ui, &tln!(count, "{n} event in view", "{n} events in view"), t.text_dim);
                         }
                         Module::People if app.address_book_shown().is_some() => {
                             let found = app.address_book.as_ref().map_or(0, |b| b.people.len());
-                            st(ui, &tln!(found, "{n} found in the address list", "{n} found in the address list"), t.text_dim);
+                            status_text(ui, &tln!(found, "{n} found in the address list", "{n} found in the address list"), t.text_dim);
                         }
                         Module::People => {
                             let shown = crate::people_view::shown_total(app, ui.ctx());
-                            st(ui, &tln!(shown, "{n} contact", "{n} contacts"), t.text_dim);
+                            status_text(ui, &tln!(shown, "{n} contact", "{n} contacts"), t.text_dim);
                         }
                         Module::Tasks => {
                             let shown = mailcraft_engine::cmd::tasks::shown_account(&app.session);
                             let open = app.session.mailbox.tasks.values().filter(|x| !x.is_complete() && shown.shows(&x.origin)).count();
-                            st(ui, &tln!(open, "{n} open task", "{n} open tasks"), t.text_dim);
+                            status_text(ui, &tln!(open, "{n} open task", "{n} open tasks"), t.text_dim);
                         }
                     }
                     if let Some((msg, at)) = &app.status_msg
                         && crate::now_ms() - at < 6000.0
                     {
-                        let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
+                        let shown = status_text_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
-                        // Reading pane: right, bottom, off.
-                        if app.session.view.module == Module::Mail {
-                            let pane = app.session.view.reading_pane;
-                            for (icon, value, on, tip) in [
-                                ("list", "off", pane == Pane::Off, tl_later!("Reading pane off")),
-                                ("previewLines", "bottom", pane == Pane::Bottom, tl_later!("Reading pane at the bottom")),
-                                ("readingPane", "right", pane == Pane::Right, tl_later!("Reading pane on the right")),
-                            ] {
-                                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
-                                if on {
-                                    ui.painter().rect_filled(r, 3.0, t.checked);
-                                } else if resp.hovered() {
-                                    ui.painter().rect_filled(r, 3.0, t.hover);
-                                }
-                                icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
-                                if resp.on_hover_text(tl!(tip)).clicked() {
-                                    let _ = app.run("view.readingPane", json!({"value": value}));
-                                }
-                            }
-                            ui.add_space(10.0);
-                        }
-                        // Another mailbox being read in the background (File › Open): how far it has
-                        // got, and Cancel, which leaves the one open as it is.
-                        if let Some((label, fraction)) = crate::opening::ahead_label(app) {
-                            let cancel = ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT));
-                            app.hit.add("cancelOpen", 0, cancel.rect);
-                            if cancel.on_hover_text(tl!("Stop opening it; the mailbox that is open stays")).clicked() {
-                                let _ = app.run("ui.cancelOpen", json!({}));
-                            }
-                            ui.add_space(6.0);
-                            let (resp, track) = progress_bar(ui, &t, &label, fraction, OPEN_BAR);
-                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &label));
-                            app.hit.add("openBar", 0, track);
-                            ui.add_space(10.0);
-                        } else {
-                            ui.ctx().data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
-                        }
-                        // Work Offline is on: said for as long as it is, and a click turns it off.
-                        if app.offline() {
-                            let offline = st(ui, tl!("Working Offline"), t.text)
-                                .interact(Sense::click())
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .on_hover_text(tl!("Nothing is sent or received. Click to connect again."));
-                            app.hit.add("workingOffline", 0, offline.rect);
-                            if offline.clicked() {
-                                let _ = app.run("sync.offline", json!({"value": false}));
-                            }
-                            ui.add_space(10.0);
-                        }
-                        // A new version downloaded and checked: Restart to update.
-                        crate::updates::status_item(app, ui, &t);
-                        // Automatic replies are on for an account: said, and a click opens them.
-                        crate::auto_replies::status_item(app, ui, &t, STATUS_TEXT);
-                        // The last Send/Receive had problems: one click shows them, in Send/Receive
-                        // Progress under their accounts.
-                        if app.has_sync_problems() {
-                            let link = ui.link(egui::RichText::new(tl!("Send/Receive problems")).size(STATUS_TEXT).color(t.red));
-                            app.hit.add("syncProblemsLink", 0, link.rect);
-                            if link.clicked() {
-                                let _ = app.run("ui.dialog", json!({"name": "syncProblems"}));
-                            }
-                        }
-                        let shown_sync = sync_shown(app);
-                        if shown_sync != SyncShown::Nothing {
-                            // Waiting for the owner in the browser (or for an administrator on
-                            // Microsoft's approval page) can be given up from here.
-                            if (app.signing_in() || app.approving()) && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).clicked() {
-                                let _ = app.run("ui.cancelSignIn", json!({}));
-                            }
-                            // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.stoppable()
-                                && ui
-                                    .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
-                                    .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
-                                    .clicked()
-                            {
-                                let _ = app.run("ui.cancelSync", json!({}));
-                            }
-                            ui.add_space(6.0);
-                            // What Send/Receive is doing, or did: a click shows it account by account.
-                            let shown = match &shown_sync {
-                                SyncShown::Bar { label, fraction } => sync_bar(app, ui, &t, label, *fraction),
-                                SyncShown::Text(said) => st(ui, said, t.text_dim),
-                                SyncShown::Nothing => ui.allocate_exact_size(vec2(0.0, 0.0), Sense::hover()).1,
-                            };
-                            let shown = shown.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                            app.hit.add("syncStatus", 0, shown.rect);
-                            if shown.hovered() {
-                                ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, t.text_dim));
-                            }
-                            // Under the pointer, the run's own words say where it is.
-                            let tip = match &shown_sync {
-                                SyncShown::Bar { .. } if !app.session.sync_status.is_empty() => {
-                                    format!("{}\n{}", app.session.sync_status, tl!("Show Send/Receive Progress"))
-                                }
-                                _ => tl!("Show Send/Receive Progress").to_string(),
-                            };
-                            if shown.on_hover_text(tip).clicked() {
-                                if app.sync_panel.is_some() {
-                                    app.sync_panel = None;
-                                } else {
-                                    let _ = app.run("ui.dialog", json!({"name": "syncProgress"}));
-                                }
-                            }
-                        } else if app.session.mailbox.accounts.iter().all(|a| a.kind == mailcraft_model::AccountKind::Local) {
-                            st(ui, tl!("This mailbox is on this device only"), t.text_dim)
-                                .on_hover_text(tl!("Add a mail server account in File › Add Account to send and receive."));
-                        }
-                        // Messages being fetched whole in the background (R3.2).
-                        let fetching = app.fetching.progress.clone();
-                        if !fetching.is_empty() {
-                            ui.add_space(10.0);
-                            st(ui, &fetching, t.text_dim);
-                        }
-                        // A save that takes a while, in the background (R6.3).
-                        if let Some(saving) = app.saving_text() {
-                            ui.add_space(10.0);
-                            st(ui, &saving, t.text_dim);
-                        }
-                        // The word index being built, in the background (R6.2).
-                        indexing_bar(app, ui, &t);
-                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_right(app, ui, &t, true));
                 });
             })
         });
+}
+
+/// One line of the status's text, no wider than the room there is: what doesn't fit ends in an
+/// ellipsis, and the whole of it is shown under the pointer.
+fn status_text(ui: &mut Ui, s: &str, color: egui::Color32) -> egui::Response {
+    status_text_most(ui, s, color, f32::INFINITY)
+}
+
+/// [`status_text`], no wider than `most` either.
+fn status_text_most(ui: &mut Ui, s: &str, color: egui::Color32, most: f32) -> egui::Response {
+    let font = regular(STATUS_TEXT);
+    let whole = text_width(ui.painter(), s, &font, 0.0, color);
+    let w = whole.min(most).min(ui.available_width() - 2.0).max(0.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(w + 1.0, STATUS_TEXT * 1.4), Sense::hover());
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x, r.center().y), w + 1.0, s, font, color);
+    if w + 0.5 < whole { resp.on_hover_text(s) } else { resp }
+}
+
+/// What the status bar says at its right end, laid out right to left in `ui`: the reading pane's
+/// switch (`pane_switch`; not in the card look's title bar, whose View tab has it), a mailbox
+/// being read in the background, Working Offline, a new version, automatic replies, problems of
+/// the last Send/Receive, what Send/Receive is doing or did, and the work going on in the
+/// background (messages fetched whole, a save, the word index).
+fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
+    ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+    // Reading pane: right, bottom, off.
+    if pane_switch && app.session.view.module == Module::Mail {
+        let pane = app.session.view.reading_pane;
+        for (icon, value, on, tip) in [
+            ("list", "off", pane == Pane::Off, tl_later!("Reading pane off")),
+            ("previewLines", "bottom", pane == Pane::Bottom, tl_later!("Reading pane at the bottom")),
+            ("readingPane", "right", pane == Pane::Right, tl_later!("Reading pane on the right")),
+        ] {
+            let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+            if on {
+                ui.painter().rect_filled(r, 3.0, t.checked);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, 3.0, t.hover);
+            }
+            icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
+            if resp.on_hover_text(tl!(tip)).clicked() {
+                let _ = app.run("view.readingPane", json!({"value": value}));
+            }
+        }
+        ui.add_space(10.0);
+    }
+    // Another mailbox being read in the background (File › Open): how far it has
+    // got, and Cancel, which leaves the one open as it is.
+    if let Some((label, fraction)) = crate::opening::ahead_label(app) {
+        let cancel = ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT));
+        app.hit.add("cancelOpen", 0, cancel.rect);
+        if cancel.on_hover_text(tl!("Stop opening it; the mailbox that is open stays")).clicked() {
+            let _ = app.run("ui.cancelOpen", json!({}));
+        }
+        ui.add_space(6.0);
+        let (resp, track) = progress_bar(ui, t, &label, fraction, OPEN_BAR);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &label));
+        app.hit.add("openBar", 0, track);
+        ui.add_space(10.0);
+    } else {
+        ui.ctx().data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
+    }
+    // Work Offline is on: said for as long as it is, and a click turns it off.
+    if app.offline() {
+        let offline = status_text(ui, tl!("Working Offline"), t.text)
+            .interact(Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tl!("Nothing is sent or received. Click to connect again."));
+        app.hit.add("workingOffline", 0, offline.rect);
+        if offline.clicked() {
+            let _ = app.run("sync.offline", json!({"value": false}));
+        }
+        ui.add_space(10.0);
+    }
+    // A new version downloaded and checked: Restart to update.
+    crate::updates::status_item(app, ui, t);
+    // Automatic replies are on for an account: said, and a click opens them.
+    crate::auto_replies::status_item(app, ui, t, STATUS_TEXT);
+    // The last Send/Receive had problems: one click shows them, in Send/Receive
+    // Progress under their accounts.
+    if app.has_sync_problems() {
+        let link = ui.link(egui::RichText::new(tl!("Send/Receive problems")).size(STATUS_TEXT).color(t.red));
+        app.hit.add("syncProblemsLink", 0, link.rect);
+        if link.clicked() {
+            let _ = app.run("ui.dialog", json!({"name": "syncProblems"}));
+        }
+    }
+    let shown_sync = sync_shown(app);
+    if shown_sync != SyncShown::Nothing {
+        // Waiting for the owner in the browser (or for an administrator on
+        // Microsoft's approval page) can be given up from here.
+        if (app.signing_in() || app.approving()) && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).clicked() {
+            let _ = app.run("ui.cancelSignIn", json!({}));
+        }
+        // So can a Send/Receive that is taking long: what it brought stays.
+        if app.stoppable()
+            && ui
+                .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
+                .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
+                .clicked()
+        {
+            let _ = app.run("ui.cancelSync", json!({}));
+        }
+        ui.add_space(6.0);
+        // What Send/Receive is doing, or did: a click shows it account by account.
+        let shown = match &shown_sync {
+            SyncShown::Bar { label, fraction } => sync_bar(app, ui, t, label, *fraction),
+            SyncShown::Text(said) => {
+                let words = status_text(ui, said, t.text_dim);
+                // In the card look's title bar, a run that went well has a tick before what it said.
+                if !pane_switch && sync_went_well(app, ui.ctx()) {
+                    let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    icons::paint(ui.painter(), r.shrink(1.0), "complete", t.text_dim, t.text_dim);
+                }
+                words
+            }
+            SyncShown::Nothing => ui.allocate_exact_size(vec2(0.0, 0.0), Sense::hover()).1,
+        };
+        let shown = shown.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        app.hit.add("syncStatus", 0, shown.rect);
+        if shown.hovered() {
+            ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, t.text_dim));
+        }
+        // Under the pointer, the run's own words say where it is.
+        let tip = match &shown_sync {
+            SyncShown::Bar { .. } if !app.session.sync_status.is_empty() => {
+                format!("{}\n{}", app.session.sync_status, tl!("Show Send/Receive Progress"))
+            }
+            _ => tl!("Show Send/Receive Progress").to_string(),
+        };
+        if shown.on_hover_text(tip).clicked() {
+            if app.sync_panel.is_some() {
+                app.sync_panel = None;
+            } else {
+                let _ = app.run("ui.dialog", json!({"name": "syncProgress"}));
+            }
+        }
+    } else if app.session.mailbox.accounts.iter().all(|a| a.kind == mailcraft_model::AccountKind::Local) {
+        status_text(ui, tl!("This mailbox is on this device only"), t.text_dim)
+            .on_hover_text(tl!("Add a mail server account in File › Add Account to send and receive."));
+    }
+    // Messages being fetched whole in the background (R3.2).
+    let fetching = app.fetching.progress.clone();
+    if !fetching.is_empty() {
+        ui.add_space(10.0);
+        status_text(ui, &fetching, t.text_dim);
+    }
+    // A save that takes a while, in the background (R6.3).
+    if let Some(saving) = app.saving_text() {
+        ui.add_space(10.0);
+        status_text(ui, &saving, t.text_dim);
+    }
+    // The word index being built, in the background (R6.2).
+    indexing_bar(app, ui, t);
 }
 
 /// A Send/Receive under way, in the status bar: its label, then a bar that fills as the run goes
@@ -744,23 +986,60 @@ pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
     if !matches!(sync_shown(app), SyncShown::Bar { .. }) {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique("status_sync_bar")));
     }
+    // So does the bar of a mailbox read in the background, once no read is going on: every
+    // frame, whether the status is drawn or not (a narrow title row), so that the next read's
+    // bar doesn't start where the last one got to.
+    if crate::opening::ahead_label(app).is_none() {
+        ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
+    }
+    // Whether the run that last finished went well, and what it said then (the tick's).
+    let id = egui::Id::unique(SYNC_WELL);
+    let (was_syncing, said) = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(id)).unwrap_or_default();
+    let syncing = app.syncing();
+    let said = if syncing {
+        None
+    } else if was_syncing && !app.has_sync_problems() {
+        Some(app.session.sync_status.clone())
+    } else {
+        said
+    };
+    ctx.data_mut(|d| d.insert_temp(id, (syncing, said)));
 }
 
-/// A heading with a count beside it, for the tops of panes.
-pub fn pane_title(ui: &mut Ui, title: &str, detail: &str) {
+/// Where what the last Send/Receive said is kept when it finished without a problem.
+const SYNC_WELL: &str = "sync_finished_well";
+
+/// Whether what Send/Receive says now is what a run said that finished without a problem: the
+/// card look's title bar puts a tick before it (not before a cancelled sign-in, say).
+fn sync_went_well(app: &MailApp, ctx: &egui::Context) -> bool {
+    let said = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(egui::Id::unique(SYNC_WELL))).and_then(|(_, said)| said);
+    !app.syncing() && !app.has_sync_problems() && said.is_some_and(|said| !said.is_empty() && said == app.session.sync_status)
+}
+
+/// A heading with a count beside it, for the tops of panes: in the card look as the message
+/// list's (17 points, the count at 12). Where it was put.
+pub fn pane_title(ui: &mut Ui, title: &str, detail: &str) -> Rect {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-    let w = crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 12.0, r.center().y), r.width() - 24.0, title, semibold(15.0), t.text);
+    let (h, left, size, small) = if t.cards { (46.0, 18.0, 17.0, 12.0) } else { (34.0, 12.0, 15.0, 11.5) };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    let y = if t.cards { r.min.y + 24.0 } else { r.center().y };
+    let w = crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + left, y), r.width() - 2.0 * left, title, semibold(size), t.text);
     if !detail.is_empty() {
         crate::theme::paint_clipped(
             ui.painter(),
-            pos2(r.min.x + 20.0 + w, r.center().y + 1.0),
-            (r.width() - 32.0 - w).max(0.0),
+            pos2(r.min.x + left + 8.0 + w, y + 1.0),
+            (r.width() - 2.0 * left - 8.0 - w).max(0.0),
             detail,
-            regular(11.5),
+            regular(small),
             t.text_dim,
         );
     }
+    r
+}
+
+/// MailCraft's mark, for the card look's module bar ([`title_icon`]).
+pub(crate) fn app_mark(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    title_icon(ctx)
 }
 
 /// The app icon itself, the same picture the system shows for MailCraft, for the title bar: made

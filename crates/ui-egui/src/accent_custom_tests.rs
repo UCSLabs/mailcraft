@@ -13,7 +13,7 @@ use crate::theme::Accent;
 /// The window on the sample mailbox, with File › Options open on General.
 fn options_window() -> Window {
     let mut w = testing::window("view.mail");
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "appearance"})).unwrap();
     w.run_steps(5);
     w
 }

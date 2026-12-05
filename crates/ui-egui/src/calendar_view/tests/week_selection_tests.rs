@@ -37,10 +37,10 @@ fn drag_week_rows_from_day_view() {
 #[test]
 fn each_week_count_in_both_directions_including_beyond_the_limit() {
     let mut rig = Rig::sample();
-    for direction in [-1, 1] {
+    // Both drags need six visible weeks in their direction within the card look's two months.
+    for (direction, anchor) in [(-1, d(2026, 11, 15)), (1, d(2026, 10, 18))] {
         for distance in 0..=6 {
             rig.run("view.day", json!({}));
-            let anchor = d(2026, 11, 15);
             let target = anchor.add_days(7 * distance * direction);
             let from = margin(&rig, anchor);
             // Within one row, move horizontally far enough to trigger a real drag.

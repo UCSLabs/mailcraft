@@ -77,6 +77,7 @@ impl Tokens {
             tab_caps: true,
             file_tab_fill: true,
             row_bar: true,
+            cards: false,
             ..t
         }
     }

@@ -189,11 +189,13 @@ fn classic_light_draws_its_bands_tabs_and_rows_its_own_way_and_light_does_not() 
             assert_eq!((t.sheet_radius, t.control_radius), (0, 0));
             let light = Tokens::build(false, accent, high);
             assert!(!light.status_band && !light.tab_caps && !light.file_tab_fill && !light.row_bar);
-            assert_eq!((light.sheet_radius, light.control_radius), (8, 6));
+            assert_eq!((light.sheet_radius, light.control_radius), (crate::theme::CARD_RADIUS, 8));
+            // The card look is the light theme's, not Classic Light's.
+            assert!(light.cards && !t.cards, "{accent:?} high contrast {high}");
         }
     }
     let dark = Tokens::build(true, Accent::Blue, false);
-    assert!(!dark.status_band && !dark.tab_caps && !dark.file_tab_fill && !dark.row_bar);
+    assert!(!dark.status_band && !dark.tab_caps && !dark.file_tab_fill && !dark.row_bar && dark.cards);
 }
 
 #[test]

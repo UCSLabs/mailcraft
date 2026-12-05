@@ -172,7 +172,7 @@ fn new_email_starts_in_the_reading_pane_and_pops_out_into_a_window() {
     // It is on screen with its ribbon, in its own tabs, and the To line has the keyboard: what
     // is typed goes to it.
     assert!(h.state().hit.rect("window", w).is_some());
-    for tab in crate::windows::compose_window::TABS {
+    for tab in crate::windows::compose_window::tabs(h.state()) {
         assert!(h.state().hit.rect_in(w, "ribbonTab", crate::ribbon::hit_id(tab)).is_some(), "{tab}");
     }
     // Send is beside its lines, not in its ribbon too.
@@ -580,7 +580,7 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     assert_eq!((pane(&h), h.state().ui.tab.as_str()), (Some(reply), "Message"));
     script(&mut h, "compose.close", json!({"discard": true}));
     // File › Options › Mail.
-    script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
+    script(&mut h, "ui.backstage", json!({"value": true, "page": "options", "section": "mail"}));
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);

@@ -147,8 +147,11 @@ fn save_keeps_the_typed_name() {
 fn back_keeps_the_typed_name() {
     let mut w = signatures();
     type_new_name(&mut w, "Renamed");
+    // File's Back: in the card look at the top of its column (`backstageBack`), else at the top
+    // of the window's column of pages.
     let top = if w.state().integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
-    testing::click(&mut w, egui::pos2(100.0, top + 30.0), egui::PointerButton::Primary, 1);
+    let back = w.state().hit.rect("backstageBack", 0).map_or(egui::pos2(100.0, top + 30.0), |r| r.center());
+    testing::click(&mut w, back, egui::PointerButton::Primary, 1);
     w.run_steps(3);
     assert!(!w.state().ui.backstage, "Back was not clicked");
     assert_eq!(names(&w), vec!["Renamed".to_string()]);

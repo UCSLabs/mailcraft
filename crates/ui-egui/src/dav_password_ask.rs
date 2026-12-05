@@ -126,14 +126,14 @@ pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &
 }
 
 /// The account's line in File › Info when its calendar servers want a password.
-pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: Id) {
+pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: Id, indent: f32) {
     // One the store may still hold isn't wanted yet: it hasn't been read (the app started offline),
     // or the read is out.
     if app.dav_origins_wanting_password(account).iter().all(|origin| app.dav_secret_may_come(account, origin)) {
         return;
     }
-    ui.horizontal(|ui| {
-        ui.add_space(36.0);
+    crate::rtl::line(ui, |ui| {
+        ui.add_space(indent);
         ui.label(egui::RichText::new(tl!("The calendar server needs its password.")).font(regular(11.5)).color(t.orange));
         let tip = tl!("Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it.");
         if ui.link(tl!("Enter Password…")).on_hover_text(tip).clicked() {

@@ -69,6 +69,9 @@ fn the_task_details_categories_label_is_whole_in_georgian() {
 fn english_keeps_the_old_column_width() {
     let _language = crate::i18n::RestoreLanguage::hold();
     let mut h = english("view.tasks");
+    // (Classic Light's column: the card look's details have the design's, `designed_details`.)
+    h.state_mut().execute("ui.theme", serde_json::json!({"value": "classicLight"})).unwrap();
+    h.run_steps(3);
     select_task(&mut h);
     assert!(whole_after_stepping(&mut h, "Categories"));
     let value_x = |h: &Window, text: &str| {

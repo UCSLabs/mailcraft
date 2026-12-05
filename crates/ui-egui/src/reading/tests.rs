@@ -1627,7 +1627,7 @@ fn a_remembered_sender_and_the_switch_for_all_mail() {
     assert!(!old.download_pictures && old.picture_senders.is_empty());
 
     // File › Options lists the sender, and takes it off again: its pictures are stand-ins once more.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, shop) && says(&harness, "Download pictures in mail automatically"));
     harness.state_mut().execute("ui.alwaysDownloadPictures", json!({"sender": " News@SHOP.example ", "value": false})).unwrap();
@@ -1665,7 +1665,7 @@ fn a_long_list_of_remembered_senders_is_folded_and_paged() {
     app.ui.picture_domains = vec!["kite.example".into()];
     // (Tall enough for the page's buttons to be on screen to be clicked.)
     let mut harness = window(app, (1200.0, 1600.0));
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     // Folded, with the count; the rows of the page below are still there.
     assert!(says(&harness, "Pictures are always downloaded from (46):") && !says(&harness, "sender00@"));
@@ -1705,7 +1705,7 @@ fn the_list_of_remembered_senders_pages_in_a_narrow_window() {
     let (mut app, _) = app_with(vec![]);
     app.ui.picture_senders = (0..45).map(|i| format!("sender{i:02}@shop.example")).collect();
     let mut harness = window(app, (760.0, 2400.0));
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label_contains("Pictures are always downloaded from").click();
     harness.run_steps(3);
@@ -1855,7 +1855,7 @@ fn a_contacts_pictures_come_by_themselves_once_the_owner_says() {
     assert!(!old.download_pictures_from_contacts);
 
     // File › Options shows the switch.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "Download pictures in mail from people in my contacts"));
     harness.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
@@ -1878,7 +1878,7 @@ fn the_contacts_switch_asks_before_it_turns_on() {
     let (app, _) = app_with(vec![]);
     let mut harness = window(app, (1280.0, 800.0));
     let asking = |harness: &Window| matches!(&harness.state().dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.downloadPicturesFromContacts");
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Download pictures in mail from people in my contacts").scroll_to_me();
     harness.run_steps(3);
@@ -2375,7 +2375,7 @@ fn everybody_at_a_domain_can_be_trusted_with_pictures() {
     assert!(old.picture_domains.is_empty());
 
     // File › Options lists it, and takes it off again: its senders' pictures wait to be asked for.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "everybody at @shop.example") && says(&harness, "Pictures are always downloaded from (1):"));
     let removed = harness.state_mut().execute("ui.alwaysDownloadPictures", json!({"domain": " @Shop.Example. ", "value": false})).unwrap();
@@ -2424,7 +2424,7 @@ fn everybody_at_a_domain_can_be_trusted_with_pictures() {
     assert!(super::remote::domain_remembered(&app.ui, "anyone@x0.example"));
     assert!(!super::remote::domain_remembered(&app.ui, "anyone@x39998.example"), "past what is looked at");
     assert!(!super::remote::domain_remembered(&app.ui, "") && !super::remote::domain_remembered(&app.ui, "x0.example"));
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
 }
 
@@ -2539,7 +2539,7 @@ fn what_is_kept_of_pictures_is_said_and_cleared_in_the_options() {
     harness.run_steps(10);
     assert_eq!((host.asked().len(), shown(&harness, id)), (2, (2, 0, 0)));
     // File › Options says how much the host keeps, and has the way to be rid of it.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "12 downloaded pictures are kept on this computer (3.2 MB)."));
     harness.get_by_label("Clear").scroll_to_me();
@@ -2554,7 +2554,7 @@ fn what_is_kept_of_pictures_is_said_and_cleared_in_the_options() {
     assert_eq!((host.asked().len(), shown(&harness, id)), (4, (2, 0, 0)));
     // One kept, in the singular and in kilobytes; and the command says how many went.
     *kept.usage.lock().unwrap() = (1, 2_100);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "1 downloaded picture is kept on this computer (3 KB)."));
     assert_eq!(harness.state_mut().execute("ui.clearPictureCache", json!({})).unwrap()["cleared"], 1);
@@ -2567,7 +2567,7 @@ fn what_is_kept_of_pictures_is_said_and_cleared_in_the_options() {
     let mut harness = window(app, (1280.0, 900.0));
     select(&mut harness, ids[0]);
     harness.run_steps(10);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(!says(&harness, "kept on this computer"));
     assert_eq!(harness.state_mut().execute("ui.clearPictureCache", json!({"junk": [1, 2]})).unwrap()["cleared"], 0);
@@ -2687,7 +2687,7 @@ fn a_build_that_cannot_download_says_so_and_offers_nothing() {
     harness.run_steps(6);
     assert_eq!(shown(&harness, id), (0, 8, 8));
     assert_eq!(harness.state().remote_pictures.flying(), 0);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     assert!(says(&harness, "This build can't download pictures"));
 }
@@ -2770,7 +2770,7 @@ fn the_picture_commands_take_anything_and_never_panic() {
     hostile.download_pictures = false;
     app.apply_prefs(hostile);
     let mut harness = window(app, (1280.0, 900.0));
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     harness.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
     select(&mut harness, news);
@@ -2863,7 +2863,7 @@ fn shots_of_pictures_from_the_web_and_of_a_message_window() {
         point_at(&mut harness, egui::pos2(4.0, 4.0));
         harness.state_mut().execute("ui.alwaysDownloadPictures", json!({"message": news})).unwrap();
         harness.state_mut().execute("ui.alwaysDownloadPictures", json!({"domain": "letters.tallowwick.example"})).unwrap();
-        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
         shot(&mut harness, "options-pictures");
     }
 }
@@ -3866,7 +3866,8 @@ fn the_header_is_selected_and_copied_field_by_field_and_across() {
     clicks(&mut harness, beside, 1, egui::Modifiers::NONE);
     assert!(selection(&harness, Place::Pane).is_none());
     // A field that is cut short for want of room is copied whole when it is selected to its end.
-    harness.set_size(egui::vec2(760.0, 700.0));
+    // (800 in the card look leaves the reading pane what 760 left it before its gaps and wider module bar.)
+    harness.set_size(egui::vec2(800.0, 700.0));
     harness.run_steps(4);
     pause(&mut harness);
     let cut_short = harness.query_all_by_label(address).next().map(|node| node.rect()).expect("the address is still said, though not shown whole");
@@ -5015,7 +5016,7 @@ fn the_bar_turns_on_pictures_in_all_mail_after_asking() {
     assert!(restored.download_pictures);
 
     // File › Options shows the switch, ticked; off there asks nothing, and the bar offers it again.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Download pictures in mail automatically").scroll_to_me();
     harness.run_steps(3);
