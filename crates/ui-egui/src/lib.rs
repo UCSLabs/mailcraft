@@ -514,6 +514,13 @@ pub struct Services {
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
     pub jmap_fetch: Option<Box<dyn Fn(jmap_mail::JmapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// The same host: listen to a JMAP account's event source (RFC 8620 §7.3,
+    /// `mailcraft_jmap::push::watch`) as a task of its own, and say when its server has news, as the
+    /// IDLE watch of an IMAP account does (#1522, [`idle_watch`]). The watch ends when the job's
+    /// `cancel` is set, which is the flag of the [`IdleWatch`] handed back. The job's request names the
+    /// account, its address, its session and the kind of its secret alone. Absent where no host does
+    /// (the desktop app): the account keeps to its timer.
+    pub jmap_push: Option<Box<dyn Fn(jmap_mail::JmapJob) -> IdleWatch>>,
     /// Desktop: read an Exchange server account (#252, E6) as the job says, on a background thread:
     /// sign in to the account's server with the job's password (Basic over TLS, the certificate
     /// trusted as the request says), read what the request asks for (`mailcraft_ews::sync_mail`) and

@@ -220,7 +220,8 @@ browser.
 It is to be a mail client of its own (decided 2026-10-19, with #226):
 
 1. Review it: run it in the main browsers, and list what works, what doesn't and what is missing.
-2. JMAP accounts: read (#226, done); changes going up and sending (#1074, done).
+2. JMAP accounts: read (#226, done); changes going up and sending (#1074, done); new mail the
+   moment the server has it, through its event source (#1522, done).
 3. Microsoft accounts through Microsoft Graph, which runs over HTTPS as JMAP does.
 4. Gmail and Google Workspace accounts ([#233](https://github.com/UCSLabs/mailcraft/issues/233)),
    once Google sign-in on the desktop is in ([#232](https://github.com/UCSLabs/mailcraft/issues/232)).
