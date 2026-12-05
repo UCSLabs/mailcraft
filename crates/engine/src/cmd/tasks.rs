@@ -156,7 +156,7 @@ fn reveal(s: &mut Session, origin: &Origin) {
 }
 
 /// Where a task or a contact lives, as an answer says it.
-pub(super) fn kept_at(mailbox: &Mailbox, origin: &Origin) -> String {
+pub(crate) fn kept_at(mailbox: &Mailbox, origin: &Origin) -> String {
     mailbox.account(origin.account).map_or_else(|| "this computer".to_string(), |a| a.email.trim().to_string())
 }
 
@@ -180,7 +180,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     reveal(s, &t.origin);
     let (account, kept_at) = (t.origin.account, kept_at(&s.mailbox, &t.origin));
     let id = s.mailbox.add_task(t);
-    s.sel.task = Some(id);
+    (s.sel.task, s.sel.todo_message) = (Some(id), None);
     Ok(json!({"id": id, "account": account, "keptAt": kept_at}))
 }
 
@@ -262,10 +262,14 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
         Some(id) => Some(s.mailbox.task(id).map(|t| t.id).ok_or_else(|| failed!("no task with id {id}", id))?),
         None => None,
     };
+    // One row of the To-Do List is selected: a task or a flagged message (#2369).
+    if s.sel.task.is_some() {
+        s.sel.todo_message = None;
+    }
     done()
 }
 
-fn task_json(s: &Session, t: &Task) -> Value {
+pub(super) fn task_json(s: &Session, t: &Task) -> Value {
     json!({
         "id": t.id, "title": t.title, "notes": t.notes, "due": t.due.map(Date::iso), "start": t.start.map(Date::iso),
         "complete": t.is_complete(), "completed": t.completed.map(mailcraft_time::format_iso_utc), "overdue": t.is_overdue(s.today()),
@@ -364,7 +368,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let m = s.mailbox.message(mid).ok_or_else(|| failed!("no message with id {id}", id = mid))?;
     // One to-do per message.
     if let Some(existing) = s.mailbox.tasks.values().find(|t| t.message == Some(mid)).cloned() {
-        s.sel.task = Some(existing.id);
+        (s.sel.task, s.sel.todo_message) = (Some(existing.id), None);
         reveal(s, &existing.origin);
         return Ok(json!({"id": existing.id, "existing": true}));
     }
@@ -386,7 +390,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     if m.flag == mailcraft_model::FlagStatus::None {
         m.flag = mailcraft_model::FlagStatus::Flagged;
     }
-    s.sel.task = Some(id);
+    (s.sel.task, s.sel.todo_message) = (Some(id), None);
     s.view.module = Module::Tasks;
     Ok(json!({"id": id, "existing": false}))
 }

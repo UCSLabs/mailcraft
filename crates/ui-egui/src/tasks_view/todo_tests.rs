@@ -51,21 +51,32 @@ fn the_tick_marks_the_message_complete_and_again_flags_it() {
 }
 
 #[test]
-fn the_keys_step_over_the_messages_rows() {
-    let w = testing::window("view.tasks");
+fn space_marks_the_selected_message_complete_and_again_flags_it() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.run_steps(3);
+    testing::key(&mut w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Complete);
+    testing::key(&mut w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Flagged);
+}
+
+#[test]
+fn up_and_down_select_a_messages_row() {
+    let mut w = testing::window("view.tasks");
     let ctx = w.state().ctx.clone().unwrap();
     let l = lists(w.state(), &ctx);
-    let rows: Vec<(Id, u16)> = l.layout.rows.iter().map(|r| (r.id, r.copy)).collect();
-    let is_mail = |row: &(Id, u16)| l.mail.contains_key(&row.0);
-    // From every row, either way: the next task's row, or where it was when only messages follow.
-    for (i, at) in rows.iter().enumerate() {
-        for step in [1i64, -1] {
-            let to = task_row_from(&l, Some(*at), step).unwrap();
-            let next_task = if step > 0 { rows.iter().skip(i + 1).find(|r| !is_mail(r)) } else { rows.iter().take(i).rev().find(|r| !is_mail(r)) };
-            assert_eq!(to, *next_task.unwrap_or(at), "from {at:?} by {step}");
-        }
-    }
-    assert!(rows.iter().any(is_mail));
+    // The row before the first message's: a task's, selected; Down then selects the message.
+    let at = l.layout.rows.iter().position(|r| l.mail.contains_key(&r.id)).unwrap();
+    assert!(at > 0, "the sample's undated messages come after its dated tasks");
+    let (before, message) = (l.layout.rows[at - 1].id, l.layout.rows[at].id);
+    w.state_mut().execute("tasks.select", json!({"id": before})).unwrap();
+    w.run_steps(3);
+    testing::key(&mut w, egui::Key::ArrowDown);
+    assert_eq!((w.state().session.sel.task, w.state().session.sel.todo_message), (None, Some(message)));
+    testing::key(&mut w, egui::Key::ArrowUp);
+    assert_eq!((w.state().session.sel.task, w.state().session.sel.todo_message), (Some(before), None));
 }
 
 #[test]

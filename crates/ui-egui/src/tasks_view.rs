@@ -4,7 +4,7 @@
 //!
 //! The To-Do List (#2369) lists the flagged messages of every account among the tasks, as
 //! Outlook's does: a message's row says its subject, when its flag is due and the folder it is in;
-//! ticking it off is Mark Complete on the message (`mail.complete`), and a double click opens the
+//! ticking it off is Mark Complete on the message (`mail.complete`), and opening it opens the
 //! message.
 //!
 //! The lists are sorted once per change of the tasks, the day or the filter (not once per frame),
@@ -60,6 +60,14 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| details(app, ui, &task));
+    } else if let Some(f) = todo::selected_message(&app.session).and_then(|id| lists.mail.get(&id).cloned()) {
+        let max = (ui.available_width() - 320.0).max(260.0);
+        egui::Panel::right("task_details")
+            .default_size(340.0f32.min(max))
+            .size_range(260.0..=max)
+            .resizable(true)
+            .frame(frame)
+            .show(ui, |ui| message_details(app, ui, &f));
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| list(app, ui, &lists));
 }
@@ -285,45 +293,47 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
         )
     });
     let step = down.min(1000) as i64 - up.min(1000) as i64;
-    let selected = app.session.sel.task;
+    let selected = selected_row(app);
     let at = chosen_row(ui.ctx(), TASK_ROW, layout, selected);
     if step != 0
-        && let Some((id, copy)) = task_row_from(lists, at, step)
+        && let Some((id, copy)) = layout.neighbour_row(at, step)
         && at != Some((id, copy))
     {
         choose_copy(ui.ctx(), TASK_ROW, id, copy);
         if selected != Some(id) {
-            let _ = app.run("tasks.select", json!({"id": id}));
+            select_row(app, lists, id);
         }
     }
-    if space && app.session.sel.task.is_some() {
+    let message = if app.session.sel.task.is_none() { todo::selected_message(&app.session) } else { None };
+    if space && let Some(m) = message {
+        tick_message(app, m);
+    } else if space && app.session.sel.task.is_some() {
         let _ = app.run("tasks.complete", json!({}));
     }
     // Only a new press that is the main window's: not the repeats of an Enter that closed a dialog
     // (#406).
-    if app.session.sel.task.is_some() && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
-        let _ = app.run("tasks.edit", json!({}));
+    if (app.session.sel.task.is_some() || message.is_some()) && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
+        match message {
+            Some(m) => open_message(app, m),
+            None => {
+                let _ = app.run("tasks.edit", json!({}));
+            }
+        }
     }
 }
 
-/// The task's row `step` rows from `at`, past the rows of flagged messages, which aren't selected
-/// (their tick, menu and double click act on the message straight away); `at` itself when there
-/// are only messages that way.
-fn task_row_from(lists: &Lists, at: Option<(Id, u16)>, step: i64) -> Option<(Id, u16)> {
-    let layout = &lists.layout;
-    let mut row = layout.neighbour_row(at, step)?;
-    // At most once over every row: the list ends where `neighbour_row` stops moving.
-    for _ in 0..layout.rows.len() {
-        if !lists.mail.contains_key(&row.0) {
-            return Some(row);
-        }
-        let next = layout.neighbour_row(Some(row), step.signum())?;
-        if next == row {
-            break;
-        }
-        row = next;
+/// The row that has the selection: the selected task, else the selected flagged message.
+fn selected_row(app: &MailApp) -> Option<Id> {
+    app.session.sel.task.or_else(|| todo::selected_message(&app.session))
+}
+
+/// Selects the row `id`: a flagged message's or a task's.
+fn select_row(app: &mut MailApp, lists: &Lists, id: Id) {
+    if lists.mail.contains_key(&id) {
+        let _ = app.run("todo.select", json!({"message": id}));
+    } else {
+        let _ = app.run("tasks.select", json!({"id": id}));
     }
-    at
 }
 
 /// Ticks a flagged message off, or back on: Mark Complete, or flagged again.
@@ -425,7 +435,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, lists: &Lists) {
         });
         return;
     }
-    let selected = app.session.sel.task;
+    let selected = selected_row(app);
     let at = chosen_row(ui.ctx(), TASK_ROW, &lists.layout, selected);
     let reveal = selection_changed(ui, "task_list_seen", at).then_some(at).flatten();
     let today = app.session.today();
@@ -726,10 +736,16 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
     app.hit.add("todoMessage", id, rect);
     let check = check_rect(rect);
     let check_resp = ui.interact(check, ui.scope_id().with(("todo_message_check", id, copy)), Sense::click());
+    let selected = app.session.sel.task.is_none() && row_selected(ui.ctx(), TASK_ROW, todo::selected_message(&app.session), (id, copy));
+    if resp.clicked() || resp.secondary_clicked() {
+        choose_copy(ui.ctx(), TASK_ROW, id, copy);
+    }
     let task = as_task(f, &m.subject);
     let done = f.complete;
     let p = ui.painter();
-    if resp.hovered() || check_resp.hovered() {
+    if selected {
+        p.rect_filled(rect, 0.0, t.selection);
+    } else if resp.hovered() || check_resp.hovered() {
         p.rect_filled(rect, 0.0, t.hover_subtle);
     }
     p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
@@ -768,16 +784,27 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
         let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
         x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
     }
-    let color = if done { t.text_dim } else { t.text };
+    let (font, color) = if done {
+        (regular(13.0), t.text_dim)
+    } else if selected {
+        (semibold(13.0), t.text)
+    } else {
+        (regular(13.0), t.text)
+    };
     let title = one_line(&m.subject, 300);
     let title = if title.is_empty() { tl!("(no subject)").to_string() } else { title };
-    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, regular(13.0), color, done);
+    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, font, color, done);
 
     if check_resp.clicked() {
         tick_message(app, id);
+    } else if resp.clicked() {
+        let _ = app.run("todo.select", json!({"message": id}));
     }
     if resp.double_clicked() {
         open_message(app, id);
+    }
+    if (resp.secondary_clicked() || check_resp.secondary_clicked()) && !selected {
+        let _ = app.execute("todo.select", json!({"message": id}));
     }
     resp.context_menu(|ui| message_menu(app, ui, id, done, today));
     check_resp.context_menu(|ui| message_menu(app, ui, id, done, today));
@@ -935,6 +962,94 @@ fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
                 if open.clicked() {
                     app.open_in_mail(m.id);
                 }
+            }
+        });
+    });
+}
+
+/// The details of a flagged message selected in the To-Do List: its subject, its flag's dates and
+/// where it is, with Mark Complete, Clear Flag and Open.
+fn message_details(app: &mut MailApp, ui: &mut Ui, f: &Flagged) {
+    let t = Tokens::get(ui.ctx());
+    let id = f.id;
+    let today = app.session.today();
+    let Some(m) = app.session.mailbox.messages.get(&id).cloned() else { return };
+    let task = as_task(f, &m.subject);
+    let done = f.complete;
+    egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("todo_message_details", id)).show(ui, |ui| {
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 18, right: 14, top: 12, bottom: 20 }).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if widgets::icon_button(ui, "close", tl!("Close"), 13.0, true).clicked() {
+                        let _ = app.run("todo.select", json!({"message": null}));
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        let subject = one_line(&m.subject, 300);
+                        let subject = if subject.is_empty() { tl!("(no subject)").to_string() } else { subject };
+                        let title = RichText::new(subject).font(semibold(16.0)).color(if done { t.text_dim } else { t.text });
+                        ui.add(egui::Label::new(if done { title.strikethrough() } else { title }).wrap());
+                    });
+                });
+            });
+            let completed_on = f.completed.map(|at| app.session.local(at).date);
+            let (status, warn) = match (done, completed_on) {
+                (true, None) => (tl!("Completed").to_string(), false),
+                _ => status_text(&task, today, completed_on),
+            };
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(14.0, 16.0), Sense::hover());
+                let (icon, color) = if done { ("complete", t.green) } else { ("flag", t.red) };
+                icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, color, t.accent);
+                ui.label(RichText::new(status).font(regular(12.0)).color(if warn { t.red } else { t.text_dim }));
+            });
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                if widgets::primary_button(ui, if done { tl!("Mark Incomplete") } else { tl!("Mark Complete") }, true).clicked() {
+                    tick_message(app, id);
+                }
+                let open = widgets::icon_text_button(ui, "mail", tl!("Open"), true);
+                app.hit.add("openTodoMessage", id, open.rect);
+                if open.clicked() {
+                    open_message(app, id);
+                }
+                if widgets::icon_text_button(ui, "flag", tl!("Clear Flag"), true).clicked() {
+                    let _ = app.run("mail.clearFlag", json!({"ids": [id]}));
+                }
+            });
+
+            section(ui, tl!("Details"));
+            let label_w = [tl!("From"), tl!("Folder"), tl!("Account"), tl!("Start"), tl!("Due")]
+                .into_iter()
+                .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(12.0), t.text_dim).size().x + 30.0)
+                .fold(LABEL_W, f32::max)
+                .min((ui.available_width() * 0.4).max(LABEL_W));
+            detail(ui, label_w, "people", tl!("From"), &one_line(m.from.display(), 200), t.text);
+            detail(ui, label_w, "folder", tl!("Folder"), &message_place(app, f, false), t.text);
+            detail(ui, label_w, "account", tl!("Account"), &widgets::place_name(&app.session.mailbox, f.account), t.text);
+            let none = tl!("None");
+            let start = f.start.map(Date::medium);
+            detail(ui, label_w, "calendar", tl!("Start"), start.as_deref().unwrap_or(none), if f.start.is_some() { t.text } else { t.text_dim });
+            let due = f.due.map(Date::medium);
+            let due_color = if f.is_overdue(today) {
+                t.red
+            } else if f.due.is_some() {
+                t.text
+            } else {
+                t.text_dim
+            };
+            detail(ui, label_w, "today", tl!("Due"), due.as_deref().unwrap_or(none), due_color);
+            if !m.categories.is_empty() {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(label_w, 26.0), Sense::hover());
+                    detail_label(ui, label_w, r, "categorize", tl!("Categories"));
+                    ui.vertical(|ui| {
+                        ui.add_space(4.0);
+                        chips(app, ui, m.account, &m.categories);
+                    });
+                });
             }
         });
     });

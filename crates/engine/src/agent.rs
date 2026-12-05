@@ -427,7 +427,10 @@ const SAFE: &[&str] = &[
     "tasks.select",
     "tasks.get",
     "tasks.list",
-    // The To-Do List (#2369): Tasks shows the flagged messages among the tasks, or the tasks alone.
+    // The To-Do List (#2369): the tasks and the flagged messages, or the tasks alone; a selected
+    // message; a subject is message text, data.
+    "todo.list",
+    "todo.select",
     "view.todoList",
     "notes.list",
     "notes.get",
