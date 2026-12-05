@@ -337,14 +337,14 @@ fn the_new_conditions_exceptions_and_actions_are_spelled_out_and_made() {
          size is 0 KB to 512 KB and received on or after Oct 1, 2026, except if sensitivity is private or category is \"Red category\" \
          or header contains \"X-Spam-Flag: YES\": copy it to Receipts, flag it for tomorrow, clear its categories, show a desktop alert"
     );
-    // The rest: a plain flag, clearing it, deleting, and the other conditions that
+    // The rest: a plain flag, clearing it, deleting, marking as junk, and the other conditions that
     // take nothing.
     f.conds = [When::SentOnlyToMe, When::ToMe, When::CcMe, When::NotToMe, When::Meeting]
         .into_iter()
         .map(|kind| Cond { kind, ..Default::default() })
         .collect();
     f.unless = vec![Cond { kind: When::AutomaticReply, ..Default::default() }, Cond { kind: When::Flagged, ..Default::default() }];
-    f.acts = [Do::Flag, Do::ClearFlag, Do::Delete].into_iter().map(|kind| Act { kind, ..f.fresh_action() }).collect();
+    f.acts = [Do::Flag, Do::ClearFlag, Do::Delete, Do::Junk].into_iter().map(|kind| Act { kind, ..f.fresh_action() }).collect();
     f.alert = false;
     let params = f.command().1;
     assert_eq!(
@@ -352,7 +352,7 @@ fn the_new_conditions_exceptions_and_actions_are_spelled_out_and_made() {
         json!([{"type": "sentOnlyToMe"}, {"type": "toMe"}, {"type": "ccMe"}, {"type": "notToMe"}, {"type": "meetingRequest"}])
     );
     assert_eq!(params["exceptions"], json!([{"type": "automaticReply"}, {"type": "flagged"}]));
-    assert_eq!(params["actions"], json!([{"type": "flag"}, {"type": "clearFlag"}, {"type": "delete"}]));
+    assert_eq!(params["actions"], json!([{"type": "flag"}, {"type": "clearFlag"}, {"type": "delete"}, {"type": "markJunk"}]));
     assert!(params.get("alert").is_none());
     assert!(s.run("rules.add", &params).is_ok());
     // Every kind the builder offers is one `rules.add` takes.

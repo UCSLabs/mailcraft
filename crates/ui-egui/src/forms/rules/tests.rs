@@ -374,3 +374,20 @@ fn a_save_keeps_where_the_rule_was_moved_while_the_editor_was_open() {
     let cannot = ("a@example.org".to_string(), Some(NotOnServer::Flag));
     assert_eq!(f.saved(Some(&cannot)).1["server"], json!(false));
 }
+
+// #2249: a rule that marks mail as junk opens in the builder and saves back as it was.
+#[test]
+fn a_junk_rule_is_edited_and_saved_unchanged() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let made = json!({"name": "Junk", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "offer"}], "actions": [{"type": "markJunk"}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let before = s.mailbox.rules.iter().find(|r| r.id == id).cloned().unwrap();
+    assert!(RulesForm::can_edit(&before));
+    let f = RulesForm::new(&s, &json!({"edit": id}));
+    assert!(f.is_editing());
+    let (command, params) = f.command();
+    s.run(command, &params).unwrap();
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id), Some(&before));
+}

@@ -215,6 +215,44 @@ fn rules_run_on_new_mail() {
     assert!(mb.apply_rules(4242, &utc_clock()).is_empty());
 }
 
+/// A rule's "mark it as junk" moves mail to its account's Junk E-mail, as Home › Junk does, after
+/// the marks; of a rule's moves the last one listed is where the mail ends up, as with its other
+/// moves. Mail in Junk E-mail already, or under it, stays.
+#[test]
+fn a_rule_marks_mail_as_junk() {
+    let (mut mb, account) = mailbox();
+    let inbox = mb.inbox().unwrap();
+    let junk = mb.folder_of_kind(account, FolderKind::Junk).unwrap();
+    let sorted = mb.add_folder(account, Some(junk), "Sorted").unwrap();
+    let news = mb.add_folder(account, None, "News").unwrap();
+    mb.rules = vec![Rule {
+        id: 1,
+        name: "Offers".into(),
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(vec!["offer".into()])],
+        actions: vec![Action::MoveTo(news), Action::MarkJunk, Action::MarkRead],
+        ..Default::default()
+    }];
+    let offer = mb.add_message(mail(inbox, "An offer", 1)).unwrap();
+    assert_eq!(mb.apply_rules(offer, &utc_clock()), ["Offers"]);
+    let m = mb.message(offer).unwrap();
+    assert_eq!((m.folder, m.read), (junk, true));
+    // Other mail is left alone.
+    let hello = mb.add_message(mail(inbox, "Hello", 2)).unwrap();
+    assert!(mb.apply_rules(hello, &utc_clock()).is_empty());
+    assert_eq!(mb.message(hello).unwrap().folder, inbox);
+    // Run Rules Now over Junk E-mail moves nothing out of a folder under it.
+    mb.rules[0].actions = vec![Action::MarkJunk];
+    let filed = mb.add_message(mail(sorted, "Another offer", 3)).unwrap();
+    assert!(mb.run_rules(filed, true, &utc_clock()).is_empty());
+    assert_eq!(mb.message(filed).unwrap().folder, sorted);
+    assert!(mb.run_rules(offer, true, &utc_clock()).is_empty());
+    assert_eq!(Action::MarkJunk.describe(), "mark it as junk");
+    let json = serde_json::to_string(&mb.rules[0]).unwrap();
+    assert!(json.contains(r#"{"type":"markJunk"}"#), "{json}");
+    assert_eq!(serde_json::from_str::<Rule>(&json).unwrap(), mb.rules[0]);
+}
+
 #[test]
 fn categories_rename_and_remove_everywhere() {
     let (mut mb, _) = mailbox();
