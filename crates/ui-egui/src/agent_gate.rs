@@ -506,7 +506,7 @@ pub fn expire(app: &mut MailApp, now: f64) {
     }
 }
 
-/// The buttons: going ahead, and not (the default). A rule made or switched on asks as a delete
+/// The buttons: going ahead, and not (the default). A rule made, edited or switched on asks as a delete
 /// does, and answering it deletes nothing yet: Delete would read as getting rid of that rule
 /// (#566). One made from a message does: it runs at once on the mail from that sender.
 pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {

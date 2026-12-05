@@ -637,7 +637,7 @@ proptest! {
 /// (as a name with white space at its ends is saved trimmed). The cases CI found for the property
 /// above.
 #[test]
-fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_unchanged() {
+fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_as_it_was() {
     for (name, value, kept) in [("ක\u{115f}𒀀", "𑦪", "ක𒀀"), ("ﹰ\u{3164}a", "À", "ﹰa")] {
         let script = |name: &str| {
             let json = json!({"ID": "0", "Enabled": true, "Name": name, "Conditions": [{"Field": "Recipient", "Type": "Contains", "Value": value, "ValueSecond": ""}],
@@ -652,7 +652,47 @@ fn a_filter_name_with_a_hangul_filler_reads_without_it_and_is_written_back_uncha
         let rule = e.rules.first().expect("the filter is a rule").clone();
         assert_eq!(rule.name, kept);
         let Condition::ToContains(words) = &rule.conditions[0] else { panic!("{:?}", rule.conditions) };
+        // Saved as it is shown, nothing differs: the filter is written back as the script has it,
+        // its name too (#1177: only the parts a change makes differ are written).
         let got = s.run("rules.edit", &params(rule.id, &rule.name, json!({"type": "toContains", "value": words}), junk)).unwrap();
-        assert_eq!(got["sieve"]["text"].as_str(), Some(script(kept).as_str()), "{name:?}");
+        assert_eq!(got["sieve"]["text"].as_str(), Some(text.as_str()), "{name:?}");
+        // Renamed, the new name is written without the filler.
+        let renamed = format!("{kept}2");
+        let got = s.run("rules.edit", &params(rule.id, &renamed, json!({"type": "toContains", "value": words}), junk)).unwrap();
+        assert_eq!(got["sieve"]["text"].as_str(), Some(script(&renamed).as_str()), "{name:?}");
     }
+}
+
+/// A change of a filter goes part by part, as `rules.edit` takes it (#1177): a new name alone
+/// rewrites the filter's settings with that name, its conditions (" YES " and all) and its folder
+/// as the script has them; a new folder alone keeps its name and conditions.
+#[test]
+fn a_change_of_one_part_of_a_filter_keeps_the_others_as_the_script_has_them() {
+    let text = script();
+    let (mut s, account, junk, lists) = session(&text);
+    let spam = rules(&s, account)[0].id;
+    let renamed = written(&run(&mut s, "rules.edit", json!({"id": spam, "name": "Spam mail"})), &text);
+    let settings = find_settings(&renamed, SPAM_ID);
+    assert_eq!(settings.name, "Spam mail");
+    assert_eq!((settings.folder.as_str(), settings.conditions.len()), ("Junk", 2));
+    assert_eq!(settings.conditions[0].value, "YES");
+    // The other filter's bytes as they were.
+    assert!(renamed.contains(&block(LIST_ID, LIST, LIST_SIEVE)));
+    // The folder alone.
+    let moved = written(&run(&mut s, "rules.edit", json!({"id": spam, "actions": [{"type": "moveTo", "value": lists}]})), &text);
+    let settings = find_settings(&moved, SPAM_ID);
+    assert_eq!((settings.name.as_str(), settings.folder.as_str(), settings.conditions.len()), ("Spam", "Mailing-Lists/list", 2));
+    // Nothing that differs: the script's bytes stay as they are.
+    let same = written(&run(&mut s, "rules.edit", json!({"id": spam, "actions": [{"type": "moveTo", "value": junk}]})), &text);
+    assert_eq!(same, text);
+    // A part a filter can't have is refused, whatever else stays.
+    let said = err(&mut s, "rules.edit", json!({"id": spam, "exceptions": [{"type": "subjectContains", "value": "x"}]}));
+    assert_eq!(said, NotWebmail::Condition.said());
+}
+
+/// The settings of filter `id` in `text`, as a host reading it would find them.
+fn find_settings(text: &str, id: &str) -> Settings {
+    let (s, account, ..) = session(text);
+    let e = s.sieve[&account].elsewhere.clone().unwrap();
+    e.blocks.iter().find(|b| b.id == id).and_then(|b| b.settings.clone().ok()).unwrap_or_else(|| panic!("no filter {id} in {text}"))
 }

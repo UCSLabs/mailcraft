@@ -28,6 +28,7 @@ pub mod agent;
 pub mod arrivals;
 pub mod catalog;
 pub mod cmd;
+pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
@@ -66,6 +67,7 @@ mod opening_tests;
 mod openpgp_signature_tests;
 mod picture_fit;
 pub mod print;
+pub mod print_views;
 pub mod private_keys;
 #[cfg(test)]
 #[allow(dead_code)]

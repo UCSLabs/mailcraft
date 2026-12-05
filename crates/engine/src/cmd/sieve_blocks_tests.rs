@@ -218,10 +218,14 @@ fn the_builder_writes_its_rule_alone_in_the_scripts_style() {
     let old = "if header :is \"X-Spam-Flag\" \"YES\" {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
     let new = "if header :is [\"X-Spam-Flag\"] [\"YES\", \"Maybe\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}";
     assert_eq!(after, OWN.replace(old, new));
-    // Renamed: its `# rule:[…]` comment says the new name.
+    // Renamed: its `# rule:[…]` comment says the new name. (Whether it stops isn't named: it stops
+    // as the script says, #1177.)
     let edit = json!({"id": spam, "name": "Junk */ mail", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": lists}], "digest": digest(OWN)});
     let after = written(&run(&mut s, "rules.edit", edit), OWN);
-    assert!(after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" [\"x\"] {\r\n  fileinto \"INBOX/Lists\";\r\n}"), "{after}");
+    assert!(
+        after.contains("# rule:[Junk * / mail]\r\nif header :contains \"subject\" [\"x\"] {\r\n  fileinto \"INBOX/Lists\";\r\n  stop;\r\n}"),
+        "{after}"
+    );
     assert_eq!(after.matches("# rule:[").count(), 2);
     // A desktop alert can't be on the server.
     let edit = json!({"id": spam, "name": "Spam", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": lists}], "alert": true});
@@ -419,4 +423,32 @@ fn require_gains_only_what_the_new_text_needs() {
     assert!(!kept.script.contains("imap4flags"), "{}", kept.script);
     let flagged = super::sieve_blocks::spliced(&s, first, "addflag \"\\\\Flagged\";\r\n", None).unwrap();
     assert!(flagged.script.contains("imap4flags"), "{}", flagged.script);
+}
+
+/// A change of a rule of the owner's script goes part by part, as `rules.edit` takes it (#1177):
+/// a new name alone writes its `# rule:[…]` comment and leaves its `if` byte for byte; a new
+/// condition writes its `if` anew, with the actions the script has, which the change didn't name.
+#[test]
+fn a_change_of_one_part_writes_that_part_and_keeps_the_rest_as_the_script_has_it() {
+    let (mut s, account, lists) = session(OWN);
+    let spam = named(&s, account, "Spam");
+    let digest_read = digest(OWN);
+    // The name alone: the `if` stays as it was, its spacing too.
+    let renamed = written(&run(&mut s, "rules.edit", json!({"id": spam, "name": "Junk mail", "digest": digest_read})), OWN);
+    assert_eq!(renamed, OWN.replace("# rule:[Spam]", "# rule:[Junk mail]"));
+    // A condition alone: its `if` is written anew, filing and stopping as the script says.
+    let worded = written(
+        &run(&mut s, "rules.edit", json!({"id": spam, "conditions": [{"type": "subjectContains", "value": "offer"}], "digest": digest_read})),
+        OWN,
+    );
+    assert!(!worded.contains("X-Spam-Flag"), "{worded}");
+    let at = worded.find("# rule:[Spam]").unwrap();
+    let rest = &worded[at..];
+    assert!(rest.contains("\"subject\"") && rest.contains("offer") && rest.contains("fileinto \"INBOX/Lists\";") && rest.contains("stop;"), "{rest}");
+    // Every other rule's bytes as they were.
+    assert_eq!(worded[..at], OWN[..OWN.find("# rule:[Spam]").unwrap()]);
+    // Nothing named: the script is the same, and the rule too.
+    let same = written(&run(&mut s, "rules.edit", json!({"id": spam, "digest": digest_read})), OWN);
+    assert_eq!(same, OWN);
+    let _ = lists;
 }

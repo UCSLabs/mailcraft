@@ -129,7 +129,7 @@ fn an_answer_for_a_mailbox_that_is_no_longer_open_is_let_go_of() {
     start(&mut s, &mut jobs, a, TasksResult { consent_needed: true, ..Default::default() });
     // The same file opened again: its ids may name other accounts now.
     let mailbox = s.mailbox.clone();
-    s.replace_mailbox(mailbox);
+    s.replace_mailbox(mailbox, None);
     assert!(jobs.stale(&s));
     assert!(jobs.poll(&mut s, Lang::English).is_none());
     assert!(!jobs.busy());

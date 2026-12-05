@@ -911,6 +911,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     "sieve",
     // The words a header condition of a webmail's filter looks for (#2057).
     "words",
+    // A picture's bytes as base64 (`mail.savePicture`), never a name.
+    "data",
     "query",
     "text",
     "html",
@@ -937,6 +939,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "secret",
     "token",
     "clientId",
+    "provider", // GOA provider identifier, checked by account.add.
     "tenant",
     "session",
     "remember",

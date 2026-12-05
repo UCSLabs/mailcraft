@@ -48,7 +48,7 @@ good, without that being allowed, is undone and refused, whichever way it got th
 
 **Files.** An agent never names a file on this computer. A param that does (`path` of
 `file.open`, `file.import`, `file.save`, `file.saveAs`, the `file.export…` commands,
-`mail.saveAttachment`, `compose.attach`, `signature.picture.add`; `ui.screenshot`'s `path`) is
+`mail.saveAttachment`, `mail.savePicture`, `compose.attach`, `signature.picture.add`; `ui.screenshot`'s `path`) is
 refused, and so is the folder `mail.saveAllAttachments` would save into, `--files` or not: without
 it, every file comes back as `data` in `files`. Content goes in as base64 `data` (with `name`), and comes out as `data` when no path is
 given. With `--files DIR`, an agent may name files inside DIR: the server reads and writes them

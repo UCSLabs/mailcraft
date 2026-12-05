@@ -2057,9 +2057,10 @@ impl Builder {
     }
 
     /// Text or a picture outside every cell of a table that only a stray `<tr>` or `<td>` started
-    /// ends that table: it comes after it, not before.
+    /// ends that table: it comes after it, not before. Never under hidden content: closing the
+    /// table there would close what hides it too, and show what it hides.
     fn settle(&mut self) {
-        if self.implied == 0 {
+        if self.implied == 0 || self.hidden > 0 || self.template > 0 {
             return;
         }
         let mut target = None;
@@ -2609,6 +2610,8 @@ impl Builder {
         let source = if self.frames.len() < MAX_TABLE_DEPTH { self.bg_source(tag, &css, true) } else { None };
         // (Decoded when the table is made, if it stays: [`Builder::end_table`].)
         let bg_picture = Self::bg_pending(source, &css);
+        // (A table after a stray cell ends the table that cell started, as text there does.)
+        self.settle();
         let build = TableBuild {
             rows: Vec::new(),
             row_group_start: 0,
@@ -3295,6 +3298,11 @@ impl Builder {
                 bg_picture,
             }),
         };
+        // (A box after a stray cell ends the table that cell started, as text there does: it
+        // comes after that table, not before it.)
+        if boxed {
+            self.settle();
+        }
         if margin_above {
             self.want_space(1);
         }

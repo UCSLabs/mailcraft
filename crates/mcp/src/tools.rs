@@ -252,6 +252,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "name",
     "path",
     "file",
+    // A picture's address in a message (`mail.savePicture`'s `cid:`).
+    "src",
     "remote",
     "parent",
     "gone",

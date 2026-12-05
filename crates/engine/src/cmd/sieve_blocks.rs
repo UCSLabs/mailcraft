@@ -33,7 +33,7 @@
 use std::ops::Range;
 
 use mailcraft_i18n::Arg;
-use mailcraft_model::{Id, Keep, Rule};
+use mailcraft_model::{Id, Keep, Rule, RulePart};
 use serde_json::{Value, json};
 
 use super::rules_sieve::ForCheck;
@@ -338,7 +338,9 @@ pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, Rule, String),
     if p::opt_bool(v, "server")? == Some(false) {
         return Err(fail("A rule of your own Sieve script is kept in that script on the server."));
     }
-    let parts = super::rules::rule_parts(s, v)?;
+    // Part by part, as `rules.edit` takes a change (#1177): what it leaves of the rule is as the
+    // script has it.
+    let (parts, changed) = super::rules::edited_parts(s, &f.rule, v)?;
     if parts.alert {
         return Err(fail("A rule kept on the server can't show a desktop alert."));
     }
@@ -359,10 +361,17 @@ pub(crate) fn edited(s: &Session, v: &Value) -> Result<(Id, Rule, Rule, String),
     let command = f.span.command_at.clone();
     let source = text.get(command.clone()).ok_or_else(|| fail(OWN_CHANGED))?;
     let nl = line_end(text);
-    let (sieve, needs) = super::sieve_rules::rule_sieve(&s.mailbox, &new, account, true, &indent_of(source), nl)
-        .map_err(|why| failed!("This rule can't be written in your Sieve script: {why}.", why = Arg::words(why.said())))?;
-    // The command first (it is after the comment naming it), then the name.
-    let mut out = splice(text, &command, &sieve).ok_or_else(|| fail(OWN_CHANGED))?;
+    // Its `if` holds its conditions, exceptions and actions together: written anew when one of
+    // them changes (what the change leaves is as the script says it, the builder showing it whole,
+    // [`super::sieve_elsewhere::same_meaning`]); else its bytes stay as they are.
+    let (mut out, needs) = if changed.iter().any(|p| *p != RulePart::Name) {
+        let (sieve, needs) = super::sieve_rules::rule_sieve(&s.mailbox, &new, account, true, &indent_of(source), nl)
+            .map_err(|why| failed!("This rule can't be written in your Sieve script: {why}.", why = Arg::words(why.said())))?;
+        // The command first (it is after the comment naming it), then the name.
+        (splice(text, &command, &sieve).ok_or_else(|| fail(OWN_CHANGED))?, needs)
+    } else {
+        (text.clone(), Vec::new())
+    };
     let named = comment_name(&new.name);
     if new.name != f.rule.name && !named.is_empty() {
         let comment = format!("# rule:[{named}]");
