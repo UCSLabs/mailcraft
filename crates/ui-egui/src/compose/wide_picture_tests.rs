@@ -45,7 +45,17 @@ fn laid_counted(ctx: &egui::Context, paragraph: &Paragraph, pictures: &[Picture]
     let mut layout = Layout::default();
     let mut out = None;
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        out = Some(layout.lay(ui.ctx(), paragraph, 0, false, pictures, &Tokens::light(), width, &mut crate::fonts::Chooser::new(ui.ctx())))
+        out = Some(layout.lay(
+            ui.ctx(),
+            paragraph,
+            0,
+            false,
+            &mailcraft_model::rich::Style::default(),
+            pictures,
+            &Tokens::light(),
+            width,
+            &mut crate::fonts::Chooser::new(ui.ctx()),
+        ))
     })
     .textures_delta
     .clear();
@@ -213,9 +223,18 @@ fn a_picture_in_a_list_item_fits_the_room_after_its_indent() {
 
 /// The body's layout, kept between frames, synchronised with `paragraphs` at `width`.
 fn synced(ctx: &egui::Context, layout: &mut Layout, paragraphs: &[Paragraph], pictures: &[Picture], width: f32) {
-    let key = LayoutKey { width: width as u32, dark: false, scale: 1f32.to_bits(), plain: false, pictures: pictures_key(pictures), fonts: 0 };
+    let key = LayoutKey {
+        width: width as u32,
+        dark: false,
+        scale: 1f32.to_bits(),
+        contrast: false,
+        plain: false,
+        plain_font: 0,
+        pictures: pictures_key(pictures),
+        fonts: 0,
+    };
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        layout.sync(ui.ctx(), paragraphs, pictures, key, &Tokens::light(), width);
+        layout.sync(ui.ctx(), paragraphs, pictures, key, &mailcraft_model::rich::Style::default(), &Tokens::light(), width);
     })
     .textures_delta
     .clear();
@@ -472,4 +491,41 @@ fn many_pictures_among_words_laid_out_all_at_once_are_drawn_inside_and_over_noth
     }
     // (The pictures left were marked all at once in most of them.)
     assert!(at_once >= 50, "{at_once}");
+}
+
+/// High contrast holds a plain-text message's colour to the starker rule, so a draft already laid
+/// out is laid out again when it is switched on, rather than kept in the colour it was laid out
+/// in (#1549).
+#[test]
+fn a_plain_text_draft_is_laid_out_again_when_high_contrast_is_switched_on() {
+    let ctx = ctx();
+    let paragraphs = [para(vec![Run::plain("Written plain")])];
+    let none: [Picture; 0] = [];
+    let plain = Style { color: Some("#556677".to_string()), ..Style::default() };
+    let key = |contrast: bool| LayoutKey {
+        width: 400,
+        dark: false,
+        scale: 1f32.to_bits(),
+        contrast,
+        plain: true,
+        plain_font: plain_font_key(&plain),
+        pictures: 0,
+        fonts: 0,
+    };
+    let sync = |layout: &mut Layout, t: &Tokens, contrast: bool| {
+        let mut laid = false;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            laid = layout.sync(ui.ctx(), &paragraphs, &none, key(contrast), &plain, t, 400.0);
+        })
+        .textures_delta
+        .clear();
+        laid
+    };
+    let calm = Tokens::light();
+    let stark = crate::theme::Tokens::build_choice(false, crate::theme::Accent::default(), None, true);
+    assert!(stark.high_contrast, "the look asked for is the high-contrast one");
+    let mut layout = Layout::default();
+    assert!(sync(&mut layout, &calm, false), "laid out to begin with");
+    assert!(!sync(&mut layout, &calm, false), "kept when nothing changed");
+    assert!(sync(&mut layout, &stark, true), "laid out again when high contrast comes on");
 }
