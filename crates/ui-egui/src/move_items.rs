@@ -12,8 +12,9 @@
 //! `mail.copy` with the folder chosen, for the messages selected then, as the ribbon's Move menu
 //! runs them (`MailApp::run`: what the window says after a move is said here too). The folders
 //! are listed as they were when the dialog opened, as Outlook opens them: only the folders on the way to
-//! the folder in view are open, so that one is in view; a search looks through all
-//! of them, and only the rows in view are drawn.
+//! the folder in view are open, so that one is in view (scrolled to, though a move can't go
+//! there); a search looks through all of them, and only the rows in view are drawn. OK waits until
+//! the search has looked through every folder, so that it never takes one the search will hide.
 //!
 //! The dialog moves the selection and nothing else: it takes no ids, so that whoever opens it (an
 //! agent may, through `ui.dialog`) can't have the owner move messages they didn't select.
@@ -98,7 +99,14 @@ impl MoveItems {
         self.tree.mark(folder);
     }
 
-    /// The command OK runs with the folder marked; `None` while none is.
+    /// The folder tree, for tests.
+    #[cfg(test)]
+    pub(crate) fn tree(&mut self) -> &mut FolderTree {
+        &mut self.tree
+    }
+
+    /// The command OK runs with the folder marked; `None` while none is, and while a search is
+    /// still looking through the folders (the folder marked may be one it will hide).
     pub fn command(&self) -> Option<(&'static str, Value)> {
         let folder = self.tree.marked()?;
         Some((if self.copy { "mail.copy" } else { "mail.move" }, json!({"folder": folder})))
@@ -124,7 +132,7 @@ impl MoveItems {
         if !self.error.is_empty() {
             ui.label(egui::RichText::new(self.error.as_str()).color(t.red));
         }
-        let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"), self.tree.marked().is_some());
+        let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"), self.command().is_some());
         if cancel {
             return Outcome::Close;
         }

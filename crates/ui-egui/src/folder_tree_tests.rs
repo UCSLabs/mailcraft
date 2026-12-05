@@ -156,3 +156,124 @@ fn thousands_of_folders_are_searched_a_few_thousand_a_frame() {
     assert_eq!(tree.marked(), Some(last));
     assert_eq!(tree.shown_folders().len(), 2, "the match and the folder above it");
 }
+
+/// A search that marks a folder inside a closed folder, then cleared: the folders above the one
+/// it marked are opened, so that it stays shown and marked; the other folders stay closed.
+#[test]
+fn clearing_a_search_opens_the_way_to_the_folder_it_marked() {
+    let t = tree();
+    let mut tree = folder_tree(&t, Opened::Down(None), None, &[]);
+    assert!(!tree.shown_folders().contains(&t.harbour), "Projects opens closed");
+    search(&mut tree, "harbour");
+    assert_eq!(tree.marked(), Some(t.harbour));
+    search(&mut tree, "");
+    let seen = tree.shown_folders();
+    assert!(seen.contains(&t.projects) && seen.contains(&t.harbour), "the way to the folder marked is open: {seen:?}");
+    assert!(!seen.contains(&t.agard), "a folder not on that way stays closed");
+    assert_eq!(tree.marked(), Some(t.harbour), "the folder marked stays marked");
+}
+
+/// The keyboard goes to a folder that can't be chosen (Move Items' folder in view), so that Right
+/// opens it and Left closes it, but that folder is never the one chosen.
+#[test]
+fn the_keyboard_opens_a_folder_that_can_t_be_chosen() {
+    let t = tree();
+    let mut tree = folder_tree(&t, Opened::Down(None), None, &[t.clients]);
+    // (Down through the account's own folders to Clients.)
+    let mut steps = 0;
+    while tree.cursor() != Some(t.clients) {
+        tree.press(egui::Key::ArrowDown);
+        steps += 1;
+        assert!(steps < 20, "Down reaches Clients, though it can't be chosen");
+    }
+    assert_eq!(tree.marked(), None, "it isn't the folder chosen");
+    tree.press(egui::Key::ArrowRight);
+    assert!(tree.shown_folders().contains(&t.agard), "Right opens it");
+    tree.press(egui::Key::ArrowDown);
+    // (Its first subfolder as listed: Other, which sorts before Ågård Bygg.)
+    assert_eq!((tree.cursor(), tree.marked()), (Some(t.other), Some(t.other)), "the folder under it can be chosen");
+    tree.press(egui::Key::ArrowLeft);
+    assert_eq!((tree.cursor(), tree.marked()), (Some(t.clients), None), "Left goes up to the folder above, not chosen");
+    tree.press(egui::Key::ArrowLeft);
+    assert!(!tree.shown_folders().contains(&t.agard), "Left closes it");
+    assert!(!tree.mark(t.clients), "a click doesn't mark it");
+}
+
+/// Ten thousand folders: a hundred years of a hundred cases. The first year and the last case.
+fn bulk() -> (Mailbox, Id, Id) {
+    let mut mb = Mailbox::with_local_account("", "");
+    let account = mb.accounts[0].id;
+    let (mut first_parent, mut last) = (0, 0);
+    for p in 0..100 {
+        let parent = mb.add_folder(account, None, &format!("Year {p:03}")).unwrap();
+        if p == 0 {
+            first_parent = parent;
+        }
+        for i in 0..100 {
+            last = mb.add_folder(account, Some(parent), &format!("Case{p:03}x{i:03}")).unwrap();
+        }
+    }
+    (mb, first_parent, last)
+}
+
+fn bulk_tree(mb: &Mailbox, opened: Opened, marked: Option<Id>, fixed: &[Id]) -> FolderTree {
+    let (rows, _) = crate::ribbon::account_folder_rows(mb, mb.accounts.iter().collect());
+    FolderTree::new(rows, opened, marked, fixed.iter().copied().collect())
+}
+
+/// While a search is still looking through the folders (a few thousand a frame), nothing is
+/// chosen, not even the folder marked before it, which it may hide: OK and Enter wait for it.
+#[test]
+fn nothing_is_chosen_while_a_search_is_looking() {
+    let (mb, first_parent, last) = bulk();
+    let mut tree = bulk_tree(&mb, Opened::Down(None), Some(first_parent), &[]);
+    assert_eq!(tree.marked(), Some(first_parent));
+    tree.search("CASE099X099");
+    assert!(tree.scan(), "more to look through after a frame");
+    assert!(!tree.searched());
+    assert_eq!(tree.marked(), None, "a folder the search will hide isn't chosen meanwhile");
+    while tree.scan() {}
+    assert_eq!(tree.marked(), Some(last), "the search done, its match is chosen");
+}
+
+/// The tree drawn in a dialog, which spaces its lines 8 apart: whether the folder named `name`
+/// is drawn in the list's view (the list is 320 high, under the search box), after a few frames.
+fn drawn_in_view(tree: FolderTree, name: &str) -> bool {
+    use egui_kittest::kittest::Queryable as _;
+    let mut harness =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(600.0, 700.0)).build_ui_state(
+            |ui, tree: &mut FolderTree| {
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                tree.ui(ui, &crate::theme::Tokens::light(), 320.0, false);
+            },
+            tree,
+        );
+    harness.run_steps(3);
+    let found =
+        harness.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::ListBoxOption).label_contains(name)).next().map(|n| n.rect());
+    found.is_some_and(|r| r.min.y >= 0.0 && r.max.y <= 400.0)
+}
+
+/// A folder marked far down a long list is scrolled to and drawn: the list places its rows as
+/// far apart as scrolling to one counts them, whatever spacing the dialog has.
+#[test]
+fn a_folder_marked_far_down_is_drawn_in_view() {
+    let (mb, _, last) = bulk();
+    let tree = bulk_tree(&mb, Opened::All, Some(last), &[]);
+    assert!(drawn_in_view(tree, "Case099x099"), "the folder marked, the last of ten thousand, is in view");
+    let middle = mb.folders.iter().find(|f| f.name == "Case050x050").unwrap().id;
+    let tree = bulk_tree(&mb, Opened::All, Some(middle), &[]);
+    assert!(drawn_in_view(tree, "Case050x050"), "a folder in the middle is in view");
+}
+
+/// The tree opens scrolled to the folder it opens the way to (Move Items' folder in view), also
+/// when nothing is marked and that folder can't be chosen; it stays unchosen.
+#[test]
+fn it_opens_scrolled_to_the_folder_it_opens_the_way_to() {
+    let (mb, _, last) = bulk();
+    let tree = bulk_tree(&mb, Opened::All, None, &[last]);
+    assert!(!drawn_in_view(tree, "Case099x099"), "with nothing to scroll to, the end of the list isn't in view");
+    let tree = bulk_tree(&mb, Opened::Down(Some(last)), None, &[last]);
+    assert_eq!(tree.marked(), None);
+    assert!(drawn_in_view(tree, "Case099x099"), "the folder in view is scrolled to");
+}

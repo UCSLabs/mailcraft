@@ -403,3 +403,27 @@ fn the_folder_in_view_is_shown_with_the_folders_above_it_open() {
     assert!(seen.contains(&clients) && seen.contains(&agard) && seen.contains(&invoices), "the way to the folder in view is open: {seen:?}");
     assert_eq!(d.marked(), None, "the folder in view is shown, not marked for a move");
 }
+
+/// While a search is still looking through thousands of folders, OK runs nothing: the folder
+/// marked before it may be one it hides. Once it has looked everywhere, its match is what OK takes.
+#[test]
+fn ok_waits_for_the_search_to_look_everywhere() {
+    let mut harness = window();
+    let (id, _, archive) = selected(&mut harness);
+    let app = harness.state_mut();
+    let account = app.session.mailbox.message(id).unwrap().account;
+    let parent = app.session.mailbox.add_folder(account, None, "Bulk").unwrap();
+    let mut last = 0;
+    for i in 0..5_100 {
+        last = app.session.mailbox.add_folder(account, Some(parent), &format!("Bulk {i:04}")).unwrap();
+    }
+    let mut d = crate::move_items::MoveItems::open(harness.state(), false).unwrap();
+    d.tree().set_open(parent, true);
+    d.mark(archive);
+    assert_eq!(d.command().map(|(c, p)| (c, p["folder"].as_u64())), Some(("mail.move", Some(archive))));
+    d.tree().search("bulk 5099");
+    assert!(d.tree().scan(), "the search isn't done after a frame");
+    assert_eq!(d.command(), None, "nothing to run while the search is looking");
+    while d.tree().scan() {}
+    assert_eq!(d.command().map(|(c, p)| (c, p["folder"].as_u64())), Some(("mail.move", Some(last))));
+}

@@ -6,6 +6,9 @@
 //! tree to the folders whose place or account matches, case and accents aside, with the folders
 //! above each match still shown so that it is seen where it is. The arrow keys move the mark among
 //! the folders shown, Enter and a double click choose; the dialog around it has OK and Cancel.
+//! The keyboard can go to a folder that can't be chosen (Move Items' folder in view), so as to open
+//! or close it, but that folder is never the one chosen, and nothing is chosen while a search is
+//! still looking.
 //!
 //! Made for mailboxes of thousands of folders: only the rows in view are drawn, and a search
 //! looks through at most [`SCAN_PER_FRAME`] folders a frame, going on in the next frames until it
@@ -25,6 +28,10 @@ const QUERY_MAX: usize = 120;
 pub(crate) const SCAN_PER_FRAME: usize = 4_000;
 /// A row's height.
 const ROW: f32 = 26.0;
+/// The space between two rows.
+const GAP: f32 = 1.0;
+/// From one row to the next: what the list is drawn with and what scrolling to a row counts.
+pub(crate) const PITCH: f32 = ROW + GAP;
 /// How far a level of the tree is set in.
 const INDENT: f32 = 16.0;
 /// The deepest level set in further; deeper ones are drawn at that depth.
@@ -71,12 +78,18 @@ pub(crate) struct FolderTree {
     scanned: usize,
     /// A search marks its first match once it has looked through every folder.
     mark_first: bool,
+    /// The folder the keyboard is on. It may be one of `fixed` (to open or close it), but then it
+    /// isn't the folder chosen: [`FolderTree::marked`] is.
     marked: Option<Id>,
     /// The lines shown, made again when the tree or the search changes.
     lines: Vec<Line>,
     stale: bool,
-    /// Scroll to the marked folder at the next frame (it was marked by a key, or the tree opened).
+    /// Scroll to the folder the keyboard is on at the next frame (it went there, or the tree opened).
     reveal: bool,
+    /// Where the tree opens scrolled to when no folder is marked: the folder [`Opened::Down`]
+    /// opens the way to (Move Items' folder in view), which needn't be one that can be chosen.
+    /// Only at the first frame.
+    aim: Option<Id>,
     /// The list's scroll offset and height at the last frame.
     view: (f32, f32),
     /// More than one mailbox's folders: each tree has its account's name above it.
@@ -87,7 +100,8 @@ pub(crate) struct FolderTree {
 
 impl FolderTree {
     /// A tree of `rows` (in tree order, as [`crate::ribbon::folder_rows`] makes them), `opened`
-    /// so, with `marked` marked. The folders of `fixed` are shown and can't be chosen.
+    /// so, with the keyboard on `marked` and that folder scrolled to. The folders of `fixed` are
+    /// shown and can't be chosen: one of them given as `marked` is only where the keyboard starts.
     pub(crate) fn new(rows: Vec<FolderRow>, opened: Opened, marked: Option<Id>, fixed: HashSet<Id>) -> FolderTree {
         let n = rows.len();
         // (A row's parent is the nearest row above it one level up; a heading starts afresh.)
@@ -112,19 +126,17 @@ impl FolderTree {
             Opened::All => rows.iter().enumerate().filter(|(i, _)| kids.get(*i).copied().unwrap_or(false)).map(|(_, r)| r.id).collect(),
             Opened::Down(to) => {
                 let mut open = HashSet::new();
-                let mut at = to.and_then(|id| rows.iter().position(|r| r.id == id)).and_then(|i| parent.get(i).copied().flatten());
-                // (Each step goes up a row, so this ends; bounded all the same.)
-                for _ in 0..n {
-                    let Some(i) = at else { break };
-                    if let Some(r) = rows.get(i) {
-                        open.insert(r.id);
-                    }
-                    at = parent.get(i).copied().flatten();
+                if let Some(i) = to.and_then(|id| rows.iter().position(|r| r.id == id)) {
+                    open_above(&rows, &parent, i, &mut open);
                 }
                 open
             }
         };
-        let marked = marked.filter(|m| rows.iter().any(|r| r.id == *m) && !fixed.contains(m));
+        let marked = marked.filter(|m| rows.iter().any(|r| r.id == *m));
+        let aim = match opened {
+            Opened::Down(to) => to.filter(|t| rows.iter().any(|r| r.id == *t)),
+            Opened::All => None,
+        };
         FolderTree {
             hit: vec![false; n],
             shown: vec![false; n],
@@ -141,7 +153,8 @@ impl FolderTree {
             marked,
             lines: Vec::new(),
             stale: true,
-            reveal: marked.is_some(),
+            reveal: marked.is_some() || aim.is_some(),
+            aim,
             view: (0.0, 0.0),
             several,
             focus: true,
@@ -161,9 +174,24 @@ impl FolderTree {
         self.lines.iter().filter_map(|l| if let Line::Folder(i) = l { self.rows.get(*i).map(|r| r.id) } else { None }).collect()
     }
 
-    /// The folder marked now.
+    /// The folder chosen now, what OK and Enter take: the folder marked, once the search has
+    /// looked through every folder (until then a folder it will hide may still be marked), and
+    /// never one that can't be chosen.
     pub(crate) fn marked(&self) -> Option<Id> {
+        self.marked.filter(|m| self.searched() && !self.fixed.contains(m))
+    }
+
+    /// The folder the keyboard is on, which may be one that can't be chosen, for tests.
+    #[cfg(test)]
+    pub(crate) fn cursor(&self) -> Option<Id> {
         self.marked
+    }
+
+    /// Presses `key` with the search box not taking it, as in the list, for tests.
+    #[cfg(test)]
+    pub(crate) fn press(&mut self, key: Key) {
+        self.refresh();
+        self.keys(key == Key::ArrowDown, key == Key::ArrowUp, key == Key::ArrowRight, key == Key::ArrowLeft, false);
     }
 
     /// Marks `folder`, as a click on its row does; one that isn't shown or can't be chosen isn't.
@@ -219,7 +247,11 @@ impl FolderTree {
         self.scanned = 0;
         self.mark_first = !self.wanted.is_empty();
         if self.wanted.is_empty() {
-            // (The search cleared: the folder marked stays, in view.)
+            // (The search cleared: the folder marked stays, in view, so the folders above it are
+            // opened; the others stay as they were.)
+            if let Some(i) = self.marked.and_then(|m| self.rows.iter().position(|r| r.id == m)) {
+                open_above(&self.rows, &self.parent, i, &mut self.open);
+            }
             self.reveal = self.marked.is_some();
         }
         self.stale = true;
@@ -326,64 +358,21 @@ impl FolderTree {
         }
         self.refresh();
         let searching = !self.wanted.is_empty();
-        let choosable: Vec<usize> = self
-            .lines
-            .iter()
-            .filter_map(|l| if let Line::Folder(i) = l { Some(*i) } else { None })
-            .filter(|i| self.rows.get(*i).is_some_and(|r| !self.fixed.contains(&r.id)))
-            .collect();
-        let at = self.marked.and_then(|m| choosable.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == m)));
         let (down, up, right, left) =
             ui.input(|i| (i.key_pressed(Key::ArrowDown), i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowRight), i.key_pressed(Key::ArrowLeft)));
-        if (down || up) && !choosable.is_empty() {
-            let last = choosable.len() - 1;
-            let next = match (at, down) {
-                (None, true) => 0,
-                (None, false) => last,
-                (Some(i), true) => {
-                    if i >= last {
-                        0
-                    } else {
-                        i + 1
-                    }
-                }
-                (Some(i), false) => i.checked_sub(1).unwrap_or(last),
-            };
-            self.marked = choosable.get(next).and_then(|i| self.rows.get(*i)).map(|r| r.id);
-            self.reveal = true;
-        }
-        // Right opens the marked folder, Left closes it or goes up to the folder above, as in a
-        // tree; not while the search box takes them to move in its text, nor while searching.
-        if (right || left)
-            && !searching
-            && (!typing || self.query.is_empty())
-            && let Some(i) = self.marked.and_then(|m| self.rows.iter().position(|r| r.id == m))
-            && let Some(id) = self.rows.get(i).map(|r| r.id)
-        {
-            let has_kids = self.kids.get(i).copied().unwrap_or(false);
-            if right && has_kids {
-                self.set_open(id, true);
-            } else if left && has_kids && self.open.contains(&id) {
-                self.set_open(id, false);
-            } else if left
-                && let Some(p) = self.parent.get(i).copied().flatten().and_then(|p| self.rows.get(p))
-                && !self.fixed.contains(&p.id)
-            {
-                self.marked = Some(p.id);
-                self.reveal = true;
-            }
-            self.refresh();
+        if down || up || right || left {
+            self.keys(down, up, right, left, typing);
         }
         let mut chosen = None;
         let mut toggle = None;
         let lines = self.lines.len();
         let mut area = egui::ScrollArea::vertical().id_salt("folder_tree").max_height(height).auto_shrink([false, true]);
+        let aim = self.aim.take();
         if std::mem::take(&mut self.reveal)
-            && let Some(m) = self.marked
+            && let Some(m) = self.marked.or(aim)
             && let Some(at) = self.lines.iter().position(|l| matches!(l, Line::Folder(i) if self.rows.get(*i).is_some_and(|r| r.id == m)))
         {
-            let spacing = 1.0;
-            let y = at as f32 * (ROW + spacing);
+            let y = at as f32 * PITCH;
             let (offset, seen) = self.view;
             let seen = if seen > 0.0 { seen } else { height };
             let to = if y < offset {
@@ -395,93 +384,160 @@ impl FolderTree {
             };
             area = area.vertical_scroll_offset(to.max(0.0));
         }
-        let out = area.show_rows(ui, ROW, lines, |ui, range| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-            for line in range.filter_map(|n| self.lines.get(n).copied()) {
-                match line {
-                    Line::Heading(h) => {
-                        let Some(heading) = self.rows.get(h).and_then(|r| r.heading.clone()) else { continue };
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &heading));
-                        crate::theme::paint_clipped(
-                            ui.painter(),
-                            pos2(r.min.x + 10.0, r.center().y),
-                            (r.max.x - r.min.x - 20.0).max(40.0),
-                            &heading,
-                            crate::theme::bold(12.0),
-                            t.text_dim,
-                        );
-                    }
-                    Line::Folder(i) => {
-                        let Some(row) = self.rows.get(i) else { continue };
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                        let can = !self.fixed.contains(&row.id);
-                        let marked = self.marked == Some(row.id);
-                        let has_kids = self.kids.get(i).copied().unwrap_or(false);
-                        // (Shown open while searching: the matches under it are.)
-                        let is_open = searching || self.open.contains(&row.id);
-                        // (Its name, its account when there are several, whether it is marked and
-                        // whether it can be, for a screen reader.)
-                        let said = if self.several { format!("{} - {}", row.path, row.account) } else { row.path.clone() };
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListBoxOption, can, &said));
-                        ui.ctx().accesskit_node_builder(resp.id, |node| {
-                            node.set_selected(marked);
-                            if has_kids {
-                                node.set_expanded(is_open);
+        // (The rows' spacing is set before the list, which reads it to place the rows in view, so
+        // that they are drawn, and scrolled to, a `PITCH` apart whatever the dialog's spacing.)
+        let out = ui
+            .scope(|ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, GAP);
+                area.show_rows(ui, ROW, lines, |ui, range| {
+                    for line in range.filter_map(|n| self.lines.get(n).copied()) {
+                        match line {
+                            Line::Heading(h) => {
+                                let Some(heading) = self.rows.get(h).and_then(|r| r.heading.clone()) else { continue };
+                                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+                                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &heading));
+                                crate::theme::paint_clipped(
+                                    ui.painter(),
+                                    pos2(r.min.x + 10.0, r.center().y),
+                                    (r.max.x - r.min.x - 20.0).max(40.0),
+                                    &heading,
+                                    crate::theme::bold(12.0),
+                                    t.text_dim,
+                                );
                             }
-                        });
-                        if marked {
-                            ui.painter().rect_filled(r, 4.0, t.selection);
-                        } else if can && resp.hovered() {
-                            ui.painter().rect_filled(r, 4.0, t.hover);
-                        }
-                        let x = r.min.x + 6.0 + INDENT * row.depth.min(DEEPEST) as f32;
-                        // The arrow that opens or closes it, drawn.
-                        let arrow = egui::Rect::from_min_size(pos2(x, r.min.y), vec2(INDENT, ROW));
-                        if has_kids {
-                            let c = arrow.center();
-                            let ink = if searching { t.text_disabled } else { t.text_dim };
-                            let points = if is_open {
-                                vec![pos2(c.x - 4.0, c.y - 2.0), pos2(c.x + 4.0, c.y - 2.0), pos2(c.x, c.y + 3.0)]
-                            } else {
-                                vec![pos2(c.x - 2.0, c.y - 4.0), pos2(c.x + 3.0, c.y), pos2(c.x - 2.0, c.y + 4.0)]
-                            };
-                            ui.painter().add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
-                        }
-                        let text_x = arrow.max.x + 4.0;
-                        let ink = if can { t.text } else { t.text_disabled };
-                        crate::theme::paint_clipped(
-                            ui.painter(),
-                            pos2(text_x, r.center().y),
-                            (r.max.x - text_x - 10.0).max(40.0),
-                            &row.name,
-                            regular(13.0),
-                            ink,
-                        );
-                        let on_arrow = resp.interact_pointer_pos().is_some_and(|p| arrow.contains(p));
-                        if has_kids && !searching && resp.clicked() && on_arrow {
-                            toggle = Some((row.id, !is_open));
-                        } else if can && resp.double_clicked() {
-                            self.marked = Some(row.id);
-                            chosen = Some(row.id);
-                        } else if can && resp.clicked() {
-                            self.marked = Some(row.id);
+                            Line::Folder(i) => {
+                                let Some(row) = self.rows.get(i) else { continue };
+                                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                                let can = !self.fixed.contains(&row.id);
+                                let marked = self.marked == Some(row.id);
+                                let has_kids = self.kids.get(i).copied().unwrap_or(false);
+                                // (Shown open while searching: the matches under it are.)
+                                let is_open = searching || self.open.contains(&row.id);
+                                // (Its name, its account when there are several, whether it is marked and
+                                // whether it can be, for a screen reader.)
+                                let said = if self.several { format!("{} - {}", row.path, row.account) } else { row.path.clone() };
+                                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListBoxOption, can, &said));
+                                ui.ctx().accesskit_node_builder(resp.id, |node| {
+                                    node.set_selected(marked && can);
+                                    if has_kids {
+                                        node.set_expanded(is_open);
+                                    }
+                                });
+                                if marked && can {
+                                    ui.painter().rect_filled(r, 4.0, t.selection);
+                                } else if marked {
+                                    // (The keyboard is on a folder that can't be chosen: outlined, not filled.)
+                                    ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, t.selection_edge), egui::StrokeKind::Inside);
+                                } else if can && resp.hovered() {
+                                    ui.painter().rect_filled(r, 4.0, t.hover);
+                                }
+                                let x = r.min.x + 6.0 + INDENT * row.depth.min(DEEPEST) as f32;
+                                // The arrow that opens or closes it, drawn.
+                                let arrow = egui::Rect::from_min_size(pos2(x, r.min.y), vec2(INDENT, ROW));
+                                if has_kids {
+                                    let c = arrow.center();
+                                    let ink = if searching { t.text_disabled } else { t.text_dim };
+                                    let points = if is_open {
+                                        vec![pos2(c.x - 4.0, c.y - 2.0), pos2(c.x + 4.0, c.y - 2.0), pos2(c.x, c.y + 3.0)]
+                                    } else {
+                                        vec![pos2(c.x - 2.0, c.y - 4.0), pos2(c.x + 3.0, c.y), pos2(c.x - 2.0, c.y + 4.0)]
+                                    };
+                                    ui.painter().add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
+                                }
+                                let text_x = arrow.max.x + 4.0;
+                                let ink = if can { t.text } else { t.text_disabled };
+                                crate::theme::paint_clipped(
+                                    ui.painter(),
+                                    pos2(text_x, r.center().y),
+                                    (r.max.x - text_x - 10.0).max(40.0),
+                                    &row.name,
+                                    regular(13.0),
+                                    ink,
+                                );
+                                let on_arrow = resp.interact_pointer_pos().is_some_and(|p| arrow.contains(p));
+                                if has_kids && !searching && resp.clicked() && on_arrow {
+                                    toggle = Some((row.id, !is_open));
+                                } else if can && resp.double_clicked() {
+                                    self.marked = Some(row.id);
+                                    chosen = Some(row.id);
+                                } else if can && resp.clicked() {
+                                    self.marked = Some(row.id);
+                                }
+                            }
                         }
                     }
-                }
-            }
-            if lines == 0 {
-                let said = if self.searched() { tl!("No folders match") } else { tl!("Searching…") };
-                ui.label(egui::RichText::new(said).color(t.text_dim));
-            }
-        });
+                    if lines == 0 {
+                        let said = if self.searched() { tl!("No folders match") } else { tl!("Searching…") };
+                        ui.label(egui::RichText::new(said).color(t.text_dim));
+                    }
+                })
+            })
+            .inner;
         self.view = (out.state.clamped_offset().y, out.inner_rect.height());
         if let Some((id, open)) = toggle {
             self.set_open(id, open);
         }
-        if chosen.is_none() && enter && self.searched() {
-            chosen = self.marked;
+        if chosen.is_none() && enter {
+            chosen = self.marked();
         }
         chosen
+    }
+
+    /// The arrow keys: Down and Up go to the next or the folder before among those shown (also to
+    /// one that can't be chosen, so as to open or close it); Right opens the folder the keyboard is
+    /// on, Left closes it or goes up to the folder above, as in a tree, not while the search box
+    /// takes them to move in its text (`typing` with text in it), nor while searching.
+    fn keys(&mut self, down: bool, up: bool, right: bool, left: bool, typing: bool) {
+        let searching = !self.wanted.is_empty();
+        if down || up {
+            let shown: Vec<usize> = self.lines.iter().filter_map(|l| if let Line::Folder(i) = l { Some(*i) } else { None }).collect();
+            if let Some(last) = shown.len().checked_sub(1) {
+                let at = self.marked.and_then(|m| shown.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == m)));
+                let next = match (at, down) {
+                    (None, true) => 0,
+                    (None, false) => last,
+                    (Some(i), true) => {
+                        if i >= last {
+                            0
+                        } else {
+                            i.saturating_add(1)
+                        }
+                    }
+                    (Some(i), false) => i.checked_sub(1).unwrap_or(last),
+                };
+                self.marked = shown.get(next).and_then(|i| self.rows.get(*i)).map(|r| r.id);
+                self.reveal = true;
+            }
+        }
+        if (right || left)
+            && !searching
+            && (!typing || self.query.is_empty())
+            && let Some(i) = self.marked.and_then(|m| self.rows.iter().position(|r| r.id == m))
+            && let Some(id) = self.rows.get(i).map(|r| r.id)
+        {
+            let has_kids = self.kids.get(i).copied().unwrap_or(false);
+            if right && has_kids {
+                self.set_open(id, true);
+            } else if left && has_kids && self.open.contains(&id) {
+                self.set_open(id, false);
+            } else if left && let Some(p) = self.parent.get(i).copied().flatten().and_then(|p| self.rows.get(p)) {
+                self.marked = Some(p.id);
+                self.reveal = true;
+            }
+            self.refresh();
+        }
+    }
+}
+
+/// Opens the folders above row `i` (not `i` itself), so that it is shown.
+fn open_above(rows: &[FolderRow], parent: &[Option<usize>], i: usize, open: &mut HashSet<Id>) {
+    let mut at = parent.get(i).copied().flatten();
+    // (Each step goes up a row, so this ends; bounded all the same.)
+    for _ in 0..rows.len() {
+        let Some(i) = at else { break };
+        if let Some(r) = rows.get(i) {
+            open.insert(r.id);
+        }
+        at = parent.get(i).copied().flatten();
     }
 }
