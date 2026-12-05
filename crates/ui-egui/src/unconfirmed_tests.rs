@@ -317,6 +317,10 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         outgoing_without_sign_in: _,
         signature: _,
         reply_signature: _,
+        // A font of its own: a face, a size and a colour, sent with nothing else and to nowhere.
+        new_font: _,
+        reply_font: _,
+        plain_font: _,
         // Tokens go only to the provider's own fixed hosts, and to the mail servers above.
         oauth: _,
         // GNOME keeps the credentials, and says where they go: the account names the GNOME one.
