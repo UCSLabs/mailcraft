@@ -430,7 +430,7 @@ impl Tokens {
             self.flagged_row = hex(0x3E282D);
             self.overdue = hex(0xFFB3B3);
             self.off_hours = hex(0x101011);
-            self.find_highlight = Color32::from_rgba_unmultiplied(0xE0, 0xBC, 0x00, 0xA0);
+            self.find_highlight = hex(0xE0BC00);
             self.red = hex(0xFF8A8A);
             self.green = hex(0x7FE0A8);
             self.orange = hex(0xFFB870);

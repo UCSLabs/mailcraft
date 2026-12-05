@@ -258,14 +258,21 @@ fn what_a_search_found_is_marked_in_the_results_on_the_server() {
 
 #[test]
 fn matches_on_dark_server_rows_have_readable_ink() {
+    check_dark_server_match_contrast(false, 4.5);
+    check_dark_server_match_contrast(true, 7.0);
+}
+
+fn check_dark_server_match_contrast(high_contrast: bool, minimum: f32) {
     let mut app = app();
     app.session.prefs.preview_lines = 1;
     app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.highContrast", json!({"on": high_contrast})).unwrap();
     app.execute("view.shadeRows", json!({"value": true})).unwrap();
     with_server_results(&mut app);
     let mut harness = window(app);
     let t = Tokens::get(&harness.ctx);
     assert!(t.dark);
+    assert_eq!(t.high_contrast, high_contrast);
 
     let assert_readable = |harness: &Window, label: &str, shaded| {
         let highlight = harness
@@ -282,7 +289,7 @@ fn matches_on_dark_server_rows_have_readable_ink() {
         let row = t.list_row_layers(shaded, false, None, false).under();
         let paper = crate::theme::over(highlight.format.background, row);
         let contrast = crate::reading::colors::contrast(highlight.format.color, paper);
-        assert!(contrast >= 4.5, "{label}: highlight contrast is {contrast:.2}:1");
+        assert!(contrast >= minimum, "{label}: highlight contrast is {contrast:.2}:1, expected at least {minimum}:1");
     };
 
     assert_readable(&harness, "Quokka 0", false);
