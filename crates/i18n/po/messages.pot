@@ -4182,6 +4182,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Default spelling language"
 msgstr ""
 
@@ -9665,6 +9670,11 @@ msgstr ""
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "New mail is written from this account when no other account is in view"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 msgid "New mail only"
@@ -14197,6 +14207,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
 msgid "Set a filter first"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+msgid "Set as Default Account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Set as default"
 msgstr ""
 
 #. name
@@ -19950,6 +19970,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Write a Note with the Response…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Write new mail from this account when no other account is in view"
 msgstr ""
 
 #. ribbon

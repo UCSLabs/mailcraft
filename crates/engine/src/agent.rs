@@ -290,6 +290,9 @@ const SAFE: &[&str] = &[
     // computer, nothing is removed, no setting of the account changes (the default account
     // stays the one it was), and Undo puts it back.
     "account.move",
+    // The default account (#775): as its place in the pane, nothing leaves this computer and
+    // Undo puts it back.
+    "account.setDefault",
     // A folder's or a favourite's place in the folder pane (#1514): the same, kept on this
     // computer alone.
     "folder.reorder",

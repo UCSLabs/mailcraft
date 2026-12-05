@@ -5037,6 +5037,12 @@ msgstr "ברירת מחדל"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "חשבון ברירת מחדל"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "שפת איות ברירת מחדל"
 
@@ -11666,6 +11672,12 @@ msgstr "דואר חדש"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "דואר חדש ש־Gmail מסווג לרשתות חברתיות, קידומי מכירות, עדכונים או פורומים מגיע ללא התראה, אלא אם כלל שלך מציג עבורו התראה."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "הודעות חדשות נכתבות מחשבון זה כאשר אין חשבון אחר בתצוגה"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17141,6 +17153,18 @@ msgstr "הגדרה…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "יש להגדיר מסנן קודם"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "הגדר כחשבון ברירת מחדל"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "הגדר כברירת מחדל"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24075,6 +24099,12 @@ msgstr "כתיבה"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "כתיבת הערה עם התשובה…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "כתוב הודעות חדשות מחשבון זה כאשר אין חשבון אחר בתצוגה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

@@ -5038,6 +5038,12 @@ msgstr "ნაგულისხმევი"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "ნაგულისხმევი ანგარიში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "ნაგულისხმევი მართლწერის ენა"
 
@@ -11667,6 +11673,12 @@ msgstr "ახალი ფოსტა"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "ახალი ფოსტა, რომელსაც Gmail „სოციალურში“, „აქციებში“, „განახლებებში“ ან „ფორუმებში“ ათავსებს, შეტყობინების გარეშე მოდის, თუ თქვენი რომელიმე წესი მისთვის შეტყობინებას არ აჩვენებს."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "ახალი წერილი ამ ანგარიშიდან იწერება, როცა სხვა ანგარიში არ ჩანს"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17142,6 +17154,18 @@ msgstr "დაყენება…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "ჯერ დააყენეთ ფილტრი"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "ნაგულისხმევ ანგარიშად დაყენება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "ნაგულისხმევად დაყენება"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24075,6 +24099,12 @@ msgstr "მიწერა"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "პასუხთან შენიშვნის დაწერა…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "ახალი წერილის ამ ანგარიშიდან დაწერა, როცა სხვა ანგარიში არ ჩანს"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

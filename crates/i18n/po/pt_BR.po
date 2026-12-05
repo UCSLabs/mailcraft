@@ -5038,6 +5038,12 @@ msgstr "Padrão"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "Conta padrão"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Idioma padrão de ortografia"
 
@@ -11665,6 +11671,12 @@ msgstr "Email novo"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "Email novo que o Gmail põe em Social, Promoções, Atualizações ou Fóruns chega sem alerta, a menos que uma regra sua mostre um."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "As novas mensagens são escritas desta conta quando nenhuma outra conta está em exibição"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17140,6 +17152,18 @@ msgstr "Configurar…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "Defina um filtro primeiro"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "Definir como conta padrão"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "Definir como padrão"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24072,6 +24096,12 @@ msgstr "Escrever"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Escrever uma Nota com a Resposta…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "Escrever as novas mensagens desta conta quando nenhuma outra conta está em exibição"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

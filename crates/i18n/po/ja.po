@@ -5035,6 +5035,12 @@ msgstr "既定"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "既定のアカウント"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "スペル チェックの既定の言語"
 
@@ -11645,6 +11651,12 @@ msgstr "新着メール"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "Gmail が「ソーシャル」「プロモーション」「更新」「フォーラム」に振り分けた新着メールは、ルールで通知を指定していない限り、通知なしで届きます。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "ほかのアカウントを表示していないとき、新しいメールはこのアカウントから作成されます"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17112,6 +17124,18 @@ msgstr "設定…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "先にフィルターを設定してください"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "既定のアカウントに設定"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "既定に設定"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24016,6 +24040,12 @@ msgstr "作成"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "返答にメモを添える…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "ほかのアカウントを表示していないとき、新しいメールをこのアカウントから作成します"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

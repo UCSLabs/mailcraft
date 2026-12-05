@@ -1366,6 +1366,11 @@ pub struct Mailbox {
     /// named, as it stays under the account it is opened through ([`Mailbox::accounts_in_order`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::load_limit::capped_ids")]
     pub account_order: Vec<Id>,
+    /// The account the owner chose as the default one (#775): its id, 0 until one is chosen.
+    /// Read through [`Mailbox::default_account`], which falls back to the first account while it
+    /// names none that is here.
+    #[serde(skip_serializing_if = "crate::is_zero_id", deserialize_with = "crate::sync::lenient_or_default")]
+    pub default_account_id: Id,
     #[serde(deserialize_with = "crate::load_limit::capped_vec")]
     pub folders: Vec<Folder>,
     #[serde(deserialize_with = "crate::load_limit::capped_messages")]
@@ -1572,6 +1577,7 @@ impl Default for Mailbox {
             clear_markers: Vec::new(),
             accounts: Vec::new(),
             account_order: Vec::new(),
+            default_account_id: 0,
             folders: Vec::new(),
             messages: Messages::new(),
             contacts: BTreeMap::new(),
@@ -1822,9 +1828,39 @@ impl Mailbox {
         }
     }
 
-    /// The account new mail is written from: the first one.
+    /// The account new mail is written from: the one the owner chose ([`Mailbox::set_default_account`]),
+    /// else the first one. (A file may name a shared mailbox or an online archive there, which
+    /// [`Mailbox::set_default_account`] never does: it is passed over.)
     pub fn default_account(&self) -> Option<&Account> {
-        self.accounts.first()
+        self.account(self.default_account_id).filter(|a| !a.is_shared() && !a.is_archive()).or(self.accounts.first())
+    }
+
+    /// Why `account` can't be the default account, or `None` when it can: it is one of the
+    /// owner's own accounts and sends mail (#775).
+    pub fn default_refusal(&self, account: &Account) -> Option<&'static str> {
+        if account.is_shared() {
+            Some("a shared mailbox can't be the default account: choose the account it is opened through")
+        } else if account.is_archive() {
+            Some("an online archive can't be the default account: choose its mailbox")
+        } else if !account.kind.sends_mail() || (account.kind == AccountKind::Imap && account.outgoing.is_none()) {
+            Some("an account that can't send mail can't be the default account")
+        } else {
+            None
+        }
+    }
+
+    /// Make the account `id` the default one, which new mail is written from (#775). Whether it
+    /// changed anything.
+    pub fn set_default_account(&mut self, id: Id) -> Result<bool, ModelError> {
+        let account = self.account(id).ok_or_else(|| not_found("account", id))?;
+        if let Some(why) = self.default_refusal(account) {
+            return Err(invalid(why));
+        }
+        if self.default_account().is_some_and(|a| a.id == id) {
+            return Ok(false);
+        }
+        self.default_account_id = id;
+        Ok(true)
     }
 
     /// Remove an account with its folders and messages, and the shared mailboxes opened through
@@ -1859,6 +1895,9 @@ impl Mailbox {
         }
         self.accounts.retain(|a| !going.contains(&a.id));
         self.account_order.retain(|a| !going.contains(a));
+        if going.contains(&self.default_account_id) {
+            self.default_account_id = 0;
+        }
         let gone_folders: HashSet<Id> = self.folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.folders.retain(|f| !going.contains(&f.account));
         for saved in &mut self.search_favorites {

@@ -5039,6 +5039,12 @@ msgstr "Výchozí"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "Výchozí účet"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Výchozí jazyk kontroly pravopisu"
 
@@ -11687,6 +11693,12 @@ msgstr "Nová pošta"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "Nová pošta, kterou Gmail zařadí do Sociálních sítí, Reklam, Aktualizací nebo Fór, přijde bez upozornění, pokud pro ni některé vaše pravidlo upozornění nezobrazí."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "Nové zprávy se píšou z tohoto účtu, když není zobrazen žádný jiný účet"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17170,6 +17182,18 @@ msgstr "Nastavit…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "Nejdřív nastavte filtr"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "Nastavit jako výchozí účet"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "Nastavit jako výchozí"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24128,6 +24152,12 @@ msgstr "Napsat"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Napsat k odpovědi poznámku…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "Psát nové zprávy z tohoto účtu, když není zobrazen žádný jiný účet"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
