@@ -41,6 +41,14 @@ impl Mailbox {
         self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_archive() && !o.is_shared())
     }
 
+    /// The account whose rules are `account`'s (#2276): an online archive has none of its own, so
+    /// its owner's are its rules, as a rule made with the archive in view is the owner's. Else
+    /// `account` itself. Only what the owner runs (Run Rules Now, a rule just made) runs them
+    /// over the archive's mail: mail coming into the archive is old mail, and no rule files it.
+    pub fn rules_owner(&self, account: Id) -> Id {
+        self.archive_owner(account).map_or(account, |o| o.id)
+    }
+
     /// Adds the online archive of `owner`, an Exchange server account (or finds the one it has:
     /// one each). It starts with no folders: its folder list comes from the server. Its id.
     pub fn add_archive(&mut self, owner: Id) -> Result<Id, ModelError> {
@@ -162,6 +170,28 @@ impl Mailbox {
     /// The accounts that are online archives.
     fn archives(&self) -> HashSet<Id> {
         self.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect()
+    }
+
+    /// Rules made for an online archive, given to its owner, whose rules are the archive's
+    /// (#2276): an older MailCraft made them so, and they were in no list the Rules window shows
+    /// and ran on no mail as it arrived. Whether there was one.
+    pub(crate) fn give_archive_rules_to_owners(&mut self) -> bool {
+        // (Not with an account a file numbers 0, which a rule's account 0 means every account by:
+        // no rule becomes every account's, nor one of every account's one account's.)
+        let owners: Vec<(Id, Id)> = self
+            .archives()
+            .into_iter()
+            .filter_map(|a| self.archive_owner(a).map(|o| (a, o.id)))
+            .filter(|(archive, owner)| *archive != 0 && *owner != 0)
+            .collect();
+        let mut changed = false;
+        for rule in &mut self.rules {
+            if let Some((_, owner)) = owners.iter().find(|(archive, _)| *archive == rule.account) {
+                rule.account = *owner;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Whether the mail of `account` counts as new mail (the unread badge, a new-mail alert): not
