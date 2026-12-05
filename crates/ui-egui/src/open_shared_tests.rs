@@ -106,7 +106,7 @@ fn a_refusal_says_why_and_adds_nothing() {
     for (why, words) in [
         (OpenedWhy::NoRights, "don't have access"),
         (OpenedWhy::NoSuchPerson, "no mailbox at"),
-        (OpenedWhy::IsGroup, "is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+        (OpenedWhy::IsGroup, "is a group without a calendar of its own, such as a distribution list."),
     ] {
         let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
         answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![OpenedRefusal { address: CY.into(), why }]));
@@ -117,6 +117,18 @@ fn a_refusal_says_why_and_adds_nothing() {
         assert!(app.session.mailbox.account(owner).unwrap().opened_calendars.is_empty());
         assert!(!app.session.mailbox.calendars.iter().any(|c| c.name == "Cy Colleague"));
     }
+}
+
+#[test]
+fn a_microsoft_365_groups_calendar_waiting_for_the_permission_is_said_and_stays_on_the_list() {
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    let waiting = OpenedRefusal { address: CY.into(), why: OpenedWhy::GroupPermission };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![waiting]));
+    app.begin_open_shared(owner, CY).unwrap();
+    job(&mut app);
+    let Some(Err(said)) = app.open_shared.outcome.clone() else { panic!("the dialog says why") };
+    assert!(said.contains("is a Microsoft 365 group") && said.contains("administrator") && said.contains(CY), "{said}");
+    assert_eq!(app.session.mailbox.account(owner).unwrap().opened_calendars.len(), 1, "it waits on the list");
 }
 
 #[test]

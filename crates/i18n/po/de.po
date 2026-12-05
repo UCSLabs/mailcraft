@@ -18759,8 +18759,9 @@ msgstr "Der Entwurf ist nicht mehr geöffnet"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "Die E-Mail-Adresse der Person, deren Kalender Sie öffnen möchten"
+#, fuzzy
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "Die E-Mail-Adresse der Person oder Microsoft 365-Gruppe, deren Kalender Sie öffnen möchten"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -27295,8 +27296,14 @@ msgstr "{address} ist eine Microsoft 365-Gruppe, kein freigegebenes Postfach. Ma
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "{address} ist eine Microsoft 365-Gruppe. MailCraft kann den Kalender einer Gruppe noch nicht öffnen."
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr "{address} ist eine Microsoft 365-Gruppe. Ihr Kalender wird geöffnet, sobald der Administrator Ihrer Organisation MailCraft das Lesen von Gruppen erlaubt (Group.Read.All); bis dahin wartet er in Ihrer Liste."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} ist eine Gruppe ohne eigenen Kalender, etwa eine Verteilerliste. Nur der Kalender einer Microsoft 365-Gruppe kann geöffnet werden."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29309,6 +29316,13 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Die E-Mail-Adresse der Person, deren Kalender Sie öffnen möchten"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} ist eine Microsoft 365-Gruppe. MailCraft kann den Kalender einer Gruppe noch nicht öffnen."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

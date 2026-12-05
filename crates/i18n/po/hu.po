@@ -19799,8 +19799,8 @@ msgstr "A piszkozat már nincs megnyitva"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "Annak a személynek az e-mail-címe, akinek a naptárát meg szeretné nyitni"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "Annak a személynek vagy Microsoft 365-csoportnak az e-mail-címe, amelynek a naptárát meg szeretné nyitni"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -28748,8 +28748,14 @@ msgstr "A(z) {address} egy Microsoft 365-csoport, nem megosztott postafiók. A M
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+msgstr "A(z) {address} egy Microsoft 365-csoport. A naptára akkor nyílik meg, amikor a szervezet rendszergazdája engedélyezi a MailCraftnak a csoportok olvasását (Group.Read.All); addig a listájában vár."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "A(z) {address} egy saját naptár nélküli csoport, például terjesztési lista. Csak Microsoft 365-csoport naptára nyitható meg."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30864,6 +30870,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Annak a személynek az e-mail-címe, akinek a naptárát meg szeretné nyitni"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

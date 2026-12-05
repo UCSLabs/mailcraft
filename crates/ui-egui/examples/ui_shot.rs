@@ -64,7 +64,8 @@
 //! mailbox's mail waits for permission to send from shared mailboxes, #70), `"opened"` (the
 //! calendars opened by address are listed, each named from its address, with read rights, #70),
 //! `"openedRefused"` (the server wouldn't give them), `"openedGroup"` (each address is a Microsoft
-//! 365 group's, #2360) or `"openedConsent"` (the sign-in doesn't
+//! 365 group's whose calendar waits for the organisation's permission to read groups, #2353) or
+//! `"openedConsent"` (the sign-in doesn't
 //! cover reading other people's calendars), `"listedTwice operations@example.org Example Operations"`
 //! (the account's list has the calendar of the shared mailbox at that address too, by that name,
 //! unless the owner hid it); anything else answers with nothing.
@@ -544,8 +545,9 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
             let (consent_needed, sign_in_refused, send_consent_needed) = (how == "consent", how == "refused", how == "sendConsent");
             // Calendars opened by address (#70): "opened" lists each with a name made of its address
             // (read rights), "openedRefused" says the server wouldn't give any, "openedGroup" that
-            // each address is a Microsoft 365 group's (#2360), "openedConsent" says the sign-in
-            // doesn't cover reading other people's calendars.
+            // each address is a Microsoft 365 group's whose calendar waits for the permission to
+            // read groups (#2353), "openedConsent" says the sign-in doesn't cover reading other
+            // people's calendars.
             let main = mailcraft_model::remote::RemoteCalendar { id: "c-main".into(), name: "Calendar".into(), main: true, ..Default::default() };
             let mut calendars = vec![main];
             let mut refused = Vec::new();
@@ -567,7 +569,7 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
                     });
                 } else if let Some(why) = match how.as_str() {
                     "openedRefused" => Some(mailcraft_model::remote::OpenedWhy::NoRights),
-                    "openedGroup" => Some(mailcraft_model::remote::OpenedWhy::IsGroup),
+                    "openedGroup" => Some(mailcraft_model::remote::OpenedWhy::GroupPermission),
                     _ => None,
                 } {
                     refused.push(mailcraft_model::remote::OpenedRefusal { address: one.address.clone(), why });
