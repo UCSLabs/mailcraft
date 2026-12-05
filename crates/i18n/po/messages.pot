@@ -2348,8 +2348,8 @@ msgstr ""
 msgid "Basic Text"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Bcc"
 msgstr ""
 
@@ -2845,8 +2845,8 @@ msgstr ""
 msgid "Category Changes to Send"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Cc"
 msgstr ""
 
@@ -14348,8 +14348,18 @@ msgid "Show As"
 msgstr ""
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 msgid "Show Calendar"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
 msgstr ""
 
 #. command label
@@ -14365,6 +14375,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Show Contributors"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
 msgstr ""
 
 #. interface
@@ -14537,6 +14552,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/compose.rs
 msgid "Show signature as it is sent"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
 msgstr ""
 
 #. interface

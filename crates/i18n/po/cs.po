@@ -2828,8 +2828,8 @@ msgstr "Základní (uživatelské jméno a heslo přes zabezpečené připojení
 msgid "Basic Text"
 msgstr "Základní text"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Skrytá kopie"
@@ -3426,8 +3426,8 @@ msgstr "Změny kategorií povoleny"
 msgid "Category Changes to Send"
 msgstr "Změny kategorií k odeslání"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Kopie"
@@ -17356,10 +17356,20 @@ msgid "Show As"
 msgstr "Zobrazit jako"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "Zobrazit skrytou kopii"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Zobrazit kalendář"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "Zobrazit kopii"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17378,6 +17388,11 @@ msgstr "Zobrazit kontakty z"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Zobrazit přispěvatele"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "Zobrazit pole"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17586,6 +17601,16 @@ msgstr "Zobrazovat obrázky odesílatelů z Gravataru, favicon.im a Googlu"
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "Zobrazit podpis tak, jak se odešle"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "Zobrazit řádek Skrytá kopie ve zprávách, které se píší"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "Zobrazit řádek Kopie ve zprávách, které se píší"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

@@ -1090,6 +1090,11 @@ pub struct UiState {
     /// New Email, a reply or a forward the owner starts opens in a window of its own rather than
     /// in the reading pane. Off unless the owner turns it on; kept as `repliesInWindow`.
     pub replies_in_window: bool,
+    /// Options › Show Fields › Bcc: the Bcc line is shown in the messages being written (a message that has Bcc
+    /// recipients shows it anyway). Off until the owner turns it on.
+    pub show_bcc: bool,
+    /// Options › Show Fields › Cc: the same for the Cc line (a message that has Cc recipients shows it anyway).
+    pub show_cc: bool,
     /// A picture that comes as an attachment is shown as a small picture rather than as a chip
     /// with its name (#834), in every message; the choice is a checkbox in File › Options.
     /// On unless the owner turns it off (classic Outlook shows chips; the issue asks for
@@ -1241,6 +1246,8 @@ impl Default for UiState {
             spelling_ignore_uppercase: true,
             spelling_ignore_numbers: true,
             replies_in_window: false,
+            show_bcc: false,
+            show_cc: false,
             attachment_pictures: true,
             swipe_left: swipe::Action::None,
             swipe_right: swipe::Action::None,
@@ -1395,6 +1402,18 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Messages on a Light Background",
         "File › Options",
         r#"{"value"?: bool (default: toggle)} — a message's body on a light page as its sender made it, also in the dark theme"#,
+    ),
+    (
+        "ui.showBcc",
+        "Show Bcc",
+        "Message",
+        r#"{"value"?: bool (default: toggle)} — whether a new message opens with its Bcc line shown (off unless turned on; a message with Bcc recipients shows it anyway)"#,
+    ),
+    (
+        "ui.showCc",
+        "Show Cc",
+        "Message",
+        r#"{"value"?: bool (default: toggle)} — whether a new message opens with its Cc line shown (off unless turned on; a message with Cc recipients shows it anyway)"#,
     ),
     (
         "ui.repliesInWindow",
@@ -1907,8 +1926,6 @@ pub struct MailApp {
     pub(crate) advanced_search_held: Option<advanced_search::Panel>,
     /// Whether the title bar had room for the search box when it was last drawn.
     pub(crate) search_box_shown: bool,
-    /// The messages being written whose Bcc line is shown, by their ids (#286).
-    pub(crate) compose_bcc: std::collections::HashSet<u64>,
     /// The message being written whose body takes the keyboard back at its next frame (after a
     /// ribbon button or a dialog changed its text), by its id (#286).
     pub(crate) body_focus_wanted: Option<u64>,
@@ -2375,7 +2392,6 @@ impl MailApp {
             advanced_search: None,
             advanced_search_held: None,
             search_box_shown: false,
-            compose_bcc: Default::default(),
             body_focus_wanted: None,
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
@@ -3048,11 +3064,6 @@ impl MailApp {
         std::mem::take(&mut self.signature_focus_wanted) && self.session.signature_edit.is_some()
     }
 
-    /// Whether the Bcc line of the current message being written is shown.
-    pub(crate) fn bcc_shown(&self) -> bool {
-        self.session.compose_id().is_some_and(|id| self.compose_bcc.contains(&id))
-    }
-
     /// Command `id` was refused with `e`: said in the status bar, in the interface language (the
     /// engine's refusal, its template filled; any other text looked up whole), and, when the
     /// owner has just done it by hand, in a message box too, as Outlook does (#152).
@@ -3261,9 +3272,6 @@ impl MailApp {
             self.reveal_centered = true;
         }
         // Starting to write brings up the Message tab; finishing goes back to Home.
-        // (What is remembered of a message being written goes with it.)
-        let open: std::collections::HashSet<u64> = self.session.all_composing().map(|c| c.id).collect();
-        self.compose_bcc.retain(|id| open.contains(id));
         if r.is_ok() && composing != windows::compose_window::pane_compose(self).is_some() {
             self.ui.tab = if composing { "Home".into() } else { "Message".into() };
             self.ui.backstage = false;
@@ -3352,6 +3360,22 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 };
                 self.ui.replies_in_window = value;
+                Ok(json!({"value": value}))
+            }
+            "ui.showBcc" => {
+                let value = match switched(p, self.ui.show_bcc) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_bcc = value;
+                Ok(json!({"value": value}))
+            }
+            "ui.showCc" => {
+                let value = match switched(p, self.ui.show_cc) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_cc = value;
                 Ok(json!({"value": value}))
             }
             "ui.attachmentPictures" => {

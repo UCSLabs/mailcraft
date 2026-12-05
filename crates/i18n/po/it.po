@@ -2822,8 +2822,8 @@ msgstr "Basic (nome utente e password su una connessione sicura)"
 msgid "Basic Text"
 msgstr "Testo"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Ccn"
@@ -3419,8 +3419,8 @@ msgstr "Modifiche alle categorie consentite"
 msgid "Category Changes to Send"
 msgstr "Modifiche alle categorie da inviare"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Cc"
@@ -17291,10 +17291,20 @@ msgid "Show As"
 msgstr "Mostra come"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "Mostra Ccn"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Mostra calendario"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "Mostra Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17313,6 +17323,11 @@ msgstr "Mostra contatti di"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Mostra collaboratori"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "Mostra campi"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17520,6 +17535,16 @@ msgstr "Mostra le immagini dei mittenti da Gravatar, favicon.im e Google"
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "Mostra la firma come viene inviata"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "Mostra la riga Ccn nei messaggi in scrittura"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "Mostra la riga Cc nei messaggi in scrittura"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

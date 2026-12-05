@@ -850,8 +850,7 @@ fn the_recipient_field_cannot_extend_past_its_right_edge() {
     h.run_steps(2);
 }
 
-/// A long To line (Reply All) takes a click at its right end, where its last address is: the
-/// Bcc link there used to take it, and then neither the line nor the body had the keyboard.
+/// A long To line (Reply All) takes a click at its right end, where its last address is.
 #[test]
 fn a_long_to_line_takes_a_click_at_its_end() {
     use egui_kittest::kittest::Queryable;
@@ -867,10 +866,6 @@ fn a_long_to_line_takes_a_click_at_its_end() {
     key(&mut h, Key::End);
     key(&mut h, Key::Backspace);
     assert_eq!(to(&h), before[..before.len() - 1]);
-    assert!(!h.state().bcc_shown());
-    // The Bcc link still works, just past the line's end.
-    click(&mut h, egui::pos2(line.max.x + 30.0, line.center().y));
-    assert!(h.state().bcc_shown());
     // And the body takes the keyboard when clicked.
     let body = h.state().hit.rect("composeBody", 0).unwrap();
     click(&mut h, egui::pos2(body.min.x + 20.0, body.min.y + 10.0));
@@ -902,7 +897,7 @@ fn picks_then_types_in_the_body(opened: Opened, line: usize, mouse: bool) {
         Opened::ReplyHtml => a.execute("mail.reply", json!({"id": html(&a)})).map(drop).unwrap(),
         Opened::ForwardHtml => a.execute("mail.forward", json!({"id": html(&a)})).map(drop).unwrap(),
     }
-    a.compose_bcc.extend(a.session.compose_id());
+    (a.ui.show_cc, a.ui.show_bcc) = (true, true);
     let mut h = window(a);
     let quoted = matches!(opened, Opened::ReplyHtml | Opened::ForwardHtml);
     assert_eq!(h.state().session.compose.as_ref().unwrap().quote.is_some(), quoted, "{opened:?}");
