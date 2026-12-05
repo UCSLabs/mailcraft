@@ -7095,7 +7095,7 @@ msgid "Format Painter"
 msgstr "Biçim Boyacısı"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Metni Biçimlendir"
@@ -13966,8 +13966,8 @@ msgstr "Sayfalar:"
 msgid "Paper"
 msgstr "Kâğıt"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Paragraf"
@@ -17639,6 +17639,18 @@ msgstr "Kullanıcı adlarını, görünen adları veya gerçek adları göster"
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Ay görünümünde ve tarih gezgininde hafta numaralarını göster"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Biçimlendirme işaretlerini göster veya gizle"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Göster/Gizle ¶"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
