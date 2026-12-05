@@ -819,5 +819,9 @@ mod tests;
 pub(crate) mod up_tests;
 
 #[cfg(test)]
+#[path = "ews_refused_send_tests.rs"]
+mod refused_send_tests;
+
+#[cfg(test)]
 #[path = "ews_well_known_tests.rs"]
 mod well_known_tests;
