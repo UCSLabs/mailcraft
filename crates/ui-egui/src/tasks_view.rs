@@ -549,6 +549,43 @@ fn add_hint(app: &MailApp, today: bool) -> String {
 }
 
 /// One line of text cut to `width` with an ellipsis, struck through when `strike`.
+/// A row's back (selected, hovered or neither), the line under it and its check box; `check` is
+/// whether it is ticked and whether the pointer is on the box.
+fn paint_row_frame(p: &egui::Painter, rect: Rect, check: Rect, selected: bool, hovered: bool, (ticked, on_box): (bool, bool), t: &Tokens) {
+    if selected {
+        p.rect_filled(rect, 0.0, t.selection);
+    } else if hovered {
+        p.rect_filled(rect, 0.0, t.hover_subtle);
+    }
+    p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
+    paint_check(p, check.center(), ticked, on_box, t);
+}
+
+/// When a row is due, at its right end `x`, which moves left past it; nothing when it has no date.
+fn paint_due(p: &egui::Painter, x: &mut f32, y: f32, due: &str, overdue: bool, t: &Tokens) {
+    if !due.is_empty() {
+        let color = if overdue { t.red } else { t.text_dim };
+        *x -= p.text(pos2(*x, y), Align2::RIGHT_CENTER, due, regular(11.5), color).width() + 8.0;
+    }
+}
+
+/// Where a row's item is, ending at `x` (which moves left past it), at most half the room left.
+fn paint_place(p: &egui::Painter, x: &mut f32, y: f32, left: f32, place: String, t: &Tokens) {
+    let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((*x - left) * 0.5);
+    *x -= paint_clipped(p, pos2(*x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
+}
+
+/// A row's title font and colour: dim when done, bold when selected.
+fn title_style(done: bool, selected: bool, t: &Tokens) -> (FontId, Color32) {
+    if done {
+        (regular(13.0), t.text_dim)
+    } else if selected {
+        (semibold(13.0), t.text)
+    } else {
+        (regular(13.0), t.text)
+    }
+}
+
 fn paint_title(p: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, strike: bool) {
     if width <= 4.0 || text.is_empty() {
         return;
@@ -602,22 +639,12 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     }
     let done = task.is_complete();
     let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, 0.0, t.selection);
-    } else if resp.hovered() || check_resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
-    }
-    p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
-    paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    paint_row_frame(p, rect, check, selected, resp.hovered() || check_resp.hovered(), (done, check_resp.hovered()), &t);
 
     // From the right: when it is due, then the markers, then where it is.
     let y = rect.center().y;
     let mut x = rect.max.x - 12.0;
-    let due = due_text(&task, today);
-    if !due.is_empty() {
-        let color = if task.is_overdue(today) { t.red } else { t.text_dim };
-        x -= p.text(pos2(x, y), Align2::RIGHT_CENTER, &due, regular(11.5), color).width() + 8.0;
-    }
+    paint_due(p, &mut x, y, &due_text(&task, today), task.is_overdue(today), &t);
     let mut marker = |icon: &str, color: Color32| {
         icons::paint(p, Rect::from_center_size(pos2(x - 7.0, y), vec2(12.0, 12.0)), icon, color, t.accent);
         x -= 17.0;
@@ -640,17 +667,9 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     }
     let left = rect.min.x + TITLE_X;
     if labelled {
-        let place = widgets::place_name(&app.session.mailbox, task.origin.account);
-        let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
-        x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
+        paint_place(p, &mut x, y, left, widgets::place_name(&app.session.mailbox, task.origin.account), &t);
     }
-    let (font, color) = if done {
-        (regular(13.0), t.text_dim)
-    } else if selected {
-        (semibold(13.0), t.text)
-    } else {
-        (regular(13.0), t.text)
-    };
+    let (font, color) = title_style(done, selected, &t);
     paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(&task), font, color, done);
 
     if check_resp.clicked() {
@@ -743,22 +762,12 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
     let task = as_task(f, &m.subject);
     let done = f.complete;
     let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, 0.0, t.selection);
-    } else if resp.hovered() || check_resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
-    }
-    p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
-    paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    paint_row_frame(p, rect, check, selected, resp.hovered() || check_resp.hovered(), (done, check_resp.hovered()), &t);
 
     // From the right: when it is due, the flag, the markers, then where it is.
     let y = rect.center().y;
     let mut x = rect.max.x - 12.0;
-    let due = due_text(&task, today);
-    if !due.is_empty() {
-        let color = if f.is_overdue(today) { t.red } else { t.text_dim };
-        x -= p.text(pos2(x, y), Align2::RIGHT_CENTER, &due, regular(11.5), color).width() + 8.0;
-    }
+    paint_due(p, &mut x, y, &due_text(&task, today), f.is_overdue(today), &t);
     let mut marker = |icon: &str, color: Color32| {
         icons::paint(p, Rect::from_center_size(pos2(x - 7.0, y), vec2(12.0, 12.0)), icon, color, t.accent);
         x -= 17.0;
@@ -781,16 +790,9 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
     let left = rect.min.x + TITLE_X;
     let place = message_place(app, f, with_account);
     if !place.is_empty() {
-        let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
-        x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
+        paint_place(p, &mut x, y, left, place, &t);
     }
-    let (font, color) = if done {
-        (regular(13.0), t.text_dim)
-    } else if selected {
-        (semibold(13.0), t.text)
-    } else {
-        (regular(13.0), t.text)
-    };
+    let (font, color) = title_style(done, selected, &t);
     let title = one_line(&m.subject, 300);
     let title = if title.is_empty() { tl!("(no subject)").to_string() } else { title };
     paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, font, color, done);

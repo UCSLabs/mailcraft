@@ -322,7 +322,9 @@ fn arrange(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"by": s.view.task_sort}))
 }
 
-fn list(s: &mut Session, v: &Value) -> CmdResult {
+/// The `filter` and `account` of a listing (`tasks.list`, `todo.list`), each the view's own when
+/// it isn't given.
+pub(crate) fn list_params(s: &Session, v: &Value) -> Result<(TaskFilter, AccountChoice), crate::CmdError> {
     let filter = match p::str(v, "filter") {
         Some(f) => crate::session::parse_enum::<TaskFilter>(f).ok_or_else(|| bad("`filter` is active, today, overdue, completed or all"))?,
         None => s.view.task_filter,
@@ -331,6 +333,11 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         Some(a) => AccountChoice::parse(a).ok_or_else(|| bad("`account` is all, here or an account's id"))?,
         None => shown_account(s),
     };
+    Ok((filter, account))
+}
+
+fn list(s: &mut Session, v: &Value) -> CmdResult {
+    let (filter, account) = list_params(s, v)?;
     // As `view.taskAccount`: an account with no to-dos of its own is refused, not listed as empty.
     if matches!(account, AccountChoice::Account(id) if !keeps_tasks(&s.mailbox, id)) {
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));

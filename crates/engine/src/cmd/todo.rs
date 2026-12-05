@@ -195,14 +195,7 @@ fn message_json(s: &Session, f: &Flagged) -> Option<Value> {
 }
 
 fn list(s: &mut Session, v: &Value) -> CmdResult {
-    let filter = match p::str(v, "filter") {
-        Some(f) => crate::session::parse_enum::<TaskFilter>(f).ok_or_else(|| bad("`filter` is active, today, overdue, completed or all"))?,
-        None => s.view.task_filter,
-    };
-    let account = match v.get("account") {
-        Some(a) => AccountChoice::parse(a).ok_or_else(|| bad("`account` is all, here or an account's id"))?,
-        None => shown_account(s),
-    };
+    let (filter, account) = tasks::list_params(s, v)?;
     // Flagged mail is listed of any account; to-dos only of one that keeps them.
     if matches!(account, AccountChoice::Account(id) if s.mailbox.account(id).is_none()) {
         return Err(bad("no account with that id"));
