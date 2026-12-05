@@ -26,9 +26,10 @@ crates/mime/src/mbox.rs 5  # writing a message out whole
 crates/mime/src/write.rs 8  # writing a message out whole (send, save, export)
 crates/mime-model/src/lib.rs 5  # the mailbox's message to and from mime's, as it is; mime's message taken apart
 crates/ews/src/standin_write.rs 2  # the EWS stand-in server's own XML (a test server)
+crates/ews/src/directory.rs 3  # an EWS calendar item's Body element (an XML node, not a mail Message): the appointment's notes as plain text, and whether they were cut
 crates/engine/src/import_pst.rs 1  # size of what was imported
 crates/engine/src/import_pst/item.rs 2  # import: hashing a copy, an empty body
-crates/engine/src/cmd/account.rs 1  # bytes in memory
+crates/engine/src/cmd/account.rs 2  # bytes in memory; the note an Encrypted Sent copy is given as its text (#30 part 7)
 crates/engine/src/cmd/file.rs 1  # bytes in memory
 crates/engine/src/cmd/offline.rs 1  # bytes in memory
 crates/engine/src/digital_signature.rs 3  # PGP armour and empty-body tests of a signed message
@@ -43,6 +44,7 @@ crates/engine/src/list.rs 2  # preview: no HTML, or the text part that shows_htm
 crates/ui-egui/src/reading.rs 3  # the MARK check when the text part is shown; a layout key (length)
 crates/ui-egui/src/reading/view.rs 2  # the pane: shows_html's input, and the text part it chose
 crates/mobile/src/message.rs 2  # the phone's pane, as the desktop's
+crates/engine/src/print.rs 2  # printing: shows_html's input, and the text part it chose, as the pane
 
 # Tests in files that are not named as tests (modules under #[cfg(test)], examples).
 apps/mailcraft-cli/src/main.rs 1  # a test in the file
@@ -61,6 +63,7 @@ crates/dav/src/standin.rs 6  # the DAV stand-in server's bodies (a test server);
 crates/engine/src/cmd/calendar/share.rs 1  # a sharing message made here
 crates/engine/src/cmd/mail_source.rs 1  # View Source: the stored text only when there is no HTML
 crates/engine/src/cmd/react.rs 1  # a reaction made here
+crates/engine/src/cmd/rules_remote.rs 1  # a server rule's change as sent (not a message's)
 crates/engine/src/cmd/unsubscribe.rs 1  # an unsubscribe message made here
 crates/engine/src/sample.rs 1  # the sample mailbox
 crates/engine/src/undo.rs 1  # undo puts a body back whole
@@ -69,7 +72,7 @@ crates/mime/src/message.rs 2  # the type itself; the field's type
 crates/mobile/src/platform.rs 1  # a notification's body (not a message's)
 crates/model/src/search.rs 3  # inline test; a search term's body
 crates/model/src/signature.rs 6  # a signature's rich body; a signature's own body; a signature's text hashed and compared
-crates/net/src/graph/rules.rs 4  # a Graph rule's request body; a request's body; replies read
+crates/net/src/graph/rules.rs 6  # a Graph rule's request body; a request's body; replies read; a rule's change as sent, echoed back
 crates/net/src/graph/standin.rs 3  # the Graph stand-in server (a test server); the fake Graph server's bodies; its events' bodies
 crates/net/src/graph/standin/messages.rs 1  # the Graph stand-in server (a test server)
 crates/openpgp/src/armour.rs 5  # an armour reader's own Body type (and an Option of it)
@@ -91,7 +94,9 @@ crates/ui-egui/src/spelling.rs 1  # a spelling scan's text
 # Another type's body, by the forms around a whole body (`.body,` `.body)` …): HTTP replies and
 # requests, stand-in servers, forms, alerts. Listed so that a new read in these files is looked at.
 apps/mailcraft/src/ews_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
+apps/mailcraft/src/jmap_runner.rs 1  # an HTTP request's or reply's bytes, not a message's
 crates/dav/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
+crates/engine/src/cmd/encrypting.rs 1  # a draft kept Encrypted is given a note as its text, never its own (#30 part 7)
 crates/engine/src/cmd/graph_drafts.rs 2  # a draft's body compared to send its change up; a Graph change's body
 crates/ews/src/changes.rs 1  # an EWS change's body, not a message's
 crates/ews/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
@@ -108,11 +113,11 @@ crates/net/src/graph/check.rs 2  # a Graph request's or reply's body (JSON), not
 crates/net/src/graph/favorites.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail.rs 8  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/down.rs 4  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/graph/mail/drafts.rs 9  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/mail/drafts.rs 11  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/fetch.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/place.rs 5  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/search.rs 1  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/graph/mail/send.rs 2  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/mail/send.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/threads.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/up.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/people.rs 1  # a Graph request's or reply's body (JSON), not a message's
@@ -123,7 +128,7 @@ crates/net/src/graph/tasks.rs 2  # a Graph request's or reply's body (JSON), not
 crates/net/src/http.rs 4  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/https.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/oauth/google.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net/src/oauth/google.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/pictures.rs 3  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/report.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/subscription.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's

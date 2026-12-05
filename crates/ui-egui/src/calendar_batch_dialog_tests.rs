@@ -472,7 +472,7 @@ fn the_owner_question_refuses_the_whole_batch_when_a_member_went_or_changed() {
     let (mut window, kept) = kept_window();
     pending_delete_of_both(&mut window, &kept);
     let copy = window.state().session.mailbox.clone();
-    window.state_mut().session.replace_mailbox(copy);
+    window.state_mut().session.replace_mailbox(copy, None);
     window.run_steps(3);
     let before = window.state().session.mailbox.clone();
     if matches!(&window.state().dialog, Some(Dialog::Confirm { .. })) {

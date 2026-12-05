@@ -121,6 +121,33 @@ fn test_session() -> Session {
 }
 
 #[test]
+fn collapsed_folder_groups_leave_chat_messages_selectable() {
+    let mut mb = Mailbox::with_local_account("Avery", "avery@example.org");
+    let inbox = mb.inbox().unwrap();
+    let sender = ("Peter", "peter@example.org");
+    let recipient = [("Avery", "avery@example.org")];
+    let first = add_msg(&mut mb, inbox, sender, &recipient, "First", ts(24, 8, 0), "one", true);
+    let last = add_msg(&mut mb, inbox, sender, &recipient, "Last", ts(24, 8, 30), "two", true);
+    let mut s = Session::at(mb, ts(24, 9, 0), 0);
+
+    run(&mut s, "view.collapseAllGroups", json!({}));
+    assert_eq!(s.rows()[0].folded, Some(2));
+    run(&mut s, "view.contactConversations", json!({"value": true}));
+    for message in [first, last] {
+        run(&mut s, "mail.selectCorrespondent", json!({"key": sender.1, "messageId": message}));
+        assert_eq!(s.reading(), Some(message));
+        assert_eq!(s.acting_on(), vec![message]);
+        assert_eq!(s.selected_alone(), vec![message]);
+    }
+    for command in ["view.collapseGroup", "view.expandGroup", "view.collapseAllGroups", "view.expandAllGroups"] {
+        assert!(!s.enabled(command), "{command}");
+    }
+
+    run(&mut s, "view.contactConversations", json!({"value": false}));
+    assert_eq!(s.rows()[0].folded, Some(2));
+}
+
+#[test]
 fn aggregates_by_folder_scope_and_respects_all_accounts_toggle() {
     let mut s = test_session();
     // In Inbox (default active folder): lists only correspondents with received mail in Inbox.
@@ -323,7 +350,7 @@ fn selection_scope_identity_resolution_custom_folders_and_mailbox_replace() {
 
     // 5) `replace_mailbox` clears transient selected correspondent while preserving view mode.
     run(&mut s, "view.contactConversations", json!({"value": true, "allAccounts": true}));
-    s.replace_mailbox(Mailbox::with_local_account("New", "new@example.org"));
+    s.replace_mailbox(Mailbox::with_local_account("New", "new@example.org"), None);
     assert!(s.view.selected_correspondent.is_none());
     assert!(s.view.selected_correspondent_all_accounts.is_none());
     assert!(s.view.contact_conversations);

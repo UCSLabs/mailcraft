@@ -411,7 +411,7 @@ fn unread_tab_keeps_selected_conversation_and_mailbox_replace_closes_merge_dialo
     testing::click(&mut w, merge_pos, PointerButton::Primary, 1);
     w.run_steps(2);
     assert_eq!(testing::dialog(&w), Some("mergeCorrespondents"));
-    w.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("Other", "other@example.org"));
+    w.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("Other", "other@example.org"), None);
     w.run_steps(2);
     assert_eq!(testing::dialog(&w), None, "mailbox replacement must close MergeCorrespondents dialog");
 }

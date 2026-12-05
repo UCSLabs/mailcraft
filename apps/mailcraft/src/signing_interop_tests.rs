@@ -27,7 +27,7 @@ use pgp::types::{KeyDetails, Password, SignatureBytes, SigningKey as _};
 use rand::SeedableRng;
 use sha2::Digest;
 
-use crate::signing::{Host, sign, sign_by};
+use crate::signing::{Host, sign_by, sign_part};
 
 const NOW: i64 = 1_794_441_600;
 /// The messageDigest attribute (RFC 5652 §11.2).
@@ -167,7 +167,7 @@ fn body_of(part: &[u8]) -> &[u8] {
 /// What goes over SMTP (and in base64 to Graph's `sendMail`, and in EWS's `MimeContent`), and
 /// what Graph's stand-in was handed.
 fn what_goes(m: &Message) -> Vec<Vec<u8>> {
-    let smtp = mailcraft_mime_model::write(m, &mailcraft_mime::WriteOptions { include_bcc: false, offset_minutes: 0 });
+    let smtp = mailcraft_mime_model::write(m, &mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: 0 });
     let server = mailcraft_net::graph::standin::StandIn::start().unwrap();
     let _route = mailcraft_net::graph::standin::route(&server.url());
     mailcraft_net::graph::send(mailcraft_net::graph::standin::TOKEN, m, &mailcraft_net::graph::SendOptions { offset_minutes: Some(0) }).unwrap();
@@ -388,7 +388,7 @@ fn gnupg_checks_what_gpg_agent_signed_at_send() {
     let dir = scratch("gnupg");
     for shape in Shape::ALL {
         let mut m = message(SignatureFormat::OpenPgp, &fingerprint, shape);
-        sign(&Host::default(), &mut m, mailcraft_time::now()).unwrap();
+        sign_part(&Host::default(), &mut m, mailcraft_time::now()).unwrap();
         for (i, wire) in as_it_arrives(&m).into_iter().enumerate() {
             let (_, parts, _) = parts(&wire);
             let [signed, signature] = parts.as_slice() else { panic!("two parts") };

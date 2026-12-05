@@ -55,6 +55,10 @@ const MAX_PASTE_FONT_PX: u8 = 32;
 /// Most text a cell of a data table holds, in bytes; a table with more in a cell is laying things out.
 const DATA_CELL_TEXT: usize = 240;
 
+/// The most text a cell over all of a table's columns holds: a separator or a note under the
+/// grid is not a column of it, and may say more than a cell of the grid may.
+const DATA_NOTE_TEXT: usize = DATA_CELL_TEXT * 10;
+
 /// Hostile HTML mail as display blocks.
 ///
 /// Scripts, styles, the head, comments and unknown markup are dropped (the text inside unknown
@@ -2053,9 +2057,10 @@ impl Builder {
     }
 
     /// Text or a picture outside every cell of a table that only a stray `<tr>` or `<td>` started
-    /// ends that table: it comes after it, not before.
+    /// ends that table: it comes after it, not before. Never under hidden content: closing the
+    /// table there would close what hides it too, and show what it hides.
     fn settle(&mut self) {
-        if self.implied == 0 {
+        if self.implied == 0 || self.hidden > 0 || self.template > 0 {
             return;
         }
         let mut target = None;
@@ -2605,6 +2610,8 @@ impl Builder {
         let source = if self.frames.len() < MAX_TABLE_DEPTH { self.bg_source(tag, &css, true) } else { None };
         // (Decoded when the table is made, if it stays: [`Builder::end_table`].)
         let bg_picture = Self::bg_pending(source, &css);
+        // (A table after a stray cell ends the table that cell started, as text there does.)
+        self.settle();
         let build = TableBuild {
             rows: Vec::new(),
             row_group_start: 0,
@@ -3291,6 +3298,11 @@ impl Builder {
                 bg_picture,
             }),
         };
+        // (A box after a stray cell ends the table that cell started, as text there does: it
+        // comes after that table, not before it.)
+        if boxed {
+            self.settle();
+        }
         if margin_above {
             self.want_space(1);
         }
@@ -3850,7 +3862,8 @@ fn places(rows: &[Row]) -> Option<Vec<Vec<(usize, usize)>>> {
 }
 
 /// Whether the rows read like a grid of short texts: at least two rows with something in two
-/// cells, nearly every row as wide as the widest, and nothing in a cell but a little text.
+/// cells, nearly every row as wide as the widest, and nothing in a cell but a little text and
+/// rules; a cell over all the columns is a separator or a note, and may hold more text.
 fn looks_like_data(rows: &[Row]) -> bool {
     let width = |row: &Row| row.cells.iter().map(|c| usize::from(c.colspan)).sum::<usize>();
     let columns = rows.iter().map(width).max().unwrap_or(0);
@@ -3863,9 +3876,12 @@ fn looks_like_data(rows: &[Row]) -> bool {
         return false;
     }
     rows.iter().flat_map(|r| &r.cells).all(|cell| {
+        // (A cell over every column separates the grid or notes what it says; it is not a column
+        // of it, and is held to the wider of the two limits.)
+        let note = usize::from(cell.colspan) == columns;
         cell.blocks.len() <= 3
-            && cell.blocks.iter().all(|b| matches!(b.kind, BlockKind::Paragraph))
-            && cell.blocks.iter().flat_map(|b| &b.spans).map(|s| s.text.len()).sum::<usize>() <= DATA_CELL_TEXT
+            && cell.blocks.iter().all(|b| matches!(b.kind, BlockKind::Paragraph | BlockKind::Rule))
+            && cell.blocks.iter().flat_map(|b| &b.spans).map(|s| s.text.len()).sum::<usize>() <= if note { DATA_NOTE_TEXT } else { DATA_CELL_TEXT }
     })
 }
 
