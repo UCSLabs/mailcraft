@@ -5608,10 +5608,6 @@ pub(crate) mod rules {
                     });
                 }
             }
-            let can_edit = !fixed && RulesForm::can_edit(r);
-            if icon_button(ui, "edit", tl!("Edit this rule"), 14.0, can_edit).clicked() && can_edit {
-                *run = Some(("ui.dialog", json!({"name": "rules", "edit": r.id})));
-            }
             if icon_button(ui, "delete", tl!("Delete this rule"), 14.0, !fixed).clicked() && !fixed {
                 *run = Some(("rules.remove", json!({"id": r.id})));
             }

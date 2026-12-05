@@ -6425,12 +6425,6 @@ msgstr "Editează sarcina"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "Editează această regulă"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Edit your Sieve script \"{name}\"…"
 msgstr "Editează scriptul tău Sieve „{name}”…"
 
@@ -32998,6 +32992,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "Editează această regulă"
 
 #, fuzzy
 #~ msgid "Change Rule"
