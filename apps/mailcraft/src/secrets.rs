@@ -96,13 +96,14 @@ mod os {
     /// Whether `e` says the item belongs to another program, which this one may not remove: in
     /// the macOS keychain an item another build made (an ad-hoc signed build is told apart by its
     /// code hash) is removed only by a build the owner answered Always Allow, and for one he
-    /// answered Allow macOS refuses the removal without asking. Told by the error's code
-    /// (`errSecInvalidOwnerEdit`, -25244, or `wrPermErr`, -61), never its text.
+    /// answered Allow macOS refuses the removal without asking. Told by the error's code,
+    /// `errSecInvalidOwnerEdit` (-25244) alone, never its text. (Not `wrPermErr`, -61: a write
+    /// refused for some other reason, a keychain file that can't be written say, is trouble.)
     pub(super) fn not_ours(e: &Error) -> bool {
         let Error::NoStorageAccess(inner) = e else { return false };
         #[cfg(target_os = "macos")]
         if let Some(e) = inner.downcast_ref::<security_framework::base::Error>() {
-            return matches!(e.code(), -25244 | -61);
+            return e.code() == ERR_SEC_INVALID_OWNER_EDIT;
         }
         // (Tests stand in for the keychain's refusal, on any system, with a refused permission.)
         #[cfg(test)]
@@ -112,6 +113,10 @@ mod os {
         let _ = inner;
         false
     }
+
+    /// `errSecInvalidOwnerEdit`: an item another program owns, which this one may not remove.
+    #[cfg(target_os = "macos")]
+    const ERR_SEC_INVALID_OWNER_EDIT: i32 = -25244;
 
     /// What became of an item asked to go.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,7 +348,8 @@ mod os {
             Ok(())
         }
 
-        fn delete_pieces(&self, key: &str) {
+        /// Gives whether every piece is gone.
+        fn delete_pieces(&self, key: &str) -> bool {
             // A failed older write may have stored #0, #1... without ever committing #n.
             // A damaged or stale #n can also underestimate the parts. Probe #0 or the
             // first uncounted piece, then sweep the bounded number of parts only if needed.
@@ -354,9 +360,11 @@ mod os {
                 None if self.read(key, "0").is_some() => MAX_PIECES,
                 None => 0,
             };
+            let mut all_gone = true;
             for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
-                let _ = self.remove_part(key, &part);
+                all_gone &= self.remove_part(key, &part) == Removal::Gone;
             }
+            all_gone
         }
 
         // ---- Whole (the macOS keychain). ----
@@ -380,10 +388,13 @@ mod os {
         /// when every one is gone, or is another build's that this one may not remove (that won't
         /// change in this run; a later build tries again): a piece the store couldn't remove just
         /// then (locked) is tried again with the next write.
-        fn clear_pieces_unread(&self, key: &str) {
-            let mut all_done = true;
+        /// Gives whether every piece is gone (one this build may not remove is not).
+        fn clear_pieces_unread(&self, key: &str) -> bool {
+            let (mut all_done, mut all_gone) = (true, true);
             for part in (0..MAX_PIECES).map(|i| i.to_string()).chain(["n".to_string()]) {
-                all_done &= self.remove_part(key, &part) != Removal::Failed;
+                let removal = self.remove_part(key, &part);
+                all_done &= removal != Removal::Failed;
+                all_gone &= removal == Removal::Gone;
             }
             if all_done
                 && let Ok(mut cleared) = self.cleared.lock()
@@ -391,6 +402,7 @@ mod os {
             {
                 cleared.insert(key.to_string());
             }
+            all_gone
         }
 
         fn pieces_cleared(&self, key: &str) -> bool {
@@ -482,14 +494,31 @@ mod os {
 
         /// The secret is safe in one item: what an earlier version left in pieces goes, once.
         fn sweep_once(&self, key: &str) {
+            // (Pieces this build may not remove stay beside the item, which is read first: the
+            // secret is in use, not removed, so the owner isn't told of them.)
             if !self.pieces_cleared(key) {
-                self.clear_pieces_unread(key);
+                let _ = self.clear_pieces_unread(key);
             }
         }
 
-        fn delete_whole(&self, key: &str) {
-            let _ = self.remove_part(key, WHOLE);
-            self.clear_pieces_unread(key);
+        /// Gives whether the item and every piece are gone.
+        fn delete_whole(&self, key: &str) -> bool {
+            let item = self.remove_part(key, WHOLE) == Removal::Gone;
+            let pieces = self.clear_pieces_unread(key);
+            item && pieces
+        }
+
+        /// Delete everything kept under `key`, and say whether all of it went.
+        fn delete_all(&self, key: &str) -> bool {
+            match self.layout {
+                Layout::Pieces => self.delete_pieces(key),
+                Layout::Whole => {
+                    // (Held while the write is made: the move out of pieces waits for it.)
+                    let mut writes = self.writing();
+                    writes.note_removed(key);
+                    self.delete_whole(key)
+                }
+            }
         }
     }
 
@@ -518,15 +547,16 @@ mod os {
         }
 
         fn delete(&self, key: &str) {
-            match self.layout {
-                Layout::Pieces => self.delete_pieces(key),
-                Layout::Whole => {
-                    // (Held while the write is made: the move out of pieces waits for it.)
-                    let mut writes = self.writing();
-                    writes.note_removed(key);
-                    self.delete_whole(key);
-                }
-            }
+            let _ = self.delete_all(key);
+        }
+
+        /// [`delete`](SecretStore::delete), saying whether everything kept under `key` went. Not
+        /// when the store kept part of it: one it couldn't remove just then (locked), or one another
+        /// build made that this one may not remove (macOS refuses that without asking), which a
+        /// read after the delete doesn't see (it never brings back pieces of a key removed in this
+        /// run) but which stays in the keychain. The owner is told that it stayed.
+        fn remove(&self, key: &str) -> Result<(), SecretError> {
+            if self.delete_all(key) { Ok(()) } else { Err(SecretError::Other("the system's credential store kept part of it")) }
         }
 
         fn take_trouble(&self) -> Option<StoreTrouble> {

@@ -615,8 +615,9 @@ fn a_move_whose_pieces_are_another_builds_tells_no_trouble_and_tries_once() {
     assert_eq!(store.get(key).as_deref(), Some("another-one"));
 }
 
-/// Remove Account after the move, where the pieces are another build's: the check that follows
-/// the removal reads no piece (asks nothing) and finds nothing, and nothing is written back.
+/// Remove Account after the move, where the pieces are another build's: the removal says that
+/// part of the sign-in stayed (so the owner is told, and not that it went), and the check that
+/// follows reads no piece (asks nothing) and writes nothing back.
 #[test]
 fn a_removed_sign_in_is_not_brought_back_from_pieces_this_build_couldnt_remove() {
     let (store, mock, asked) = backend();
@@ -625,8 +626,8 @@ fn a_removed_sign_in_is_not_brought_back_from_pieces_this_build_couldnt_remove()
     assert_eq!(store.get(key).as_deref(), Some("the-password"));
 
     forget_counts(&asked);
-    store.delete(key);
-    assert_eq!(store.get(key), None, "the check after the removal finds nothing");
+    assert_eq!(store.remove(key), Err(SecretError::Other("the system's credential store kept part of it")), "not reported as removed");
+    assert_eq!(store.get(key), None, "the check after the removal moves nothing back");
     assert_eq!(there(&mock, &format!("{key}#{WHOLE}")), None, "nothing written back");
     assert!(asked.lock().unwrap().reads.is_empty(), "no piece read, so no question: {:?}", asked.lock().unwrap().reads);
     assert_eq!(store.take_trouble(), None, "no locked notice");
@@ -645,9 +646,50 @@ fn a_key_removed_before_its_first_read_is_not_moved_back() {
     let (store, mock, asked) = backend();
     let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
     foreign_pieces(&mock, &asked, key, "the-password");
-    store.delete(key);
+    assert!(store.remove(key).is_err(), "the pieces stayed");
     assert_eq!(store.get(key), None);
     assert_eq!(there(&mock, &format!("{key}#{WHOLE}")), None);
+}
+
+/// A removal of what this build may remove says so, whether it was kept whole or in pieces this
+/// build made, or never kept at all.
+#[test]
+fn a_removal_that_takes_everything_says_so() {
+    let (store, mock, _) = backend();
+    let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
+    store.set(key, "the-password").unwrap();
+    assert_eq!(store.remove(key), Ok(()));
+    assert_eq!(there(&mock, &format!("{key}#{WHOLE}")), None);
+
+    put(&mock, &format!("{key}#n"), "1");
+    put(&mock, &format!("{key}#0"), "older");
+    assert_eq!(store.remove(key), Ok(()), "an earlier version's pieces this build may remove");
+    assert_eq!(there(&mock, &format!("{key}#0")), None);
+
+    assert_eq!(store.remove("password:never-kept@example.org"), Ok(()));
+}
+
+/// A removal the store couldn't make just then (a locked keychain) says so too, and is trouble.
+#[test]
+fn a_removal_a_locked_keychain_refuses_says_so() {
+    let (store, mock, asked) = backend();
+    let key = "password:one@example.org|imap=imap.example.org:993|smtp=none";
+    store.set(key, "the-password").unwrap();
+    asked.lock().unwrap().stuck = true;
+    assert!(store.remove(key).is_err());
+    assert_eq!(store.take_trouble(), Some(StoreTrouble::Locked));
+    assert_eq!(there(&mock, &format!("{key}#{WHOLE}")).as_deref(), Some("the-password"));
+}
+
+/// On macOS: only `errSecInvalidOwnerEdit` (-25244) means another build's item; `wrPermErr` (-61),
+/// a write refused for another reason, is trouble like any other refusal.
+#[test]
+#[cfg(target_os = "macos")]
+fn only_the_owner_refusal_is_another_builds_item() {
+    let refusal = |code: i32| keyring_core::Error::NoStorageAccess(Box::new(security_framework::base::Error::from_code(code)));
+    assert_eq!(trouble(&refusal(-25244)), None);
+    assert_eq!(trouble(&refusal(-61)), Some(StoreTrouble::Locked));
+    assert_eq!(trouble(&refusal(-25291)), Some(StoreTrouble::Locked), "errSecNotAvailable");
 }
 
 /// Deleted keys are told apart, a write takes a key off the list, and past the keys that can be
