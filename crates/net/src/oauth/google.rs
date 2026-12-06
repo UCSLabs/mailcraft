@@ -156,7 +156,8 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
     if !identify && parsed.as_ref().and_then(|data| data.get("error")).and_then(Value::as_str) == Some("invalid_grant") {
         return Err(NetError::Proto(ProtoError::Auth(GOOGLE_REFRESH_REVOKED.into())).into());
     }
-    let tokens = tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id }, mailcraft_time::now(), secrets)?;
+    let tokens =
+        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)?;
     let scopes = parsed.as_ref().and_then(|data| data.get("scope")).and_then(Value::as_str);
     // OAuth 2.0 permits scope omission when the grant matches what was requested (RFC 6749
     // section 5.1). A returned narrower scope must explicitly include Gmail access.
