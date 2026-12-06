@@ -241,3 +241,193 @@ fn a_new_event_s_parts_are_in_the_schema_s_order() {
     // A series counts from its own first day, a day as the schema has it.
     assert!(written.contains("<t:StartDate>2027-01-15</t:StartDate>") && written.contains("<t:DaysOfWeek>Friday</t:DaysOfWeek>"), "{written}");
 }
+
+/// A contacts listing gives ids and counts what it put in the page, whatever it was; the request
+/// names the default contacts folder of a mailbox, or one by its id.
+#[test]
+fn a_contact_page_lists_ids_and_counts_what_came() {
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"false\" TotalItemsInView=\"3\"><t:Items>\
+         <t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k-1\"/></t:Contact>\
+         <t:Contact><t:ItemId Id=\"c-2\"/></t:Contact>\
+         <t:CalendarItem><t:ItemId Id=\"odd-1\"/></t:CalendarItem>\
+         </t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("", 0, 512).in_mailbox("ada@example.org").answer(&reply).unwrap();
+    assert_eq!(page.ids, vec![("c-1".to_string(), "k-1".to_string()), ("c-2".to_string(), String::new())]);
+    assert_eq!(page.listed, 3, "the odd item is neither read nor read again, but it did take a place");
+    assert_eq!(page.contacts, 2, "the calendar item is no contact, read or not");
+    assert!(!page.last);
+    // "0" is the other lexical form of false (xs:boolean): it must not end the paging early.
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"0\"><t:Items><t:Contact><t:ItemId Id=\"c-1\"/></t:Contact></t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("", 0, 512).answer(&reply).unwrap();
+    assert!(!page.last, "a page that says \"0\" goes on");
+    // A partial answer that doesn't say at all is not taken for the end either.
+    let reply = answer("FindItem", "<m:RootFolder><t:Items><t:Contact><t:ItemId Id=\"c-1\"/></t:Contact></t:Items></m:RootFolder>");
+    let page = FindContacts::new("", 0, 512).answer(&reply).unwrap();
+    assert!(!page.last, "a page that says nothing goes on");
+    let written = FindContacts::new("", 0, 512).in_mailbox("ada@example.org").element().write();
+    assert!(written.contains("<t:BaseShape>IdOnly</t:BaseShape>"), "{written}");
+    assert!(written.contains(r#"<t:DistinguishedFolderId Id="contacts">"#), "{written}");
+    assert!(written.contains("<t:EmailAddress>ada@example.org</t:EmailAddress>"), "{written}");
+    let written = FindContacts::new("folder-9", 0, 512).element().write();
+    assert!(written.contains(r#"<t:FolderId Id="folder-9"/>"#) && !written.contains("DistinguishedFolderId"), "{written}");
+}
+
+/// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
+/// rest of what the model keeps comes with it.
+#[test]
+fn a_contact_is_read_with_the_labels_its_keys_stand_for() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k-9\"/>\
+         <t:DisplayName>Grace Hopper</t:DisplayName><t:GivenName>Grace</t:GivenName><t:MiddleName>Brewster</t:MiddleName>\
+         <t:Surname>Hopper</t:Surname><t:Nickname>Amazing Grace</t:Nickname><t:CompanyName>Navy</t:CompanyName>\
+         <t:JobTitle>Rear Admiral</t:JobTitle><t:Department>Computation</t:Department>\
+         <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">grace@navy.example</t:Entry><t:Entry Key=\"EmailAddress2\">grace@example.org</t:Entry></t:EmailAddresses>\
+         <t:PhoneNumbers><t:Entry Key=\"MobilePhone\">+1 555 0100</t:Entry><t:Entry Key=\"BusinessPhone\">+1 555 0101</t:Entry></t:PhoneNumbers>\
+         <t:PhysicalAddresses><t:Entry Key=\"Business\"><t:Street>1 Navy Yard</t:Street><t:City>Washington</t:City><t:State>DC</t:State><t:PostalCode>20374</t:PostalCode><t:CountryOrRegion>USA</t:CountryOrRegion></t:Entry></t:PhysicalAddresses>\
+         <t:Birthday>1906-12-09T00:00:00Z</t:Birthday><t:BusinessHomePage>https://navy.example/grace</t:BusinessHomePage>\
+         <t:Body BodyType=\"Text\">Rear Admiral.</t:Body>\
+         <t:Categories><t:String>Navy</t:String></t:Categories>\
+         <t:LastModifiedTime>2026-10-12T13:00:00Z</t:LastModifiedTime>\
+         </t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    let GotContact::Item(contact) = &got[0] else { panic!("the contact was read: {got:?}") };
+    assert_eq!((contact.id.as_str(), contact.change_key.as_str()), ("c-1", "k-9"));
+    assert_eq!(contact.display_name, "Grace Hopper");
+    assert_eq!(contact.emails, vec![Labeled::new("work", "grace@navy.example"), Labeled::new("home", "grace@example.org")]);
+    assert_eq!(contact.phones.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), ["mobile", "business"]);
+    assert_eq!((contact.addresses[0].label.as_str(), contact.addresses[0].postal_code.as_str()), ("business", "20374"));
+    assert_eq!(contact.birthday.map(|d| (d.year, d.month, d.day)), Some((1906, 12, 9)));
+    assert_eq!(contact.websites, vec!["https://navy.example/grace".to_string()]);
+    assert_eq!(contact.notes, "Rear Admiral.");
+    assert_eq!(contact.categories.as_deref(), Some(["Navy".to_string()].as_slice()));
+    assert!(contact.modified > 0);
+}
+
+/// Every phone key the server has keeps a label of its own, so an edit writes each number back
+/// under the key it was read from: a callback number never takes the place of the "other" one.
+#[test]
+fn phone_numbers_keep_their_server_keys_across_an_edit() {
+    let keys = ["Callback", "Isdn", "OtherTelephone", "PrimaryPhone", "RadioPhone", "Telex", "TtyTddPhone"];
+    let entries: String = keys.iter().enumerate().map(|(n, k)| format!(r#"<t:Entry Key="{k}">+1 555 02{n:02}</t:Entry>"#)).collect();
+    let reply = answer(
+        "GetItem",
+        &format!(r#"<m:Items><t:Contact><t:ItemId Id="c-1" ChangeKey="k-9"/><t:PhoneNumbers>{entries}</t:PhoneNumbers></t:Contact></m:Items>"#),
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    let GotContact::Item(contact) = &got[0] else { panic!("the contact was read: {got:?}") };
+    let mut contact = contact.clone();
+    contact.phones.push(Labeled::new("mobile", "+1 555 0300"));
+    let fields = [ContactField::Phones].into_iter().collect();
+    let written = update_contact(&fields, &contact, "c-1", "k-9").expect("a version is named").write();
+    for (n, key) in keys.iter().enumerate() {
+        assert!(written.contains(&format!(r#"<t:Entry Key="{key}">+1 555 02{n:02}</t:Entry>"#)), "{key}: {written}");
+    }
+}
+
+/// Of a `GetItem` answered one item at a time: the gone one says so, any other trouble fails
+/// that one alone, and answers for fewer than were asked leave the rest unread.
+#[test]
+fn a_gone_contact_says_so_and_a_broken_one_fails_alone() {
+    let body = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Error\"><m:MessageText>No such contact.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Error\"><m:MessageText>Nothing to say.</m:MessageText><m:ResponseCode>ErrorInternalServerError</m:ResponseCode></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(body.as_bytes()).unwrap();
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Gone), "{got:?}");
+    assert!(matches!(got[1], GotContact::Failed), "{got:?}");
+    // An answer for one of two asks: the other stays unread.
+    let reply = answer("GetItem", "<m:Items><t:Contact><t:ItemId Id=\"c-1\"/><t:DisplayName>Only</t:DisplayName></t:Contact></m:Items>");
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Item(_)), "{got:?}");
+    assert!(matches!(got[1], GotContact::Failed), "{got:?}");
+}
+
+/// A new contact is written in the order the schema has them, with the server's own keys standing
+/// in the dictionary entries; the item's inherited fields come before the contact's own.
+#[test]
+fn a_new_contact_is_written_in_the_schemas_order() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        first: "Grace".into(),
+        middle: "Brewster".into(),
+        last: "Hopper".into(),
+        nickname: "Amazing Grace".into(),
+        company: "Navy".into(),
+        title: "Rear Admiral".into(),
+        department: "Computation".into(),
+        emails: vec![Labeled::new("work", "grace@navy.example")],
+        phones: vec![Labeled::new("business", "+1 555 0101")],
+        addresses: vec![PostalAddress { label: "business".into(), street: "1 Navy Yard".into(), city: "Washington".into(), ..Default::default() }],
+        websites: vec!["https://navy.example/grace".into()],
+        birthday: Some(Date { year: 1906, month: 12, day: 9 }),
+        notes: "Rear Admiral.".into(),
+        categories: Some(vec!["Navy".into()]),
+        ..Default::default()
+    };
+    let written = contact_item(&contact).write();
+    let read = GetContactItems::new(&[("c-1".to_string(), String::new())]).element().write();
+    assert!(
+        read.contains(r#"<t:FieldURI FieldURI="contacts:DisplayName"/>"#) && read.contains(r#"<t:FieldURI FieldURI="contacts:EmailAddresses"/>"#),
+        "{read}"
+    );
+    assert!(read.contains(r#"<t:FieldURI FieldURI="item:Body"/>"#) && !read.contains(r#""contact:"#), "{read}");
+    let order = [
+        "<t:Body",
+        "<t:Categories>",
+        "<t:DisplayName>",
+        "<t:GivenName>",
+        "<t:MiddleName>",
+        "<t:Nickname>",
+        "<t:CompanyName>",
+        "<t:EmailAddresses>",
+        "<t:PhysicalAddresses>",
+        "<t:PhoneNumbers>",
+        "<t:Birthday>1906-12-09T00:00:00Z</t:Birthday>",
+        "<t:BusinessHomePage>",
+        "<t:Department>",
+        "<t:JobTitle>",
+        "<t:Surname>",
+    ];
+    let at: Vec<usize> = order.iter().map(|tag| written.find(tag).unwrap_or_else(|| panic!("{tag} in {written}"))).collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="EmailAddress1">grace@navy.example</t:Entry>"#), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="BusinessPhone">"#), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="Business">"#), "{written}");
+}
+
+/// A change writes the fields it names and nothing else — a field it doesn't name keeps what the
+/// server has. Dictionary members go through their indexed field URIs; a key the contact leaves
+/// empty is cleared. Without a version to name there is nothing to write.
+#[test]
+fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        company: "Navy".into(),
+        emails: vec![Labeled::new("work", "grace@navy.example")],
+        ..Default::default()
+    };
+    let fields = [ContactField::Company, ContactField::Emails].into_iter().collect();
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    assert!(written.contains(r#"ConflictResolution="NeverOverwrite""#), "{written}");
+    assert!(written.contains(r#"Id="c-1" ChangeKey="k-1""#), "{written}");
+    assert!(written.contains("contacts:CompanyName"), "{written}");
+    assert!(written.contains("<t:CompanyName>Navy</t:CompanyName>"), "{written}");
+    assert!(written.contains(r#"FieldURI="contacts:EmailAddress" FieldIndex="EmailAddress1""#), "{written}");
+    // A field not named is never written.
+    assert!(!written.contains("DisplayName") && !written.contains("Surname"), "{written}");
+    // The other keys of the dictionary are cleared: it is rewritten whole.
+    assert!(written.contains(r#"FieldIndex="EmailAddress2""#), "{written}");
+    // No version to name: never written blind.
+    assert!(update_contact(&fields, &contact, "c-1", "").is_none());
+}

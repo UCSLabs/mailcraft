@@ -15,8 +15,9 @@
 //! `t:DistinguishedFolderId` carries a `t:Mailbox` and every item is then read in that mailbox
 //! with the owner's own sign-in.
 
-use mailcraft_model::remote::{RemoteEvent, RemoteEventKind};
-use mailcraft_model::{Address, Attendee, Freq, Importance, Recurrence, Response, ResponseOptions, ShowAs};
+use mailcraft_model::contact_sync::ContactField;
+use mailcraft_model::remote::{RemoteContact, RemoteEvent, RemoteEventKind};
+use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::error::Error;
@@ -38,6 +39,10 @@ const MAX_CATEGORY: usize = 255;
 
 /// The folder class of a calendar.
 pub const CALENDAR_CLASS: &str = "IPF.Appointment";
+/// The folder class of a contacts folder.
+pub const CONTACTS_CLASS: &str = "IPF.Contact";
+/// Most entries one of a contact's dictionaries keeps: e-mail addresses, numbers, addresses.
+const MAX_ENTRIES: usize = 50;
 
 /// A page of a calendar folder's items.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -172,7 +177,7 @@ impl FindItems {
                 }
             }
         }
-        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        page.last = includes_last(root);
         Ok(page)
     }
 }
@@ -286,6 +291,200 @@ impl GetCalendarItems {
     }
 }
 
+/// A page of a contacts folder: the ids the list gave, the contacts themselves coming with
+/// [`GetContactItems`].
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ContactsPage {
+    /// What the server listed: each contact's id and change key, from the item id.
+    pub ids: Vec<(String, String)>,
+    /// This page reaches the end (`IncludesLastItemInRange`).
+    pub last: bool,
+    /// How many items the server put in the page, read or not: what the next page's offset
+    /// moves by, so that an item that can't be read is neither read twice nor ends the listing.
+    pub listed: usize,
+    /// How many of them were contacts: whether the page's ids are all of its contacts. An item
+    /// that isn't one — a distribution list — takes its place in the listing but is none.
+    pub contacts: usize,
+}
+
+impl std::fmt::Debug for ContactsPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContactsPage").field("ids", &self.ids.len()).field("last", &self.last).finish()
+    }
+}
+
+/// The request `FindItem` for a contacts folder. A listing never carries a body or a dictionary
+/// the server protects against `FindItem` — and the id is all a list needs to tell the contacts
+/// apart: each comes whole with [`GetContactItems`], as a calendar's events do.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FindContacts {
+    folder: String,
+    offset: u32,
+    max: u32,
+    /// The mailbox whose default contacts folder an empty `folder` is.
+    mailbox: String,
+}
+
+impl std::fmt::Debug for FindContacts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FindContacts").field("offset", &self.offset).field("max", &self.max).finish()
+    }
+}
+
+/// Whether the page the server listed reaches the end: `IncludesLastItemInRange` is an
+/// `xs:boolean`, so only "true" and "1" say it does. Not said, or said otherwise, is not taken
+/// for the end: a listing that might go on is paged on or kept as not whole — never read as
+/// done, which would let a merge drop what the unread pages hold.
+fn includes_last(root: &Node) -> bool {
+    root.attribute("IncludesLastItemInRange").is_some_and(|last| {
+        let last = last.trim();
+        last.eq_ignore_ascii_case("true") || last == "1"
+    })
+}
+
+impl FindContacts {
+    /// Reads `max` contacts of `folder` (its server id; empty: the account's default contacts
+    /// folder) from `offset`.
+    pub fn new(folder: &str, offset: u32, max: u32) -> Self {
+        Self { folder: folder.to_owned(), offset, max: max.clamp(1, MAX_PAGE), mailbox: String::new() }
+    }
+
+    /// An empty folder is the default contacts folder of `mailbox`.
+    #[must_use]
+    pub fn in_mailbox(mut self, mailbox: &str) -> Self {
+        mailbox.trim().clone_into(&mut self.mailbox);
+        self
+    }
+
+    /// The operation as the schema has it.
+    pub fn element(&self) -> Element {
+        let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("IdOnly"));
+        let page = Element::new("m:IndexedPageItemView")
+            .attr("MaxEntriesReturned", &self.max.to_string())
+            .attr("Offset", &self.offset.to_string())
+            .attr("BasePoint", "Beginning");
+        let folder = contacts_folder_element(&self.folder, &self.mailbox);
+        Element::new("m:FindItem").attr("Traversal", "Shallow").child(shape).child(page).child(Element::new("m:ParentFolderIds").child(folder))
+    }
+
+    /// The server's answer.
+    pub fn answer(&self, reply: &Reply) -> Result<ContactsPage, Error> {
+        let messages = reply.messages("FindItem")?;
+        let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
+        let node = message.ok()?;
+        let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
+        let mut page = ContactsPage::default();
+        if let Some(items) = root.child_in(TYPES, "Items") {
+            for item in &items.children {
+                if *item.namespace != *TYPES {
+                    continue;
+                }
+                page.listed = page.listed.saturating_add(1);
+                if item.is(TYPES, "Contact") {
+                    page.contacts = page.contacts.saturating_add(1);
+                    if let Some(id) = item_id(item) {
+                        page.ids.push(id);
+                    }
+                }
+            }
+        }
+        page.last = includes_last(root);
+        Ok(page)
+    }
+}
+
+/// What [`GetContactItems`] asks of each contact beyond `AllProperties`: what a server leaves out
+/// of it (Grommunio's calendar answers leave out the body and the people; its contacts likewise
+/// the notes and the dictionaries) — asked for by name, a server that has them answers both ways.
+const CONTACT_FIELDS: [&str; 16] = [
+    "item:Body",
+    "item:Categories",
+    "item:LastModifiedTime",
+    "contacts:DisplayName",
+    "contacts:GivenName",
+    "contacts:MiddleName",
+    "contacts:Surname",
+    "contacts:Nickname",
+    "contacts:CompanyName",
+    "contacts:JobTitle",
+    "contacts:Department",
+    "contacts:EmailAddresses",
+    "contacts:PhoneNumbers",
+    "contacts:PhysicalAddresses",
+    "contacts:Birthday",
+    "contacts:BusinessHomePage",
+];
+
+/// What a server gave of one contact asked for whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GotContact {
+    /// The contact.
+    Item(Box<RemoteContact>),
+    /// There is no such contact (`ErrorItemNotFound`).
+    Gone,
+    /// It couldn't be read: any other answer.
+    Failed,
+}
+
+/// `GetItem` of contacts, whole: at most [`GET_BATCH`] to a request.
+#[derive(Clone, PartialEq, Eq)]
+pub struct GetContactItems {
+    ids: Vec<String>,
+}
+
+impl std::fmt::Debug for GetContactItems {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GetContactItems").field("ids", &self.ids.len()).finish()
+    }
+}
+
+impl GetContactItems {
+    /// The first [`GET_BATCH`] of `ids` (pairs of id and change key, as [`FindContacts`] gives
+    /// them) that can be ids.
+    pub fn new(ids: &[(String, String)]) -> Self {
+        Self { ids: ids.iter().filter(|(id, _)| crate::folder::valid_id(id)).take(GET_BATCH).map(|(id, _)| id.clone()).collect() }
+    }
+
+    /// The ids asked for, in order.
+    pub fn ids(&self) -> &[String] {
+        &self.ids
+    }
+
+    /// The operation as the schema has it.
+    pub fn element(&self) -> Element {
+        let listed = CONTACT_FIELDS
+            .iter()
+            .fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri)));
+        let shape = Element::new("m:ItemShape")
+            .child(Element::new("t:BaseShape").text("AllProperties"))
+            .child(Element::new("t:BodyType").text("Text"))
+            .child(listed);
+        let ids = self.ids.iter().fold(Element::new("m:ItemIds"), |list, id| list.child(Element::new("t:ItemId").attr("Id", id)));
+        Element::new("m:GetItem").child(shape).child(ids)
+    }
+
+    /// Each contact asked for, in order: one the server answered with an error for fails alone.
+    pub fn answer(&self, reply: &Reply) -> Result<Vec<GotContact>, Error> {
+        let messages = reply.messages("GetItem")?;
+        let mut out: Vec<GotContact> = messages
+            .iter()
+            .take(self.ids.len())
+            .map(|message| match message.ok() {
+                Ok(node) => node
+                    .child_in(MESSAGES, "Items")
+                    .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
+                    .and_then(read_contact)
+                    .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
+                Err(_) => GotContact::Failed,
+            })
+            .collect();
+        // (A server that answers for fewer than were asked: the rest are unread.)
+        out.resize(self.ids.len(), GotContact::Failed);
+        Ok(out)
+    }
+}
+
 /// An item as a list gives it: its id, and what the list says of it. One without its time
 /// (a list that asked for nothing more) has none here; [`GetCalendarItems`] reads it whole.
 fn read_listed(node: &Node) -> Option<RemoteEvent> {
@@ -297,6 +496,108 @@ fn read_listed(node: &Node) -> Option<RemoteEvent> {
     }
     let (id, change_key) = item_id(node)?;
     Some(RemoteEvent { id, change_key, ..RemoteEvent::default() })
+}
+
+/// A contact as a server has it: the names, then its dictionaries — each entry keeps the label
+/// its server key stands for, so a number read as a business one is sent back as one ([`crate::contact_sync::ews_places`]).
+/// What the dictionaries hold in an order the server has no key for stays on this computer
+/// ([`crate::contact_sync::keep_ews_overflow`]).
+fn read_contact(node: &Node) -> Option<RemoteContact> {
+    if !node.is(TYPES, "Contact") {
+        return None;
+    }
+    let (id, change_key) = item_id(node)?;
+    let labeled = |name: &str, key: &str, map: &dyn Fn(&str) -> String| -> Vec<Labeled> {
+        let Some(dict) = node.child_in(TYPES, name) else { return Vec::new() };
+        dict.children
+            .iter()
+            .take(MAX_ENTRIES)
+            .filter_map(|entry| {
+                let value = line(entry.text.trim(), MAX_LINE);
+                if value.is_empty() {
+                    return None;
+                }
+                let key = entry.attribute(key).unwrap_or("");
+                Some(Labeled { label: map(key), value })
+            })
+            .collect()
+    };
+    let email_label = |key: &str| {
+        match key {
+            "EmailAddress1" => "work",
+            "EmailAddress2" => "home",
+            "EmailAddress3" => "other",
+            _ => "other",
+        }
+        .to_string()
+    };
+    let phone_label = |key: &str| {
+        match key {
+            "BusinessPhone" | "BusinessPhone2" => "business",
+            "HomePhone" | "HomePhone2" => "home",
+            "MobilePhone" => "mobile",
+            "BusinessFax" => "business fax",
+            "HomeFax" => "home fax",
+            "OtherFax" => "other fax",
+            "Pager" => "pager",
+            "AssistantPhone" => "assistant",
+            "CompanyMainPhone" => "company",
+            "CarPhone" => "car",
+            "Callback" => "callback",
+            "Isdn" => "isdn",
+            "PrimaryPhone" => "primary",
+            "RadioPhone" => "radio",
+            "Telex" => "telex",
+            "TtyTddPhone" => "tty",
+            _ => "other",
+        }
+        .to_string()
+    };
+    let addresses = node
+        .child_in(TYPES, "PhysicalAddresses")
+        .map(|dict| {
+            dict.children
+                .iter()
+                .take(MAX_ENTRIES)
+                .map(|entry| PostalAddress {
+                    label: match entry.attribute("Key").unwrap_or("") {
+                        "Business" => "business",
+                        "Home" => "home",
+                        _ => "other",
+                    }
+                    .to_string(),
+                    street: text(child_text(entry, "Street"), MAX_LINE),
+                    city: line(child_text(entry, "City"), MAX_LINE),
+                    region: line(child_text(entry, "State"), MAX_LINE),
+                    postal_code: line(child_text(entry, "PostalCode"), MAX_LINE),
+                    country: line(child_text(entry, "CountryOrRegion"), MAX_LINE),
+                })
+                .filter(|address| !address.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let websites: Vec<String> =
+        node.child_in(TYPES, "BusinessHomePage").map(|n| line(&n.text, MAX_LINE)).filter(|site| !site.is_empty()).into_iter().collect();
+    Some(RemoteContact {
+        id,
+        change_key,
+        display_name: line(child_text(node, "DisplayName"), MAX_LINE),
+        first: line(child_text(node, "GivenName"), MAX_LINE),
+        middle: line(child_text(node, "MiddleName"), MAX_LINE),
+        last: line(child_text(node, "Surname"), MAX_LINE),
+        nickname: line(child_text(node, "Nickname"), MAX_LINE),
+        company: line(child_text(node, "CompanyName"), MAX_LINE),
+        title: line(child_text(node, "JobTitle"), MAX_LINE),
+        department: line(child_text(node, "Department"), MAX_LINE),
+        emails: labeled("EmailAddresses", "Key", &email_label),
+        phones: labeled("PhoneNumbers", "Key", &phone_label),
+        addresses,
+        websites,
+        birthday: child_day(node, "Birthday"),
+        notes: body_text(node),
+        modified: child_time(node, "LastModifiedTime").unwrap_or(0),
+        categories: Some(categories(node)),
+    })
 }
 
 /// `text` on one line, `most` characters at the most.
@@ -1010,6 +1311,264 @@ fn folder_element(folder: &str, mailbox: &str) -> Element {
         "" => calendar,
         address => calendar.child(Element::new("t:Mailbox").child(Element::new("t:EmailAddress").text(address))),
     }
+}
+
+/// A contacts folder by its id; empty: the default contacts folder of `mailbox`, the account's
+/// own when that is empty.
+fn contacts_folder_element(folder: &str, mailbox: &str) -> Element {
+    if !folder.is_empty() {
+        return Element::new("t:FolderId").attr("Id", folder);
+    }
+    let contacts = Element::new("t:DistinguishedFolderId").attr("Id", "contacts");
+    match mailbox.trim() {
+        "" => contacts,
+        address => contacts.child(Element::new("t:Mailbox").child(Element::new("t:EmailAddress").text(address))),
+    }
+}
+
+/// `CreateItem` with one contact in `folder` (empty: the account's default contacts folder).
+pub fn create_contact(folder: &str, mailbox: &str, contact: &RemoteContact) -> Element {
+    let operation = Element::new("m:CreateItem").attr("SendMeetingInvitations", "SendToNone");
+    let folder = Element::new("m:SavedItemFolderId").child(contacts_folder_element(folder, mailbox));
+    operation.child(folder).child(Element::new("m:Items").child(contact_item(contact)))
+}
+
+/// The `t:Contact` element of a contact, whole: what the server has places for, in the order the
+/// schema has them. Entries beyond its places are left out here and kept on this computer
+/// ([`crate::contact_sync::ews_places`]).
+pub fn contact_item(contact: &RemoteContact) -> Element {
+    let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
+    // `Body` and `Categories` are inherited item fields: a server that validates the schema wants
+    // them before the contact's own.
+    let mut item = Element::new("t:Contact");
+    if !contact.notes.trim().is_empty() {
+        item = item.child(Element::new("t:Body").attr("BodyType", "Text").text(&text(&contact.notes, MAX_TEXT)));
+    }
+    if let Some(list) = contact.categories.as_ref().filter(|list| !list.is_empty()) {
+        item = item.child(
+            list.iter()
+                .take(MAX_CATEGORIES)
+                .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
+        );
+    }
+    // The contact's own fields in the order the schema has them: the names, the ways to reach
+    // them, birthday and web page, then the rest of the labels.
+    item = item
+        .child(Element::new("t:DisplayName").text(&line(&contact.display_name, MAX_LINE)))
+        .child(Element::new("t:GivenName").text(&line(&contact.first, MAX_LINE)))
+        .child(Element::new("t:MiddleName").text(&line(&contact.middle, MAX_LINE)))
+        .child(Element::new("t:Nickname").text(&line(&contact.nickname, MAX_LINE)))
+        .child(Element::new("t:CompanyName").text(&line(&contact.company, MAX_LINE)));
+    if !places.emails.is_empty() {
+        item = item.child(places.emails.iter().fold(Element::new("t:EmailAddresses"), |list, (at, key)| match contact.emails.get(*at) {
+            Some(email) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&email.value, MAX_LINE))),
+            None => list,
+        }));
+    }
+    if !places.addresses.is_empty() {
+        item = item.child(places.addresses.iter().fold(Element::new("t:PhysicalAddresses"), |list, (at, key)| match contact.addresses.get(*at) {
+            Some(address) => list.child(address_entry(key, address)),
+            None => list,
+        }));
+    }
+    if !places.phones.is_empty() {
+        item = item.child(places.phones.iter().fold(Element::new("t:PhoneNumbers"), |list, (at, key)| match contact.phones.get(*at) {
+            Some(phone) => list.child(Element::new("t:Entry").attr("Key", key).text(&line(&phone.value, MAX_LINE))),
+            None => list,
+        }));
+    }
+    if let Some(day) = contact.birthday {
+        item = item.child(Element::new("t:Birthday").text(&format!("{}T00:00:00Z", day.iso())));
+    }
+    if let Some(site) = places.website.and_then(|at| contact.websites.get(at)) {
+        item = item.child(Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)));
+    }
+    item = item
+        .child(Element::new("t:Department").text(&line(&contact.department, MAX_LINE)))
+        .child(Element::new("t:JobTitle").text(&line(&contact.title, MAX_LINE)))
+        .child(Element::new("t:Surname").text(&line(&contact.last, MAX_LINE)));
+    item
+}
+
+/// One postal address of the dictionary, under its server key.
+fn address_entry(key: &str, address: &PostalAddress) -> Element {
+    Element::new("t:Entry")
+        .attr("Key", key)
+        .child(Element::new("t:Street").text(&text(&address.street, MAX_LINE)))
+        .child(Element::new("t:City").text(&line(&address.city, MAX_LINE)))
+        .child(Element::new("t:State").text(&line(&address.region, MAX_LINE)))
+        // The schema's order in an address entry: the country stands before the postal code.
+        .child(Element::new("t:CountryOrRegion").text(&line(&address.country, MAX_LINE)))
+        .child(Element::new("t:PostalCode").text(&line(&address.postal_code, MAX_LINE)))
+}
+
+/// The keys an Exchange server has for one contact's phone numbers.
+const PHONE_KEYS: &[&str] = &[
+    "BusinessPhone",
+    "BusinessPhone2",
+    "HomePhone",
+    "HomePhone2",
+    "MobilePhone",
+    "OtherTelephone",
+    "BusinessFax",
+    "HomeFax",
+    "OtherFax",
+    "Pager",
+    "AssistantPhone",
+    "CompanyMainPhone",
+    "CarPhone",
+    "Callback",
+    "Isdn",
+    "PrimaryPhone",
+    "RadioPhone",
+    "Telex",
+    "TtyTddPhone",
+];
+/// The keys an Exchange server has for one contact's e-mail addresses.
+const EMAIL_KEYS: &[&str] = &["EmailAddress1", "EmailAddress2", "EmailAddress3"];
+/// The keys an Exchange server has for one contact's postal addresses.
+const ADDRESS_KEYS: &[&str] = &["Business", "Home", "Other"];
+
+/// A `SetItemField` of one dictionary member, written through its indexed field URI. An empty
+/// value clears the member; an entry all of whose parts are empty doesn't stay on the server.
+fn set_indexed(uri: &str, index: &str, holder: Element) -> Element {
+    Element::new("t:SetItemField")
+        .child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
+        .child(Element::new("t:Contact").child(holder))
+}
+
+/// The five parts of a postal address: the dictionary URI the server writes each under, and the
+/// element it is named in the entry.
+const ADDRESS_PARTS: [(&str, &str); 5] = [
+    ("contacts:PhysicalAddress:Street", "t:Street"),
+    ("contacts:PhysicalAddress:City", "t:City"),
+    ("contacts:PhysicalAddress:State", "t:State"),
+    ("contacts:PhysicalAddress:PostalCode", "t:PostalCode"),
+    ("contacts:PhysicalAddress:Country", "t:CountryOrRegion"),
+];
+
+/// `UpdateItem` of a contact, with only the fields the change names: a field it doesn't name is
+/// never written, so what another client put on the server between two reads stands. A field the
+/// owner emptied is cleared — but only one this side read from the server: a dictionary is
+/// rewritten whole from the places [`crate::contact_sync::ews_places`] gives, so a number the
+/// server never returned isn't cleared by an unrelated edit. Made to the version `change_key`
+/// names: `NeverOverwrite` holds the write to it, and a newer copy on the server is refused
+/// (`ErrorIrresolvableConflict`) rather than buried. `None` without a version to name.
+pub fn update_contact(
+    fields: &std::collections::BTreeSet<mailcraft_model::contact_sync::ContactField>,
+    contact: &RemoteContact,
+    id: &str,
+    change_key: &str,
+) -> Option<Element> {
+    if change_key.trim().is_empty() {
+        return None;
+    }
+    let places = mailcraft_model::contact_sync::ews_places(&contact.emails, &contact.phones, &contact.addresses, &contact.websites);
+    let mut updates = Element::new("t:Updates");
+    let mut put = |field: Element| updates = std::mem::take(&mut updates).child(field);
+    let named = |field: mailcraft_model::contact_sync::ContactField| fields.contains(&field);
+    let mut simple = |field: mailcraft_model::contact_sync::ContactField, uri: &str, name: &str, value: &str| {
+        if named(field) {
+            match value.trim().is_empty() {
+                true => put(delete_field(uri)),
+                false => put(set_field("t:Contact", uri, Element::new(name).text(&line(value, MAX_LINE)))),
+            }
+        }
+    };
+    simple(ContactField::DisplayName, "contacts:DisplayName", "t:DisplayName", &contact.display_name);
+    simple(ContactField::First, "contacts:GivenName", "t:GivenName", &contact.first);
+    simple(ContactField::Middle, "contacts:MiddleName", "t:MiddleName", &contact.middle);
+    simple(ContactField::Last, "contacts:Surname", "t:Surname", &contact.last);
+    simple(ContactField::Nickname, "contacts:Nickname", "t:Nickname", &contact.nickname);
+    simple(ContactField::Company, "contacts:CompanyName", "t:CompanyName", &contact.company);
+    simple(ContactField::Title, "contacts:JobTitle", "t:JobTitle", &contact.title);
+    simple(ContactField::Department, "contacts:Department", "t:Department", &contact.department);
+    if named(ContactField::Notes) {
+        match contact.notes.trim().is_empty() {
+            true => put(delete_field("item:Body")),
+            false => put(set_field("t:Contact", "item:Body", Element::new("t:Body").attr("BodyType", "Text").text(&text(&contact.notes, MAX_TEXT)))),
+        }
+    }
+    if named(ContactField::Categories) {
+        match &contact.categories {
+            // the server never said what its categories are: leave them as they are
+            None => {}
+            Some(list) if list.is_empty() => put(delete_field("item:Categories")),
+            Some(list) => put(set_field(
+                "t:Contact",
+                "item:Categories",
+                list.iter()
+                    .take(MAX_CATEGORIES)
+                    .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY)))),
+            )),
+        }
+    }
+    if named(ContactField::Birthday) {
+        match contact.birthday {
+            Some(day) => put(set_field("t:Contact", "contacts:Birthday", Element::new("t:Birthday").text(&format!("{}T00:00:00Z", day.iso())))),
+            None => put(delete_field("contacts:Birthday")),
+        }
+    }
+    if named(ContactField::Websites) {
+        match places.website.and_then(|at| contact.websites.get(at)).filter(|site| !site.trim().is_empty()) {
+            Some(site) => put(set_field("t:Contact", "contacts:BusinessHomePage", Element::new("t:BusinessHomePage").text(&line(site, MAX_LINE)))),
+            None => put(delete_field("contacts:BusinessHomePage")),
+        }
+    }
+    let email_holder =
+        |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    let phone_holder =
+        |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    if named(ContactField::Emails) {
+        for (at, key) in &places.emails {
+            if let Some(email) = contact.emails.get(*at) {
+                put(set_indexed("contacts:EmailAddress", key, email_holder(key, &email.value)));
+            }
+        }
+        for key in EMAIL_KEYS {
+            if !places.emails.iter().any(|(_, place)| place == key) {
+                put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+            }
+        }
+    }
+    if named(ContactField::Phones) {
+        for (at, key) in &places.phones {
+            if let Some(phone) = contact.phones.get(*at) {
+                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &phone.value)));
+            }
+        }
+        for key in PHONE_KEYS {
+            if !places.phones.iter().any(|(_, place)| place == key) {
+                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, "")));
+            }
+        }
+    }
+    if named(ContactField::Addresses) {
+        for (at, key) in &places.addresses {
+            let Some(address) = contact.addresses.get(*at) else { continue };
+            let parts =
+                [address.street.as_str(), address.city.as_str(), address.region.as_str(), address.postal_code.as_str(), address.country.as_str()];
+            for ((uri, element), value) in ADDRESS_PARTS.into_iter().zip(parts) {
+                let holder = Element::new("t:PhysicalAddresses")
+                    .child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&text(value, MAX_LINE))));
+                put(set_indexed(uri, key, holder));
+            }
+        }
+        for key in ADDRESS_KEYS {
+            if !places.addresses.iter().any(|(_, place)| place == key) {
+                for (uri, element) in ADDRESS_PARTS {
+                    let holder = Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element)));
+                    put(set_indexed(uri, key, holder));
+                }
+            }
+        }
+    }
+    let item_id = Element::new("t:ItemId").attr("Id", id).attr("ChangeKey", change_key.trim());
+    Some(
+        Element::new("m:UpdateItem")
+            .attr("ConflictResolution", "NeverOverwrite")
+            .child(Element::new("m:ItemChanges").child(Element::new("t:ItemChange").child(item_id).child(updates))),
+    )
 }
 
 /// A `SetItemField` of the item's own type.
