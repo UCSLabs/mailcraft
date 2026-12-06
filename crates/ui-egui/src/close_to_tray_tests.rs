@@ -74,28 +74,36 @@ fn the_command_sets_and_toggles_but_refuses_invalid_values() {
 }
 
 #[test]
-fn the_start_to_tray_command_couples_close_to_tray_on() {
+fn the_start_to_tray_command_leaves_close_to_tray_as_saved() {
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
     assert!(!app.ui.start_to_tray);
     assert!(!app.ui.close_to_tray);
-    // Turning start-to-tray on also switches close-to-tray on: a hidden start needs a tray
-    // icon to restore the window from.
+    // Turning start-to-tray on leaves close-to-tray off: a hidden start runs the tray for itself
+    // (`Tray::pump`), and the owner's choice for closing is saved as they set it.
     assert_eq!(app.execute("ui.startToTray", json!({"value": true})).unwrap()["value"], true);
     assert!(app.ui.start_to_tray);
-    assert!(app.ui.close_to_tray);
-    // Turning start-to-tray off does not switch close-to-tray off (one-way coupling).
-    assert_eq!(app.execute("ui.startToTray", json!({"value": false})).unwrap()["value"], false);
+    assert!(!app.ui.close_to_tray);
+    // Toggling with no value flips start_to_tray, and close_to_tray stays as saved either way.
+    assert_eq!(app.execute("ui.startToTray", json!({})).unwrap()["value"], false);
     assert!(!app.ui.start_to_tray);
-    assert!(app.ui.close_to_tray);
-    // Toggling with no value flips start_to_tray and re-couples close_to_tray when turning on.
+    assert!(!app.ui.close_to_tray);
     assert_eq!(app.execute("ui.startToTray", json!({})).unwrap()["value"], true);
     assert!(app.ui.start_to_tray);
+    assert!(!app.ui.close_to_tray);
+    // A close-to-tray the owner chose is kept when start-to-tray is turned on or off.
+    app.execute("ui.closeToTray", json!({"value": true})).unwrap();
+    assert_eq!(app.execute("ui.startToTray", json!({"value": false})).unwrap()["value"], false);
     assert!(app.ui.close_to_tray);
+    app.execute("ui.startToTray", json!({"value": true})).unwrap();
+    assert!(app.ui.close_to_tray);
+    app.execute("ui.closeToTray", json!({"value": false})).unwrap();
+    app.execute("ui.startToTray", json!({"value": true})).unwrap();
+    assert!(!app.ui.close_to_tray);
     // Invalid values are refused and leave both untouched.
     for junk in [json!(null), json!(1), json!("false"), json!([]), json!({})] {
         assert!(app.execute("ui.startToTray", json!({"value": junk})).is_err());
         assert!(app.ui.start_to_tray);
-        assert!(app.ui.close_to_tray);
+        assert!(!app.ui.close_to_tray);
     }
 }
 
@@ -131,6 +139,12 @@ fn the_checkbox_works_in_general_in_light_and_dark() {
         }
         harness.get_by_label("Close to system tray").click();
         harness.run_steps(4);
+        assert!(!harness.state().ui.close_to_tray);
+        // Starting hidden is a choice of its own: it leaves "Close to system tray" as saved.
+        // (The checkbox is only there on Linux, FreeBSD and Windows.)
+        harness.get_by_label("Start hidden in system tray").click();
+        harness.run_steps(4);
+        assert_eq!(harness.state().ui.start_to_tray, cfg!(any(target_os = "linux", target_os = "freebsd", target_os = "windows")));
         assert!(!harness.state().ui.close_to_tray);
     }
 }

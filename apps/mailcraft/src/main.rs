@@ -1885,6 +1885,11 @@ fn main() -> eframe::Result {
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
     let start_to_tray = prefs.as_ref().is_some_and(|ui| ui.start_to_tray);
+    // A file or link it was started with (an .ics or .vcf, a `mailto:`) asks the owner something
+    // (`files::wait_to_ask`), and a question is no use hidden in the tray: that start shows the
+    // window as any other does, and the preference is kept for the next ordinary start.
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
+    let start_to_tray = start_to_tray && files.is_empty();
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     let start_hidden = start_to_tray && tray::x11_reachable();
     #[cfg(target_os = "windows")]

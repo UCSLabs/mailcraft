@@ -288,6 +288,44 @@ fn a_hidden_start_is_over_once_the_window_is_shown() {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 #[test]
+fn a_focus_asked_for_during_the_hidden_start_shows_the_window() {
+    // The hide is sent after the app's logic and recorded a frame later, so a focus asked for while
+    // the start is still pending must cancel it: the window would otherwise stay hidden for good.
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true, true);
+    tray.configure(true, |signals| {
+        signals.online(true);
+        backend::Backend::stand_in()
+    });
+    let mut app = MailApp::new(mailcraft_engine::Session::empty(), mailcraft_ui_egui::Services::default());
+    app.ui.close_to_tray = true;
+    assert!(!tray.hidden, "not yet recorded hidden: the hide has not landed");
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+        tray.pump(ctx, &mut app);
+        tray.after_frame(ctx);
+    });
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Visible(true)), "a focus during the hidden start shows the window");
+    assert!(!tray.started_hidden(), "and ends the hidden start");
+    // With no focus asked for, the window stays hidden.
+    let mut tray = Tray::new(&ctx, true, true);
+    tray.configure(true, |signals| {
+        signals.online(true);
+        backend::Backend::stand_in()
+    });
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        tray.pump(ctx, &mut app);
+        tray.after_frame(ctx);
+    });
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(!commands.contains(&ViewportCommand::Visible(true)), "no restoration was asked for: the hidden start stands");
+    assert!(tray.started_hidden());
+    assert!(!tray.hidden);
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
 fn a_hidden_start_waits_for_its_tray_and_leaves_the_close_preference_as_saved() {
     // Start hidden on and Close to system tray off, as the owner saved them.
     let saved: mailcraft_ui_egui::UiState = serde_json::from_value(serde_json::json!({"startToTray": true, "closeToTray": false})).unwrap();

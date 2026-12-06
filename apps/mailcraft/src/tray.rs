@@ -227,7 +227,11 @@ impl Tray {
         if self.started_hidden && self.hidden && !self.available() && !waiting {
             log::warn!("start hidden in system tray was skipped: no system tray is available, showing the window instead");
         }
-        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || (!self.available() && !waiting) || !wanted) {
+        // A focus asked for during the hidden start (a notification, a second launch, an unsaved-work
+        // question) cancels it, as one asked for a window already hidden does: the window may not
+        // have been recorded hidden yet, as the hide is sent after this and lands a frame later.
+        let hiding = self.hidden || self.started_hidden;
+        if pending & (SHOW | QUIT) != 0 || app.quit_requested || hiding && (focus || self.hidden && ((!self.available() && !waiting) || !wanted)) {
             self.show(ctx);
         }
     }
