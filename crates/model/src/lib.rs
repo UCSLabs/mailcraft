@@ -20,6 +20,9 @@ mod contact;
 pub mod contact_sync;
 #[cfg(test)]
 mod contact_sync_tests;
+pub mod correspondents;
+#[cfg(test)]
+mod correspondents_tests;
 pub mod dav;
 pub mod dav_down;
 mod dav_find;
@@ -86,6 +89,7 @@ pub use calendar::{
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
+pub use correspondents::{CorrespondentGroup, MAX_CORRESPONDENT_GROUPS, MAX_GROUP_ADDRESSES};
 pub use dav_down::{DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState};
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
 pub use dav_server::{DavCollectionState, DavServer, origin_of};
@@ -138,6 +142,9 @@ pub enum ModelError {
     NotFound(&'static str, Id),
     #[error("{0}")]
     Invalid(String),
+    /// A text with values in it: the window looks its template up before filling it.
+    #[error("{0}")]
+    Said(mailcraft_i18n::Text),
 }
 
 /// An sRGB colour.

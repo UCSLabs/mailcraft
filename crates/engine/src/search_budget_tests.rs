@@ -263,3 +263,31 @@ fn a_row_reads_no_costly_body_for_its_line() {
     assert_eq!(m.shown_text(), "Text part, row-budget.");
     assert_eq!(crate::list::preview(&m, 140), "Text part, row-budget.");
 }
+
+#[test]
+fn correspondent_partial_results_retry_without_rescanning_each_redraw() {
+    let (mut s, ids) = mailbox("contact-budget");
+    let query = "body:invoice";
+    s.search_work = 0;
+    let partial = s.correspondent_rows_counted(false, Filter::All, query);
+    assert!(partial.1 >= ids.len());
+    assert!(std::sync::Arc::ptr_eq(&partial, &s.correspondent_rows_counted(false, Filter::All, query)));
+    let contact = s.mailbox.message(ids[0]).unwrap().from.email.clone();
+    let timeline = s.correspondent_timeline_counted(&contact, false, Filter::All, query);
+    assert!(timeline.1 >= ids.len());
+    assert!(timeline.0.1.iter().all(|id| !ids.contains(id)));
+
+    s.search_work = (KB * 1024) as u64 * LOOKS * 3;
+    let first = s.correspondent_timeline_counted(&contact, false, Filter::All, query);
+    assert!(first.1 > 0 && first.1 < timeline.1);
+    s.run("mail.correspondentMessages", &serde_json::json!({"key": contact, "query": query, "allAccounts": false, "retry": true})).unwrap();
+    let second = s.correspondent_timeline_counted(&contact, false, Filter::All, query);
+    assert!(second.1 < first.1);
+    assert!(first.0.1.iter().all(|id| second.0.1.contains(id)));
+
+    s.search_work = u64::MAX;
+    let complete = s.correspondent_timeline_counted(&contact, false, Filter::All, query);
+    assert_eq!(complete.1, 0);
+    assert!(ids.iter().all(|id| complete.0.1.contains(id)));
+    assert!(std::sync::Arc::ptr_eq(&complete, &s.correspondent_timeline_counted(&contact, false, Filter::All, query)));
+}

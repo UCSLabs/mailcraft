@@ -302,9 +302,13 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
 /// the folders it leaves out.
 fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
+    let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
+    folders_for_scope(s, scope)
+}
+
+pub(crate) fn folders_for_scope(s: &Session, scope: Scope) -> (bool, HashSet<Id>) {
     let mb = &s.mailbox;
     let folder = s.view.folder;
-    let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
     // Deleted and junk mail stays out of a search of a whole mailbox (`account`) or of all.
     let hidden = |account: Option<Id>| -> HashSet<Id> {
         mb.folders
@@ -568,13 +572,8 @@ pub(crate) fn listing(
                 last = heading;
             }
         }
-        // The groups the owner collapsed in this folder, while nothing is searched for (#929).
-        // Arranged by categories nothing folds today either way, because those headings come from
-        // `by_category` and not from `heading`, so `folded` finds none to fold; the arrangement is
-        // named here all the same, where `collapse` and `can_collapse_all` name it, so that a
-        // change to how those rows are built can't quietly start folding a list in which a message
-        // is listed under each of its categories.
-        if Query::parse(&s.view.search).is_empty() && s.view.sort != SortBy::Categories && s.prefs.collapsed_in(s.view.folder).next().is_some() {
+        // Apply the folder's saved folds only when its message groups are in view (#929).
+        if s.folds_now() {
             out = folded(s, out, &no_heading);
         }
     }

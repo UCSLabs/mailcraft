@@ -870,6 +870,13 @@ impl Query {
         self.terms.is_empty()
     }
 
+    /// Whether it is only words to look for in the whole of a message (a bare search), with nothing
+    /// negated and no keyword narrowing it: what a substring fallback may stand in for when the
+    /// word index has nothing to say (#1907).
+    pub fn is_plain_text(&self) -> bool {
+        !self.terms.is_empty() && self.terms.iter().all(|t| !t.negate && matches!(&t.kind, Kind::Words { fields, .. } if *fields == words::ALL))
+    }
+
     /// Whether it needs the day it is made on ([`Query::on`]): a date without a year, a day in
     /// words.
     pub fn needs_day(&self) -> bool {

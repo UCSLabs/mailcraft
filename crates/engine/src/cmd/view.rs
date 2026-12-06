@@ -205,6 +205,9 @@ fn folder_pane(s: &mut Session, v: &Value) -> CmdResult {
 
 fn conversations(s: &mut Session, v: &Value) -> CmdResult {
     s.view.conversations = p::bool(v, "value").unwrap_or(!s.view.conversations);
+    if s.view.conversations {
+        s.view.contact_conversations = false;
+    }
     Ok(json!({"value": s.view.conversations}))
 }
 
@@ -362,7 +365,7 @@ fn groups(s: &mut Session, v: &Value) -> CmdResult {
 /// The list's rows as the window last had them, and where the focus is in them; nothing while
 /// the list has no groups or something is searched for (#929).
 fn grouped_focus(s: &Session) -> Option<(std::sync::Arc<Vec<crate::list::Row>>, usize)> {
-    if !collapsible(s) || !mailcraft_model::search::Query::parse(&s.view.search).is_empty() {
+    if !s.groups_collapse() {
         return None;
     }
     let rows = s.rows_in_view()?;
@@ -370,24 +373,11 @@ fn grouped_focus(s: &Session) -> Option<(std::sync::Arc<Vec<crate::list::Row>>, 
     Some((rows, at))
 }
 
-/// Whether the list in view has groups that collapse: shown in groups, and not arranged by
-/// category, where a message is listed under each of its categories and one heading can't stand
-/// for its messages alone (#929).
-fn collapsible(s: &Session) -> bool {
-    s.prefs.show_groups && s.view.sort != SortBy::Categories
-}
-
-/// Whether the list folds at all, which is the part of the question that needs no rows (#929):
-/// the groups on, not arranged by categories, and nothing searched for.
-fn folds_at_all(s: &Session) -> bool {
-    collapsible(s) && mailcraft_model::search::Query::parse(&s.view.search).is_empty()
-}
-
 /// Whether the rows this reads are simply not there yet: a session that has drawn no list has none
 /// (the control channel, the CLI, an agent), and a question asked for a menu must not refuse a
 /// focus that may well be in a group. The command builds the rows and answers for itself (#1318).
 fn rows_not_built_yet(s: &Session) -> bool {
-    folds_at_all(s) && s.sel.focus().is_some() && s.rows_in_view().is_none()
+    s.groups_collapse() && s.sel.focus().is_some() && s.rows_in_view().is_none()
 }
 
 /// Collapse All Groups: while the list shows groups that collapse, and nothing is searched for
@@ -396,7 +386,7 @@ fn can_collapse_all(s: &Session) -> Option<&'static str> {
     // (Written out at each state: the catalogue takes a reason from where it is given.)
     if s.view.sort == SortBy::Categories {
         Some("the groups of a list arranged by category don't collapse")
-    } else if !s.prefs.show_groups {
+    } else if s.view.contact_conversations || !s.prefs.show_groups {
         Some("the list isn't shown in groups")
     } else if !mailcraft_model::search::Query::parse(&s.view.search).is_empty() {
         Some("while something is searched for, every group shows whole")
@@ -407,6 +397,9 @@ fn can_collapse_all(s: &Session) -> Option<&'static str> {
 
 /// Expand All Groups: while a group of the folder in view is collapsed.
 fn can_expand_all(s: &Session) -> Option<&'static str> {
+    if s.view.contact_conversations {
+        return Some("the list isn't shown in groups");
+    }
     if s.prefs.collapsed_in(s.view.folder).next().is_none() { Some("no group of this folder is collapsed") } else { None }
 }
 
@@ -437,6 +430,9 @@ fn can_expand_group(s: &Session) -> Option<&'static str> {
 
 /// The group `v` names (`group`), else the one the focus is in.
 fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
+    if s.view.contact_conversations {
+        return Err(bad("the list isn't shown in groups"));
+    }
     if let Some(group) = v.get("group") {
         let group = group.as_str().map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad("`group` is a heading of the list"))?;
         if group.chars().count() > crate::Prefs::GROUP_CHARS {
