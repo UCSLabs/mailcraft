@@ -186,6 +186,8 @@ mod rules_budget_tests;
 #[cfg(test)]
 mod rules_edit_agent_tests;
 #[cfg(test)]
+mod rules_edit_sieve_tests;
+#[cfg(test)]
 mod rules_edit_tests;
 #[cfg(test)]
 mod rules_holds_tests;
@@ -194,8 +196,14 @@ mod rules_parts_tests;
 pub mod rules_remote;
 #[cfg(test)]
 mod rules_remote_tests;
+pub mod rules_sieve;
+#[cfg(test)]
+mod rules_sieve_tests;
 #[cfg(test)]
 mod rules_waiting_tests;
+pub mod rules_webmail;
+#[cfg(test)]
+mod rules_webmail_tests;
 #[cfg(test)]
 mod search_favorite_tests;
 #[cfg(test)]
@@ -209,6 +217,23 @@ pub mod senders;
 #[cfg(test)]
 mod senders_tests;
 pub mod shared;
+pub mod sieve_blocks;
+#[cfg(test)]
+mod sieve_blocks_tests;
+#[cfg(test)]
+mod sieve_effects_tests;
+pub mod sieve_elsewhere;
+#[cfg(test)]
+mod sieve_elsewhere_tests;
+pub mod sieve_own;
+#[cfg(test)]
+mod sieve_own_tests;
+pub mod sieve_replies;
+#[cfg(test)]
+mod sieve_replies_tests;
+pub mod sieve_rules;
+#[cfg(test)]
+mod sieve_rules_tests;
 pub mod signature;
 #[cfg(test)]
 mod signature_tests;
@@ -286,6 +311,7 @@ pub fn registry() -> Registry {
     v.extend(notes::specs());
     v.extend(rules::specs());
     v.extend(rules_remote::specs());
+    v.extend(rules_sieve::specs());
     v.extend(junk::specs());
     v.extend(unsubscribe::specs());
     v.extend(keys::specs());
@@ -293,6 +319,9 @@ pub fn registry() -> Registry {
     v.extend(categories_remote::specs());
     v.extend(account::specs());
     v.extend(auto_replies::specs());
+    v.extend(sieve_replies::specs());
+    v.extend(sieve_own::specs());
+    v.extend(sieve_blocks::specs());
     v.extend(offline::specs());
     v.extend(device_limits::specs());
     v.extend(send_receive::specs());
