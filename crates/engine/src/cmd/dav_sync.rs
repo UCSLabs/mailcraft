@@ -412,7 +412,7 @@ fn without_document(s: &mut Session, account: Id, server: &DavServer, file: Opti
         .iter()
         .filter(|c| c.account == account && c.kind == EventChangeKind::Update && ours(&c.remote))
         .filter(|c| c.base.as_deref().is_some_and(|b| !b.origin.change_key.is_empty()))
-        .filter(|c| file.is_none_or(|file| !crate::dav_raw::has(file, account, &c.remote)))
+        .filter(|c| file.is_none_or(|file| !raw::has(file, account, &c.remote)))
         .map(|c| (c.event, c.remote.clone(), c.base.as_deref().map(|b| b.title.clone()).unwrap_or_default()))
         .collect();
     for (id, href, title) in &lost {
@@ -1531,13 +1531,14 @@ pub(crate) fn text_size(e: &Event) -> usize {
 
 /// The kept documents, where there is a place to keep them.
 #[cfg(not(target_arch = "wasm32"))]
-mod raw {
+pub(super) mod raw {
+    pub(in crate::cmd) use crate::dav_raw::has;
     pub(super) use crate::dav_raw::{Store, name_of, read, sweep};
 }
 
 /// Without a folder to keep them in (the browser): none is kept.
 #[cfg(target_arch = "wasm32")]
-mod raw {
+pub(super) mod raw {
     use std::collections::{HashMap, HashSet};
     use std::path::Path;
     pub(super) fn name_of(href: &str) -> String {
@@ -1556,5 +1557,8 @@ mod raw {
     pub(super) fn sweep(_: &Path, _: u64, _: &HashSet<String>) {}
     pub(super) fn read(_: &Path, _: mailcraft_model::Id, _: &str) -> Option<String> {
         None
+    }
+    pub(in crate::cmd) fn has(_: &Path, _: mailcraft_model::Id, _: &str) -> bool {
+        false
     }
 }

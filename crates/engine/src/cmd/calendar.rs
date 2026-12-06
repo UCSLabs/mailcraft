@@ -128,7 +128,7 @@ fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
     if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
         return Ok(());
     }
-    if s.path.as_deref().is_some_and(|file| crate::dav_raw::has(file, e.origin.account, &e.origin.id)) {
+    if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id)) {
         return Ok(());
     }
     Err(fail(
