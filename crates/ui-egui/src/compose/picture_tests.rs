@@ -14,7 +14,10 @@ use crate::RichClipboard;
 /// A clipboard holding a picture (and perhaps HTML); what is put on it is its HTML then, and the
 /// text beside it is kept apart (what the system would hand egui for Ctrl+V).
 #[derive(Clone, Default)]
-pub(super) struct PictureBoard(pub(super) std::rc::Rc<std::cell::RefCell<(Option<Vec<u8>>, Option<String>)>>, pub(super) std::rc::Rc<std::cell::RefCell<String>>);
+pub(super) struct PictureBoard(
+    pub(super) std::rc::Rc<std::cell::RefCell<(Option<Vec<u8>>, Option<String>)>>,
+    pub(super) std::rc::Rc<std::cell::RefCell<String>>,
+);
 
 impl RichClipboard for PictureBoard {
     fn put(&self, html: &str, text: &str) -> Result<(), String> {

@@ -1312,13 +1312,8 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     pictures.retain(|p| shown_ids.contains(&p.id));
     let taken: Vec<usize> = cids.into_iter().filter(|(id, ..)| shown_ids.contains(id)).map(|(.., at)| at).collect();
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
-    let attachments: Vec<Attachment> = m
-        .attachments
-        .iter()
-        .enumerate()
-        .filter(|(at, _)| !taken.contains(at) && !quoted_drawn.contains(at))
-        .map(|(_, a)| a.clone())
-        .collect();
+    let attachments: Vec<Attachment> =
+        m.attachments.iter().enumerate().filter(|(at, _)| !taken.contains(at) && !quoted_drawn.contains(at)).map(|(_, a)| a.clone()).collect();
     Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
