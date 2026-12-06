@@ -420,6 +420,7 @@ fn actions_body(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
             }
             Action::Flag | Action::FlagFor(_) | Action::ClearFlag => return Err("the server's rules can't flag mail"),
             Action::ClearCategories => return Err("the server's rules can't clear categories"),
+            Action::MarkJunk => return Err("the server's rules can't mark mail as junk"),
             Action::MoveTo(_) | Action::CopyTo(_) => return Err("a folder a rule puts mail in is named by the server's id"),
         }
     }

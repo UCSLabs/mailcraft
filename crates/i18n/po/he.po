@@ -10520,6 +10520,12 @@ msgstr "סימון כנקרא"
 msgid "Mark as Unread"
 msgstr "סימון כלא נקרא"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "סימון כדואר זבל"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25840,6 +25846,12 @@ msgstr "נמוכה"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "סימון כדואר זבל"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "סימון כנקראה"
 
@@ -27700,6 +27712,12 @@ msgstr "השרת אינו יכול לבדוק באיזה יום הגיע הדו�
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "השרת אינו יכול לבדוק אם סימנת דואר בדגל"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "השרת אינו יכול לסמן דואר כדואר זבל"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

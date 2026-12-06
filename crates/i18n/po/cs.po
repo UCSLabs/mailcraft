@@ -10539,6 +10539,12 @@ msgstr "Označit jako přečtené"
 msgid "Mark as Unread"
 msgstr "Označit jako nepřečtené"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Označit jako nevyžádanou poštu"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25896,6 +25902,12 @@ msgstr "nízká"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "označit jako nevyžádanou poštu"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "označit jako přečtené"
 
@@ -27756,6 +27768,12 @@ msgstr "server neumí sledovat den, kdy pošta přišla"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "server neumí sledovat, zda jste poštu označili příznakem"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "server neumí označit poštu jako nevyžádanou"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

@@ -10521,6 +10521,12 @@ msgstr "წაკითხულად მონიშვნა"
 msgid "Mark as Unread"
 msgstr "წაუკითხავად მონიშვნა"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "არასასურველად მონიშვნა"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25840,6 +25846,12 @@ msgstr "დაბალი"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "არასასურველად მონიშვნა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "წაკითხულად მონიშვნა"
 
@@ -27700,6 +27712,12 @@ msgstr "სერვერს არ შეუძლია ფოსტის �
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "სერვერს არ შეუძლია შეამოწმოს, მონიშნეთ თუ არა ფოსტა დროშით"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "სერვერს ფოსტის არასასურველად მონიშვნა არ შეუძლია"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

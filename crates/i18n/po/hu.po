@@ -10502,6 +10502,12 @@ msgstr "Megjelölés olvasottként"
 msgid "Mark as Unread"
 msgstr "Megjelölés olvasatlanként"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Megjelölés levélszemétként"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25800,6 +25806,12 @@ msgstr "alacsony"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "levélszemétnek jelölés"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "olvasottnak jelölés"
 
@@ -27660,6 +27672,12 @@ msgstr "a kiszolgáló nem tudja figyelni, melyik napon érkezett a levél"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "a kiszolgáló nem tudja figyelni, hogy megjelölte-e a levelet"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "a kiszolgáló nem tudja levélszemétként megjelölni a leveleket"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
