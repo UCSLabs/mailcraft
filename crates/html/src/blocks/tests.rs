@@ -1766,6 +1766,8 @@ fn a_hook_is_asked_only_about_the_attached_pictures_parse_gives_a_block_before_t
 fn pictures_among(blocks: &[Block], cids: &mut Vec<String>, others: &mut usize) {
     for b in blocks {
         match &b.kind {
+            // (One written into the HTML is asked about by its bytes, with no address.)
+            BlockKind::Image { data: Some(_), .. } => cids.push(String::new()),
             BlockKind::Image { src, .. } => match src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)) {
                 Some(cid) => cids.push(cid.to_string()),
                 None => *others += 1,
@@ -1773,6 +1775,16 @@ fn pictures_among(blocks: &[Block], cids: &mut Vec<String>, others: &mut usize) 
             BlockKind::Table(t) => t.rows.iter().flat_map(|r| &r.cells).for_each(|c| pictures_among(&c.blocks, cids, others)),
             _ => {}
         }
+    }
+}
+
+/// Whether a hooked read asks about the picture `b` is: an attached one, or one written into the
+/// HTML that the pane decoded.
+fn asked_about(b: &Block) -> bool {
+    match &b.kind {
+        BlockKind::Image { data: Some(_), .. } => true,
+        BlockKind::Image { src, .. } => src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")),
+        _ => false,
     }
 }
 
@@ -1795,7 +1807,7 @@ fn taken_among(blocks: &[Block]) -> usize {
 fn shape(blocks: &[Block], take: &mut dyn FnMut() -> bool, out: &mut String) {
     for b in blocks {
         match &b.kind {
-            BlockKind::Image { src, .. } if src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) => {
+            BlockKind::Image { .. } if asked_about(b) => {
                 if take() {
                     out.push('P');
                 }
@@ -1959,7 +1971,7 @@ fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &m
             shows.push(Shows::Space);
         }
         match &b.kind {
-            BlockKind::Image { src, .. } if src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) => {
+            BlockKind::Image { .. } if asked_about(b) => {
                 if !pane {
                     shows.push(Shows::Refused);
                     shows.push(Shows::Char('?', look(&Span::default())));

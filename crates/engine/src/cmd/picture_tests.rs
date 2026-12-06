@@ -618,11 +618,11 @@ fn a_hostile_paste_cannot_bring_a_picture_in_by_its_cid() {
 }
 
 /// A paste whose HTML writes pictures into itself (as a copy in the reading pane does, #2275)
-/// brings each as a new picture and names none of the message's own: a `cid:` beside them, even
-/// the one a copy of this message gives its picture, is dropped. Without them, the same `cid:`
-/// shows the message's picture again.
+/// brings each as a new picture, and a `cid:` beside them still shows the message's own picture
+/// when it is the name a copy of this message gives it (nothing written into the HTML is ever
+/// given a name of its own that such a `cid:` could reach).
 #[test]
-fn a_paste_with_pictures_written_into_it_brings_new_ones_and_names_none_of_the_messages_own() {
+fn a_paste_with_pictures_written_into_it_brings_new_ones_and_still_shows_the_messages_own_by_its_name() {
     let mut s = message();
     let mine = png_bytes(8);
     run(&mut s, "insert.picture", json!({"data": b64(&mine), "file": "chart.png", "alt": "Sales", "at": 5}));
@@ -633,13 +633,11 @@ fn a_paste_with_pictures_written_into_it_brings_new_ones_and_names_none_of_the_m
     run(&mut s, "edit.paste", json!({"html": format!("<div>a<img src=\"{written}\" alt=\"New\">b<img src=\"{held}\" alt=\"x\">c</div>")}));
     let c = compose(&s);
     let shown = c.body.text().pictures();
-    assert_eq!(shown.len(), 2, "the message's picture and the new one: {shown:?}");
-    assert_eq!(shown.iter().filter(|id| **id == FIRST_ID).count(), 1, "the message's own picture shown once only: {shown:?}");
+    assert_eq!(shown.len(), 3, "the message's picture twice and the new one: {shown:?}");
+    assert_eq!(shown.iter().filter(|id| **id == FIRST_ID).count(), 2, "{shown:?}");
     assert_eq!(c.pictures.len(), 2);
     assert!(c.pictures.iter().any(|p| p.id != FIRST_ID && p.data.as_ref() == png_bytes(9).as_slice()), "the new one is the bytes written");
-    // The same `cid:` alone is the message's own picture again.
-    run(&mut s, "edit.paste", json!({"html": format!("<div><img src=\"{held}\" alt=\"x\"></div>")}));
-    assert_eq!(compose(&s).body.text().pictures().iter().filter(|id| **id == FIRST_ID).count(), 2);
+    assert_eq!(c.pictures.iter().find(|p| p.id == FIRST_ID).map(|p| p.alt.as_str()), Some("Sales"), "as the message has it");
 }
 
 #[test]

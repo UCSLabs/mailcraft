@@ -970,6 +970,34 @@ fn a_new_picture_over_one_selected_when_the_message_shows_as_many_as_it_holds_ta
     assert_eq!(compose(&s).body.text(), &before);
 }
 
+/// A picture written into pasted HTML (as a copy in the reading pane writes one, #2275) is shown
+/// as any is: never in the message's signature, which goes out with its own pictures only, and
+/// counted toward the most times a message shows pictures. Either is refused, and the paste keeps
+/// nothing.
+#[test]
+fn a_picture_written_into_a_paste_never_goes_in_the_messages_signature_and_counts_toward_the_most_shown() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    let written = format!("<p>x<img src=\"data:image/png;base64,{}\" alt=\"Logo\">y</p>", png(9));
+    let at = compose(&s).body.plain().find("Avery").unwrap() + "Avery".len();
+    run(&mut s, "compose.select", json!({"from": at}));
+    let before = compose(&s).clone();
+    let e = s.run("edit.paste", &json!({"html": written})).unwrap_err();
+    assert!(e.to_string().contains("its own pictures only"), "{e}");
+    assert_eq!(*compose(&s), before);
+    // The message's picture shown as often as a message may show pictures; one more, written
+    // into the HTML, is one too many.
+    let held = cid_in(run(&mut s, "edit.copy", json!({"from": 5, "to": 6}))["html"].as_str().unwrap());
+    let most = mailcraft_model::pictures::MAX_PICTURES;
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": format!("<img src=\"cid:{held}\">").repeat(most - 1)}));
+    assert_eq!(compose(&s).body.text().pictures().len(), most);
+    let before = compose(&s).clone();
+    let e = s.run("edit.paste", &json!({"html": written})).unwrap_err();
+    assert!(e.to_string().contains(&format!("at most {most} pictures")), "{e}");
+    assert_eq!(*compose(&s), before);
+}
+
 #[test]
 fn a_picture_of_the_message_pasted_or_put_in_its_signature_is_refused_and_the_mail_is_sent_and_kept_whole() {
     let mut s = session();

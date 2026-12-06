@@ -285,11 +285,16 @@ pub fn parse_text_with_tables(html: &str, own_link: Option<fn(&str) -> Option<St
     }
 }
 
-/// An attached picture (`cid:`) the reading pane shows, as [`parse_text_with`] asks about it: its
-/// address without `cid:`, and its description and width as the pane has them.
+/// A picture the reading pane shows that a text may hold, as [`parse_text_with`] asks about it:
+/// an attached one (`cid:`), by its address without `cid:`, or one written into the HTML
+/// (`data:`), by the bytes the pane decoded from it (`cid` then empty); and its description and
+/// width as the pane has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Attached<'a> {
     pub cid: &'a str,
+    /// A picture written into the HTML: what the pane decoded (a PNG, JPEG, GIF or WebP by its
+    /// own bytes, within the caps). Never one the pane left a placeholder for.
+    pub data: Option<&'a data::Picture>,
     pub alt: &'a str,
     pub width: Option<u16>,
 }

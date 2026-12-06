@@ -706,17 +706,17 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     // (a picture not taken, alone), the text beside it, weighed only then; and nothing at all
     // changes nothing, the selection included. Lines left blank on purpose are something. (What
     // is looked at is what would be pasted, once cleaned of what a text never keeps.)
-    // Pictures a copy in the reading pane wrote into the HTML as `data:` addresses are new
-    // pictures, kept where they stood in the text, in a message or a signature
-    // (`pasted_pictures`); such HTML resolves no `cid:` of its own. Otherwise a picture the HTML
-    // names by `cid:` is shown only when it is one the text's holder holds now, by the name a copy
-    // gives it (bytes and all), where the reading pane shows it, and while there is room
-    // ([`room`]): a paste that would show more than that, or show one in the message's
-    // signature, is refused, so that nothing it names is lost unsaid. It is then as the holder
-    // has it, whatever width or description the HTML gives it. A plain-text message with no
-    // text beside the HTML takes the text a copy of it gives: lists with their markers, links
-    // with their address, and each attached picture the reading pane shows as its description,
-    // the holder's as it has it.
+    // Each picture is asked about where the reading pane shows it, and only there: one written
+    // into the HTML as a `data:` address (as a copy in the reading pane writes them, #2275) by the
+    // bytes the pane decoded, kept once as a new picture of the message or the open signature,
+    // within its caps (`pasted_pictures`); one named by `cid:` only when it is one the text's
+    // holder holds now, by the name a copy gives it (bytes and all), and then as the holder has
+    // it, whatever width or description the HTML gives it. Either way while there is room
+    // ([`room`]): a paste that would show more than that, or show one in the message's signature,
+    // is refused (and keeps nothing), so that nothing it names is lost unsaid. A plain-text
+    // message with no text beside the HTML takes the text a copy of it gives: lists with their
+    // markers, links with their address, and each attached picture the reading pane shows as its
+    // description, the holder's as it has it.
     let mut left_out = 0usize;
     // Whether what was left out is said instead of pasted ([`held`]'s pictures named, below).
     let mut say_instead = false;
@@ -724,44 +724,51 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
-            let with_pictures = if plain { None } else { super::pasted_pictures::take(html) };
-            let rich = if let Some(found) = &with_pictures {
-                let (rich, kept) = super::pasted_pictures::read(s, found)?;
-                left_out = html.to_ascii_lowercase().matches("<img").count().saturating_sub(kept);
-                rich
-            } else {
-                // The HTML composer keeps a table's cells as a table; a plain-text message and a
-                // signature have them as text.
-                let tables = !plain && s.signature_edit.is_none();
-                let (prefix, pictures, _) = held(s);
-                // Named once, and only when the HTML names a picture: a hash goes over every byte.
-                let mut names: Option<Vec<(String, &Picture)>> = None;
-                // In a plain-text message, what each picture says, by the number it is given.
-                let mut described: Vec<String> = Vec::new();
-                let mut claim = |img: &ImgRef| {
-                    let names = names.get_or_insert_with(|| pictures.iter().map(|p| (picture_cid(prefix, p), p)).collect());
-                    let picture = names.iter().find(|(cid, _)| *cid == img.cid).map(|(_, p)| *p);
-                    if plain {
-                        let n = u32::try_from(described.len()).ok();
-                        described.push(super::compose::said(picture.map_or(&img.alt, |p| &p.alt)));
-                        return n;
-                    }
-                    left_out += usize::from(picture.is_none());
-                    picture.map(|p| p.id)
+            // The HTML composer keeps a table's cells as a table; a plain-text message and a
+            // signature have them as text.
+            let tables = !plain && s.signature_edit.is_none();
+            // The holder's pictures as they are before the paste, named once, and only when the
+            // HTML names a picture: a hash goes over every byte.
+            let (prefix, pictures, _) = held(s);
+            let holder: Vec<Picture> = pictures.to_vec();
+            let mut names: Option<Vec<(String, u32, String)>> = None;
+            // In a plain-text message, what each picture says, by the number it is given.
+            let mut described: Vec<String> = Vec::new();
+            // Pictures written into the HTML are kept where the paste goes (`pasted_pictures`).
+            let mut keeper = if plain { None } else { Some(super::pasted_pictures::Keeper::of(s)?) };
+            let mut claim = |img: &ImgRef| {
+                let mut mine = || {
+                    let names = names.get_or_insert_with(|| holder.iter().map(|p| (picture_cid(prefix, p), p.id, p.alt.clone())).collect());
+                    names.iter().find(|(cid, ..)| img.data.is_none() && *cid == img.cid).map(|(_, id, alt)| (*id, alt.clone()))
                 };
-                let (rich, others) = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut claim);
-                left_out += others;
-                say_instead = left_out > 0;
                 if plain {
-                    RichText::from_plain(&rich.to_plain_with(|n| described.get(usize::try_from(n).ok()?).cloned()))
-                } else {
-                    // Counted as they are pasted: one past the most paragraphs a text holds is not.
-                    let shown = rich.pictures().len();
-                    match room(s) {
-                        None if shown > 0 => return Err(not_in_signature()),
-                        Some(room) if shown > room => return Err(too_many(s)),
-                        _ => rich,
-                    }
+                    let n = u32::try_from(described.len()).ok();
+                    described.push(super::compose::said(&mine().map_or_else(|| img.alt.clone(), |(_, alt)| alt)));
+                    return n;
+                }
+                let id = match (&img.data, keeper.as_mut()) {
+                    (Some(bytes), Some(keeper)) => keeper.keep(bytes, &img.alt, img.width),
+                    _ => mine().map(|(id, _)| id),
+                };
+                left_out += usize::from(id.is_none());
+                id
+            };
+            let (rich, others) = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut claim);
+            if let Some(keeper) = keeper {
+                keeper.finish();
+            }
+            left_out += others;
+            say_instead = left_out > 0;
+            let rich = if plain {
+                RichText::from_plain(&rich.to_plain_with(|n| described.get(usize::try_from(n).ok()?).cloned()))
+            } else {
+                // Counted as they are pasted, the pictures written into the HTML as well: one past
+                // the most paragraphs a text holds is not. (A paste refused here keeps nothing.)
+                let shown = rich.pictures().len();
+                match room(s) {
+                    None if shown > 0 => return Err(not_in_signature()),
+                    Some(room) if shown > room => return Err(too_many(s)),
+                    _ => rich,
                 }
             };
             Some(rich).filter(|rich| !rich.is_empty())

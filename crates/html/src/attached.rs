@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use crate::{Aside, Attached, Block, BlockKind, Marker, Span};
+use crate::{Aside, Attached, Block, BlockKind, Marker, Picture, Span};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
 /// shown.
@@ -41,13 +41,13 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                 cell.blocks = place_in(std::mem::take(&mut cell.blocks), ask, given);
             }
         }
-        if let Some(cid) = attached_cid(&block) {
+        if let Some((cid, data)) = attached_of(&block) {
             let alt = block.text();
             let width = match &block.kind {
                 BlockKind::Image { width, .. } => *width,
                 _ => None,
             };
-            let picture = ask(&Attached { cid, alt: &alt, width }).map(|n| picture_span(&block, n));
+            let picture = ask(&Attached { cid, data, alt: &alt, width }).map(|n| picture_span(&block, n));
             match out.last_mut().filter(|_| block.beside && open) {
                 // (A refused picture puts back nothing of what was around it; a taken one the
                 // white space before it, no line break: the pane shows none in a line.)
@@ -157,10 +157,13 @@ fn further(kind: &BlockKind) -> BlockKind {
     }
 }
 
-/// The address without `cid:` of the picture `block` is, when it is an attached one.
-fn attached_cid(block: &Block) -> Option<&str> {
+/// What the hook is asked about the picture `block` is: its address without `cid:` when it is an
+/// attached one; the bytes the pane decoded (and no address) when it is written into the HTML.
+/// `None` for any other picture, a placeholder included.
+fn attached_of(block: &Block) -> Option<(&str, Option<&Picture>)> {
     match &block.kind {
-        BlockKind::Image { src, .. } => src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)),
+        BlockKind::Image { data: Some(picture), .. } => Some(("", Some(picture))),
+        BlockKind::Image { src, .. } => src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)).map(|cid| (cid, None)),
         _ => None,
     }
 }

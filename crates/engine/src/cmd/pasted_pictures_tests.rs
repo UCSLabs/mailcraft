@@ -226,3 +226,60 @@ fn a_picture_marker_written_as_text_in_a_paste_never_brings_back_a_kept_picture(
         assert!(m.attachments.iter().any(|a| a.data.to_vec() == png()), "{reference}: the pasted one was");
     }
 }
+
+/// A picture written into pasted HTML stands only where the reading pane shows it: HTML that
+/// hides one and names it again elsewhere, by any address (one written with a character
+/// reference, or past the most pictures written into one message that are looked at), shows
+/// nothing of it, in a message or a signature.
+#[test]
+fn a_picture_written_into_a_paste_where_the_pane_hides_it_is_never_shown_by_naming_it_elsewhere() {
+    let hidden_bytes = picture_of(4321);
+    let hidden = format!("<div hidden><img src=\"{}\"></div>", data_uri(&hidden_bytes));
+    let many: String = (0..17).map(|n| format!("<img src=\"{}\">", data_uri(&picture_of(500 + n)))).collect();
+    for html in [
+        format!("{hidden}<p>a<img src=\"cid&#58;pasted-0\">b</p>"),
+        format!("{hidden}<p>a<img src=\"CID:pasted-0\">b</p>"),
+        format!("<div hidden>{many}</div>{hidden}<p>a<img src=\"cid:pasted-16\"><img src=\"cid:pasted-17\">b</p>"),
+    ] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
+        run(&mut s, "compose.set", json!({"format": "html"}));
+        let _ = s.run("edit.paste", &json!({"html": html}));
+        let c = s.compose.as_ref().unwrap();
+        assert!(c.body.text().pictures().is_empty(), "{html}: {:?}", c.body.text().pictures());
+        assert!(c.pictures.iter().all(|p| p.data.as_slice() != hidden_bytes.as_slice()), "{html}");
+        let mut s = session();
+        run(&mut s, "signature.set", json!({"name": "Work", "text": ""}));
+        run(&mut s, "signature.open", json!({"name": "Work"}));
+        let _ = s.run("edit.paste", &json!({"html": html}));
+        let e = s.signature_edit.as_ref().unwrap();
+        assert!(e.body.text().pictures().is_empty() && e.signature.pictures().is_empty(), "{html}");
+    }
+}
+
+/// A picture written into a paste over the open signature's selected picture never takes the id
+/// of the one it replaces, which undo shows again in its place, as Insert Picture over one
+/// (`signature_tests`): undone, the old one is back as it was; redone, the pasted one.
+#[test]
+fn a_picture_written_into_a_paste_never_takes_the_id_of_one_undo_may_bring_back_in_the_open_signature() {
+    let (a, b) = (picture_of(300), picture_of(400));
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Work", "text": ""}));
+    run(&mut s, "signature.open", json!({"name": "Work"}));
+    let data = mailcraft_charset::base64::STANDARD.encode(&a);
+    let id = run(&mut s, "signature.picture.add", json!({"data": data, "file": "a.png"}))["id"].as_u64().unwrap();
+    let id = u32::try_from(id).unwrap();
+    let shown = |s: &Session| s.signature_edit.as_ref().unwrap().body.text().pictures();
+    let bytes_of = |s: &Session, id: u32| s.signature_edit.as_ref().unwrap().signature.picture(id).map(|p| p.data.to_vec());
+    run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
+    run(&mut s, "edit.paste", json!({"html": format!("<img src=\"{}\">", data_uri(&b))}));
+    let new = shown(&s);
+    assert_eq!(new.len(), 1, "{new:?}");
+    assert_ne!(new[0], id, "the pasted picture took {id} again");
+    assert_eq!(bytes_of(&s, new[0]), Some(b.clone()));
+    // (The text's own undo: `edit.undo` is the mailbox's.)
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!((shown(&s), bytes_of(&s, id)), (vec![id], Some(a)));
+    run(&mut s, "compose.redo", json!({}));
+    assert_eq!((shown(&s), bytes_of(&s, new[0])), (new.clone(), Some(b)));
+}

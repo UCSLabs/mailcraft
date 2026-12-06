@@ -3,116 +3,95 @@
 //! Pictures written into pasted HTML (`<img src="data:image/png;base64,…">`): what a copy in the
 //! reading pane writes for a picture it holds, so that a logo in a signature goes with its text.
 //!
-//! Nothing is fetched: a picture is the bytes the address carries, checked to be a picture by its
-//! own bytes and kept within the caps of the place it is pasted into (a signature's, a message's).
-//! One that does not fit, or is not one, is left out as before, and the text is pasted without it.
-//! Pictures from any pasted HTML are kept this way, not only those of a copy MailCraft made.
+//! Nothing is fetched: a picture is the bytes the reading pane decoded from its address, a
+//! picture by its own bytes, and it is asked about only where the pane shows it
+//! (`mailcraft_html::Attached::data`, through `ImgRef::data`): never by a name the HTML could
+//! write again elsewhere. It is kept within the caps of the place it is pasted into (a
+//! signature's, a message's); one that does not fit is left out, and the text is pasted without
+//! it. Pictures from any pasted HTML are kept this way, not only those of a copy MailCraft made.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use mailcraft_mime_model::rich::{self, DataImg, ImgRef};
-use mailcraft_model::RichText;
 use mailcraft_model::pictures::{self as model, MAX_PICTURE_BYTES, picture_mime};
+use mailcraft_model::signature::Signature;
 
 use super::fail;
+use crate::session::{Compose, SignatureEdit};
 use crate::{CmdError, Session};
 
-/// One picture taken out of pasted HTML.
-struct Taken {
-    cid: String,
-    name: String,
-    bytes: Vec<u8>,
-    width: Option<u16>,
+/// Where the pictures written into a paste are kept: the open signature, or the message being
+/// written. Each picture is kept once however often the paste shows it.
+pub(super) struct Keeper<'a> {
+    place: Place<'a>,
+    kept: Vec<(Arc<Vec<u8>>, u32)>,
 }
 
-/// The pictures a paste's HTML holds as `data:` addresses, ready to stand in the text.
-pub(super) struct Found {
-    /// The HTML, each such picture given a `cid:` address of its own.
-    html: String,
-    pictures: Vec<Taken>,
+enum Place<'a> {
+    /// The open signature as its text holds it now ([`super::signature::edited`]), and the least
+    /// id a new picture may have, so that none takes the id of one undo may show again.
+    Signature { e: &'a mut SignatureEdit, sig: Signature, least: Option<u32> },
+    /// The message, and the ids its text holds (the pictures just added among them, or a later
+    /// one near the cap would drop them to make room).
+    Message { c: &'a mut Compose, held: HashSet<u32> },
 }
 
-/// The `data:` pictures of `html`, when it has any that decode to pictures.
-pub(super) fn take(html: &str) -> Option<Found> {
-    if !html.to_ascii_lowercase().contains("data:") {
-        return None;
+impl<'a> Keeper<'a> {
+    pub(super) fn of(s: &'a mut Session) -> Result<Self, CmdError> {
+        if let Some(e) = s.signature_edit.as_mut() {
+            let sig = super::signature::edited(e)?;
+            let least = e.next_picture;
+            return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
+        }
+        let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
+        let held = c.body.text().pictures().into_iter().collect();
+        Ok(Keeper { place: Place::Message { c, held }, kept: Vec::new() })
     }
-    let (rewritten, listed) = rich::data_pictures_as_cid(html);
-    let pictures: Vec<Taken> = listed.into_iter().enumerate().filter_map(|(n, img)| taken(n, img)).collect();
-    (!pictures.is_empty()).then_some(Found { html: rewritten, pictures })
-}
 
-fn taken(n: usize, img: DataImg) -> Option<Taken> {
-    let bytes = decode(&img.src)?;
-    let ext = match picture_mime(&bytes)? {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        _ => "webp",
-    };
-    Some(Taken { cid: img.cid, name: format!("pasted-{n}.{ext}"), bytes, width: img.width })
-}
-
-/// The bytes of a `data:image/…;base64,…` address; `None` for any other, or one that is too large.
-fn decode(src: &str) -> Option<Vec<u8>> {
-    let rest = src.get(5..)?;
-    let (head, payload) = rest.split_once(',')?;
-    let head = head.to_ascii_lowercase();
-    if !head.starts_with("image/") || !head.contains(";base64") || payload.len() > MAX_PICTURE_BYTES / 3 * 4 + 64 {
-        return None;
-    }
-    let clean: String = payload.chars().filter(|c| !c.is_whitespace()).collect();
-    let bytes = mailcraft_charset::base64::STANDARD.decode(&clean).or_else(|_| mailcraft_charset::base64::STANDARD_NO_PAD.decode(&clean)).ok()?;
-    (!bytes.is_empty() && bytes.len() <= MAX_PICTURE_BYTES).then_some(bytes)
-}
-
-/// The pasted HTML as rich text with its pictures in the place being edited: in the open signature
-/// (within its caps, as `signature.picture.add` keeps them) or in the message being written (within
-/// its own). How many stand in the text.
-pub(super) fn read(s: &mut Session, found: &Found) -> Result<(RichText, usize), CmdError> {
-    let by_cid = |img: &ImgRef| found.pictures.iter().find(|p| p.cid == img.cid);
-    let mut claimed = 0usize;
-    // Each picture stands once: a paste that names one address again and again clones it once.
-    let mut used: HashSet<String> = HashSet::new();
-    if let Some(e) = s.signature_edit.as_mut() {
-        let mut sig = super::signature::edited(e)?;
-        let text = rich::from_html_with_pasted_pictures(&found.html, false, &mut |img| {
-            let t = by_cid(img)?;
-            if !used.insert(t.cid.clone()) {
-                return None;
-            }
-            let id = sig.add_picture(&t.name, t.bytes.clone(), Some(img.alt.as_str()).filter(|a| !a.is_empty()), None).ok()?;
-            if let Some(width) = t.width {
-                let _ = sig.set_picture(id, Some(Some(width)), None);
-            }
-            claimed += 1;
-            Some(id)
-        });
-        e.signature = sig;
-        return Ok((text, claimed));
-    }
-    let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    let mut held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
-    let text = rich::from_html_with_pasted_pictures(&found.html, true, &mut |img| {
-        let t = by_cid(img)?;
-        if !used.insert(t.cid.clone()) {
+    /// The id the picture `bytes` stands by in the text, kept with its description and width;
+    /// `None` when it doesn't fit, or isn't a picture.
+    pub(super) fn keep(&mut self, bytes: &Arc<Vec<u8>>, alt: &str, width: Option<u16>) -> Option<u32> {
+        if let Some((_, id)) = self.kept.iter().find(|(kept, _)| kept.as_slice() == bytes.as_slice()) {
+            return Some(*id);
+        }
+        if bytes.len() > MAX_PICTURE_BYTES {
             return None;
         }
-        let id = model::add(
-            &mut c.pictures,
-            &mut c.picture_seq,
-            &held,
-            &t.name,
-            t.bytes.clone(),
-            Some(img.alt.as_str()).filter(|a| !a.is_empty()),
-            t.width,
-        )
-        .ok()?;
-        // A picture this paste has just added stands in the text, though the text is not built
-        // yet: it is held too, or a later one near the cap would drop it to make room.
-        held.insert(id);
-        claimed += 1;
+        let ext = match picture_mime(bytes)? {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/gif" => "gif",
+            _ => "webp",
+        };
+        let name = format!("pasted-{}.{ext}", self.kept.len());
+        let alt = Some(alt).filter(|alt| !alt.is_empty());
+        let id = match &mut self.place {
+            Place::Signature { sig, least, .. } => {
+                let id = sig.hold_picture(&name, bytes.to_vec(), alt, (*least)?).ok()?;
+                *least = id.checked_add(1);
+                if let Some(width) = width {
+                    let _ = sig.set_picture(id, Some(Some(width)), None);
+                }
+                id
+            }
+            Place::Message { c, held } => {
+                let id = model::add(&mut c.pictures, &mut c.picture_seq, held, &name, bytes.to_vec(), alt, width).ok()?;
+                held.insert(id);
+                id
+            }
+        };
+        self.kept.push((Arc::clone(bytes), id));
         Some(id)
-    });
-    Ok((text, claimed))
+    }
+
+    /// The open signature keeps the pictures added (its others as its text holds them now, as
+    /// Insert Picture leaves them); nothing changes when none was.
+    pub(super) fn finish(self) {
+        if let Place::Signature { e, sig, least } = self.place
+            && !self.kept.is_empty()
+        {
+            e.signature = sig;
+            e.next_picture = least;
+        }
+    }
 }

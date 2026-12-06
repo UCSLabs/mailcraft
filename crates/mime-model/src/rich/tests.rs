@@ -1033,27 +1033,41 @@ fn a_picture_and_its_caption_after_a_space_alone_in_a_numbered_item_are_the_firs
     assert_eq!(lists, vec![ListKind::None]);
 }
 
+/// A PNG as the reading pane takes one by its bytes, written into HTML as a `data:` address.
+fn written_png() -> (Vec<u8>, String) {
+    let mut png = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    png.resize(png.len() + 40, 7);
+    // (Its base64, written out.)
+    let uri = "data:image/png;base64,iVBORw0KGgpJSERSLi4uLgcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=".to_string();
+    (png, uri)
+}
+
+/// A picture written into pasted HTML is asked about by the bytes the reading pane decoded, with
+/// no address; a `cid:` the HTML writes, whatever it names, never comes with bytes, so it can only
+/// be a picture the caller holds by that name (#2275).
 #[test]
-fn a_cid_written_into_pasted_html_is_dropped_and_never_stands_for_a_picture() {
-    let html = "<p>a<img src=\"CID:pasted-0\" alt=\"x\">b<img src=\"data:image/png;base64,AAAA\">c</p>";
-    let (out, found) = data_pictures_as_cid(html);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].cid, "pasted-0");
-    assert_eq!(out.to_ascii_lowercase().matches("cid:").count(), 1, "{out}");
-    assert!(!out.contains("CID:") && out.contains("<p>ab<img src=\"cid:pasted-0\""), "{out}");
+fn a_picture_written_into_pasted_html_is_asked_about_by_its_bytes_and_a_cid_never_brings_any() {
+    let (png, uri) = written_png();
+    for cid in ["CID:pasted-0", "cid&#58;pasted-0", "cid:x"] {
+        let html = format!("<p>a<img src=\"{cid}\" alt=\"x\">b<img src=\"{uri}\" alt=\"logo\">c</p><div hidden><img src=\"{uri}\"></div>");
+        let mut asked = Vec::new();
+        let _ = from_html_with_pictures_and_others(&html, false, &mut |img| {
+            asked.push((img.cid.clone(), img.data.as_ref().map(|d| d.to_vec()), img.alt.clone()));
+            None
+        });
+        assert_eq!(asked.len(), 2, "{cid}: the hidden one is never asked about: {asked:?}");
+        assert_eq!(asked[0].1, None, "{cid}");
+        assert_eq!((asked[1].0.as_str(), asked[1].1.as_ref(), asked[1].2.as_str()), ("", Some(&png), "logo"), "{cid}");
+    }
 }
 
 #[test]
-fn a_long_description_is_cut_and_its_picture_still_found() {
-    let alt = "é".repeat(70 * 1024);
-    let html = format!("<img src=\"data:image/png;base64,AAAA\" alt=\"{alt}\">");
-    let (out, found) = data_pictures_as_cid(&html);
-    assert_eq!(found.len(), 1);
+fn a_long_description_still_lets_its_written_picture_be_found() {
+    let (_, uri) = written_png();
+    let html = format!("<img src=\"{uri}\" alt=\"{}\">", "é".repeat(70 * 1024));
     let mut claimed = 0;
-    let _ = from_html_with_pasted_pictures(&out, false, &mut |img| {
-        claimed += 1;
-        assert_eq!(img.cid, "pasted-0");
-        assert_eq!(img.alt.chars().count(), mailcraft_model::signature::MAX_ALT);
+    let _ = from_html_with_pictures_and_others(&html, false, &mut |img| {
+        claimed += usize::from(img.data.is_some());
         Some(1)
     });
     assert_eq!(claimed, 1, "the tag was read for its picture");

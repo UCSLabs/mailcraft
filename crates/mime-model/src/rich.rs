@@ -383,6 +383,9 @@ pub struct ImgRef {
     pub width: Option<u16>,
     /// The `alt` it was written with.
     pub alt: String,
+    /// A picture written into the HTML (`data:`): its bytes as the reading pane decoded them, a
+    /// PNG, JPEG, GIF or WebP within the pane's caps; `cid` is then empty.
+    pub data: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 /// [`from_html`] for a draft of this program's: each `<img src="cid:…">` that `claim` takes (it
@@ -403,166 +406,12 @@ pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Opt
 
 /// [`from_html_with_pictures`] for a paste, whose links are held to what a reader follows as in
 /// [`from_html`], its tables kept as [`from_html_for_compose`] keeps them when `tables` (a paste
-/// into a message's body); and how many pictures the reading pane shows there that are not
-/// attached (written into the HTML, or on the web): a text never holds them.
+/// into a message's body). `claim` is asked about the pictures written into the HTML that the
+/// pane shows as well, by their bytes ([`ImgRef::data`]), where it shows them. Also how many
+/// pictures the reading pane shows there that `claim` is never asked about (on the web, or one
+/// written into the HTML that the pane shows as a placeholder): a text never holds them.
 pub fn from_html_with_pictures_and_others(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (RichText, usize) {
     read(html, Some(claim), false, tables, false)
-}
-
-/// Longest `<img>` tag looked through for its end, in bytes; a longer one is kept as it is.
-const MAX_TAG: usize = 64 * 1024;
-
-/// Longest `<img>` tag looked through when it may hold a `data:` picture: the biggest picture kept,
-/// written in base64 (a third larger), and the tag's other attributes. A picture over about 48 KB
-/// would otherwise run past [`MAX_TAG`] and be lost on paste.
-const MAX_DATA_TAG: usize = mailcraft_model::pictures::MAX_PICTURE_BYTES / 3 * 4 + MAX_TAG;
-
-/// Where the tag whose attributes start at `from` ends (just past its `>`), quotes respected;
-/// else how far it was looked through (`max` at most).
-fn tag_end(html: &str, from: usize, max: usize) -> Result<usize, usize> {
-    let bytes = html.as_bytes();
-    let limit = from.saturating_add(max).min(bytes.len());
-    let Some(window) = bytes.get(from..limit) else { return Err(bytes.len()) };
-    let mut quote = None;
-    for (i, b) in window.iter().enumerate() {
-        match (quote, *b) {
-            (Some(q), b) if b == q => quote = None,
-            (Some(_), _) => {}
-            (None, b'"' | b'\'') => quote = Some(*b),
-            (None, b'>') => return Ok(from + i + 1),
-            _ => {}
-        }
-    }
-    Err(limit)
-}
-
-/// The `src` of an `<img>` whose attributes are `attrs`, trimmed, with the `width` and `alt` it was
-/// written with (the `cid` left empty).
-fn img_parts(attrs: &str) -> Option<(String, ImgRef)> {
-    let chars: Vec<char> = attrs.trim_end_matches('>').chars().collect();
-    let (mut i, mut img, mut src) = (0usize, ImgRef::default(), None);
-    while i < chars.len() {
-        while chars.get(i).is_some_and(|c| c.is_whitespace() || *c == '/') {
-            i += 1;
-        }
-        let name_start = i;
-        while chars.get(i).is_some_and(|c| !c.is_whitespace() && !matches!(c, '=' | '/')) {
-            i += 1;
-        }
-        let name: String = chars.get(name_start..i).unwrap_or(&[]).iter().collect::<String>().to_ascii_lowercase();
-        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
-            i += 1;
-        }
-        let mut value = String::new();
-        if chars.get(i) == Some(&'=') {
-            i += 1;
-            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
-                i += 1;
-            }
-            match chars.get(i) {
-                Some(q @ ('"' | '\'')) => {
-                    i += 1;
-                    while let Some(c) = chars.get(i).filter(|c| *c != q) {
-                        value.push(*c);
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                _ => {
-                    while let Some(c) = chars.get(i).filter(|c| !c.is_whitespace()) {
-                        value.push(*c);
-                        i += 1;
-                    }
-                }
-            }
-        }
-        match name.as_str() {
-            "src" => src = Some(value),
-            "width" => img.width = value.trim().parse().ok(),
-            "alt" => img.alt = value.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"),
-            _ => {}
-        }
-    }
-    let src = src?;
-    Some((src.trim().to_string(), img))
-}
-
-/// A picture written into pasted HTML as a `data:` address, taken out by [`data_pictures_as_cid`].
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DataImg {
-    /// The `cid:` address it was given in the HTML (without the scheme).
-    pub cid: String,
-    /// The `data:` address itself, as written.
-    pub src: String,
-    pub width: Option<u16>,
-    pub alt: String,
-}
-
-/// Most pictures written into pasted HTML that are taken out.
-pub const MAX_DATA_IMGS: usize = 16;
-
-/// `html` with each `<img src="data:…">` (up to [`MAX_DATA_IMGS`]) given a `cid:` address of its own
-/// (`pasted-0`, `pasted-1`…) and listed, so that [`from_html_with_pasted_pictures`] can stand them
-/// in the text where they were once the caller has decoded and kept them. What `html` holds that
-/// is not such a picture is as it was. Nothing is decoded here.
-pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
-    let lower = html.to_ascii_lowercase();
-    let (mut out, mut at, mut found) = (String::with_capacity(html.len()), 0usize, Vec::new());
-    while found.len() < MAX_DATA_IMGS
-        && let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel)
-    {
-        let after = start + 4;
-        let boundary = html.as_bytes().get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'));
-        let end = if boundary { tag_end(html, after, MAX_DATA_TAG) } else { Err(after) };
-        let Ok(end) = end else {
-            // Not a tag of its own, or not closed in time: kept as it is, and not looked at again.
-            let mut skip = end.err().unwrap_or(after).max(after);
-            while !html.is_char_boundary(skip) {
-                skip = skip.saturating_sub(1);
-            }
-            out.push_str(html.get(at..skip).unwrap_or(""));
-            at = skip;
-            continue;
-        };
-        out.push_str(html.get(at..start).unwrap_or(""));
-        let tag = html.get(after..end).unwrap_or("");
-        let parts = img_parts(tag);
-        // A paste can never resolve a `cid:` of its own: one the HTML wrote could stand in for a
-        // picture it did not hold, or collide with the address given below. It is dropped.
-        if parts.as_ref().is_some_and(|(src, _)| src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:"))) {
-            at = end;
-            continue;
-        }
-        match parts.filter(|(src, _)| src.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:"))) {
-            Some((src, img)) => {
-                let cid = format!("pasted-{}", found.len());
-                out.push_str(&format!("<img src=\"cid:{cid}\""));
-                if let Some(width) = img.width {
-                    out.push_str(&format!(" width=\"{width}\""));
-                }
-                out.push_str(" alt=\"");
-                // The description as kept is short: a longer one is cut here, or it would stop the tag
-                // being read for its picture.
-                let alt: String = img.alt.chars().take(mailcraft_model::signature::MAX_ALT).collect();
-                out.push_str(&alt.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;"));
-                out.push_str("\">");
-                found.push(DataImg { cid, src, width: img.width, alt: img.alt });
-            }
-            None => out.push_str(html.get(start..end).unwrap_or("")),
-        }
-        at = end;
-    }
-    out.push_str(html.get(at..).unwrap_or(""));
-    (out, found)
-}
-
-/// Pasted HTML reduced to rich text, each `<img src="cid:…">` the reading pane shows that `claim`
-/// takes standing in the text where it was, as a picture run ([`data_pictures_as_cid`] gives the
-/// pictures written into it that address). Links hold to what a reader follows, as in
-/// [`from_html`], and `tables` says whether the cells of a table stay an editor object, as in
-/// [`from_html_for_compose`].
-pub fn from_html_with_pasted_pictures(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    read(html, Some(claim), false, tables, false).0
 }
 
 /// The text, and how many pictures shown there it leaves out ([`pictures_among`]). `tables`:
@@ -576,7 +425,9 @@ fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: 
     let own_link: Option<fn(&str) -> Option<String>> = own.then_some(safe_link);
     let blocks = match claim {
         Some(claim) => {
-            let mut ask = |p: &mailcraft_html::Attached<'_>| claim(&ImgRef { cid: p.cid.to_string(), width: p.width, alt: p.alt.to_string() });
+            let mut ask = |p: &mailcraft_html::Attached<'_>| {
+                claim(&ImgRef { cid: p.cid.to_string(), width: p.width, alt: p.alt.to_string(), data: p.data.map(|d| std::sync::Arc::clone(&d.0)) })
+            };
             match own_link {
                 Some(accept) => mailcraft_html::parse_text_own_with(html, accept, &mut ask),
                 None if tables => mailcraft_html::parse_text_with_tables_asking(html, &mut ask),
