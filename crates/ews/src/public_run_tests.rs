@@ -360,6 +360,9 @@ fn a_wide_public_tree_spends_the_folder_budget_rather_than_the_request_cap() {
     let server = PublicServer { wide: true, ..PublicServer::new() };
     let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
     assert!(result.public_listing.unwrap().len() <= mailcraft_model::MAX_PUBLIC_LISTING);
+    // (The walk was cut where its budget ran out: folders stayed unlooked at, and the listing
+    // says so instead of passing as the whole tree (#1365 review).)
+    assert!(result.public_partial);
     let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
     // (Pages of two hundred folders spend the budget of folders to look at after ten of them; the
     // walk ends there, rather than asking once more for every folder it had queued, up to the cap.)
@@ -375,6 +378,8 @@ fn a_public_page_of_entries_that_are_no_folders_still_moves_the_listing_on() {
     // (The first page was all entries without a folder id; the walk stepped over it instead of
     // stopping, so what the pages after it hold is still found.)
     assert!(listing.iter().any(|f| f.id == "pf-holidays"), "{listing:?}");
+    // (The tree was walked to its end: no notice of an unfinished search.)
+    assert!(!result.public_partial);
     nothing_written(&server);
 }
 

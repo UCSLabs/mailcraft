@@ -20995,6 +20995,11 @@ msgid "The public folders have no calendar or address book that you can see."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The public folders hold more folders than one listing looks through; not every one was reached. List them again for another look."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The range needs a day to end by"

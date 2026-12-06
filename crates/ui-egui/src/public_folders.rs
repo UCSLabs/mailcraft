@@ -81,6 +81,8 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     let pending = listed.get("pending").and_then(Value::as_bool).unwrap_or(false);
     let has_list = listed.get("listed").and_then(Value::as_bool).unwrap_or(false);
     let failed = listed.get("failed").and_then(Value::as_bool).unwrap_or(false);
+    // (A listing cut by its caps says nothing about the folders it didn't reach (#1365 review).)
+    let truncated = listed.get("truncated").and_then(Value::as_bool).unwrap_or(false);
     // (Reading only while a read actually runs: a listing asked for while Work Offline holds, or
     // when a Send/Receive wouldn't start, waits in the account's state, and List can be pressed
     // again meanwhile (#1263 review). A calendar-only job is not one — it never brings the
@@ -104,7 +106,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     ui.add_space(6.0);
     let mut toggled: Option<(String, bool)> = None;
     if folders.is_empty() {
-        if has_list && !pending && !failed {
+        if has_list && !pending && !failed && !truncated {
             ui.label(egui::RichText::new(tl!("The public folders have no calendar or address book that you can see.")).color(t.text_dim));
         }
     } else {
@@ -120,6 +122,14 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
                 });
             }
         });
+    }
+    if has_list && !pending && truncated {
+        ui.label(
+            egui::RichText::new(tl!(
+                "The public folders hold more folders than one listing looks through; not every one was reached. List them again for another look."
+            ))
+            .color(t.text_dim),
+        );
     }
     if reading {
         ui.horizontal(|ui| {

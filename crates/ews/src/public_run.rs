@@ -87,7 +87,10 @@ impl<E: HttpExchange> Run<'_, E> {
         if request.browse_public {
             out.public_browsed = true;
             match self.list_public().await {
-                Ok(listing) => out.public_listing = Some(listing),
+                Ok((listing, cut)) => {
+                    out.public_partial = cut;
+                    out.public_listing = Some(listing);
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
             }
@@ -95,18 +98,22 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
-    /// The calendars and address books in the public folders, as far as the caps go.
-    pub(crate) async fn list_public(&mut self) -> Result<Vec<PublicFolder>, Asked> {
+    /// The calendars and address books in the public folders, as far as the caps go, and whether
+    /// the caps cut the walk short with folders still unlooked at.
+    pub(crate) async fn list_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
         let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
-        let (mut looked_at, mut requests) = (0usize, 0usize);
+        let (mut looked_at, mut requests, mut cut) = (0usize, 0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
                 if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
-                    return Ok(found);
+                    // (Work is still queued or a page is still open: what comes next waits for a
+                    // later listing, and this one says so — an empty answer would otherwise read
+                    // as a public-folder tree with nothing in it (#1365 review).)
+                    return Ok((found, true));
                 }
                 requests = requests.saturating_add(1);
                 let find = match &parent {
@@ -125,6 +132,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 let moved = page.listed;
                 for folder in page.folders {
                     if looked_at >= MAX_LOOKED_AT {
+                        // (The page held more entries than the budget took: what they were stays
+                        // unseen, so this listing says it is not the whole tree.)
+                        cut = true;
                         break;
                     }
                     looked_at = looked_at.saturating_add(1);
@@ -137,17 +147,28 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                     // (A server that doesn't say how many folders lie in one is asked.)
                     let has_more = folder.child_folder_count.is_none_or(|count| count > 0);
-                    if has_more && depth.saturating_add(1) < MAX_DEPTH && looked_at < MAX_LOOKED_AT {
-                        queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
+                    if has_more && depth.saturating_add(1) < MAX_DEPTH {
+                        if looked_at < MAX_LOOKED_AT {
+                            queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
+                        } else {
+                            // (Its children wait for a later listing even when this folder was the
+                            // last in the queue — the walk was cut, whatever follows it here.)
+                            cut = true;
+                        }
                     }
                 }
-                if page.last || moved == 0 || looked_at >= MAX_LOOKED_AT {
+                if page.last || moved == 0 {
+                    break;
+                }
+                if looked_at >= MAX_LOOKED_AT {
+                    // (The folder's pages go on and the budget won't have them.)
+                    cut = true;
                     break;
                 }
                 offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
             }
         }
-        Ok(found)
+        Ok((found, cut))
     }
 
     /// The public calendars and address books the owner picked, beside the account's own: one
