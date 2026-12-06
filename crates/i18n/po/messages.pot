@@ -129,6 +129,11 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/undo.rs
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
 msgstr ""
@@ -1241,6 +1246,16 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 msgid "Agenda"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Align Left"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Align Right"
 msgstr ""
 
 #. command label
@@ -2868,6 +2883,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/react.rs
 msgid "Celebrate"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Center"
 msgstr ""
 
 #. interface
@@ -5883,7 +5903,7 @@ msgid "Format Painter"
 msgstr ""
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 msgid "Format Text"
 msgstr ""
 
@@ -8930,6 +8950,11 @@ msgstr ""
 msgid "Microsoft application ID"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Microsoft doesn't offer this for this kind of account."
@@ -8976,6 +9001,21 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Microsoft needs an application ID"
 msgstr ""
@@ -8993,6 +9033,21 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or consent required"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "Microsoft sign-in or mailbox changed"
 msgstr ""
 
 #. interface
@@ -11576,8 +11631,8 @@ msgstr ""
 msgid "Paper"
 msgstr ""
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 msgid "Paragraph"
 msgstr ""
 
@@ -14604,6 +14659,16 @@ msgstr ""
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr ""
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+msgid "Show/Hide formatting marks"
+msgstr ""
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+msgid "Show/Hide ¶"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Shown as First Last when empty"
@@ -16073,6 +16138,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr ""
 
@@ -16981,6 +17051,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/encryption.rs
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr ""
 
 #. interface
@@ -23481,6 +23556,11 @@ msgstr ""
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr ""
 
+#. name
+#: crates/model/src/sync.rs
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "this build can't unsubscribe in one click"
@@ -23870,6 +23950,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 msgid "{address} couldn't be opened: {error}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
 msgstr ""
 
 #. what a command says
@@ -24919,6 +25009,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
 msgstr[0] ""
 msgstr[1] ""
 

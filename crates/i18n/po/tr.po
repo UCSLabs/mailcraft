@@ -157,6 +157,11 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}' Şifrelenemediği için gönderilmedi: {why}. Giden Kutusu'nda tutuluyor."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -1501,6 +1506,18 @@ msgstr "Postadaki bir toplantı isteğini kabul ettikten, geçici olarak kabul e
 #, fuzzy
 msgid "Agenda"
 msgstr "Ajanda"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Sola Hizala"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Sağa Hizala"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3457,6 +3474,12 @@ msgstr "Bilgi: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Kutla"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Ortala"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -7095,7 +7118,7 @@ msgid "Format Painter"
 msgstr "Biçim Boyacısı"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Metni Biçimlendir"
@@ -10774,6 +10797,12 @@ msgstr "Microsoft yanıtladı: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft uygulama kimliği"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft bu hesap için geçerli bir posta yetkilendirmesi döndürmedi"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10829,6 +10858,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft bir kişi için üç e-posta adresi tutar; bu adres bu bilgisayarda kalır."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Microsoft posta yetkilendirmesi sürüyor; kısa süre sonra yeniden deneyin"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Microsoft posta yetkilendirmesi geçici olarak kullanılamıyor"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Microsoft posta yetkilendirmesi kullanılamıyor; oturum açma durumunuzu kontrol edin"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10851,6 +10898,24 @@ msgstr "Microsoft artık oturum açmanızı kabul etmiyor. Otomatik yanıtların
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft yalnızca kayıtlı bir uygulamanın oturum açma sayfasını göstermesine izin verir ve MailCraft'ın bu derlemesinin henüz kendi kaydı yoktur."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "Yetkilendirme sırasında Microsoft oturum açma bilgileri değişti; yeniden deneyin"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft oturum açma veya onay gerekiyor"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Microsoft oturum açma bilgileri veya posta kutusu değişti"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13966,8 +14031,8 @@ msgstr "Sayfalar:"
 msgid "Paper"
 msgstr "Kâğıt"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Paragraf"
@@ -17640,6 +17705,18 @@ msgstr "Kullanıcı adlarını, görünen adları veya gerçek adları göster"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Ay görünümünde ve tarih gezgininde hafta numaralarını göster"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Biçimlendirme işaretlerini göster veya gizle"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Göster/Gizle ¶"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -19405,6 +19482,12 @@ msgstr "\"{name}\" takvimi web üzerindeki bir takvimin kopyasıdır: burada yal
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "\"{name}\" takvimi bir JMAP sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
 
@@ -20499,6 +20582,12 @@ msgstr "Aralık için bir başlangıç günü gerekli"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Siz sorulurken alıcılar değişti: gönderilmedi. Yeniden Gönder'e basın."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Yenilenen oturum açma bilgileri kaydedilemedi. Yalnızca bu oturum için saklanıyor."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28309,6 +28398,12 @@ msgstr "bu hesabın kategorileri kendi sunucusuyla eşitlenmiyor"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "bu hesabın oturum açması GNOME Çevrimiçi Hesaplar tarafından yönetiliyor"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "bu adres bir Microsoft 365 grubuna ait ve MailCraft henüz bir grubun posta kutusunu açamıyor"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28774,6 +28869,18 @@ msgstr "{address} açılamadı."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} açılamadı: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} bir Microsoft 365 grubu, paylaşılan bir posta kutusu değil. MailCraft henüz bir grubun posta kutusunu açamıyor."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} bir Microsoft 365 grubu. MailCraft henüz bir grubun takvimini açamıyor."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30006,6 +30113,13 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} ileti zaten burada olduğu için hariç tutuldu"
 msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] ""
+msgstr[1] ""
 
 #. what a command says
 #: crates/engine/src/undo.rs

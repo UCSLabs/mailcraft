@@ -493,6 +493,8 @@ pub struct Services {
     /// Desktop: search a Microsoft mailbox on its server, one page, on a background thread
     /// (R6.2: More results on the server, only on the owner's click).
     pub graph_search: Option<Box<dyn Fn(server_search::GraphSearchJob) -> Receiver<mailcraft_model::sync::GraphSearchResult>>>,
+    /// Obtain a Graph mail token without downloading mail, for an explicit server read.
+    pub graph_mail_access: Option<Box<dyn Fn(mailcraft_host::fetch::Access) -> Receiver<mailcraft_host::fetch::Renewal>>>,
     /// Keep a Microsoft account's tasks in step with Microsoft To Do (#248; [`task_sync`]).
     pub graph_tasks: Option<Box<dyn Fn(task_sync::TasksJob) -> Receiver<task_sync::TasksResult>>>,
     /// Keep a Microsoft account's rules on its server (#566; [`rule_sync`]).
@@ -514,6 +516,13 @@ pub struct Services {
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
     pub jmap_fetch: Option<Box<dyn Fn(jmap_mail::JmapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// The same host: listen to a JMAP account's event source (RFC 8620 §7.3,
+    /// `mailcraft_jmap::push::watch`) as a task of its own, and say when its server has news, as the
+    /// IDLE watch of an IMAP account does (#1522, [`idle_watch`]). The watch ends when the job's
+    /// `cancel` is set, which is the flag of the [`IdleWatch`] handed back. The job's request names the
+    /// account, its address, its session and the kind of its secret alone. Absent where no host does
+    /// (the desktop app): the account keeps to its timer.
+    pub jmap_push: Option<Box<dyn Fn(jmap_mail::JmapJob) -> IdleWatch>>,
     /// Desktop: read an Exchange server account (#252, E6) as the job says, on a background thread:
     /// sign in to the account's server with the job's password (Basic over TLS, the certificate
     /// trusted as the request says), read what the request asks for (`mailcraft_ews::sync_mail`) and
@@ -1043,6 +1052,11 @@ pub struct UiState {
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
+    /// Format Text › Show/Hide ¶ (#1278): paragraph marks, spaces, tabs and manual line breaks
+    /// while a message or a signature is edited. Off until the owner turns it on, and kept with
+    /// the other window settings. The marks are painted over the text; they are not part of the
+    /// message and are not sent.
+    pub show_formatting_marks: bool,
     /// Interface theme: light, Classic Light (#1203), dark, or follow the OS appearance.
     pub theme: theme::Appearance,
     /// High contrast: a stronger version of whichever theme is in use.
@@ -1225,6 +1239,7 @@ impl Default for UiState {
             backstage_page: "info".into(),
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
+            show_formatting_marks: false,
             theme: theme::Appearance::default(),
             high_contrast: false,
             animations: motion::Motion::default(),
@@ -1337,6 +1352,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
+    (
+        "ui.showFormattingMarks",
+        "Show/Hide formatting marks",
+        "Format Text › Paragraph",
+        r#"{"value"?: bool} — on draws paragraph marks, spaces, tabs and manual line breaks while a message or a signature is edited; off hides them. They are not part of the message"#,
+    ),
     (
         "ui.dialog",
         "Open Dialog",
@@ -3017,9 +3038,10 @@ impl MailApp {
         {
             self.recipient_focus_wanted = answer.get("compose").and_then(Value::as_u64);
         }
-        // Formatting keeps the keyboard where the owner is typing. If a header field has it,
-        // the ribbon still formats the body without moving the keyboard out of that field.
-        let format_body = id.starts_with("format.")
+        // Formatting keeps the keyboard where the owner is typing, and so does Show/Hide ¶.
+        // If a header field has it, the ribbon still does that work without moving the keyboard
+        // out of that field.
+        let format_body = (id.starts_with("format.") || id == "ui.showFormattingMarks")
             && self.ctx.as_ref().zip(self.session.compose_id()).is_none_or(|(ctx, compose)| compose::focused_header(ctx, compose).is_none());
         // What was done to the text being written leaves the keyboard in it.
         if r.is_ok()
@@ -3369,6 +3391,14 @@ impl MailApp {
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
                 Ok(json!({"value": self.ui.ribbon_collapsed}))
+            }
+            "ui.showFormattingMarks" => {
+                let value = match switched(p, self.ui.show_formatting_marks) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_formatting_marks = value;
+                Ok(json!({"value": value}))
             }
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
                 Some(mode) => {
@@ -4337,6 +4367,16 @@ impl MailApp {
         // Work Offline: nothing goes to a server; what is sent waits in the Outbox.
         if self.offline() {
             return Err(crate::send_receive::said());
+        }
+        // A short Graph authorization may be in flight. Report the actual job,
+        // rather than describing it as a calendar update. Unrelated mail runs
+        // can still proceed; an all-account round waits for the sign-in.
+        if self.server_searching.renewing_account().is_some_and(|renewing| {
+            p.get("account")
+                .and_then(Value::as_u64)
+                .is_none_or(|target| self.session.mailbox.owner_of(target).map_or(target, |owner| owner.id) == renewing)
+        }) {
+            return Err(tl!("Renewing the sign-in…").to_string());
         }
         // The Inbox checked by itself gives way to a run (#276).
         self.give_up_inbox_check();

@@ -51,7 +51,7 @@ impl MailApp {
             categories: self.category_sync.busy(),
             auto_replies: self.auto_replies.busy(),
             free_busy: self.free_busy.busy(),
-            graph: self.graph_rx.is_some(),
+            graph: self.graph_rx.is_some() || self.server_searching.renewing_account().is_some(),
             mail_run: self.sync_rx.is_some(),
             signing_in: self.signing_in.as_ref().map(|s| s.account),
             queued: !self.session.driver.round.queue.is_empty(),
@@ -124,6 +124,7 @@ impl MailApp {
                 JobKind::AdminConsent => self.forget_admin_consent(),
             }
         }
+        self.server_searching = Default::default();
         // What came of unsubscribing (#1207) is the old mailbox's: its message ids may name
         // others here, and a request on its way is let go (its answer is no longer read).
         self.unsubscribing = Default::default();

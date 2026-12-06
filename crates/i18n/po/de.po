@@ -153,6 +153,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "„{subject}“ konnte nicht verschlüsselt werden und wurde deshalb nicht gesendet: {why}. Die Nachricht bleibt im Postausgang."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}“ wird auf dem Mailserver nicht verschoben, weil er die Nachricht inzwischen verschoben oder entfernt hat: Sie bleibt nur auf diesem Computer."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -1426,6 +1432,18 @@ msgstr "Wenn Sie eine Besprechungsanfrage in der E-Mail zusagen, mit Vorbehalt z
 #, fuzzy
 msgid "Agenda"
 msgstr "Agenda"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Linksbündig ausrichten"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Rechtsbündig ausrichten"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3291,6 +3309,12 @@ msgstr "Cc: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Feiern"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Zentrieren"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -6730,7 +6754,7 @@ msgid "Format Painter"
 msgstr "Format übertragen"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Text formatieren"
@@ -10174,6 +10198,12 @@ msgstr "Microsoft antwortete: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft-Anwendungs-ID"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft hat keine gültige E-Mail-Autorisierung für dieses Konto zurückgegeben"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Microsoft doesn't offer this for this kind of account."
@@ -10228,6 +10258,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft speichert drei E-Mail-Adressen pro Kontakt; diese bleibt auf diesem Computer."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Die Microsoft-E-Mail-Autorisierung läuft bereits; versuchen Sie es in Kürze erneut"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Microsoft-E-Mail-Autorisierung vorübergehend nicht verfügbar"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Microsoft-E-Mail-Autorisierung nicht verfügbar; prüfen Sie Ihre Anmeldung"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10249,6 +10297,24 @@ msgstr "Microsoft akzeptiert Ihre Anmeldung nicht mehr. Melden Sie sich erneut a
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft lässt nur eine registrierte Anwendung seine Anmeldeseite anzeigen, und dieser Build von MailCraft hat noch keine eigene Registrierung."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "Die Microsoft-Anmeldung hat sich während der Autorisierung geändert; versuchen Sie es erneut"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft-Anmeldung oder Zustimmung erforderlich"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Microsoft-Anmeldung oder Postfach hat sich geändert"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13197,8 +13263,8 @@ msgstr "Seiten:"
 msgid "Paper"
 msgstr "Papier"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 msgid "Paragraph"
 msgstr "Absatz"
 
@@ -16689,6 +16755,18 @@ msgstr "Benutzernamen, Anzeigenamen oder echte Namen anzeigen"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Kalenderwochen in der Monatsansicht und im Datumsnavigator anzeigen"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Formatierungszeichen ein- oder ausblenden"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "¶ ein-/ausblenden"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -18355,6 +18433,12 @@ msgstr "Der Kalender „{name}“ ist eine Kopie eines Kalenders im Web: Er kann
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "Der Kalender \"{name}\" liegt auf einem JMAP-Server: Diese Version liest ihn, kann aber noch keine Änderungen an ihn senden."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Der Kalender \"{name}\" liegt auf einem Kalenderserver: Diese Version liest ihn, kann aber noch keine Änderungen an ihn senden."
 
@@ -19395,6 +19479,12 @@ msgstr "Der Bereich braucht ein Startdatum"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Die Empfänger haben sich geändert, während Sie gefragt wurden: Die Nachricht wurde nicht gesendet. Klicken Sie erneut auf Senden."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Die erneuerte Anmeldung konnte nicht gespeichert werden. Sie bleibt nur für diese Sitzung erhalten."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -26841,6 +26931,12 @@ msgstr "die Kategorien dieses Kontos werden nicht mit seinem Server abgeglichen"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "Die Anmeldung dieses Kontos wird von GNOME Online Accounts verwaltet"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "diese Adresse gehört einer Microsoft 365-Gruppe, und MailCraft kann das Postfach einer Gruppe noch nicht öffnen"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -27279,6 +27375,18 @@ msgstr "{address} konnte nicht geöffnet werden."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} konnte nicht geöffnet werden: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} ist eine Microsoft 365-Gruppe, kein freigegebenes Postfach. MailCraft kann das Postfach einer Gruppe noch nicht öffnen."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} ist eine Microsoft 365-Gruppe. MailCraft kann den Kalender einer Gruppe noch nicht öffnen."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -28451,6 +28559,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} Nachricht ist bereits vorhanden und wird ausgelassen"
 msgstr[1] "{n} Nachrichten sind bereits vorhanden und werden ausgelassen"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} Nachricht wird auf dem Mailserver nicht verschoben, weil er sie inzwischen verschoben oder entfernt hat: Sie bleibt nur auf diesem Computer."
+msgstr[1] "{n} Nachrichten werden auf dem Mailserver nicht verschoben, weil er sie inzwischen verschoben oder entfernt hat: Sie bleiben nur auf diesem Computer."
 
 #. what a command says
 #: crates/engine/src/undo.rs

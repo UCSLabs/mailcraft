@@ -156,6 +156,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "「{subject}」を暗号化できなかったため、送信されませんでした: {why}。送信トレイに保留されています。"
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "「{subject}」はその後メール サーバー側で移動または削除されたため、サーバーでは移動しませんでした。このコンピューターだけに保存されています。"
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -1498,6 +1504,18 @@ msgstr "メール内の会議出席依頼を承諾、仮承諾、辞退したと
 #, fuzzy
 msgid "Agenda"
 msgstr "予定一覧"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "左揃え"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "右揃え"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3451,6 +3469,12 @@ msgstr "CC: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "お祝い"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "中央揃え"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -7079,7 +7103,7 @@ msgid "Format Painter"
 msgstr "書式のコピー/貼り付け"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "テキストの書式設定"
@@ -10750,6 +10774,12 @@ msgstr "Microsoft の応答: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft アプリケーション ID"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft からこのアカウントの有効なメール認可が返されませんでした"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10805,6 +10835,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft で保持できるメール アドレスは、連絡先ごとに 3 件までです。このアドレスはこのコンピューターにのみ残ります。"
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Microsoft のメール認可処理中です。しばらくしてから再試行してください"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Microsoft のメール認可は一時的に利用できません"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Microsoft のメール認可を利用できません。サインインを確認してください"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10827,6 +10875,24 @@ msgstr "Microsoft がサインインを受け付けなくなりました。自�
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft では、登録済みのアプリケーションだけがサインイン ページを表示できますが、この MailCraft のビルドにはまだ独自の登録がありません。"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "認可中に Microsoft へのサインインが変更されました。再試行してください"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft へのサインインまたは同意が必要です"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Microsoft へのサインインまたはメールボックスが変更されました"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13940,8 +14006,8 @@ msgstr "ページ:"
 msgid "Paper"
 msgstr "用紙"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "段落"
@@ -17607,6 +17673,18 @@ msgstr "ユーザー名、表示名、または実名を表示する"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "月ビューと日付ナビゲーターに週番号を表示する"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "書式設定マークの表示/非表示"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "表示/非表示 ¶"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -19372,6 +19450,12 @@ msgstr "予定表「{name}」は Web 上の予定表のコピーなので、こ�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "予定表「{name}」は JMAP サーバー上にあります。このバージョンでは読み取りはできますが、変更の送信にはまだ対応していません。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "予定表「{name}」は予定表サーバー上にあります。このバージョンでは読み取りはできますが、変更の送信にはまだ対応していません。"
 
@@ -20463,6 +20547,12 @@ msgstr "範囲には開始日が必要です"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "確認中に宛先が変わったため、送信されませんでした。もう一度［送信］を押してください。"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "更新されたサインイン情報を保存できませんでした。このセッション中のみ保持されます。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28245,6 +28335,12 @@ msgstr "このアカウントの分類項目はサーバーと同期されませ
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "このアカウントのサインインは GNOME オンライン アカウントによって管理されています"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "このアドレスは Microsoft 365 グループのもので、MailCraft はまだグループのメールボックスを開けません"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28707,6 +28803,18 @@ msgstr "{address}を開けませんでした。"
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address}を開けませんでした: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} は Microsoft 365 グループで、共有メールボックスではありません。MailCraft はまだグループのメールボックスを開けません。"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} は Microsoft 365 グループです。MailCraft はまだグループの予定表を開けません。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29869,6 +29977,13 @@ msgstr[0] "このスレッドのメッセージ {n} 通:"
 msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "すでにここにあるメッセージ {n} 通を除外しました"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} 通のメッセージはその後メール サーバー側で移動または削除されたため、サーバーでは移動しませんでした。このコンピューターだけに保存されています。"
 
 #. what a command says
 #: crates/engine/src/undo.rs

@@ -157,6 +157,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "A(z) „{subject}” üzenetet nem sikerült titkosítani, ezért nem lett elküldve: {why}. Az üzenet a Postázandó üzenetek mappában marad."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "A(z) „{subject}” nem kerül áthelyezésre a levelezőkiszolgálón, mert az azóta áthelyezte vagy eltávolította: csak ezen a számítógépen marad meg."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -1499,6 +1505,18 @@ msgstr "Miután elfogadod, előre megfontoltan elfogadod vagy visszautasítod a 
 #, fuzzy
 msgid "Agenda"
 msgstr "Napirend"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Balra igazítás"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Jobbra igazítás"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3453,6 +3471,12 @@ msgstr "Másolat: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Ünneplés"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Középre igazítás"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -7075,7 +7099,7 @@ msgid "Format Painter"
 msgstr "Formátummásoló"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Szöveg formázása"
@@ -10752,6 +10776,12 @@ msgstr "A Microsoft válasza: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft alkalmazásazonosító"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "A Microsoft nem adott vissza érvényes levelezési jogosultságot ehhez a fiókhoz"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10807,6 +10837,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "A Microsoft névjegyenként három e-mail-címet tárol; ez ezen a számítógépen marad."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "A Microsoft levelezési engedélyezése folyamatban van; próbálja újra kis idő múlva"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "A Microsoft levelezési engedélyezése átmenetileg nem érhető el"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "A Microsoft levelezési engedélyezése nem érhető el; ellenőrizze a bejelentkezését"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10829,6 +10877,24 @@ msgstr "A Microsoft már nem veszi be a bejelentkezést. Jelentkezzen be újra, 
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "A Microsoft csak regisztrált alkalmazást enged beiratkozási oldalának megjelenítésére, és a MailCraft felépítésének még nincs saját regisztrációja."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "A Microsoft-bejelentkezés az engedélyezés közben megváltozott; próbálja újra"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft-bejelentkezés vagy hozzájárulás szükséges"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "A Microsoft-bejelentkezés vagy a postaláda megváltozott"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13940,8 +14006,8 @@ msgstr "Oldalak:"
 msgid "Paper"
 msgstr "Papír"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Bekezdés"
@@ -17604,6 +17670,18 @@ msgstr "Felhasználónevek, név vagy valódi nevek megjelenítése"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Hetek sorszámának megjelenítése a havi nézetben és a kisnaptárban"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Formázási jelek megjelenítése vagy elrejtése"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "¶ megjelenítése/elrejtése"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -19369,6 +19447,12 @@ msgstr "A(z) „{name}” naptár egy weben lévő naptár másolata: itt csak o
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "A(z) \"{name}\" naptár egy JMAP-kiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
 
@@ -20463,6 +20547,12 @@ msgstr "A tartományhoz kezdő nap szükséges"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "A címzettek megváltoztak, miközben kérdeztük: az üzenet nem lett elküldve. Nyomja meg újra a Küldés gombot."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "A megújított bejelentkezést nem sikerült menteni. Csak erre a munkamenetre marad meg."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28267,6 +28357,12 @@ msgstr "a fiók kategóriái nincsenek szinkronban a kiszolgálójával"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "ennek a fióknak a bejelentkezését a GNOME Online fiókok kezelik"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "ez a cím egy Microsoft 365-csoporté, és a MailCraft még nem tudja megnyitni egy csoport postafiókját"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28732,6 +28828,18 @@ msgstr "{address} nem volt kinyitva."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} nem volt kinyitva: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "A(z) {address} egy Microsoft 365-csoport, nem megosztott postafiók. A MailCraft még nem tudja megnyitni egy csoport postafiókját."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29964,6 +30072,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} üzenet már itt van, ezért kimaradt"
 msgstr[1] "{n} üzenet már itt van, ezért kimaradt"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} üzenet nem kerül áthelyezésre a levelezőkiszolgálón, mert az azóta áthelyezte vagy eltávolította: csak ezen a számítógépen marad meg."
+msgstr[1] "{n} üzenet nem kerül áthelyezésre a levelezőkiszolgálón, mert az azóta áthelyezte vagy eltávolította őket: csak ezen a számítógépen maradnak meg."
 
 #. what a command says
 #: crates/engine/src/undo.rs

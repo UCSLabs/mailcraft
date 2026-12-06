@@ -16,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request};
-use mailcraft_model::{Address, Body, FolderKind, Id, Mailbox, Message};
+use mailcraft_model::{Address, Body, FolderKind, Id, Mailbox, Message, Pending};
 use serde_json::{Value, json};
 
 const PASSWORD: &str = "hunter2";
@@ -35,6 +35,24 @@ fn on_server(uid: u32, subject: &str) -> FakeMessage {
         subject.to_lowercase()
     );
     FakeMessage { uid, flags: "\\Seen".into(), internal_date: " 1-Jul-2003 09:52:37 +0000".into(), body: body.into_bytes(), claimed_size: None }
+}
+
+/// The same message, its Message-ID written without the angle brackets, as some programs write it.
+fn bare_id(mut message: FakeMessage) -> FakeMessage {
+    let text = String::from_utf8(message.body).unwrap();
+    let start = text.find("Message-ID: <").unwrap() + "Message-ID: ".len();
+    let end = start + text[start..].find('>').unwrap();
+    message.body = format!("{}{}{}", &text[..start], &text[start + 1..end], &text[end + 1..]).into_bytes();
+    message
+}
+
+/// The same message with another Message-ID (`id`, without angle brackets).
+fn with_id(mut message: FakeMessage, id: &str) -> FakeMessage {
+    let text = String::from_utf8(message.body).unwrap();
+    let start = text.find("Message-ID: <").unwrap() + "Message-ID: <".len();
+    let end = start + text[start..].find('>').unwrap();
+    message.body = format!("{}{id}{}", &text[..start], &text[end..]).into_bytes();
+    message
 }
 
 /// A server whose levels are parted by `.`, as the reporter's (`Clients.Acme`).
@@ -173,6 +191,11 @@ impl Rig {
     /// The subjects the server has in a mailbox.
     fn on_server(&self, raw: &str) -> usize {
         self.imap.world().mailbox(raw).messages.len()
+    }
+
+    /// The folders here that hold a message with that subject, one for each copy.
+    fn where_is(&self, subject: &str) -> Vec<Id> {
+        self.s.mailbox.messages.values().filter(|m| m.subject == subject).map(|m| m.folder).collect()
     }
 }
 
@@ -458,4 +481,822 @@ fn a_child_moved_under_a_new_parent_after_its_mailbox_was_made_ties_nothing_abov
     run_in_pieces(&mut r.s, r.account);
     assert_eq!(r.s.mailbox.folder(old).map(|f| f.remote.clone()), Some(String::new()));
     assert!(!r.following("Clients").contains(&old));
+}
+
+#[test]
+fn a_mailbox_another_program_made_meanwhile_is_the_waiting_folders_and_mail_goes_both_ways() {
+    // Before the run that would make it, another mail program makes `INBOX/Acme`, with a message
+    // of its own in it. It is the mailbox of "Acme" here, which waits for one: the message moved
+    // into "Acme" here goes up into it, the server's comes down into "Acme", and neither is here
+    // twice.
+    let mut r = Rig::new();
+    let inbox = r.inbox();
+    let acme = r.made_here(inbox, "Acme");
+    r.moved_into(acme, "Report");
+    r.imap.world().mailboxes.push(FakeMailbox { messages: vec![on_server(1, "Plan")], next_uid: 2, ..mailbox("INBOX/Acme", "\\HasNoChildren", 61) });
+    let folders = r.s.mailbox.folders.len();
+    for _ in 0..2 {
+        assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new());
+        assert_eq!(r.following("INBOX/Acme"), [acme]);
+        assert_eq!(r.s.mailbox.folders.len(), folders);
+        assert_eq!(r.on_server("INBOX/Acme"), 2);
+        assert_eq!((r.where_is("Report"), r.where_is("Plan")), (vec![acme], vec![acme]));
+    }
+}
+
+#[test]
+fn of_two_waiting_folders_that_would_be_made_as_one_mailbox_one_has_it_and_the_other_is_told() {
+    // On a server that parts levels with `.`, "J. Smith" is made as `J_ Smith`, the name of the
+    // other folder (`name_below`). Only one of the two can have that mailbox, whether a run that
+    // was cut off made it, another program made it, or this run makes it: "J. Smith", whose
+    // message is put there first. The other's mail stays here, where it is, and its folder
+    // waits; it is told why.
+    for (lost, meanwhile) in [(true, false), (false, true), (false, false)] {
+        let mut r = Rig::with(dotted());
+        let dotted_name = r.made_at_top("J. Smith");
+        let plain = r.made_at_top("J_ Smith");
+        r.moved_into(dotted_name, "Report");
+        r.moved_into(plain, "Brief");
+        if lost {
+            r.lost_run();
+        }
+        if meanwhile {
+            r.imap.world().mailboxes.push(mailbox("J_ Smith", "\\HasNoChildren", 61));
+        }
+        for _ in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].contains("another folder of that name"), "{said:?}");
+            assert_eq!(r.following("J_ Smith"), [dotted_name], "lost: {lost}, meanwhile: {meanwhile}");
+            assert_eq!(r.s.mailbox.folder(plain).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!((r.where_is("Report"), r.where_is("Brief")), (vec![dotted_name], vec![plain]), "lost: {lost}, meanwhile: {meanwhile}");
+            assert_eq!(r.on_server("J_ Smith"), 1, "lost: {lost}, meanwhile: {meanwhile}");
+        }
+    }
+}
+
+#[test]
+fn of_two_waiting_folders_the_one_the_cut_off_run_made_the_mailbox_for_has_it() {
+    // The push takes the moves by the mailbox they leave, each in the order it is first spoken
+    // of, so the run that was cut off made `J_ Smith` for "J. Smith" (its mail leaves the Inbox,
+    // spoken of first), though the move into "J_ Smith" (from the Trash) was made before it.
+    // "J_ Smith" is told, once a run, also when one of the two messages moved into it is no
+    // longer in the Trash by the next run (another program removed it): that move is then over.
+    // The same when that run was cut off as the mailbox was made, before any mail was put there:
+    // then only the push's order says which folder it was made for.
+    for (gone, cut) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = vec![on_server(1, "First"), on_server(2, "Hello")];
+        world.mailboxes[1].messages = vec![on_server(1, "Old"), on_server(2, "Older")];
+        let mut r = Rig::with(world);
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        let (first, hello, old, older) = (id(&r, "First"), id(&r, "Hello"), id(&r, "Old"), id(&r, "Older"));
+        let trash = r.s.mailbox.folder_of_kind(r.account, FolderKind::Deleted).unwrap();
+        let dotted_name = r.made_at_top("J. Smith");
+        let plain = r.made_at_top("J_ Smith");
+        r.s.run("mail.move", &json!({"ids": [first], "folder": trash})).unwrap();
+        r.s.run("mail.move", &json!({"ids": [old, older], "folder": plain})).unwrap();
+        r.s.run("mail.move", &json!({"ids": [hello], "folder": dotted_name})).unwrap();
+        r.imap.world().hang_up_on = cut.then(|| "SUBSCRIBE".to_string());
+        r.lost_run();
+        r.imap.world().hang_up_on = None;
+        assert_eq!(r.on_server("J_ Smith"), usize::from(!cut));
+        if gone {
+            r.imap.world().mailbox("Trash").messages.retain(|m| !String::from_utf8_lossy(&m.body).contains("Subject: Old\r\n"));
+        }
+        for _ in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            assert_eq!(said.len(), 1, "gone: {gone}, cut: {cut}: {said:?}");
+            assert!(said[0].contains("another folder of that name"), "{said:?}");
+            assert_eq!(r.following("J_ Smith"), [dotted_name], "gone: {gone}, cut: {cut}");
+            assert_eq!(
+                (r.where_is("Hello"), r.where_is("Old"), r.where_is("Older")),
+                (vec![dotted_name], vec![plain], vec![plain]),
+                "gone: {gone}, cut: {cut}"
+            );
+            assert_eq!(r.on_server("J_ Smith"), 1);
+            let waits = |message: Id| r.s.mailbox.pending.iter().any(|p| matches!(p, Pending::Move { message: m, .. } if *m == message));
+            assert_eq!((waits(old), waits(older)), (!gone, true), "gone: {gone}");
+        }
+    }
+}
+
+/// How the run that was cut off came to make `J_ Smith` for the folder the push comes to second.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Passed {
+    /// "J. Smith" first: its one message, moved from the Inbox, had gone; that of "J_ Smith" is
+    /// moved from the Inbox too.
+    Moved,
+    /// The same, and that of "J_ Smith" is put there from this computer.
+    Placed,
+    /// The same, and the one put there has the Message-ID of the one "J. Smith" waited for: the
+    /// marker on it says whose it is.
+    PlacedSameId,
+    /// The same, on a server that flags `J_ Smith` as its junk once it is made (as one set up to
+    /// mark well-known names does).
+    PlacedSameIdJunk,
+    /// "J_ Smith" first: the first of its two messages moved from the Inbox had gone, and
+    /// "J. Smith"'s, moved between them, is the first still there.
+    Between,
+}
+
+#[test]
+fn of_two_waiting_folders_the_one_whose_mail_the_cut_off_run_put_there_has_it() {
+    // A message moved into a folder that had gone from the Inbox (another program removed it)
+    // before the run that was cut off makes no mailbox, so that run made `J_ Smith` for the
+    // folder whose mail it came to next, and put that mail there. That folder has the mailbox,
+    // though the push comes to the other first, and the other is told: once, or at every run
+    // while a message of its own still waits. The same when the server flags `J_ Smith` as its
+    // junk: the mail in it is that folder's, so it isn't the account's Junk folder's.
+    for case in [Passed::Moved, Passed::Placed, Passed::PlacedSameId, Passed::PlacedSameIdJunk, Passed::Between] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = match case {
+            Passed::Moved => vec![on_server(1, "Hello"), on_server(2, "Other")],
+            Passed::Placed => vec![on_server(1, "Hello")],
+            // The Message-ID of "Other", which is moved into "J_ Smith" from this computer.
+            Passed::PlacedSameId | Passed::PlacedSameIdJunk => vec![with_id(on_server(1, "Hello"), "other@example.org")],
+            Passed::Between => vec![on_server(1, "Hello"), on_server(2, "Other"), on_server(3, "Third")],
+        };
+        let mut r = Rig::with(world);
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        let hello = id(&r, "Hello");
+        let dotted_name = r.made_at_top("J. Smith");
+        let plain = r.made_at_top("J_ Smith");
+        let mv = |r: &mut Rig, message: Id, folder: Id| r.s.run("mail.move", &json!({"ids": [message], "folder": folder})).unwrap();
+        match case {
+            Passed::Moved => {
+                mv(&mut r, hello, dotted_name);
+                let other = id(&r, "Other");
+                mv(&mut r, other, plain);
+            }
+            Passed::Placed | Passed::PlacedSameId | Passed::PlacedSameIdJunk => {
+                mv(&mut r, hello, dotted_name);
+                r.moved_into(plain, "Other");
+            }
+            Passed::Between => {
+                let (other, third) = (id(&r, "Other"), id(&r, "Third"));
+                mv(&mut r, hello, plain);
+                mv(&mut r, other, dotted_name);
+                mv(&mut r, third, plain);
+            }
+        }
+        r.imap.world().mailbox("INBOX").messages.retain(|m| !String::from_utf8_lossy(&m.body).contains("Subject: Hello"));
+        r.lost_run();
+        assert_eq!(r.on_server("J_ Smith"), 1);
+        if case == Passed::PlacedSameIdJunk {
+            r.imap.world().mailboxes.iter_mut().find(|m| m.raw == "J_ Smith").unwrap().flags = "\\HasNoChildren \\Junk".into();
+        }
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        let (owner, other) = if case == Passed::Between { (dotted_name, plain) } else { (plain, dotted_name) };
+        for run in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            let told = if case == Passed::Between { 1 } else { 1 - run };
+            assert_eq!(said.len(), told, "{case:?}, run {run}: {said:?}");
+            assert!(said.iter().all(|line| line.contains("another folder of that name")), "{said:?}");
+            assert_eq!(r.following("J_ Smith"), [owner], "{case:?}");
+            assert_eq!(r.s.mailbox.folder(other).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()), "{case:?}");
+            assert_eq!(r.where_is("Other"), [if case == Passed::Between { dotted_name } else { plain }], "{case:?}");
+            assert_eq!(r.where_is("Hello"), [if case == Passed::Between { plain } else { dotted_name }], "{case:?}");
+            if case == Passed::Between {
+                assert_eq!(r.where_is("Third"), [plain]);
+            }
+            assert_eq!(r.on_server("J_ Smith"), 1, "{case:?}");
+        }
+    }
+}
+
+/// Who has `J_ Smith`, the mailbox "J. Smith" made here would be made as, when a message is put
+/// into "2026" under "J. Smith".
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Above {
+    /// "J_ Smith", which follows it.
+    Follows,
+    /// "J_ Smith", made here too, which this run makes it for (its message, moved from the Inbox,
+    /// goes before the one put there from this computer).
+    MadeNow,
+    /// The same, made by a run that was cut off.
+    Lost,
+}
+
+#[test]
+fn a_folder_is_never_made_inside_the_mailbox_another_folder_here_has() {
+    // On a server that parts levels with `.`, "J. Smith" would be made as `J_ Smith`, which
+    // another folder here has. "2026", made under "J. Smith", would be made as `J_ Smith.2026`,
+    // inside that folder's mailbox, where it isn't "J. Smith"'s: it waits instead, as "J. Smith"
+    // would, and the owner is told why at every run while its message waits.
+    for case in [Above::Follows, Above::MadeNow, Above::Lost] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = vec![on_server(1, "Hello")];
+        if case == Above::Follows {
+            world.mailboxes.push(mailbox("J_ Smith", "\\HasNoChildren", 61));
+        }
+        let mut r = Rig::with(world);
+        let plain = if case == Above::Follows { r.following("J_ Smith")[0] } else { r.made_at_top("J_ Smith") };
+        let dotted_name = r.made_at_top("J. Smith");
+        let year = r.made_here(dotted_name, "2026");
+        if case != Above::Follows {
+            let hello = r.s.mailbox.messages.values().find(|m| m.subject == "Hello").map(|m| m.id).unwrap();
+            r.s.run("mail.move", &json!({"ids": [hello], "folder": plain})).unwrap();
+        }
+        r.moved_into(year, "Report");
+        if case == Above::Lost {
+            r.lost_run();
+        }
+        for run in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            assert_eq!(said.len(), 1, "{case:?}, run {run}: {said:?}");
+            assert!(said[0].contains("another folder of that name") && said[0].contains("J_ Smith"), "{case:?}: {said:?}");
+            assert_eq!(r.following("J_ Smith"), [plain], "{case:?}");
+            let inside: Vec<String> = r.imap.world().mailboxes.iter().map(|m| m.raw.clone()).filter(|raw| raw.starts_with("J_ Smith.")).collect();
+            assert_eq!(inside, Vec::<String>::new(), "{case:?}, run {run}");
+            assert_eq!(r.s.mailbox.folder(year).map(|f| f.remote.clone()), Some(String::new()), "{case:?}");
+            assert_eq!(r.where_is("Report"), [year], "{case:?}");
+        }
+    }
+}
+
+#[test]
+fn a_folder_is_made_inside_the_mailbox_this_run_gives_the_folder_above_it() {
+    // The other side of the one above: this run makes `J_ Smith` for "J. Smith" (its message,
+    // moved from the Inbox, goes first), so "2026" is made inside it, as `J_ Smith.2026`. Also
+    // when "J_ Smith", made here too, waits for the same mailbox: that one is told.
+    for rival in [false, true] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = vec![on_server(1, "Hello")];
+        let mut r = Rig::with(world);
+        let dotted_name = r.made_at_top("J. Smith");
+        let year = r.made_here(dotted_name, "2026");
+        let hello = r.s.mailbox.messages.values().find(|m| m.subject == "Hello").map(|m| m.id).unwrap();
+        r.s.run("mail.move", &json!({"ids": [hello], "folder": dotted_name})).unwrap();
+        r.moved_into(year, "Report");
+        let plain = rival.then(|| r.made_at_top("J_ Smith"));
+        if let Some(plain) = plain {
+            r.moved_into(plain, "Brief");
+        }
+        let said = run_in_pieces(&mut r.s, r.account);
+        assert_eq!(said.len(), usize::from(rival), "rival: {rival}: {said:?}");
+        assert!(said.iter().all(|line| line.contains("another folder of that name")), "{said:?}");
+        assert_eq!(r.following("J_ Smith"), [dotted_name], "rival: {rival}");
+        assert_eq!(r.following("J_ Smith.2026"), [year], "rival: {rival}");
+        assert_eq!((r.on_server("J_ Smith"), r.on_server("J_ Smith.2026")), (1, 1), "rival: {rival}");
+        assert_eq!(r.where_is("Report"), [year]);
+    }
+}
+
+/// Where the messages moved into the second folder had gone from, against the first folder's
+/// mail, which makes the mailbox; and whether the connection is lost after it is made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gone {
+    /// The Trash, which the push takes after the Inbox, where the first folder's message leaves.
+    Later,
+    /// The Inbox too.
+    Same,
+    /// The Trash, which the push takes first.
+    Earlier,
+    /// The Inbox too, and the connection is lost as the first folder's message is moved.
+    SameCutAtTheMove,
+    /// The Inbox too, and the connection is lost as the new mailbox is subscribed to.
+    SameCutAtTheSubscribe,
+    /// The Inbox, the first folder's message being one from this computer, and the connection
+    /// is lost as it is put there.
+    CutAtThePlace,
+}
+
+#[test]
+fn of_two_waiting_folders_the_one_whose_moved_message_has_gone_is_told_when_this_run_makes_the_mailbox() {
+    // This run makes `J_ Smith` for "J. Smith". The two messages moved into "J_ Smith" are no
+    // longer where they were moved from (another program removed them), so those moves are over
+    // and nothing of the folder's goes up. The folder can't have the mailbox either, and is told
+    // once, as when its mail is still there, whichever move the push came to first, and also
+    // when the connection is lost once the mailbox is made. The next run has nothing of it to
+    // push, and says nothing.
+    for case in [Gone::Later, Gone::Same, Gone::Earlier, Gone::SameCutAtTheMove, Gone::SameCutAtTheSubscribe, Gone::CutAtThePlace] {
+        let placed = case == Gone::CutAtThePlace;
+        let in_the_inbox = matches!(case, Gone::Same | Gone::SameCutAtTheMove | Gone::SameCutAtTheSubscribe | Gone::CutAtThePlace);
+        let cut = match case {
+            Gone::SameCutAtTheMove => Some("UID MOVE"),
+            Gone::SameCutAtTheSubscribe => Some("SUBSCRIBE"),
+            Gone::CutAtThePlace => Some("APPEND"),
+            _ => None,
+        };
+        let mut world = dotted();
+        let mut inbox = if placed { vec![] } else { vec![on_server(1, "Hello")] };
+        let theirs = |uid: u32| vec![on_server(uid, "Old"), on_server(uid + 1, "Older")];
+        if in_the_inbox {
+            inbox.extend(theirs(inbox.len() as u32 + 1));
+        } else {
+            world.mailboxes[1].messages = theirs(1);
+        }
+        world.mailboxes[0].messages = inbox;
+        let mut r = Rig::with(world);
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        let (old, older) = (id(&r, "Old"), id(&r, "Older"));
+        let dotted_name = r.made_at_top("J. Smith");
+        let plain = r.made_at_top("J_ Smith");
+        let first = |r: &mut Rig| {
+            if placed {
+                r.moved_into(dotted_name, "Hello");
+            } else {
+                let hello = id(r, "Hello");
+                r.s.run("mail.move", &json!({"ids": [hello], "folder": dotted_name})).unwrap();
+            }
+        };
+        let second = |r: &mut Rig| r.s.run("mail.move", &json!({"ids": [old, older], "folder": plain})).unwrap();
+        if case == Gone::Earlier {
+            second(&mut r);
+            first(&mut r);
+        } else {
+            first(&mut r);
+            second(&mut r);
+        }
+        let from = if in_the_inbox { "INBOX" } else { "Trash" };
+        r.imap.world().mailbox(from).messages.retain(|m| !String::from_utf8_lossy(&m.body).contains("Subject: Old"));
+        r.imap.world().hang_up_on = cut.map(String::from);
+        for run in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            r.imap.world().hang_up_on = None;
+            let told = said.iter().filter(|line| line.contains("another folder of that name")).count();
+            assert_eq!(told, 1 - run, "{case:?}, run {run}: {said:?}");
+            assert_eq!(said.len(), told + usize::from(cut.is_some() && run == 0), "{case:?}, run {run}: {said:?}");
+            assert_eq!(r.following("J_ Smith"), [dotted_name], "{case:?}");
+            assert_eq!(r.s.mailbox.folder(plain).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!((r.where_is("Hello"), r.where_is("Old"), r.where_is("Older")), (vec![dotted_name], vec![plain], vec![plain]), "{case:?}");
+            assert_eq!(r.on_server("J_ Smith"), usize::from(cut.is_none() || run == 1), "{case:?}, run {run}");
+        }
+    }
+}
+
+#[test]
+fn of_two_waiting_folders_the_one_a_message_was_moved_into_from_the_server_comes_first() {
+    // The push moves the server's messages before it places any from elsewhere, so the run that
+    // was cut off made `J_ Smith` for "J. Smith" (a message moved into it from the Inbox), not
+    // for "J_ Smith" (one moved into it from this computer). "J_ Smith" is told. The same when
+    // that run was cut off as the mailbox was made, before any mail was put there.
+    for cut in [false, true] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = vec![on_server(1, "Hello")];
+        let mut r = Rig::with(world);
+        let hello = r.s.mailbox.messages.values().find(|m| m.subject == "Hello").map(|m| m.id).unwrap();
+        let plain = r.made_at_top("J_ Smith");
+        let dotted_name = r.made_at_top("J. Smith");
+        r.moved_into(plain, "Brief");
+        r.s.run("mail.move", &json!({"ids": [hello], "folder": dotted_name})).unwrap();
+        r.imap.world().hang_up_on = cut.then(|| "SUBSCRIBE".to_string());
+        r.lost_run();
+        r.imap.world().hang_up_on = None;
+        assert_eq!(r.on_server("J_ Smith"), usize::from(!cut));
+        for _ in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            assert_eq!(said.len(), 1, "cut: {cut}: {said:?}");
+            assert!(said[0].contains("another folder of that name"), "{said:?}");
+            assert_eq!(r.following("J_ Smith"), [dotted_name], "cut: {cut}");
+            assert_eq!((r.where_is("Hello"), r.where_is("Brief")), (vec![dotted_name], vec![plain]), "cut: {cut}");
+            assert_eq!(r.on_server("J_ Smith"), 1, "cut: {cut}");
+        }
+    }
+}
+
+#[test]
+fn of_two_waiting_folders_one_whose_mail_waits_in_a_mailbox_the_server_no_longer_lists_comes_last() {
+    // The move into "J. Smith" is spoken of first, but out of `Old`, which the server no longer
+    // lists: the push makes nothing there (the move waits), so the run that was cut off made
+    // `J_ Smith` for "J_ Smith", whose message it moved from the Inbox. That folder has it. The
+    // same when that run was cut off as the mailbox was made, before any mail was put there.
+    for cut in [false, true] {
+        let mut world = dotted();
+        world.mailboxes[0].messages = vec![on_server(1, "Hello")];
+        world.mailboxes.push(FakeMailbox { messages: vec![on_server(1, "Part")], next_uid: 2, ..mailbox("Old", "\\HasNoChildren", 75) });
+        let mut r = Rig::with(world);
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        let (hello, part) = (id(&r, "Hello"), id(&r, "Part"));
+        let dotted_name = r.made_at_top("J. Smith");
+        let plain = r.made_at_top("J_ Smith");
+        r.s.run("mail.move", &json!({"ids": [part], "folder": dotted_name})).unwrap();
+        r.s.run("mail.move", &json!({"ids": [hello], "folder": plain})).unwrap();
+        r.imap.world().mailboxes.retain(|m| m.raw != "Old");
+        r.imap.world().hang_up_on = cut.then(|| "SUBSCRIBE".to_string());
+        r.lost_run();
+        r.imap.world().hang_up_on = None;
+        assert_eq!(r.on_server("J_ Smith"), usize::from(!cut));
+        for _ in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            assert_eq!(said.len(), 1, "cut: {cut}: {said:?}");
+            assert!(said[0].contains("not on the server"), "{said:?}");
+            assert_eq!(r.following("J_ Smith"), [plain], "cut: {cut}");
+            assert_eq!((r.where_is("Hello"), r.where_is("Part")), (vec![plain], vec![dotted_name]), "cut: {cut}");
+            assert_eq!(r.on_server("J_ Smith"), 1, "cut: {cut}");
+            assert!(r.s.mailbox.pending.iter().any(|p| matches!(p, Pending::Move { message, .. } if *message == part)));
+        }
+    }
+}
+
+#[test]
+fn the_mailbox_a_lost_run_made_for_mail_moved_out_of_a_mailbox_since_gone_is_the_folders() {
+    // A cut-off run makes `Acme` for "Acme" made here, and moves a message into it out of `Old`,
+    // which the server then no longer lists (another program removed it). The push makes nothing
+    // in `Old` now, and says so, but `Acme` is still the folder's.
+    let mut world = world();
+    world.mailboxes.push(FakeMailbox { messages: vec![on_server(1, "Part")], next_uid: 2, ..mailbox("Old", "\\HasNoChildren", 75) });
+    let mut r = Rig::with(world);
+    let part = r.s.mailbox.messages.values().find(|m| m.subject == "Part").map(|m| m.id).unwrap();
+    let acme = r.made_at_top("Acme");
+    r.s.run("mail.move", &json!({"ids": [part], "folder": acme})).unwrap();
+    r.lost_run();
+    assert_eq!(r.on_server("Acme"), 1);
+    r.imap.world().mailboxes.retain(|m| m.raw != "Old");
+    for _ in 0..2 {
+        let said = run_in_pieces(&mut r.s, r.account);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("not on the server"), "{said:?}");
+        assert_eq!(r.following("Acme"), [acme]);
+        assert_eq!(r.on_server("Acme"), 1);
+    }
+}
+
+#[test]
+fn a_folder_under_a_waiting_folder_is_never_made_inside_the_servers_junk_of_that_name() {
+    // "Spam" made here, with "Sub" under it, each with mail waiting to go up, and the server has
+    // its own `Spam`, flagged as its junk: that is the account's Junk folder's, as in the test
+    // below. "Sub" isn't made inside the server's junk: it waits, as "Spam" does, and is told.
+    let mut r = Rig::new();
+    let spam = r.made_at_top("Spam");
+    let sub = r.made_here(spam, "Sub");
+    r.moved_into(spam, "Report");
+    r.moved_into(sub, "Note");
+    r.imap.world().mailboxes.push(FakeMailbox {
+        messages: vec![on_server(1, "Offer")],
+        next_uid: 2,
+        ..mailbox("Spam", "\\HasNoChildren \\Junk", 61)
+    });
+    let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+    for _ in 0..2 {
+        let said = run_in_pieces(&mut r.s, r.account);
+        // Once for each folder.
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said.iter().all(|line| line.contains("\"Spam\"") && line.contains("another folder of that name")), "{said:?}");
+        assert_eq!(r.following("Spam"), [junk]);
+        assert_eq!(r.s.mailbox.folder(sub).map(|f| f.remote.clone()), Some(String::new()));
+        assert_eq!(r.imap.world().mailboxes.iter().filter(|m| m.raw.starts_with("Spam")).count(), 1);
+        assert_eq!((r.where_is("Report"), r.where_is("Note"), r.where_is("Offer")), (vec![spam], vec![sub], vec![junk]));
+    }
+}
+
+#[test]
+fn a_mailbox_a_lost_run_made_for_a_folder_with_a_standard_name_is_that_folders() {
+    // "Spam" made here, on a server with no junk mailbox: the account's Junk folder follows
+    // nothing. The run that makes `Spam` for it and puts its mail there (placed, or moved from
+    // the Inbox) is cut off. The list takes that name for the server's junk (no flag says so, the
+    // name alone does), but the mailbox is the folder's own: its mail went there, and it is here
+    // once. The name isn't the server's word, so the mailbox isn't even looked in: the
+    // connection would go if it were (the push looks for nothing for a move whose message has
+    // left the Inbox).
+    for from_inbox in [false, true] {
+        let mut world = world();
+        if from_inbox {
+            world.mailboxes[0].messages = vec![on_server(1, "Report")];
+        }
+        let mut r = Rig::with(world);
+        let spam = r.made_at_top("Spam");
+        if from_inbox {
+            let report = r.s.mailbox.messages.values().find(|m| m.subject == "Report").map(|m| m.id).unwrap();
+            r.s.run("mail.move", &json!({"ids": [report], "folder": spam})).unwrap();
+        } else {
+            r.moved_into(spam, "Report");
+        }
+        r.lost_run();
+        assert_eq!(r.on_server("Spam"), 1);
+        if from_inbox {
+            r.imap.world().hang_up_on = Some("HEADER Message-ID".into());
+        }
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        for _ in 0..2 {
+            assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new(), "from the Inbox: {from_inbox}");
+            assert_eq!(r.following("Spam"), [spam], "from the Inbox: {from_inbox}");
+            assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!(r.where_is("Report"), [spam], "from the Inbox: {from_inbox}");
+        }
+    }
+}
+
+#[test]
+fn a_mailbox_a_lost_run_made_that_the_server_then_flags_for_a_job_is_the_folders() {
+    // "Junk" made here (the account's own is "Junk Email"), on a server that has no junk
+    // mailbox but flags one called `Junk` once it is made (as a server set up to mark well-known
+    // names does). The run that makes `Junk` for the folder and puts its mail there is cut off:
+    // a message moved into it from elsewhere, or one moved from the Inbox. The mailbox holds the
+    // folder's mail, so it is the folder's, as when that run's answer is kept, and the mail is
+    // here once. So too when the owner then moves an older message of the Inbox into the folder
+    // (the look finds the one the cut-off run moved behind it), when the moved message's
+    // Message-ID has no angle brackets, and when the server then files three messages there
+    // whose Message-IDs have the moved one's in them (the oldest are read first).
+    let cases = [
+        (false, false, false, false),
+        (true, false, false, false),
+        (true, true, false, false),
+        (true, false, true, false),
+        (true, false, false, true),
+    ];
+    for (from_inbox, then_older, bare, filed_since) in cases {
+        let mut world = world();
+        if from_inbox {
+            let report = if bare { bare_id(on_server(2, "Report")) } else { on_server(2, "Report") };
+            world.mailboxes[0].messages = vec![on_server(1, "Older"), report];
+        }
+        let mut r = Rig::with(world);
+        let made = r.made_at_top("Junk");
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        if from_inbox {
+            let report = id(&r, "Report");
+            r.s.run("mail.move", &json!({"ids": [report], "folder": made})).unwrap();
+        } else {
+            r.moved_into(made, "Report");
+        }
+        r.lost_run();
+        assert_eq!(r.on_server("Junk"), 1);
+        r.imap.world().mailboxes.iter_mut().find(|m| m.raw == "Junk").unwrap().flags = "\\HasNoChildren \\Junk".into();
+        if filed_since {
+            let mut world = r.imap.world();
+            let junk = world.mailboxes.iter_mut().find(|m| m.raw == "Junk").unwrap();
+            for n in 1..=3 {
+                let uid = junk.next_uid.max(junk.messages.iter().map(|m| m.uid).max().unwrap_or(0) + 1);
+                junk.next_uid = uid + 1;
+                junk.messages.push(with_id(on_server(uid, &format!("Offer {n}")), &format!("{n}.report@example.org")));
+            }
+        }
+        if then_older {
+            let older = id(&r, "Older");
+            r.s.run("mail.move", &json!({"ids": [older], "folder": made})).unwrap();
+        }
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        let case = format!("from the Inbox: {from_inbox}, then an older one: {then_older}, bare: {bare}, filed since: {filed_since}");
+        for _ in 0..2 {
+            assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new(), "{case}");
+            assert_eq!(r.following("Junk"), [made], "{case}");
+            assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!(r.where_is("Report"), [made], "{case}");
+        }
+        if then_older {
+            assert_eq!((r.where_is("Older"), r.on_server("Junk")), (vec![made], 2));
+        }
+        if filed_since {
+            assert_eq!((r.where_is("Offer 3"), r.on_server("Junk")), (vec![made], 4));
+        }
+    }
+}
+
+/// How the message moved from the Inbox is there, in
+/// [`the_look_finds_a_moved_message_as_the_server_has_it`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Moved {
+    /// Come down from the server, its Message-ID written `<<report@example.org>>`.
+    TwiceBracketed,
+    /// The same Message-ID, the message put in the Inbox from this computer.
+    PlacedTwiceBracketed,
+    /// An ordinary one; the Inbox, then empty, refuses to look into itself.
+    LeftAnEmptyInboxThatRefuses,
+}
+
+#[test]
+fn the_look_finds_a_moved_message_as_the_server_has_it() {
+    // As in the test above, moved from the Inbox, which then holds nothing. A Message-ID written
+    // `<<report@example.org>>` is kept here as `<report@example.org`: a message that came down
+    // has it so on the server too, and one put in the Inbox from this computer has it as
+    // MailCraft wrote it, `<report@example.org>`. And some servers refuse to look into an empty
+    // mailbox rather than answer with nothing: the message has left it. Each time the look
+    // finds the message in `Junk`, and the mailbox is the folder's.
+    for moved in [Moved::TwiceBracketed, Moved::PlacedTwiceBracketed, Moved::LeftAnEmptyInboxThatRefuses] {
+        let mut world = world();
+        match moved {
+            Moved::TwiceBracketed => world.mailboxes[0].messages = vec![with_id(on_server(1, "Report"), "<report@example.org>")],
+            Moved::LeftAnEmptyInboxThatRefuses => world.mailboxes[0].messages = vec![on_server(1, "Report")],
+            Moved::PlacedTwiceBracketed => {}
+        }
+        let mut r = Rig::with(world);
+        if moved == Moved::PlacedTwiceBracketed {
+            let report = local(&mut r.s, r.kept, "Report");
+            r.s.mailbox.message_mut(report).unwrap().message_id = "<report@example.org".into();
+            let inbox = r.inbox();
+            r.s.run("mail.move", &json!({"ids": [report], "folder": inbox})).unwrap();
+            assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new());
+        }
+        let report = r.s.mailbox.messages.values().find(|m| m.subject == "Report").unwrap();
+        let kept = if moved == Moved::LeftAnEmptyInboxThatRefuses { "report@example.org" } else { "<report@example.org" };
+        assert_eq!((report.message_id.as_str(), report.uid), (kept, 1), "{moved:?}");
+        let report = report.id;
+        let made = r.made_at_top("Junk");
+        r.s.run("mail.move", &json!({"ids": [report], "folder": made})).unwrap();
+        r.lost_run();
+        assert_eq!((r.on_server("INBOX"), r.on_server("Junk")), (0, 1), "{moved:?}");
+        {
+            let mut world = r.imap.world();
+            world.mailboxes.iter_mut().find(|m| m.raw == "Junk").unwrap().flags = "\\HasNoChildren \\Junk".into();
+            if moved == Moved::LeftAnEmptyInboxThatRefuses {
+                world.refuse = vec!["UID FETCH 1 (UID FLAGS)".into()];
+            }
+        }
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        for _ in 0..2 {
+            assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new(), "{moved:?}");
+            assert_eq!(r.following("Junk"), [made], "{moved:?}");
+            assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!(r.where_is("Report"), [made], "{moved:?}");
+        }
+    }
+}
+
+#[test]
+fn a_connection_lost_while_the_look_is_made_hands_nothing_over_and_the_next_run_decides() {
+    // As in `a_mailbox_a_lost_run_made_that_the_server_then_flags_for_a_job_is_the_folders`,
+    // moved from the Inbox; the connection goes while the look is made: as the Inbox is opened,
+    // as it is asked what it still holds, as `Junk` is searched, or as a message found there is
+    // read. (The look comes right after the list, before the run opens any mailbox.) Neither the
+    // list nor the waiting folder's mailbox is handed over (the account's Junk folder would have
+    // had it): the next run looks again, and the mailbox is the folder's.
+    let steps = [("EXAMINE", "INBOX"), ("UID FETCH 1 (UID FLAGS)", "INBOX"), ("HEADER Message-ID", "Junk"), ("BODY.PEEK[HEADER]", "Junk")];
+    for (cut_at, read) in steps {
+        let mut world = world();
+        world.mailboxes[0].messages = vec![on_server(1, "Report")];
+        let mut r = Rig::with(world);
+        let made = r.made_at_top("Junk");
+        let report = r.s.mailbox.messages.values().find(|m| m.subject == "Report").map(|m| m.id).unwrap();
+        r.s.run("mail.move", &json!({"ids": [report], "folder": made})).unwrap();
+        r.lost_run();
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        {
+            let mut world = r.imap.world();
+            world.mailboxes.iter_mut().find(|m| m.raw == "Junk").unwrap().flags = "\\HasNoChildren \\Junk".into();
+            world.hang_up_on = Some(cut_at.into());
+        }
+        let said = run_in_pieces(&mut r.s, r.account);
+        assert_eq!(said.len(), 1, "cut at {cut_at}: {said:?}");
+        assert!(said[0].starts_with(&format!("Couldn't read \"{read}\"")), "cut at {cut_at}: {said:?}");
+        assert_eq!(r.following("Junk"), Vec::<Id>::new(), "cut at {cut_at}: {said:?}");
+        assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+        r.imap.world().hang_up_on = None;
+        for _ in 0..2 {
+            assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new(), "cut at {cut_at}");
+            assert_eq!(r.following("Junk"), [made], "cut at {cut_at}");
+            assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!(r.where_is("Report"), [made], "cut at {cut_at}");
+        }
+    }
+}
+
+/// What the three other mailboxes are to the look, in
+/// [`the_look_finds_the_move_the_lost_run_made_behind_moves_that_say_nothing`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Others {
+    /// The push takes them after the Inbox. By the next run another program has deleted their
+    /// messages: those have left, but aren't in `Junk`.
+    Behind,
+    /// The push takes them first; by the next run they open, and their messages are still there.
+    Ahead,
+    /// The server no longer lists them.
+    Unlisted,
+    /// They still can't be opened.
+    Shut,
+    /// They have started a new life (another `UIDVALIDITY`).
+    Renewed,
+    /// They open, but won't say which messages they hold.
+    Silent,
+}
+
+#[test]
+fn the_look_finds_the_move_the_lost_run_made_behind_moves_that_say_nothing() {
+    // As in the test above, a cut-off run makes `Junk` for a "Junk" made here, moving a message
+    // from the Inbox into it, and the server flags it. Moves into "Junk" from three other
+    // mailboxes, which the run never made (it couldn't open them, or they weren't listed), come
+    // first in the request and say nothing of where the mail went. The look still finds the
+    // message moved from the Inbox, and the mailbox is the folder's:
+    // - when the push takes those mailboxes after the Inbox (the Inbox is spoken of first, by a
+    //   move into the Trash), and their messages have left them, though not for `Junk`: the look
+    //   searches for the messages in the order the push takes them, and only for a few;
+    // - when they come first, but nothing has left them, or they can't be looked in.
+    for others in [Others::Behind, Others::Ahead, Others::Unlisted, Others::Shut, Others::Renewed, Others::Silent] {
+        let mut world = world();
+        world.mailboxes[0].messages = vec![on_server(1, "First"), on_server(2, "Hello")];
+        let names = ["One", "Two", "Three"];
+        for (n, name) in names.iter().enumerate() {
+            world.mailboxes.push(FakeMailbox {
+                messages: vec![on_server(1, &format!("Part {n}"))],
+                next_uid: 2,
+                ..mailbox(name, "\\HasNoChildren", 70 + n as u32)
+            });
+        }
+        let mut r = Rig::with(world);
+        let id = |r: &Rig, subject: &str| r.s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap();
+        let trash = r.s.mailbox.folder_of_kind(r.account, FolderKind::Deleted).unwrap();
+        let made = r.made_at_top("Junk");
+        let parts: Vec<Id> = r.s.mailbox.messages.values().filter(|m| m.subject.starts_with("Part")).map(|m| m.id).collect();
+        assert_eq!(parts.len(), 3);
+        if others == Others::Behind {
+            let first = id(&r, "First");
+            r.s.run("mail.move", &json!({"ids": [first], "folder": trash})).unwrap();
+        }
+        for part in &parts {
+            r.s.run("mail.move", &json!({"ids": [part], "folder": made})).unwrap();
+        }
+        let hello = id(&r, "Hello");
+        r.s.run("mail.move", &json!({"ids": [hello], "folder": made})).unwrap();
+        {
+            let mut world = r.imap.world();
+            if others == Others::Unlisted {
+                world.mailboxes.retain(|m| !names.contains(&m.raw.as_str()));
+            } else {
+                world.mailboxes.iter_mut().filter(|m| names.contains(&m.raw.as_str())).for_each(|m| m.refuse_open = true);
+            }
+        }
+        r.lost_run();
+        assert_eq!(r.on_server("Junk"), 1, "{others:?}");
+        {
+            let mut world = r.imap.world();
+            world.mailboxes.iter_mut().find(|m| m.raw == "Junk").unwrap().flags = "\\HasNoChildren \\Junk".into();
+            for other in world.mailboxes.iter_mut().filter(|m| names.contains(&m.raw.as_str())) {
+                other.refuse_open = others == Others::Shut;
+                if others == Others::Renewed {
+                    other.uid_validity += 100;
+                }
+                if others == Others::Behind {
+                    other.messages.clear();
+                }
+            }
+            if others == Others::Silent {
+                world.refuse = vec!["UID FETCH 1 (UID FLAGS)".into()];
+            }
+        }
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        run_in_pieces(&mut r.s, r.account);
+        assert_eq!(r.following("Junk"), [made], "{others:?}");
+        assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+        assert_eq!(r.where_is("Hello"), [made], "{others:?}");
+    }
+}
+
+#[test]
+fn a_mailbox_another_program_made_whose_kind_is_only_its_name_is_the_waiting_folders() {
+    // Only a flag (or the Inbox) is the server's word for a job. An unflagged `Spam` that another
+    // program makes meanwhile, with a message of its own, is the mailbox of a "Spam" made here
+    // whose mail waits, as any mailbox of its name is, though the list would take that name for
+    // the server's junk; the account's Junk folder follows nothing still.
+    let mut r = Rig::new();
+    let spam = r.made_at_top("Spam");
+    r.moved_into(spam, "Report");
+    r.imap.world().mailboxes.push(FakeMailbox { messages: vec![on_server(1, "Offer")], next_uid: 2, ..mailbox("Spam", "\\HasNoChildren", 61) });
+    let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+    for _ in 0..2 {
+        assert_eq!(run_in_pieces(&mut r.s, r.account), Vec::<String>::new());
+        assert_eq!(r.following("Spam"), [spam]);
+        assert_eq!(r.s.mailbox.folder(junk).map(|f| f.remote.clone()), Some(String::new()));
+        assert_eq!(r.where_is("Report"), [spam]);
+        // (The server's message comes down by the second run.)
+        assert!(r.where_is("Offer").iter().all(|folder| *folder == spam));
+    }
+    assert_eq!(r.where_is("Offer"), [spam]);
+}
+
+#[test]
+fn a_mailbox_the_server_flags_as_its_junk_is_the_junk_folders_not_a_waiting_folder_of_that_name() {
+    // From the review of #2251: "Spam" made here, with mail waiting to go up into it (moved in
+    // from elsewhere, or from the Inbox), and meanwhile the server has made its own `Spam`, which
+    // it flags as its junk mailbox (`\Junk`, RFC 6154). That mailbox holds none of the folder's
+    // mail: it is the account's Junk folder's. The mail waiting in "Spam" isn't put in the
+    // server's junk, the folder is told why, and nothing is here twice. So too when the message
+    // moved from the Inbox has been deleted there by another program: it has left the Inbox, but
+    // it isn't in `Spam`, though the Message-ID of the one there has its own in it.
+    for (from_inbox, deleted) in [(false, false), (true, false), (true, true)] {
+        let mut world = world();
+        if from_inbox {
+            world.mailboxes[0].messages = vec![on_server(1, "Report")];
+        }
+        let mut r = Rig::with(world);
+        let spam = r.made_at_top("Spam");
+        if from_inbox {
+            let report = r.s.mailbox.messages.values().find(|m| m.subject == "Report").map(|m| m.id).unwrap();
+            r.s.run("mail.move", &json!({"ids": [report], "folder": spam})).unwrap();
+        } else {
+            r.moved_into(spam, "Report");
+        }
+        if deleted {
+            r.imap.world().mailbox("INBOX").messages.clear();
+        }
+        r.imap.world().mailboxes.push(FakeMailbox {
+            messages: vec![with_id(on_server(1, "Offer"), "offer.report@example.org")],
+            next_uid: 2,
+            ..mailbox("Spam", "\\HasNoChildren \\Junk", 61)
+        });
+        let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+        let case = format!("from the Inbox: {from_inbox}, deleted there: {deleted}");
+        for run in 0..2 {
+            let said = run_in_pieces(&mut r.s, r.account);
+            // A move whose message is gone is over once the folder is told.
+            let told = if deleted && run == 1 { 0 } else { 1 };
+            assert_eq!(said.len(), told, "{case}: {said:?}");
+            assert!(said.iter().all(|line| line.contains("another folder of that name")), "{said:?}");
+            assert_eq!(r.following("Spam"), [junk], "{case}");
+            assert_eq!(r.s.mailbox.folder(spam).map(|f| f.remote.clone()), Some(String::new()));
+            assert_eq!((r.where_is("Report"), r.where_is("Offer")), (vec![spam], vec![junk]), "{case}");
+            assert_eq!(r.on_server("Spam"), 1, "{case}");
+        }
+    }
 }
