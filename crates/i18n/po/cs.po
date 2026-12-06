@@ -20627,7 +20627,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. List them again for another look."
+msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
 msgstr ""
 
 #. interface

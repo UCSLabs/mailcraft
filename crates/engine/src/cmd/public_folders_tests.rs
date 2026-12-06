@@ -5,7 +5,7 @@
 use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
 use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent};
 use mailcraft_model::sync::EwsDirectoryResult;
-use mailcraft_model::{Account, PublicFolder, PublicFolderKind, Rights};
+use mailcraft_model::{Account, Calendar, Origin, PublicFolder, PublicFolderKind, Rights};
 use serde_json::json;
 
 use crate::Session;
@@ -47,6 +47,7 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
             account,
             email: "ada@example.org".into(),
             calendar: "pf-holidays".into(),
+            group: "Public Folders".into(),
             from: 1,
             to: 2_000_000_000,
             complete: true,
@@ -348,6 +349,7 @@ fn a_public_calendar_asks_for_its_series_across_its_own_wider_range() {
     full.events = vec![EventsDownload {
         account,
         calendar: "pf-holidays".into(),
+        group: "Public Folders".into(),
         complete: true,
         events: vec![RemoteEvent {
             id: "s-far".into(),
@@ -526,6 +528,28 @@ fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
     assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"], false);
+}
+
+#[test]
+fn an_own_calendar_of_the_same_id_as_a_listed_public_folder_survives_the_undo() {
+    let (mut s, account) = session();
+    // (The server calls one of the account's own calendars by an id that a later listing of the
+    // other server's public folders happens to know too: undoing the server edit forgets the
+    // public folders it knows — the own calendar is not one of them (#1270 review).)
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Look-alike".into(),
+        group: "My Calendars".into(),
+        visible: true,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == id && c.group == "My Calendars"));
 }
 
 #[test]
