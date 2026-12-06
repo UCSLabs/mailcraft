@@ -249,6 +249,10 @@ pub struct Shown {
     /// the question is up can move which account the params resolve to — the yes must reach the
     /// one target the owner was shown, and no other account's copy of it.
     public: Option<(Id, String)>,
+    /// Which Exchange server and sign-in that account had when the question was asked (#1270
+    /// review): another server's listing can hold a folder with the same id, name and kind, and
+    /// a yes given over the old server must not approve the new server's folder.
+    public_server: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -365,6 +369,7 @@ impl Shown {
             .then(|| crate::cmd::public_folders::target(s, id, params))
             .flatten()
             .map(|(account, folder)| (account, folder.id));
+        let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -379,6 +384,7 @@ impl Shown {
             pinned,
             encryption,
             public,
+            public_server,
         })
     }
 
@@ -410,6 +416,11 @@ impl Shown {
             // (The very account and folder the question showed: a copy of the same id under
             // another account is another target, and one that is gone is none.)
             if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f.id != *folder) {
+                return changed();
+            }
+            // (And on the server the question was asked of: a new listing from another one can
+            // carry the same id, name and kind, and the folder behind it is nobody's (#1270 review).)
+            if s.mailbox.account(*account).and_then(crate::cmd::public_folders::server_of) != self.public_server {
                 return changed();
             }
         }
