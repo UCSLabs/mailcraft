@@ -702,6 +702,7 @@ fn take_read(
                 guest: !owner.is_empty()
                     && event.organizer.as_ref().is_some_and(|o| !o.email.trim().is_empty() && !o.email.trim().eq_ignore_ascii_case(&owner)),
                 occurrence: None,
+                original: None,
             };
             tidy(&mut event);
             let size = text_size(&event);

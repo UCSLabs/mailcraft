@@ -143,6 +143,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "jmap_event_stream"
+path = "fuzz_targets/jmap_event_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ews"
 path = "fuzz_targets/ews.rs"
 test = false
