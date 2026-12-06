@@ -103,9 +103,15 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Georgian | Lang::Turkish => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::French
+            | Lang::German
+            | Lang::Spanish
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::Romanian
+            | Lang::Georgian
+            | Lang::Turkish
+            | Lang::Galician => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             Lang::Polish | Lang::Slovenian | Lang::Czech => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             // Brazil: day/month/year, 24-hour clock, weeks from Sunday (CLDR pt-BR).
@@ -457,7 +463,7 @@ mod tests {
     fn each_language_has_its_own_clock_and_week() {
         assert_eq!(Lang::English.conventions(), Conventions { twelve_hour: true, week_start: 6, pad_numeric: false, day_first: false });
         assert_eq!(Lang::Pseudo.conventions(), Lang::English.conventions());
-        for lang in [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch, Lang::Romanian, Lang::Georgian] {
+        for lang in [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch, Lang::Romanian, Lang::Georgian, Lang::Galician] {
             let c = lang.conventions();
             assert_eq!((c.twelve_hour, c.week_start, c.pad_numeric), (false, 0, true), "{lang:?}");
         }
@@ -522,5 +528,6 @@ mod tests {
         assert_eq!(said(Lang::Georgian), ("კვირა, 11 ოქტომბერი, 2026".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Japanese), ("2026年10月11日 (日曜日)".into(), "2025/10/03".into(), "21:05".into()));
         assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));
+        assert_eq!(said(Lang::Galician), ("domingo, 11 de outubro de 2026".into(), "03/10/2025".into(), "21:05".into()));
     }
 }
