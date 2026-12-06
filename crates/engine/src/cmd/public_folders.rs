@@ -57,6 +57,12 @@ pub fn eligible(account: &Account) -> bool {
     account.kind == AccountKind::Exchange && !account.is_shared()
 }
 
+/// The Exchange server an account signs in at and the sign-in it uses there (its address when
+/// the server names no user name): a public folder's id belongs to that server (#1365 review).
+pub(crate) fn server_of(account: &Account) -> Option<(String, String)> {
+    account.ews.as_ref().map(|e| (e.url.clone(), if e.username.is_empty() { account.email.clone() } else { e.username.clone() }))
+}
+
 fn has_account(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(eligible) { None } else { Some("public folders open under an Exchange server account") }
 }

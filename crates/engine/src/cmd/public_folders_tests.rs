@@ -411,3 +411,52 @@ fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
     s.run("account.edit", &json!({"id": account, "displayName": "Ada L."})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
 }
+
+#[test]
+fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (The server names no user name, so the address is the sign-in: changing it signs in
+    // somewhere else in the owner's name (#1365 review).)
+    s.run("account.edit", &json!({"id": account, "email": "ada.two@example.org"})).unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["listed"], false);
+    // (While a user name is named, the address alone changes no sign-in.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\ada"}}))
+        .unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let mut again = result(account, Some(listing()), false);
+    again.email = "ada.two@example.org".into();
+    again.username = "EXAMPLE\\ada".into();
+    if let Some(list) = &mut again.calendars {
+        list.email = "ada.two@example.org".into();
+    }
+    for book in &mut again.contacts {
+        book.email = "ada.two@example.org".into();
+    }
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &again).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("account.edit", &json!({"id": account, "email": "ada.three@example.org"})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+}
+
+#[test]
+fn an_answer_over_the_old_server_is_worthless_although_the_new_one_lists_the_same_folder() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    let params = json!({"account": account, "id": "pf-holidays"});
+    let what = crate::agent::describe(&s, "publicFolders.open", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.open", &params).is_ok(), "unchanged");
+    // (The server changes and its listing answers with a folder of the very same id, name and
+    // kind — behind it stands another folder than the one the owner was shown (#1270 review).)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup.example.org/EWS/Exchange.asmx"}})).unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
+    assert!(refused.contains("has changed"), "{refused}");
+}
