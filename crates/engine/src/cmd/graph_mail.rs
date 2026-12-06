@@ -853,6 +853,10 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         // Mail moved in that the server wasn't given yet isn't in the folder there: it goes back
         // to where it came from, not with the folder (#451).
         super::graph_place::put_back_waiting(mb, |mb, a, message| a == account && mb.message(message).is_some_and(|m| gone.contains(&m.folder)));
+        // Its mail the server knows is set aside, not dropped: moved into another folder before
+        // this one was deleted (a mailbox sorted anew), it is seen there later in the run and
+        // is the same message, not a new one to download again; the rest goes at the end of it.
+        mb.set_aside_gone_with_folders(account, &gone);
         mb.remove_folders(&gone);
         taken.removed += super::graph_switch::sweep_unlisted(mb, account);
     }
@@ -974,6 +978,10 @@ mod delete_shown_tests;
 #[cfg(test)]
 #[path = "graph_sweep_tests.rs"]
 mod sweep_tests;
+
+#[cfg(test)]
+#[path = "graph_folder_gone_tests.rs"]
+mod folder_gone_tests;
 
 #[cfg(test)]
 #[path = "graph_inbox_first_tests.rs"]

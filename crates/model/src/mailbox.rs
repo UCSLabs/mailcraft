@@ -1518,6 +1518,15 @@ pub struct Mailbox {
     /// sorts it ([`Mailbox::take_moved_across`]). Not in the file.
     #[serde(skip)]
     pub moved_across: BTreeMap<(Id, String), Id>,
+    /// The mail of folders a Microsoft account's server no longer lists, by account and server
+    /// id, set aside when the folders went ([`Mailbox::set_aside_gone_with_folders`]): mail moved
+    /// out of a folder that was then deleted, as when an owner sorts a mailbox anew, is seen in
+    /// its new folder only later in the run. Seen there, it is the same message, with its id here
+    /// and what was fetched of it ([`Mailbox::take_gone_with_folder`]); what is still here once
+    /// every folder was read is gone. Held as it was, so that the content it keeps on disk is
+    /// kept. Not in the file.
+    #[serde(skip)]
+    pub gone_with_folders: BTreeMap<(Id, String), Arc<Message>>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1619,6 +1628,7 @@ impl Default for Mailbox {
             rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
+            gone_with_folders: BTreeMap::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
@@ -1852,6 +1862,7 @@ impl Mailbox {
         // Moves into these accounts whose copies a read was still to bring: none will come now, and
         // a later message of the same Message-ID is no moved one (#1834 review).
         self.moved_across.retain(|(account, _), _| !going.contains(account));
+        self.gone_with_folders.retain(|(account, _), _| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -3484,6 +3495,54 @@ impl Mailbox {
             self.moved_across.insert((into, m.message_id.clone()), m.id);
         }
         Ok(m)
+    }
+
+    /// Before the folders `gone` of `account` are removed with their mail
+    /// ([`Mailbox::remove_folders`]): the messages in them the server knows by an id are set aside
+    /// in [`Mailbox::gone_with_folders`] rather than dropped, as the server may have moved them
+    /// into another folder before deleting these. Returns how many.
+    pub fn set_aside_gone_with_folders(&mut self, account: Id, gone: &[Id]) -> usize {
+        if gone.is_empty() {
+            return 0;
+        }
+        let gone: HashSet<Id> = gone.iter().copied().collect();
+        let set_aside: Vec<Id> = self
+            .messages
+            .values()
+            .filter(|m| m.account == account && gone.contains(&m.folder) && m.server.as_ref().is_some_and(|s| !s.id.is_empty()))
+            .map(|m| m.id)
+            .collect();
+        for id in &set_aside {
+            if let Some(m) = self.messages.remove(id)
+                && let Some(server) = m.server.as_ref()
+            {
+                self.gone_with_folders.insert((account, server.id.clone()), m);
+            }
+        }
+        if !self.pending.is_empty() {
+            let set_aside: HashSet<Id> = set_aside.iter().copied().collect();
+            self.pending.retain(|p| !matches!(p, Pending::Move { message, .. } if set_aside.contains(message)));
+        }
+        set_aside.len()
+    }
+
+    /// The message of `account` set aside with a folder its server no longer lists
+    /// ([`Mailbox::set_aside_gone_with_folders`]) that the server now lists by `id` in another
+    /// folder: once, and only while no message has its id here.
+    pub fn take_gone_with_folder(&mut self, account: Id, id: &str) -> Option<Arc<Message>> {
+        if id.is_empty() || self.gone_with_folders.is_empty() {
+            return None;
+        }
+        let m = self.gone_with_folders.remove(&(account, id.to_owned()))?;
+        (!self.messages.contains_key(&m.id)).then_some(m)
+    }
+
+    /// Every folder of `account` was read: what was set aside with a folder and not seen since is
+    /// gone from the server. How many.
+    pub fn forget_gone_with_folders(&mut self, account: Id) -> usize {
+        let before = self.gone_with_folders.len();
+        self.gone_with_folders.retain(|(a, _), _| *a != account);
+        before - self.gone_with_folders.len()
     }
 
     /// Whether a message of `account` with the Internet Message-ID `message_id` that a read brings
