@@ -277,3 +277,68 @@ fn it_opens_scrolled_to_the_folder_it_opens_the_way_to() {
     assert_eq!(tree.marked(), None);
     assert!(drawn_in_view(tree, "Case099x099"), "the folder in view is scrolled to");
 }
+
+/// What a frame of the tree drawn in a dialog gave back: the folder chosen, if one was.
+struct Drawn {
+    tree: FolderTree,
+    chosen: Option<Id>,
+}
+
+/// Double-clicks the row named `name` where it was drawn last frame, first starting a search
+/// for `search` if given, and draws one more frame.
+fn double_click(harness: &mut egui_kittest::Harness<'_, Drawn>, name: &str, search: Option<&str>) {
+    use egui_kittest::kittest::Queryable as _;
+    let by = egui_kittest::kittest::By::new().role(egui::accesskit::Role::ListBoxOption).label_contains(name);
+    let at = harness.query_all(by).next().map(|n| n.rect().center()).unwrap();
+    if let Some(text) = search {
+        harness.state_mut().tree.search(text);
+    }
+    // (All in one frame: the harness would draw a frame for each event queued with `event`, and
+    // every frame looks through more of the folders.)
+    let events = &mut harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(at));
+    for pressed in [true, false, true, false] {
+        events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    harness.state_mut().chosen = None;
+    harness.step();
+}
+
+/// A double click while a search is still looking through the folders chooses nothing, as OK
+/// and Enter don't: the search may yet hide the folder. Once it has looked everywhere, a double
+/// click chooses the folder.
+#[test]
+fn a_double_click_chooses_nothing_while_a_search_is_looking() {
+    // (Twenty thousand folders: five frames of a search, so it is still looking at the click.)
+    let mut mb = Mailbox::with_local_account("", "");
+    let account = mb.accounts[0].id;
+    for p in 0..200 {
+        let parent = mb.add_folder(account, None, &format!("Year {p:03}")).unwrap();
+        for i in 0..100 {
+            mb.add_folder(account, Some(parent), &format!("Case{p:03}x{i:03}")).unwrap();
+        }
+    }
+    let fifth = mb.folders.iter().find(|f| f.name == "Case000x005").unwrap().id;
+    let mut tree = bulk_tree(&mb, Opened::All, None, &[]);
+    tree.search("Case000x00");
+    let mut harness =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(600.0, 700.0)).build_ui_state(
+            |ui, drawn: &mut Drawn| {
+                if let Some(chosen) = drawn.tree.ui(ui, &crate::theme::Tokens::light(), 320.0, false) {
+                    drawn.chosen = Some(chosen);
+                }
+            },
+            Drawn { tree, chosen: None },
+        );
+    harness.run_steps(10);
+    assert!(harness.state().tree.searched());
+    // (The same search again, started in the frame of the click: its first frame finds Year 000's
+    // cases again, so the match is on the line it was on.)
+    double_click(&mut harness, "Case000x005", Some("Case000x00"));
+    assert!(!harness.state().tree.searched(), "the search is still looking at the click");
+    assert_eq!(harness.state().chosen, None, "a double click during the search chooses nothing");
+    harness.run_steps(10);
+    assert!(harness.state().tree.searched());
+    double_click(&mut harness, "Case000x005", None);
+    assert_eq!(harness.state().chosen, Some(fifth), "the search done, a double click chooses the folder");
+}

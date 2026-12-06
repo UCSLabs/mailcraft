@@ -458,8 +458,9 @@ impl FolderTree {
                                 if has_kids && !searching && resp.clicked() && on_arrow {
                                     toggle = Some((row.id, !is_open));
                                 } else if can && resp.double_clicked() {
+                                    // (Chosen as OK and Enter choose: nothing while a search is still looking.)
                                     self.marked = Some(row.id);
-                                    chosen = Some(row.id);
+                                    chosen = self.marked();
                                 } else if can && resp.clicked() {
                                     self.marked = Some(row.id);
                                 }
