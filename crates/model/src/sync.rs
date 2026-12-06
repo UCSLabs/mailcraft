@@ -1477,6 +1477,11 @@ pub struct GraphMessage {
     /// here (#611).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft: Option<bool>,
+    /// Whether a draft asks for a delivery receipt (Graph's `isDeliveryReceiptRequested`). `None`
+    /// when the listing didn't say. Only a draft takes it: a request in mail that comes in is
+    /// never read into the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_receipt: Option<bool>,
     /// Some of its recipients (To, Cc) were left out as it was listed, past what is kept of one or
     /// as an address that can't be kept, or the end of its subject: a rule can't tell from it what
     /// they said until it is fetched ([`crate::Message::headers_cut`], #566).

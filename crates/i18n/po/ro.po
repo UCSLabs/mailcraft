@@ -2395,6 +2395,12 @@ msgstr "Cereți listei să nu vă mai trimită mesaje. MailCraft întreabă îna
 msgid "Ask to be told when the message is read"
 msgstr "Cereți să fiți anunțat când mesajul este citit"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Cereți să fiți anunțat când mesajul ajunge în căsuța destinatarului. Un cont JMAP nu cere încă acest lucru"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15568,8 +15574,8 @@ msgstr "Raportare problemă"
 msgid "Request Responses"
 msgstr "Solicitare răspunsuri"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Solicitare confirmare de livrare"
@@ -17078,6 +17084,18 @@ msgstr "Confidențialitatea este"
 #, fuzzy
 msgid "Sent"
 msgstr "Trimis"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "S-a trimis „{subject}” fără confirmare de livrare: serverul de ieșire nu le oferă"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "S-a trimis '{subject}' fără confirmare de livrare: un cont JMAP nu cere încă acest lucru"
 
 #. name
 #: crates/model/src/mailbox.rs

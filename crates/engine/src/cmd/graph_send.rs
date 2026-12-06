@@ -91,6 +91,8 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
                 mime: None,
                 discard: String::new(),
             },
+            // No draft on the server. A delivery receipt is not a header: the network side makes
+            // this MIME into a draft, sets the flag, and sends that, instead of `sendMail`.
             _ => SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: String::new() },
         })
         .collect()
@@ -217,6 +219,9 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
     // there whether or not it went, and one still marked may have gone too (the server may send it
     // and fail to change the copy), so the mark never says that it did not go.
     let jmap = kind == Some(mailcraft_model::AccountKind::Jmap);
+    // A delivery receipt is not asked on this path. Said when the message goes, as an IMAP account
+    // is told when its server offers no delivery status notifications.
+    let asked_delivery = jmap && m.delivery_receipt;
     let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
     let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
     let couldnt = |why: &str| {
@@ -227,6 +232,12 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
         // Gone: the server files it in Sent Items, and that copy comes down. What it answers or
         // forwards is marked so now (#154).
         SendOutcome::Sent => {
+            if asked_delivery {
+                said.push(mailcraft_i18n::fmt(
+                    lang.t("Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"),
+                    &[("subject", &subject)],
+                ));
+            }
             // A clear copy a lost save may have left of a message that went Encrypted is still
             // looked for after the message is gone from here (CodeRabbit on #1116).
             changed |= super::graph_drafts::keep_marker(mb, account, done.message, now.unwrap_or_default());

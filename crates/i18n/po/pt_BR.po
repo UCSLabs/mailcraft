@@ -2395,6 +2395,12 @@ msgstr "Peça à lista para parar de enviar email. O MailCraft pergunta primeiro
 msgid "Ask to be told when the message is read"
 msgstr "Pedir para ser avisado quando a mensagem for lida"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Pedir para ser avisado quando a mensagem chegar à caixa de correio do destinatário. Uma conta JMAP ainda não pede"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15545,8 +15551,8 @@ msgstr "Relatar um Problema"
 msgid "Request Responses"
 msgstr "Solicitar Respostas"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Solicitar Confirmação de Entrega"
@@ -17050,6 +17056,18 @@ msgstr "A confidencialidade é"
 #, fuzzy
 msgid "Sent"
 msgstr "Enviado"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Enviado \"{subject}\" sem confirmação de entrega: o servidor de saída não as oferece"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Enviado '{subject}' sem confirmação de entrega: uma conta JMAP ainda não pede"
 
 #. name
 #: crates/model/src/mailbox.rs

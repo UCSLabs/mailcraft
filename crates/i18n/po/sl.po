@@ -2399,6 +2399,12 @@ msgstr "Prosite seznam, naj vam preneha pošiljati pošto. MailCraft najprej vpr
 msgid "Ask to be told when the message is read"
 msgstr "Prosi za obvestilo, ko je sporočilo prebrano"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Prosi za obvestilo, ko sporočilo doseže nabiralnik prejemnika. Račun JMAP tega še ne zahteva"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15597,8 +15603,8 @@ msgstr "Prijavi težavo"
 msgid "Request Responses"
 msgstr "Zahtevaj odgovore"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Zahtevaj potrdilo o dostavi"
@@ -17112,6 +17118,18 @@ msgstr "Občutljivost je"
 #, fuzzy
 msgid "Sent"
 msgstr "Poslano"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "»{subject}« je bilo poslano brez potrdila o dostavi: odhodni strežnik jih ne ponuja"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' je bilo poslano brez potrdila o dostavi: račun JMAP tega še ne zahteva"
 
 #. name
 #: crates/model/src/mailbox.rs

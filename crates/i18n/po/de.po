@@ -2292,6 +2292,12 @@ msgstr "Die Liste bitten, Ihnen keine E-Mails mehr zu senden. MailCraft fragt vo
 msgid "Ask to be told when the message is read"
 msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht gelesen wurde"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht das Postfach des Empfängers erreicht. Ein JMAP-Konto fragt das noch nicht an"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -14685,8 +14691,8 @@ msgstr "Ein Problem melden"
 msgid "Request Responses"
 msgstr "Antworten anfordern"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Übermittlungsbestätigung anfordern"
@@ -16127,6 +16133,18 @@ msgstr "Vertraulichkeit ist"
 #, fuzzy
 msgid "Sent"
 msgstr "Gesendet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}“ wurde ohne Übermittlungsbestätigung gesendet: der Postausgangsserver bietet sie nicht an"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' wurde ohne Übermittlungsbestätigung gesendet: ein JMAP-Konto fragt das noch nicht an"
 
 #. name
 #: crates/model/src/mailbox.rs

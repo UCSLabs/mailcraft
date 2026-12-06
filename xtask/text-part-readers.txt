@@ -117,7 +117,7 @@ crates/net/src/graph/mail/drafts.rs 11  # a Graph request's or reply's body (JSO
 crates/net/src/graph/mail/fetch.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/place.rs 5  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/search.rs 1  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/graph/mail/send.rs 3  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/mail/send.rs 4  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/threads.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/mail/up.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/people.rs 1  # a Graph request's or reply's body (JSON), not a message's

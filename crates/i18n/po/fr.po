@@ -2127,6 +2127,12 @@ msgstr "Demander à la liste de ne plus vous écrire. MailCraft vous demande d'a
 msgid "Ask to be told when the message is read"
 msgstr "Demander à être prévenu quand le message est lu"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Demander à être prévenu quand le message arrive dans la boîte du destinataire. Un compte JMAP ne le demande pas encore"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15135,8 +15141,8 @@ msgstr "Signaler un problème"
 msgid "Request Responses"
 msgstr "Demander des réponses"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Demander un accusé de réception"
@@ -16630,6 +16636,18 @@ msgstr "Le critère de diffusion est"
 #, fuzzy
 msgid "Sent"
 msgstr "Envoyé"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "« {subject} » a été envoyé sans accusé de réception : le serveur sortant ne les propose pas"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "« {subject} » a été envoyé sans accusé de réception : un compte JMAP ne le demande pas encore"
 
 #. name
 #: crates/model/src/mailbox.rs

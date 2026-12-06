@@ -220,15 +220,15 @@ pub(crate) fn asks_for_sign_in(said: &str) -> bool {
     !lower.contains("starttls") && (reply.first() == Some(&"530") || lower.contains("authenticat") || lower.contains("relay"))
 }
 
-/// Hand one message to an open session.
-pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<(), NetError> {
+/// Hand one message to an open session. When the message asks for a delivery receipt and the
+/// server offered DSN, the request goes with it (RFC 3461). Returns whether it did.
+pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<bool, NetError> {
     let message = dated(message);
     // Bcc recipients are in the envelope only.
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
     let bytes = mailcraft_mime_model::write_to_send(&message, &options);
     let recipients: Vec<&str> = envelope.recipients.iter().map(String::as_str).collect();
-    smtp.send(&envelope.from, &recipients, &bytes)?;
-    Ok(())
+    Ok(smtp.send_with(&envelope.from, &recipients, &bytes, message.delivery_receipt)?)
 }
 
 /// Hand a message to an open session, and the message each of its Bcc recipients is given of
@@ -236,17 +236,19 @@ pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message:
 /// keys), each to them alone. The Bcc recipients whose message went are put in `went` as it goes,
 /// also when a later one fails: a message cut off part way is sent again to the rest alone, never
 /// to them twice. A message to Bcc recipients alone has none but theirs.
-pub(crate) fn deliver_all(smtp: &mut Smtp<Stream<'_>>, account: &Account, message: &Message, went: &mut Vec<String>) -> Result<(), NetError> {
+pub(crate) fn deliver_all(smtp: &mut Smtp<Stream<'_>>, account: &Account, message: &Message, went: &mut Vec<String>) -> Result<bool, NetError> {
     let envelope = Envelope::of(account, message)?;
+    // Whether a delivery receipt went with what was sent. The same server answers for every copy.
+    let mut receipt = false;
     for (address, copy) in message.blind_messages(false) {
         if mailcraft_mime_model::body_not_encrypted(&copy) {
             return Err(NetError::Config(said!("it was to be Encrypted and wasn't, so it wasn't sent")));
         }
-        deliver(smtp, &envelope.to_one(&address)?, &copy)?;
+        receipt = deliver(smtp, &envelope.to_one(&address)?, &copy)?;
         went.push(address);
     }
     if envelope.recipients.is_empty() {
-        return Ok(());
+        return Ok(receipt);
     }
     deliver(smtp, &envelope, message)
 }
@@ -265,7 +267,7 @@ pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), Ne
         return Err(NetError::Config(said!("a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs")));
     }
     let mut smtp = open_smtp(account, secret).map_err(|e| e.without(secret))?;
-    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new()).map_err(|e| relay_hint(account, e).without(secret));
+    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new()).map(|_| ()).map_err(|e| relay_hint(account, e).without(secret));
     let _ = smtp.quit();
     sent
 }

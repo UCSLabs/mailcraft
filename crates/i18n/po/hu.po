@@ -2394,6 +2394,12 @@ msgstr "Kérje meg a listát, hogy ne küldjön több levelet. A MailCraft előb
 msgid "Ask to be told when the message is read"
 msgstr "Olvasási visszaigazolás kérése"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Értesítés kérése, amikor az üzenet megérkezik a címzett postaládájába. A JMAP-fiók ezt még nem kéri"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15518,8 +15524,8 @@ msgstr "Hiba bejelentése"
 msgid "Request Responses"
 msgstr "Válaszok kérése"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Kézbesítési visszaigazolás kérése"
@@ -17021,6 +17027,18 @@ msgstr "A bizalmasság értéke"
 #, fuzzy
 msgid "Sent"
 msgstr "Elküldve"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}” elküldve kézbesítési visszaigazolás nélkül: a kimenő kiszolgáló nem kínálja"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' elküldve kézbesítési visszaigazolás nélkül: a JMAP-fiók ezt még nem kéri"
 
 #. name
 #: crates/model/src/mailbox.rs
