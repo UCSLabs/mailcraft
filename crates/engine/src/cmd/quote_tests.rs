@@ -174,8 +174,10 @@ fn a_forward_carries_every_attachment_and_the_original() {
     let id = newsletter(&mut s);
     run(&mut s, "mail.forward", json!({"id": id}));
     let c = compose(&s).clone();
-    assert!(c.quote.as_ref().is_some_and(|q| q.pictures.is_empty() && q.html.contains(BODY)));
-    assert_eq!(c.attachments.len(), 2);
+    let quote = c.quote.as_ref().unwrap();
+    assert!(quote.html.contains(BODY));
+    assert_eq!(quote.pictures.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["logo.png"]);
+    assert_eq!(c.attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["menu.pdf"]);
     run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
     let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.message(sent).unwrap().attachments.len(), 2);

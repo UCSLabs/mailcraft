@@ -233,6 +233,29 @@ fn sieve_block(a: &mailcraft_model::Account, rule: &Rule) -> Result<RuleScript, 
     Ok(RuleScript { id: rule.id, text, requires: checked.needs, name: rule.name.clone() })
 }
 
+/// Whether a rule's block answers the sender itself: a Sieve rule with a `vacation` of its own
+/// (RFC 5230), or a `reject` or `ereject` (RFC 5429). While MailCraft's Automatic Replies are on,
+/// the server would run its `vacation` beside theirs for the messages the rule matches, and two
+/// `vacation`s, or a `vacation` and a `reject`, can't run for one message (RFC 5230 §4.7, RFC 5429
+/// §2.4): the whole script fails for that message, so neither reply goes and no later rule files
+/// it. So while the replies are on such a rule waits, out of the script, and goes to the server
+/// again once they are off (#2108).
+///
+/// (Exchange sends both the out-of-office reply and a rule's own; one Sieve script can't. The
+/// replies win here because they are what the owner turned on last, and for every sender; a
+/// rule that waits is said as waiting, with why, in the rules window. This is the one place the
+/// choice is made.)
+pub fn answers_sender(block: &RuleScript) -> bool {
+    block.requires.iter().any(|e| matches!(e.as_str(), "vacation" | "vacation-seconds" | "reject" | "ereject"))
+}
+
+/// Whether `rule`, kept on `account`'s server, waits there because it answers the sender while
+/// the Automatic Replies are on ([`answers_sender`]): what the rules window says of it.
+pub fn waits_for_replies(s: &crate::Session, rule: &Rule, account: Id) -> bool {
+    let on = s.auto_replies.get(&account).is_some_and(|k| k.status != mailcraft_model::auto_replies::AutoReplyStatus::Disabled);
+    on && rule.keep == mailcraft_model::Keep::Server && block(&s.mailbox, rule, account).is_ok_and(|b| answers_sender(&b))
+}
+
 /// A rule kept on the server whose folder another one's move would clash with (#2058): see
 /// [`folder_clash`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -305,14 +328,19 @@ pub fn cannot(mb: &Mailbox, rule: &Rule, account: Id) -> Option<NotOnServer> {
 /// The rules of `account` that its server is to keep, in their order, each as its block: those
 /// to be kept there that Sieve can say, and switched on (one switched off is kept here as it is,
 /// and left out of the script, which then doesn't run it). Also every rule to be kept there whose
-/// block could be made, switched on or not, and where it stands among them.
-pub fn blocks(mb: &Mailbox, account: Id) -> (Vec<RuleScript>, Vec<(Id, bool, i32)>) {
+/// block could be made, switched on or not, and where it stands among them. `replies_on`: the
+/// script has MailCraft's Automatic Replies in it, so a Sieve rule that answers the sender waits
+/// ([`answers_sender`]).
+pub fn blocks(mb: &Mailbox, account: Id, replies_on: bool) -> (Vec<RuleScript>, Vec<(Id, bool, i32)>) {
     let mut written = Vec::new();
     let mut kept = Vec::new();
     for rule in mb.rules.iter().filter(|r| r.account == account && r.keep == mailcraft_model::Keep::Server) {
         let Ok(block) = block(mb, rule, account) else { continue };
         // Two that would file one message into two folders both run here (#2058).
         if folder_clash(mb, rule, account).is_some() {
+            continue;
+        }
+        if replies_on && answers_sender(&block) {
             continue;
         }
         let at = i32::try_from(kept.len()).unwrap_or(i32::MAX);

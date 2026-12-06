@@ -1748,6 +1748,18 @@ msgstr "Dopo aver accettato, accettato con riserva o rifiutato una convocazione 
 msgid "Agenda"
 msgstr "Agenda"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Allinea a sinistra"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Allinea a destra"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3761,6 +3773,12 @@ msgstr "Cc: {names}"
 msgid "Celebrate"
 msgstr "Festeggia"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centra"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4066,7 +4084,7 @@ msgstr "Verifica aggiornamenti"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Check for new fonts"
-msgstr "Check for new fonts"
+msgstr "Cerca nuovi caratteri"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -7110,7 +7128,7 @@ msgstr "Trova un orario"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
-msgstr "Find a font"
+msgstr "Trova un carattere"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9974,7 +9992,7 @@ msgstr "Mi piace"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Lime"
-msgstr "Lime"
+msgstr "Verde lime"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -10214,7 +10232,7 @@ msgstr "Esame del certificato del server…"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
-msgstr "Looking for fonts…"
+msgstr "Ricerca dei caratteri…"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -10889,6 +10907,12 @@ msgstr "lo script Sieve di MailCraft sul server è stato modificato altrove"
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "Lo script Sieve di MailCraft sul server è stato modificato altrove da quando MailCraft lo ha scritto, quindi MailCraft lo lascia com'è. Per impostare qui le risposte automatiche, sostituiscilo con quello di MailCraft: ciò che è stato modificato altrove andrà perso."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "Lo script Sieve di MailCraft sul server è stato modificato altrove, quindi MailCraft lo lascia com'è e queste regole vengono eseguite su questo computer. Sostituiscilo con quello di MailCraft per tenerle sul server: ciò che è stato modificato altrove andrà perso, e le risposte automatiche vengono disattivate, perché MailCraft non riesce a distinguerle da ciò che è stato modificato."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -16466,7 +16490,7 @@ msgstr "Layout barra multifunzione"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rich Text"
-msgstr "Rich Text"
+msgstr "Testo formattato"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -27007,6 +27031,12 @@ msgstr "essa e un'altra regola conservata sul server possono spostare lo stesso 
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "essa e la regola \"{other}\" possono corrispondere entrambe allo stesso messaggio e spostarlo in cartelle diverse (\"{folder}\" e \"{other_folder}\"): il server lo archivierebbe in entrambe, MailCraft in una sola"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "risponde da sé al mittente, cosa che il server non può fare insieme alle risposte automatiche: passa al server non appena sono disattivate"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
@@ -32745,8 +32775,8 @@ msgstr "• a {to}, oggetto «{subject}»"
 #, fuzzy
 msgid "…and {n} more — type to narrow it"
 msgid_plural "…and {n} more — type to narrow it"
-msgstr[0] "…and {n} more — type to narrow it"
-msgstr[1] "…and {n} more — type to narrow it"
+msgstr[0] "…e ancora {n} — digita per restringere la ricerca"
+msgstr[1] "…e altri {n} — digita per restringere la ricerca"
 
 #. interface
 #: crates/ui-egui/src/credits.rs

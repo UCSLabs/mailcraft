@@ -1751,6 +1751,18 @@ msgstr "როცა ფოსტაში შეხვედრის მოთ
 msgid "Agenda"
 msgstr "დღის წესრიგი"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "მარცხნივ გასწორება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "მარჯვნივ გასწორება"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3766,6 +3778,12 @@ msgstr "ასლი: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "ზეიმი"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "ცენტრში გასწორება"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -8243,7 +8261,7 @@ msgstr "პასუხები სხვა მისამართებზ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Header contains"
-msgstr "სათაური შეიცავს"
+msgstr "თავსართი შეიცავს"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10908,6 +10926,12 @@ msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერ�
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერზე მისი ჩაწერის შემდეგ სხვაგან შეიცვალა, ამიტომ MailCraft მას ისე ტოვებს. აქ ავტომატური პასუხების დასაყენებლად ჩაანაცვლეთ ის MailCraft-ის სკრიპტით: რაც მასში სხვაგან შეიცვალა, დაიკარგება."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "MailCraft-ის Sieve-ის სკრიპტი სერვერზე სხვაგან შეიცვალა, ამიტომ MailCraft მას ისე ტოვებს და ეს წესები ამ კომპიუტერზე მუშაობს. სერვერზე შესანახად ჩაანაცვლეთ ის MailCraft-ის სკრიპტით: რაც მასში სხვაგან შეიცვალა, დაიკარგება, და თქვენი ავტომატური პასუხები გამოირთვება, რადგან MailCraft ვერ ასხვავებს მათ იმისგან, რაც შეიცვალა."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -26933,7 +26957,7 @@ msgstr "ზედმეტად ბევრი ფაილია: დან�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "header contains {words}"
-msgstr "სათაური შეიცავს {words}"
+msgstr "თავსართი შეიცავს {words}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27066,6 +27090,12 @@ msgstr "მას და სერვერზე შენახულ სხ�
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "ის და წესი \"{other}\" შეიძლება ორივე ერთ შეტყობინებას დაემთხვეს და სხვადასხვა საქაღალდეში გადაიტანოს (\"{folder}\" და \"{other_folder}\"): სერვერი მას ორივეში ჩადებდა, MailCraft კი ერთში"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "ის თავად პასუხობს გამგზავნს, რასაც სერვერი თქვენს ავტომატურ პასუხებთან ერთად ვერ აკეთებს: სერვერზე გადავა, როგორც კი ისინი გამოირთვება"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

@@ -1750,6 +1750,18 @@ msgstr "Después de aceptar, aceptar provisionalmente o rechazar una convocatori
 msgid "Agenda"
 msgstr "Agenda"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Alinear a la izquierda"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Alinear a la derecha"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3764,6 +3776,12 @@ msgstr "CC: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Celebrar"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centrar"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -10894,6 +10912,12 @@ msgstr "el script Sieve de MailCraft en el servidor se cambió en otro lugar"
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "El script Sieve de MailCraft en el servidor se cambió en otro lugar desde que MailCraft lo escribió, así que MailCraft lo deja como está. Para definir aquí sus respuestas automáticas, reemplácelo por el de MailCraft: lo que se cambió en él en otro lugar se perderá."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "El script Sieve de MailCraft en el servidor se cambió en otro lugar, así que MailCraft lo deja como está y estas reglas se ejecutan en este equipo. Reemplácelo por el de MailCraft para guardarlas en el servidor: lo que se cambió en él en otro lugar se perderá, y sus respuestas automáticas se desactivan, porque MailCraft no puede distinguirlas de lo que se cambió."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27031,6 +27055,12 @@ msgstr "esta y otra regla guardada en el servidor pueden mover un mismo mensaje 
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "esta y la regla \"{other}\" pueden coincidir con un mismo mensaje y moverlo a carpetas distintas (\"{folder}\" y \"{other_folder}\"): el servidor lo archivaría en ambas, y MailCraft en una"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "responde al remitente por sí misma, algo que el servidor no puede hacer junto con sus respuestas automáticas: pasa al servidor en cuanto estén desactivadas"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

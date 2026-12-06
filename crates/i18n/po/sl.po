@@ -1751,6 +1751,18 @@ msgstr "Ko v pošti sprejmete, pogojno sprejmete ali zavrnete prošnjo za sreča
 msgid "Agenda"
 msgstr "Dnevni red"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Poravnaj levo"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Poravnaj desno"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3772,6 +3784,12 @@ msgstr "Kp: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "Praznuj"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Na sredino"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -10948,6 +10966,12 @@ msgstr "Skript Sieve MailCraft na strežniku je bil spremenjen drugje"
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "Skript Sieve MailCraft na strežniku je bil spremenjen drugje, odkar ga je MailCraft zapisal, zato ga MailCraft pusti, kakršen je. Če želite tukaj nastaviti samodejne odgovore, ga zamenjajte s skriptom MailCraft: kar je bilo v njem spremenjeno drugje, se izgubi."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "Skript Sieve MailCraft na strežniku je bil spremenjen drugje, zato ga MailCraft pusti, kakršen je, ta pravila pa se izvajajo na tem računalniku. Zamenjajte ga s skriptom MailCraft, da jih obdržite na strežniku: kar je bilo v njem spremenjeno drugje, se izgubi, vaši samodejni odgovori pa se izklopijo, ker jih MailCraft ne more ločiti od tega, kar je bilo spremenjeno."
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27181,6 +27205,12 @@ msgstr "to in drugo pravilo, shranjeno na strežniku, lahko eno sporočilo prema
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "to in pravilo „{other}“ se lahko ujemata z istim sporočilom in ga premakneta v različni mapi („{folder}“ in „{other_folder}“): strežnik bi ga razvrstil v obe, MailCraft pa v eno"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "sámo odgovori pošiljatelju, česar strežnik poleg vaših samodejnih odgovorov ne zmore: na strežnik gre, ko jih izklopite"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

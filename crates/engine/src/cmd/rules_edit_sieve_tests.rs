@@ -49,7 +49,7 @@ fn sieve_session() -> (Session, Id, Id) {
 
 /// The script due written, as the server then has it and runs it.
 fn written(s: &mut Session, account: Id) -> String {
-    let text = script_due(s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let text = script_due(s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     let state = json!({"extensions": ALL, "scripts": [{"name": SCRIPT_NAME, "active": true}], "script": text});
     run(s, "sync.applySieve", json!({"account": account, "state": state, "written": {"result": "done", "text": text}}));
     text
@@ -150,7 +150,7 @@ fn a_sieve_rule_changed_is_written_again_under_its_id_and_moves_here_when_the_se
         json!({"id": a, "name": "A2", "account": account, "conditions": [{"type": "subjectContains", "value": "gamma"}], "actions": mv.clone()}),
     );
     assert_eq!(changed, json!({"id": a, "keep": "server"}));
-    let due = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let due = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     assert!(due.contains(&format!("# rule {a}\r\nif header :contains \"subject\" [\"gamma\"]")), "{due}");
     assert!(!due.contains("alpha"), "{due}");
     assert!(due.find(&format!("# rule {a}")).unwrap() < due.find(&format!("# rule {b}")).unwrap());
@@ -164,7 +164,7 @@ fn a_sieve_rule_changed_is_written_again_under_its_id_and_moves_here_when_the_se
     assert_eq!(here["why"], "the server's Sieve scripts can't look at attachments");
     // Kept here, and still the server's until the script without it is there (#2058).
     assert!(rule(&s, a).on_server() && rule(&s, a).keep == Keep::Here);
-    assert!(!script_due(&s, account, false).unwrap()["text"].as_str().unwrap().contains(&format!("# rule {a}")));
+    assert!(!script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().contains(&format!("# rule {a}")));
     written(&mut s, account);
     assert_eq!(kept(&s.mailbox, rule(&s, a)).0, "here");
     // Back to what the server can do: it goes there again, as it was kept here only for that.

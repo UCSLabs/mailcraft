@@ -1751,6 +1751,18 @@ msgstr "メール内の会議出席依頼を承諾、仮承諾、辞退したと
 msgid "Agenda"
 msgstr "予定一覧"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "左揃え"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "右揃え"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3763,6 +3775,12 @@ msgstr "CC: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "お祝い"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "中央揃え"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
@@ -10888,6 +10906,12 @@ msgstr "サーバー上の MailCraft の Sieve スクリプトが別の場所で
 #, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
 msgstr "サーバー上の MailCraft の Sieve スクリプトが、MailCraft による書き込みの後に別の場所で変更されたため、MailCraft はそのままにしています。ここで自動応答を設定するには、MailCraft のスクリプトで置き換えてください。別の場所で変更された内容は失われます。"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "サーバー上の MailCraft の Sieve スクリプトが別の場所で変更されたため、MailCraft はそのままにしており、これらのルールはこのコンピューターで実行されます。サーバーに保存するには、MailCraft のスクリプトで置き換えてください。別の場所で変更された内容は失われます。また、MailCraft は変更された部分と区別できないため、自動応答はオフになります。"
 
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
@@ -27004,6 +27028,12 @@ msgstr "このルールとサーバーに保存された別のルールが、1 �
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "このルールとルール「{other}」が同じメッセージに一致して、別々のフォルダー (「{folder}」と「{other_folder}」) に移動する可能性があります。サーバーでは両方に振り分けられ、MailCraft では一方だけに振り分けられます"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "このルールは自ら送信者に返信するため、自動応答と同時にはサーバーで実行できません。自動応答をオフにするとサーバーに移ります"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

@@ -5463,6 +5463,12 @@ pub(crate) mod rules {
                 tl!("On the server").to_string()
             };
         }
+        // A Sieve rule that answers the sender waits while the Automatic Replies are on (#2108).
+        if r.waiting() && mailcraft_engine::cmd::sieve_rules::waits_for_replies(&app.session, r, account) {
+            let reason =
+                tl!("it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off");
+            return crate::i18n::fmt(tl!("Only on this computer for now: {why}"), &[("why", reason)]);
+        }
         if r.waiting() {
             let reason = server_cannot(mb, r, account).map_or_else(|| app.rules_wait_reason(account), why);
             return crate::i18n::fmt(tl!("Only on this computer for now: {why}"), &[("why", &reason)]);
