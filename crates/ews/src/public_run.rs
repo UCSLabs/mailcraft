@@ -27,7 +27,8 @@ use mailcraft_model::remote::{ContactsDownload, EventsDownload, RemoteCalendar};
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
-use crate::directory::{self, Item, Kind};
+use crate::directory;
+use crate::directory_run::ContactsRoom;
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -43,8 +44,6 @@ const PAGE: u32 = 200;
 const UNNAMED: &str = "Public folder";
 /// The group public calendars are listed in.
 const GROUP: &str = "Public Folders";
-/// Most contacts a run takes in, as the rest of a directory run does.
-const MAX_CONTACTS: usize = mailcraft_model::remote::MAX_CONTACTS;
 /// How many pages of one folder's items are followed.
 const MAX_PAGES: usize = 200;
 
@@ -78,7 +77,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The public folders' part of a directory run: the ones picked are read, then the listing is
     /// made when it was asked for.
     pub(crate) async fn public_folders(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) -> Result<(), Asked> {
-        self.read_public(request, out).await?;
+        // (What one run holds of contacts: the picked books share the room, as the account's own do.)
+        let mut room = ContactsRoom::new();
+        self.read_public(request, out, &mut room).await?;
         if request.browse_public {
             out.public_browsed = true;
             match self.list_public().await {
@@ -140,7 +141,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The public calendars and address books the owner picked, beside the account's own: one
     /// whose own list couldn't be read this time waits for the next run, as there is no list to
     /// keep it in.
-    async fn read_public(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) -> Result<(), Asked> {
+    async fn read_public(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -177,14 +178,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     };
                     let from = from.max(1);
                     let to = to.max(from.saturating_add(1));
-                    match self.read_events(&folder, &picked.id, from, to, true).await {
-                        Ok((download, _)) => out.events.push(EventsDownload {
-                            account: request.account,
-                            email: request.email.clone(),
-                            has_categories: true,
-                            has_options: true,
-                            ..download
-                        }),
+                    match self.read_events(&folder, &picked.id, from, to, true, &[]).await {
+                        Ok(download) => out.events.push(EventsDownload { account: request.account, email: request.email.clone(), ..download }),
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.)
                         Err(_) => out
@@ -204,7 +199,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Even when its contacts can't be read, the book itself is told: the
                     // folder keeps its name, and an empty list that isn't complete takes
                     // nothing away.)
-                    let (contacts, complete) = match self.read_public_contacts(&folder).await {
+                    let (contacts, complete) = match self.read_public_contacts(&folder, room).await {
                         Ok(read) => read,
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         Err(_) => {
@@ -234,29 +229,33 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
-    /// The contacts of one public address book, and whether they are all of them.
-    async fn read_public_contacts(&mut self, folder: &FolderInfo) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
-        let mut contacts = Vec::new();
+    /// The contacts of one public address book, and whether they are all of them: the ids are
+    /// listed as the account's own are, and each comes whole with [`directory::GetContactItems`].
+    async fn read_public_contacts(
+        &mut self,
+        folder: &FolderInfo,
+        room: &mut ContactsRoom,
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
+        let mut ids: Vec<(String, String)> = Vec::new();
+        let mut listed = false;
         let mut offset = 0u32;
         for _ in 0..MAX_PAGES {
-            let find = directory::FindItems::new(Kind::Contacts, folder.id.as_str(), offset, 512).plain();
+            if room.spent() {
+                // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
+                break;
+            }
+            let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
-            let before = page.items.len();
-            let last = page.last;
-            for item in page.items {
-                if let Item::Contact(contact) = item {
-                    contacts.push(*contact);
-                    if contacts.len() >= MAX_CONTACTS {
-                        return Ok((contacts, false));
-                    }
-                }
+            let moved = page.listed;
+            ids.extend(page.ids);
+            if page.last || moved == 0 {
+                listed = page.last;
+                break;
             }
-            if last || before == 0 {
-                return Ok((contacts, true));
-            }
-            offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+            offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
         }
-        Ok((contacts, false))
+        let (contacts, whole) = self.read_contacts_whole(&ids, room).await?;
+        Ok((contacts, listed && whole))
     }
 }
 

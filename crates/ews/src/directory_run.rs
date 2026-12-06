@@ -58,18 +58,18 @@ const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
 
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
-struct ContactsRoom {
+pub(crate) struct ContactsRoom {
     contacts: usize,
     bytes: usize,
 }
 
 impl ContactsRoom {
-    fn new() -> ContactsRoom {
+    pub(crate) fn new() -> ContactsRoom {
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
     }
 
     /// Take one contact's room: false when the run has read enough.
-    fn spend(&mut self, contact: &RemoteContact) -> bool {
+    pub(crate) fn spend(&mut self, contact: &RemoteContact) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 || bytes > self.bytes {
             return false;
@@ -80,7 +80,7 @@ impl ContactsRoom {
     }
 
     /// Whether no contact at all fits any more.
-    fn spent(&self) -> bool {
+    pub(crate) fn spent(&self) -> bool {
         self.contacts == 0
     }
 }
@@ -472,7 +472,11 @@ impl<E: HttpExchange> Run<'_, E> {
     /// [`MAX_CONTACT_BATCHES`] requests; and whether every one was. One the server says it no
     /// longer has is simply not in the list, which is whole without it. One whose answer can't be
     /// read leaves the list not whole — never the end of the run.
-    async fn read_contacts_whole(&mut self, ids: &[(String, String)], room: &mut ContactsRoom) -> Result<(Vec<RemoteContact>, bool), Asked> {
+    pub(crate) async fn read_contacts_whole(
+        &mut self,
+        ids: &[(String, String)],
+        room: &mut ContactsRoom,
+    ) -> Result<(Vec<RemoteContact>, bool), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
