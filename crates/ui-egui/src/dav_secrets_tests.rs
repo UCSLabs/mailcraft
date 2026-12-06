@@ -338,3 +338,39 @@ fn a_write_can_ask_whether_a_forget_is_pending_for_its_name() {
     settle(&mut a);
     assert!(!a.dav_forget_pending(&key) && !a.dav_forget_pending(busy), "completed");
 }
+
+/// A store that keeps part of what it removes, as the macOS keychain keeps an item an earlier
+/// build made that this one may not remove: a read afterwards finds nothing, but the removal says
+/// that part of it stayed.
+struct KeepsPart(Arc<Store>);
+
+impl SecretStore for KeepsPart {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+    fn remove(&self, key: &str) -> Result<(), SecretError> {
+        let had = self.0.get(key).is_some();
+        self.0.delete(key);
+        if had { Err(SecretError::Other("the system's credential store kept part of it")) } else { Ok(()) }
+    }
+}
+
+/// A calendar server's password dropped from the settings, that the store kept part of: its name
+/// stays noted for a later removal, and the owner is told.
+#[test]
+fn a_dropped_password_the_store_kept_part_of_stays_noted_and_is_told() {
+    let (mut a, id, store) = with_store(false);
+    a.services.secrets = Some(Arc::new(KeepsPart(store)));
+    let key = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), A).unwrap();
+    a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
+    settle(&mut a);
+    assert!(a.ui.remembered_keys.contains(&key), "noted for a later removal");
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("1 remembered sign-in could not be removed"), "{said}");
+}

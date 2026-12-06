@@ -146,7 +146,7 @@ impl MailApp {
 
     /// Forget the address of a calendar that goes: memory, the store's entry, and its name in the
     /// settings.
-    fn forget_subscription_address(&mut self, id: Id, name: &str) {
+    pub(crate) fn forget_subscription_address(&mut self, id: Id, name: &str) {
         self.subscribed.addresses.remove(&id);
         if self.subscribed.again.as_ref().is_some_and(|(again, ..)| *again == id) {
             self.subscribed.again = None;
@@ -155,15 +155,9 @@ impl MailApp {
             return;
         }
         self.secret_cache.remove(name);
-        let Some(store) = &self.services.secrets else { return };
-        store.delete(name);
-        let gone = store.get(name).is_none();
-        // (As `forget_account_secrets` does: a name whose delete failed stays listed, and the owner is told.)
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None if gone => self.ui.remembered_keys.retain(|key| key != name),
-            None => {}
-        }
+        // (As `forget_account_secrets` does: a name whose entry the store kept back, in part or
+        // whole, stays listed, and the owner is told.)
+        self.forget_keys(vec![name.to_string()]);
     }
 
     /// What the window does after a command of the subscribed calendars ran (`execute` calls this

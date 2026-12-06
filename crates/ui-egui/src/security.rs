@@ -259,10 +259,11 @@ fn imported(app: &mut MailApp, result: Result<Imported, String>) {
             if !again && app.ui.imported_keys.len() >= crate::own_keys::MAX_IMPORTED {
                 // (Full since the import started: what the host kept goes again, so that nothing
                 // stays in the credential store that the page doesn't list.)
-                if let Some(store) = &app.services.secrets {
-                    store.delete(&key.store_key);
-                }
-                app.security.said = Some((false, full()));
+                // (What the store kept back of it is said instead: it is the owner's key, and the page
+                // won't list it.)
+                let kept = app.services.secrets.as_ref().is_some_and(|store| !MailApp::removed_from(&**store, &key.store_key));
+                let said = if kept { tl!("The key couldn't be removed from the system's credential store.").to_string() } else { full() };
+                app.security.said = Some((false, said));
                 return;
             }
             if let Some(public) = public {
@@ -412,10 +413,10 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("Your own key is removed only by you, in the window").to_string());
     }
     let gone = match (&app.services.secrets, crate::own_keys::is_store_name(&key.store_key)) {
-        (Some(store), true) => {
-            store.delete(&key.store_key);
-            store.get(&key.store_key).is_none()
-        }
+        // (As the store's removal says, and a read afterwards: on macOS a key an earlier build kept
+        // in pieces stays in the keychain when this build may not remove them, which a read alone
+        // wouldn't see.)
+        (Some(store), true) => MailApp::removed_from(&**store, &key.store_key),
         // (Nothing of the store's but a key's own name is ever deleted.)
         (None, _) | (_, false) => true,
     };
@@ -438,8 +439,8 @@ pub(crate) fn forget_imported(app: &mut MailApp) -> Vec<String> {
     let Some(store) = &app.services.secrets else { return Vec::new() };
     let mut left = Vec::new();
     for key in keys.into_iter().filter(|k| crate::own_keys::is_store_name(&k.store_key)) {
-        store.delete(&key.store_key);
-        if store.get(&key.store_key).is_some() {
+        // (As the store's removal says, and a read afterwards: see `remove_private_key`.)
+        if !MailApp::removed_from(&**store, &key.store_key) {
             left.push(key.store_key.clone());
             app.ui.imported_keys.push(key);
         }

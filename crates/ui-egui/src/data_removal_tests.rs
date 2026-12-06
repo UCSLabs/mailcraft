@@ -644,3 +644,113 @@ fn turning_remembering_off_where_the_store_kept_part_of_a_sign_in_tells_the_owne
     assert!(said.contains("could not be removed"), "{said}");
     assert_eq!(a.ui.remembered_keys.len(), 1, "the name stays");
 }
+
+/// What the status bar says.
+fn status(a: &MailApp) -> String {
+    a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default()
+}
+
+/// An imported private key, kept in a store that keeps part of what it removes.
+fn key_kept_in_part() -> (MailApp, crate::own_keys::ImportedKey, Store) {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let key = crate::own_keys::ImportedKey {
+        format: mailcraft_model::digital_signature::SignatureFormat::OpenPgp,
+        fingerprint: "B218 EB03 0C44 1424 207A A6C0 10C3 5688 F1AD A5A2".into(),
+        name: "Carol Example <carol@example.org>".into(),
+        addresses: vec!["carol@example.org".into()],
+        not_after: 0,
+        store_key: "key:openpgp:b218eb030c441424207aa6c010c35688f1ada5a2".into(),
+        can_sign: true,
+    };
+    store.set(&key.store_key, "an invented private key").unwrap();
+    a.ui.imported_keys.push(key.clone());
+    a.services.secrets = Some(std::sync::Arc::new(KeepsPart(store.clone())));
+    (a, key, store)
+}
+
+/// Remove Your Key, where the store kept part of the key (on macOS, pieces an earlier build made):
+/// the window says it couldn't be removed, and keeps listing it, rather than "removed".
+#[test]
+fn removing_your_key_that_the_store_kept_part_of_says_so() {
+    let (mut a, key, _) = key_kept_in_part();
+    let r = a.run("ui.removePrivateKey", json!({"fingerprint": "B218EB030C441424207AA6C010C35688F1ADA5A2", "confirmed": true}));
+    assert!(r.is_err(), "{r:?}");
+    assert_eq!(a.ui.imported_keys, vec![key], "still listed");
+    let said = a.security.said.clone().map(|(_, s)| s).unwrap_or_default();
+    assert!(said.contains("couldn't be removed"), "{said}");
+    assert!(!status(&a).contains("was removed"), "{}", status(&a));
+}
+
+/// Remove MailCraft's data, where the store kept part of an imported key: it is in the report, and
+/// still listed for a later removal.
+#[test]
+fn removing_all_data_reports_an_imported_key_the_store_kept_part_of() {
+    let (mut a, key, _) = key_kept_in_part();
+    let said = a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(said["failed"].as_array().is_some_and(|f| f.iter().any(|l| l.as_str().is_some_and(|l| l.contains(&key.store_key)))), "{said}");
+    assert_eq!(a.ui.imported_keys.len(), 1);
+}
+
+/// A password the server refused, that the store kept part of: it would be read and tried again
+/// at the next start, so the owner is told.
+#[test]
+fn a_refused_password_the_store_kept_part_of_is_told() {
+    let (mut a, id) = kept_in_part();
+    a.ews_password_refused(id);
+    assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
+}
+
+/// A refresh token the provider rejected, that the store kept part of: the owner is told.
+#[test]
+fn a_rejected_refresh_token_the_store_kept_part_of_is_told() {
+    let (mut a, id) = kept_in_part();
+    let account = a.session.mailbox.account(id).cloned().unwrap();
+    let key = MailApp::secret_key("refresh", &account);
+    a.services.secrets.as_ref().unwrap().set(&key, "an invented refresh token").unwrap();
+    a.forget_account_refresh(&account);
+    assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
+}
+
+/// One account's password kept under several of its names counts as one sign-in, not one per name.
+#[test]
+fn one_accounts_sign_in_kept_under_several_names_is_one() {
+    let (mut a, id) = kept_in_part();
+    let account = a.session.mailbox.account(id).cloned().unwrap();
+    let legacy = MailApp::legacy_secret_key("password", &account.email);
+    a.services.secrets.as_ref().unwrap().set(&legacy, "invented").unwrap();
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
+    assert!(!status(&a).contains("sign-ins"), "{}", status(&a));
+}
+
+/// A subscribed calendar's address, that the store kept part of: told, and its name kept.
+#[test]
+fn a_calendars_address_the_store_kept_part_of_is_told() {
+    let (mut a, _) = kept_in_part();
+    let name = "subscription:7|host=calendars.example.org|since=0".to_string();
+    a.services.secrets.as_ref().unwrap().set(&name, "https://calendars.example.org/invented.ics").unwrap();
+    a.index_secret_key(name.clone());
+    a.forget_subscription_address(7, &name);
+    assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
+    assert!(a.ui.remembered_keys.contains(&name));
+}
+
+/// Sign-ins are counted by what they are for: an account's names together, a calendar server's
+/// password and a calendar's address each on its own.
+#[test]
+fn sign_ins_are_counted_by_what_they_are_for() {
+    let keys: Vec<String> = [
+        "password:avery@mail.example|imap=imap.mail.example:993|smtp=none",
+        "password:avery@mail.example",
+        "refresh:avery@mail.example|graph",
+        "password:blake@mail.example|imap=imap.mail.example:993|smtp=none",
+        "dav-password:avery@mail.example|dav=https://dav.example:443|user=avery@mail.example|pin=",
+        "dav-password:avery@mail.example|dav=https://other.example:443|user=avery@mail.example|pin=",
+        "subscription:7|host=calendars.example.org|since=0",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(MailApp::sign_ins_among(&keys), 5);
+    assert_eq!(MailApp::sign_ins_among(&Vec::new()), 0);
+}
