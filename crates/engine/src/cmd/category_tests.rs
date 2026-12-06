@@ -1110,3 +1110,15 @@ fn a_deletion_clears_notes_and_journal_entries_on_the_list_they_use() {
     s.run("category.remove", &json!({"name": "Old"})).unwrap();
     assert_eq!(of_note_and_entry(&s, items), (vec!["Other".to_string()], vec!["Other".to_string()]));
 }
+
+#[test]
+fn the_accounts_with_lists_of_their_own_go_in_the_folder_panes_order() {
+    // #775: they went in the order the accounts were added, whatever the folder pane showed.
+    let (mut s, a, b) = rig();
+    read(&mut s, a, vec![tag("Red", RED)]);
+    read(&mut s, b, vec![tag("Other", RED)]);
+    s.run("account.move", &json!({"id": b, "before": a})).unwrap();
+    let list = s.run("category.list", &json!({})).unwrap();
+    let accounts = list["accounts"].as_array().unwrap();
+    assert_eq!(accounts.iter().map(|x| x["id"].as_u64().unwrap()).collect::<Vec<_>>(), [b, a]);
+}
