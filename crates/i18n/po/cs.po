@@ -63,6 +63,12 @@ msgstr "„{line}“ není odpověď IMAP"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "„{line}“ není odpověď SMTP"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "\"{name}\" can't be used as a script name"
+msgstr "„{name}“ nelze použít jako název skriptu"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -140,6 +146,12 @@ msgstr "„{title}“ je zrušena a nelze ji vybrat"
 #, fuzzy
 msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "„{title}“ je zrušena, takže ji nelze přidat do výběru."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
+msgstr "„{value}“ není relace (gt, ge, lt, le, eq nebo ne)."
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -489,6 +501,42 @@ msgstr "6 měsíců"
 msgid "60 Minutes"
 msgstr "60 minut"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} can't go with :{other}."
+msgstr ":{tag} nemůže být spolu s :{other}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} is given twice."
+msgstr ":{tag} je uvedeno dvakrát."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} must come before the other arguments."
+msgstr ":{tag} musí být před ostatními argumenty."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a number after it."
+msgstr "Za :{tag} musí následovat číslo."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string after it."
+msgstr "Za :{tag} musí následovat řetězec."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string or a list after it."
+msgstr "Za :{tag} musí následovat řetězec nebo seznam."
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -518,6 +566,12 @@ msgstr "Digitální podpis dokazuje, že zpráva z účtu {account} pochází od
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Poštu účtu JMAP zatím nelze odložit."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "A ManageSieve server greets as soon as it is connected to. This port may expect an encrypted connection from the start (on Dovecot, ssl = yes on the sieve listener), which ManageSieve doesn't use: it starts unencrypted and switches to encryption with STARTTLS. Or a proxy in front of the server waits for something MailCraft doesn't send. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator."
+msgstr "Server ManageSieve se ozve hned po připojení. Tento port možná očekává šifrované spojení od začátku (v Dovecotu ssl = yes u posluchače sieve), které ManageSieve nepoužívá: začíná nešifrovaně a na šifrování přejde pomocí STARTTLS. Nebo proxy před serverem čeká na něco, co MailCraft neposílá. Zkontrolujte Server Sieve (automatické odpovědi) v Nastavení účtu nebo se obraťte na správce serveru."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -567,6 +621,24 @@ msgstr "Kódový bod zapsaný jako U+2192 nebo 2192, nebo desítkové číslo za
 msgid "A colleague's calendar, by their address, with your work or school account. Kept on this computer only"
 msgstr "Kalendář kolegy podle jeho adresy, s vaším pracovním nebo školním účtem. Uchováván jen v tomto počítači"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ) was expected here."
+msgstr "Zde se očekávala čárka nebo )."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ] was expected here."
+msgstr "Zde se očekávala čárka nebo ]."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A command was expected here."
+msgstr "Zde se očekával příkaz."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -578,6 +650,12 @@ msgstr "Podmínka nebo výjimky jednoho druhu dohromady mohou hledat nejvýše 2
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "Karta kontaktu uchovává nejvýše 32 certifikátů a klíčů"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A control character can't be in a Sieve rule."
+msgstr "Řídicí znak nemůže být v pravidle Sieve."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -675,6 +753,12 @@ msgstr "Odkaz s textem {named} vede na {host}."
 msgid "A link whose text is mostly characters that aren't shown goes to {host}."
 msgstr "Odkaz, jehož text tvoří převážně nezobrazené znaky, vede na {host}."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A list holds only strings."
+msgstr "Seznam obsahuje jen řetězce."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -752,6 +836,12 @@ msgstr "Zpráva s žádostí o odhlášení odběru půjde od {from} pro {to} p�
 #, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
 msgstr "Zpráva pro někoho, kdo nemá veřejný klíč, odejde tak, jak je, a okno na to před Odeslat upozorní."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A name must follow the colon."
+msgstr "Za dvojtečkou musí následovat název."
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -874,6 +964,12 @@ msgid "A secure connection to the server couldn't be set up. Type the server's a
 msgstr "Zabezpečené připojení k serveru se nepodařilo navázat. Zadejte adresu serveru v Nastavení serveru."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A semicolon is missing here."
+msgstr "Zde chybí středník."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
@@ -920,6 +1016,12 @@ msgstr "Sdílená poštovní schránka, čtená s přihlášením účtu {accoun
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "Krátká poznámka s odkazem na tu stránku, kterou vložíte do pošty nebo chatu. MailCraft sám nic neodesílá."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A test was expected here."
+msgstr "Zde se očekával test."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -3733,6 +3835,18 @@ msgstr "Kontrolovat pravopis při psaní"
 #, fuzzy
 msgid "Check spelling with a local dictionary"
 msgstr "Zkontrolovat pravopis podle místního slovníku"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings, and that your mail server has ManageSieve switched on."
+msgstr "Zkontrolujte Server Sieve (automatické odpovědi) v Nastavení účtu a zda má váš poštovní server zapnutý ManageSieve."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings: ManageSieve is usually on port 4190 of the incoming mail server."
+msgstr "Zkontrolujte Server Sieve (automatické odpovědi) v Nastavení účtu: ManageSieve bývá na portu 4190 serveru příchozí pošty."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10042,6 +10156,12 @@ msgstr "MailCraft se k tomuto serveru zatím takto přihlásit neumí (vyžaduje
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft obsahuje níže uvedený software. Knihovny Rustu jeho jádra jsou s verzemi uvedeny ve zdrojovém repozitáři."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft connected to {at}, but the server said nothing"
+msgstr "MailCraft se připojil k {at}, ale server nic neřekl"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10083,6 +10203,12 @@ msgstr "MailCraft zatím neodstraňuje složky účtu JMAP: další Odeslat/při
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft zatím nemá heslo k poště účtu: požádá o něj Odeslat/přijmout. Nebo zaškrtněte políčko výše a zadejte ho zde."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "MailCraft doesn't know the extension {ext}; what it adds isn't checked."
+msgstr "MailCraft nezná rozšíření {ext}; co přidává, se nekontroluje."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10233,6 +10359,12 @@ msgstr "MailCraft přečte klíč bez hesla a soubor, stále jím chráněný, u
 #, fuzzy
 msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
 msgstr "MailCraft pošle na {host} adresu, kterou tato konference uvedla pro odhlášení odběru, což vás jí může identifikovat, a nic dalšího: žádné cookies, žádné přihlášení. Jako každé připojení ukáže také vaši internetovou adresu."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft signs in only over an encrypted connection, so it didn't sign in there: your password would cross the network unencrypted. Ask the server's administrator to turn on TLS for ManageSieve."
+msgstr "MailCraft se přihlašuje jen přes šifrované spojení, proto se tam nepřihlásil: vaše heslo by šlo sítí nešifrovaně. Požádejte správce serveru, aby pro ManageSieve zapnul TLS."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -10416,6 +10548,18 @@ msgstr "Spravovat pravidla…"
 #, fuzzy
 msgid "Manage Task"
 msgstr "Správa úkolu"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
+msgstr "ManageSieve se zabezpečuje pomocí STARTTLS, nešifruje se od prvního bajtu"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve starts unencrypted and switches to encryption with STARTTLS, so MailCraft doesn't sign in there. On Dovecot, set ssl = no on the sieve listener (the connection is still encrypted, by STARTTLS), or name another port in Account Settings › Sieve server (Automatic Replies)."
+msgstr "ManageSieve začíná nešifrovaně a na šifrování přejde pomocí STARTTLS, proto se tam MailCraft nepřihlásí. V Dovecotu nastavte u posluchače sieve ssl = no (spojení bude dál šifrované, pomocí STARTTLS), nebo zadejte jiný port v Nastavení účtu › Server Sieve (automatické odpovědi)."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -11042,6 +11186,18 @@ msgstr "O další výsledky na serveru teď nelze požádat"
 msgid "More than one person matches \"{name}\". Choose one:"
 msgstr "Názvu „{name}“ odpovídá více osob. Vyberte jednu:"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} arguments or tests."
+msgstr "Více než {n} argumentů nebo testů."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} commands."
+msgstr "Více než {n} příkazů."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -11466,6 +11622,12 @@ msgstr "Vyžaduje Kontrolovat nové verze."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Vyžaduje přihlášení přes Google"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Nested more than {n} levels deep."
+msgstr "Vnořeno hlouběji než {n} úrovní."
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -12207,6 +12369,12 @@ msgstr "Žádná připomenutí nejsou na řadě."
 msgid "No reply yet"
 msgstr "Zatím bez odpovědi"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "No require here: MailCraft writes it at the top of its script."
+msgstr "Zde žádné require: MailCraft ho píše na začátek svého skriptu."
+
 #. interface, name
 #: crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -12861,6 +13029,12 @@ msgstr "Nic se nenahradilo: nejdřív stáhněte poštovní schránku uloženou 
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
 msgstr "Microsoftu se nic neodeslalo a vaše heslo se neuchovává."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Nothing was sent to it. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator about its certificate."
+msgstr "Nic mu nebylo odesláno. Zkontrolujte Server Sieve (automatické odpovědi) v Nastavení účtu nebo se správce serveru zeptejte na jeho certifikát."
+
 #. interface
 #: crates/ui-egui/src/sending.rs
 #, fuzzy
@@ -13160,6 +13334,12 @@ msgstr "Online schůzka"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Only a comment may follow text: on its line."
+msgstr "Za text: smí na jeho řádku následovat jen komentář."
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -17729,6 +17909,12 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "Vedle sebe"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Sieve scripts are only read from and written to the account's own mail server"
+msgstr "Skripty Sieve se čtou a zapisují jen na vlastním poštovním serveru účtu"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -20612,6 +20798,18 @@ msgstr "Stejná stránka žádá i o změny vašich kontaktů, aby kontakty, kte
 msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
 msgstr "Stejná stránka žádá také o čtení a odesílání ze sdílených poštovních schránek, ke kterým máte přístup, a o čtení kalendářů, které s vámi sdílejí, aby se vás MailCraft nemusel ptát znovu."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script has too many parts to check."
+msgstr "Skript má příliš mnoho částí na kontrolu."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script is larger than {mb} MB."
+msgstr "Skript je větší než {mb} MB."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -20797,6 +20995,12 @@ msgstr "Server zprávy neodeslal. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The server didn't take the change to {name}{why}: it is as the server has it again."
 msgstr "Server nepřijal změnu kontaktu {name}{why}: je opět takový, jak jej má server."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The server doesn't have the extension {ext}."
+msgstr "Server nemá rozšíření {ext}."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -21869,6 +22073,18 @@ msgstr "Klíč tohoto certifikátu je druhu, který MailCraft nepoužívá: impo
 msgid "This change is on this computer and goes to the server at the next Send/Receive."
 msgstr "Tato změna je v tomto počítači a na server odejde při příštím Odeslat/Přijmout."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This character has no meaning here."
+msgstr "Tento znak zde nemá význam."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This comment has no */ to end it."
+msgstr "Tento komentář nemá ukončující */."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -22493,6 +22709,12 @@ msgstr[0] "Tím se přesune {n} událost, nejdřívější s časem na {when} a 
 msgstr[1] "Tím se přesunou {n} události, nejdřívější s časem na {when} a ostatní o stejnou dobu, v {to}."
 msgstr[2] "Tím se přesune {n} událostí, nejdřívější s časem na {when} a ostatní o stejnou dobu, v {to}."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This number is too large."
+msgstr "Toto číslo je příliš velké."
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -22595,6 +22817,12 @@ msgstr "Účet této sdílené poštovní schránky už neexistuje: odeberte sd�
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Tento podpis obsahuje obrázek nebo vlastní rozvržení. Změňte ho v počítači."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This string has no closing quote."
+msgstr "Tento řetězec nemá uzavírací uvozovku."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -22613,6 +22841,12 @@ msgstr "Tento systém nemá místo, které by MailCraft znal, pro certifikáty S
 msgid "This task could not be read."
 msgstr "Tento úkol se nepodařilo přečíst."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This text: has no line with a lone dot to end it."
+msgstr "Tento text: nemá řádek s osamělou tečkou, který ho ukončí."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
@@ -22626,10 +22860,22 @@ msgid "This was copied from another mailbox than the one open now"
 msgstr "Toto bylo zkopírováno z jiné poštovní schránky než té, která je teď otevřená"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This { has no } to close it."
+msgstr "Tato { nemá uzavírací }."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "This {what} is kept by the server of {who}. Changes made here are not sent back yet, so it can't be changed or deleted here."
 msgstr "Tuto položku ({what}) uchovává server účtu {who}. Změny provedené zde se zatím neodesílají zpět, takže ji zde nelze změnit ani odstranit."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This } has no { before it."
+msgstr "Před touto } není žádná {."
 
 #. name
 #: crates/time/src/lib.rs
@@ -23160,6 +23406,24 @@ msgstr "Zpět: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Rozbaleno"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown command {name}."
+msgstr "Neznámý příkaz {name}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown comparator \"{name}\"."
+msgstr "Neznámý komparátor „{name}“."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown test {name}."
+msgstr "Neznámý test {name}."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24777,6 +25041,12 @@ msgstr "účet Microsoft nebo Exchange odesílá z jiných adres, jen pokud to j
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "přihlášení Microsoft se používá jen s vlastními poštovními servery Microsoftu: tento účet uvádí jiný server"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a POP3 server"
+msgstr "POP3 server"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -25011,6 +25281,12 @@ msgstr "pravidlo čekající na odeslání na server se řadí za ta, která tam
 msgid "a sender address has no e-mail address"
 msgstr "adresa odesílatele neobsahuje e-mailovou adresu"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a server that encrypts from the first byte"
+msgstr "server, který šifruje od prvního bajtu"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -25083,6 +25359,12 @@ msgstr "obrázky podpisu jsou PNG, JPEG nebo GIF (mnoho poštovních programů j
 msgid "a task needs a title"
 msgstr "úkol potřebuje název"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a web server"
+msgstr "webový server"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -25131,11 +25413,29 @@ msgstr "podpis HTML zobrazuje obrázky jen z jejich webové adresy: nejprve z to
 msgid "an HTML signature shows pictures from their web address: switch it to rich text to add one"
 msgstr "podpis HTML zobrazuje obrázky z jejich webové adresy: chcete-li nějaký přidat, přepněte ho na formátovaný text"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an IMAP server"
+msgstr "IMAP server"
+
 #. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
 msgstr "certifikát S/MIME je důvěryhodný díky své certifikační autoritě a není označen jako Ověřený"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SMTP server"
+msgstr "SMTP server"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SSH server"
+msgstr "SSH server"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -25364,6 +25664,12 @@ msgid "copy it to {folder} - {who}"
 msgstr "zkopírovat do {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {at}: {reason}"
+msgstr "nepodařilo se navázat zabezpečené spojení s {at}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
@@ -25400,13 +25706,13 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "každý příjemce ve skryté kopii dostane vlastní zprávu"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/sieve.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "k přihlášení zadejte heslo"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a user name to sign in"
 msgstr "k přihlášení zadejte uživatelské jméno"
@@ -26349,6 +26655,12 @@ msgstr "neznámé do prvního Odeslat/přijmout"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "neodesláno: {why}. Odešlete s \"confirmed\": true, aby se přesto odeslalo, nebo s \"moveToBcc\": true, aby se lidé mimo organizaci nejprve přesunuli do Skryté kopie"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "nothing answers at {at} ({reason})"
+msgstr "na {at} nic neodpovídá ({reason})"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -26595,6 +26907,12 @@ msgstr "adresa příjemce obsahuje {words}"
 msgid "replies can go to at most {n} addresses"
 msgstr "odpovědi mohou jít nejvýše na {n} adres"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "require goes before every other command."
+msgstr "require musí být před všemi ostatními příkazy."
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -26791,6 +27109,18 @@ msgstr "někteří příjemci skryté kopie už svou kopii této zprávy mají, 
 msgid "someone@example.org or @example.org"
 msgstr "někdo@example.org nebo @example.org"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server"
+msgstr "na {at} něco odpovídá, ale není to server ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server: it looks like {what}"
+msgstr "na {at} něco odpovídá, ale není to server ManageSieve: vypadá to jako {what}"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26965,6 +27295,12 @@ msgstr "čtečka souboru .pst se zastavila dřív, než byla hotova"
 msgid "the Inbox of this account hasn't been read yet"
 msgstr "Doručená pošta tohoto účtu ještě nebyla přečtena"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "the ManageSieve server at {at} doesn't offer STARTTLS"
+msgstr "server ManageSieve na {at} nenabízí STARTTLS"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -26972,7 +27308,19 @@ msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "klíč OpenPGP je větší, než jaký se uchovává jako veřejný klíč"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
+msgstr "skript Sieve není text v UTF-8, takže ho MailCraft nemůže změnit, aniž by ho poškodil"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "poslední odpověď serveru Sieve nebyla přečtena až do konce, takže se tímto spojením už nic dalšího neposílá"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no incoming server"
 msgstr "účet nemá server příchozí pošty"
@@ -26996,7 +27344,7 @@ msgid "the account has no usable e-mail address to send from"
 msgstr "účet nemá použitelnou e-mailovou adresu, ze které by odesílal"
 
 #. why a mail server couldn't be used
-#: crates/net/src/send.rs crates/net/src/sync.rs
+#: crates/net/src/send.rs crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no user name or e-mail address to sign in with"
 msgstr "účet nemá uživatelské jméno ani e-mailovou adresu k přihlášení"
@@ -27134,7 +27482,7 @@ msgid "the check stopped unexpectedly"
 msgstr "kontrola se nečekaně zastavila"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the command was refused"
 msgstr "příkaz byl odmítnut"
@@ -27607,6 +27955,12 @@ msgstr "výsledek {why}"
 msgid "the same calendar item is named twice; nothing was changed"
 msgstr "stejná položka kalendáře je uvedena dvakrát; nic se nezměnilo"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the script is larger than the {kb} KB MailCraft sends"
+msgstr "skript je větší než {kb} KB, které MailCraft odešle"
+
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
@@ -27680,19 +28034,19 @@ msgid "the server answered {status}"
 msgstr "server odpověděl {status}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server asked for more than a sign-in has"
 msgstr "server žádal víc, než přihlášení obsahuje"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and access token"
 msgstr "server žádal víc než uživatelské jméno a přístupový token"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and password"
 msgstr "server žádal víc než uživatelské jméno a heslo"
@@ -27788,10 +28142,22 @@ msgid "the server didn't end IDLE properly"
 msgstr "server správně neukončil IDLE"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't greet like a ManageSieve server"
+msgstr "server nepozdravil jako server ManageSieve"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server didn't greet like an IMAP server"
 msgstr "server nepozdravil jako server IMAP"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't send the script"
+msgstr "server skript neposlal"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27830,22 +28196,28 @@ msgid "the server ended the command early"
 msgstr "server ukončil příkaz předčasně"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/status.rs
+#: crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session"
 msgstr "server ukončil relaci"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session: {reason}"
 msgstr "server ukončil relaci: {reason}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "server pozdravil odmítnutím: {reason}"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr "server má více skriptů Sieve, než MailCraft načte ({n})"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27866,13 +28238,19 @@ msgid "the server keeps this folder: it can't be renamed, moved or deleted"
 msgstr "tuto složku uchovává server: nelze ji přejmenovat, přesunout ani odstranit"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server listed a Sieve script whose name MailCraft can't use"
+msgstr "server uvedl skript Sieve, jehož název MailCraft nemůže použít"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with a password"
 msgstr "server nenabízí žádný způsob přihlášení heslem"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "server nenabízí žádný způsob přihlášení přístupovým tokenem"
@@ -27914,6 +28292,12 @@ msgid "the server said: {reason}"
 msgstr "server řekl: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server sent MailCraft to another server for the Sieve scripts, which it doesn't follow"
+msgstr "server odkázal MailCraft kvůli skriptům Sieve na jiný server, kam MailCraft nepůjde"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server sent a line longer than {kb} KB"
@@ -27926,7 +28310,7 @@ msgid "the server sent a web page instead of a picture"
 msgstr "server místo obrázku poslal webovou stránku"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server sent data before the secure connection started"
 msgstr "server poslal data před zahájením zabezpečeného připojení"
@@ -27944,7 +28328,13 @@ msgid "the server sent nothing"
 msgstr "server nic neposlal"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/managesieve/parse.rs
+#, fuzzy
+msgid "the server sent something that isn't a ManageSieve response"
+msgstr "server poslal něco, co není odpověď ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server sent too many responses to one command"
 msgstr "server poslal na jeden příkaz příliš mnoho odpovědí"
@@ -27962,7 +28352,7 @@ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailC
 msgstr "server poslal {claimed} bajtů najednou, víc než {mb} MB, které MailCraft přijímá"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/proto/src/line.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "server poslal {n} bajtů najednou, víc, než MailCraft přijímá"
@@ -27992,6 +28382,12 @@ msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
 msgstr "server neposlal zprávu „{subject}“ celou, proto ji nelze vytisknout"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server's answer to one command is too long"
+msgstr "odpověď serveru na jeden příkaz je příliš dlouhá"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server's answer was longer than {kb} KB"
@@ -28004,7 +28400,7 @@ msgid "the server's reply has too many lines"
 msgstr "odpověď serveru má příliš mnoho řádků"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response has too many parts"
 msgstr "odpověď serveru má příliš mnoho částí"
@@ -28016,7 +28412,7 @@ msgid "the server's response is nested too deeply"
 msgstr "odpověď serveru je vnořena příliš hluboko"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response is too long"
 msgstr "odpověď serveru je příliš dlouhá"
@@ -28100,13 +28496,13 @@ msgid "the user name or access token is too long to be sent"
 msgstr "uživatelské jméno nebo přístupový token je příliš dlouhý na odeslání"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the user name or password has a character that can't be sent"
 msgstr "uživatelské jméno nebo heslo obsahuje znak, který nelze odeslat"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the user name or password is too long"
 msgstr "uživatelské jméno nebo heslo je příliš dlouhé"
@@ -28898,6 +29294,18 @@ msgstr "{address}: {error}. Viz Soubor › Informace."
 msgid "{answer}: more ways to answer"
 msgstr "{answer}: další způsoby odpovědi"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} closed the connection without a word"
+msgstr "{at} ukončil spojení bez jediného slova"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} expects an encrypted connection from the start, which ManageSieve doesn't use"
+msgstr "{at} očekává šifrované spojení od začátku, které ManageSieve nepoužívá"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -29220,6 +29628,12 @@ msgid "{name} has declined this meeting."
 msgstr "{name} tuto schůzku odmítl(a)."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has no :{tag}."
+msgstr "{name} nemá :{tag}."
+
+#. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
@@ -29268,16 +29682,34 @@ msgid "{name} has tentatively accepted this meeting."
 msgstr "{name} tuto schůzku předběžně přijal(a)."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has too many arguments."
+msgstr "{name} má příliš mnoho argumentů."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "{name} is a JMAP account, and this version doesn't send and receive with one yet"
 msgstr "{name} je účet JMAP a tato verze s ním zatím neumí odesílat a přijímat"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a command; a test belongs here."
+msgstr "{name} je příkaz; sem patří test."
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} je sdílená poštovní schránka, jejíž účet už neexistuje: odeberte ji a přidejte znovu"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a test; a command belongs here."
+msgstr "{name} je test; sem patří příkaz."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -29308,6 +29740,12 @@ msgstr "{name} zůstává v tomto počítači: {folder} už na serveru není a z
 #, fuzzy
 msgid "{name} is larger than {mb} MB"
 msgstr "{name} je větší než {mb} MB"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is missing an argument."
+msgstr "{name} chybí argument."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
@@ -29405,6 +29843,54 @@ msgstr "{name} se nesynchronizuje přes Microsoft Graph"
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name} nečeká na řadu v Odeslat/přijmout"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a block in braces."
+msgstr "{name} potřebuje blok ve složených závorkách."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a list of tests in brackets."
+msgstr "{name} potřebuje seznam testů v závorkách."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a number here."
+msgstr "{name} zde potřebuje číslo."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string here."
+msgstr "{name} zde potřebuje řetězec."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string or a list here."
+msgstr "{name} zde potřebuje řetězec nebo seznam."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a test."
+msgstr "{name} potřebuje test."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs one of {tags}."
+msgstr "{name} potřebuje jedno z {tags}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs require \"{ext}\"."
+msgstr "{name} potřebuje require „{ext}“."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -29447,6 +29933,24 @@ msgstr "{name} s vámi sdílí kalendář. Je ve vašem seznamu kalendářů."
 msgid "{name} stays at the top of its account's folders"
 msgstr "{name} zůstává nahoře ve složkách účtu"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no block; end it with a semicolon."
+msgstr "{name} nebere blok; ukončete ho středníkem."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no test."
+msgstr "{name} nebere test."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes one test, not a list."
+msgstr "{name} bere jeden test, ne seznam."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -29470,6 +29974,12 @@ msgstr "{name} nebyl připojen: není to soubor, který tato aplikace smí čís
 #, fuzzy
 msgid "{name} was not attached: the files on a message can be 50 MB together."
 msgstr "{name} nebyl připojen: soubory u zprávy mohou mít dohromady 50 MB."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} without an if before it."
+msgstr "{name} bez předchozího if."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -31086,16 +31596,12 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
-#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
-#~ msgstr "Vypnuto: při každém otevření zprávy se její obrázky stáhnou znovu a jejich server vidí každé otevření."
-
-#, fuzzy
-#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
-#~ msgstr "Je-li to vypnuto, obrázek z webu se drží jen v paměti, dokud je zobrazen, a na disk tohoto počítače se nic nezapisuje. Stejný obrázek se pak stahuje znovu při každém otevření zprávy, takže jeho server se dozví o každém otevření, ne jen o prvním. Již uložené obrázky zůstanou, dokud je nevymažete."
-
-#, fuzzy
 #~ msgid "New rule"
 #~ msgstr "Nové pravidlo"
+
+#, fuzzy
+#~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
+#~ msgstr "Podpisy se uchovávají v tomto počítači. Nelze je synchronizovat s Outlookem: na jiném zařízení je nastavte tam, nebo jeden vložte z Outlooku na webu (Nastavení › Podpisy)."
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
@@ -31273,10 +31779,6 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "Your organisation's administrator has to approve reading shared mailboxes' calendars once: File › Info"
 #~ msgstr "Správce vaší organizace musí jednou schválit čtení kalendářů sdílených poštovních schránek: Soubor › Informace"
-
-#, fuzzy
-#~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
-#~ msgstr "Podpisy se uchovávají v tomto počítači. Nelze je synchronizovat s Outlookem: na jiném zařízení je nastavte tam, nebo jeden vložte z Outlooku na webu (Nastavení › Podpisy)."
 
 #, fuzzy
 #~ msgid "Allow MailCraft to change your automatic replies on the page that opened in your browser…"

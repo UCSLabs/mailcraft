@@ -109,6 +109,11 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (The ManageSieve server the owner named, for an account that has one, #2057.)
+    let sieve = |a: &Account| match (a.sieve_host.trim(), a.sieve_port) {
+        ("", 0) => String::new(),
+        (host, port) => format!("\u{1}sieve={}:{port}", host.to_ascii_lowercase()),
+    };
     let mut lines: Vec<String> = mailbox
         .accounts
         .iter()
@@ -123,6 +128,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &ews(a)
                     + &zimbra(a)
                     + &dav(a)
+                    + &sieve(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })
