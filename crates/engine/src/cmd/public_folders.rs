@@ -30,6 +30,9 @@ pub struct Listing {
     pub folders: Option<Vec<PublicFolder>>,
     /// The last listing that was asked for couldn't be made.
     pub failed: bool,
+    /// The last listing was cut by its caps with folders left unlooked at: an empty one among
+    /// them says nothing about the folders the walk didn't reach (#1365 review).
+    pub truncated: bool,
 }
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -58,9 +61,14 @@ pub fn eligible(account: &Account) -> bool {
 }
 
 /// The Exchange server an account signs in at and the sign-in it uses there (its address when
-/// the server names no user name): a public folder's id belongs to that server (#1365 review).
+/// the server names no user name): a public folder's id belongs to that server (#1365 review). The
+/// sign-in is lower-cased, as the server takes it however it is spelled — a case-only change, or a
+/// blank user name filled in with the address, is the same sign-in (#1270 review).
 pub(crate) fn server_of(account: &Account) -> Option<(String, String)> {
-    account.ews.as_ref().map(|e| (e.url.clone(), if e.username.is_empty() { account.email.clone() } else { e.username.clone() }))
+    account.ews.as_ref().map(|e| {
+        let who = if e.username.trim().is_empty() { account.email.as_str() } else { e.username.as_str() };
+        (e.url.trim().to_owned(), who.trim().to_lowercase())
+    })
 }
 
 fn has_account(s: &Session) -> Option<&'static str> {
@@ -126,6 +134,7 @@ fn listed(s: &mut Session, v: &Value) -> CmdResult {
         "pending": listing.asked,
         "listed": listing.folders.is_some(),
         "failed": listing.failed,
+        "truncated": listing.truncated,
         "folders": folders,
         "open": open,
     }))
@@ -238,6 +247,7 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         let listing = s.public_folders.entry(account).or_default();
         listing.asked = false;
         listing.failed = result.public_listing.is_none();
+        listing.truncated = result.public_partial && result.public_listing.is_some();
         if let Some(found) = &result.public_listing {
             listing.folders = Some(found.iter().take(mailcraft_model::MAX_PUBLIC_LISTING).cloned().collect());
         }

@@ -460,3 +460,53 @@ fn an_answer_over_the_old_server_is_worthless_although_the_new_one_lists_the_sam
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
     assert!(refused.contains("has changed"), "{refused}");
 }
+
+#[test]
+fn a_cut_public_listing_says_it_did_not_reach_every_folder() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    // (A tree too wide for one walk: the listing is honest about the folders it left.)
+    let mut cut = result(account, Some(listing()), false);
+    cut.public_partial = true;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &cut).unwrap();
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["truncated"], true);
+    assert_eq!(listed["listed"], true);
+    // (A walk that gets through takes the notice back.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["truncated"], false);
+}
+
+#[test]
+fn the_same_sign_in_spelled_otherwise_keeps_the_public_folders() {
+    let (mut s, account) = session();
+    // (Address sign-in: no user name, the account's address signs in.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (The server takes its sign-in however it is spelled, and a user name filled in with the
+    // account's own address is the address sign-in (#1270 review).)
+    s.run("account.edit", &json!({"id": account, "email": "ADA@Example.ORG"})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "ada@example.org"}}))
+        .unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    // (A named sign-in is a new one: shown folders go, and come back with a fresh listing.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\ada"}}))
+        .unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let mut listed_run = result(account, Some(listing()), false);
+    listed_run.username = "EXAMPLE\\ada".into();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &listed_run).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (A case-only change of the named sign-in is nobody's new sign-in.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "example\\ADA"}}))
+        .unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    // (A different sign-in still clears.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\bob"}}))
+        .unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+}

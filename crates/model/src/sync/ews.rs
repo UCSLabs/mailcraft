@@ -247,6 +247,11 @@ pub struct EwsDirectoryResult {
     /// when they weren't asked for or couldn't be listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_listing: Option<Vec<crate::PublicFolder>>,
+    /// The listing of the public folders was cut by its caps with folders left unlooked at: it is
+    /// not the whole tree, and an empty one among them says nothing about what the walk didn't
+    /// reach (#1365 review).
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_partial: bool,
 }
 
 impl EwsDirectoryResult {
