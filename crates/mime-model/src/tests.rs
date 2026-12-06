@@ -588,6 +588,7 @@ fn message() -> impl Strategy<Value = Message> {
             sealed_draft: false,
             local_only: false,
             sent_here: false,
+            sent_pending: false,
             answers: None,
             kept: None,
             rule_alert: false,
