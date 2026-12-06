@@ -195,6 +195,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// whose own list couldn't be read this time waits for the next run, as there is no list to
     /// keep it in.
     async fn read_public(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
+        // (How many picked books still wait for their contacts: each gets a share of the run's
+        // contact room, so a large one can't leave the later picks empty (#1270 review).)
+        let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -272,7 +275,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Even when its contacts can't be read, the book itself is told: the
                     // folder keeps its name, and an empty list that isn't complete takes
                     // nothing away.)
-                    let (contacts, complete) = match self.read_public_contacts(&folder, room).await {
+                    let left = books_left;
+                    books_left = books_left.saturating_sub(1);
+                    let (contacts, complete) = match self.read_public_contacts(&folder, room, left).await {
                         Ok(read) => read,
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         Err(_) => {
@@ -308,7 +313,11 @@ impl<E: HttpExchange> Run<'_, E> {
         &mut self,
         folder: &FolderInfo,
         room: &mut ContactsRoom,
+        books_left: usize,
     ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
+        // (This book's share of what the run may still keep: contacts beyond it wait for a
+        // later run, and the book says it isn't whole (#1270 review).)
+        let (cap_contacts, cap_bytes) = room.share(books_left);
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut listed = false;
         // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
@@ -327,7 +336,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
-                if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
+                if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
                     ids.push(id);
                 } else {
                     short = true;
@@ -339,7 +348,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
         }
-        let (contacts, whole) = self.read_contacts_whole(&ids, room).await?;
+        let (contacts, whole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
         Ok((contacts, listed && whole && !short))
     }
 }
