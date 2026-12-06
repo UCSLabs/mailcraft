@@ -82,16 +82,31 @@ impl HttpExchange for PublicServer {
             Some(folders(&(folder("pf-holidays", "Holidays", "IPF.Appointment", 0) + &folder("pf-archive", "Archive", "IPF.Note", 1))))
         } else if find_folder && body.contains("Id=\"pf-archive\"") {
             Some(refused("FindFolder", "ErrorAccessDenied"))
-        } else if find_item && body.contains("Id=\"pf-holidays\"") {
+        } else if find_item && !body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+            // (A list says only which items there are; each comes whole with `GetItem` below.)
+            Some(items("<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/></t:CalendarItem>"))
+        } else if find_item && body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
             Some(items(
-                "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Subject>Summer break</t:Subject>\
+                "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                 <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
+            ))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Subject>Summer break</t:Subject>\
                  <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
-                 <t:UID>uid-1</t:UID></t:CalendarItem>",
+                 <t:UID>uid-1</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
             ))
         } else if find_item && body.contains("Id=\"pf-phones\"") {
-            Some(items(
-                "<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk</t:DisplayName>\
-                 <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk@example.org</t:Entry></t:EmailAddresses></t:Contact>",
+            Some(items("<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/></t:Contact>"))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"c-1\"") {
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk</t:DisplayName>\
+                 <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk@example.org</t:Entry></t:EmailAddresses></t:Contact></m:Items>\
+                 </m:GetItemResponseMessage>",
             ))
         } else if find_item && body.contains("Id=\"pf-gone\"") {
             Some(refused("FindItem", "ErrorFolderNotFound"))

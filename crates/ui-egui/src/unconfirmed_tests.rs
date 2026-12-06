@@ -333,6 +333,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         shared_of: _,
         // Addresses of people, read through Microsoft Graph.
         opened_calendars: _,
+        opened_public: _,
         listed_twice: _,
         sender_addresses: _,
         // Hosts: shown and fingerprinted below, by kind.

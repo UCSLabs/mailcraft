@@ -784,9 +784,7 @@ fn home_calendar(app: &MailApp) -> Tab {
 
 fn home_people(app: &MailApp) -> Tab {
     let favorite = app.session.sel.contact.and_then(|id| app.session.mailbox.contact(id)).is_some_and(|c| c.favorite);
-    let mut share = vec![
-        Item::big("forward", "Forward\nContact", "people.forward", no()).at(4, 4),
-    ];
+    let mut share = vec![Item::big("forward", "Forward\nContact", "people.forward", no()).at(4, 4)];
     // The address books of an Exchange server account's public folders (#1263).
     if app.session.mailbox.accounts.iter().any(mailcraft_engine::cmd::public_folders::eligible) {
         share.push(Item::big("folder", "Public\nFolders", "publicFolders.list", no()).at(4, 5));
