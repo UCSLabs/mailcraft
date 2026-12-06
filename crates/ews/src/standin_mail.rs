@@ -406,7 +406,9 @@ impl State {
             if wants("message:InternetMessageId") {
                 xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)));
             }
-            xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            }
             if element == "MeetingRequest" {
                 xml.push_str(&people("Organizer", std::slice::from_ref(&item.from)));
             }
@@ -424,7 +426,10 @@ impl State {
                 item.attachments
             ));
             xml.push_str(&people("From", std::slice::from_ref(&item.from)));
-            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId><t:IsRead>{}</t:IsRead>", escape(&item.message_id), item.read));
+            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)));
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            }
         }
         if wants("message:ToRecipients") {
             xml.push_str(&people("ToRecipients", &item.to));

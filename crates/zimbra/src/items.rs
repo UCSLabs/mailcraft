@@ -195,7 +195,7 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         // A folder of another mailbox keeps its qualified id: the run's mail-folder set sorts
         // the message out of this mailbox's pages instead of the read failing.
         folder: json::own_id(m.get("l")).or_else(|| json::raw(m.get("l")).filter(|_| json::foreign_id(m.get("l"))))?,
-        read: !has('u'),
+        read: Some(!has('u')),
         answered: has('r'),
         forwarded: has('w'),
         flag: if has('f') { FlagStatus::Flagged } else { FlagStatus::None },

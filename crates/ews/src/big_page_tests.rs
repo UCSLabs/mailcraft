@@ -28,6 +28,12 @@ fn request() -> EwsMailRequest {
     EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, ..Default::default() }
 }
 
+/// One full run of the folder over the stand-in, pieces collected.
+fn sync(standin: &StandIn, pieces: &mut Vec<EwsMailResult>) {
+    let cancel = AtomicBool::new(false);
+    block_on(sync_mail(&client(), standin, &request(), &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+}
+
 /// The stand-in with a heavy inbox: every message's `Preview` padded, as an item's weight is
 /// what its asked-for properties weigh.
 fn heavy_inbox() -> StandIn {
@@ -167,4 +173,60 @@ fn a_refused_weight_is_told_by_who_was_asked() {
     assert!(matches!(ask("m:GetItem", false), Err(Asked::Bad)), "a read of one item: that read's own trouble, as #1947 has it");
     assert!(matches!(ask(crate::items::SyncFolderItems::NAME, false), Err(Asked::TooLarge)), "a folder's page: asked smaller, #1783");
     assert!(matches!(ask("m:CreateItem", true), Err(Asked::Lost)), "a mutation: lost, outcome unknown — main's answer, kept");
+}
+
+/// A server measured not to bring the read state in its `Default` shape (#1783): an ask that
+/// names it is answered, an ask that doesn't answers without it — which used to parse as
+/// unread and flip a whole afresh-read folder. A read message must survive the fresh read in
+/// the light shapes with its read state, because every shape now names it.
+#[test]
+fn a_read_message_survives_a_fresh_read_by_a_server_that_omits_the_read_state() {
+    let standin = heavy_inbox();
+    {
+        let mut s = standin.state();
+        s.omits_read_in_default = true;
+        s.deliver("inbox", "Worth reading", true);
+    }
+    let mut pieces: Vec<EwsMailResult> = Vec::new();
+    sync(&standin, &mut pieces);
+    let read_one = pieces
+        .iter()
+        .flat_map(|p| &p.pages)
+        .flat_map(|page| &page.messages)
+        .find(|m| m.subject == "Worth reading")
+        .expect("the read message came down the first time");
+    assert_eq!(read_one.server.read, Some(true), "the first read brought the read state, which every shape names");
+    // (The same folder read afresh again, as a folder whose state was lost is: the heavy pages
+    // send the run down the shapes, and none of them may answer the read message unread.)
+    let mut again: Vec<EwsMailResult> = Vec::new();
+    sync(&standin, &mut again);
+    let read_one = again
+        .iter()
+        .flat_map(|p| &p.pages)
+        .flat_map(|page| &page.messages)
+        .find(|m| m.subject == "Worth reading")
+        .expect("the read message came down the fresh read too");
+    assert_eq!(read_one.server.read, Some(true), "the fresh read kept it read: an answer without the read state would say nothing, never unread");
+    assert!(
+        again.iter().all(|piece| piece.errors.is_empty()),
+        "the heavy folder's fresh read cost no problem: {:?}",
+        again.iter().map(|p| &p.errors).collect::<Vec<_>>()
+    );
+}
+
+/// Every page shape names the read state in its ask (measured, the lab: one server's `Default`
+/// base answers without `IsRead`, and an answer without it parses as unread — a folder read
+/// afresh in a light shape would turn its read messages unread by the folderful).
+#[test]
+fn every_page_shape_asks_for_the_read_state() {
+    let standin = heavy_inbox();
+    let mut pieces: Vec<EwsMailResult> = Vec::new();
+    sync(&standin, &mut pieces);
+    let state = standin.state();
+    let mut asked = 0;
+    for ask in state.requests.iter().filter(|r| r.operation == "SyncFolderItems") {
+        asked += 1;
+        assert_eq!(ask.body.matches("message:IsRead").count(), 1, "a page shape named the read state otherwise than once");
+    }
+    assert!(asked >= 4, "the heavy folder made this run walk the asks: {asked} of them");
 }
