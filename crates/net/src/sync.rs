@@ -1561,6 +1561,7 @@ impl FolderSync<'_> {
                 _ => known.iter().copied().filter(|uid| !present.contains_key(uid)).collect(),
             },
             complete: false,
+            left_out: false,
             status: None,
             refetched: Vec::new(),
             refetch_done: Vec::new(),
@@ -1736,6 +1737,10 @@ impl FolderSync<'_> {
         };
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
+        // Newer mail than the folder's last reading that the limit left out (#1884): a copy another
+        // program put here since then has a UID above that reading, and may be among it. The older
+        // mail a folder past the limit always leaves out is no reason to wait.
+        delta.left_out = older.checked_sub(1).and_then(|last| present.keys().nth(last)).is_some_and(|uid| *uid > uid_seen);
         // What the server said of it is kept with a reading that came to the end, if the folder
         // was the one that was asked about.
         delta.status =

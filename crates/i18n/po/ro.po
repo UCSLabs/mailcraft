@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "„{subject}” nu a putut fi criptat, deci nu a fost trimis: {why}. Este păstrat în Mesaje de trimis."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}” nu este mutat pe serverul de e-mail, care l-a mutat sau l-a eliminat între timp: este păstrat doar pe acest computer."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30145,6 +30151,15 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} mesaj este deja aici și este omis"
 msgstr[1] "{n} mesaje sunt deja aici și sunt omise"
 msgstr[2] "{n} de mesaje sunt deja aici și sunt omise"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} mesaj nu este mutat pe serverul de e-mail, care l-a mutat sau l-a eliminat între timp: este păstrat doar pe acest computer."
+msgstr[1] "{n} mesaje nu sunt mutate pe serverul de e-mail, care le-a mutat sau le-a eliminat între timp: sunt păstrate doar pe acest computer."
+msgstr[2] "{n} de mesaje nu sunt mutate pe serverul de e-mail, care le-a mutat sau le-a eliminat între timp: sunt păstrate doar pe acest computer."
 
 #. what a command says
 #: crates/engine/src/undo.rs

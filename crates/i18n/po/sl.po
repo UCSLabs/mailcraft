@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Sporočila „{subject}“ ni bilo mogoče šifrirati, zato ni bilo poslano: {why}. Zadržano je v mapi Odpošlji."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "»{subject}« ni premaknjeno na poštnem strežniku, ki ga je medtem premaknil ali odstranil: ostane samo na tem računalniku."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30283,6 +30289,16 @@ msgstr[0] "{n} sporočilo je že tukaj in je izpuščeno"
 msgstr[1] "{n} sporočili sta že tukaj in sta izpuščeni"
 msgstr[2] "{n} sporočila so že tukaj in so izpuščena"
 msgstr[3] "{n} sporočil je že tukaj in je izpuščenih"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} sporočilo ni premaknjeno na poštnem strežniku, ki ga je medtem premaknil ali odstranil: ostane samo na tem računalniku."
+msgstr[1] "{n} sporočili nista premaknjeni na poštnem strežniku, ki ju je medtem premaknil ali odstranil: ostaneta samo na tem računalniku."
+msgstr[2] "{n} sporočila niso premaknjena na poštnem strežniku, ki jih je medtem premaknil ali odstranil: ostanejo samo na tem računalniku."
+msgstr[3] "{n} sporočil ni premaknjenih na poštnem strežniku, ki jih je medtem premaknil ali odstranil: ostanejo samo na tem računalniku."
 
 #. what a command says
 #: crates/engine/src/undo.rs

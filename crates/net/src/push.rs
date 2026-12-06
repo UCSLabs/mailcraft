@@ -506,7 +506,14 @@ impl<'a> Push<'a> {
             let RemoteOp::Move { message, from, uid, to_folder, .. } = op else { continue };
             if !present.contains(uid) {
                 self.adopt(op, result);
-                result.moved.push(Moved { message: *message, from: from.clone(), uid: *uid, to_folder: *to_folder, ..Default::default() });
+                result.moved.push(Moved {
+                    message: *message,
+                    from: from.clone(),
+                    uid: *uid,
+                    to_folder: *to_folder,
+                    gone: true,
+                    ..Default::default()
+                });
                 continue;
             }
             match batches.iter_mut().find(|(folder, _)| folder == to_folder) {
@@ -574,7 +581,7 @@ impl<'a> Push<'a> {
             let Some(RemoteOp::Move { message, from, to_folder, .. }) = by_uid.get(uid) else { continue };
             let new_uid = new_uids.get(uid).copied().unwrap_or(0);
             let uid_validity = if new_uid == 0 { 0 } else { copied.uid_validity };
-            result.moved.push(Moved { message: *message, from: from.clone(), uid: *uid, to_folder: *to_folder, new_uid, uid_validity });
+            result.moved.push(Moved { message: *message, from: from.clone(), uid: *uid, to_folder: *to_folder, new_uid, uid_validity, gone: false });
             if new_uid != 0 {
                 self.arrived.entry(destination.remote.clone()).or_default().push((uid_validity, new_uid));
             }

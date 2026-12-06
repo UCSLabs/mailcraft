@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Zprávu '{subject}' se nepodařilo zašifrovat, proto nebyla odeslána: {why}. Zůstává v poště k odeslání."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}“ se na poštovním serveru nepřesune, protože ji server mezitím přesunul nebo odstranil: zůstává jen v tomto počítači."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30151,6 +30157,15 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} zpráva už tu je a vynechá se"
 msgstr[1] "{n} zprávy už tu jsou a vynechají se"
 msgstr[2] "{n} zpráv už tu je a vynechá se"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} zpráva se na poštovním serveru nepřesune, protože ji server mezitím přesunul nebo odstranil: zůstává jen v tomto počítači."
+msgstr[1] "{n} zprávy se na poštovním serveru nepřesunou, protože je server mezitím přesunul nebo odstranil: zůstávají jen v tomto počítači."
+msgstr[2] "{n} zpráv se na poštovním serveru nepřesune, protože je server mezitím přesunul nebo odstranil: zůstávají jen v tomto počítači."
 
 #. what a command says
 #: crates/engine/src/undo.rs

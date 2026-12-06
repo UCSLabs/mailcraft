@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "„{subject}“ ვერ დაიშიფრა, ამიტომ არ გაიგზავნა: {why}. წერილი გასაგზავნებში რჩება."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}“ ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ის მას შემდეგ გადაიტანა ან წაშალა: ის მხოლოდ ამ კომპიუტერზე ინახება."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30022,6 +30028,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "უკვე აქაა და გამოტოვებულია წერილი: {n}"
 msgstr[1] "უკვე აქაა და გამოტოვებულია წერილი: {n}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} წერილი ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ის მას შემდეგ გადაიტანა ან წაშალა: ის მხოლოდ ამ კომპიუტერზე ინახება."
+msgstr[1] "{n} წერილი ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ისინი მას შემდეგ გადაიტანა ან წაშალა: ისინი მხოლოდ ამ კომპიუტერზე ინახება."
 
 #. what a command says
 #: crates/engine/src/undo.rs
