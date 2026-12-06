@@ -7,7 +7,7 @@ use egui::{Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, pos
 use serde_json::Value;
 
 use crate::theme::{Tokens, regular, semibold};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, motion};
 
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
 pub const CONTENT_H: f32 = 66.0;
@@ -56,19 +56,41 @@ pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, id: &s
     })
 }
 
+/// The fill behind a flat button (the classic ribbon's, the simplified ribbon's, a chip's): the
+/// hover colour fading in under the pointer and out after it, the checked colour and its ring
+/// fading in when it is turned on, the pressed colour while it is held down, when the fill gives a
+/// little. Nothing is painted while it is none of these.
 pub(crate) fn bg(ui: &Ui, r: Rect, resp: &Response, checked: bool, t: &Tokens) {
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if checked {
-        t.checked
-    } else if resp.hovered() {
-        t.hover
-    } else {
+    let on = motion::toward(ui, resp.id.with("motion.checked"), checked, motion::HOVER);
+    let pressed = motion::pressed(ui, resp);
+    let hovered = motion::mix(Color32::TRANSPARENT, t.hover, motion::hovered(ui, resp));
+    let fill = motion::mix(motion::mix(hovered, t.checked, on), t.pressed, pressed);
+    if fill.a() == 0 && on <= 0.0 {
         return;
-    };
+    }
+    let r = motion::pushed(r, pressed);
     ui.painter().rect_filled(r, CornerRadius::same(4), fill);
-    if checked {
-        ui.painter().rect_stroke(r, CornerRadius::same(4), Stroke::new(1.0, t.focus_ring), egui::StrokeKind::Inside);
+    if on > 0.0 {
+        let ring = motion::mix(Color32::TRANSPARENT, t.focus_ring, on);
+        ui.painter().rect_stroke(r, CornerRadius::same(4), Stroke::new(1.0, ring), egui::StrokeKind::Inside);
+    }
+}
+
+/// A flat button's fill as the pointer comes, goes and presses it (`rest` to `hover` to
+/// `pressed`, as [`motion::fill`]), and where it is painted: `r`, a little smaller while it is
+/// held down. What can be clicked stays `r`.
+pub(crate) fn button_fill(ui: &Ui, r: Rect, resp: &Response, rest: Color32, hover: Color32, pressed: Color32) -> (Rect, Color32) {
+    let down = motion::pressed(ui, resp);
+    let fill = motion::mix(motion::mix(rest, hover, motion::hovered(ui, resp)), pressed, down);
+    (motion::pushed(r, down), fill)
+}
+
+/// [`button_fill`] from nothing to the hover and pressed colours, painted with `radius` when there
+/// is anything to paint.
+pub(crate) fn paint_button_fill(ui: &Ui, r: Rect, radius: f32, resp: &Response, t: &Tokens) {
+    let (r, fill) = button_fill(ui, r, resp, Color32::TRANSPARENT, t.hover, t.pressed);
+    if fill.a() > 0 {
+        ui.painter().rect_filled(r, radius, fill);
     }
 }
 
@@ -270,8 +292,8 @@ pub(crate) fn overlay_scroll_style(ui: &mut Ui, t: &Tokens) {
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str, size: f32, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(size + 8.0, size + 6.0), Sense::click());
-    if resp.hovered() && enabled {
-        ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    if enabled {
+        paint_button_fill(ui, r, 4.0, &resp, &t);
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(size, size)), icon, c, if enabled { t.accent } else { c });
@@ -287,8 +309,8 @@ pub(crate) fn icon_text_width(ui: &Ui, label: &str) -> f32 {
 pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label), 24.0), Sense::click());
-    if resp.hovered() && enabled {
-        ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    if enabled {
+        paint_button_fill(ui, r, 4.0, &resp, &t);
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(
@@ -303,19 +325,16 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
     resp
 }
 
-/// A filled button in the app colour (Send, Save, the default answer of a dialog).
+/// A filled button in the app colour (Send, Save, the default answer of a dialog). It brightens
+/// under the pointer, gives when pressed, and takes on its colour as it comes to be usable.
 pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(primary_button_width(ui, label), 26.0), if enabled { Sense::click() } else { Sense::hover() });
-    let fill = if !enabled {
-        t.pressed
-    } else if resp.hovered() {
-        t.accent_text
-    } else {
-        t.accent
-    };
-    ui.painter().rect_filled(r, 6.0, fill);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, crate::theme::medium(12.5), if enabled { t.on_accent } else { t.text_disabled });
+    let usable = motion::toward(ui, resp.id.with("motion.enabled"), enabled, motion::HOVER);
+    let (painted, live) = button_fill(ui, r, &resp, t.accent, t.accent_text, t.accent_text);
+    ui.painter().rect_filled(painted, 6.0, motion::mix(t.pressed, live, usable));
+    let ink = motion::mix(t.text_disabled, t.on_accent, usable);
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, crate::theme::medium(12.5), ink);
     // (Named for screen readers, as a button.)
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp
@@ -331,14 +350,8 @@ pub fn plain_button(ui: &mut Ui, label: &str) -> Response {
     let t = Tokens::get(ui.ctx());
     let w = text_w(ui, label, 12.5).max(44.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w + 26.0, 26.0), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.input
-    };
-    ui.painter().rect(r, 6.0, fill, Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
+    let (painted, fill) = button_fill(ui, r, &resp, t.input, t.hover, t.pressed);
+    ui.painter().rect(painted, 6.0, fill, Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, crate::theme::medium(12.5), t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
@@ -473,8 +486,8 @@ pub fn color_swatch_in(
 ) -> Option<Option<mailcraft_model::Rgb>> {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
-    let edge = Stroke::new(1.0, if resp.hovered() { t.text_dim } else { t.border_strong });
-    let square = r.shrink(2.0);
+    let edge = Stroke::new(1.0, motion::mix(t.border_strong, t.text_dim, motion::hovered(ui, &resp)));
+    let square = motion::pushed(r.shrink(2.0), motion::pressed(ui, &resp));
     match color {
         Some(color) => {
             ui.painter().rect(square, 5.0, crate::theme::c32(color), edge, egui::StrokeKind::Inside);
@@ -495,11 +508,12 @@ pub fn color_swatch_in(
                 for choice in line {
                     let (cell, cell_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
                     let current = Some(*choice) == color;
+                    let ink = if current { t.text } else { motion::mix(t.border_strong, t.text, motion::hovered(ui, &cell_resp)) };
                     ui.painter().rect(
-                        cell,
+                        motion::pushed(cell, motion::pressed(ui, &cell_resp)),
                         4.0,
                         crate::theme::c32(*choice),
-                        Stroke::new(if current { 2.0 } else { 1.0 }, if current || cell_resp.hovered() { t.text } else { t.border_strong }),
+                        Stroke::new(if current { 2.0 } else { 1.0 }, ink),
                         egui::StrokeKind::Inside,
                     );
                     if cell_resp.clicked() {
@@ -516,6 +530,10 @@ pub fn color_swatch_in(
     });
     picked
 }
+
+#[cfg(test)]
+#[path = "widgets_motion_tests.rs"]
+mod widgets_motion_tests;
 
 #[cfg(test)]
 mod tests {

@@ -20,10 +20,10 @@ use std::sync::Arc;
 
 use egui::epaint::text::PASSWORD_REPLACEMENT_CHAR as MASK;
 use egui::text::{ByteIndex, LayoutJob};
-use egui::{FontSelection, Galley, Margin, Rect, Response, Role, Sense, TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo, pos2, vec2};
+use egui::{Color32, FontSelection, Galley, Margin, Rect, Response, Role, Sense, TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
-use crate::icons;
 use crate::theme::Tokens;
+use crate::{icons, motion};
 
 /// What the window is doing that the eye has to know about.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,11 +84,20 @@ fn eye(ui: &mut Ui, resp: &Response, shown: &mut bool, watch: Watch) {
     let name = eye_name(*shown);
     button.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     let t = Tokens::get(ui.ctx());
-    if button.hovered() {
-        ui.painter().rect_filled(r, 3.0, if button.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    crate::widgets::paint_button_fill(ui, r, 3.0, &button, &t);
+    // The stroke through the eye fades in as the password is shown and out as it is hidden (the
+    // eye under it is the same in both).
+    let struck = motion::toward(ui, button.id.with("motion.shown"), *shown, motion::HOVER);
+    let at = Rect::from_center_size(r.center(), vec2(EYE_ICON, EYE_ICON));
+    if struck >= 1.0 {
+        icons::paint(ui.painter(), at, "hidePassword", t.icon, t.accent);
+    } else {
+        icons::paint(ui.painter(), at, "showPassword", t.icon, t.accent);
+        if struck > 0.0 {
+            let (ink, accent) = (motion::mix(Color32::TRANSPARENT, t.icon, struck), motion::mix(Color32::TRANSPARENT, t.accent, struck));
+            icons::paint(ui.painter(), at, "hidePassword", ink, accent);
+        }
     }
-    let icon = if *shown { "hidePassword" } else { "showPassword" };
-    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(EYE_ICON, EYE_ICON)), icon, t.icon, t.accent);
     button.on_hover_text(name);
 }
 

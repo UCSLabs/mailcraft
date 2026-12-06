@@ -160,8 +160,11 @@ fn link_line(app: &mut MailApp, ui: &mut Ui, rect: Rect, link: Link) {
         _ => t.text_disabled,
     };
     ui.painter().text(at.left_center(), Align2::LEFT_CENTER, &text, font, color);
-    if live && resp.hovered() {
-        ui.painter().line_segment([pos2(at.min.x, at.max.y + 1.0), pos2(at.max.x, at.max.y + 1.0)], Stroke::new(1.0, color));
+    // (Its underline fades in and out under the pointer, #1183.)
+    let lit = if live { crate::motion::hovered(ui, &resp) } else { 0.0 };
+    if lit > 0.0 {
+        let line = crate::motion::mix(egui::Color32::TRANSPARENT, color, lit);
+        ui.painter().line_segment([pos2(at.min.x, at.max.y + 1.0), pos2(at.max.x, at.max.y + 1.0)], Stroke::new(1.0, line));
     }
     if resp.clicked() {
         let _ = app.run("ui.moreResultsOnServer", serde_json::json!({}));
@@ -184,8 +187,14 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - 1.0)), 0.0, band);
         app.hit.add("serverResultShade", index as u64, body);
     }
-    for fill in [layers.selection, layers.hover].into_iter().flatten() {
+    if let Some(fill) = layers.selection {
         p.rect_filled(body, 0.0, fill);
+    }
+    // The pointer's shade fades in and out, as on the list's own rows (#1183).
+    let pointer = crate::motion::hovered(ui, &resp);
+    if !selected && pointer > 0.0 {
+        let shade_color = t.list_row_layers(shade, false, None, true).hover.unwrap_or(t.hover_subtle);
+        p.rect_filled(body, 0.0, crate::motion::mix(egui::Color32::TRANSPARENT, shade_color, pointer));
     }
     let under = layers.under();
     let unread = !m.read;

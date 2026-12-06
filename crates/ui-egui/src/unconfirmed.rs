@@ -294,6 +294,8 @@ impl MailApp {
 /// connect to, with the button that confirms.
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     if !app.unconfirmed {
+        // (Followed while it is away too: put up later, it fades in.)
+        crate::updates::bar_shown(ui, "unconfirmed_servers", false);
         return;
     }
     let servers: String = app.account_servers().join("; ");

@@ -15,9 +15,10 @@ use mailcraft_engine::{CalView, Filter, Module, Pane, PeopleSort, SortBy, TaskFi
 use mailcraft_model::{Account, Folder, FolderKind, Id, Importance};
 use serde_json::{Value, json};
 
+use crate::nav::marks;
 use crate::theme::{Tokens, medium, paint_clipped, regular, semibold};
 use crate::widgets::{self, CONTENT_H, LABEL_H, bg, big_frame, command_tooltip, group, mi, mi_check, shortcut_text, small_frame, stack};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, motion};
 
 mod fit;
 use fit::{Cell, Stage};
@@ -2180,9 +2181,7 @@ pub(crate) fn color_menu(ui: &mut Ui, app: &mut MailApp) {
             let chosen = now.as_ref().is_some_and(|n| n.as_deref() == Some(hex));
             let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click());
             ui.painter().rect_filled(r, 2.0, c);
-            if chosen || resp.hovered() {
-                ui.painter().rect_stroke(r.expand(1.5), 2.0, egui::Stroke::new(1.5, ui.visuals().text_color()), egui::StrokeKind::Outside);
-            }
+            swatch_ring(ui, r, &resp, chosen);
             if resp.on_hover_text(tl!(name)).clicked() && enabled {
                 let _ = app.run("format.color", json!({"value": hex}));
                 ui.close();
@@ -2228,9 +2227,7 @@ pub(crate) fn highlight_menu(ui: &mut Ui, app: &mut MailApp) {
             let chosen = now.as_ref().is_some_and(|n| n.as_deref() == Some(hex));
             let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click());
             ui.painter().rect_filled(r, 2.0, c);
-            if chosen || resp.hovered() {
-                ui.painter().rect_stroke(r.expand(1.5), 2.0, egui::Stroke::new(1.5, ui.visuals().text_color()), egui::StrokeKind::Outside);
-            }
+            swatch_ring(ui, r, &resp, chosen);
             app.hit.add("highlightSwatch", hit_id(hex), r);
             if resp.on_hover_text(tl!(name)).clicked() && enabled {
                 let _ = app.run("format.highlight", json!({"value": hex}));
@@ -2238,6 +2235,16 @@ pub(crate) fn highlight_menu(ui: &mut Ui, app: &mut MailApp) {
             }
         }
     });
+}
+
+/// The ring round a colour's swatch `r`: always round the one `chosen`, and fading in round the
+/// one under the pointer.
+fn swatch_ring(ui: &Ui, r: Rect, resp: &egui::Response, chosen: bool) {
+    let on = if chosen { 1.0 } else { motion::hovered(ui, resp) };
+    if on > 0.0 {
+        let ink = motion::mix(egui::Color32::TRANSPARENT, ui.visuals().text_color(), on);
+        ui.painter().rect_stroke(r.expand(1.5), 2.0, egui::Stroke::new(1.5, ink), egui::StrokeKind::Outside);
+    }
 }
 
 /// A control that runs a command, as an entry of a menu: its name on one line, its key, a mark
@@ -2839,7 +2846,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let tab = describe(app);
-    band(app, ui, &tab, egui::Id::unique("ribbon"), 0);
+    // (Its commands come in when another tab, or another module's, is in front.)
+    let key = egui::Id::unique((app.session.view.module, app.ui.tab.as_str()));
+    band(app, ui, &tab, egui::Id::unique("ribbon"), 0, key);
 }
 
 pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64, message: mailcraft_model::Id) -> bool {
@@ -2850,7 +2859,7 @@ pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64
         let _ = app.run("ui.showAttachmentMessage", no());
         return true;
     }
-    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)), 0);
+    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)), 0, egui::Id::unique("Attachments"));
     true
 }
 
@@ -2876,7 +2885,7 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     }
     described.groups.retain(|group| !group.items.is_empty());
     // Leave the same gutter at both edges of the composer window.
-    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8);
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8, egui::Id::unique(*tab));
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
@@ -2889,6 +2898,10 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
         .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left: 3, right: 10, top: 0, bottom: 0 }))
         .show(ui, |ui| {
+            // The underline of the tab in view glides to the tab chosen: measured from the strip's
+            // own corner, and painted once the tabs are laid out.
+            let origin = ui.max_rect().min;
+            let mut underline = None;
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 for tab in tabs {
@@ -2906,16 +2919,14 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                     if filled {
                         // Under the pointer a step away from its words, so they keep their contrast.
                         let shade = Tokens::away_from(t.on_accent);
-                        let fill = if resp.is_pointer_button_down_on() {
-                            t.accent.lerp_to_gamma(shade, 0.2)
-                        } else if resp.hovered() {
-                            t.accent.lerp_to_gamma(shade, 0.12)
-                        } else {
-                            t.accent
-                        };
+                        let fill = motion::fill(ui, &resp, t.accent, t.accent.lerp_to_gamma(shade, 0.12), t.accent.lerp_to_gamma(shade, 0.2));
                         ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), f32::from(t.control_radius), fill);
-                    } else if resp.hovered() && !active {
-                        ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), f32::from(t.control_radius).min(4.0), t.hover);
+                    } else {
+                        // (Followed on the tab in view too, so it is where it ends when that changes.)
+                        let lift = motion::mix(egui::Color32::TRANSPARENT, t.hover, motion::hovered(ui, &resp));
+                        if !active && lift != egui::Color32::TRANSPARENT {
+                            ui.painter().rect_filled(r.shrink2(vec2(2.0, 4.0)), f32::from(t.control_radius).min(4.0), lift);
+                        }
                     }
                     // The tab that came up for the message being written stands out.
                     let color = if filled {
@@ -2928,8 +2939,7 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, shown, if active || filled { semibold(size) } else { regular(size) }, color);
                     if active {
                         // The tab in view: its name in the heavier weight, underlined in the accent.
-                        let u = Rect::from_min_size(pos2(r.center().x - text_w / 2.0, r.min.y + 25.0), vec2(text_w, 2.0));
-                        ui.painter().rect_filled(u, 1.0, t.accent_text);
+                        underline = Some((*tab, Rect::from_min_size(pos2(r.center().x - text_w / 2.0, r.min.y + 25.0), vec2(text_w, 2.0))));
                     }
                     if resp.clicked() {
                         clicked = Some((*tab, false));
@@ -2956,12 +2966,17 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                     });
                 }
             });
+            if let Some((tab, u)) = underline {
+                let u = marks::follow(ui, id.with("underline"), tab, origin, u);
+                ui.painter().rect_filled(u, 1.0, t.accent_text);
+            }
         });
     clicked
 }
 
-/// The commands of `tab` under the row of tabs, in the layout chosen; `id` names its panel.
-fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8) {
+/// The commands of `tab` under the row of tabs, in the layout chosen; `id` names its panel. They
+/// fade in when `key` (the tab they are) changes.
+fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8, key: egui::Id) {
     let t = Tokens::get(ui.ctx());
     let mode = app.ui.ribbon_mode;
     let sizes = Sizes::of(&t);
@@ -2988,6 +3003,9 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
             let line = t.ribbon_edge;
             ui.painter().rect(sheet, t.sheet_radius, t.ribbon, line, egui::StrokeKind::Inside);
             app.hit.add("ribbonBand", 0, sheet);
+            // The sheet stays; the commands on it come in, where they are, when the tab changes.
+            let opacity = ui.opacity();
+            marks::fade_in(ui, id.with("commands"), key);
             match mode {
                 Mode::Classic => {
                     egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
@@ -3003,6 +3021,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
                     ui.allocate_rect(area, Sense::hover());
                 }
             }
+            ui.set_opacity(opacity);
             // The layout button, at the right end of the sheet (at its foot in the classic layout).
             let side = MODE_W - 4.0;
             let centre = match mode {
@@ -3036,6 +3055,9 @@ mod fit_tests;
 
 #[cfg(test)]
 mod move_menu_tests;
+
+#[cfg(test)]
+mod motion_tests;
 
 #[cfg(test)]
 mod plain_tests;
