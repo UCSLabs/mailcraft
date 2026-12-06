@@ -1498,6 +1498,18 @@ msgstr "לאחר אישור, אישור בסימן שאלה או דחייה של
 msgid "Agenda"
 msgstr "סדר יום"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "יישור לשמאל"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "יישור לימין"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3453,6 +3465,12 @@ msgstr "עותק: {names}"
 #, fuzzy
 msgid "Celebrate"
 msgstr "חגיגה"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "מרכוז"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
