@@ -430,6 +430,10 @@ pub struct EventsDownload {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the server lists the calendar under — a public folder download says so, so a
+    /// calendar made from one is known as public from its first moment (#1270 review).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The stretch that was asked for (Unix seconds, UTC): from `from` up to, not including, `to`.
     pub from: Timestamp,
     pub to: Timestamp,

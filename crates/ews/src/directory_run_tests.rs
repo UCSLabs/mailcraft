@@ -665,3 +665,31 @@ fn contact_changes_go_up_and_a_change_without_a_version_never_reaches_the_server
     assert_eq!(outcomes[2].remote, "", "a deleted contact has no id left");
     assert!(exchange.updates.lock().unwrap().is_empty(), "a change without a version never reaches the server");
 }
+
+#[test]
+fn the_own_books_leave_the_picked_public_books_their_half() {
+    // (A run that reads picked public books keeps half its room for them: the account's own
+    // books read up to it, no further (#1270 review).)
+    let mut room = ContactsRoom::new(1);
+    let small = RemoteContact { id: "c-1".into(), ..Default::default() };
+    let mut kept = 0usize;
+    while room.spend(&small, true) {
+        kept = kept.saturating_add(1);
+    }
+    assert_eq!(kept, MAX_CONTACTS_RUN / 2);
+    assert!(!room.spent());
+    // (The kept half is the public books' to use.)
+    assert!(room.spend(&small, false));
+    // (Without picks nothing is kept back.)
+    let mut plain = ContactsRoom::new(0);
+    assert!(plain.spend(&small, true));
+}
+
+#[test]
+fn each_picked_book_gets_its_share_of_the_room() {
+    let room = ContactsRoom::new(2);
+    assert_eq!(room.share(2), (MAX_CONTACTS_RUN / 2, MAX_CONTACT_BYTES_RUN / 2));
+    assert_eq!(room.share(1), (MAX_CONTACTS_RUN, MAX_CONTACT_BYTES_RUN));
+    // (One book of zero books left still gets what stands, not nothing.)
+    assert_eq!(room.share(0), (MAX_CONTACTS_RUN, MAX_CONTACT_BYTES_RUN));
+}

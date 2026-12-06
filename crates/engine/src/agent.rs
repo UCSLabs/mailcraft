@@ -118,6 +118,10 @@ impl Access {
 }
 
 const SAFE: &[&str] = &[
+    // The names of the calendars and address books in the public folders (#1263), listed at the
+    // account's next Send/Receive with the owner's sign-in, and what that listing found.
+    "publicFolders.list",
+    "publicFolders.listed",
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
     "search.openServerResult",
     // File: content goes in and out as `data`; a path is refused separately.
@@ -580,6 +584,10 @@ const ACCOUNTS: &[&str] = &[
     "calendar.subscribe",
     "calendar.unsubscribe",
     "calendar.subscriptionSettings",
+    // A calendar or an address book of the organisation's public folders (#1263): read with the
+    // owner's sign-in, and removing one removes what is kept of it here.
+    "publicFolders.open",
+    "publicFolders.close",
     // A shared mailbox's calendar listed twice (#70): hiding the copy removes it and its events
     // from this computer.
     "calendar.hideListedCopy",
@@ -3685,6 +3693,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // Every one, in full: the owner is never asked about what they can't read.
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
             }
+        }
+        "publicFolders.open" => format!(
+            "show {} among the public folders (read with that account's sign-in at each Send/Receive, read-only)",
+            crate::cmd::public_folders::described(s, "publicFolders.open", params)
+        ),
+        "publicFolders.close" => {
+            format!(
+                "stop showing {} among the public folders, and remove it from this computer",
+                crate::cmd::public_folders::described(s, "publicFolders.close", params)
+            )
         }
         "calendar.openShared" => {
             format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", clip(st("address"), 80))

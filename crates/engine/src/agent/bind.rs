@@ -124,6 +124,10 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
+        // A calendar or an address book of the public folders (#1263): read with the owner's
+        // sign-in, and removing one removes what is kept of it here.
+        | "publicFolders.open"
+        | "publicFolders.close"
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"
@@ -239,6 +243,17 @@ pub struct Shown {
     /// keyed for this question alone. A key removed or replaced since the question changes it
     /// without changing the message, and the yes is then for another send (CodeRabbit on #1116).
     encryption: u64,
+    /// The account and public folder a `publicFolders` command resolves to when the question is
+    /// asked (#1263 review): two accounts can carry the same folder id, and a command run while
+    /// the question is up can move which account the params resolve to — the yes must reach the
+    /// one target the owner was shown, and no other account's copy of it. The whole folder, not
+    /// just its id: a listing that renames it or changes its kind behind the question is another
+    /// folder than the one shown, however the displayed text reads (#1270 review).
+    public: Option<(Id, mailcraft_model::PublicFolder)>,
+    /// Which Exchange server and sign-in that account had when the question was asked (#1270
+    /// review): another server's listing can hold a folder with the same id, name and kind, and
+    /// a yes given over the old server must not approve the new server's folder.
+    public_server: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -351,6 +366,10 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
+        let public = matches!(id, "publicFolders.open" | "publicFolders.close")
+            .then(|| crate::cmd::public_folders::target(s, id, params))
+            .flatten();
+        let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -364,6 +383,8 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            public,
+            public_server,
         })
     }
 
@@ -390,6 +411,19 @@ impl Shown {
                 return changed();
             }
             return Ok(Reach::All);
+        }
+        if let Some((account, folder)) = &self.public {
+            // (The very account and folder the question showed: a copy of the same id under
+            // another account is another target, a renamed or re-kinded one is another folder,
+            // and one that is gone is none.)
+            if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f != *folder) {
+                return changed();
+            }
+            // (And on the server the question was asked of: a new listing from another one can
+            // carry the same id, name and kind, and the folder behind it is nobody's (#1270 review).)
+            if s.mailbox.account(*account).and_then(crate::cmd::public_folders::server_of) != self.public_server {
+                return changed();
+            }
         }
         // A folder's messages are bound by the folder and the messages themselves, below: the
         // command reads nothing else of the window but the folder in view.

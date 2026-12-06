@@ -1,0 +1,615 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The public folders' part of a directory run (#1263): what is listed, what is read, and that
+//! nothing of them is asked for unless the owner picked or asked, and nothing is written.
+
+use std::future::{Future, ready};
+use std::sync::Mutex;
+
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
+use mailcraft_model::{PublicFolder, PublicFolderKind, Rights};
+
+use super::*;
+use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
+use crate::standin::{StandIn, error_message, response};
+
+/// The account's own mailbox is the stand-in's; the public folders are answered here: a folder
+/// Team (mail) holding the calendar Holidays and the folder Archive, which the owner may not look
+/// into, and the address book Phone list at the top.
+struct PublicServer {
+    standin: StandIn,
+    /// Every request's body, in order.
+    asked: Mutex<Vec<String>>,
+    /// Answer `FindFolder` below any folder with one more folder, without end (a hostile server).
+    endless: bool,
+    /// Answer `FindFolder` with full pages of two hundred folders that each hold more (a wide tree).
+    wide: bool,
+    /// Answer the root's first `FindFolder` page with entries that aren't folders at all, and the
+    /// pages after it with one real calendar folder.
+    junk_pages: bool,
+    /// Answer every `FindFolder` with a full page of entries without a folder id that says it goes
+    /// on, without end: nothing to look at and no last page.
+    junk_forever: bool,
+    /// Answer the public folders' root with one last page whose only entry carries no folder id:
+    /// a walk that ends on entries it couldn't read.
+    junk_last: bool,
+    /// Answer the account's own calendar root with 100 calendars, leaving no place in the list.
+    full: bool,
+    /// Answer the public folders with one chain of folders down to the last level, where the
+    /// folder is a leaf calendar.
+    deep_whole: bool,
+    /// Answer the public folders' root with 301 calendar folders over two pages.
+    cap_full: bool,
+    /// Answer the picked books pf-big (600 contacts), pf-small (two) and pf-m-* (none).
+    shares: bool,
+}
+
+impl PublicServer {
+    fn new() -> Self {
+        Self {
+            standin: StandIn::new(),
+            asked: Mutex::new(Vec::new()),
+            endless: false,
+            wide: false,
+            junk_pages: false,
+            junk_forever: false,
+            junk_last: false,
+            full: false,
+            deep_whole: false,
+            cap_full: false,
+            shares: false,
+        }
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+}
+
+fn folder(id: &str, name: &str, class: &str, children: u32) -> String {
+    format!(
+        "<t:Folder><t:FolderId Id=\"{id}\" ChangeKey=\"AQ==\"/><t:DisplayName>{name}</t:DisplayName><t:ChildFolderCount>{children}</t:ChildFolderCount>\
+         <t:FolderClass>{class}</t:FolderClass></t:Folder>"
+    )
+}
+
+/// A `FindFolder` answer with a given view size and last-page flag.
+fn folders_raw(xml: &str, total: u32, last: bool) -> String {
+    response(
+        "FindFolder",
+        &format!(
+            "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+             </m:FindFolderResponseMessage>"
+        ),
+    )
+}
+
+fn folders(xml: &str) -> String {
+    folders_raw(xml, 1, true)
+}
+
+/// A `FindItem` answer with a given item count and last-page flag.
+fn items_raw(xml: &str, total: u32, last: bool) -> String {
+    response(
+        "FindItem",
+        &format!(
+            "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Items>{xml}</t:Items></m:RootFolder>\
+             </m:FindItemResponseMessage>"
+        ),
+    )
+}
+
+/// A `GetItem` answer with these contacts: one message each, as a batch answers.
+fn contacts_whole(contacts: &[String]) -> String {
+    response(
+        "GetItem",
+        &contacts
+            .iter()
+            .map(|contact| {
+                format!(
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{contact}</m:Items></m:GetItemResponseMessage>"
+                )
+            })
+            .collect::<String>(),
+    )
+}
+
+fn items(xml: &str) -> String {
+    response(
+        "FindItem",
+        &format!(
+            "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"1\" IncludesLastItemInRange=\"true\"><t:Items>{xml}</t:Items></m:RootFolder>\
+             </m:FindItemResponseMessage>"
+        ),
+    )
+}
+
+fn refused(operation: &str, code: &str) -> String {
+    response(operation, &error_message(operation, code))
+}
+
+/// The answer's message that brings the calendar's one event whole.
+fn event_whole() -> String {
+    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Subject>Summer break</t:Subject>\
+     <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+     <t:UID>uid-1</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>"
+        .into()
+}
+
+impl HttpExchange for PublicServer {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(body.clone());
+        let find_folder = body.contains("<m:FindFolder");
+        let find_item = body.contains("<m:FindItem");
+        let answer = if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+            let n = self.asked().len();
+            Some(folders(&folder(&format!("pf-{n}"), &format!("Level {n}"), "IPF.Appointment", 1)))
+        } else if find_folder && self.wide && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+            // (Full pages of two hundred folders, each holding another, on every page, without end.)
+            let n = self.asked().len();
+            let many: String = (0..200).map(|i| folder(&format!("pf-{n}-{i}"), &format!("Cal {n}-{i}"), "IPF.Appointment", 1)).collect();
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"999999\" IncludesLastItemInRange=\"false\"><t:Folders>{many}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
+        } else if find_folder && self.junk_forever && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+            let junk = "<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>".repeat(200);
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"999999\" IncludesLastItemInRange=\"false\"><t:Folders>{junk}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
+        } else if find_folder && self.full && body.contains("msgfolderroot") {
+            // (The mailbox holds 100 calendars: the list is full before the public one is asked
+            // for, and the deep search of the mailbox finds them all at once.)
+            let many: String = (0..100).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 100, true))
+        } else if find_folder && self.cap_full && body.contains("publicfoldersroot") {
+            // (301 calendar folders over two pages: one more than a listing keeps.)
+            let off: u32 = body
+                .split("Offset=\"")
+                .nth(1)
+                .and_then(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
+                .unwrap_or(0);
+            let (n, last) = if off == 0 { (200u32, false) } else { (101u32, true) };
+            let many: String = (0..n).map(|i| folder(&format!("pf-cap-{}", off + i), &format!("Cal {}", off + i), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 301, last))
+        } else if find_folder && self.deep_whole && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-w-")) {
+            // (One chain down to the last level, where the folder is a calendar without children.)
+            if body.contains("publicfoldersroot") {
+                Some(folders(&folder("pf-w-1", "One", "IPF.Note", 1)))
+            } else {
+                let n: usize = body
+                    .split("Id=\"pf-w-")
+                    .nth(1)
+                    .and_then(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
+                    .unwrap_or(99);
+                if n >= 7 {
+                    Some(folders(&folder("pf-deep-cal", "Deep calendar", "IPF.Appointment", 0)))
+                } else {
+                    Some(folders(&folder(&format!("pf-w-{}", n + 1), &format!("Level {}", n + 1), "IPF.Note", 1)))
+                }
+            }
+        } else if find_folder && self.junk_pages && body.contains("publicfoldersroot") && body.contains("Offset=\"0\"") {
+            // (The first page lists three entries that carry no folder id at all — nothing here can
+            // be read, yet they are a page, and the walk must step over them.)
+            let junk = "<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>".repeat(3);
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"99\" IncludesLastItemInRange=\"false\"><t:Folders>{junk}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
+        } else if find_folder && self.junk_last && body.contains("publicfoldersroot") {
+            // (The only page is the last, and its single entry carries no folder id: the walk
+            // ends having read nothing it could keep.)
+            Some(folders_raw("<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>", 1, true))
+        } else if find_folder && body.contains("publicfoldersroot") {
+            Some(folders(&(folder("pf-team", "Team", "IPF.Note", 2) + &folder("pf-phones", "Phone list", "IPF.Contact", 0))))
+        } else if find_folder && body.contains("Id=\"pf-team\"") {
+            Some(folders(&(folder("pf-holidays", "Holidays", "IPF.Appointment", 0) + &folder("pf-archive", "Archive", "IPF.Note", 1))))
+        } else if find_folder && body.contains("Id=\"pf-archive\"") {
+            Some(refused("FindFolder", "ErrorAccessDenied"))
+        } else if find_item && !body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+            // (A list says only which items there are; each comes whole with `GetItem` below.)
+            Some(items("<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/></t:CalendarItem>"))
+        } else if find_item && body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+            Some(items(
+                "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                 <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
+            ))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"s-gone\"") {
+            // (The batch reads the listed event and asks the known series by name: the server has
+            // it no longer and says so.)
+            Some(response("GetItem", &(event_whole() + &error_message("GetItem", "ErrorItemNotFound"))))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
+            Some(response("GetItem", &event_whole()))
+        } else if find_item && self.shares && body.contains("Id=\"pf-big\"") {
+            // (A book fuller than one share of the run's room — six hundred contacts.)
+            let many: String = (0..600).map(|i| format!("<t:Contact><t:ItemId Id=\"c-b-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&many, 600, true))
+        } else if find_item && self.shares && body.contains("Id=\"pf-small\"") {
+            Some(items_raw(
+                "<t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"AQ==\"/></t:Contact><t:Contact><t:ItemId Id=\"c-s-2\" ChangeKey=\"AQ==\"/></t:Contact>",
+                2,
+                true,
+            ))
+        } else if find_item && self.shares && body.contains("Id=\"pf-m-") {
+            Some(items_raw("", 0, true))
+        } else if body.contains("<m:GetItem") && self.shares && body.contains("Id=\"c-b-") {
+            // (Each batch's contacts, echoed whole: the room, not the server, decides how many.)
+            let ids: Vec<String> =
+                body.split("Id=\"c-b-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-b-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.shares && body.contains("Id=\"c-s-") {
+            Some(contacts_whole(&[
+                "<t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Ada Small</t:DisplayName></t:Contact>".to_owned(),
+                "<t:Contact><t:ItemId Id=\"c-s-2\" ChangeKey=\"AQ==\"/><t:DisplayName>Bo Small</t:DisplayName></t:Contact>".to_owned(),
+            ]))
+        } else if find_item && body.contains("Id=\"pf-phones\"") {
+            Some(items("<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/></t:Contact>"))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"c-1\"") {
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk</t:DisplayName>\
+                 <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk@example.org</t:Entry></t:EmailAddresses></t:Contact></m:Items>\
+                 </m:GetItemResponseMessage>",
+            ))
+        } else if find_item && body.contains("Id=\"pf-junk\"") {
+            // (One contact with an id and one entry the client can't ask for by anything.)
+            Some(items(
+                "<t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"AQ==\"/></t:Contact><t:Contact><t:DisplayName>Kept apart</t:DisplayName></t:Contact>",
+            ))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"c-2\"") {
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk two</t:DisplayName>\
+                 <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk2@example.org</t:Entry></t:EmailAddresses></t:Contact></m:Items>\
+                 </m:GetItemResponseMessage>",
+            ))
+        } else if find_item && body.contains("Id=\"pf-gone\"") {
+            Some(refused("FindItem", "ErrorFolderNotFound"))
+        } else {
+            None
+        };
+        let answered = match answer {
+            Some(body) => Ok(HttpResponse::new(200, body.into_bytes())),
+            None => crate::standin::block_on(self.standin.exchange(request)).unwrap_or(Err(TransportError::Other)),
+        };
+        ready(answered)
+    }
+}
+
+fn request() -> EwsDirectoryRequest {
+    EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        contacts: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    }
+}
+
+fn run(server: &PublicServer, request: &EwsDirectoryRequest) -> EwsDirectoryResult {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    crate::standin::block_on(crate::sync_directory(&client, server, request, &cancel, &mut |_| true)).unwrap()
+}
+
+fn picked(id: &str, name: &str, kind: PublicFolderKind) -> PublicFolder {
+    PublicFolder { id: id.into(), name: name.into(), kind }
+}
+
+/// Nothing that makes, changes, deletes, moves or sends anything was asked.
+fn nothing_written(server: &PublicServer) {
+    for body in server.asked() {
+        for write in [
+            "CreateItem",
+            "UpdateItem",
+            "DeleteItem",
+            "MoveItem",
+            "CopyItem",
+            "SendItem",
+            "CreateFolder",
+            "UpdateFolder",
+            "DeleteFolder",
+            "EmptyFolder",
+        ] {
+            assert!(!body.contains(&format!("<m:{write}")), "{write} was asked");
+        }
+    }
+    assert!(server.standin.state().writes.is_empty());
+}
+
+#[test]
+fn the_public_folders_calendars_and_address_books_are_listed_with_the_folders_they_lie_in() {
+    let server = PublicServer::new();
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    assert!(result.public_browsed);
+    let listing = result.public_listing.unwrap();
+    let seen: Vec<(&str, &str, PublicFolderKind)> = listing.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.kind)).collect();
+    // (The mail folders are walked through and not listed; the one the owner may not look into
+    // is passed over without a word.)
+    assert_eq!(seen, vec![("pf-phones", "Phone list", PublicFolderKind::Contacts), ("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)]);
+    // The listing asks one level at a time, and never in another mailbox.
+    let public: Vec<String> = server.asked().into_iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).collect();
+    assert!(public.iter().all(|b| b.contains("Traversal=\"Shallow\"") && !b.contains("<t:Mailbox>")), "{public:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn nothing_of_the_public_folders_is_asked_for_unless_the_owner_picked_one_or_asked_for_the_list() {
+    let server = PublicServer::new();
+    let result = run(&server, &request());
+    assert!(!result.public_browsed && result.public_listing.is_none());
+    assert!(server.asked().iter().all(|b| !b.contains("publicfoldersroot") && !b.contains("Id=\"pf-")));
+}
+
+#[test]
+fn a_public_calendar_and_address_book_picked_are_read_beside_the_accounts_own_and_read_only() {
+    let server = PublicServer::new();
+    let public =
+        vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar), picked("pf-phones", "Phone list", PublicFolderKind::Contacts)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let calendars = result.calendars.unwrap();
+    let holidays = calendars.calendars.iter().find(|c| c.id == "pf-holidays").unwrap();
+    assert_eq!(
+        (holidays.name.as_str(), holidays.group.as_str(), holidays.rights, holidays.main),
+        ("Team / Holidays", "Public Folders", Rights::Read, false)
+    );
+    assert!(calendars.calendars.iter().any(|c| c.main), "the account's own calendar is listed with it");
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert_eq!(events.account, 1);
+    assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-phones")).unwrap();
+    let folder = book.folder.as_ref().unwrap();
+    assert_eq!((folder.name.as_str(), &folder.owner, folder.writable), ("Phone list", &FolderOwner::Public, false), "read-only, and told as public");
+    let desk = book.contacts.iter().find(|c| c.display_name == "Front desk").unwrap();
+    assert_eq!(desk.display_name, "Front desk");
+    assert!(book.complete);
+    assert!(
+        result.contacts.iter().any(|d| !d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public)),
+        "the account's own contacts come beside it"
+    );
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_folder_that_cant_be_read_says_so_and_takes_nothing_away() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-gone", "Old calendar", PublicFolderKind::Calendar), picked("pf-gone", "Old book", PublicFolderKind::Contacts)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    assert_eq!(result.errors.len(), 2, "{:?}", result.errors);
+    // The calendar is still listed (so it isn't removed) and has no download (so none of its
+    // events are); the contacts are no longer all there are (so none are removed).
+    assert!(result.calendars.unwrap().calendars.iter().any(|c| c.id == "pf-gone"));
+    assert!(!result.events.iter().any(|d| d.calendar == "pf-gone"));
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-gone")).expect("the book that couldn't be read is told");
+    assert!(!book.complete && book.contacts.is_empty(), "an empty list that isn't complete takes nothing away");
+}
+
+#[test]
+fn a_public_folder_tree_without_end_is_walked_only_so_far() {
+    let server = PublicServer { endless: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    assert!(listing.len() <= MAX_DEPTH, "{}", listing.len());
+    // (The last level held folders with children the depth cap won't reach: the listing says it
+    // isn't the whole tree (#1365 review).)
+    assert!(result.public_partial);
+    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
+    assert!(public <= MAX_DEPTH, "{public} requests");
+}
+
+#[test]
+fn a_folder_class_is_a_calendar_or_an_address_book_only_by_its_whole_name_or_a_kind_of_it() {
+    assert_eq!(kind_of("IPF.Appointment"), Some(PublicFolderKind::Calendar));
+    assert_eq!(kind_of(" ipf.appointment.Birthday "), Some(PublicFolderKind::Calendar));
+    assert_eq!(kind_of("IPF.Contact"), Some(PublicFolderKind::Contacts));
+    assert_eq!(kind_of("IPF.Contactish"), None);
+    assert_eq!(kind_of("IPF.Note"), None);
+    assert_eq!(kind_of("IPF.Task"), None);
+    assert_eq!(kind_of(""), None);
+    assert_eq!(kind_of("IPF.Appointmentäöü"), None);
+}
+
+#[test]
+fn a_public_folders_name_is_one_line_and_capped() {
+    assert_eq!(path_name("", "  Holidays\r\n"), "Holidays");
+    assert_eq!(path_name("Team", "Holi\u{0}days"), "Team / Holi days");
+    assert_eq!(path_name("Team", ""), "Team / Public folder");
+    let long = path_name(&"ä".repeat(500), "x");
+    assert_eq!(long.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
+    // (A path that fills the cap gives way before the folder's own name: siblings in deep,
+    // long-winded folders stay apart — the owner picks their calendars by these labels
+    // (#1365 review).)
+    let deep = "ä".repeat(300);
+    let holidays = path_name(&deep, "Holidays");
+    let on_call = path_name(&deep, "On call");
+    assert!(holidays.ends_with("Holidays") && on_call.ends_with("On call"), "{holidays}\n{on_call}");
+    assert_eq!(holidays.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
+}
+
+#[test]
+fn a_known_public_series_the_listing_no_longer_holds_is_asked_about_and_said_gone() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let request = EwsDirectoryRequest {
+        public,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-gone".into()] }],
+        ..request()
+    };
+    let result = run(&server, &request);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
+    assert!(events.gone.iter().any(|id| id == "s-gone"), "asked about by id and not there: {events:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_contact_entry_with_no_id_keeps_the_book_from_saying_everything_is_there() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-junk", "Odd book", PublicFolderKind::Contacts)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-junk")).expect("the odd book is told");
+    assert_eq!(book.contacts.iter().filter(|c| c.display_name == "Front desk two").count(), 1);
+    assert!(!book.complete, "an entry nobody can ask for is in nobody's list: none of the book may be taken for gone");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_wide_public_tree_spends_the_folder_budget_rather_than_the_request_cap() {
+    let server = PublicServer { wide: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    assert!(result.public_listing.unwrap().len() <= mailcraft_model::MAX_PUBLIC_LISTING);
+    // (The walk was cut where its budget ran out: folders stayed unlooked at, and the listing
+    // says so instead of passing as the whole tree (#1365 review).)
+    assert!(result.public_partial);
+    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
+    // (Pages of two hundred folders spend the budget of folders to look at after ten of them; the
+    // walk ends there, rather than asking once more for every folder it had queued, up to the cap.)
+    assert!(public <= MAX_LOOKED_AT / PAGE as usize + 2, "{public} requests");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_page_of_entries_that_are_no_folders_still_moves_the_listing_on() {
+    let server = PublicServer { junk_pages: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (The first page was all entries without a folder id; the walk stepped over it instead of
+    // stopping, so what the pages after it hold is still found.)
+    assert!(listing.iter().any(|f| f.id == "pf-holidays"), "{listing:?}");
+    // (A page carried entries it couldn't read as folders: the listing says it didn't see the
+    // whole tree, instead of promising one it only half saw (#1270 review).)
+    assert!(result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_walk_that_ends_on_unreadable_entries_doesnt_report_an_empty_tree() {
+    let server = PublicServer { junk_last: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (The one page was the last and its entry couldn't be read as a folder: an empty listing
+    // with no notice would read as a public-folder tree with nothing in it, when the entry may
+    // have been a folder the owner can see (#1270 review).)
+    assert!(listing.is_empty(), "{listing:?}");
+    assert!(result.public_partial, "the listing says it didn't see the whole tree");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_server_of_unreadable_pages_without_end_is_asked_only_to_the_request_cap() {
+    let server = PublicServer { junk_forever: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    assert!(result.public_listing.unwrap().is_empty());
+    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
+    // (The pages move by their listed count without ever giving something to look at: only the
+    // request cap, checked before each page, ends that.)
+    assert!(public <= MAX_REQUESTS, "{public} requests");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_calendar_is_read_for_its_own_stretch_and_the_accounts_for_the_one_on_screen() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let (public_from, public_to) = (1_786_000_000, 1_826_000_000);
+    let result = run(&server, &EwsDirectoryRequest { public, public_from, public_to, from: 1_794_000_000, to: 1_796_000_000, ..request() });
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert_eq!((events.from, events.to), (public_from, public_to));
+    let views: Vec<String> = server.asked().into_iter().filter(|body| body.contains("CalendarView")).collect();
+    let start = |at: i64| format!("StartDate=\"{}\"", mailcraft_time::format_iso_utc(at));
+    assert!(views.iter().any(|body| body.contains("pf-holidays") && body.contains(&start(public_from))), "{views:?}");
+    assert!(
+        views.iter().filter(|body| !body.contains("pf-holidays")).all(|body| body.contains(&start(1_794_000_000))),
+        "the account's own calendar is read for the stretch on screen: {views:?}"
+    );
+    nothing_written(&server);
+}
+
+#[test]
+fn a_tree_that_ends_in_leaf_folders_at_the_last_level_stays_whole() {
+    let server = PublicServer { deep_whole: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    assert!(listing.iter().any(|f| f.id == "pf-deep-cal"), "{listing:?}");
+    // (The last level held only known leaves: nothing waited below the depth cap.)
+    assert!(!result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
+    let server = PublicServer { cap_full: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (301 calendars in the tree, 300 in a listing: the one left out is not taken for absence,
+    // the listing says it was cut (#1365 review).)
+    assert_eq!(listing.len(), mailcraft_model::MAX_PUBLIC_LISTING);
+    assert!(result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_calendar_left_out_at_the_calendar_cap_is_said() {
+    let server = PublicServer { full: true, ..PublicServer::new() };
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let list = result.calendars.unwrap();
+    // (The account's own calendars fill the list: the picked public one waits — and the owner
+    // hears why, as a failed read is told (#1365 review).)
+    assert!(list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS, "{}", list.calendars.len());
+    assert!(!list.calendars.iter().any(|c| c.id == "pf-holidays"));
+    assert!(!list.complete);
+    assert!(result.errors.iter().any(|e| e.contains("as many calendars as one run reads")), "{:?}", result.errors);
+    nothing_written(&server);
+}
+
+#[test]
+fn the_picked_public_books_share_the_run_s_contact_room() {
+    let server = PublicServer { shares: true, ..PublicServer::new() };
+    let mut request = request();
+    let mut picks = vec![picked("pf-big", "Big book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    picks.extend((0..18).map(|i| picked(&format!("pf-m-{i}"), &format!("Middle {i}"), PublicFolderKind::Contacts)));
+    request.public = picks;
+    let result = run(&server, &request);
+    let big = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-big")).expect("the big book is told");
+    let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the later pick is told");
+    // (The big one takes its share — a twentieth of the run's ten thousand, less what the
+    // account's own books read first — and no more; the later pick still gets all of its
+    // contacts (#1270 review).)
+    assert!((400..=500).contains(&big.contacts.len()), "{}", big.contacts.len());
+    assert!(!big.complete, "the book its share ran out in is not whole");
+    assert_eq!(small.contacts.len(), 2);
+    assert!(small.complete, "a later pick is not starved by an earlier one");
+    nothing_written(&server);
+}
