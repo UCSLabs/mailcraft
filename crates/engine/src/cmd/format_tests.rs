@@ -999,27 +999,31 @@ fn a_picture_written_into_a_paste_never_goes_in_the_messages_signature_and_count
 }
 
 /// A message holding as many pictures as it may, two of them cut: one pasted back by its copy
-/// beside a picture written into the paste (a copy in the reading pane, #2275) keeps its bytes;
-/// the new picture makes room by letting go of the other cut one only.
+/// beside a picture written into the paste (a copy in the reading pane, #2275), however its
+/// address is spelt, keeps its bytes; the new picture makes room by letting go of the other cut
+/// one only.
 #[test]
 fn a_cut_picture_pasted_back_beside_a_written_one_at_the_cap_keeps_its_bytes() {
-    let mut s = session();
-    with_picture(&mut s, 1, "First");
-    let most = mailcraft_model::pictures::MAX_PICTURES;
-    for n in 2..=most {
-        run(&mut s, "insert.picture", json!({"data": png(u8::try_from(n).unwrap()), "file": "p.png", "at": 0}));
+    for scheme in ["data:", "d&#97;ta:", "DATA:"] {
+        let mut s = session();
+        with_picture(&mut s, 1, "First");
+        let most = mailcraft_model::pictures::MAX_PICTURES;
+        for n in 2..=most {
+            run(&mut s, "insert.picture", json!({"data": png(u8::try_from(n).unwrap()), "file": "p.png", "at": 0}));
+        }
+        assert_eq!(compose(&s).pictures.len(), most);
+        let cut = run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+        let kept =
+            compose(&s).pictures.iter().find(|p| cut["html"].as_str().unwrap().contains(&format!("pic-{}.", p.id))).map(|p| (p.id, p.data.to_vec()));
+        let (id, bytes) = kept.expect("the cut picture is named by its copy");
+        run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+        let written = format!("<img src=\"{scheme}image/png;base64,{}\">", png(200));
+        run(&mut s, "edit.paste", json!({"html": format!("{}{written}", cut["html"].as_str().unwrap())}));
+        let c = compose(&s);
+        assert!(c.body.text().pictures().contains(&id), "{scheme}: {:?}", c.body.text().pictures());
+        assert_eq!(c.pictures.iter().find(|p| p.id == id).map(|p| p.data.to_vec()), Some(bytes), "{scheme}: the cut picture's bytes are kept");
+        assert_eq!(c.body.text().pictures().len(), most, "{scheme}: the written one is in too");
     }
-    assert_eq!(compose(&s).pictures.len(), most);
-    let cut = run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
-    let kept =
-        compose(&s).pictures.iter().find(|p| cut["html"].as_str().unwrap().contains(&format!("pic-{}.", p.id))).map(|p| (p.id, p.data.to_vec()));
-    let (id, bytes) = kept.expect("the cut picture is named by its copy");
-    run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
-    let written = format!("<img src=\"data:image/png;base64,{}\">", png(200));
-    run(&mut s, "edit.paste", json!({"html": format!("{}{written}", cut["html"].as_str().unwrap())}));
-    let c = compose(&s);
-    assert!(c.body.text().pictures().contains(&id), "{:?}", c.body.text().pictures());
-    assert_eq!(c.pictures.iter().find(|p| p.id == id).map(|p| p.data.to_vec()), Some(bytes), "the cut picture's bytes are kept");
 }
 
 #[test]

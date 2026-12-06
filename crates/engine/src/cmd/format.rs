@@ -741,10 +741,17 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             let mut described: Vec<String> = Vec::new();
             // Pictures written into the HTML are kept where the paste goes (`pasted_pictures`).
             // A message's own pictures the paste names are kept for it first: a picture written
-            // into it, coming before one of them, could otherwise make room by letting go of one
-            // cut from the text. (The read asks about the same pictures whatever it is answered.)
+            // into it could otherwise make room by letting go of one cut from the text that the
+            // paste names too. Looked for only when that can happen: the message holds a picture
+            // its text no longer shows. The read asks about the same pictures whatever it is
+            // answered.
             let mut named: std::collections::HashSet<u32> = std::collections::HashSet::new();
-            if !plain && s.signature_edit.is_none() && html.to_ascii_lowercase().contains("data:") {
+            let unshown = s.signature_edit.is_none()
+                && s.compose.as_ref().is_some_and(|c| {
+                    let shown: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
+                    c.pictures.iter().any(|p| !shown.contains(&p.id))
+                });
+            if !plain && unshown {
                 let _ = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut |img| {
                     if let Some((id, _)) = mine_of(img) {
                         named.insert(id);
