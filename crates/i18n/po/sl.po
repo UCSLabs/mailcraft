@@ -19540,6 +19540,12 @@ msgstr "Koledar „{name}“ je kopija koledarja na spletu: tukaj ga je mogoče 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "Koledar »{name}« je na strežniku JMAP: ta različica ga bere, vendar mu še ne more pošiljati sprememb."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Koledar »{name}« je na koledarskem strežniku: ta različica ga bere, vendar mu še ne more pošiljati sprememb."
 

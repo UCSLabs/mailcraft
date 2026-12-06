@@ -19478,6 +19478,12 @@ msgstr "O calendário \"{name}\" é cópia de um na web: só pode ser lido aqui.
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "O calendário \"{name}\" está em um servidor JMAP: esta versão o lê, mas ainda não pode enviar alterações para ele."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "O calendário \"{name}\" está num servidor de calendário: esta versão o lê, mas ainda não pode enviar alterações para ele."
 

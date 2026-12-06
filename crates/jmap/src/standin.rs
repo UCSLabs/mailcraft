@@ -73,12 +73,14 @@ use crate::{
 };
 
 mod by_place;
+mod calendars;
 mod changing;
 mod contacts;
 mod push;
 mod sending;
 
 pub use by_place::Profile;
+pub use calendars::{CALENDARS, Cal, Calendars};
 pub use contacts::{Book, CONTACTS, Contacts};
 pub use push::MAX_PENDING;
 pub use sending::{Identity, Submission};
@@ -279,6 +281,8 @@ pub struct Data {
     pub uncounted: BTreeSet<String>,
     /// Contacts (RFC 9610): off until a test turns them on (`standin/contacts.rs`).
     pub contacts: Contacts,
+    /// Calendars (JMAP for Calendars, read only): off until a test turns them on (`standin/calendars.rs`).
+    pub calendars: Calendars,
     /// The session names the event source (`eventSourceUrl`, `standin/push.rs`); without it, there is none.
     pub event_source: bool,
     /// The query of every event stream it was asked to open, oldest first (the first 10,000).
@@ -336,6 +340,7 @@ impl Data {
             forgetful_headers: BTreeSet::new(),
             uncounted: BTreeSet::new(),
             contacts: Contacts::default(),
+            calendars: Calendars::default(),
             event_source: true,
             streams: Vec::new(),
             refuse_next_stream: VecDeque::new(),
@@ -561,7 +566,7 @@ impl Data {
     }
 
     fn session(&self) -> Value {
-        let mut session = self.with_contacts(self.session_without_sending());
+        let mut session = self.with_calendars(self.with_contacts(self.session_without_sending()));
         if self.event_source
             && let Value::Object(map) = &mut session
         {
@@ -630,7 +635,10 @@ impl Data {
             return rejected("notRequest", "a request has `using` (a list of names) and `methodCalls`");
         };
         let known = |capability: &str| {
-            matches!(capability, CORE | MAIL) || (self.submission && capability == SUBMISSION) || (self.contacts.on && capability == CONTACTS)
+            matches!(capability, CORE | MAIL)
+                || (self.submission && capability == SUBMISSION)
+                || (self.contacts.on && capability == CONTACTS)
+                || (self.calendars.on && capability == CALENDARS)
         };
         if using.iter().any(|capability| !known(capability)) {
             return rejected("unknownCapability", "a capability this server doesn't have is in `using`");
@@ -677,6 +685,7 @@ impl Data {
             "AddressBook/get" | "ContactCard/get" | "ContactCard/changes" | "ContactCard/query" | "ContactCard/set" => {
                 self.contacts.on && using.contains(&CONTACTS)
             }
+            "Calendar/get" | "CalendarEvent/query" | "CalendarEvent/get" => self.calendars.on && using.contains(&CALENDARS),
             _ => false,
         };
         if !served {
@@ -692,6 +701,7 @@ impl Data {
             "Identity/get" => self.identity_get(&args),
             "EmailSubmission/set" => self.submission_set(&args),
             "Email/get" => self.email_get(&args),
+            "Calendar/get" | "CalendarEvent/query" | "CalendarEvent/get" => self.calendars_method(name, &args),
             _ => self.contacts_method(name, &args),
         }
     }

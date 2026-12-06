@@ -109,6 +109,31 @@ to its server, and sends mail through it. The command line has no way to reach a
   the card when it was in no other. An address book gone from the server takes its folder with it;
   a contact in it with a change not yet sent stays, On this computer, and you are told. Contact
   groups aren't read; photos aren't read or sent.
+- **Calendars are read** (#1072), when the server offers JMAP for Calendars (written from
+  draft-ietf-jmap-calendars-35, events as JSCalendar, RFC 8984): with a Send/Receive, the one that
+  runs by itself every few minutes too, after the contacts, at most every quarter of an hour, a
+  month back and a year ahead. Each calendar of the account you subscribe to and may read is in
+  Calendar under the account, its default one ticked and the others listed to be ticked, and so is
+  each calendar a person shared with you, under their name (when the account has no calendar of
+  its own, the first shared one is ticked in its place); 100 calendars in all at the most, the
+  account's own first. A
+  repeating event comes as its occurrences, each an event of its own (the server works them out).
+  An event shows its title, place, text, times and time zone, whole days, the organizer and the
+  people invited with their answers, free or busy, private, cancelled, its reminder and its
+  keywords as categories. They can only be read here: an event in them is not changed, deleted or
+  made from here, and a new event made without saying where stays in a calendar on this computer.
+  A calendar the server no longer lists goes, with its events, and so does an event it no longer
+  has in the stretch; when it lists none at all, the one that was its default stays here, and its
+  events in the stretch go. A series isn't kept as a series, and calendars you haven't subscribed
+  to on the server aren't read. An invitation to the account is answered by mail, as before its
+  calendars were read, never on the server: a meeting already shown from there (one occurrence of
+  a series too, known by the time the series has it, as the server says; when the server doesn't
+  say, by its start or else as the only one of the series on that day, never one of two) stays as
+  the server has it, and the invitation says the answer you gave from here;
+  one that isn't there yet goes into a calendar on this computer until the server's copy comes, which
+  then takes its place, so the meeting shows once (what you changed in the copy here, a reminder or
+  categories, goes with it). A whole series answered here gives way to the server's occurrences, so
+  its dates before or after the stretch no longer show.
 
 Not yet: what you change in an account's folders doesn't go up.
 Renaming, moving or deleting one of the server's mailboxes, deleting a folder that holds the
@@ -256,7 +281,8 @@ File › Open, and give the token when Send/Receive asks.
   each request and judges each answer, and holds every answer to sizes. The in-process server
   (`standin`) is behind the `stand-in` feature, for tests.
 - The engine works out what a run reads (`sync.jmapRequest`) and takes in what it brought
-  (`sync.applyJmap`), contacts among it (`mailcraft_jmap::mail::contacts`), and the same for messages fetched whole, only for the account and from the
+  (`sync.applyJmap`), contacts and calendars among it (`mailcraft_jmap::mail::contacts`,
+  `mailcraft_jmap::mail::calendars`), and the same for messages fetched whole, only for the account and from the
   server it was asked for; it never reaches a server ([control-protocol.md](control-protocol.md)).
 - The window hands a run to its host (`Services::jmap`, `Services::jmap_fetch`) with the
   credential, and takes the pieces in as they come.

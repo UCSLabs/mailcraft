@@ -59,6 +59,14 @@ pub struct Origin {
     /// it here. The series leaves that day out, and this event is what happens on it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<Date>,
+    /// For one occurrence of a series that the server shows as an event of its own, with no
+    /// series to name (a JMAP account's, whose server expands the series, #1072): when the
+    /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
+    /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
+    /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
+    /// names, when that is in UTC or in a zone that says when it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original: Option<Timestamp>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -1838,8 +1846,15 @@ mod tests {
 
     #[test]
     fn where_an_item_came_from_is_kept_with_it() {
-        let origin =
-            Origin { account: 3, id: "AAMk-1=".into(), change_key: "ck/1==".into(), series: "AAMk-0=".into(), guest: false, occurrence: None };
+        let origin = Origin {
+            account: 3,
+            id: "AAMk-1=".into(),
+            change_key: "ck/1==".into(),
+            series: "AAMk-0=".into(),
+            guest: false,
+            occurrence: None,
+            original: None,
+        };
         let event = Event { id: 7, title: "Review".into(), origin: origin.clone(), ..Default::default() };
         let json = serde_json::to_string(&event).unwrap();
         assert!(json.contains(r#""origin":{"account":3,"id":"AAMk-1=","changeKey":"ck/1==","series":"AAMk-0="}"#), "{json}");
