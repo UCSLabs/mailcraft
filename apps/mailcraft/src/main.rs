@@ -167,7 +167,7 @@ struct App(
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
     #[cfg(target_os = "macos")] Option<menubar::MenuBar>,
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
-    /// Whether MailCraft should start hidden in the system tray (Linux/FreeBSD only).
+    /// Whether MailCraft should start hidden in the system tray (Linux/FreeBSD/Windows).
     bool,
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
     /// After the first frame (which eframe forces visible), hide the window on the next frame.
@@ -2039,10 +2039,6 @@ fn main() -> eframe::Result {
                     Some(ui) => app.apply_prefs(ui),
                     None => app.fresh_prefs(),
                 }
-                #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
-                if start_hidden {
-                    app.ui.close_to_tray = true;
-                }
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
                 app.ui.window = restored;
@@ -2066,12 +2062,6 @@ fn main() -> eframe::Result {
             }
             if let Some(guard) = &guard {
                 guard.wake(&cc.egui_ctx);
-            }
-            // Start hidden in the tray requires the tray backend to run, so force
-            // close_to_tray on: otherwise there would be no tray icon to show the window again.
-            #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "windows"))]
-            if start_hidden {
-                app.ui.close_to_tray = true;
             }
             // macOS: the menu bar (File, Edit, View, Folder, Message, Window, Help; every item a
             // command), whose app menu's Quit (Cmd+Q) asks the window to close, so a message being

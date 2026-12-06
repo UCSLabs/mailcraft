@@ -8,6 +8,8 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
+use std::time::{Duration, Instant};
+
 use egui::{Context, ViewportCommand};
 use mailcraft_ui_egui::MailApp;
 
@@ -21,6 +23,10 @@ mod backend;
 const SHOW: u8 = 1;
 const QUIT: u8 = 2;
 const SYNC: u8 = 4;
+
+/// How long a start hidden in the tray waits for the tray to come up before the window is shown
+/// instead: without a tray the owner would have no way to reach a hidden window.
+const TRAY_WAIT: Duration = Duration::from_secs(3);
 
 /// Reuse the folder pane's cached counts for Inboxes of the owner's server accounts,
 /// the same account and folder scope as new-mail alerts. Shared, local and imported
@@ -152,13 +158,17 @@ pub struct Tray {
     /// Started hidden in the tray and not shown since: the window's own geometry is not tracked
     /// and the saved one is kept.
     started_hidden: bool,
+    /// The tray has been available in this run: one that goes missing after that is not waited for.
+    tray_seen: bool,
+    /// A start hidden in the tray whose tray has not come up yet: when it began to wait.
+    tray_wait: Option<Instant>,
 }
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool, started_hidden: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide, started_hidden }
+        Self { backend: None, signals, hidden: false, can_hide, started_hidden, tray_seen: false, tray_wait: None }
     }
 
     pub fn available(&self) -> bool {
@@ -190,7 +200,10 @@ impl Tray {
     /// After the app's logic: tray actions and existing requests to focus the window (a
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
-        self.configure(app.ui.close_to_tray, backend::Backend::start);
+        // A start hidden in the tray needs the tray until the window is shown, whatever the owner's
+        // choice for closing: the tray runs for that start alone, and the choice is never written.
+        let wanted = app.ui.close_to_tray || self.started_hidden;
+        self.configure(wanted, backend::Backend::start);
         let unread = self.backend.is_some() && has_unread(&mut app.session);
         if let Some(backend) = &mut self.backend {
             backend.poll(unread);
@@ -210,12 +223,25 @@ impl Tray {
         }
         // Only a start hidden in the tray says this. An ordinary close to tray is not a hidden
         // start that was skipped, and the tray's absence is already said by the backend.
-        if self.started_hidden && self.hidden && !self.available() {
+        let waiting = self.waiting_for_tray();
+        if self.started_hidden && self.hidden && !self.available() && !waiting {
             log::warn!("start hidden in system tray was skipped: no system tray is available, showing the window instead");
         }
-        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || !self.available() || !app.ui.close_to_tray) {
+        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || (!self.available() && !waiting) || !wanted) {
             self.show(ctx);
         }
+    }
+
+    /// A start hidden in the tray whose tray is still coming up on its own thread: the window is
+    /// already hidden, and showing it now for want of a tray would lose the hidden start. It waits
+    /// no longer than [`TRAY_WAIT`], and only for a tray not seen yet: a desktop without a tray,
+    /// or one that can't have one, gets its window back, and a tray lost later brings it back at once.
+    fn waiting_for_tray(&mut self) -> bool {
+        self.tray_seen |= self.available();
+        if !self.started_hidden || !self.can_hide || self.tray_seen {
+            return false;
+        }
+        self.tray_wait.get_or_insert_with(Instant::now).elapsed() < TRAY_WAIT
     }
 
     fn configure(&mut self, enabled: bool, start: impl FnOnce(Arc<Signals>) -> backend::Backend) {

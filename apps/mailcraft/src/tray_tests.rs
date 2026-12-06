@@ -180,7 +180,15 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
     for action in ["click", "quit", "trayLost", "optionOff", "notification", "idle"] {
         let ctx = Context::default();
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: ctx.clone() });
-        let mut tray = Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true, started_hidden: false };
+        let mut tray = Tray {
+            backend: Some(backend::Backend::stand_in()),
+            signals,
+            hidden: true,
+            can_hide: true,
+            started_hidden: false,
+            tray_seen: false,
+            tray_wait: None,
+        };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
         match action {
@@ -276,4 +284,82 @@ fn a_hidden_start_is_over_once_the_window_is_shown() {
     let mut tray = Tray::new(&ctx, true, true);
     tray.brought_forward();
     assert!(!tray.started_hidden(), "a handed-over launch ends it as well");
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_hidden_start_waits_for_its_tray_and_leaves_the_close_preference_as_saved() {
+    // Start hidden on and Close to system tray off, as the owner saved them.
+    let saved: mailcraft_ui_egui::UiState = serde_json::from_value(serde_json::json!({"startToTray": true, "closeToTray": false})).unwrap();
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true, true);
+    // The tray's own thread has not brought its handle yet.
+    tray.configure(true, |signals| {
+        signals.online(false);
+        backend::Backend::stand_in()
+    });
+    tray.hidden = true;
+    let mut app = MailApp::new(mailcraft_engine::Session::empty(), mailcraft_ui_egui::Services::default());
+    app.apply_prefs(saved);
+    assert!(!app.prefs().close_to_tray, "a hidden start does not touch the owner's choice");
+    tray.pump(&ctx, &mut app);
+    assert!(tray.hidden, "the tray is only starting: the hidden start waits for it");
+    assert!(tray.started_hidden());
+    assert!(tray.backend.is_some(), "the tray runs for the hidden start");
+    let back = serde_json::to_value(app.prefs()).unwrap();
+    assert_eq!((back["startToTray"].as_bool(), back["closeToTray"].as_bool()), (Some(true), Some(false)), "both are saved as the owner set them");
+    // The tray comes up: the hidden start stands until the owner shows the window.
+    tray.signals.online(true);
+    tray.pump(&ctx, &mut app);
+    assert!(tray.hidden);
+    assert!(tray.started_hidden());
+    tray.signals.send(SHOW);
+    tray.pump(&ctx, &mut app);
+    assert!(!tray.hidden);
+    assert!(!tray.started_hidden());
+    tray.pump(&ctx, &mut app);
+    assert!(tray.backend.is_none(), "with Close to system tray off, the tray ends with the hidden start");
+    assert!(!app.prefs().close_to_tray);
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_hidden_start_whose_tray_never_comes_shows_the_window() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true, true);
+    tray.configure(true, |signals| {
+        signals.online(false);
+        backend::Backend::stand_in()
+    });
+    tray.hidden = true;
+    let mut app = MailApp::new(mailcraft_engine::Session::empty(), mailcraft_ui_egui::Services::default());
+    app.ui.close_to_tray = false;
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        tray.tray_wait = Some(Instant::now() - TRAY_WAIT);
+        tray.pump(ctx, &mut app);
+    });
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Visible(true)), "no tray came: the window is shown instead");
+    assert!(!tray.hidden);
+    assert!(!tray.started_hidden());
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_tray_lost_after_it_came_up_brings_the_window_back_at_once() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true, true);
+    tray.configure(true, |signals| {
+        signals.online(true);
+        backend::Backend::stand_in()
+    });
+    tray.hidden = true;
+    let mut app = MailApp::new(mailcraft_engine::Session::empty(), mailcraft_ui_egui::Services::default());
+    app.ui.close_to_tray = false;
+    tray.pump(&ctx, &mut app);
+    assert!(tray.hidden, "an available tray leaves the window hidden");
+    tray.signals.online(false);
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.pump(ctx, &mut app));
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Visible(true)), "a tray seen once and then lost is not waited for");
 }
