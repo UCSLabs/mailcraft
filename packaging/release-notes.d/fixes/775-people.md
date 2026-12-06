@@ -1,0 +1,1 @@
+- People's account choices, its Address Book and the account a new contact goes to follow the order of the accounts in the folder pane, where they kept the order the accounts were added in ([#775](https://github.com/GITHUB_REPOSITORY/issues/775)).
