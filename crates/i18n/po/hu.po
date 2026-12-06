@@ -15043,6 +15043,11 @@ msgid "Reading your automatic replies from the server…"
 msgstr "Automatikus válaszolvasás a szerverről…"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Reads the text of Office documents (.docx, .xlsx, .pptx) and plain-text attachments in the background, so search finds their words like the message's own. Bounded per file; the first pass over a large mailbox takes a while."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Ready to link"
@@ -16688,6 +16693,11 @@ msgstr "Keresés a névjegyek között"
 #, fuzzy
 msgid "Search the address list"
 msgstr "Keresés a címlistában"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Search the text of attachments"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/zones.rs
