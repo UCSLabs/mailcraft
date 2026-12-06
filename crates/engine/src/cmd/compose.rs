@@ -617,12 +617,21 @@ fn shown_pictures(m: &Message, html: &str) -> Vec<Attachment> {
     m.attachments.iter().filter(|a| mailcraft_model::shown::shown_in_place(&ids, a)).cloned().collect()
 }
 
-/// What a forward of `m` carries: all its files, those the quoted original (`quoted`, its HTML)
-/// draws as pictures of the text, however the sender labelled them (a signature picture sent as
-/// an attachment, in a message read in before that was told).
-fn forwarded_files(m: &Message, quoted: Option<&str>) -> Vec<Attachment> {
-    let drawn = quoted.map(|html| mailcraft_mime_model::drawn_parts(html, &m.attachments)).unwrap_or_default();
-    m.attachments.iter().enumerate().map(|(i, a)| Attachment { inline: a.inline || drawn.contains(&i), ..a.clone() }).collect()
+/// Partition a quoted original once, while opening it: only the actual parts the HTML
+/// draws belong to its pictures. Ordinary files keep their order and original metadata.
+/// Selecting by part index preserves the reader's priority when Content-IDs are repeated.
+fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
+    let drawn = mailcraft_mime_model::drawn_parts(html, &m.attachments);
+    let mut pictures = Vec::new();
+    let mut files = Vec::new();
+    for (index, part) in m.attachments.iter().enumerate() {
+        if drawn.contains(&index) {
+            pictures.push(Attachment { inline: true, ..part.clone() });
+        } else {
+            files.push(part.clone());
+        }
+    }
+    (pictures, files)
 }
 
 /// The `References` of an answer to `m`: its own, then its Message-ID. A long thread's stay
@@ -728,14 +737,20 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     // An original in HTML is carried below with its look; one in plain text is quoted in the body,
     // and so is one whose HTML the reading pane shows its text for.
     let (shown, envs) = as_shown(s, &m, place);
+    let mut attachments = Vec::new();
     let quote = match shown {
         Some(html) if quoting => {
             let (html, written) = quoted_html(s, &m, html, &envs);
             let text = quote_text(s.interface_language.t(ORIGINAL), &html);
-            // The pictures the quote still shows: not those of what was left out of it. (A
-            // forward carries the original's own as its attachments.) And those written into
-            // the original, which go with both (#602).
-            let mut pictures = if mode == ComposeMode::Forward { Vec::new() } else { shown_pictures(&m, &html) };
+            // A forward keeps ordinary files separate from the pictures belonging to the
+            // quoted original, so the attachment strip does not list the pictures again.
+            let mut pictures = if mode == ComposeMode::Forward {
+                let (pictures, files) = quoted_parts(&m, &html);
+                attachments = files;
+                pictures
+            } else {
+                shown_pictures(&m, &html)
+            };
             pictures.extend(written);
             Some(Quote { text, html, pictures })
         }
@@ -745,7 +760,9 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     let sig = chosen_signature(s, m.account, &from, None, true);
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
-    let attachments = if mode == ComposeMode::Forward { forwarded_files(&m, quote.as_ref().map(|q| q.html.as_str())) } else { Vec::new() };
+    if mode == ComposeMode::Forward && quote.is_none() {
+        attachments = m.attachments.clone();
+    }
     let mut c = Compose {
         mode,
         signature_file_warning: signature_file_warning(s),
@@ -1226,6 +1243,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
     // made fit to quote again: for what this program wrote, that changes nothing.
+    let mut quoted_files = None;
     let (own_html, quote) = match m.body.html.as_deref().and_then(|h| h.find(QUOTE_MARK).map(|at| (h, at))) {
         Some((html, at)) => {
             let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
@@ -1238,7 +1256,8 @@ fn reopened(s: &Session, m: &Message) -> Compose {
                 .find(|marker| m.body.text.contains(&format!("\n\n{marker}")))
                 .unwrap_or_else(|| s.interface_language.t(ORIGINAL));
             let text = quote_text(marker, &quoted);
-            let pictures = shown_pictures(m, &quoted);
+            let (pictures, files) = quoted_parts(m, &quoted);
+            quoted_files = Some(files);
             (Some(html.get(..at).unwrap_or("").to_string()), Some(Quote { text, html: quoted, pictures }))
         }
         None => (m.body.html.clone(), None),
@@ -1274,10 +1293,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         })
     });
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
-    let attachments: Vec<Attachment> = match &quote {
-        Some(q) => m.attachments.iter().filter(|a| !q.pictures.contains(a)).cloned().collect(),
-        None => m.attachments.clone(),
-    };
+    let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
     let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
     Compose {
         account: m.account,
@@ -2013,7 +2029,7 @@ const PICTURE_CID: &str = "pic-";
 /// What goes with the message: the attachments, and in HTML the pictures of the text, of the
 /// signature and of the quoted original.
 fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
-    let mut all = c.attachments.clone();
+    let mut all = Vec::new();
     if c.format == BodyFormat::Html {
         // Only the pictures the text shows (one that was deleted stays for undo, not for sending).
         let held: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
@@ -2043,6 +2059,9 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
     {
         all.extend(q.pictures.iter().map(|p| Attachment { inline: true, ..p.clone() }));
     }
+    // Own pictures, then the quoted original, then ordinary files: a file that repeats a
+    // picture's Content-ID must not become the first matching part after saving a draft.
+    all.extend(c.attachments.iter().cloned());
     all
 }
 

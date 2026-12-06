@@ -54,6 +54,11 @@ send ([Problem reports](#problem-reports)).
 - **Pictures you asked to download**, and senders' pictures when sender images are on, are kept
   on your computer for up to 30 days so they are not asked for again; File › Options shows how
   many and clears them.
+  File › Options › Keep downloaded pictures on this computer, on unless you turn it off, decides
+  this: off, nothing is written to disk. They are held in memory only while MailCraft runs, and dropped
+  when the window is hidden or you clear pictures; a picture is downloaded again when it is next
+  needed after that, so its server may see more openings.
+  Pictures already kept stay until you clear them.
 - **Recent files for attachments** on Windows are read from Windows Recent Items when the menu
   opens. The list stays on the computer. Files behind reparse points, including OneDrive
   Files On-Demand entries, are omitted.
@@ -63,7 +68,8 @@ send ([Problem reports](#problem-reports)).
   the path in `MAILCRAFT_PDFCRAFT_CLI` or `MAILCRAFT_PHOTOCRAFT_CLI` if set. Otherwise it looks
   for the expected CLI name in the usual installation location (on Windows the program's folder
   in Program Files, then the ArtCraft Launcher's, `Program Files\ArtCraft\<program>`; on macOS
-  `/Applications`) and then on `PATH`. It selects the file by path and name without verifying
+  the program's app in `/Applications`, then Homebrew's `/opt/homebrew/bin` and
+  `/usr/local/bin`) and then on `PATH`. It selects the file by path and name without verifying
   the program's publisher or identity. In Junk E-mail and its subfolders, choose Preview
   Attachment from the attachment menu.
 - **A downloaded new version** (only for a copy that updates itself) is kept in the `updates`

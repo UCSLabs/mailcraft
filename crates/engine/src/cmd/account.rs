@@ -1504,7 +1504,10 @@ fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) 
                 }
                 note(&|| {
                     let (to, create) = destination(mb, folder);
-                    Some(RemoteOp::Move { message: *message, from: from.to_string(), uid, to, to_folder: folder.id, create })
+                    // A folder that only exists here may have a mailbox already, made by a run whose
+                    // answer was never kept: the message is looked for there by its Message-ID.
+                    let message_id = if create.is_empty() { String::new() } else { m.message_id.clone() };
+                    Some(RemoteOp::Move { message: *message, from: from.to_string(), uid, to, to_folder: folder.id, create, message_id })
                 });
             }
         }
@@ -1831,6 +1834,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
+    // Refused for good (5xx): it waits for the owner, never tried again by itself (#2347).
+    super::graph_send::hold_refused(mb, account, &result.refused);
     // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
     // try sends only the rest.
     for (id, addresses) in &result.blind_sent {

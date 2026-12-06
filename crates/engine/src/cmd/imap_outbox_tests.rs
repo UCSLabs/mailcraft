@@ -426,3 +426,54 @@ fn a_message_with_a_file_named_like_an_encrypted_part_still_goes() {
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     assert_eq!(to_send(&s, a), vec![id]);
 }
+
+/// A message queued with Send to an IMAP account: the session, the account, the message.
+fn queued() -> (Session, Id, Id) {
+    let (mut s, a, _) = imap();
+    s.run("mail.new", &json!({"to": "bo@example.org", "subject": "Files", "account": a})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(to_send(&s, a), vec![id]);
+    (s, a, id)
+}
+
+/// #2347: a message the outgoing server refused for good (5xx) stays in the Outbox, held with what
+/// the server said, and isn't offered to the next run, so its refusal is said once; Send Again
+/// lets it go again, and Resend opens it to be put right.
+#[test]
+fn a_message_refused_for_good_is_held_in_the_outbox_until_the_owner_says() {
+    let (mut s, a, id) = queued();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    let why = "the server said: 550 Attached file 'a.eml' has disallowed extension.";
+    let said = format!("Couldn't send 'Files': {why}. It is held in the Outbox.");
+    let result = SyncResult { account: a, refused: vec![(id, why.into())], errors: vec![said], ..Default::default() };
+    s.run("sync.apply", &json!({"result": result})).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!(m.folder, outbox, "never lost");
+    assert_eq!(m.held, format!("It wasn't sent: {why}. Change it, or send it again."));
+    assert!(to_send(&s, a).is_empty(), "not tried again by itself");
+    // Resend opens it to be put right.
+    assert_eq!(s.run("mail.resend", &json!({"id": id})).unwrap()["composing"], true);
+    // Send Again lets it go with the next run.
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    assert!(s.mailbox.message(id).unwrap().held.is_empty());
+    assert_eq!(to_send(&s, a), vec![id]);
+}
+
+/// #2347: a refusal for now (4xx) holds nothing: the next run tries again.
+#[test]
+fn a_message_refused_for_now_is_tried_again() {
+    let (mut s, a, id) = queued();
+    let said = "Couldn't send \"Files\": the server said: 451 4.3.0 try again later".to_string();
+    s.run("sync.apply", &json!({"result": SyncResult { account: a, errors: vec![said], ..Default::default() }})).unwrap();
+    assert!(s.mailbox.message(id).unwrap().held.is_empty());
+    assert_eq!(to_send(&s, a), vec![id]);
+}
+
+/// #2347: a refusal said of a message that isn't the account's, or isn't in its Outbox, holds nothing.
+#[test]
+fn a_refusal_holds_only_the_accounts_outbox_message() {
+    let (mut s, a, received) = imap();
+    let result = SyncResult { account: a, refused: vec![(received, "the server said: 550 no".into()), (9_999, "x".into())], ..Default::default() };
+    s.run("sync.apply", &json!({"result": result})).unwrap();
+    assert!(s.mailbox.message(received).unwrap().held.is_empty());
+}

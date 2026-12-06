@@ -131,6 +131,8 @@ pub mod standin_write;
 #[cfg(test)]
 mod archive_tests;
 #[cfg(test)]
+mod big_page_tests;
+#[cfg(test)]
 mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;

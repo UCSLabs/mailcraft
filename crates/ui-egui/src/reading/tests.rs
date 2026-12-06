@@ -1333,8 +1333,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 30,
-        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 32,
+        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -4353,6 +4353,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 // ---- meetings that arrive as mail ----
 
 mod bg_pictures;
+mod copy_html;
 mod inline_blocks;
 mod invitation;
 mod picture_lines;
@@ -4361,6 +4362,7 @@ mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
+mod save_picture;
 mod shown_text;
 mod spacing;
 mod written_pictures;
