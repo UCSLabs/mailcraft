@@ -1,0 +1,1 @@
+| 2026-11-30 | #775: People (`crates/engine/src/cmd/people.rs`) asks `AccountRow::can_sync_contacts` (`crates/model/src/accounts.rs`) whose contacts are kept on a server, rather than reading the account's kind; nothing changes for the person using MailCraft |

@@ -1,0 +1,1 @@
+| 2026-11-30 | #775: People (`crates/engine/src/cmd/people.rs`) lists the accounts with contacts (`Mailbox::account_rows`) and the Exchange address lists, an online archive's after its account (`Mailbox::pane_order`), down the folder pane, in the window, on the phone and through commands, where it kept the order the accounts were added in |
