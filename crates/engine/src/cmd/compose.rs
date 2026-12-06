@@ -1276,7 +1276,10 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             let id = match cids.iter().find(|(_, cid, _)| *cid == img.cid) {
                 Some((id, ..)) => *id,
                 None => {
-                    let (at, a) = m.attachments.iter().enumerate().find(|(_, a)| a.inline && a.content_id == img.cid)?;
+                    // Only the part the reading pane draws for this address (`shown::part_for`),
+                    // and only when it is that part's own name: never another of the same name.
+                    let (at, a) = mailcraft_model::shown::part_for(&m.attachments, &format!("cid:{}", img.cid))
+                        .filter(|(_, a)| a.inline && a.content_id == img.cid)?;
                     // Signature pictures become ordinary body pictures on reopen. Allocate above every
                     // existing pic- id so a signature id cannot collide with one later in the document.
                     let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {

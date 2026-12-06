@@ -760,6 +760,24 @@ fn a_draft_with_another_attachment_named_as_its_picture_is_reopened_and_saved_wi
     assert_eq!(names, ["notes.txt", "p.png"]);
 }
 
+/// A draft whose picture's Content-ID two parts share, the first not marked inline: the
+/// reading pane draws the first (`shown::part_for`), so reopening never shows the second in its
+/// place, however the address is written.
+#[test]
+fn a_draft_shows_a_picture_only_as_the_part_the_reading_pane_draws_for_its_address() {
+    let cid = "pic-1048576.a@mailcraft.invalid";
+    let first =
+        mailcraft_model::Attachment { content_id: cid.into(), inline: false, ..mailcraft_model::Attachment::new("a.png", "image/png", png_bytes(8)) };
+    for src in [format!("cid:{cid}"), format!("cid&#58;{cid}")] {
+        let html = format!("<html><body><div>see <img src=\"{src}\"></div></body></html>");
+        let mut s = session();
+        let id = hand_draft(&mut s, &html, vec![first.clone(), inline_png(cid, &png_bytes(9))]);
+        run(&mut s, "mail.editDraft", json!({"id": id}));
+        let c = compose(&s);
+        assert!(c.pictures.iter().all(|p| p.data.as_ref() != png_bytes(9).as_slice()), "{src}: the second part is shown");
+    }
+}
+
 #[test]
 fn a_draft_naming_its_picture_by_another_cid_shows_it_only_by_its_own() {
     use mailcraft_model::pictures::MAX_PICTURES;

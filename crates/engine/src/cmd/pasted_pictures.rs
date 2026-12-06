@@ -28,8 +28,10 @@ pub(super) struct Keeper<'a> {
 }
 
 enum Place<'a> {
-    /// The open signature as its text holds it now ([`super::signature::edited`]), and the least
-    /// id a new picture may have, so that none takes the id of one undo may show again.
+    /// The open signature with the pictures it holds now, those its text no longer shows among
+    /// them (one cut may be pasted back by the same paste: it lets them go when it is saved, or
+    /// when Insert Picture adds one), and the least id a new picture may have, so that none takes
+    /// the id of one undo may show again.
     Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, least: Option<u32> },
     /// The message, and the ids its text holds (the pictures just added among them, or a later
     /// one near the cap would drop them to make room).
@@ -39,7 +41,7 @@ enum Place<'a> {
 impl<'a> Keeper<'a> {
     pub(super) fn of(s: &'a mut Session) -> Result<Self, CmdError> {
         if let Some(e) = s.signature_edit.as_mut() {
-            let sig = Box::new(super::signature::edited(e)?);
+            let sig = Box::new(e.signature.clone());
             let least = e.next_picture;
             return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
         }
@@ -84,8 +86,8 @@ impl<'a> Keeper<'a> {
         Some(id)
     }
 
-    /// The open signature keeps the pictures added (its others as its text holds them now, as
-    /// Insert Picture leaves them); nothing changes when none was.
+    /// The open signature keeps the pictures added beside those it held; nothing changes when
+    /// none was.
     pub(super) fn finish(self) {
         if let Place::Signature { e, sig, least } = self.place
             && !self.kept.is_empty()

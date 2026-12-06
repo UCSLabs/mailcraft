@@ -612,6 +612,31 @@ fn a_picture_of_the_open_signature_is_moved_by_cut_and_paste_and_saved_where_it_
     assert_eq!(super::signature::picture_places(sig.body(), id), [end]);
 }
 
+/// A picture of the open signature cut, then pasted back beside a picture written into the paste
+/// (a copy in the reading pane, #2275): both stand in the text and both are kept, each with its
+/// own bytes.
+#[test]
+fn a_cut_picture_of_the_open_signature_pasted_back_beside_a_written_one_keeps_both() {
+    let mut s = session();
+    let id = open_with_logo(&mut s);
+    let logo = s.signature_edit.as_ref().unwrap().signature.picture(id).map(|p| p.data.to_vec()).unwrap();
+    let cut = run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+    let written = png_of(7, 0);
+    let html = format!("{}<img src=\"data:image/png;base64,{written}\" alt=\"Badge\">", cut["html"].as_str().unwrap());
+    let end = s.signature_edit.as_ref().unwrap().body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    let out = run(&mut s, "edit.paste", json!({"html": html}));
+    assert!(out.get("note").is_none(), "nothing was left out: {out}");
+    let shown = open_pictures(&s);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert_eq!(shown[0], id);
+    run(&mut s, "signature.save", json!({}));
+    let sig = s.mailbox.signature("Standard").unwrap();
+    assert_eq!(sig.picture(id).map(|p| p.data.to_vec()), Some(logo), "the cut picture is kept");
+    let badge = mailcraft_charset::base64::STANDARD.decode(&written).unwrap();
+    assert_eq!(sig.picture(shown[1]).map(|p| p.data.to_vec()), Some(badge), "the written one is kept");
+}
+
 #[test]
 fn a_pasted_img_the_signature_does_not_hold_is_left_out_and_said() {
     let mut s = session();
