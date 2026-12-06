@@ -630,6 +630,12 @@ msgstr "Er wordt eerst, zoals altijd, een kopie van uw hele postvak ernaast opge
 msgid "A date"
 msgstr "Een datum"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Een apart gewijzigde dag van een reeks op een agendaserver kan hier nog niet worden verwijderd: verwijder de hele reeks, of die dag op de server."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -731,6 +737,12 @@ msgstr "Een vergadering kan niet naar de agenda van een ander postvak worden ver
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Een vergadering wordt aan maximaal {n} personen tegelijk doorgestuurd."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Een vergadering op een agendaserver kan hier nog niet worden gewijzigd: wijzig deze op de server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -903,8 +915,8 @@ msgstr "Een reeks en een van haar dagen worden allebei genoemd; er is niets gewi
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "Een reeks of vergadering op een agendaserver kan hier nog niet worden gewijzigd: wijzig deze op de server."
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "Een reeks op een agendaserver met een apart gewijzigde dag kan hier nog niet worden gewijzigd: wijzig deze op de server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -12665,8 +12677,8 @@ msgstr "Op Wayland moet u MailCraft opnieuw starten na het inschakelen van deze 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "Op een agendaserver kunnen hier voorlopig alleen de titel, tijd, locatie, beschrijving, herinnering, categorieën en privacy van een afspraak worden gewijzigd: wijzig de rest op de server."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Op een agendaserver kunnen hier voorlopig alleen de titel, tijd, locatie, beschrijving, herinnering, categorieën, privacy en herhaling van een afspraak worden gewijzigd: wijzig de rest op de server."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12785,8 +12797,8 @@ msgstr "Zodra de server het heeft geaccepteerd, bewaart MailCraft het in de refe
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "Eén dag van een reeks op een agendaserver kan hier nog niet worden verwijderd: verwijder de hele reeks, of die dag op de server."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "Eén dag van een reeks op een agendaserver kan hier nog niet apart worden gewijzigd: wijzig de hele reeks, of die dag op de server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -30400,6 +30412,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Een reeks of vergadering op een agendaserver kan hier nog niet worden gewijzigd: wijzig deze op de server."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Op een agendaserver kunnen hier voorlopig alleen de titel, tijd, locatie, beschrijving, herinnering, categorieën en privacy van een afspraak worden gewijzigd: wijzig de rest op de server."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Eén dag van een reeks op een agendaserver kan hier nog niet worden verwijderd: verwijder de hele reeks, of die dag op de server."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

@@ -845,6 +845,8 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
         // the web, #209.)
         super::may_alter(s, &r.event)?;
         if let Some(day) = r.item.day {
+            // (A calendar server's series skips it: a change of its document, which must be here.)
+            super::document_kept(s, &r.event)?;
             // Every day of this series that the batch takes, not just this one, has to fit.
             let more = resolved.iter().filter(|other| other.event.id == r.event.id && other.item.day.is_some()).count();
             if r.event.exceptions.len().saturating_add(more) > super::MAX_SERIES_EXCEPTIONS {
@@ -878,7 +880,11 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
             Some(day) => {
                 s.mailbox.event_mut(before.id)?.exceptions.push(day);
                 // Its server is to have that day gone too; a series not there yet arrives without it.
-                if super::kept_by(s, before).is_some() && !before.origin.id.is_empty() {
+                // (A calendar server's series skips it: the series is changed there, as it was
+                // before the batch, so each of its days goes up in the one change.)
+                if super::kept_by(s, before).is_some() && remote::dav_addable(&s.mailbox, before.calendar) {
+                    remote::note_changed(&mut s.mailbox, before, &here)?;
+                } else if super::kept_by(s, before).is_some() && !before.origin.id.is_empty() {
                     let response = if answering { Response::Declined } else { Response::None };
                     remote::note_occurrence_gone(s, before, day, response, send, &note)?;
                 }

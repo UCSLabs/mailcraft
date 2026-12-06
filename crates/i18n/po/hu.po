@@ -636,6 +636,12 @@ msgstr "A MailCraft először biztonsági másolatot ment a teljes postafiók me
 msgid "A date"
 msgstr "Egy dátum"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Egy naptárkiszolgálón lévő sorozat külön módosított napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -737,6 +743,12 @@ msgstr "Egy találkozót nem lehet más postafiók naptárába átvinni: ez mind
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "A {n}-embereknek legfeljebb azonnal küldünk egy találkozót."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Egy naptárkiszolgálón lévő értekezlet innen még nem módosítható: módosítsa a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -909,8 +921,8 @@ msgstr "Egy sorozat és annak egyik napja is meg van adva; semmi sem változott.
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "A naptárkiszolgálón lévő sorozat vagy megbeszélés innen még nem módosítható: módosítsa a kiszolgálón."
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "Egy naptárkiszolgálón lévő, külön módosított nappal rendelkező sorozat innen még nem módosítható: módosítsa a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13049,8 +13061,8 @@ msgstr "Wayland alatt a beállítás bekapcsolása után indítsa újra a MailCr
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "A naptárkiszolgálón egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái és bizalmassága módosítható innen: a többit a kiszolgálón módosítsa."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Naptárkiszolgálón innen egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái, adatvédelme és ismétlődése módosítható: a többit módosítsa a kiszolgálón."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13169,8 +13181,8 @@ msgstr "Miután a kiszolgáló elfogadta, a MailCraft a rendszer hitelesítőada
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "A naptárkiszolgálón lévő sorozat egyetlen napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "Egy naptárkiszolgálón lévő sorozat egy napja innen még nem módosítható külön: módosítsa az egész sorozatot, vagy azt a napot a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -31030,6 +31042,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "A naptárkiszolgálón lévő sorozat vagy megbeszélés innen még nem módosítható: módosítsa a kiszolgálón."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "A naptárkiszolgálón egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái és bizalmassága módosítható innen: a többit a kiszolgálón módosítsa."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "A naptárkiszolgálón lévő sorozat egyetlen napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

@@ -633,6 +633,12 @@ msgstr "Nejprve se vedle ní jako vždy uloží kopie celé poštovní schránky
 msgid "A date"
 msgstr "Datum"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Den série na serveru kalendáře, který byl změněn samostatně, zatím odsud nelze odstranit: odstraňte celou sérii nebo tento den na serveru."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -734,6 +740,12 @@ msgstr "Schůzku nelze přesunout do kalendáře jiné poštovní schránky: vš
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Schůzka se najednou přeposílá nejvýše {n} lidem."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Schůzku na serveru kalendáře zatím odsud nelze změnit: změňte ji na serveru."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -906,8 +918,8 @@ msgstr "Je uvedena řada i jeden z jejích dnů; nic se nezměnilo."
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "Opakovanou událost nebo poradu na kalendářovém serveru zatím odsud nelze změnit: změňte ji na serveru."
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "Sérii na serveru kalendáře, jejíž den byl změněn samostatně, zatím odsud nelze změnit: změňte ji na serveru."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13092,8 +13104,8 @@ msgstr "Ve Waylandu po zapnutí této možnosti MailCraft restartujte. Je nutný
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "Na kalendářovém serveru lze odsud zatím měnit jen název, čas, místo, popis, připomenutí, kategorie a soukromí schůzky: zbytek změňte na serveru."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Na serveru kalendáře lze odsud zatím změnit jen název, čas, místo, popis, připomenutí, kategorie, soukromí a opakování schůzky: zbytek změňte na serveru."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13212,8 +13224,8 @@ msgstr "Jakmile ho server přijme, MailCraft ho uloží do úložiště přihla�
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "Jeden den opakované události na kalendářovém serveru zatím odsud nelze smazat: smažte celou řadu, nebo ten den na serveru."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "Jeden den série na serveru kalendáře zatím odsud nelze změnit samostatně: změňte celou sérii nebo tento den na serveru."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -31271,6 +31283,18 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Opakovanou událost nebo poradu na kalendářovém serveru zatím odsud nelze změnit: změňte ji na serveru."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Na kalendářovém serveru lze odsud zatím měnit jen název, čas, místo, popis, připomenutí, kategorie a soukromí schůzky: zbytek změňte na serveru."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Jeden den opakované události na kalendářovém serveru zatím odsud nelze smazat: smažte celou řadu, nebo ten den na serveru."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

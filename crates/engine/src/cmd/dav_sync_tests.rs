@@ -1149,7 +1149,7 @@ fn a_deletion_the_server_kept_is_given_up_and_the_calendar_is_read_whole_again()
 }
 
 #[test]
-fn one_day_of_a_series_or_a_meeting_on_the_server_is_not_deleted_from_here() {
+fn one_day_of_a_series_without_its_document_kept_is_not_deleted_from_here() {
     let (mut s, id, _) = theirs();
     let series = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261123T100000Z\r\nDTEND:20261123T110000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY:Serie\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"8\"", series)], false, true, "t3")]);
@@ -1159,8 +1159,10 @@ fn one_day_of_a_series_or_a_meeting_on_the_server_is_not_deleted_from_here() {
     // Nor the selected day, without naming it.
     (s.sel.event, s.sel.event_day) = (Some(serie), mailcraft_model::time::Date::parse_iso("2026-11-24"));
     assert!(s.run("calendar.delete", &json!({"id": serie, "scope": "occurrence"})).is_err());
+    // Nor among others.
+    assert!(s.run("calendar.delete", &json!({"items": [{"id": serie, "day": "2026-11-24"}]})).is_err());
     assert!(s.mailbox.event_changes.is_empty() && s.mailbox.event(serie).unwrap().exceptions.is_empty());
-    // Nor is the series changed from here yet.
+    // Nor is the series changed: there is no document to write it into (no mailbox file).
     assert!(s.run("calendar.edit", &json!({"id": serie, "title": "Anders"})).is_err());
 }
 
@@ -1860,3 +1862,6 @@ fn categories_of_a_servers_appointment_go_up_and_its_calendar_says_it_may_be_edi
     assert_eq!((row["readOnly"].clone(), row["rights"].clone()), (json!(false), json!("edit")));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[path = "dav_series_tests.rs"]
+mod series;

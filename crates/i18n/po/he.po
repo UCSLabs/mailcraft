@@ -632,6 +632,12 @@ msgstr "עותק של תיבת הדואר כולה נשמר לצידה תחיל�
 msgid "A date"
 msgstr "תאריך"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "עדיין אי אפשר למחוק מכאן יום של סדרה בשרת יומן ששונה בנפרד: מחק את כל הסדרה, או את היום הזה בשרת."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -733,6 +739,12 @@ msgstr "לא ניתן להעביר פגישה ללוח השנה של תיבת ד
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "פגישה מועברת ל־{n} אנשים לכל היותר בבת אחת."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "עדיין אי אפשר לשנות מכאן פגישה בשרת יומן: שנה אותה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -905,8 +917,8 @@ msgstr "צוינו גם סדרה וגם אחד מימיה; דבר לא שונה.
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "עדיין אי אפשר לשנות מכאן סדרה בשרת יומן שיש בה יום ששונה בנפרד: שנה אותה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13071,8 +13083,8 @@ msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעל
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "בשרת יומן אפשר לשנות מכאן בינתיים רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות, הפרטיות והחזרה של פגישה: שנה את השאר בשרת."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13191,8 +13203,8 @@ msgstr "לאחר שהשרת קיבל אותה, MailCraft שומר אותה במ�
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "עדיין אי אפשר לשנות מכאן יום אחד של סדרה בשרת יומן בנפרד: שנה את כל הסדרה, או את היום הזה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -31070,6 +31082,18 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

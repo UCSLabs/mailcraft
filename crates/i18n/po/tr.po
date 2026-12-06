@@ -635,6 +635,12 @@ msgstr "Her zamanki gibi önce tüm posta kutunuzun bir kopyası yanına kaydedi
 msgid "A date"
 msgstr "Bir tarih"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Takvim sunucusundaki bir serinin ayrı olarak değiştirilmiş günü buradan henüz silinemez: serinin tamamını veya o günü sunucuda silin."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -736,6 +742,12 @@ msgstr "Bir toplantı başka bir posta kutusunun takvimine taşınamaz: bu işle
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Bir toplantı tek seferde en fazla {n} kişiye iletilebilir."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Takvim sunucusundaki bir toplantı buradan henüz değiştirilemez: sunucuda değiştirin."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -908,8 +920,8 @@ msgstr "Hem bir seri hem de o serinin bir günü birlikte belirtilmiş; hiçbir 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "Takvim sunucusundaki bir seri veya toplantı henüz buradan değiştirilemez: sunucuda değiştirin."
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "Takvim sunucusundaki, bir günü ayrı olarak değiştirilmiş bir seri buradan henüz değiştirilemez: sunucuda değiştirin."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13074,8 +13086,8 @@ msgstr "Wayland'de bu seçeneği etkinleştirdikten sonra MailCraft'ı yeniden b
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "Takvim sunucusunda bir randevunun buradan şimdilik yalnızca başlığı, zamanı, konumu, açıklaması, anımsatıcısı, kategorileri ve gizliliği değiştirilebilir: geri kalanını sunucuda değiştirin."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Takvim sunucusunda buradan şimdilik yalnızca bir randevunun başlığı, saati, yeri, açıklaması, anımsatıcısı, kategorileri, gizliliği ve yinelenmesi değiştirilebilir: geri kalanını sunucuda değiştirin."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13194,8 +13206,8 @@ msgstr "Sunucu kabul ettikten sonra MailCraft onu, Dosya › Seçenekler'in izin
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "Takvim sunucusundaki bir serinin tek bir günü henüz buradan silinemez: tüm seriyi silin veya o günü sunucuda silin."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "Takvim sunucusundaki bir serinin tek bir günü buradan henüz ayrı olarak değiştirilemez: serinin tamamını veya o günü sunucuda değiştirin."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -31070,6 +31082,18 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Takvim sunucusundaki bir seri veya toplantı henüz buradan değiştirilemez: sunucuda değiştirin."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Takvim sunucusunda bir randevunun buradan şimdilik yalnızca başlığı, zamanı, konumu, açıklaması, anımsatıcısı, kategorileri ve gizliliği değiştirilebilir: geri kalanını sunucuda değiştirin."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Takvim sunucusundaki bir serinin tek bir günü henüz buradan silinemez: tüm seriyi silin veya o günü sunucuda silin."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

@@ -151,11 +151,11 @@ pub const TIMES: [&str; 3] = ["DTSTART", "DTEND", "DURATION"];
 
 /// `raw` (the server's document of one event) with the event's `changed` properties (`SUMMARY`,
 /// [`TIMES`], `CATEGORIES`…) taken from `fresh` (a document [`crate::write_in`] made of the event
-/// as it is now), its stamps new, its `SEQUENCE` one higher, and, with the times, the zones `fresh`
-/// names that `raw` lacks added; everything else as it came. `VALARM` gives the alarm that is the
-/// reminder the trigger of `fresh`'s (added when there is none, dropped when `fresh` has none);
-/// every other alarm stays. `None` when either is not a whole calendar of exactly one event (a
-/// series with changed occurrences is not changed this way).
+/// as it is now), its stamps new, its `SEQUENCE` one higher, and, with the times or `EXDATE` (which
+/// names its days in a zone), the zones `fresh` names that `raw` lacks added; everything else as it
+/// came. `VALARM` gives the alarm that is the reminder the trigger of `fresh`'s (added when there is
+/// none, dropped when `fresh` has none); every other alarm stays. `None` when either is not a whole
+/// calendar of exactly one event (a series with changed occurrences is not changed this way).
 pub fn patch_event(raw: &str, fresh: &str, changed: &[&str]) -> Option<String> {
     let (old, new) = (groups(raw)?, groups(fresh)?);
     let (old_paths, new_paths) = (paths(&old)?, paths(&new)?);
@@ -173,7 +173,9 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str]) -> Option<String> {
     let mut adding = if reminder.is_none() { new_alarm.as_slice() } else { &[] };
     let taken: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| wanted(g, p)).map(|(g, _)| g).collect();
     let have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
-    let missing: Vec<std::ops::Range<usize>> = if changed.contains(&"DTSTART") { zones(&new, &new_paths) } else { Vec::new() }
+    // (A skipped day is named in the series' zone, as `fresh` names it.)
+    let zoned = changed.contains(&"DTSTART") || changed.contains(&"EXDATE");
+    let missing: Vec<std::ops::Range<usize>> = if zoned { zones(&new, &new_paths) } else { Vec::new() }
         .into_iter()
         .filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid))
         .map(|(_, r)| r)

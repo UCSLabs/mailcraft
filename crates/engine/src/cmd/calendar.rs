@@ -123,7 +123,7 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// A calendar server's event is changed in the document the server sent (#209 D6): without that
 /// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
 /// never go up, so it is refused. One just made here, waiting for the read that brings its document
-/// and its ETag, is not: its change waits for that read. (Deleting needs no document.)
+/// and its ETag, is not: its change waits for that read. (Deleting it whole needs no document.)
 fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
     if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
         return Ok(());
@@ -145,23 +145,29 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
         // (A calendar server's event is checked for what may change when it is noted.)
         remote::writable_for_new(s, e.calendar)?;
         if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
-            remote::dav_changeable(e, e)?;
+            remote::dav_changeable(&s.mailbox, e, e)?;
         }
     }
     Ok(())
 }
 
 /// The event to delete when it is in a calendar of a calendar server that may be written to (#209
-/// D6): a whole event or series, not one day of it, and not a meeting (its server could send the
-/// cancellations by itself). `None` for any other event, which [`changing`] looks at.
+/// D6): a whole event or series, or one day of a series (which the series then skips: a change of
+/// it, which [`remote::dav_changeable`] looks at), not a day changed on its own, and not a meeting
+/// (its server could send the cancellations by itself). `None` for any other event, which
+/// [`changing`] looks at.
 fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     let id = target(s, v)?;
     let Some(e) = s.mailbox.event(id).filter(|e| remote::dav_addable(&s.mailbox, e.calendar)).cloned() else { return Ok(None) };
     // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
-    if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() || part(s, &e, v)? != Part::Series {
+    if !e.origin.series.is_empty() {
         return Err(fail(
-            "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.",
+            "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server.",
         ));
+    }
+    if part(s, &e, v)? != Part::Series {
+        // (The series skips it: a change of its document.)
+        document_kept(s, &e)?;
     }
     if !e.attendees.is_empty() || e.origin.guest {
         return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
@@ -629,6 +635,11 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     if kept && series.origin.id.is_empty() {
         return Err(fail("This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."));
     }
+    if remote::dav_addable(&s.mailbox, series.calendar) {
+        return Err(fail(
+            "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server.",
+        ));
+    }
     let apart = series.start.date.days_until(day);
     let origin = if kept {
         mailcraft_model::Origin {
@@ -970,8 +981,10 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         let send = if decline { tell } else { may_send(v, people, TELLS_CANCEL)? };
         s.mailbox.event_mut(id)?.exceptions.push(day);
         // Its server is to delete (or decline) that occurrence too; a series that isn't there
-        // yet arrives without it.
-        if kept && !before.origin.id.is_empty() {
+        // yet arrives without it. (A calendar server's series skips it: the series is changed there.)
+        if kept && remote::dav_addable(&s.mailbox, before.calendar) {
+            changed(s, &before)?;
+        } else if kept && !before.origin.id.is_empty() {
             let response = if decline { Response::Declined } else { Response::None };
             remote::note_occurrence_gone(s, &before, day, response, send, &note)?;
         }

@@ -633,6 +633,12 @@ msgstr "和往常一样，会先在原位置旁边保存整个邮箱的副本。
 msgid "A date"
 msgstr "某个日期"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "日历服务器上单独更改过的系列中的某一天暂时无法从此处删除：请删除整个系列，或在服务器上删除那一天。"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -734,6 +740,12 @@ msgstr "无法将会议移动到其他邮箱的日历：这会向所有受邀者
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "一次最多将会议转发给 {n} 人。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "日历服务器上的会议暂时无法从此处更改：请在服务器上更改。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -906,8 +918,8 @@ msgstr "同时指定了一个系列及其中的某一天；未做任何更改。
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "暂时无法从这里更改日历服务器上的定期系列或会议：请在服务器上更改。"
+msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+msgstr "日历服务器上含有单独更改过的某一天的系列暂时无法从此处更改：请在服务器上更改。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13045,8 +13057,8 @@ msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "在日历服务器上，目前只能从这里更改约会的标题、时间、地点、说明、提醒、类别和私密设置：其余内容请在服务器上更改。"
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "在日历服务器上，目前只能从此处更改约会的标题、时间、地点、说明、提醒、类别、隐私和重复：其余内容请在服务器上更改。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13165,8 +13177,8 @@ msgstr "服务器接受后，MailCraft 会按“文件 › 选项”的设置，
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "暂时无法从这里删除日历服务器上定期系列中的某一天：请删除整个系列，或在服务器上删除那一天。"
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "日历服务器上系列中的某一天暂时无法从此处单独更改：请更改整个系列，或在服务器上更改那一天。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -30858,6 +30870,18 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "暂时无法从这里更改日历服务器上的定期系列或会议：请在服务器上更改。"
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "在日历服务器上，目前只能从这里更改约会的标题、时间、地点、说明、提醒、类别和私密设置：其余内容请在服务器上更改。"
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "暂时无法从这里删除日历服务器上定期系列中的某一天：请删除整个系列，或在服务器上删除那一天。"
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

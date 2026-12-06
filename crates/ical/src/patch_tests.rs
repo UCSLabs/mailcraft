@@ -130,3 +130,14 @@ proptest! {
         let _ = patch_event(&RAW.replace("TRIGGER:-PT15M", &raw), FRESH, &["VALARM", "DTSTART"]);
     }
 }
+
+#[test]
+fn a_skipped_day_named_in_a_zone_the_document_lacks_brings_that_zone_and_the_rule_stays() {
+    // The server's series is by UTC; MailCraft names its skipped day in the zone it keeps it in.
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261201T090000Z\r\nDTEND:20261201T100000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY:S\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let fresh = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Asia/Bangkok\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0700\r\nTZOFFSETTO:+0700\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;TZID=Asia/Bangkok:20261201T160000\r\nDTEND;TZID=Asia/Bangkok:20261201T170000\r\nRRULE:FREQ=DAILY;COUNT=5;X-WRITTEN=HERE\r\nEXDATE;TZID=Asia/Bangkok:20261203T160000\r\nSUMMARY:S\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let out = patch_event(raw, fresh, &["EXDATE"]).unwrap();
+    assert!(out.contains("EXDATE;TZID=Asia/Bangkok:20261203T160000") && out.contains("TZID:Asia/Bangkok\r\n"), "{out}");
+    assert!(out.contains("RRULE:FREQ=DAILY;COUNT=5\r\n") && out.contains("DTSTART:20261201T090000Z"), "{out}");
+    assert_eq!(crate::parse(&out, &|_| 0).events.first().map(|e| e.exceptions.len()), Some(1));
+}
