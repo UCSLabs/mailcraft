@@ -663,7 +663,9 @@ fn the_calendar_button_shows_the_day_and_the_option_files_the_request_away() {
     let (app, account, ids) =
         mail_app(vec![Meeting::default().mail(), Meeting { uid: "uid-other".into(), title: "Budget", ..Default::default() }.mail()]);
     let (first, second) = (ids[0], ids[1]);
-    let mut harness = window(app, (1280.0, 420.0));
+    // (Wide: the bar keeps "Calendar…" in view with a system font of any width. The panes keep a gap
+    // at each side now, so the reading pane is narrower than it was, and 1280 was at the edge of it.)
+    let mut harness = window(app, (1500.0, 420.0));
     select(&mut harness, first);
     // Unless the owner turns it on, an answered request stays where it is.
     assert!(!harness.state().session.prefs.delete_answered_requests);
