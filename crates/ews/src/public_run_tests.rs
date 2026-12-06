@@ -27,11 +27,14 @@ struct PublicServer {
     /// Answer the root's first `FindFolder` page with entries that aren't folders at all, and the
     /// pages after it with one real calendar folder.
     junk_pages: bool,
+    /// Answer every `FindFolder` with a full page of entries without a folder id that says it goes
+    /// on, without end: nothing to look at and no last page.
+    junk_forever: bool,
 }
 
 impl PublicServer {
     fn new() -> Self {
-        Self { standin: StandIn::new(), asked: Mutex::new(Vec::new()), endless: false, wide: false, junk_pages: false }
+        Self { standin: StandIn::new(), asked: Mutex::new(Vec::new()), endless: false, wide: false, junk_pages: false, junk_forever: false }
     }
 
     fn asked(&self) -> Vec<String> {
@@ -99,6 +102,16 @@ impl HttpExchange for PublicServer {
                 &format!(
                     "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
                      <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"999999\" IncludesLastItemInRange=\"false\"><t:Folders>{many}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
+        } else if find_folder && self.junk_forever && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+            let junk = "<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>".repeat(200);
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"999999\" IncludesLastItemInRange=\"false\"><t:Folders>{junk}</t:Folders></m:RootFolder>\
                      </m:FindFolderResponseMessage>"
                 ),
             ))
@@ -362,6 +375,18 @@ fn a_public_page_of_entries_that_are_no_folders_still_moves_the_listing_on() {
     // (The first page was all entries without a folder id; the walk stepped over it instead of
     // stopping, so what the pages after it hold is still found.)
     assert!(listing.iter().any(|f| f.id == "pf-holidays"), "{listing:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_server_of_unreadable_pages_without_end_is_asked_only_to_the_request_cap() {
+    let server = PublicServer { junk_forever: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    assert!(result.public_listing.unwrap().is_empty());
+    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
+    // (The pages move by their listed count without ever giving something to look at: only the
+    // request cap, checked before each page, ends that.)
+    assert!(public <= MAX_REQUESTS, "{public} requests");
     nothing_written(&server);
 }
 

@@ -202,19 +202,21 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
     }
 }
 
-/// The public folder a command's params name, for an agent's question: its kind and its name as
-/// the target account's listing or list of shown folders has them, else "a folder". Only the
-/// account the command acts on is searched — another account's folder of the same id is another
-/// target.
+/// The public folder a command's params name, for an agent's question: its kind, its name as the
+/// target account's listing or list of shown folders has them, and the account it is read under —
+/// two accounts can have folders of the same name and the owner must see which one is meant.
+/// Only the account the command acts on is searched; another account's folder of the same id is
+/// another target. Without a target: "a folder".
 pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
     match target(s, command, v) {
-        Some((_, folder)) => {
-            let name: String = folder.name.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect();
+        Some((account, folder)) => {
+            let clean = |text: &str| -> String { text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect() };
             let kind = match folder.kind {
                 PublicFolderKind::Calendar => "the calendar",
                 PublicFolderKind::Contacts => "the address book",
             };
-            format!("{kind} \"{}\"", name.trim())
+            let who = s.mailbox.account(account).map(|a| clean(&a.email)).unwrap_or_default();
+            format!("{kind} \"{}\" of {}", clean(&folder.name).trim(), who.trim())
         }
         None => "a folder".to_owned(),
     }
