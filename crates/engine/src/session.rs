@@ -359,6 +359,10 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
+    /// (`view.todoList`, #2369).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tasks_only: bool,
     /// Whose contacts People shows.
     pub people_account: AccountChoice,
     /// The contacts folder of that account People shows alone (`view.peopleFolder`, #1917); none:
@@ -414,6 +418,7 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
             people_book: None,

@@ -285,7 +285,7 @@ pub fn sorted(s: &Session, filter: TaskFilter) -> Vec<Id> {
     sorted_of(s, filter, shown_account(s))
 }
 
-fn sorted_of(s: &Session, filter: TaskFilter, account: AccountChoice) -> Vec<Id> {
+pub(super) fn sorted_of(s: &Session, filter: TaskFilter, account: AccountChoice) -> Vec<Id> {
     let today = s.today();
     let mut v: Vec<&Task> = s
         .mailbox
