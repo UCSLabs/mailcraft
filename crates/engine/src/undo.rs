@@ -875,15 +875,35 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// one back from `now`. This says nothing of its times: after a move of the clock, the settle that
 /// follows the undo moves them again (#1709). Of the others, an event a download brought, changed
 /// or took away since the change is as now; one the change touched, or one in a calendar that
-/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it. For
-/// the question asked of an agent's undo (#494): what it would take away.
+/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it —
+/// except where the undo merge keeps it: with `then`'s clock never set, and with a shown public
+/// folder's calendar `then` never had (#1270 review). For the question asked of an agent's undo
+/// (#494): what it would take away.
 pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id: Id) -> bool {
     let Some(e) = now.event(id) else { return true };
     let subscribed = |m: &Mailbox| m.calendar(e.calendar).map(Calendar::is_subscribed);
     if subscribed(now) == Some(true) {
         return false;
     }
-    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
+    // (The clock rule of #1674, with the one case that can't mix clocks: a `then` whose clock was
+    // never set has no times of its own, and [`events_stay`] brings the event over together with
+    // the clock it came in on (#1270 review).)
+    let clock_open = then.zone.is_empty() && then.events.is_empty();
+    if then.zone != now.zone && !clock_open {
+        return true;
+    }
+    // (What a shown public folder brought stays with it: `then` shows the folder too — the undo
+    // doesn't close it — and `run_public_stay` restores its calendar when `then` never had it, so
+    // [`events_stay`] keeps the event with it (#1270 review).)
+    if !touched.changed_events.contains(&id)
+        && then.calendar(e.calendar).is_none()
+        && let Some(c) = now.calendar(e.calendar)
+        && c.group == mailcraft_model::PUBLIC_GROUP
+        && then.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
+    {
+        return false;
+    }
+    touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
 }
 
 /// `list` by the event each is about, in its order.

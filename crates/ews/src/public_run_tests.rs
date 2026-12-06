@@ -47,8 +47,12 @@ struct PublicServer {
     fat: bool,
     /// List pf-fat a second time in another order, as a server that keeps none is free to.
     reorder: bool,
-    /// How often the picked books have been listed — the reorder flag answers the second time
-    /// differently.
+    /// Leave c-f-5 out of pf-fat's second listing: the contact was deleted between the passes.
+    gone: bool,
+    /// Answer the public folders' root with a page that lists nothing and reports no end.
+    empty_page: bool,
+    /// How often the picked books have been listed — the reorder and gone flags answer the
+    /// second time differently.
     listings: Mutex<usize>,
 }
 
@@ -68,6 +72,8 @@ impl PublicServer {
             shares: false,
             fat: false,
             reorder: false,
+            gone: false,
+            empty_page: false,
             listings: Mutex::new(0),
         }
     }
@@ -160,6 +166,9 @@ impl HttpExchange for PublicServer {
         let answer = if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
             let n = self.asked().len();
             Some(folders(&folder(&format!("pf-{n}"), &format!("Level {n}"), "IPF.Appointment", 1)))
+        } else if find_folder && self.empty_page && body.contains("publicfoldersroot") {
+            // (A page with nothing on it that doesn't say it's the last one.)
+            Some(folders_raw("", 999_999, false))
         } else if find_folder && self.wide && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
             // (Full pages of two hundred folders, each holding another, on every page, without end.)
             let n = self.asked().len();
@@ -264,15 +273,22 @@ impl HttpExchange for PublicServer {
         } else if find_item && self.fat && body.contains("Id=\"pf-fat") {
             // (Two hundred contacts with full-length notes each: their bytes overrun one share
             // of the run's room long before their count does. With `reorder`, the second listing
-            // hands them out in another order, as a server that keeps none is free to.)
-            let second = self.reorder && {
+            // hands them out in another order, as a server that keeps none is free to; with
+            // `gone`, the second listing lacks c-f-5, deleted between the passes.)
+            let second = {
                 let mut n = self.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 *n += 1;
                 *n > 1
             };
-            let order: Vec<usize> = if second { (30..200).chain(0..30).collect() } else { (0..200).collect() };
+            let order: Vec<usize> = if second && self.reorder {
+                (30..200).chain(0..30).collect()
+            } else if second && self.gone {
+                (0..200).filter(|i| *i != 5).collect()
+            } else {
+                (0..200).collect()
+            };
             let many: String = order.iter().map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
-            Some(items_raw(&many, 200, true))
+            Some(items_raw(&many, order.len() as u32, true))
         } else if body.contains("<m:GetItem") && self.fat && body.contains("Id=\"c-f-") {
             let ids: Vec<String> =
                 body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
@@ -705,5 +721,35 @@ fn two_truncated_books_share_the_leftover_room_between_them() {
     assert!(a.contacts.len().abs_diff(b.contacts.len()) <= 1, "the two truncated books came out alike: {} vs {}", a.contacts.len(), b.contacts.len());
     assert_eq!(small.contacts.len(), 2);
     assert!(small.complete);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_contact_deleted_between_the_passes_doesnt_survive_the_whole() {
+    let server = PublicServer { fat: true, gone: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    // (The second listing no longer holds c-f-5 — the owner deleted it between the passes. A
+    // download that calls itself whole mustn't keep a contact the book has let go: the second
+    // pass merges against the listing it walked whole, not just on top of the first one's
+    // keeps (#1270 review).)
+    assert!(fat.complete, "the cut book is finished by the leftover room");
+    assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-5"), "a contact gone from the whole listing doesn't survive in it");
+    assert_eq!(fat.contacts.len(), 199, "{}", fat.contacts.len());
+    assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 199, "no contact twice");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_page_that_lists_nothing_without_an_end_leaves_the_tree_partial() {
+    let server = PublicServer { empty_page: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    // (The page held nothing and didn't say it was the last: the walk can't move past it, and
+    // whatever waits beyond stays unseen — an empty listing would otherwise read as a tree with
+    // nothing in it (#1270 review).)
+    assert!(result.public_listing.unwrap().is_empty());
+    assert!(result.public_partial, "a walk stopped at a page that lists nothing says it isn't the whole tree");
     nothing_written(&server);
 }

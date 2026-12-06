@@ -184,6 +184,12 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 if page.last || moved == 0 {
+                    // (A page that listed nothing while the server doesn't report the end: the
+                    // walk can't move past it, and what waits beyond stays unseen — the listing
+                    // isn't the whole tree (#1270 review).)
+                    if moved == 0 && !page.last {
+                        cut = true;
+                    }
                     break;
                 }
                 if looked_at >= MAX_LOOKED_AT {
@@ -286,16 +292,17 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
-                    let (contacts, complete, retry) = match self.read_public_contacts(&folder, room, left, &std::collections::HashSet::new()).await {
-                        Ok(read) => read,
-                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                        Err(_) => {
-                            out.errors.push(
-                                "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
-                            );
-                            (Vec::new(), false, false)
-                        }
-                    };
+                    let (contacts, complete, retry, _listing) =
+                        match self.read_public_contacts(&folder, room, left, &std::collections::HashSet::new()).await {
+                            Ok(read) => read,
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            Err(_) => {
+                                out.errors.push(
+                                    "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
+                                );
+                                (Vec::new(), false, false, None)
+                            }
+                        };
                     if retry {
                         // (Cut short by its share of the room: what the other picks leave unused
                         // goes to it at the run's end, over the contacts this read didn't keep
@@ -351,9 +358,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The first pass's contacts stand as they were; the book isn't whole.)
                 Err(_) => continue,
             };
-            let (contacts, complete, _retry) = more;
+            let (contacts, complete, _retry, listing) = more;
             if let Some(book) = out.contacts.iter_mut().find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
             {
+                // (A second listing that reached its end says what the book holds now: a contact
+                // deleted between the passes is gone from it, and mustn't survive inside a
+                // download that calls itself whole (#1270 review).)
+                if let Some(listing) = &listing {
+                    book.contacts.retain(|c| listing.contains(c.id.as_str()));
+                }
                 // (Servers list in whatever order they like: a contact the first pass kept may
                 // turn up in the second one's range too, and is kept once.)
                 let have: std::collections::HashSet<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
@@ -372,20 +385,26 @@ impl<E: HttpExchange> Run<'_, E> {
     /// `seen`: contacts of this book an earlier read of this run already kept — the listing
     /// steps over those, so a second pass brings whatever the first one left no matter what
     /// order the server lists in. The third answer says a second pass is worth it: the read was
-    /// cut by the room, and neither the listing nor a read came back with a hole.
+    /// cut by the room, and neither the listing nor a read came back with a hole. The fourth is
+    /// the whole listing as it stands now — every id the book listed, `seen` included — but only
+    /// when the walk reached its end over a listing without junk; the merge of a second pass
+    /// drops what a complete listing no longer holds (#1270 review).
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
         room: &mut ContactsRoom,
         books_left: usize,
         seen: &std::collections::HashSet<String>,
-    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool), Asked> {
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>), Asked> {
         // (This book's share of what the run may still keep: a book that fills its share is read
         // again at the run's end, over just the books that filled theirs, so capacity the other
         // picks left unused reaches it. Contacts beyond the run's whole room stay unread until
         // the owner picks fewer books — the book keeps saying it isn't whole (#1270 review).)
         let (cap_contacts, cap_bytes) = room.share(books_left);
         let mut ids: Vec<(String, String)> = Vec::new();
+        // (Every id the book listed, `seen` and share-cut ones included: what the listing holds
+        // at its end is what the book holds now, which is what a second pass merges against.)
+        let mut all_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut listed = false;
         // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
         // book isn't whole and none of its contacts may be taken for gone.)
@@ -405,6 +424,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
+                all_ids.insert(id.0.clone());
                 if seen.contains(id.0.as_str()) {
                     // (Brought by the first read already: the second pass asks for nobody twice.)
                     continue;
@@ -433,7 +453,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // book is worth reading again when a later pick leaves its share unused. A listing or a
         // read with a hole isn't — a second pass wouldn't close that hole (#1270 review).)
         let retry = !complete && !junk && !hole;
-        Ok((contacts, complete, retry))
+        // (The listing only says what the book holds when the walk saw it to the end and the
+        // server left no unreadable entry in it — the same ground `complete` stands on.)
+        let listing = (listed && !junk).then_some(all_ids);
+        Ok((contacts, complete, retry, listing))
     }
 }
 

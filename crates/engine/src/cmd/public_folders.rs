@@ -104,7 +104,7 @@ fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
 /// The folder id a command gives, as an id can be.
 fn folder_id(v: &Value) -> Result<String, CmdError> {
     let id = p::req_str(v, "id")?;
-    if mailcraft_model::sync::ews_id_ok(id) { Ok(id.to_owned()) } else { Err(bad("`id` isn't a folder's id")) }
+    if mailcraft_model::sync::ews_pick_ok(id) { Ok(id.to_owned()) } else { Err(bad("`id` isn't a folder's id")) }
 }
 
 fn kind_code(kind: PublicFolderKind) -> &'static str {
@@ -212,7 +212,7 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
 /// accounts — which a command run meanwhile can move.
 pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, PublicFolder)> {
     let id = p::str(v, "id")?;
-    if !mailcraft_model::sync::ews_id_ok(id) {
+    if !mailcraft_model::sync::ews_pick_ok(id) {
         return None;
     }
     if command == "publicFolders.close" {
@@ -290,7 +290,17 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         // old folders are still what the owner sees, cut or not (#1270 review).)
         if let Some(found) = &result.public_listing {
             listing.truncated = result.public_partial;
-            listing.folders = Some(found.iter().take(mailcraft_model::MAX_PUBLIC_LISTING).cloned().collect());
+            // (A folder whose id the engine's storage would keep differently — padded, spaced —
+            // is not shown: it couldn't be closed again under the id the merge keeps it by
+            // (#1270 review).)
+            listing.folders = Some(
+                found
+                    .iter()
+                    .filter(|folder| mailcraft_model::sync::ews_pick_ok(&folder.id))
+                    .take(mailcraft_model::MAX_PUBLIC_LISTING)
+                    .cloned()
+                    .collect(),
+            );
         }
     }
     let opened: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();

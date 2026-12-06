@@ -777,3 +777,64 @@ fn the_undo_preview_names_the_contacts_an_undone_open_takes() {
     assert!(!gone.iter().any(|g| g.starts_with("contact ")), "{gone:?}");
     assert!(!s.undo_removes(false, contact));
 }
+
+#[test]
+fn a_padded_folder_id_is_never_shown_nor_asked() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    // (The engine's storage trims an id and won't keep one with whitespace: a pick made under
+    // such an id would be stored apart from what the merge keeps and out of reach of a close —
+    // so a folder that comes in with one is never shown, and asking for it by that id is
+    // refused (#1270 review).)
+    let found = vec![
+        PublicFolder { id: " pf-holidays ".into(), name: "Team / Padded".into(), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-holidays".into(), name: "Team / Holidays".into(), kind: PublicFolderKind::Calendar },
+    ];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    let shown = s.public_folders[&account].folders.clone().unwrap_or_default();
+    assert_eq!(shown.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["pf-holidays"], "only an id the storage keeps unchanged is shown");
+    let refused = s.run("publicFolders.open", &json!({"account": account, "id": " pf-holidays "})).unwrap_err().to_string();
+    assert!(refused.contains("isn't a folder's id"), "{refused}");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    let refused = s.run("publicFolders.close", &json!({"account": account, "id": " pf-holidays "})).unwrap_err().to_string();
+    assert!(refused.contains("isn't a folder's id"), "{refused}");
+}
+
+#[test]
+fn the_undo_preview_keeps_the_events_that_came_before_the_clock_was_set() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
+    let event = s.mailbox.events.values().find(|e| e.calendar == calendar).unwrap().id;
+    // (What the undo keeps, its preview mustn't promise to take away: the step's mailbox had no
+    // clock yet, and the events come over with the clock they came in on — the agent gate asks
+    // this question before letting an unrelated undo through (#1270 review).)
+    assert!(!s.undo_removes(false, event), "the preview keeps what the undo keeps");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
+}
+
+#[test]
+fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.mailbox.zone = s.zone().id().to_owned();
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
+    let event = s.mailbox.events.values().find(|e| e.calendar == calendar).unwrap().id;
+    // (The clock was stamped before the step, yet the step's snapshot never had this calendar:
+    // the folder stays shown and its calendar comes back with it, events included — so the
+    // preview mustn't count the event as taken (#1270 review).)
+    assert!(!s.undo_removes(false, event), "the preview keeps what the undo keeps");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
+}
