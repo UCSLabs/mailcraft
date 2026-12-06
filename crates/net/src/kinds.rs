@@ -76,18 +76,28 @@ pub(crate) fn is_inbox(mailbox: &Mailbox) -> bool {
     mailbox.raw.eq_ignore_ascii_case("INBOX")
 }
 
+/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job.
+const JOBS: [(&str, FolderKind); 5] = [
+    ("\\Sent", FolderKind::Sent),
+    ("\\Drafts", FolderKind::Drafts),
+    ("\\Trash", FolderKind::Deleted),
+    ("\\Junk", FolderKind::Junk),
+    ("\\Archive", FolderKind::Archive),
+];
+
 /// The kind the server says the mailbox is.
 fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
-    [
-        ("\\Sent", FolderKind::Sent),
-        ("\\Drafts", FolderKind::Drafts),
-        ("\\Trash", FolderKind::Deleted),
-        ("\\Junk", FolderKind::Junk),
-        ("\\Archive", FolderKind::Archive),
-    ]
-    .into_iter()
-    .find(|(flag, _)| mailbox.has_flag(flag))
-    .map(|(_, kind)| kind)
+    JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
+}
+
+/// Whether the server itself says the mailbox is for `kind`'s job, as [`plan`] gave it: it is
+/// the Inbox, or it carries that job's flag. A kind guessed from the name alone is not the
+/// server's word.
+pub(crate) fn designated(mailbox: &Mailbox, kind: FolderKind) -> bool {
+    match kind {
+        FolderKind::Inbox => is_inbox(mailbox),
+        _ => JOBS.iter().any(|(flag, job)| *job == kind && mailbox.has_flag(flag)),
+    }
 }
 
 /// The kind a mailbox's name suggests, at the top level or directly under the Inbox (where
@@ -157,6 +167,10 @@ pub(crate) fn plan_for<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)]
     });
     plan
 }
+
+#[cfg(test)]
+#[path = "kinds_tests.rs"]
+mod kinds_tests;
 
 #[cfg(test)]
 mod tests {

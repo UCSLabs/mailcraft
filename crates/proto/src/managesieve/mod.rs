@@ -781,15 +781,24 @@ fn classify(tokens: Vec<Token>) -> Result<Response, ProtoError> {
             }
         }
     }
-    // The server's words: a string, as the grammar has it, or the atoms of a careless server.
-    let text = rest
-        .filter_map(|t| match t {
-            Token::Str(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
-            Token::Atom(word) => Some(word),
-            Token::Open | Token::Close => None,
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    // The server's words: a string, as the grammar has it, or the atoms of a careless server,
+    // brackets and all as long as they pair up. A `)` with no `(` before it, or a `(` never
+    // closed, is no response: `OK (TAG))` isn't taken for an `OK` (#2106).
+    let mut words = Vec::new();
+    let mut depth = 0usize;
+    for t in rest {
+        match t {
+            Token::Str(bytes) => words.push(String::from_utf8_lossy(&bytes).into_owned()),
+            Token::Atom(word) => words.push(word),
+            Token::Open => depth = depth.saturating_add(1),
+            Token::Close if depth == 0 => return Err(not_managesieve()),
+            Token::Close => depth = depth.saturating_sub(1),
+        }
+    }
+    if depth != 0 {
+        return Err(not_managesieve());
+    }
+    let text = words.join(" ");
     Ok(Response::Done(Done { status, code, text }))
 }
 

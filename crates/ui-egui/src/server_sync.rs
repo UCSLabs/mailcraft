@@ -196,6 +196,7 @@ impl MailApp {
             note: None,
             cancel: None,
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,

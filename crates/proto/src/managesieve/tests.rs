@@ -564,3 +564,19 @@ fn the_servers_capability_words_stay_out_of_debug_output() {
     assert!(shown.contains("extensions: 1"), "{shown}");
     assert_eq!(caps.implementation, "hunter2 Sieve");
 }
+
+/// A `)` with no `(` before it, or a `(` never closed, after the response code is no answer:
+/// a write the server answered that way isn't taken for done, and nothing more is sent. Brackets
+/// that pair up in a careless server's words still pass (#2106).
+#[test]
+fn an_unmatched_bracket_after_the_code_is_no_answer() {
+    for answer in ["OK (WARNINGS))\r\n", "OK (WARNINGS) \"done\" )\r\n", "OK done (soon\r\n", "OK ) done\r\n"] {
+        session(answer, |sieve| {
+            assert!(matches!(sieve.put_script("mailcraft", "keep;"), Err(ProtoError::Protocol(_))), "{answer:?}");
+            assert!(sieve.is_broken(), "{answer:?}");
+        });
+    }
+    session("OK Script (mailcraft) stored\r\n", |sieve| {
+        assert_eq!(sieve.put_script("mailcraft", "keep;").unwrap(), None);
+    });
+}
