@@ -64,8 +64,9 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     let failed = listed.get("failed").and_then(Value::as_bool).unwrap_or(false);
     // (Reading only while a read actually runs: a listing asked for while Work Offline holds, or
     // when a Send/Receive wouldn't start, waits in the account's state, and List can be pressed
-    // again meanwhile (#1263 review).)
-    let reading = pending && (app.run_under_way() || app.ews_extra_syncing() || app.calendar_job_for(*account));
+    // again meanwhile (#1263 review). A calendar-only job is not one — it never brings the
+    // listing, so the dialog would spin for a read nowhere schedules (#1365 review).)
+    let reading = pending && (app.run_under_way() || app.ews_extra_syncing());
     let mut folders = rows(listed.get("folders"));
     // (What is shown and wasn't in a listing this session: the ones picked before.)
     for open in rows(listed.get("open")) {

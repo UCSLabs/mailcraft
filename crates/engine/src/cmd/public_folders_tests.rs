@@ -328,3 +328,37 @@ fn a_question_names_the_folder_of_the_account_the_command_acts_on() {
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &json!({"id": "pf-nope"})).is_none());
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.close", &json!({"id": "pf-holidays"})).is_none(), "nothing is shown yet");
 }
+
+/// A picked public calendar's expected series are asked against its own, wider stretch too: a
+/// deleted series with days only in that stretch would go unasked otherwise (#1365 review).
+#[test]
+fn a_public_calendar_asks_for_its_series_across_its_own_wider_range() {
+    const DAY: i64 = 86_400;
+    let now = 1_765_000_000; // some Tuesday, pinned so the stretches below hold on any day
+    let (mut s, account) = session();
+    s.clock.now = Some(now);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // A series with its one and only day 200 days ahead: outside the day on screen, inside the
+    // wide stretch a Send/Receive reads the public calendar for.
+    let mut full = result(account, None, false);
+    full.events = vec![EventsDownload {
+        account,
+        calendar: "pf-holidays".into(),
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "s-far".into(),
+            title: "Long watch".into(),
+            start: now + 200 * DAY,
+            end: now + 200 * DAY + 3600,
+            kind: mailcraft_model::remote::RemoteEventKind::SeriesMaster,
+            recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, count: Some(1), ..Default::default() }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &full).unwrap();
+    let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(now), Some(now + DAY), Part::Whole, false).unwrap();
+    assert!(request.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.iter().any(|id| id == "s-far")), "{:?}", request.series);
+}
