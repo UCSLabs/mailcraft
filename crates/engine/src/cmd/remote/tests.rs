@@ -207,6 +207,7 @@ fn a_download_becomes_events_in_a_calendar_of_the_accounts_own() {
                 series: "series-1".into(),
                 guest: true,
                 occurrence: None,
+                original: None,
             },
             ..Default::default()
         }
@@ -470,6 +471,19 @@ fn times_become_the_wall_clock_times_of_their_own_moment() {
     // day the clocks go back is twenty-five hours long there.
     assert_eq!(days(at(2026, 11, 1, 4, 0), at(2026, 11, 2, 5, 0), &new_york), november_first);
     assert_eq!(days(at(2026, 10, 31, 22, 0), at(2026, 11, 1, 22, 0), &|_| 120), november_first);
+    // An all-day event whose midnight is the evening before in UTC (`2026-11-22T23:00Z` for the
+    // 23rd in Europe): its own zone names the day, wherever this computer is.
+    let evening = RemoteEvent {
+        start: at(2026, 11, 22, 23, 0),
+        end: at(2026, 11, 23, 23, 0),
+        all_day: true,
+        start_zone: "W. Europe Standard Time".into(),
+        ..remote("e", "x", 0, 0)
+    };
+    for offset_at in [&new_york as &dyn Fn(Timestamp) -> i32, &utc, &far_east, &far_west] {
+        let event = event_from_remote(&evening, "", offset_at);
+        assert_eq!((event.start, event.end), (clock(2026, 11, 23, 0, 0), clock(2026, 11, 24, 0, 0)));
+    }
     // Nothing overflows at the ends of time.
     for instant in [i64::MIN, -1, 0, i64::MAX] {
         for offset in [i32::MIN, 0, i32::MAX] {
@@ -1468,6 +1482,22 @@ fn contacts_are_merged_and_those_from_a_server_are_not_changed_here() {
     assert_eq!(s.mailbox.contact_changes.iter().map(|c| (c.contact, c.kind)).collect::<Vec<_>>(), [(kept.id, ContactChangeKind::Create)]);
     assert_eq!(own(&s), before);
     assert!(s.mailbox.clone().repair().is_empty());
+}
+
+/// A contact an agent made (#891) stays the agent's when the server's copy of it changes: the
+/// download doesn't confirm it for pictures.
+#[test]
+fn a_server_update_keeps_a_contact_marked_as_the_agents() {
+    let (mut s, account) = session();
+    apply_contacts(&mut s, &everybody(account, vec![person("c-ada", "Ada", "ada@example.org")])).unwrap();
+    let id = contact_called(&s, account, "c-ada").id;
+    s.mailbox.contact_mut(id).unwrap().by_agent = true;
+    let changed = RemoteContact { change_key: "ck-2".into(), company: "Engines".into(), ..person("c-ada", "Ada", "ada@example.org") };
+    let merged = apply_contacts(&mut s, &everybody(account, vec![changed])).unwrap();
+    assert_eq!(counts(&merged), (0, 1, 0, 0, 0));
+    let kept = contact_called(&s, account, "c-ada");
+    assert_eq!(kept.company, "Engines");
+    assert!(kept.by_agent, "the update replaced the contact and dropped the mark");
 }
 
 #[test]

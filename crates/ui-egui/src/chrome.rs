@@ -56,8 +56,12 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
         t.title_bar
     };
     ui.painter().rect(r, h / 2.0, fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
-    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, font, t.text);
+    // Mirrored in Hebrew: the icon at the right end, the label running left from it.
+    let rtl = crate::rtl::is_rtl();
+    let (icon_x, text_x, align) =
+        if rtl { (r.max.x - 15.0, r.max.x - 26.0, Align2::RIGHT_CENTER) } else { (r.min.x + 15.0, r.min.x + 26.0, Align2::LEFT_CENTER) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.on_hover_text(tip).clicked() {
         let _ = app.run(id, json!({}));
@@ -130,7 +134,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // A dialog over the window takes the keys, Escape first.
     let free = crate::keys::takes_commands(app);
     // The scope menu is about mail folders, so People (which searches contacts) goes without it.
-    let scope_w = if mail_search { 104.0 } else { 0.0 };
+    let scope_w = if mail_search { scope_width(ui, rect.width()) } else { 0.0 };
     // Advanced Search's button, at the right of the text as in Outlook: Mail's alone.
     let in_mail = app.session.view.module == Module::Mail;
     let advanced_w = if in_mail { 28.0 } else { 0.0 };
@@ -277,7 +281,12 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     if sresp.hovered() {
         ui.painter().rect_filled(scope_rect, 4.0, t.hover);
     }
-    ui.painter().text(scope_rect.center(), Align2::CENTER_CENTER, format!("{label} ▾"), TypeRung::Caption.regular(), t.text_dim);
+    // Elided to the button when it is at its cap, with the whole name on hover.
+    let mut job = egui::text::LayoutJob::simple_singleline(format!("{label} ▾"), TypeRung::Caption.regular(), t.text_dim);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(scope_rect.width() - 8.0);
+    let galley = ui.painter().layout_job(job);
+    let sresp = if galley.elided { sresp.on_hover_text(label) } else { sresp };
+    ui.painter().galley(scope_rect.center() - galley.size() / 2.0, galley, t.text_dim);
     egui::Popup::menu(&sresp).show(|ui| {
         for (scope, name, code) in scopes {
             if ui.selectable_label(scope == now, name).clicked() {
@@ -289,6 +298,19 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     });
 }
 
+/// The scope button's width: the widest of the four names with its arrow in the caption font, so a
+/// longer language's name isn't drawn over the text; 104 at least, and at most two fifths of the
+/// search box, which keeps the rest for what is typed.
+pub(crate) fn scope_width(ui: &Ui, box_w: f32) -> f32 {
+    let font = TypeRung::Caption.regular();
+    let widest = scopes()
+        .iter()
+        .map(|(_, name, _)| ui.fonts_mut(|f| f.layout_no_wrap(format!("{name} ▾"), font.clone(), egui::Color32::WHITE).size().x))
+        .fold(0.0, f32::max);
+    (widest + 16.0).clamp(SCOPE_MIN, (box_w * 0.4).max(SCOPE_MIN))
+}
+const SCOPE_MIN: f32 = 104.0;
+
 /// Where a search looks, by name and by `view.search`'s code (#493): this folder, it and its
 /// subfolders, its mailbox, or every mailbox.
 pub(crate) fn scopes() -> [(Scope, &'static str, &'static str); 4] {
@@ -298,6 +320,11 @@ pub(crate) fn scopes() -> [(Scope, &'static str, &'static str); 4] {
         (Scope::Mailbox, tl!("Current Mailbox"), "mailbox"),
         (Scope::Everywhere, tl!("All Mailboxes"), "everywhere"),
     ]
+}
+
+/// `view.search`'s code for `scope`.
+pub(crate) fn scope_code(scope: Scope) -> &'static str {
+    scopes().into_iter().find(|(s, ..)| *s == scope).map_or("folder", |(_, _, code)| code)
 }
 
 /// The search box's own keys: the arrows, and Tab while the list under it shows. Escape is always
@@ -593,7 +620,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
                             // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.syncing()
+                            if app.stoppable()
                                 && ui
                                     .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
                                     .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))

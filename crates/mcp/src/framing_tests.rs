@@ -326,7 +326,13 @@ fn unsubscribing() -> (Session, Id) {
         subject: marked("listSubject"),
         message_id: "week@news.example".into(),
         date: 100,
-        headers: vec![("Authentication-Results".into(), passed.into()), ("List-Unsubscribe".into(), list.into())],
+        headers: vec![
+            ("Authentication-Results".into(), passed.into()),
+            ("List-Unsubscribe".into(), list.into()),
+            // The hop at which the server took it in: its verdict lies above.
+            ("Received".into(), "from mail.news.example (mail.news.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()),
+        ],
+        hops_kept: true,
         ..Default::default()
     };
     let delta = FolderDelta { remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 5, new: vec![m], ..Default::default() };
@@ -898,6 +904,8 @@ fn only_a_frame_the_program_writes_is_taken_off() {
 /// Params written by the agent, or words of the program's, never a name copied from an answer:
 /// a whole frame in them is taken as written. Every other param taking text names something.
 const WRITTEN_PARAMS: &[&str] = &[
+    // A picture's bytes as base64 (`mail.savePicture`), never a name.
+    "data",
     "query",
     "text",
     "html",
@@ -916,10 +924,15 @@ const WRITTEN_PARAMS: &[&str] = &[
     "new",
     "with",
     "char",
+    // Spelling: a language tag and word lists the caller writes, not names copied from an answer.
+    "customWords",
+    "ignore",
+    "language",
     "password",
     "secret",
     "token",
     "clientId",
+    "provider", // GOA provider identifier, checked by account.add.
     "tenant",
     "session",
     "remember",
@@ -928,6 +941,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     "window",
     "size",
     "mime",
+    // A language tag supplied by the caller for case rules, not a name from mail.
+    "capitalLanguage",
     "expected",
     "changeKey",
     "delta",
@@ -944,6 +959,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     "failure",
     "removed",
     "unknown",
+    // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
+    // is chosen only in the window (`account.setSigning` is never an agent's).
+    "key",
 ];
 
 #[test]

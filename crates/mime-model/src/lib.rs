@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use mailcraft_model::shown::{PartIndex, is_picture_part};
 use mailcraft_model::{Address, Attachment, Body, FlagStatus, Importance, Message, Original};
 
-pub use mailcraft_mime::WriteOptions;
+pub use mailcraft_mime::{NOT_ENCRYPTED, NOT_SIGNED, WriteOptions, is_encrypted, multipart_encrypted, smime_enveloped};
 
 /// Read an Internet message (an `.eml` file, or what a server hands over) as a message of the
 /// mailbox: [`mailcraft_mime::parse`], with `received` the `Date` as well. Never fails.
@@ -54,6 +54,14 @@ pub fn write(message: &Message, opts: &WriteOptions) -> Vec<u8> {
     mime::write(&from_model(message), opts)
 }
 
+/// `message` as it goes to other people (#2350): [`write()`] without the marks that are this
+/// mailbox's alone (read, answered, flagged), which would go out as `Status`, `X-Status` and
+/// `X-MailCraft-Flag`.
+pub fn write_to_send(message: &Message, opts: &WriteOptions) -> Vec<u8> {
+    let unmarked = Message { read: false, answered: false, flag: FlagStatus::None, ..message.clone() };
+    write(&unmarked, opts)
+}
+
 /// `message` as [`write()`] writes it, for a copy put on a mail server
 /// ([`mailcraft_mime::write_placed`]).
 pub fn write_placed(message: &Message, opts: &WriteOptions, marker: &str) -> Vec<u8> {
@@ -63,6 +71,33 @@ pub fn write_placed(message: &Message, opts: &WriteOptions, marker: &str) -> Vec
 /// Whether [`write()`] writes `message`'s body as the bytes it came as (#30).
 pub fn writes_original(message: &Message) -> bool {
     mime::writes_original(&from_model(message))
+}
+
+/// The body of `message` as the entity a Digital signature is made over (#30,
+/// [`mailcraft_mime::signable`]).
+pub fn signable(message: &Message) -> Vec<u8> {
+    mime::signable(&from_model(message))
+}
+
+/// Whether `message` was to be Digitally signed at Send ([`Message::sign_with`]) and what it would
+/// be written as isn't a signed message of that key's form: no signed body kept, one that isn't
+/// `multipart/signed` with a signature, or one signed in the other form (S/MIME for an OpenPGP
+/// key, or the other way round; [`mailcraft_mime::signed_kind`]). Every path that sends mail
+/// refuses such a message (#30).
+pub fn signature_missing(message: &Message) -> bool {
+    use mailcraft_model::digital_signature::SignatureFormat;
+    let Some(key) = &message.sign_with else { return false };
+    // Signed and then Encrypted: the signed body is inside the encryption (the host signs first and
+    // stops if it can't, `apps/mailcraft`'s `encrypting`), so what shows here is the encrypted body;
+    // that it is one is [`encryption_missing`]'s to say.
+    if message.encrypt_with.is_some() && !encryption_missing(message) {
+        return false;
+    }
+    let wanted = match key.format {
+        SignatureFormat::Smime => mime::SignedKind::SmimeDetached,
+        SignatureFormat::OpenPgp => mime::SignedKind::PgpDetached,
+    };
+    mime::signed_kind(&from_model(message)) != Some(wanted)
 }
 
 /// Write messages as an mbox file ([`mailcraft_mime::write_mbox`]).
@@ -105,6 +140,8 @@ fn unmarked(m: mime::Message) -> Message {
         answered,
         draft,
         headers,
+        read_header,
+        read_header_cut,
         headers_cut,
         fresh_stamps,
         original,
@@ -147,8 +184,11 @@ fn unmarked(m: mime::Message) -> Message {
         draft,
         headers,
         header_block,
+        read_header,
+        read_header_cut,
         headers_cut,
         fresh_stamps,
+        hops_kept: true,
         original: original.map(|data| Original { data, kept: None }),
         ..Message::default()
     }
@@ -254,6 +294,8 @@ pub fn from_model(m: &Message) -> mime::Message {
         answered: m.answered,
         draft: m.draft,
         headers: m.all_headers(),
+        read_header: m.read_header.clone(),
+        read_header_cut: m.read_header_cut,
         headers_cut: m.headers_cut,
         fresh_stamps: m.fresh_stamps,
         original: m.original.as_ref().filter(|o| !o.data.is_empty()).map(|o| o.data.clone()),
@@ -268,9 +310,46 @@ fn addresses(list: Vec<mime::Address>) -> Vec<Address> {
     list.into_iter().map(address).collect()
 }
 
+/// Whether `message` was to be Encrypted at Send ([`Message::encrypt_with`]) and what it would
+/// be written as isn't an Encrypted message: no encrypted body kept, or one that isn't S/MIME's
+/// enveloped data or PGP/MIME's `multipart/encrypted`; or a Bcc recipient has no message of their
+/// own that is ([`Message::blind_copies`]: one message for everybody would name them in its key
+/// lines). Every path that sends mail refuses such a message (#30 part 7).
+pub fn encryption_missing(message: &Message) -> bool {
+    match &message.encrypt_with {
+        Some(_) => {
+            body_not_encrypted(message)
+                || message.blind_addresses().iter().any(|address| {
+                    !message.blind_copies.iter().any(|c| c.address == *address && c.original.is_loaded() && is_encrypted(c.original.data.as_slice()))
+                })
+        }
+        // Encrypt asked for and nothing decided (a message put in the Outbox otherwise than with
+        // Send, a recipient's key gone since): it isn't sent in the clear.
+        None => message.encrypt == Some(true) && !message.draft,
+    }
+}
+
+/// Whether `message`, to be Encrypted ([`Message::encrypt_with`]), has a body that isn't an Encrypted
+/// message: the check for one message of its own ([`Message::blind_messages`]).
+pub fn body_not_encrypted(message: &Message) -> bool {
+    message.encrypt_with.is_some() && !(writes_original(message) && message.original_bytes().is_some_and(is_encrypted))
+}
+
+/// The entity that is encrypted for `message` (#30 part 7, [`mailcraft_mime::entity_to_encrypt`]):
+/// the signed body when it was Digitally signed first, else its own content.
+pub fn entity_to_encrypt(message: &Message) -> Vec<u8> {
+    mime::entity_to_encrypt(&from_model(message))
+}
+
 #[cfg(test)]
 mod adapter_tests;
 #[cfg(test)]
 mod drawn_tests;
+#[cfg(test)]
+mod encrypting_tests;
+#[cfg(test)]
+mod send_tests;
+#[cfg(test)]
+mod signing_tests;
 #[cfg(test)]
 mod tests;

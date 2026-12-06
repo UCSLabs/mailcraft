@@ -106,8 +106,13 @@ pub fn specs() -> Vec<CommandSpec> {
 /// Why the commands are out of reach, when they are: the feature is switched off, or no account
 /// has a calendar and contacts server.
 fn available(s: &Session) -> Option<&'static str> {
-    super::dav_account::switched_on(s)
-        .or_else(|| if s.mailbox.accounts.iter().any(|a| a.dav.is_some()) { None } else { Some("no account has a calendar and contacts server") })
+    super::dav_account::switched_on(s).or_else(|| {
+        if s.mailbox.accounts.iter().any(|a| a.dav.is_some() && a.may_have_dav()) {
+            None
+        } else {
+            Some("no account has a calendar and contacts server")
+        }
+    })
 }
 
 fn changes(_: &mut Session, _: &Value) -> CmdResult {
@@ -193,7 +198,12 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .mailbox
         .accounts
         .iter()
-        .filter(|a| a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()) && wanted.is_none_or(|id| id == a.id) && !skip.contains(&a.id))
+        .filter(|a| {
+            a.may_have_dav()
+                && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty())
+                && wanted.is_none_or(|id| id == a.id)
+                && !skip.contains(&a.id)
+        })
         .min_by_key(|a| (s.dav_asked.get(&a.id).copied().unwrap_or(i64::MIN), a.id))
         .ok_or_else(|| fail("no account has a calendar server"))?;
     let Some(server) = account.dav.as_ref() else { return Err(fail("no account has a calendar server")) };
@@ -692,6 +702,7 @@ fn take_read(
                 guest: !owner.is_empty()
                     && event.organizer.as_ref().is_some_and(|o| !o.email.trim().is_empty() && !o.email.trim().eq_ignore_ascii_case(&owner)),
                 occurrence: None,
+                original: None,
             };
             tidy(&mut event);
             let size = text_size(&event);

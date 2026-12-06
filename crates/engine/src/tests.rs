@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Mailbox, Message};
+use mailcraft_model::{Action, Condition, FlagStatus, FolderKind, Id, Importance, Keep, Mailbox, Message};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -603,7 +603,10 @@ fn previews_say_what_a_message_says() {
     let before = newsletter.clone();
     let id = s.mailbox.add_message(Message { folder: s.view.folder, ..newsletter }).unwrap();
     let listed = run(&mut s, "mail.get", json!({"id": id}));
-    assert_eq!(listed["snippet"], "Members get first pick this weekend. Wool layers are back");
+    // An agent's `snippet` is what the reading pane shows (`list::shown_preview`): not the line the
+    // sender hid for message lists, which is in `hiddenText` (GHSA-xh67-66vf-wmp6). Its picture
+    // names no part of it, so the pane shows its stand-in with the alt text, and so does this.
+    assert_eq!(listed["snippet"], "[Fernhollow] Wool layers are back");
     assert_eq!(s.mailbox.message(id).unwrap().body, before.body);
     // The sample's own mail reads as one clean line, every message of it.
     for m in s.mailbox.messages.values() {
@@ -729,6 +732,22 @@ fn rules_and_accounts() {
     assert!(s.mailbox.messages.values().any(|m| m.subject.contains("invoice") && m.importance == Importance::High));
     run(&mut s, "rules.enable", json!({"id": id, "value": false}));
     run(&mut s, "rules.remove", json!({"id": id}));
+
+    // Test rules.edit
+    let id = run(&mut s, "rules.add", json!({"name": "Invoices", "conditions": [{"type": "subjectContains", "value": "invoice"}], "actions": [{"type": "setImportance", "value": "high"}]}))["id"].as_u64().unwrap();
+    assert_eq!(run(&mut s, "rules.edit", json!({"id": id, "name": "Invoices Updated"})), json!({"id": id}));
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().name, "Invoices Updated");
+    assert_eq!(run(&mut s, "rules.edit", json!({"id": id, "conditions": [{"type": "fromContains", "value": "test"}]})), json!({"id": id}));
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().conditions.len(), 1);
+    assert!(matches!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().conditions[0], Condition::FromContains(_)));
+    assert_eq!(run(&mut s, "rules.edit", json!({"id": id, "actions": [{"type": "delete"}]})), json!({"id": id}));
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().actions.len(), 1);
+    assert!(matches!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().actions[0], Action::Delete));
+    assert_eq!(run(&mut s, "rules.edit", json!({"id": id, "stop": true})), json!({"id": id}));
+    assert!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().stop);
+    assert_eq!(run(&mut s, "rules.edit", json!({"id": id, "stop": false, "server": false})), json!({"id": id}));
+    assert!(!s.mailbox.rules.iter().find(|r| r.id == id).unwrap().stop);
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().keep, Keep::Here);
 
     assert!(matches!(s.run("sync.request", &json!({})), Err(CmdError::Disabled(_))));
     let a = run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example", "port": 587, "security": "starttls"}}))["id"].as_u64().unwrap();
@@ -915,6 +934,16 @@ fn accounts_that_sign_in_on_the_providers_page() {
     let named = run(&mut s, "account.preset", json!({"email": "avery@lumen.example", "service": "Outlook.com"}));
     assert_eq!((named["via"].as_str(), named["outgoing"]["host"].as_str()), (Some("asked"), Some("smtp-mail.outlook.com")));
     assert_eq!(run(&mut s, "account.preset", json!({"email": "avery@lumen.example", "service": "google"}))["service"], "Gmail");
+    let infomaniak = run(&mut s, "account.preset", json!({"email": "avery@lumen.example", "service": "infomaniak"}));
+    assert_eq!(
+        (
+            infomaniak["via"].as_str(),
+            infomaniak["service"].as_str(),
+            infomaniak["incoming"]["host"].as_str(),
+            infomaniak["outgoing"]["port"].as_u64()
+        ),
+        (Some("asked"), Some("Infomaniak"), Some("mail.infomaniak.com"), Some(587))
+    );
     assert!(s.run("account.preset", &json!({"email": "avery@lumen.example", "service": "nobody"})).is_err());
     // The provider's own domain needs nobody's exchangers.
     assert_eq!(run(&mut s, "account.preset", json!({"email": "a@outlook.com", "mx": ["aspmx.l.google.com"]}))["service"], "Outlook.com");
@@ -1128,7 +1157,7 @@ fn a_sync_result_lands_in_the_right_folders() {
 
 mod two_way {
     use mailcraft_model::sync::{Created, Deleted, FlagsPushed, FolderDelta, Moved, RemoteFlags, RemoteOp, SyncRequest, SyncResult};
-    use mailcraft_model::{Address, Message, Pending};
+    use mailcraft_model::{AccountKind, Address, Message, Pending};
 
     use super::*;
 
@@ -1163,7 +1192,7 @@ mod two_way {
     }
 
     fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity }
+        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
     }
 
     fn apply(s: &mut Session, result: SyncResult) -> Value {
@@ -1375,7 +1404,15 @@ mod two_way {
             req.ops,
             [
                 flags("INBOX", 2, Some(true), None, None),
-                RemoteOp::Move { message: two, from: "INBOX".into(), uid: 2, to: "Archive".into(), to_folder: archive, create: vec![] },
+                RemoteOp::Move {
+                    message: two,
+                    from: "INBOX".into(),
+                    uid: 2,
+                    to: "Archive".into(),
+                    to_folder: archive,
+                    create: vec![],
+                    message_id: String::new()
+                },
             ]
         );
         // Until it has, the server has it in INBOX: known there, so that it doesn't come down again.
@@ -1400,8 +1437,9 @@ mod two_way {
         assert_eq!((s.mailbox.count(inbox), s.mailbox.count(archive), unpushed(&s, a)), (2, 2, 0));
         let req = request(&s, a);
         assert_eq!((known(&req, archive), req.ops.len()), (vec![1, 2], 0));
-        // What went to the server can't be taken back by an undo here.
-        assert!(!s.can_undo() && !s.can_redo());
+        // A move within the account the server made can still be undone: from where the server
+        // has it now (`a_deletion_the_server_took_is_undone_there_too`).
+        assert!(s.can_undo() && !s.can_redo());
 
         // Should a run bring the message down as well (it didn't know the UID was known): still once.
         let again = SyncResult {
@@ -1500,7 +1538,8 @@ mod two_way {
                     uid: 2,
                     to: String::new(),
                     to_folder: receipts,
-                    create: vec!["Receipts".into()]
+                    create: vec!["Receipts".into()],
+                    message_id: "two@mail.example".into()
                 },
                 RemoteOp::Move {
                     message: three,
@@ -1508,7 +1547,8 @@ mod two_way {
                     uid: 3,
                     to: "INBOX".into(),
                     to_folder: apollo,
-                    create: vec!["Projects".into(), "Apollo".into()]
+                    create: vec!["Projects".into(), "Apollo".into()],
+                    message_id: "three@mail.example".into()
                 },
             ]
         );
@@ -1531,7 +1571,15 @@ mod two_way {
         assert_eq!(s.mailbox.folder(apollo).unwrap().remote, "INBOX/Projects/Apollo");
         assert_eq!(
             request(&s, a).ops,
-            [RemoteOp::Move { message: three, from: "INBOX".into(), uid: 3, to: "INBOX/Projects/Apollo".into(), to_folder: apollo, create: vec![] }]
+            [RemoteOp::Move {
+                message: three,
+                from: "INBOX".into(),
+                uid: 3,
+                to: "INBOX/Projects/Apollo".into(),
+                to_folder: apollo,
+                create: vec![],
+                message_id: String::new()
+            }]
         );
         // The mailbox's own news goes to the folder it was made for, not to a second one.
         let folders = s.mailbox.folders.len();
@@ -1552,6 +1600,592 @@ mod two_way {
         assert_eq!((s.mailbox.folder(projects).unwrap().remote.as_str(), s.mailbox.folder(inbox).unwrap().remote.as_str()), ("", "INBOX"));
     }
 
+    /// Undo of a deletion (a move into Deleted Items) the server has made already: the message
+    /// is back in its Inbox here, and the next run moves it back from where the server has it
+    /// now, under its new UID, never the old one; the server's answer puts it in place.
+    #[test]
+    fn a_deletion_the_server_took_is_undone_there_too() {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 1, deleted, 5, 10)], ..Default::default() });
+        assert_eq!(state(&s, one).0, deleted);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox), "back in the Inbox here");
+        assert!(s.undo_said().is_empty(), "nothing to tell: {:?}", s.undo_said());
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "Trash".into(),
+                uid: 5,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }],
+            "and moved back on the server from where it is now"
+        );
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "Trash", 5, inbox, 7, 7)], ..Default::default() });
+        assert_eq!(state(&s, one).0, inbox);
+        assert_eq!(state(&s, one).1, 7, "under the UID the server gave it back");
+        assert!(request(&s, a).ops.is_empty(), "nothing more to do");
+        // Redo deletes it again, from where it is now.
+        run(&mut s, "edit.redo", json!({}));
+        assert_eq!(state(&s, one).0, deleted);
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "INBOX".into(),
+                uid: 7,
+                to: "Trash".into(),
+                to_folder: deleted,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// Deleted for good while the run moved it into Deleted Items: the run's answer turns the
+    /// deletion into one from where the server has it now, and the history ends, as for any
+    /// deletion for good, so that no undo brings the message back with that deletion still waiting.
+    #[test]
+    fn a_deletion_for_good_made_while_the_run_moved_it_ends_the_history() {
+        let (mut s, a, _, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        run(&mut s, "mail.deletePermanently", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 1, deleted, 5, 10)], ..Default::default() });
+        assert!(!s.can_undo(), "the message can't come back with its deletion still waiting");
+        assert_eq!(request(&s, a).ops, [RemoteOp::Delete { from: "Trash".into(), uid: 5 }], "deleted where the server has it now");
+    }
+
+    /// Undo of a read mark leaves where the message is alone: moved since (from another device,
+    /// say), it isn't moved back.
+    #[test]
+    fn undo_of_a_read_mark_doesnt_move_a_message_moved_since() {
+        let (mut s, a, _, archive) = synced();
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.markRead", json!({"id": one}));
+        // Since then the server moved it into Archive, as a run found it.
+        let m = s.mailbox.message_mut(one).unwrap();
+        (m.folder, m.uid) = (archive, 12);
+        run(&mut s, "edit.undo", json!({}));
+        let ops = request(&s, a).ops;
+        assert!(!ops.iter().any(|op| matches!(op, RemoteOp::Move { .. })), "not moved back: {ops:?}");
+        // It is where the server has it, under that UID, and unread again.
+        let m = s.mailbox.message(one).unwrap();
+        assert_eq!((m.folder, m.uid, m.read), (archive, 12, false));
+    }
+
+    /// Moved here, then moved on by the server before the run took the move: undo moves it back
+    /// from where the server has it now, once, and the change's own move doesn't go too.
+    #[test]
+    fn undo_of_a_move_the_server_took_elsewhere_sends_one_move_back() {
+        let (mut s, a, inbox, archive) = synced();
+        let trash = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.move", json!({"ids": [one], "folder": archive}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, trash, 9, 10)], ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox));
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "Trash".into(),
+                uid: 9,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// Snoozed into a Snoozed folder the step made, and the run made both: undo moves it back
+    /// from there, and the folder the server has stays here.
+    #[test]
+    fn undo_of_a_move_into_a_folder_the_step_made_moves_it_back_from_there() {
+        let (mut s, a, inbox, _) = synced();
+        let one = titled(&s, a, "Two");
+        let until = s.now() + 3600;
+        run(&mut s, "mail.snooze", json!({"ids": [one], "until": until}));
+        let snoozed = s.mailbox.message(one).unwrap().folder;
+        assert_ne!(snoozed, inbox);
+        let remote = "Snoozed".to_string();
+        apply(
+            &mut s,
+            SyncResult {
+                account: a,
+                created: vec![Created { folder: snoozed, remote: remote.clone() }],
+                moved: vec![moved(one, "INBOX", 2, snoozed, 5, 11)],
+                ..Default::default()
+            },
+        );
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox));
+        assert!(s.mailbox.folder(snoozed).is_some_and(|f| f.remote == remote), "the server's folder stays");
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move { message: one, from: remote, uid: 5, to: "INBOX".into(), to_folder: inbox, create: vec![], message_id: String::new() }]
+        );
+    }
+
+    /// Deleted (into Deleted Items), the server took it, and since then it was deleted for good
+    /// elsewhere: undo doesn't bring back what the server no longer has.
+    #[test]
+    fn undo_doesnt_bring_back_a_message_the_server_removed_since() {
+        let (mut s, a, _, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        // (A later run found it gone from the server.)
+        s.mailbox.messages.remove(&one);
+        run(&mut s, "edit.undo", json!({}));
+        assert!(s.mailbox.message(one).is_none(), "it stays gone");
+        assert!(request(&s, a).ops.is_empty());
+        // And the owner is told that the undo didn't reach it (#1884).
+        assert_eq!(
+            s.undo_said(),
+            ["'Two' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."]
+        );
+    }
+
+    /// Two messages deleted at once and undone after the run took them, one of them from a folder
+    /// gone since: that one stays where the server has it, and the other goes back.
+    #[test]
+    fn a_refused_move_back_leaves_that_message_where_the_server_has_it_and_the_others_go_back() {
+        let (mut s, a, inbox, archive) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let (two, filed) = (titled(&s, a, "Two"), titled(&s, a, "Filed"));
+        run(&mut s, "mail.delete", json!({"ids": [filed, two]}));
+        apply(
+            &mut s,
+            SyncResult {
+                account: a,
+                moved: vec![moved(filed, "Archive", 1, deleted, 5, 10), moved(two, "INBOX", 2, deleted, 6, 10)],
+                ..Default::default()
+            },
+        );
+        // (The Archive folder is gone since, as a run found it.)
+        s.mailbox.folders.retain(|f| f.id != archive);
+        run(&mut s, "edit.undo", json!({}));
+        let filed_now = s.mailbox.message(filed).unwrap();
+        assert_eq!((filed_now.folder, filed_now.uid), (deleted, 5), "where the server has it");
+        // The owner is told of that one alone (#1884).
+        assert_eq!(
+            s.undo_said(),
+            ["'Filed' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."]
+        );
+        assert_eq!(s.mailbox.message(two).map(|m| m.folder), Some(inbox));
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: two,
+                from: "Trash".into(),
+                uid: 6,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// A server without UIDPLUS doesn't say the UID a deleted message got in Trash (#1884):
+    /// undo puts it back in the Inbox here, and no move goes up until a run has found that UID;
+    /// then it is moved back from there, never under the old UID.
+    #[test]
+    fn undo_of_a_deletion_a_server_without_uidplus_took_waits_for_its_uid() {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, deleted, 0, 0)], ..Default::default() });
+        assert_eq!(state(&s, one).0, deleted);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox), "back in the Inbox here");
+        let ops = request(&s, a).ops;
+        assert!(!ops.iter().any(|op| matches!(op, RemoteOp::Move { .. })), "no move before the server gives its UID: {ops:?}");
+        // A run reads Trash whole and finds it there under UID 5.
+        let trash = FolderDelta {
+            complete: true,
+            ..news(Some(deleted), "Trash", FolderKind::Deleted, 10, vec![Message { uid: 5, ..from_server(2, "Two") }], vec![])
+        };
+        apply(&mut s, SyncResult { account: a, folders: vec![trash], ..Default::default() });
+        assert_eq!(s.mailbox.messages.values().filter(|m| m.subject == "Two").count(), 1, "matched, not added");
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox));
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "Trash".into(),
+                uid: 5,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// Message Two, deleted and put back here, when another program emptied Trash meanwhile and
+    /// the run that was to move it back found it gone (#1884).
+    fn put_back_and_gone() -> (Session, Id, Id, Id) {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let two = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": two}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(two, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(request(&s, a).ops.len(), 1);
+        let gone = Moved { gone: true, ..moved(two, "Trash", 5, inbox, 0, 0) };
+        apply(&mut s, SyncResult { account: a, moved: vec![gone], partial: true, ..Default::default() });
+        (s, a, inbox, two)
+    }
+
+    fn whole_inbox(inbox: Id, a: Id, new: Vec<Message>) -> SyncResult {
+        let delta = FolderDelta { complete: true, ..news(Some(inbox), "INBOX", FolderKind::Inbox, 7, new, vec![]) };
+        SyncResult { account: a, folders: vec![delta], ..Default::default() }
+    }
+
+    const KEPT: &str = "'Two' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only.";
+
+    #[test]
+    fn a_message_gone_from_the_server_is_kept_here_and_the_owner_told() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        // Until its folder is read whole, its copy may still come down.
+        assert!(s.mailbox.message(two).unwrap().synced.is_some());
+        let part = SyncResult { account: a, folders: vec![news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![], vec![])], ..Default::default() };
+        assert_eq!(apply(&mut s, part)["errors"], json!([]));
+        assert!(s.mailbox.message(two).unwrap().synced.is_some());
+        // Waiting is kept in the mailbox file.
+        let file = serde_json::to_string(s.mailbox.message(two).unwrap()).unwrap();
+        assert!(file.contains(r#""vanished":true"#), "{file}");
+
+        assert_eq!(apply(&mut s, whole_inbox(inbox, a, vec![]))["errors"], json!([KEPT]));
+        let m = s.mailbox.message(two).unwrap();
+        assert_eq!((m.folder, m.uid, m.synced, m.vanished), (inbox, 0, None, false));
+        // Not put on the server again, and the owner is told once.
+        let req = request(&s, a);
+        assert!(req.ops.is_empty() && req.places.is_empty());
+        assert_eq!(apply(&mut s, whole_inbox(inbox, a, vec![]))["errors"], json!([]));
+        // It can be deleted as any message of this computer.
+        run(&mut s, "mail.delete", json!({"id": two}));
+        assert!(s.mailbox.pending.is_empty() && request(&s, a).ops.is_empty());
+    }
+
+    #[test]
+    fn a_message_another_program_moved_to_the_same_folder_is_matched() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        let r = apply(&mut s, whole_inbox(inbox, a, vec![Message { uid: 9, ..from_server(2, "Two") }]));
+        assert_eq!((r["matched"].as_u64(), r["errors"].clone()), (Some(1), json!([])));
+        let m = s.mailbox.message(two).unwrap();
+        assert_eq!((m.uid, m.vanished), (9, false));
+    }
+
+    /// Read to its end with older messages left out by the limit (#1884): the copy may be among
+    /// them, so the message waits, and comes together with it once the limit is raised.
+    #[test]
+    fn a_copy_the_limit_left_out_is_waited_for() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        let mut cut = whole_inbox(inbox, a, vec![]);
+        cut.folders[0].left_out = true;
+        assert_eq!(apply(&mut s, cut)["errors"], json!([]));
+        let m = s.mailbox.message(two).unwrap();
+        assert!(m.synced.is_some() && m.vanished);
+        let r = apply(&mut s, whole_inbox(inbox, a, vec![Message { uid: 9, ..from_server(2, "Two") }]));
+        assert_eq!((r["matched"].as_u64(), r["errors"].clone()), (Some(1), json!([])));
+        assert_eq!(s.mailbox.messages.values().filter(|m| m.subject == "Two").count(), 1, "no second copy");
+    }
+
+    /// Its copy came down into the same folder before the run that found it gone: nothing is lost,
+    /// and the owner isn't told that the server doesn't have it.
+    #[test]
+    fn a_message_whose_copy_is_here_already_is_not_said_to_be_gone() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        let copy = Message { uid: 9, folder: inbox, account: a, synced: Some(has(9, false, false)), ..from_server(2, "Two") };
+        s.mailbox.add_message(copy).unwrap();
+        assert_eq!(apply(&mut s, whole_inbox(inbox, a, vec![]))["errors"], json!([]));
+        assert_eq!(s.mailbox.message(two).unwrap().synced, None);
+    }
+
+    /// Moved on and back while it waits, or moved on while the run found it gone and then back, it
+    /// is settled all the same; moved on for good, it isn't left waiting either.
+    #[test]
+    fn a_gone_message_moved_on_or_back_does_not_wait_for_ever() {
+        for (meanwhile, back) in [(false, true), (true, true), (false, false), (true, false)] {
+            let (mut s, a, inbox, archive) = synced();
+            let deleted = folder(&s, a, FolderKind::Deleted);
+            let two = titled(&s, a, "Two");
+            run(&mut s, "mail.delete", json!({"id": two}));
+            apply(&mut s, SyncResult { account: a, moved: vec![moved(two, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+            run(&mut s, "edit.undo", json!({}));
+            let on = |s: &mut Session| run(s, "mail.move", json!({"id": two, "folder": archive}));
+            if meanwhile {
+                on(&mut s);
+            }
+            let gone = Moved { gone: true, ..moved(two, "Trash", 5, inbox, 0, 0) };
+            apply(&mut s, SyncResult { account: a, moved: vec![gone], partial: true, ..Default::default() });
+            if !meanwhile {
+                on(&mut s);
+            }
+            if back {
+                run(&mut s, "mail.move", json!({"id": two, "folder": inbox}));
+            }
+            apply(&mut s, whole_inbox(inbox, a, vec![]));
+            let m = s.mailbox.message(two).unwrap();
+            assert_eq!((m.folder, m.uid, m.synced), (if back { inbox } else { archive }, 0, None), "{meanwhile} {back}");
+            assert!(s.mailbox.pending.is_empty() && request(&s, a).ops.is_empty(), "{meanwhile} {back}");
+        }
+    }
+
+    /// Moved on while the run found it gone, and nothing to find its copy by (no Message-ID, or no
+    /// mailbox it was to go to): it's kept here at once, and the owner told once, but not of a
+    /// deletion, nor of a message that left the account.
+    #[test]
+    fn a_gone_message_moved_on_that_cannot_wait_is_kept_at_once_and_told_of() {
+        for (nameless, only_here, quiet) in [(true, false, ""), (false, true, ""), (true, false, "deleted"), (true, false, "left")] {
+            let (mut s, a, inbox, archive) = synced();
+            let two = titled(&s, a, "Two");
+            let only = run(&mut s, "folder.new", json!({"account": a, "name": "Only here"}))["id"].as_u64().unwrap();
+            let other = run(&mut s, "folder.new", json!({"account": a, "name": "Other"}))["id"].as_u64().unwrap();
+            let first = if only_here { only } else { archive };
+            let then = if quiet == "deleted" { folder(&s, a, FolderKind::Deleted) } else { other };
+            if nameless {
+                s.mailbox.message_mut(two).unwrap().message_id.clear();
+            }
+            run(&mut s, "mail.move", json!({"id": two, "folder": first}));
+            run(&mut s, "mail.move", json!({"id": two, "folder": then}));
+            if quiet == "left" {
+                s.mailbox.message_mut(two).unwrap().account = a + 1000;
+            }
+            let gone = Moved { gone: true, ..moved(two, "INBOX", 2, first, 0, 0) };
+            let r = apply(&mut s, SyncResult { account: a, moved: vec![gone], ..Default::default() });
+            assert_eq!(r["errors"], if quiet.is_empty() { json!([KEPT]) } else { json!([]) }, "{nameless} {only_here} {quiet}");
+            let m = s.mailbox.message(two).unwrap();
+            assert_eq!((m.folder, m.uid, m.synced, m.vanished), (then, 0, None, false));
+            let req = request(&s, a);
+            assert!(s.mailbox.pending.is_empty() && req.ops.is_empty() && req.places.is_empty());
+            assert_eq!(apply(&mut s, whole_inbox(inbox, a, vec![]))["errors"], json!([]), "told once");
+        }
+    }
+
+    /// Moved on while it waits, and its copy comes down after all: the move goes up for that one.
+    #[test]
+    fn a_gone_message_moved_on_is_moved_where_its_copy_turns_up() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        let archive = folder(&s, a, FolderKind::Archive);
+        run(&mut s, "mail.move", json!({"id": two, "folder": archive}));
+        apply(&mut s, whole_inbox(inbox, a, vec![Message { uid: 9, ..from_server(2, "Two") }]));
+        assert!(matches!(request(&s, a).ops[..], [RemoteOp::Move { message, uid: 9, .. }] if message == two));
+        // Moved there, its UID not said: on the server, so no longer taken for gone.
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(two, "INBOX", 9, archive, 0, 0)], ..Default::default() });
+        let m = s.mailbox.message(two).unwrap();
+        assert!(m.synced.is_some() && !m.vanished);
+    }
+
+    /// Its copy turned up, so the move waiting for it has a UID: it isn't taken for gone any more,
+    /// nor once an undo of something else leaves that move with the UID.
+    #[test]
+    fn a_gone_message_whose_move_got_a_uid_is_not_gone() {
+        for undo in [false, true] {
+            let (mut s, a, inbox, two) = put_back_and_gone();
+            let archive = folder(&s, a, FolderKind::Archive);
+            run(&mut s, "mail.move", json!({"id": two, "folder": archive}));
+            if undo {
+                run(&mut s, "mail.flag", json!({"id": two}));
+            }
+            apply(&mut s, whole_inbox(inbox, a, vec![Message { uid: 9, ..from_server(2, "Two") }]));
+            if undo {
+                run(&mut s, "edit.undo", json!({}));
+            }
+            assert!(matches!(s.mailbox.pending[..], [Pending::Move { message, uid: 9, .. }] if message == two), "{undo}: {:?}", s.mailbox.pending);
+            assert!(!s.mailbox.message(two).unwrap().vanished, "{undo}");
+        }
+    }
+
+    /// What is waited for in another account, which it was moved on to, isn't settled by its copy here.
+    #[test]
+    fn a_message_gone_from_another_account_still_waits_there() {
+        let (mut s, a, inbox, two) = put_back_and_gone();
+        let archive = folder(&s, a, FolderKind::Archive);
+        run(&mut s, "mail.move", json!({"id": two, "folder": archive}));
+        let m = s.mailbox.message_mut(two).unwrap();
+        (m.account, m.vanished) = (a + 1000, true);
+        apply(&mut s, whole_inbox(inbox, a, vec![Message { uid: 9, ..from_server(2, "Two") }]));
+        assert!(matches!(s.mailbox.pending[..], [Pending::Move { uid: 9, .. }]), "{:?}", s.mailbox.pending);
+        assert!(s.mailbox.message(two).unwrap().vanished);
+    }
+
+    /// One moved whose UID the server didn't say is on the server, whatever a reading brings.
+    #[test]
+    fn a_move_without_a_uid_is_not_taken_for_a_message_that_is_gone() {
+        let (mut s, a, _, archive) = synced();
+        let two = titled(&s, a, "Two");
+        run(&mut s, "mail.move", json!({"id": two, "folder": archive}));
+        let whole = FolderDelta { complete: true, ..news(Some(archive), "Archive", FolderKind::Archive, 8, vec![], vec![]) };
+        let done = SyncResult { account: a, moved: vec![moved(two, "INBOX", 2, archive, 0, 0)], folders: vec![whole], ..Default::default() };
+        assert_eq!(apply(&mut s, done)["errors"], json!([]));
+        assert!(s.mailbox.message(two).unwrap().synced.is_some());
+    }
+
+    /// Deleted here and on another device: it stays in Deleted Items here, without a word.
+    #[test]
+    fn a_deletion_of_a_message_gone_already_is_not_told_of() {
+        let (mut s, a, _, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let two = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": two}));
+        let whole = FolderDelta { complete: true, ..news(Some(deleted), "Trash", FolderKind::Deleted, 10, vec![], vec![]) };
+        let gone = Moved { gone: true, ..moved(two, "INBOX", 2, deleted, 0, 0) };
+        let r = apply(&mut s, SyncResult { account: a, moved: vec![gone], folders: vec![whole], ..Default::default() });
+        assert_eq!(r["errors"], json!([]));
+        let m = s.mailbox.message(two).unwrap();
+        assert_eq!((m.folder, m.uid, m.synced), (deleted, 0, None));
+    }
+
+    /// Nothing can come down from a folder the server has no mailbox for: settled at once.
+    #[test]
+    fn a_message_gone_on_its_way_to_a_folder_only_here_is_kept_at_once() {
+        let (mut s, a, _, _) = synced();
+        let two = titled(&s, a, "Two");
+        let new = run(&mut s, "folder.new", json!({"account": a, "name": "Only here"}))["id"].as_u64().unwrap();
+        run(&mut s, "mail.move", json!({"id": two, "folder": new}));
+        let gone = Moved { gone: true, ..moved(two, "INBOX", 2, new, 0, 0) };
+        assert_eq!(apply(&mut s, SyncResult { account: a, moved: vec![gone], ..Default::default() })["errors"], json!([KEPT]));
+        assert_eq!(s.mailbox.message(two).unwrap().synced, None);
+    }
+
+    /// An undo of something else while it waits doesn't make it wait for ever.
+    #[test]
+    fn an_undo_while_a_gone_message_waits_leaves_it_waiting() {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let two = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": two}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(two, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        run(&mut s, "mail.flag", json!({"id": two}));
+        let gone = Moved { gone: true, ..moved(two, "Trash", 5, inbox, 0, 0) };
+        apply(&mut s, SyncResult { account: a, moved: vec![gone], partial: true, ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(apply(&mut s, whole_inbox(inbox, a, vec![]))["errors"], json!([KEPT]));
+        assert_eq!(s.mailbox.message(two).unwrap().synced, None);
+    }
+
+    /// Undone after the server took a deletion, then redone before the next run (#1884): the
+    /// move back is called off, and nothing goes up.
+    #[test]
+    fn redo_before_the_next_run_calls_the_move_back_off() {
+        let (mut s, a, _, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(request(&s, a).ops.len(), 1);
+        run(&mut s, "edit.redo", json!({}));
+        assert_eq!(state(&s, one).0, deleted);
+        assert_eq!(state(&s, one).1, 5, "where the server has it");
+        assert!(request(&s, a).ops.is_empty(), "nothing to send: {:?}", request(&s, a).ops);
+    }
+
+    /// Undone while the run that sends the deletion is on its way (#1884): its answer leaves the
+    /// message in the Inbox here, and the next run moves it back from where the server put it.
+    #[test]
+    fn undo_while_the_run_sends_the_move_moves_it_back_after() {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        let sent = request(&s, a);
+        assert_eq!(sent.ops.len(), 1);
+        run(&mut s, "edit.undo", json!({}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(inbox), "the undo stands");
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "Trash".into(),
+                uid: 5,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// Redone while the run that sends the move back is on its way (#1884): its answer leaves the
+    /// message in Deleted Items here, and the next run deletes it again from where it is now.
+    #[test]
+    fn redo_while_the_run_sends_the_move_back_deletes_it_again_after() {
+        let (mut s, a, inbox, _) = synced();
+        let deleted = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, deleted, 5, 10)], ..Default::default() });
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(request(&s, a).ops.len(), 1);
+        run(&mut s, "edit.redo", json!({}));
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "Trash", 5, inbox, 7, 7)], ..Default::default() });
+        assert_eq!(s.mailbox.message(one).map(|m| m.folder), Some(deleted), "the redo stands");
+        assert_eq!(
+            request(&s, a).ops,
+            [RemoteOp::Move {
+                message: one,
+                from: "INBOX".into(),
+                uid: 7,
+                to: "Trash".into(),
+                to_folder: deleted,
+                create: vec![],
+                message_id: String::new()
+            }]
+        );
+    }
+
+    /// A move the server took for an account that isn't IMAP ends the history: only an IMAP
+    /// account's messages are moved back from where the server has them.
+    #[test]
+    fn a_move_taken_for_an_account_that_isnt_imap_ends_the_history() {
+        let (mut s, a, _, archive) = synced();
+        let one = titled(&s, a, "Two");
+        run(&mut s, "mail.move", json!({"ids": [one], "folder": archive}));
+        s.mailbox.account_mut(a).unwrap().kind = AccountKind::Exchange;
+        assert!(s.can_undo());
+        apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 2, archive, 9, 10)], ..Default::default() });
+        assert!(!s.can_undo());
+    }
+
+    /// Undone before the server heard of it, a deletion is simply called off.
+    #[test]
+    fn a_deletion_undone_before_the_run_sends_nothing() {
+        let (mut s, a, inbox, _) = synced();
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        run(&mut s, "edit.undo", json!({}));
+        let (folder, uid, ..) = state(&s, one);
+        assert_eq!((folder, uid), (inbox, 1));
+        assert!(request(&s, a).ops.is_empty());
+    }
+
+    /// A deletion for good the server made still ends the history: what it took can't come back.
+    #[test]
+    fn a_deletion_for_good_the_server_made_still_ends_the_history() {
+        let (mut s, a, _, _) = synced();
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.deletePermanently", json!({"id": one}));
+        apply(&mut s, SyncResult { account: a, deleted: vec![Deleted { from: "INBOX".into(), uid: 1 }], ..Default::default() });
+        assert!(!s.can_undo());
+    }
+
     #[test]
     fn deleting_moves_to_the_servers_trash_and_deleting_for_good_deletes_there() {
         let (mut s, a, inbox, _) = synced();
@@ -1561,7 +2195,15 @@ mod two_way {
         run(&mut s, "mail.delete", json!({"id": one}));
         assert_eq!(
             request(&s, a).ops,
-            [RemoteOp::Move { message: one, from: "INBOX".into(), uid: 1, to: "Trash".into(), to_folder: deleted, create: vec![] }]
+            [RemoteOp::Move {
+                message: one,
+                from: "INBOX".into(),
+                uid: 1,
+                to: "Trash".into(),
+                to_folder: deleted,
+                create: vec![],
+                message_id: String::new()
+            }]
         );
         apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "INBOX", 1, deleted, 5, 10)], ..Default::default() });
         assert_eq!(state(&s, one), (deleted, 5, true, FlagStatus::None));
@@ -1704,7 +2346,15 @@ mod two_way {
         assert_eq!(
             request(&s, a).ops,
             [
-                RemoteOp::Move { message: filed, from: "Archive".into(), uid: 1, to: "Trash".into(), to_folder: deleted, create: vec![] },
+                RemoteOp::Move {
+                    message: filed,
+                    from: "Archive".into(),
+                    uid: 1,
+                    to: "Trash".into(),
+                    to_folder: deleted,
+                    create: vec![],
+                    message_id: String::new()
+                },
                 flags("INBOX", 2, Some(false), None, None),
             ]
         );
@@ -1890,7 +2540,15 @@ mod two_way {
         assert_eq!((state(&s, two).0, state(&s, two).1), (inbox, 0));
         assert_eq!(
             request(&s, a).ops,
-            [RemoteOp::Move { message: two, from: "Archive".into(), uid: 5, to: "INBOX".into(), to_folder: inbox, create: vec![] }]
+            [RemoteOp::Move {
+                message: two,
+                from: "Archive".into(),
+                uid: 5,
+                to: "INBOX".into(),
+                to_folder: inbox,
+                create: vec![],
+                message_id: String::new()
+            }]
         );
 
         // ...moves it on. The next run takes it from where the server put it.
@@ -1901,7 +2559,15 @@ mod two_way {
         assert_eq!((state(&s, two).0, state(&s, two).1), (deleted, 0));
         assert_eq!(
             request(&s, a).ops,
-            [RemoteOp::Move { message: two, from: "Archive".into(), uid: 5, to: "Trash".into(), to_folder: deleted, create: vec![] }]
+            [RemoteOp::Move {
+                message: two,
+                from: "Archive".into(),
+                uid: 5,
+                to: "Trash".into(),
+                to_folder: deleted,
+                create: vec![],
+                message_id: String::new()
+            }]
         );
 
         // ...deletes it for good. The next run deletes it where the server put it.
@@ -2003,7 +2669,15 @@ mod two_way {
             request(&s, a).ops,
             [
                 flags("INBOX", 4, Some(true), None, None),
-                RemoteOp::Move { message: report, from: "INBOX".into(), uid: 4, to: "Archive".into(), to_folder: archive, create: vec![] },
+                RemoteOp::Move {
+                    message: report,
+                    from: "INBOX".into(),
+                    uid: 4,
+                    to: "Archive".into(),
+                    to_folder: archive,
+                    create: vec![],
+                    message_id: String::new()
+                },
             ]
         );
         assert_eq!(known(&request(&s, a), inbox), vec![1, 2, 3, 4, 5]);
@@ -2030,7 +2704,15 @@ mod two_way {
         assert_eq!((state(&s, report).0, s.mailbox.count(inbox)), (archive, 1));
         assert_eq!(
             request(&s, a).ops,
-            [RemoteOp::Move { message: report, from: "INBOX".into(), uid: 1, to: "Archive".into(), to_folder: archive, create: vec![] }]
+            [RemoteOp::Move {
+                message: report,
+                from: "INBOX".into(),
+                uid: 1,
+                to: "Archive".into(),
+                to_folder: archive,
+                create: vec![],
+                message_id: String::new()
+            }]
         );
     }
 
@@ -2286,6 +2968,42 @@ mod two_way {
         );
         let cut = Message { headers_cut: true, ..from_server(2, "news cut") };
         let whole = from_server(3, "news whole");
+        apply(
+            &mut s,
+            SyncResult {
+                account: a,
+                folders: vec![news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![whole, cut], vec![])],
+                ..Default::default()
+            },
+        );
+        let left: Vec<String> = s.mailbox.messages_in(inbox).map(|m| m.subject.clone()).collect();
+        assert_eq!(left, ["first", "news cut"]);
+        let binned: Vec<String> = s.mailbox.messages_in(folder(&s, a, FolderKind::Deleted)).map(|m| m.subject.clone()).collect();
+        assert_eq!(binned, ["news whole"]);
+    }
+
+    /// The same with an exception on words in the header (#566): the fields past what the reader
+    /// keeps leave the rule unable to tell, though the lines read into the message were kept.
+    #[test]
+    fn new_imap_mail_with_headers_left_out_isnt_deleted_past_a_header_exception() {
+        let mut s = session();
+        let a = run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}))["id"].as_u64().unwrap();
+        let inbox = folder(&s, a, FolderKind::Inbox);
+        let purge = json!({"name": "Purge", "account": a, "conditions": [{"type": "subjectContains", "value": "news"}],
+            "exceptions": [{"type": "headerContains", "value": "x-keep"}], "actions": [{"type": "delete"}]});
+        run(&mut s, "rules.add", purge);
+        apply(
+            &mut s,
+            SyncResult {
+                account: a,
+                folders: vec![FolderDelta { complete: true, ..news(None, "INBOX", FolderKind::Inbox, 7, vec![from_server(1, "first")], vec![]) }],
+                ..Default::default()
+            },
+        );
+        // (Read as the reader reads a header: with the lines it reads into the message kept.)
+        let read = |uid: u32, subject: &str| Message { read_header: "MIME-Version: 1.0\n".into(), ..from_server(uid, subject) };
+        let cut = Message { headers_cut: true, ..read(2, "news cut") };
+        let whole = read(3, "news whole");
         apply(
             &mut s,
             SyncResult {
@@ -2636,7 +3354,15 @@ mod two_way {
         let ops = request(&s, a).ops;
         assert!(ops.contains(&flags("INBOX", 12, Some(true), None, None)), "{ops:?}");
         assert!(
-            ops.contains(&RemoteOp::Move { message: three, from: "INBOX".into(), uid: 13, to: "Archive".into(), to_folder: archive, create: vec![] }),
+            ops.contains(&RemoteOp::Move {
+                message: three,
+                from: "INBOX".into(),
+                uid: 13,
+                to: "Archive".into(),
+                to_folder: archive,
+                create: vec![],
+                message_id: String::new()
+            }),
             "{ops:?}"
         );
         assert!(ops.contains(&RemoteOp::Delete { from: "INBOX".into(), uid: 11 }), "{ops:?}");
@@ -2970,6 +3696,7 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         kind,
         parent: parent.into(),
         name: name.into(),
+        holds_only: false,
     };
     let tree = vec![
         // Children before their parents, as a server may list them.
@@ -3055,8 +3782,13 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         listed("Receipts", FolderKind::Inbox, "Receipts/2026", "Receipts"),
     ];
     junk.extend((0..5000).map(|i| listed(&format!("Bulk/{i}"), FolderKind::Custom, "Bulk", &"x".repeat(i % 300))));
+    let (before, most) = (s.mailbox.folders.len(), junk.len());
     cmd::account::apply_sync(&mut s, SyncResult { account: a, listed: junk, ..Default::default() }).unwrap();
-    assert!(s.mailbox.folders.len() < 2100);
+    // At most one folder for each listed, and every one whose parent nobody listed has one,
+    // labelled by its whole path (#2035).
+    assert!(s.mailbox.folders.len() <= before + most);
+    assert_eq!(s.mailbox.folders.iter().filter(|f| f.account == a && f.remote.starts_with("Bulk/")).count(), 5000);
+    assert_eq!(find(&s, "Bulk/17").name, "Bulk › 17");
     // No folder ended up inside itself, and the mailbox still holds together.
     for f in &s.mailbox.folders {
         assert!(!s.mailbox.subtree(f.id).iter().skip(1).any(|id| *id == f.id), "{}", f.name);
@@ -3064,6 +3796,168 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
     let mut repaired = s.mailbox.clone();
     repaired.repair();
     assert_eq!(repaired.folders.len(), s.mailbox.folders.len());
+}
+
+#[test]
+fn imap_repairs_full_path_labels_of_nested_folders_and_preserves_local_names() {
+    use mailcraft_model::sync::{ListedFolder, SyncResult};
+
+    let mut s = session();
+    let account =
+        run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}))["id"].as_u64().unwrap();
+    let clients = s.mailbox.add_folder(account, None, "Clients").unwrap();
+    let acme = s.mailbox.add_folder(account, Some(clients), "Clients.Acme").unwrap();
+    let plant = s.mailbox.add_folder(account, Some(acme), "Plant office").unwrap();
+    for (id, remote) in [(acme, "Clients.Acme"), (plant, "Clients.Acme.Plant1")] {
+        s.mailbox.folder_mut(id).unwrap().remote = remote.into();
+    }
+    let listed = |remote: &str, parent: &str, name: &str| ListedFolder {
+        remote: remote.into(),
+        parent: parent.into(),
+        name: name.into(),
+        ..Default::default()
+    };
+    let tree = vec![
+        listed("Clients.Acme.Plant1", "Clients.Acme", "Plant1"),
+        listed("Clients.Acme", "Clients", "Acme"),
+        listed("Other.Acme", "Other", "Acme"),
+    ];
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree.clone(), ..Default::default() }).unwrap();
+    assert_eq!(s.mailbox.folder(acme).unwrap().name, "Acme");
+    assert_eq!(s.mailbox.folder(acme).unwrap().parent, Some(clients));
+    assert_eq!(s.mailbox.folder(acme).unwrap().remote, "Clients.Acme");
+    assert_eq!(s.mailbox.folder(plant).unwrap().name, "Plant office");
+    let other = s.mailbox.folders.iter().find(|f| f.account == account && f.remote == "Other.Acme").unwrap().id;
+    assert_eq!((s.mailbox.folder(other).unwrap().parent, s.mailbox.folder(other).unwrap().name.as_str()), (None, "Other.Acme"));
+
+    // If the server starts listing the missing parent, move the flat folder and shorten its label.
+    let mut tree = tree;
+    tree.push(listed("Other", "", "Other"));
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree.clone(), ..Default::default() }).unwrap();
+    let folder = s.mailbox.folder(other).unwrap();
+    assert_eq!(folder.name, "Acme");
+    assert_eq!(s.mailbox.folder(folder.parent.unwrap()).unwrap().name, "Other");
+    let folders = s.mailbox.folders.clone();
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree, ..Default::default() }).unwrap();
+    assert_eq!(s.mailbox.folders, folders);
+}
+
+#[test]
+fn a_numbered_path_label_is_shortened_once_its_parent_is_listed_and_a_chosen_one_stays() {
+    use mailcraft_model::sync::{ListedFolder, SyncResult};
+
+    let mut s = session();
+    let account =
+        run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}))["id"].as_u64().unwrap();
+    // Folders of the owner's that take the labels the server's folders would have.
+    let chosen = [
+        ("Team.Plans", "Team", "Plans", "Team.Plans (99)"),
+        ("Lab.Notes", "Lab", "Notes", "Lab.Notes (02)"),
+        ("Ops.Logs", "Ops", "Logs", "Ops.Logs (old)"),
+    ];
+    s.mailbox.add_folder(account, None, "Other.Acme").unwrap();
+    for (remote, ..) in chosen {
+        s.mailbox.add_folder(account, None, remote).unwrap();
+    }
+    let listed = |remote: &str, parent: &str, name: &str| ListedFolder {
+        remote: remote.into(),
+        parent: parent.into(),
+        name: name.into(),
+        ..Default::default()
+    };
+    let mut tree = vec![listed("Other.Acme", "Other", "Acme")];
+    tree.extend(chosen.iter().map(|(remote, parent, name, _)| listed(remote, parent, name)));
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree.clone(), ..Default::default() }).unwrap();
+    let by_remote = |s: &Session, remote: &str| s.mailbox.folders.iter().find(|f| f.account == account && f.remote == remote).unwrap().clone();
+    assert_eq!(by_remote(&s, "Other.Acme").name, "Other.Acme (2)");
+    // The owner names these: they are theirs from now on, a number that looks like one this
+    // program gives (but isn't one it gives) included.
+    for (remote, _, _, name) in chosen {
+        let id = by_remote(&s, remote).id;
+        assert_eq!(s.mailbox.folder(id).unwrap().name, format!("{remote} (2)"));
+        s.mailbox.rename_folder(id, name).unwrap();
+    }
+
+    tree.push(listed("Other", "", "Other"));
+    tree.extend(chosen.iter().map(|(_, parent, ..)| listed(parent, "", parent)));
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree, ..Default::default() }).unwrap();
+    let acme = by_remote(&s, "Other.Acme");
+    assert_eq!(acme.name, "Acme");
+    assert_eq!(acme.parent, Some(by_remote(&s, "Other").id));
+    for (remote, parent, _, name) in chosen {
+        let here = by_remote(&s, remote);
+        assert_eq!(here.name, name);
+        assert_eq!(here.parent, Some(by_remote(&s, parent).id));
+    }
+}
+
+#[test]
+fn a_path_labelled_folder_moves_into_its_parent_under_its_leaf_when_the_label_is_taken_there() {
+    use mailcraft_model::sync::{ListedFolder, SyncResult};
+
+    let mut s = session();
+    let account =
+        run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}))["id"].as_u64().unwrap();
+    let listed = |remote: &str, parent: &str, name: &str| ListedFolder {
+        remote: remote.into(),
+        parent: parent.into(),
+        name: name.into(),
+        ..Default::default()
+    };
+    let by_remote = |s: &Session, remote: &str| s.mailbox.folders.iter().find(|f| f.account == account && f.remote == remote).unwrap().clone();
+    // Listed before their parent: top level, under their whole paths.
+    let orphans = [listed("Other.Acme", "Other", "Acme"), listed("Other.Beta", "Other", "Beta")];
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: orphans.to_vec(), ..Default::default() }).unwrap();
+    assert_eq!(by_remote(&s, "Other.Acme").name, "Other.Acme");
+    // The parent comes; the owner makes folders of their own in it with those labels, and with
+    // Beta's leaf too.
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: vec![listed("Other", "", "Other")], ..Default::default() }).unwrap();
+    let other = by_remote(&s, "Other").id;
+    for name in ["Other.Acme", "Other.Beta", "Beta"] {
+        s.mailbox.add_folder(account, Some(other), name).unwrap();
+    }
+    // Top-level folders of the leaf names too: only the names under the parent count.
+    for name in ["Acme", "Acme (2)"] {
+        s.mailbox.add_folder(account, None, name).unwrap();
+    }
+
+    let mut tree = vec![listed("Other", "", "Other")];
+    tree.extend(orphans);
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree.clone(), ..Default::default() }).unwrap();
+    for (remote, name) in [("Other.Acme", "Acme"), ("Other.Beta", "Beta (2)")] {
+        let here = by_remote(&s, remote);
+        assert_eq!((here.name.as_str(), here.parent), (name, Some(other)));
+    }
+    let folders = s.mailbox.folders.clone();
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree, ..Default::default() }).unwrap();
+    assert_eq!(s.mailbox.folders, folders);
+}
+
+#[test]
+fn a_slash_path_whose_parent_is_not_listed_still_gets_a_folder() {
+    use mailcraft_model::sync::{ListedFolder, SyncResult};
+
+    let mut s = session();
+    let account =
+        run(&mut s, "account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}))["id"].as_u64().unwrap();
+    assert!(!s.mailbox.names_may_hold_slashes(account));
+    let listed = |remote: &str, parent: &str, name: &str| ListedFolder {
+        remote: remote.into(),
+        parent: parent.into(),
+        name: name.into(),
+        ..Default::default()
+    };
+    let mut tree = vec![listed("Clients/Acme", "Clients", "Acme")];
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree.clone(), ..Default::default() }).unwrap();
+    let by_remote = |s: &Session, remote: &str| s.mailbox.folders.iter().find(|f| f.account == account && f.remote == remote).cloned();
+    let acme = by_remote(&s, "Clients/Acme").unwrap();
+    assert_eq!((acme.parent, acme.name.as_str()), (None, "Clients › Acme"));
+
+    tree.push(listed("Clients", "", "Clients"));
+    cmd::account::apply_sync(&mut s, SyncResult { account, listed: tree, ..Default::default() }).unwrap();
+    let acme = by_remote(&s, "Clients/Acme").unwrap();
+    assert_eq!(acme.name, "Acme");
+    assert_eq!(acme.parent, by_remote(&s, "Clients").map(|f| f.id));
 }
 
 #[test]

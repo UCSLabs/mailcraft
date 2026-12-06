@@ -20,6 +20,19 @@ pub fn shortcut_text(app: &MailApp, id: &str) -> String {
     key.or_else(|| crate::compose::editor::key_of(id)).map(key_text).unwrap_or_default()
 }
 
+/// Shortcut text for the control called `key` that runs command `id`: the body's key for that
+/// control when it has one of its own (Align Left, Center and Align Right run one command), else
+/// the command's.
+pub fn control_shortcut_text(app: &MailApp, key: &str, id: &str) -> String {
+    control_shortcut_in(app, key, id, cfg!(target_arch = "wasm32"))
+}
+
+/// [`control_shortcut_text`] in the browser (`browser`) or out of it: the browser keeps Ctrl+L,
+/// Ctrl+E and Ctrl+R, so Align Left, Center and Align Right say no key there.
+pub(crate) fn control_shortcut_in(app: &MailApp, key: &str, id: &str, browser: bool) -> String {
+    crate::compose::editor::key_in(key, browser).map_or_else(|| shortcut_text(app, id), key_text)
+}
+
 /// A key as the platform writes it (`⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere).
 pub fn key_text(sc: &str) -> String {
     if sc.is_empty() {
@@ -33,10 +46,10 @@ pub fn key_text(sc: &str) -> String {
     }
 }
 
-/// The tooltip of a control that runs command `id`: its name and key, where it is in the ribbon,
-/// and why it can't run when it can't. `label` is already in the interface language.
-pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, id: &str) -> Response {
-    let sc = shortcut_text(app, id);
+/// The tooltip of the control called `key` that runs command `id`: its name and key, where it is
+/// in the ribbon, and why it can't run when it can't. `label` is already in the interface language.
+pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, key: &str, id: &str) -> Response {
+    let sc = control_shortcut_text(app, key, id);
     let spec = app.session.registry.get(id);
     let desc = spec.map(|s| crate::i18n::location(s.location)).unwrap_or_default();
     let reason = spec.and_then(|s| (s.enabled)(&app.session));
@@ -126,12 +139,18 @@ fn frame_sense(on: bool, menu: bool) -> Sense {
 
 /// Lay out and paint a small button of the classic ribbon: a 16 pt icon with its label beside it.
 pub(crate) fn small_frame(ui: &mut Ui, icon: &str, label: Option<&str>, on: bool, checked: bool, menu: bool) -> Response {
+    let width = small_width(label.map(|l| text_w(ui, l, 11.5)), menu);
+    small_frame_with_width(ui, icon, label, on, checked, menu, width)
+}
+
+pub(crate) fn small_frame_with_width(ui: &mut Ui, icon: &str, label: Option<&str>, on: bool, checked: bool, menu: bool, width: f32) -> Response {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(small_width(label.map(|l| text_w(ui, l, 11.5)), menu), 22.0), frame_sense(on, menu));
+    let (r, resp) = ui.allocate_exact_size(vec2(width, 22.0), frame_sense(on, menu));
     if on {
         bg(ui, r, &resp, checked, &t);
     }
-    let ic = Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(16.0, 16.0));
+    let icon_x = if label.is_some() { 12.0 } else { (width - if menu { 10.0 } else { 0.0 }) / 2.0 };
+    let ic = Rect::from_center_size(pos2(r.min.x + icon_x, r.center().y), vec2(16.0, 16.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
     icons::paint(ui.painter(), ic, icon, c, a);
     if let Some(l) = label {
@@ -293,6 +312,7 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
         if enabled { t.accent } else { c },
     );
     ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.0), if enabled { t.text } else { t.text_disabled });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp
 }
 

@@ -16,16 +16,29 @@
 //! - A server that can't do IDLE, one that refuses the sign-in, and one whose connection keeps
 //!   dropping are left alone for a while ([`retry_after`]); the timer brings their mail as ever.
 //! - Nothing of a message passes through here: the watch hears a count and says "more mail".
+//!
+//! JMAP accounts are watched the same way where the host listens to their server's event source
+//! (#1522, [`Services::jmap_push`]: the browser build), under the same rules: with the secret that
+//! is in memory or the one the host holds ([`MailApp::jmap_secret`]), never for an account whose
+//! server turned its secret down until the owner asks for its Send/Receive (a watch whose session
+//! turns the secret down is such a refusal: the secret is forgotten and the owner told, as after a
+//! run, [`MailApp::jmap_secret_refused`]), and stopped when its
+//! server, its address or its secret change. What the server says changed queues the account's
+//! Send/Receive, quietly, once, as new mail on an IMAP account does. An event source that alone turns
+//! the secret down, when the session has just let it in, ends the watch as a server without push
+//! does ([`IdleEnd::NoIdle`]): the secret still reads the mail, so the account keeps to its timer and
+//! is listened to again a day later.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use mailcraft_model::sync::{IdleEnd, IdleNote, SyncRequest};
+use mailcraft_model::sync::{IdleEnd, IdleNote, JmapMailRequest, SyncRequest};
 use mailcraft_model::{AccountKind, Id};
 
 use crate::MailApp;
+use crate::jmap_mail::JmapJob;
 
 /// A watch the host runs: the flag that stops it, and what it says.
 pub struct IdleWatch {
@@ -40,8 +53,10 @@ pub(crate) struct IdleWatches {
     /// What each running watch was started with ([`MailApp::idle_key`]): when it changes, the
     /// watch is stopped and made anew.
     keys: HashMap<Id, u64>,
-    /// When (the session's clock, seconds) an account may be watched again.
-    retry: HashMap<Id, i64>,
+    /// When (the session's clock, seconds) an account may be watched again, and, for a JMAP account,
+    /// what its watch was started with: once its server, its address or its secret change, the wait
+    /// is over.
+    retry: HashMap<Id, (i64, Option<u64>)>,
 }
 
 impl IdleWatches {
@@ -126,9 +141,23 @@ impl MailApp {
         }
         for (id, end) in ended {
             self.idle.running.remove(&id);
-            self.idle.keys.remove(&id);
+            let key = self.idle.keys.remove(&id);
+            let jmap = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Jmap);
+            // A JMAP account whose server turned its secret down is treated as a run that was turned
+            // down: the secret is forgotten, the owner is told as a run tells them, and the account
+            // waits for the owner's Send/Receive, which asks for it again (the host for its own), and
+            // for nothing else: once that clears it, it is listened to again.
+            if jmap && end == Some(IdleEnd::Refused) {
+                self.idle.retry.remove(&id);
+                self.jmap_secret_refused(id);
+                let name = self.session.mailbox.account(id).map(|a| a.name.clone()).unwrap_or_default();
+                let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
+                self.status(said.in_lang(crate::i18n::current()));
+                self.note_said_problems(id, vec![said], true);
+                continue;
+            }
             if let Some(wait) = end.map_or(Some(600), retry_after) {
-                self.idle.retry.insert(id, now.saturating_add(wait));
+                self.idle.retry.insert(id, (now.saturating_add(wait), key.filter(|_| jmap)));
             }
         }
         // New mail: the account's run is queued, once.
@@ -148,12 +177,21 @@ impl MailApp {
         }
         // Start the ones that should be running and aren't.
         for id in wanted {
-            if self.idle.running.contains_key(&id) || self.idle.retry.get(&id).is_some_and(|at| now < *at) {
+            // (One turned down just now was still wanted when this frame began.)
+            if self.idle.running.contains_key(&id) || self.jmap_refused.contains(&id) {
                 continue;
             }
-            let (Some(request), Some(key)) = (self.idle_request(id), self.idle_key(id)) else { continue };
-            if let Some(start) = &self.services.idle {
-                let watch = start(request);
+            let Some(key) = self.idle_key(id) else { continue };
+            if self.idle.retry.get(&id).is_some_and(|(at, ended)| now < *at && ended.is_none_or(|ended| ended == key)) {
+                continue;
+            }
+            let jmap = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Jmap);
+            let watch = if jmap {
+                self.push_job(id).zip(self.services.jmap_push.as_ref()).map(|(job, start)| start(job))
+            } else {
+                self.idle_request(id).zip(self.services.idle.as_ref()).map(|(request, start)| start(request))
+            };
+            if let Some(watch) = watch {
                 self.idle.running.insert(id, watch);
                 self.idle.keys.insert(id, key);
             }
@@ -162,7 +200,7 @@ impl MailApp {
 
     /// The accounts that are to be watched now.
     fn idle_wanted(&self) -> Vec<Id> {
-        if self.services.idle.is_none()
+        if (self.services.idle.is_none() && self.services.jmap_push.is_none())
             || !self.session.driver.auto_sync()
             || self.session.prefs.sync_minutes == 0
             || self.offline()
@@ -170,7 +208,13 @@ impl MailApp {
         {
             return Vec::new();
         }
-        self.session.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap && a.incoming.is_some() && !a.is_shared()).map(|a| a.id).collect()
+        let watched = |a: &&mailcraft_model::Account| match a.kind {
+            AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some(),
+            // (One whose server turned its secret down waits for the owner, as its runs do.)
+            AccountKind::Jmap => self.services.jmap_push.is_some() && a.jmap.is_some() && !self.jmap_refused.contains(&a.id),
+            _ => false,
+        };
+        self.session.mailbox.accounts.iter().filter(|a| !a.is_shared()).filter(watched).map(|a| a.id).collect()
     }
 
     /// What a watch of `account` is for: the server, the user name, the way of signing in and the
@@ -180,6 +224,12 @@ impl MailApp {
         use std::hash::{Hash, Hasher};
         let a = self.session.mailbox.account(account)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        if a.kind == AccountKind::Jmap {
+            // The session, the address, the kind of secret, and the secret (empty when the host holds it).
+            let server = a.jmap.as_ref()?;
+            ("jmap", server.session.trim(), server.bearer, a.email.trim(), self.jmap_secret(account)?).hash(&mut hasher);
+            return Some(hasher.finish());
+        }
         let server = a.incoming.as_ref()?;
         (&server.host, server.port, format!("{:?}", server.security), a.login(), a.oauth.is_some()).hash(&mut hasher);
         if a.oauth.is_some() {
@@ -188,6 +238,17 @@ impl MailApp {
             self.passwords.get(&account).filter(|p| !p.is_empty())?.hash(&mut hasher);
         }
         Some(hasher.finish())
+    }
+
+    /// What the watch of the JMAP account `account` goes with: its server's session, its address and
+    /// the secret at hand ([`MailApp::jmap_secret`]). `None` while there is none.
+    fn push_job(&self, account: Id) -> Option<JmapJob> {
+        let a = self.session.mailbox.account(account)?;
+        let server = a.jmap.as_ref()?;
+        let secret = self.jmap_secret(account)?;
+        let request =
+            JmapMailRequest { account, email: a.email.clone(), session: server.session.clone(), bearer: server.bearer, ..Default::default() };
+        Some(JmapJob { request, secret, cancel: Arc::new(AtomicBool::new(false)) })
     }
 
     /// What the watch of `account` signs in with: the password the owner entered, or a token

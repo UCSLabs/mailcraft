@@ -28,11 +28,15 @@ pub mod agent;
 pub mod arrivals;
 pub mod catalog;
 pub mod cmd;
+pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
+pub mod decrypt;
+#[cfg(test)]
+mod decrypt_tests;
 mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
@@ -45,6 +49,10 @@ mod launchable_tests;
 pub mod list;
 #[cfg(test)]
 mod load_where_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mailbox_lock;
+#[cfg(test)]
+mod mailbox_lock_tests;
 #[cfg(test)]
 mod mailbox_readers_tests;
 pub mod mark;
@@ -58,6 +66,8 @@ mod opening_tests;
 #[cfg(test)]
 mod openpgp_signature_tests;
 mod picture_fit;
+pub mod print;
+pub mod print_views;
 pub mod private_keys;
 #[cfg(test)]
 #[allow(dead_code)]
@@ -68,11 +78,13 @@ pub mod sample;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
+pub mod spelling;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store_before;
 pub mod sync_driver;
+pub mod system_fonts;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod undo;
@@ -437,6 +449,8 @@ mod category_rows_tests;
 #[cfg(test)]
 mod composing_tests;
 #[cfg(test)]
+mod conversations_tests;
+#[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
 mod draft_in_thread_tests;
@@ -471,13 +485,25 @@ mod many_folders_tests;
 #[cfg(test)]
 mod pop_out_tests;
 #[cfg(test)]
+mod print_tests;
+#[cfg(test)]
+mod read_header_kept_tests;
+#[cfg(test)]
 mod read_pane_off_tests;
+#[cfg(test)]
+mod search_budget_tests;
 #[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_trust_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shared_namespace_tests;
+#[cfg(test)]
+mod shown_text_tests;
+#[cfg(test)]
+mod spelling_tests;
 #[cfg(test)]
 mod strict_ids_all_tests;
 #[cfg(test)]
@@ -488,3 +514,5 @@ mod sync_driver_tests;
 mod tests;
 #[cfg(test)]
 mod undo_removes_mail_tests;
+#[cfg(test)]
+mod zimbra_account_tests;

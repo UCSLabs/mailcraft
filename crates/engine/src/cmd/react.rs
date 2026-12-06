@@ -115,6 +115,10 @@ pub fn recipient(s: &Session, m: &Message) -> Option<Address> {
 /// Enabled with a message selected that can be reacted to.
 fn needs_reactable(s: &Session) -> Option<&'static str> {
     let id = s.sel.focus()?;
+    // A collapsed group's row is no message to react to (#929).
+    if s.reading().is_none() {
+        return Some("select a message first");
+    }
     s.mailbox.message(id).and_then(|m| why_not(s, m)).map(text)
 }
 
@@ -176,7 +180,7 @@ pub fn canonical(emoji: &str) -> Option<&'static str> {
 
 fn react(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["id", "ids", "emoji"])?;
-    let id = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     let emoji = canonical(p::req_str(v, "emoji")?).ok_or_else(|| bad("`emoji` is one of 👍 ❤️ 🎉 😂 😮 😢"))?;
     let original = s.mailbox.message(id).cloned().ok_or_else(|| failed!("no message with id {id}", id))?;
     match refusal(s, &original) {
@@ -196,7 +200,7 @@ fn react(s: &mut Session, v: &Value) -> CmdResult {
     let again = s.mailbox.messages.values().any(|m| {
         m.account == original.account
             && m.in_reply_to == original.message_id
-            && canonical(&m.body.text) == Some(emoji)
+            && canonical(&m.shown_text()) == Some(emoji)
             && s.mailbox.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Outbox | FolderKind::Sent))
     });
     if again {

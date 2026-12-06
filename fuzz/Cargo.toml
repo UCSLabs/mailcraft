@@ -1,5 +1,5 @@
 # Fuzz targets for the code that reads what arrives from outside: messages, mbox files, HTML,
-# iCalendar, vCard, .pst files, TNEF streams (winmail.dat), OpenPGP signatures and keys, S/MIME Digital signatures, mailbox files, character sets, IMAP/SMTP servers, JMAP servers, gpg-agent and language catalogues. Not part of the
+# iCalendar, vCard, .pst files, Offline Address Books, TNEF streams (winmail.dat), OpenPGP signatures and keys, S/MIME Digital signatures, mailbox files, character sets, IMAP/SMTP servers, JMAP servers, gpg-agent and language catalogues. Not part of the
 # main workspace (it needs nightly): `cargo +nightly fuzz run <target>` from the repository root;
 # `cargo fuzz list` names them.
 [package]
@@ -32,9 +32,14 @@ mailcraft-model = { path = "../crates/model" }
 mailcraft-openpgp = { path = "../crates/openpgp" }
 mailcraft-proto = { path = "../crates/proto" }
 mailcraft-pst = { path = "../crates/pst" }
+mailcraft-oab = { path = "../crates/oab" }
 mailcraft-smime = { path = "../crates/smime" }
+mailcraft-spell = { path = "../crates/spell" }
 mailcraft-tnef = { path = "../crates/tnef" }
 mailcraft-vcard = { path = "../crates/vcard" }
+mailcraft-zimbra = { path = "../crates/zimbra" }
+# What an Encrypted message opens to is overwritten when dropped (`smime_decrypt`).
+zeroize = "1"
 
 # Its own workspace, so the main one's builds, lints and cargo-deny leave it alone.
 [workspace]
@@ -138,6 +143,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "jmap_event_stream"
+path = "fuzz_targets/jmap_event_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ews"
 path = "fuzz_targets/ews.rs"
 test = false
@@ -208,6 +220,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "oab"
+path = "fuzz_targets/oab.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "rtf"
 path = "fuzz_targets/rtf.rs"
 test = false
@@ -250,8 +269,36 @@ doc = false
 bench = false
 
 [[bin]]
+name = "smime_decrypt"
+path = "fuzz_targets/smime_decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "header_block"
 path = "fuzz_targets/header_block.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "openpgp_decrypt"
+path = "fuzz_targets/openpgp_decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spell"
+path = "fuzz_targets/spell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zimbra"
+path = "fuzz_targets/zimbra.rs"
 test = false
 doc = false
 bench = false

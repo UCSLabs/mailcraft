@@ -221,6 +221,12 @@ pub fn send(token: &str, message: &Message, options: &SendOptions) -> Result<(),
     send_at(&graph_base(), token, message, options)
 }
 
+/// [`send`], saying in `went` which Bcc recipients of an Encrypted message have had their message
+/// when it stops (a retry is then to send only the rest, #30 part 7).
+pub fn send_recorded(token: &str, message: &Message, options: &SendOptions, went: &mut Vec<String>) -> Result<(), NetError> {
+    send_recording_at(&graph_base(), token, message, options, went)
+}
+
 /// Whether an error from [`send`] leaves it unknown whether the message went (AU3-26): the
 /// request may have reached Microsoft (a timeout, a connection that broke, an answer that doesn't
 /// say). One that was refused before anything went (not a message that can go, no connection),
@@ -455,10 +461,14 @@ struct Pace {
 }
 
 /// Why a shared mailbox won't be opened, when an answer of Graph's says so by its own code (#70):
-/// a 403 `ErrorAccessDenied`, a 404 `ErrorInvalidUser`, or `MailboxNotEnabledForRESTAPI` (and
-/// its twin `MailboxNotSupportedForRESTAPI`). Any other code (a quota, a consent, a folder that
-/// isn't there) is none of these.
+/// a 403 `ErrorAccessDenied`, a 404 `ErrorInvalidUser`, `MailboxNotEnabledForRESTAPI` (and its
+/// twin `MailboxNotSupportedForRESTAPI`), or an address that is a Microsoft 365 group's
+/// ([`is_group_address`]). Any other code (a quota, a consent, a folder that isn't there) is none
+/// of these.
 pub(crate) fn shared_refusal(status: u64, body: &Value) -> Option<SharedRefusal> {
+    if is_group_address(body) {
+        return Some(SharedRefusal::IsGroup);
+    }
     let code = body.get("error").and_then(|error| error.get("code")).and_then(Value::as_str).unwrap_or("");
     match (status, code) {
         (_, "MailboxNotEnabledForRESTAPI" | "MailboxNotSupportedForRESTAPI") => Some(SharedRefusal::NotThroughGraph),
@@ -466,6 +476,13 @@ pub(crate) fn shared_refusal(status: u64, body: &Value) -> Option<SharedRefusal>
         (404, "ErrorInvalidUser") => Some(SharedRefusal::NoMailbox),
         _ => None,
     }
+}
+
+/// Whether an answer of Graph's to `/users/{address}/…` says the address is a Microsoft 365
+/// group's (#2360): `ErrorGroupIsUsedInNonGroupURI`, whatever the status. A group's mailbox and
+/// calendar are only at `/groups/{id}`, which isn't read, so asking again never helps.
+pub(crate) fn is_group_address(body: &Value) -> bool {
+    body.get("error").and_then(|error| error.get("code")).and_then(Value::as_str) == Some("ErrorGroupIsUsedInNonGroupURI")
 }
 
 /// What `Prefer` asks for of the ids in every answer to the Graph code of mail.
@@ -852,10 +869,73 @@ fn is_address(email: &str) -> bool {
 
 /// [`send`] through Graph at `base`.
 fn send_at(base: &str, token: &str, message: &Message, options: &SendOptions) -> Result<(), NetError> {
-    let body = mime_body_with(message, options)?;
+    send_recording_at(base, token, message, options, &mut Vec::new())
+}
+
+/// [`send_at`], saying in `went` which Bcc recipients have had their message.
+fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendOptions, went: &mut Vec<String>) -> Result<(), NetError> {
+    // Each of an Encrypted message's Bcc recipients is sent a message of their own first, to them
+    // alone (#30 part 7: one message for everybody would name their keys), then the message
+    // itself without them. Checked all before any goes; each is written out only as it goes, so
+    // that never more than one is held written (CodeRabbit on #1116). The whole message first, as
+    // SMTP and Exchange: a Bcc recipient with no Encrypted message of their own stops it (#2222).
+    if mailcraft_mime_model::encryption_missing(message) {
+        return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+    }
+    let mut parts: Vec<(Option<String>, Message)> = Vec::new();
+    for (address, copy) in message.blind_messages(true) {
+        if mailcraft_mime_model::body_not_encrypted(&copy) {
+            return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+        }
+        mime_body_with(&copy, options)?;
+        parts.push((Some(address), copy));
+    }
+    // (A message to Bcc recipients alone has no message but theirs; and when theirs have all gone
+    // already, nothing is left to send.)
+    if message.has_main_recipients() || (parts.is_empty() && message.blind_sent.is_empty()) {
+        let main = message.for_main();
+        mime_body_with(&main, options)?;
+        parts.push((None, main.into_owned()));
+    }
     let graph = Graph::at(base, token)?;
-    let reply = graph.ask(&graph.url(SEND_MAIL), "POST", &[("Content-Type", "text/plain")], Some(&body), SEND_TIMEOUT, http::MAX_BODY)?;
-    if reply.status == 202 { Ok(()) } else { Err(graph.refusal(Doing::Sending, &reply, &body)) }
+    let last = parts.len().saturating_sub(1);
+    for (at, (address, part)) in parts.iter().enumerate() {
+        let body = &mime_body_with(part, options)?;
+        let message_id = &part.message_id;
+        if at == last {
+            // The one that goes with `sendMail` files the one copy in Sent Items.
+            let reply = graph.ask(&graph.url(SEND_MAIL), "POST", &[("Content-Type", "text/plain")], Some(body), SEND_TIMEOUT, http::MAX_BODY)?;
+            if reply.status != 202 {
+                return Err(graph.refusal(Doing::Sending, &reply, body));
+            }
+        } else {
+            // The others are not filed: made a draft, marked to go without a copy, and sent.
+            let mut done = mailcraft_model::sync::SendDone {
+                message: message.id,
+                outcome: mailcraft_model::sync::SendOutcome::Waits,
+                draft: None,
+                draft_left: String::new(),
+                blind_sent: Vec::new(),
+            };
+            mail::send_unfiled(&graph, body, message_id, &mut done)?;
+            match done.outcome {
+                mailcraft_model::sync::SendOutcome::Sent => {}
+                mailcraft_model::sync::SendOutcome::Held { lost: true, .. } => {
+                    return Err(NetError::Proto(ProtoError::Rejected("Microsoft didn't say whether a message went".into())));
+                }
+                // Not allowed to send this way, before anybody had theirs: the mail server gets its
+                // turn, as for the message itself (CodeRabbit on #1116).
+                mailcraft_model::sync::SendOutcome::Held { lost: false, ref why } if went.is_empty() && why == mail::MAY_NOT_SEND => {
+                    return Err(NetError::Forbidden("Microsoft says this account may not send it".into()));
+                }
+                _ => return Err(NetError::Config("Microsoft didn't take a message for a Bcc recipient; it wasn't sent".into())),
+            }
+        }
+        if let Some(address) = address {
+            went.push(address.clone());
+        }
+    }
+    Ok(())
 }
 
 /// What `sendMail` is handed for `message`: its MIME, with its Bcc, in base64, after the checks
@@ -865,6 +945,14 @@ fn mime_body(message: &Message) -> Result<String, NetError> {
 }
 
 fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, NetError> {
+    // A message to be Digitally signed that isn't goes nowhere (#30 R19).
+    if mailcraft_mime_model::signature_missing(message) {
+        return Err(NetError::Config("it was to be Digitally signed and wasn't, so it wasn't sent".into()));
+    }
+    // And one to be Encrypted that isn't goes nowhere either (#30 part 7).
+    if mailcraft_mime_model::encryption_missing(message) {
+        return Err(NetError::Config("it was to be Encrypted and wasn't, so it wasn't sent".into()));
+    }
     // Leaving someone out silently would be worse than not sending.
     let mut anyone = false;
     for address in message.recipients() {
@@ -885,7 +973,7 @@ fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, Ne
     let message = if message.date == 0 { Cow::Owned(Message { date: mailcraft_time::now(), ..message.clone() }) } else { Cow::Borrowed(message) };
     let offset_minutes = options.offset_minutes.unwrap_or_else(|| mailcraft_time::local_offset_minutes(message.date));
     // With the Bcc field: it is the only way Graph learns of those it names.
-    let mime = mailcraft_mime_model::write(&message, &WriteOptions { include_bcc: true, offset_minutes });
+    let mime = mailcraft_mime_model::write_to_send(&message, &WriteOptions { include_bcc: true, offset_minutes });
     if mime.len() > MAX_MESSAGE {
         return Err(NetError::Config("the message is too large to send through Microsoft Graph".into()));
     }
