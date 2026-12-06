@@ -1504,7 +1504,10 @@ fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) 
                 }
                 note(&|| {
                     let (to, create) = destination(mb, folder);
-                    Some(RemoteOp::Move { message: *message, from: from.to_string(), uid, to, to_folder: folder.id, create })
+                    // A folder that only exists here may have a mailbox already, made by a run whose
+                    // answer was never kept: the message is looked for there by its Message-ID.
+                    let message_id = if create.is_empty() { String::new() } else { m.message_id.clone() };
+                    Some(RemoteOp::Move { message: *message, from: from.to_string(), uid, to, to_folder: folder.id, create, message_id })
                 });
             }
         }

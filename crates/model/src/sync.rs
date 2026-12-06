@@ -100,6 +100,11 @@ pub enum RemoteOp {
         to_folder: Id,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         create: Vec<String>,
+        /// The message's `Message-ID`, as it is kept here, for a folder that only exists here
+        /// (`create` isn't empty); empty for any other, or when it has none. With it the message is
+        /// found in the mailbox made for the folder by a run whose answer was never kept (#2036).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message_id: String,
     },
     /// The message that is `uid` in `from` was deleted for good.
     Delete { from: String, uid: u32 },
@@ -1983,8 +1988,24 @@ mod tests {
     fn changes_for_the_server_read_and_write_as_json() {
         let ops = vec![
             RemoteOp::Flags { folder: "INBOX".into(), uid: 7, read: Some(true), flagged: None, answered: Some(false) },
-            RemoteOp::Move { message: 12, from: "INBOX".into(), uid: 7, to: "Archive".into(), to_folder: 4, create: vec![] },
-            RemoteOp::Move { message: 13, from: "INBOX".into(), uid: 8, to: String::new(), to_folder: 5, create: vec!["Receipts".into()] },
+            RemoteOp::Move {
+                message: 12,
+                from: "INBOX".into(),
+                uid: 7,
+                to: "Archive".into(),
+                to_folder: 4,
+                create: vec![],
+                message_id: String::new(),
+            },
+            RemoteOp::Move {
+                message: 13,
+                from: "INBOX".into(),
+                uid: 8,
+                to: String::new(),
+                to_folder: 5,
+                create: vec!["Receipts".into()],
+                message_id: "receipt@mail.example".into(),
+            },
             RemoteOp::Delete { from: "Trash".into(), uid: 2 },
         ];
         assert_eq!(ops.iter().map(RemoteOp::mailbox).collect::<Vec<_>>(), ["INBOX", "INBOX", "INBOX", "Trash"]);
@@ -1993,7 +2014,8 @@ mod tests {
         // A flag that wasn't changed here isn't named at all.
         assert!(json.contains(r#"{"flags":{"folder":"INBOX","uid":7,"read":true,"answered":false}}"#), "{json}");
         assert!(json.contains(r#"{"move":{"message":12,"from":"INBOX","uid":7,"to":"Archive","toFolder":4}}"#), "{json}");
-        assert!(json.contains(r#""toFolder":5,"create":["Receipts"]"#) && json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
+        assert!(json.contains(r#""toFolder":5,"create":["Receipts"],"messageId":"receipt@mail.example"}"#), "{json}");
+        assert!(json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
         let back: SyncRequest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.ops, req.ops);
         assert!(format!("{req:?}").contains("ops: 4") && !format!("{req:?}").contains("hunter2"));

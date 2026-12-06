@@ -221,6 +221,7 @@ impl MailApp {
             // Closing it is the same as Not now (`tasks_ask_tick`), so there is no other Cancel.
             cancel: Some(tl!("Not now").to_string()),
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,
