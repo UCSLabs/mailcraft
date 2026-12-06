@@ -542,8 +542,14 @@ fn sent_a_draft_here(mb: &mut Mailbox, account: Id) -> Id {
         (m.folder, m.draft, m.unfetched) = (outbox, false, false);
         m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
     }
-    let done =
-        mailcraft_model::sync::SendDone { message: id, outcome: mailcraft_model::sync::SendOutcome::Sent, draft: None, draft_left: String::new() };
+    let done = mailcraft_model::sync::SendDone {
+        message: id,
+        outcome: mailcraft_model::sync::SendOutcome::Sent,
+        // Exchange sent this draft as its own (`…/messages/{id}/send`): its server id.
+        draft: Some(mailcraft_model::sync::DraftDone { id: "AAkD1".into(), ..Default::default() }),
+        draft_left: String::new(),
+        blind_sent: Vec::new(),
+    };
     super::super::graph_send::send_done(mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     id
 }

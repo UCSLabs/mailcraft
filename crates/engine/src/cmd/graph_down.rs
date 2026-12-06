@@ -253,7 +253,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // Items under an id of its own (#1160), which this mailbox has never seen, and the
                 // message sent is that copy, not a second one beside it.
                 if sent_items && let Some(sent) = awaiting_copy(mb, account, folder, there) {
-                    let changed = update(mb, account, sent, folder, &page.folder, there);
+                    let changed = update(mb, account, sent, folder, &page.folder, there, answers);
                     if let Ok(m) = mb.message_mut(sent) {
                         m.sent_here = false;
                         m.message_id = there.message_id.trim().trim_start_matches('<').trim_end_matches('>').to_string();
