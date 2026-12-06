@@ -34,9 +34,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("people.get", "Get Contact", "People", get).pure().params(ONE),
         CommandSpec::new("people.list", "List Contacts", "People", list)
             .pure()
-            .params(r#"{"query"?: string, "account"?: "all" | "here" | number, "folder"?: number (a contacts folder people.folders lists, of that account; default: the folder the list shows alone, or all of them)} (default: what the list shows; 0 is "here")"#),
+            .params(r#"{"query"?: string, "account"?: "all" | "here" | number, "folder"?: number (a contacts folder people.folders lists, of that account)} (default: what the list shows, the folder it shows alone; naming an account lists all of its folders unless a folder is given; 0 is "here")"#),
         CommandSpec::new("people.folders", "List Contacts Folders", "People", list_folders)
-            .pure()
+            .reads()
             .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows) — the contacts folders kept there, as the accounts' servers list them: {"folders": [{"id", "name", "account", "accountName", "owner": "own" | "mailbox" | "person" | "public", "address"?: (a shared one's address), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
         CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
