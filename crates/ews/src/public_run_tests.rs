@@ -51,6 +51,10 @@ struct PublicServer {
     gone: bool,
     /// Answer the public folders' root with a page that lists nothing and reports no end.
     empty_page: bool,
+    /// Answer the account's own contacts root with 250 empty books: the folder cap's full.
+    own_books: bool,
+    /// Answer pf-many1 with 6500 and pf-many2 with 3400 contacts, listed 512 to a page.
+    many: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -74,6 +78,8 @@ impl PublicServer {
             reorder: false,
             gone: false,
             empty_page: false,
+            own_books: false,
+            many: false,
             listings: Mutex::new(0),
         }
     }
@@ -169,6 +175,12 @@ impl HttpExchange for PublicServer {
         } else if find_folder && self.empty_page && body.contains("publicfoldersroot") {
             // (A page with nothing on it that doesn't say it's the last one.)
             Some(folders_raw("", 999_999, false))
+        } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
+            // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
+            let many: String = (0..250).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
+            Some(folders_raw(&many, 250, true))
+        } else if find_item && self.own_books && body.contains("Id=\"pf-o-") {
+            Some(items_raw("", 0, true))
         } else if find_folder && self.wide && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
             // (Full pages of two hundred folders, each holding another, on every page, without end.)
             let n = self.asked().len();
@@ -289,6 +301,28 @@ impl HttpExchange for PublicServer {
             };
             let many: String = order.iter().map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
             Some(items_raw(&many, order.len() as u32, true))
+        } else if find_item && self.many && body.contains("Id=\"pf-many") {
+            // (A large book listed 512 to a page, as a server pages: 6500 contacts in pf-many1,
+            // 3400 in pf-many2.)
+            let one = body.contains("Id=\"pf-many1\"");
+            let total: usize = if one { 6500 } else { 3400 };
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let end = off.saturating_add(512).min(total);
+            let page: String = (off..end)
+                .map(|i| format!("<t:Contact><t:ItemId Id=\"c-m{}-{i}\" ChangeKey=\"AQ==\"/></t:Contact>", if one { 1 } else { 2 }))
+                .collect();
+            Some(items_raw(&page, total as u32, end >= total))
+        } else if body.contains("<m:GetItem") && self.many && body.contains("Id=\"c-m") {
+            let ids: Vec<String> = body
+                .split("Id=\"c-m")
+                .skip(1)
+                .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                .collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-m{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.fat && body.contains("Id=\"c-f-") {
             let ids: Vec<String> =
                 body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
@@ -751,5 +785,47 @@ fn a_page_that_lists_nothing_without_an_end_leaves_the_tree_partial() {
     // nothing in it (#1270 review).)
     assert!(result.public_listing.unwrap().is_empty());
     assert!(result.public_partial, "a walk stopped at a page that lists nothing says it isn't the whole tree");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_the_folder_cap_left_out_is_said() {
+    let server = PublicServer { own_books: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-phones", "Phone list", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    // (The account's own books fill the run's whole list of folders: the picked public book
+    // waits for a later run — and the owner, who picked it and sees nothing of it, is told so,
+    // as the calendar-list cap tells its own skip (#1270 review).)
+    assert!(
+        result.contacts.iter().all(|d| d.folder.as_ref().is_none_or(|f| f.owner != mailcraft_model::contact_sync::FolderOwner::Public)),
+        "the picked book got no place"
+    );
+    assert!(result.errors.iter().any(|e| e.contains("as many folders as one run reads")), "{:?}", result.errors);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_finished_by_a_round_leaves_its_measure_to_the_books_still_waiting() {
+    let server = PublicServer { many: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![
+        picked("pf-many1", "First large book", PublicFolderKind::Contacts),
+        picked("pf-many2", "Second large book", PublicFolderKind::Contacts),
+        picked("pf-small", "Small book", PublicFolderKind::Contacts),
+    ];
+    let result = run(&server, &request);
+    let a = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-many1")).expect("the first large book is told");
+    let b = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-many2")).expect("the second large book is told");
+    let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the small book is told");
+    // (Both large books overrun their first share and wait for the leftover: the second needs
+    // little and comes whole out of one round, freeing its measure for the first in the next —
+    // the run ends with the books whole, not with slots waiting that nobody reads (#1270 review).)
+    assert_eq!(a.contacts.len(), 6500, "{}", a.contacts.len());
+    assert!(a.complete, "the first large book reads on to its end");
+    assert_eq!(b.contacts.len(), 3400, "{}", b.contacts.len());
+    assert!(b.complete, "the second large book too");
+    assert_eq!(small.contacts.len(), 2);
+    assert!(small.complete);
     nothing_written(&server);
 }

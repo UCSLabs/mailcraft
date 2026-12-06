@@ -747,7 +747,10 @@ impl Account {
         for mut folder in std::mem::take(&mut self.opened_public) {
             folder.name = crate::calendar::flat_line(&folder.name, crate::MAX_PUBLIC_NAME);
             let known = public.iter().any(|have| have.id == folder.id);
-            if !crate::sync::ews_id_ok(&folder.id) || known || public.len() >= crate::MAX_PUBLIC_FOLDERS {
+            // (The pick rule of the storage contract, not just the id rule: an id with padding would
+            // load but could never be closed again under the id the merge keeps it by, and would
+            // sit in the account stuck (#1270 review).)
+            if !crate::sync::ews_pick_ok(&folder.id) || known || public.len() >= crate::MAX_PUBLIC_FOLDERS {
                 continue;
             }
             public.push(folder);

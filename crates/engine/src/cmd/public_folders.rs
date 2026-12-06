@@ -289,18 +289,18 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         // (A failed browse keeps the listing that came before it, and its marker with it: the
         // old folders are still what the owner sees, cut or not (#1270 review).)
         if let Some(found) = &result.public_listing {
-            listing.truncated = result.public_partial;
             // (A folder whose id the engine's storage would keep differently — padded, spaced —
-            // is not shown: it couldn't be closed again under the id the merge keeps it by
-            // (#1270 review).)
-            listing.folders = Some(
-                found
-                    .iter()
-                    .filter(|folder| mailcraft_model::sync::ews_pick_ok(&folder.id))
-                    .take(mailcraft_model::MAX_PUBLIC_LISTING)
-                    .cloned()
-                    .collect(),
-            );
+            // is not shown: it couldn't be closed again under the id the merge keeps it by. What
+            // the filter leaves out is still a folder the tree holds, so the listing says it
+            // isn't the whole tree (#1270 review).)
+            let kept: Vec<PublicFolder> = found
+                .iter()
+                .filter(|folder| mailcraft_model::sync::ews_pick_ok(&folder.id))
+                .take(mailcraft_model::MAX_PUBLIC_LISTING)
+                .cloned()
+                .collect();
+            listing.truncated = result.public_partial || kept.len() < found.len();
+            listing.folders = Some(kept);
         }
     }
     let opened: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();

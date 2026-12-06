@@ -214,9 +214,16 @@ fn an_account_keeps_only_public_folders_that_can_be() {
     assert_eq!(account.opened_public[0].name, "One line");
     assert_eq!(account.opened_public[1].id, "pf-more-0");
     // A list in a file this version can't read in part keeps what it can.
-    let file =
-        json!({"id": 1, "kind": "exchange", "openedPublic": [{"id": "pf-a", "name": "A", "kind": "calendar"}, {"id": "pf-b", "kind": "notes"}]});
-    let read: Account = serde_json::from_value(file).unwrap();
+    let file = json!({"id": 1, "kind": "exchange", "openedPublic": [
+        {"id": "pf-a", "name": "A", "kind": "calendar"},
+        {"id": "pf-b", "kind": "notes"},
+        // (An id with padding from an older build's file: the storage keeps ids unchanged and
+        // won't have this one — a pick loaded under it could never be closed again, so it goes
+        // at load rather than sitting in the account stuck (#1270 review).)
+        {"id": " pf-padded ", "name": "Padded", "kind": "calendar"},
+    ] });
+    let mut read: Account = serde_json::from_value(file).unwrap();
+    read.clamp_opened_calendars();
     assert_eq!(read.opened_public.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), vec!["pf-a"]);
 }
 
@@ -793,6 +800,9 @@ fn a_padded_folder_id_is_never_shown_nor_asked() {
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
     let shown = s.public_folders[&account].folders.clone().unwrap_or_default();
     assert_eq!(shown.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["pf-holidays"], "only an id the storage keeps unchanged is shown");
+    // (A folder the listing left out is still a folder the tree holds: the listing says it isn't
+    // the whole tree, rather than reading as a smaller tree than there is (#1270 review).)
+    assert!(s.public_folders[&account].truncated, "a listing that had to leave a folder out isn't whole");
     let refused = s.run("publicFolders.open", &json!({"account": account, "id": " pf-holidays "})).unwrap_err().to_string();
     assert!(refused.contains("isn't a folder's id"), "{refused}");
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
@@ -837,4 +847,34 @@ fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
     assert!(!s.undo_removes(false, event), "the preview keeps what the undo keeps");
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
+}
+
+#[test]
+fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    // (The pick is back, so the book it showed and the contact the run brought belong here too:
+    // the folder table, the contact's link to its server and the notes waiting for it must all
+    // say the book is shown again — nothing of it queues a server write (#1270 review).)
+    assert!(
+        s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "the book comes back with its pick"
+    );
+    let c = s.mailbox.contact(contact).unwrap_or_else(|| panic!("the run's contact is back"));
+    assert!(c.origin.is_remote(), "the contact keeps its link to its server");
+    assert!(!s.mailbox.contact_changes.iter().any(|n| n.contact == contact), "nothing of a shown public book waits to be sent");
+    // (Done again: the close stands, book and contact gone with it — the restored folder only
+    // rides on the pick being shown.)
+    s.run("edit.redo", &json!({})).unwrap();
+    assert!(
+        !s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "redo closes the book again"
+    );
+    assert!(!s.mailbox.contacts.contains_key(&contact), "and the contact with it");
 }

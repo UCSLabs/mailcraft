@@ -203,14 +203,43 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
 /// After an undo or a redo (`mailbox`, from the mailbox that was `now`): the contacts the step
 /// touched are as the step had them, and what their servers are told is worked out again from
 /// what the servers have now (so an undo after a change went up sends the opposite). Every other
-/// contact's note, and the folders, are as `now` has them.
+/// contact's note, and the folders, are as `now` has them — except a public book the restored
+/// mailbox shows while `now` doesn't: it stays with its pick.
 ///
 /// A contact whose change can't be noted for want of room, or that is (or was) in a folder that
 /// may only be read now with nothing waiting for it, isn't undone: it stays as `now` has it, so
 /// nothing is undone here that its server isn't told of (a deletion included). How many weren't,
 /// for want of room and for a folder that may only be read.
 pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> (usize, usize) {
+    // (A public book whose pick this mailbox shows while `now` doesn't: the undo brought the
+    // pick back, and the folder a run made of the book stands with it — a shown public book is
+    // nobody's change to lose, and its contacts keep their link to the server through the table
+    // below (#1270 review).)
+    let reopened: Vec<(Id, String)> = mailbox
+        .accounts
+        .iter()
+        .flat_map(|a| {
+            let shown_now = now.account(a.id);
+            a.opened_public
+                .iter()
+                .filter(move |o| shown_now.is_none_or(|n| !n.opened_public.iter().any(|p| p.id == o.id)))
+                .map(move |o| (a.id, o.id.clone()))
+        })
+        .collect();
+    let books: Vec<ContactFolder> = if reopened.is_empty() {
+        Vec::new()
+    } else {
+        mailbox
+            .contact_folders
+            .iter()
+            .filter(|f| {
+                reopened.iter().any(|(acc, id)| f.account == *acc && f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.remote == *id)
+            })
+            .cloned()
+            .collect()
+    };
     mailbox.contact_folders.clone_from(&now.contact_folders);
+    mailbox.contact_folders.extend(books);
     // (The touched contacts' notes stay where they are and are worked out again in place, so
     // what was sent of them is remembered.)
     mailbox.contact_changes.clone_from(&now.contact_changes);
@@ -240,13 +269,22 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             }
         }
         // In a folder that may only be read now, with nothing waiting for it (which would be
-        // held, as any change there is): its server can't be told, so it stays as it is now.
+        // held, as any change there is): its server can't be told, so it stays as it is now. A
+        // reopened public book is no such case: the read-only mirror never carried a change and
+        // the server was never told of the close, so the contact comes back as it was (#1270
+        // review).
         let shut = |m: &Mailbox| m.contact(*id).is_some_and(|c| read_only(m, c));
+        let reopened_book = mailbox.contact(*id).is_some_and(|c| {
+            mailbox.contact_folder(c.folder).is_some_and(|f| {
+                f.owner == mailcraft_model::contact_sync::FolderOwner::Public
+                    && reopened.iter().any(|(acc, rid)| f.account == *acc && f.remote == *rid)
+            })
+        });
         let differs = match (mailbox.contact(*id), now.contact(*id)) {
             (Some(a), Some(b)) => !ContactField::changed(b, a).is_empty(),
             (a, b) => a.is_some() != b.is_some(),
         };
-        if differs && (shut(mailbox) || shut(now)) && !not_sent(now, *id) {
+        if differs && !reopened_book && (shut(mailbox) || shut(now)) && !not_sent(now, *id) {
             keep(mailbox, *id);
             read_only_kept += 1;
         } else if note_contact(mailbox, *id, server_copy(now, *id)).is_err() {

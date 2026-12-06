@@ -46,6 +46,10 @@ const UNNAMED: &str = "Public folder";
 const GROUP: &str = mailcraft_model::PUBLIC_GROUP;
 /// How many pages of one folder's items are followed.
 const MAX_PAGES: usize = 200;
+/// How many times the leftover-room rounds are run over the books the room cut short. A round
+/// that brings nothing new stops them; this only bounds the asking when a server keeps changing
+/// what it lists.
+const MAX_RETRY_ROUNDS: usize = 8;
 
 /// What a folder of `class` is, when it is one a listing keeps.
 pub(crate) fn kind_of(class: &str) -> Option<PublicFolderKind> {
@@ -210,9 +214,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (How many picked books still wait for their contacts: each gets a share of the run's
         // contact room, so a large one can't leave the later picks empty (#1270 review).)
         let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
-        // (Books the room cut short, with the contacts they kept: one more pass over just
-        // those, so capacity the other picks left unused reaches them (#1270 review).)
-        let mut filled: Vec<(PublicFolder, std::collections::HashSet<String>)> = Vec::new();
+        // (Books the room cut short: rounds over just those, so capacity the other picks left
+        // unused reaches them (#1270 review).)
+        let mut filled: Vec<PublicFolder> = Vec::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -283,8 +287,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         continue;
                     }
                     // (One account's lists of folders are capped; a public book past the last
-                    // place in them waits for the next run, as the account's own would.)
+                    // place in them waits for the next run, as the account's own would. The
+                    // owner picked it and sees nothing without this: the skip is said, as the
+                    // calendar list cap says its own (#1270 review).)
                     if out.contacts.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
+                        out.errors.push(
+                            "Couldn't read an address book in the public folders: the account already has as many folders as one run reads"
+                                .to_owned(),
+                        );
                         continue;
                     }
                     // (Even when its contacts can't be read, the book itself is told: the
@@ -307,7 +317,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (Cut short by its share of the room: what the other picks leave unused
                         // goes to it at the run's end, over the contacts this read didn't keep
                         // (#1270 review).)
-                        filled.push((picked.clone(), contacts.iter().map(|c| c.id.clone()).collect()));
+                        filled.push(picked.clone());
                     }
                     out.contacts.push(ContactsDownload {
                         account: request.account,
@@ -326,55 +336,85 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        // (One more pass over the books whose share of the room ran out: capacity the other
-        // picks left unused reaches them, each listing its book again and keeping the contacts
-        // the first read didn't bring — by who they are, since a server needn't list the same
-        // order twice. A book that fills the run's whole room stays partly unread until the
-        // owner picks fewer books — it keeps saying it isn't whole (#1270 review).)
-        let mut again = filled.len();
-        for (picked, seen) in filled {
-            if room.spent() {
+        // (Rounds over the books whose share of the room ran out: capacity the other picks left
+        // unused reaches them, each round listing its book again and keeping the contacts earlier
+        // reads didn't bring — by who they are, since a server needn't list the same order twice.
+        // A round shares what's left only among the books still waiting, and a book that comes
+        // whole out of one frees its measure for the rest in the next; rounds end with the room,
+        // when nobody waits, or when one brings nothing new to anybody — and a book the run's
+        // whole room can't hold stays partly unread until the owner picks fewer books, saying so
+        // (#1270 review).)
+        let mut waiting = filled;
+        for _round in 0..MAX_RETRY_ROUNDS {
+            if waiting.is_empty() || room.spent() {
                 break;
             }
-            // (The book reads its share of what's left over just the books still waiting for
-            // theirs — itself among them, so one truncated book can't take the whole of it
-            // away from the next (#1270 review).)
-            let left = again;
-            again = again.saturating_sub(1);
-            let Some(id) = FolderId::new(&picked.id) else { continue };
-            let folder = FolderInfo {
-                id,
-                change_key: None,
-                display_name: path_name("", &picked.name),
-                total_count: None,
-                unread_count: None,
-                child_folder_count: None,
-                class: String::new(),
-                rights: Rights::Read,
-            };
-            let more = match self.read_public_contacts(&folder, room, left, &seen).await {
-                Ok(read) => read,
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // (The first pass's contacts stand as they were; the book isn't whole.)
-                Err(_) => continue,
-            };
-            let (contacts, complete, _retry, listing) = more;
-            if let Some(book) = out.contacts.iter_mut().find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
-            {
-                // (A second listing that reached its end says what the book holds now: a contact
-                // deleted between the passes is gone from it, and mustn't survive inside a
-                // download that calls itself whole (#1270 review).)
-                if let Some(listing) = &listing {
-                    book.contacts.retain(|c| listing.contains(c.id.as_str()));
+            let mut again = waiting.len();
+            let mut still = Vec::new();
+            let mut brought = false;
+            for picked in waiting {
+                if room.spent() {
+                    still.push(picked);
+                    continue;
                 }
-                // (Servers list in whatever order they like: a contact the first pass kept may
-                // turn up in the second one's range too, and is kept once.)
-                let have: std::collections::HashSet<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
-                let fresh: Vec<_> = contacts.into_iter().filter(|c| !have.contains(c.id.as_str())).collect();
-                if !fresh.is_empty() {
-                    book.contacts.extend(fresh);
+                // (The book reads its share of what's left over just the books still waiting for
+                // theirs — itself among them, so one truncated book can't take the whole of it
+                // away from the next (#1270 review).)
+                let left = again;
+                again = again.saturating_sub(1);
+                let Some(id) = FolderId::new(&picked.id) else { continue };
+                let folder = FolderInfo {
+                    id,
+                    change_key: None,
+                    display_name: path_name("", &picked.name),
+                    total_count: None,
+                    unread_count: None,
+                    child_folder_count: None,
+                    class: String::new(),
+                    rights: Rights::Read,
+                };
+                // (Who the book has already: contacts every earlier read of this run kept, so no
+                // round asks for anybody twice however the server orders its listing.)
+                let seen: std::collections::HashSet<String> = out
+                    .contacts
+                    .iter()
+                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
+                    .map(|d| d.contacts.iter().map(|c| c.id.clone()).collect())
+                    .unwrap_or_default();
+                let more = match self.read_public_contacts(&folder, room, left, &seen).await {
+                    Ok(read) => read,
+                    Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                    // (The earlier reads' contacts stand as they were; the book isn't whole.)
+                    Err(_) => continue,
+                };
+                let (contacts, complete, _retry, listing) = more;
+                if let Some(book) =
+                    out.contacts.iter_mut().find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
+                {
+                    // (A listing that reached its end says what the book holds now: a contact
+                    // deleted between the reads is gone from it, and mustn't survive inside a
+                    // download that calls itself whole (#1270 review).)
+                    if let Some(listing) = &listing {
+                        book.contacts.retain(|c| listing.contains(c.id.as_str()));
+                    }
+                    // (Servers list in whatever order they like: a contact an earlier read kept
+                    // may turn up in this one's range too, and is kept once.)
+                    let have: std::collections::HashSet<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+                    let fresh: Vec<_> = contacts.into_iter().filter(|c| !have.contains(c.id.as_str())).collect();
+                    brought |= !fresh.is_empty();
+                    if !fresh.is_empty() {
+                        book.contacts.extend(fresh);
+                    }
+                    book.complete |= complete;
+                    if !book.complete {
+                        still.push(picked);
+                    }
                 }
-                book.complete |= complete;
+            }
+            waiting = still;
+            if !brought {
+                // (Nothing new this round: the next one would ask the same of the same server.)
+                break;
             }
         }
         Ok(())
