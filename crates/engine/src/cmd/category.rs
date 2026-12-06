@@ -240,10 +240,11 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 }
 
 /// Whether a change of `e`'s categories goes to its server ([`tell_events`]): its calendar may be
-/// changed there, and isn't a shared mailbox's.
+/// changed there (a calendar server's that takes changes from here too, #209 D6), and isn't a
+/// shared mailbox's.
 pub(crate) fn told(mb: &mailcraft_model::Mailbox, e: &mailcraft_model::Event) -> bool {
     let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
-    !shared && super::remote::writable(mb, e.calendar).is_ok()
+    !shared && (super::remote::writable(mb, e.calendar).is_ok() || super::remote::dav_addable(mb, e.calendar))
 }
 
 /// The refusal of a rename or a deletion that changes more events of calendars kept on a server

@@ -1607,6 +1607,14 @@ pub struct Session {
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
     pub dav_generation: std::collections::HashMap<Id, u64>,
+    /// Each event a calendar server was last asked to make, change or delete, as it was sent (#209
+    /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
+    /// saved: a request out when the program ends brings no answer.
+    pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
+    /// Each new event sent again before an answer to an earlier try came, as that earlier try sent
+    /// it (#209 D6): the server may have made it from that one, and says so by having it already.
+    /// Never saved.
+    pub dav_first_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -1850,6 +1858,8 @@ impl Session {
             dav_asked: Default::default(),
             dav_seen: Default::default(),
             dav_generation: Default::default(),
+            dav_sent: Default::default(),
+            dav_first_sent: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -1976,7 +1986,17 @@ impl Session {
     pub fn settle_zone(&mut self) -> bool {
         let Some(zone) = self.zone_due() else { return false };
         let stamped = self.mailbox.zone.clone();
+        let from = self.mailbox.written_in();
         let moved = self.mailbox.rebase(zone);
+        // What was sent to a calendar server and is still to be answered (#209 D6) moves as the
+        // events do, so that its answer finds only what really changed here since.
+        if let Some(from) = from.filter(|from| *from != zone && !zone.is_local()) {
+            for sent in self.dav_sent.values_mut().chain(self.dav_first_sent.values_mut()) {
+                if let Some((fresh, _)) = sent.rebased(from, zone) {
+                    *sent = fresh;
+                }
+            }
+        }
         if self.mailbox.zone == stamped {
             // A name this program doesn't know: the times stay as they are written.
             return false;
@@ -4242,6 +4262,8 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.dav_sent.clear();
+        self.dav_first_sent.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
         self.openings = self.openings.wrapping_add(1);
