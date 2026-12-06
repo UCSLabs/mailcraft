@@ -160,7 +160,7 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
 /// calendar and events, or its address book and contacts. How many events and contacts, and its name.
-fn forget(s: &mut Session, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
+pub(crate) fn forget(s: &mut Session, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
     let owner = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);

@@ -11912,6 +11912,11 @@ msgstr "Bez připomenutí"
 msgid "No Send/Receive is running"
 msgstr "Neprobíhá žádné Odeslat/přijmout"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "No account here can show public folders."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy

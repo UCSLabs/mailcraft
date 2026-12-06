@@ -772,6 +772,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail(super::zimbra_mail::SWITCHED_OFF));
     }
     let was_cloud = before.ews.as_ref().is_some_and(|e| e.cloud_archive);
+    // (A public folder's id belongs to the Exchange server and user that listed it; taken before
+    // `before` gives up its fields.)
+    let ews_before = before.ews.as_ref().map(|e| (e.url.clone(), e.username.clone()));
     apply_fields(&mut a, v)?;
     check_address(&a, Some(&before))?;
     if before.goa.is_some()
@@ -921,6 +924,22 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         *generation = generation.wrapping_add(1);
         s.dav_listed.remove(&id);
         s.mailbox.keep_dav_as_own(id, &collections);
+    }
+    // (A changed Exchange server or user name leaves no public-folder listing standing and
+    // nothing shown from the old one — the new server would be asked with ids that were
+    // never its (#1365 review).)
+    let ews_now = s.mailbox.account(id).and_then(|a| a.ews.as_ref()).map(|e| (e.url.clone(), e.username.clone()));
+    if ews_now != ews_before {
+        s.public_folders.remove(&id);
+        let shown: Vec<String> = s.mailbox.account(id).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+        let mut removed = 0usize;
+        for folder in shown {
+            let (events, contacts, _) = super::public_folders::forget(s, id, &folder)?;
+            removed = removed.saturating_add(events).saturating_add(contacts);
+        }
+        if removed > 0 {
+            s.mailbox_changed();
+        }
     }
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);

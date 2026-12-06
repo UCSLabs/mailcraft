@@ -316,6 +316,15 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         if closed_public.contains(&download.calendar) {
             continue;
         }
+        // (A public folder's events come into its calendar only once its read-only descriptor was
+        // taken in above: a list that named no main calendar is refused whole, and making the
+        // calendar on the way would give it the default edit rights a public folder must never
+        // have (#1365 review).)
+        if opened.contains(&download.calendar) && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == download.calendar)
+        {
+            refused = refused.saturating_add(1);
+            continue;
+        }
         events = events.saturating_add(download.events.len());
         match super::remote::take_in_events(s, download) {
             Ok(merged) => {

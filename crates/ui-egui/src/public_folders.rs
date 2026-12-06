@@ -48,13 +48,32 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     // lists, ticks and removes.)
     let eligible: Vec<(Id, String)> =
         app.session.mailbox.accounts.iter().filter(|a| mailcraft_engine::cmd::public_folders::eligible(a)).map(|a| (a.id, a.email.clone())).collect();
+    // (The shown account can go while the dialog is open — `account.remove`: the choice moves to
+    // a remaining one, and the dialog closes when no account can show public folders (#1365 review).)
+    if !eligible.iter().any(|(id, _)| id == account) {
+        match eligible.first() {
+            Some((id, _)) => {
+                *account = *id;
+                error.clear();
+            }
+            None => {
+                app.status(tl!("No account here can show public folders."));
+                return true;
+            }
+        }
+    }
     if eligible.len() > 1 {
         let current = eligible.iter().find(|(id, _)| id == account).map(|(_, email)| email.clone()).unwrap_or_default();
+        let shown = *account;
         egui::ComboBox::from_id_salt("public_folders_account").selected_text(current).show_ui(ui, |ui| {
             for (id, email) in &eligible {
                 ui.selectable_value(account, *id, email.clone());
             }
         });
+        // (An error of the account left is nobody's news for the one coming in (#1270 review).)
+        if *account != shown {
+            error.clear();
+        }
         ui.add_space(4.0);
     }
     let owner = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
