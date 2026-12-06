@@ -30,7 +30,7 @@ serde_json = { workspace = true }
 log = { workspace = true }
 # The binding generator's scaffolding, pinned exactly: the Kotlin and Swift the apps are built
 # with must come from the same version as this crate.
-uniffi = { version = "=0.32.2", default-features = false }
+uniffi = { version = "=0.33.0", default-features = false }
 
 # Android's TLS verifier asks the JVM, so it is set up through one JNI entry (`android_jni.rs`).
 [target.'cfg(target_os = "android")'.dependencies]
