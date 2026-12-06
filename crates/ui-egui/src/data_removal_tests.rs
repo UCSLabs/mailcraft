@@ -578,3 +578,69 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
     a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
     assert!(a.subscribed.addresses_are_empty());
 }
+
+/// A store that keeps part of what it is asked to remove, as the macOS keychain keeps an item an
+/// earlier build made that this one may not remove: a read afterwards finds nothing (the store
+/// never brings such pieces back), but the removal says that part of it stayed.
+struct KeepsPart(Store);
+
+impl SecretStore for KeepsPart {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+    fn remove(&self, key: &str) -> Result<(), mailcraft_host::SecretError> {
+        // (Nothing kept under a key is nothing kept back, as the real store has it.)
+        let had = self.0.get(key).is_some();
+        self.0.delete(key);
+        if had { Err(mailcraft_host::SecretError::Other("the system's credential store kept part of it")) } else { Ok(()) }
+    }
+}
+
+/// An account with a remembered password, in a window whose store keeps part of what it removes.
+fn kept_in_part() -> (MailApp, u64) {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.ui.remember_sign_in = true;
+    let id =
+        a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
+    a.services.secrets = Some(std::sync::Arc::new(KeepsPart(store)));
+    (a, id)
+}
+
+/// Removing an account whose sign-in the store kept part of: the owner is told, and its name stays
+/// for a later removal, though a read afterwards finds nothing.
+#[test]
+fn removing_an_account_whose_sign_in_the_store_kept_part_of_tells_the_owner() {
+    let (mut a, id) = kept_in_part();
+    let names = a.ui.remembered_keys.clone();
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert_eq!(a.ui.remembered_keys, names, "the name stays");
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("could not be removed"), "{said}");
+    assert_eq!(a.secrets_trouble, None, "no locked notice");
+}
+
+/// Remove MailCraft's data, where the store kept part of a sign-in: it is in the report.
+#[test]
+fn removing_all_data_where_the_store_kept_part_of_a_sign_in_reports_it() {
+    let (mut a, _) = kept_in_part();
+    let said = a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(said["failed"].as_array().is_some_and(|f| f.iter().any(|l| l.as_str().is_some_and(|l| l.contains("avery@mail.example")))), "{said}");
+}
+
+/// Turning remembering off, where the store kept part of a sign-in: the owner is told.
+#[test]
+fn turning_remembering_off_where_the_store_kept_part_of_a_sign_in_tells_the_owner() {
+    let (mut a, _) = kept_in_part();
+    a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("could not be removed"), "{said}");
+    assert_eq!(a.ui.remembered_keys.len(), 1, "the name stays");
+}

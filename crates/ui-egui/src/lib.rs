@@ -4032,7 +4032,13 @@ impl MailApp {
             return;
         }
         let key = Self::secret_key(kind, account);
-        let Some(store) = &self.services.secrets else { return };
+        let Some(store) = self.services.secrets.clone() else { return };
+        // Already kept, as it is: the store is not asked again. (Each sync's jobs hand back the
+        // account's refresh token; writing it each time cost a keychain question each time.)
+        if self.secret_cache.get(&key).is_some_and(|kept| kept == secret) {
+            self.index_secret_key(key);
+            return;
+        }
         match store.set(&key, secret) {
             Ok(()) => {
                 self.secret_cache.insert(key.clone(), secret.to_string());
@@ -4077,8 +4083,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return Vec::new() };
         let mut left = Vec::new();
         for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_some() {
+            if !Self::removed_from(&**store, &key) {
                 left.push(key);
             }
         }
@@ -4120,8 +4125,15 @@ impl MailApp {
         self.forget_secrets(a, false);
     }
 
+    /// Remove what the credential store keeps under `key`, and whether it all went: as the store
+    /// says of its removal (`remove`: macOS keeps, without asking, an item another build made that
+    /// this one may not remove, which a read afterwards needn't see) and as a read afterwards finds.
+    fn removed_from(store: &dyn SecretStore, key: &str) -> bool {
+        store.remove(key).is_ok() && matches!(store.read(key), Ok(None))
+    }
+
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, with_dav: bool) {
-        let Some(store) = &self.services.secrets else { return };
+        let Some(store) = self.services.secrets.clone() else { return };
         let mut gone = Vec::new();
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
         // A read of the store under way brought these from before the forget: not taken in, as
@@ -4130,10 +4142,12 @@ impl MailApp {
             self.dav.secrets.forgotten.extend(dav.iter().cloned());
         }
         let named = ["password", "refresh"].into_iter().flat_map(|kind| Self::secret_keys_of(kind, a)).chain(dav);
+        let mut kept = 0;
         for key in named {
-            store.delete(&key);
-            if store.get(&key).is_none() {
+            if Self::removed_from(&*store, &key) {
                 gone.push(key);
+            } else {
+                kept += 1;
             }
         }
         for key in &gone {
@@ -4142,7 +4156,18 @@ impl MailApp {
         // (Taken here, the owner hears of it as `check_secret_store` would have said it.)
         match store.take_trouble() {
             Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
+            None => {
+                self.ui.remembered_keys.retain(|key| !gone.contains(key));
+                // The store works but kept part of a sign-in (one an earlier build made, that this
+                // one may not remove): the owner is told, and its name stays for a later removal.
+                if kept > 0 {
+                    self.status(tln!(
+                        kept,
+                        "{n} remembered sign-in could not be removed from the credential store",
+                        "{n} remembered sign-ins could not be removed from the credential store"
+                    ));
+                }
+            }
         }
     }
 
@@ -4155,8 +4180,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return };
         let mut gone = Vec::new();
         for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
+            if Self::removed_from(&**store, &key) {
                 gone.push(key);
             }
         }
