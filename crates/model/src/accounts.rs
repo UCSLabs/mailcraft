@@ -249,12 +249,14 @@ impl<'a> AccountRow<'a> {
         self.signs_in() && self.account.keeps_tasks()
     }
 
-    /// Whether its contacts can be kept in step with a server: through Microsoft
-    /// ([`Account::keeps_contacts`], of an account that signs in with Microsoft), or its JMAP
-    /// server once that has listed an address book of it (one that keeps none has nowhere to put a
-    /// contact). A contacts server (CardDAV) set for it isn't read in this version.
+    /// Whether its contacts can be kept in step with a server ([`Account::keeps_contacts`]):
+    /// through Microsoft, of an account that signs in with Microsoft; through its Exchange server, one
+    /// that can be used (#962);
+    /// or its JMAP server once that has listed an address book of it (one that keeps none has
+    /// nowhere to put a contact). A contacts server (CardDAV) set for it isn't read in this version.
     pub fn can_sync_contacts(&self) -> bool {
-        (self.signs_in() && self.account.keeps_contacts()) || (self.account.kind == AccountKind::Jmap && self.has_address_book)
+        (self.account.keeps_contacts() && (self.signs_in() || has_calendar_on_exchange_server(self.account)))
+            || (self.account.kind == AccountKind::Jmap && self.has_address_book)
     }
 
     /// Whether the Favorites of its owner's Outlook can be read from its server. Whether they are

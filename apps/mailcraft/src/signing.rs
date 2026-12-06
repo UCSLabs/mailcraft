@@ -90,6 +90,7 @@ pub(crate) struct Host {
 }
 
 impl Host {
+    #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     pub(crate) fn pin_for(&self, token: &TokenRef) -> Option<Pin> {
         let pins = self.pins.lock().ok()?;
         pins.iter().find(|(t, _)| t == token).map(|(_, p)| Pin::new(p.expose().to_string()))

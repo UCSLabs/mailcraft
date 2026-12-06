@@ -1496,6 +1496,18 @@ msgstr "Dopo aver accettato, accettato con riserva o rifiutato una convocazione 
 msgid "Agenda"
 msgstr "Agenda"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Allinea a sinistra"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Allinea a destra"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3449,6 +3461,12 @@ msgstr "Cc: {names}"
 msgid "Celebrate"
 msgstr "Festeggia"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centra"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -3706,7 +3724,7 @@ msgstr "Verifica aggiornamenti"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Check for new fonts"
-msgstr "Check for new fonts"
+msgstr "Cerca nuovi caratteri"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4734,8 +4752,8 @@ msgstr "Impossibile salvare la cassetta postale: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "Impossibile inviare «{subject}»: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "Impossibile inviare «{subject}»: {why}. Viene trattenuto in Posta in uscita."
@@ -6702,7 +6720,7 @@ msgstr "Trova un orario"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
-msgstr "Find a font"
+msgstr "Trova un carattere"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9113,6 +9131,12 @@ msgid "Keep Both"
 msgstr "Mantieni entrambi"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "Conserva le immagini scaricate su questo computer"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9153,6 +9177,12 @@ msgstr "Mantieni account"
 #, fuzzy
 msgid "Keep data"
 msgstr "Conserva i dati"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "Conserva le immagini scaricate su questo computer"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -9512,7 +9542,7 @@ msgstr "Mi piace"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Lime"
-msgstr "Lime"
+msgstr "Verde lime"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -9698,7 +9728,7 @@ msgstr "Esame del certificato del server…"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
-msgstr "Looking for fonts…"
+msgstr "Ricerca dei caratteri…"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -12896,6 +12926,12 @@ msgstr "ottobre"
 msgid "Off"
 msgstr "Disattivato"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "Disattivato: le immagini restano solo in memoria e vengono scaricate di nuovo quando servono, quindi il loro server può vedere più aperture."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -15686,7 +15722,7 @@ msgstr "Layout barra multifunzione"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rich Text"
-msgstr "Rich Text"
+msgstr "Testo formattato"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -15979,6 +16015,18 @@ msgstr "Salva messaggio con nome…"
 #, fuzzy
 msgid "Save Message File As"
 msgstr "Salva file del messaggio con nome"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Save Picture As"
+msgstr "Salva immagine con nome"
+
+#. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Save Picture As…"
+msgstr "Salva immagine con nome…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -22384,6 +22432,12 @@ msgid "This phone"
 msgstr "Questo telefono"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "This picture can't be copied"
+msgstr "Questa immagine non può essere copiata"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
@@ -23839,6 +23893,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows conserva il certificato e la sua chiave privata nell'archivio certificati e ti chiede conferma prima che MailCraft lo usi."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "Se è disattivato, nulla delle immagini dal web viene scritto sul disco di questo computer. Restano solo in memoria finché MailCraft è in esecuzione e vengono scartate quando la finestra viene nascosta o cancellate le immagini. Un'immagine viene poi scaricata di nuovo quando serve, quindi il suo server può vedere più aperture. Le immagini già conservate restano finché non le cancellate."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -24784,6 +24844,12 @@ msgstr "un'immagine in un messaggio è un file PNG, JPEG, GIF o WebP"
 #, fuzzy
 msgid "a picture in a message is at most {mb} MB"
 msgstr "un'immagine in un messaggio è di al massimo {mb} MB"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "a picture is at most {mb} MB"
+msgstr "un’immagine può pesare al massimo {mb} MB"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -26012,13 +26078,13 @@ msgid "no message being written has the id {id}"
 msgstr "nessun messaggio in fase di scrittura ha l'ID {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nessun messaggio in fase di scrittura"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "nessun messaggio con id {id}"
@@ -26468,7 +26534,7 @@ msgid "select a conversation in conversation view first"
 msgstr "seleziona prima una conversazione nella visualizzazione per conversazioni"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "selezionare prima un messaggio"
@@ -26650,6 +26716,12 @@ msgstr "quell'account non è un archivio online"
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "quell'evento non si ripete"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "that is not a PNG, JPEG, GIF or WebP picture"
+msgstr "non è un’immagine PNG, JPEG, GIF o WebP"
 
 #. what a command says
 #: crates/mobile/src/message.rs
@@ -27291,6 +27363,12 @@ msgstr "il messaggio non ha allegati da salvare"
 #, fuzzy
 msgid "the message has no recipients"
 msgstr "il messaggio non ha destinatari"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "the message has no such picture"
+msgstr "il messaggio non contiene questa immagine"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
@@ -30747,8 +30825,8 @@ msgstr "• a {to}, oggetto «{subject}»"
 #, fuzzy
 msgid "…and {n} more — type to narrow it"
 msgid_plural "…and {n} more — type to narrow it"
-msgstr[0] "…and {n} more — type to narrow it"
-msgstr[1] "…and {n} more — type to narrow it"
+msgstr[0] "…e ancora {n} — digita per restringere la ricerca"
+msgstr[1] "…e altri {n} — digita per restringere la ricerca"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -30761,6 +30839,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "Disattivato: a ogni apertura di un messaggio le sue immagini vengono scaricate di nuovo e il loro server vede ogni apertura."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "Se disattivata, un'immagine dal web resta solo in memoria finché è visualizzata e nulla viene scritto sul disco di questo computer. La stessa immagine viene quindi scaricata di nuovo a ogni apertura del messaggio, così il suo server viene a sapere di ogni apertura, non solo della prima. Le immagini già conservate restano finché non le cancella."
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
