@@ -26,8 +26,10 @@ pub const TO: u8 = 4;
 pub const CC: u8 = 8;
 pub const BODY: u8 = 16;
 pub const ATTACHMENT: u8 = 32;
+/// The text read of an attachment's content (#2166), where it was extracted.
+pub const ATTACHMENT_TEXT: u8 = 64;
 /// Every part.
-pub const ALL: u8 = SUBJECT | FROM | TO | CC | BODY | ATTACHMENT;
+pub const ALL: u8 = SUBJECT | FROM | TO | CC | BODY | ATTACHMENT | ATTACHMENT_TEXT;
 
 /// Call `f` with each piece of text of `m` that search reads and the part it is in, until it
 /// returns `true`; returns whether it did. The subject, the name and the address of each person it
@@ -41,7 +43,15 @@ pub fn texts<'a>(m: &'a Message, body: &'a str, f: impl FnMut(u8, &'a str) -> bo
 
 /// [`texts`], with `hidden` the words the sender hid (the message's own, or what was read of them
 /// from disk).
-pub fn texts_with<'a>(m: &'a Message, body: &'a str, hidden: &'a str, mut f: impl FnMut(u8, &'a str) -> bool) -> bool {
+pub fn texts_with<'a>(m: &'a Message, body: &'a str, hidden: &'a str, f: impl FnMut(u8, &'a str) -> bool) -> bool {
+    texts_full(m, body, hidden, &[], f)
+}
+
+/// [`texts_with`], with `attexts` the text read of the attachments' contents (#2166): each a
+/// piece of its own under [`ATTACHMENT_TEXT`], so that a phrase doesn't run from one file into
+/// the next. Where no text was extracted (the option off, a kind not read, a message not
+/// downloaded whole), `attexts` is empty and search reads the message as it always did.
+pub fn texts_full<'a>(m: &'a Message, body: &'a str, hidden: &'a str, attexts: &'a [String], mut f: impl FnMut(u8, &'a str) -> bool) -> bool {
     f(SUBJECT, &m.subject)
         || f(FROM, &m.from.name)
         || f(FROM, &m.from.email)
@@ -50,6 +60,7 @@ pub fn texts_with<'a>(m: &'a Message, body: &'a str, hidden: &'a str, mut f: imp
         || f(BODY, body)
         || (!hidden.is_empty() && f(BODY, hidden))
         || m.attachments.iter().any(|a| f(ATTACHMENT, &a.name))
+        || attexts.iter().any(|t| f(ATTACHMENT_TEXT, t))
 }
 
 /// Whether `c` is a combining mark (an accent written after its letter): dropped from a word.
@@ -297,6 +308,31 @@ mod tests {
         assert_eq!(seen[..5], want.map(|(f, t)| (f, t.to_string())));
         assert_eq!(seen[5..], [(CC, String::new()), (CC, "team@example.org".into()), (BODY, "the text".into()), (ATTACHMENT, "plan.pdf".into())]);
         assert!(texts(&m, "", |field, _| field == TO));
+    }
+
+    #[test]
+    fn texts_full_names_attachment_text_apart() {
+        let m = Message {
+            subject: "Plan".into(),
+            attachments: vec![crate::Attachment::new("plan.pdf", "application/pdf", vec![1])],
+            ..Default::default()
+        };
+        let attexts = vec!["Mietvertrag Timelkam".to_string()];
+        let mut seen = Vec::new();
+        texts_full(&m, "", "", &attexts, |field, text| {
+            seen.push((field, text.to_string()));
+            false
+        });
+        assert_eq!(seen.last(), Some(&(ATTACHMENT_TEXT, "Mietvertrag Timelkam".to_string())));
+        assert_eq!(seen.iter().filter(|(f, _)| *f == ATTACHMENT_TEXT).count(), 1);
+        // Without extracted text the message reads as it always did.
+        let mut old = Vec::new();
+        texts_with(&m, "", "", |field, text| {
+            old.push((field, text.to_string()));
+            false
+        });
+        assert!(!old.iter().any(|(f, _)| *f == ATTACHMENT_TEXT));
+        const { assert!(ALL & ATTACHMENT_TEXT != 0) };
     }
 
     proptest::proptest! {

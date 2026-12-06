@@ -169,6 +169,15 @@ fn what_a_server_is_given_less_of_is_looked_at_here() {
     assert_eq!(Query::parse("from:ada@example.org subject:\"budget review\"").for_server().local.len(), 1);
 }
 
+/// `attachment:` looks in the attachments' names and their extracted text here (#2166), and still
+/// goes to a server as its attachment field.
+#[test]
+fn attachment_words_reach_the_server_as_its_attachment_field() {
+    let split = Query::parse("attachment:invoice").for_server();
+    assert_eq!(split.terms, [ServerTerm::Words { field: Some(ServerField::Attachment), words: vec!["invoice".into()] }]);
+    assert!(split.local.is_empty());
+}
+
 /// A plus-address stays in one piece, for the server too; elsewhere `+` parts words.
 #[test]
 fn a_plus_address_stays_whole() {

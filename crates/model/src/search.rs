@@ -32,8 +32,12 @@ use std::ops::{Bound, Range, RangeBounds};
 
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 
-use crate::words::{self, ATTACHMENT, BODY, CC, FROM, SUBJECT, TO};
+use crate::words::{self, ATTACHMENT, ATTACHMENT_TEXT, BODY, CC, FROM, SUBJECT, TO};
 use crate::{Address, Category, FlagStatus, Importance, Message, Rgb, contains_ci};
+
+/// What `attachment:` looks in: the attachments' names and, where it was extracted (#2166), the
+/// text of their contents. A server is asked for it as its attachment field.
+const ATTACHMENTS: u8 = ATTACHMENT | ATTACHMENT_TEXT;
 
 pub mod advanced;
 pub use advanced::{Advanced, Field, Reading};
@@ -325,7 +329,7 @@ fn keyword_kind(body: &str) -> Option<Kind> {
         "category" | "categories" => Kind::Category(v),
         "gmail" => Kind::Gmail(crate::GmailCategory::parse(&v)?),
         "label" | "labels" => Kind::Label(v),
-        "attachment" | "attachments" => words_in(ATTACHMENT, &v),
+        "attachment" | "attachments" => words_in(ATTACHMENTS, &v),
         "has" | "hasattachment" | "hasattachments" => match v.to_ascii_lowercase().as_str() {
             "attachment" | "attachments" | "yes" | "true" => Kind::HasAttachment,
             _ => return None,
@@ -936,7 +940,7 @@ impl Query {
                         CC => Some(Some(ServerField::Cc)),
                         SUBJECT => Some(Some(ServerField::Subject)),
                         BODY => Some(Some(ServerField::Body)),
-                        ATTACHMENT => Some(Some(ServerField::Attachment)),
+                        ATTACHMENT | ATTACHMENTS => Some(Some(ServerField::Attachment)),
                         _ => None,
                     };
                     field.map(|field| ServerTerm::Words { field, words: raw.clone() })
