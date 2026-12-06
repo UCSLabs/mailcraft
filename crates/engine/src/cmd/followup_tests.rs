@@ -619,6 +619,17 @@ fn a_reminder_follows_a_sent_message_whose_copy_the_server_files_itself() {
         let sent_at = NOON + DAY;
         let done = SendDone { message: id, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
         super::graph_send::send_done_at(&mut w.s.mailbox, w.account, &done, mailcraft_i18n::Lang::default(), &mut Vec::new(), Some(sent_at));
+        if kind == Ews {
+            // An Exchange server account's message stays here in Sent Items, as what was sent, and
+            // keeps the reminder counted from the send; the server's copy, when it is listed, is
+            // taken for it (`graph_down::take_page`).
+            assert_eq!(w.m(id).folder, w.sent, "{kind:?}: kept in Sent Items");
+            let f = w.m(id).follow_up.unwrap_or_else(|| panic!("{kind:?}: the message kept has the reminder"));
+            assert_eq!((f.at, f.if_no_reply, f.days), (sent_at + 4 * DAY, true, 4), "{kind:?}");
+            w.reply_to(id, "bob@example.org");
+            assert_eq!(w.settle(sent_at + 4 * DAY)["cancelled"], json!([id]), "{kind:?}");
+            continue;
+        }
         assert!(w.s.mailbox.message(id).is_none(), "{kind:?}: forgotten, the server's copy comes down");
         // The copy comes down under an id of its own.
         let down = Message { id: 0, folder: w.sent, follow_up: None, ..m };

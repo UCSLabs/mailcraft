@@ -604,7 +604,8 @@ pub struct Message {
     pub sealed: crate::encrypting::Sealed,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
-    /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
+    /// while. An Exchange server account's message sent as MIME is kept the same way, with no
+    /// server id, until the server's copy is listed and taken for it by its Message-ID. No move into Sent Items goes up for it (Exchange files it there itself), and a
     /// listing of it as a draft outside Sent Items is not followed. Cleared once the server says
     /// it is gone from a folder other than Sent Items. False for every other message.
     #[serde(skip_serializing_if = "is_false")]
