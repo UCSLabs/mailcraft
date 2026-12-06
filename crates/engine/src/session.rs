@@ -2623,6 +2623,20 @@ impl Session {
 
     /// What the message list is built from, but for the content brought into memory or let go of.
     fn list_state(&self) -> String {
+        // The groups collapsed in the folder in view (#929), by a hash, as the open conversations
+        // are in [`Session::shown_key`]: every heading of a large folder (up to
+        // `Prefs::COLLAPSED_GROUPS` of `Prefs::GROUP_CHARS` characters) would otherwise be copied
+        // into the key on every call (#2432).
+        let collapsed = {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::hash::DefaultHasher::new();
+            let mut count = 0usize;
+            for group in self.prefs.collapsed_in(self.view.folder) {
+                group.hash(&mut hash);
+                count += 1;
+            }
+            format!("{count}:{:x}", hash.finish())
+        };
         format!(
             "{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{}",
             self.rev,
@@ -2634,8 +2648,7 @@ impl Session {
             self.words_finished(),
             self.prefs.show_groups,
             self.prefs.older_by_month,
-            // The groups collapsed in the folder in view (#929).
-            self.prefs.collapsed_in(self.view.folder).collect::<Vec<_>>().join("\u{1f}"),
+            collapsed,
             // (Not saved with the rest of the view, so not in its text.)
             self.view.gmail,
             serde_json::to_string(&self.view).unwrap_or_default()

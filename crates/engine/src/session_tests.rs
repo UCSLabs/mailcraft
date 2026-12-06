@@ -137,3 +137,25 @@ fn what_a_save_kept_is_not_an_owners_edit() {
     let now = Compose { draft_sealed: Some(true), clear_copy_deleted: Some(false), ..before.clone() };
     assert!(!super::changes_owners_message(Some(&before), Some(&now)));
 }
+
+/// The groups collapsed in the folder in view are in the list's key by a hash, as the open
+/// conversations are (#2432): every heading of a large folder collapsed keeps the key short, and
+/// one fewer, or another heading in place of one, makes another key.
+#[test]
+fn collapsed_groups_are_in_the_list_key_by_a_hash() {
+    let mut s = Session::new(Mailbox::with_local_account("Ada Lovelace", "ada@example.org"));
+    let folder = s.view.folder;
+    let all: std::collections::BTreeSet<String> = (0..Prefs::COLLAPSED_GROUPS).map(|i| format!("{i:0>width$}", width = Prefs::GROUP_CHARS)).collect();
+    s.prefs.collapsed_groups.insert(folder, all.clone());
+    let key = s.list_key();
+    assert!(key.len() < 4_096, "{} bytes", key.len());
+    let mut fewer = all.clone();
+    fewer.pop_last();
+    s.prefs.collapsed_groups.insert(folder, fewer.clone());
+    assert_ne!(s.list_key(), key);
+    fewer.insert("Older".to_string());
+    s.prefs.collapsed_groups.insert(folder, fewer);
+    assert_ne!(s.list_key(), key);
+    s.prefs.collapsed_groups.insert(folder, all);
+    assert_eq!(s.list_key(), key);
+}
