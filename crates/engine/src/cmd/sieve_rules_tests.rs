@@ -272,7 +272,7 @@ fn a_rule_goes_into_the_script_after_the_replies_and_is_on_the_server_once_it_ru
     let id = made["id"].as_u64().unwrap();
     assert_eq!(kept(&s.mailbox, s.mailbox.rules.iter().find(|r| r.id == id).unwrap()).0, "waiting");
     // What is to be written: the replies (off), then the rule.
-    let due = script_due(&s, account, false).unwrap();
+    let due = script_due(&s, account, false, None).unwrap();
     let text = due["text"].as_str().unwrap().to_string();
     assert_eq!(due["activate"], true);
     assert!(text.contains(&format!("# rule {id}\r\nif address :all :contains \"from\" [\"list\"]")), "{text}");
@@ -286,10 +286,10 @@ fn a_rule_goes_into_the_script_after_the_replies_and_is_on_the_server_once_it_ru
     let r = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
     assert_eq!(r.server.as_ref().map(|s| s.id.clone()), Some(format!("{SIEVE_ID}{id}")));
     assert_eq!(kept(&s.mailbox, r).0, "server");
-    assert!(script_due(&s, account, false).is_none());
+    assert!(script_due(&s, account, false, None).is_none());
     // Switched off here: the script is to change, without it.
     run(&mut s, "rules.enable", json!({"id": id, "value": false}));
-    let off = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let off = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     assert!(!off.contains("# rule"), "{off}");
     // Replies changed: the rules stay in the script.
     run(&mut s, "rules.enable", json!({"id": id, "value": true}));
@@ -311,7 +311,7 @@ fn rules_run_here_while_the_server_runs_another_script_or_a_changed_one() {
     )["id"]
         .as_u64()
         .unwrap();
-    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let text = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     // Written beside the owner's own active script: not run there, so run here.
     run(
         &mut s,
@@ -319,7 +319,7 @@ fn rules_run_here_while_the_server_runs_another_script_or_a_changed_one() {
         json!({"account": account, "state": state(Some("roundcube"), Some(&text)), "written": {"result": "anotherActive", "text": text}}),
     );
     assert!(!s.mailbox.rules.iter().find(|r| r.id == id).unwrap().on_server());
-    assert!(script_due(&s, account, false).is_none(), "written already; nothing to write again");
+    assert!(script_due(&s, account, false, None).is_none(), "written already; nothing to write again");
     // Active, then changed elsewhere: back to this computer, and nothing is written over.
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(&text))}));
     assert!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().on_server());
@@ -327,17 +327,17 @@ fn rules_run_here_while_the_server_runs_another_script_or_a_changed_one() {
     assert_ne!(edited, text);
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(&edited))}));
     assert!(!s.mailbox.rules.iter().find(|r| r.id == id).unwrap().on_server());
-    assert!(script_due(&s, account, false).is_none());
+    assert!(script_due(&s, account, false, None).is_none());
     assert_ne!(s.mailbox.account(account).unwrap().sieve_written, digest(&edited));
     // Replaced only when the owner asks, over the script as it was read.
-    let replace = script_due(&s, account, true).unwrap();
+    let replace = script_due(&s, account, true, None).unwrap();
     assert_eq!(replace["lastWritten"], digest(&edited));
     assert!(replace["text"].as_str().unwrap().contains(&format!("# rule {id}")));
     // A rule deleted here leaves the script, and isn't kept for Graph to be told.
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(&text))}));
     run(&mut s, "rules.remove", json!({"id": id}));
     assert!(s.mailbox.rule_gone.is_empty());
-    assert!(!script_due(&s, account, false).unwrap()["text"].as_str().unwrap().contains("# rule"));
+    assert!(!script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().contains("# rule"));
 }
 
 /// A rule kept in MailCraft's script, changed to stay on this computer: while the server still
@@ -350,7 +350,7 @@ fn a_rule_moved_off_the_server_runs_here_only_once_the_script_without_it_is_ther
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
     let rule = json!({"name": "Lists", "account": account, "conditions": [{"type": "fromContains", "value": "list"}], "actions": [{"type": "moveTo", "value": lists}]});
     let id = run(&mut s, "rules.add", rule.clone())["id"].as_u64().unwrap();
-    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let text = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     run(
         &mut s,
         "sync.applySieve",
@@ -370,7 +370,7 @@ fn a_rule_moved_off_the_server_runs_here_only_once_the_script_without_it_is_ther
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(&text))}));
     assert!(on_server(&s));
     // Written without it: this computer's.
-    let without = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let without = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     assert!(!without.contains("# rule"), "{without}");
     run(
         &mut s,
@@ -432,12 +432,12 @@ fn two_rules_moving_one_message_to_different_folders_both_run_here_and_say_which
     run(&mut s, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
     let new = |name: &str, word: &str, folder: Id| json!({"name": name, "account": account, "conditions": [{"type": "subjectContains", "value": word}], "actions": [{"type": "moveTo", "value": folder}]});
     let first = run(&mut s, "rules.add", new("Lists", "list", lists))["id"].as_u64().unwrap();
-    assert!(script_due(&s, account, false).unwrap()["text"].as_str().unwrap().contains(&format!("# rule {first}")));
+    assert!(script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().contains(&format!("# rule {first}")));
     // The second is meant for the server as any other, and neither goes there.
     let made = run(&mut s, "rules.add", new("Weekly", "report", other));
     assert_eq!(made["keep"], "server");
     let second = made["id"].as_u64().unwrap();
-    let text = script_due(&s, account, false).map(|d| d["text"].as_str().unwrap().to_string()).unwrap_or_default();
+    let text = script_due(&s, account, false, None).map(|d| d["text"].as_str().unwrap().to_string()).unwrap_or_default();
     assert!(!text.contains("# rule"), "{text}");
     let rule_of = |s: &Session, id: Id| s.mailbox.rules.iter().find(|r| r.id == id).unwrap().clone();
     for (id, theirs, mine, other_folder) in [(first, "Weekly", "Ünïcode", "Reports"), (second, "Lists", "Reports", "Ünïcode")] {
@@ -473,12 +473,80 @@ fn two_rules_moving_one_message_to_different_folders_both_run_here_and_say_which
     stops.as_object_mut().unwrap().remove("account");
     stops["stop"] = json!(true);
     run(&mut s, "rules.edit", stops);
-    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let text = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     assert!(text.contains(&format!("# rule {first}")) && text.contains(&format!("# rule {second}")), "{text}");
     assert_eq!(server_cannot(&s.mailbox, &rule_of(&s, second), account), None);
     // Into one folder, both run there too.
     run(&mut s, "rules.remove", json!({"id": first}));
     run(&mut s, "rules.add", new("More reports", "summary", other));
-    let text = script_due(&s, account, false).unwrap()["text"].as_str().unwrap().to_string();
+    let text = script_due(&s, account, false, None).unwrap()["text"].as_str().unwrap().to_string();
     assert_eq!(text.matches("fileinto \"INBOX/Reports\";").count(), 2, "{text}");
+}
+
+/// The account read with no script yet, as for a replacement (#2108).
+fn replace_session() -> (Session, Id) {
+    let (mut s, account, _) = session(&ALL);
+    run(&mut s, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
+    (s, account)
+}
+
+/// `text` written as MailCraft's script, as the server then has it and runs it.
+fn put_ours(s: &mut Session, account: Id, text: &str) {
+    run(
+        s,
+        "sync.applySieve",
+        json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(text)), "written": {"result": "done", "text": text}}),
+    );
+}
+
+/// MailCraft's script as the server has it once changed elsewhere to `text`.
+fn put_theirs(s: &mut Session, account: Id, text: &str) {
+    run(s, "sync.applySieve", json!({"account": account, "state": state(Some(SCRIPT_NAME), Some(text))}));
+}
+
+/// Replace with MailCraft's keeps the Automatic Replies when their part of the changed script is
+/// still as MailCraft wrote it (a filter added after them, say); when it isn't, they can't be
+/// told apart from what was changed, and the replacement turns them off (#2108).
+#[test]
+fn a_replacement_keeps_the_replies_while_their_part_is_intact() {
+    let (mut s, account) = replace_session();
+    let set = s.run("account.setAutomaticReplies", &json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    let ours = set["sieve"]["text"].as_str().unwrap().to_string();
+    put_ours(&mut s, account, &ours);
+    let appended = format!("{ours}if header :contains \"subject\" \"invoice\" {{ fileinto \"INBOX/Lists\"; }}\r\n");
+    put_theirs(&mut s, account, &appended);
+    assert!(s.sieve[&account].changed_elsewhere);
+    assert_eq!(s.sieve[&account].replies_there.as_ref().map(|k| k.internal.as_str()), Some("Away."));
+    let text = script_due(&s, account, true, None).unwrap()["text"].as_str().unwrap().to_string();
+    assert!(text.contains("\"Away.\""), "{text}");
+    assert!(!text.contains("invoice"), "{text}");
+
+    // A reply's text changed elsewhere, the rest as MailCraft writes it: the replies as the
+    // server has them are kept.
+    let retext = ours.replace("\"Away.\"", "\"Away, back soon.\"");
+    put_theirs(&mut s, account, &retext);
+    assert_eq!(s.sieve[&account].replies_there.as_ref().map(|k| k.internal.as_str()), Some("Away, back soon."));
+    // Their part changed otherwise: not MailCraft's any more, so turned off.
+    let edited = ours.replace(":days 7 ", ":days 3 ");
+    assert_ne!(edited, ours);
+    put_theirs(&mut s, account, &edited);
+    assert_eq!(s.sieve[&account].replies_there, None);
+    let text = script_due(&s, account, true, None).unwrap()["text"].as_str().unwrap().to_string();
+    assert!(text.contains("# Automatic replies are off."), "{text}");
+}
+
+/// A rules write made while a change of the Automatic Replies waits carries that change, not the
+/// replies last read (#2108).
+#[test]
+fn a_rules_write_carries_a_waiting_replies_change() {
+    let (mut s, account) = replace_session();
+    let set = s.run("account.setAutomaticReplies", &json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    let waiting = set["sieve"]["text"].as_str().unwrap().to_string();
+    let due = s.run("sync.sieveScript", &json!({"account": account, "replies": waiting})).unwrap();
+    let text = due["sieve"]["text"].as_str().unwrap();
+    assert!(text.contains("\"Away.\""), "{text}");
+    // Without it, the replies last read: off.
+    assert!(script_due(&s, account, false, None).is_none());
+    // Only a script of MailCraft's replies.
+    assert!(s.run("sync.sieveScript", &json!({"account": account, "replies": "keep;"})).is_err());
 }

@@ -10944,6 +10944,12 @@ msgstr "Skrypt Sieve MailCraft na serwerze został od czasu zapisu zmieniony gdz
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "Skrypt Sieve MailCraft na serwerze zmieniono gdzie indziej, więc MailCraft zostawia go bez zmian, a te reguły działają na tym komputerze. Zastąp go skryptem MailCraft, aby trzymać je na serwerze: to, co zmieniono w nim gdzie indziej, przepadnie, a automatyczne odpowiedzi zostaną wyłączone, ponieważ MailCraft nie potrafi odróżnić ich od tego, co zostało zmienione."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
 msgstr "Skrypt Sieve MailCraft na serwerze zmieniono gdzie indziej, więc MailCraft zostawia go bez zmian, a te reguły działają na tym komputerze. Zastąp go skryptem MailCraft, aby trzymać je na serwerze: to, co zmieniono w nim gdzie indziej, przepadnie."
 
@@ -27130,6 +27136,12 @@ msgstr "ona i inna reguła przechowywana na serwerze mogą przenieść jedną wi
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "ona i reguła \"{other}\" mogą obie pasować do jednej wiadomości i przenieść ją do różnych folderów (\"{folder}\" i \"{other_folder}\"): serwer umieściłby ją w obu, a MailCraft w jednym"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "sama odpowiada nadawcy, czego serwer nie może robić obok automatycznych odpowiedzi: trafi na serwer, gdy zostaną wyłączone"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

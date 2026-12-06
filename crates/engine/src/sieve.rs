@@ -523,6 +523,22 @@ fn indented(body: &str) -> String {
     out
 }
 
+/// The Automatic Replies in MailCraft's script as it was changed elsewhere (#2108), while their
+/// part of it is still exactly as MailCraft writes them for `owner`: the header first, and the
+/// replies' section, or the line saying they are off, there byte for byte (a filter added after
+/// them, say, leaves them intact). `None` when anything of them was changed: they can't be told
+/// apart from what was, and a replacement turns them off.
+pub fn replies_intact(script: &str, owner: &Owner) -> Option<Vacation> {
+    let vacation = read_vacation(script)?;
+    let scheduled = vacation.status == AutoReplyStatus::Scheduled && vacation.start.is_some() && vacation.end.is_some();
+    let section = if vacation.status == AutoReplyStatus::Disabled {
+        "# Automatic replies are off.\r\n".to_string()
+    } else {
+        vacation_section(&vacation, owner, scheduled)
+    };
+    script.contains(&section).then_some(vacation)
+}
+
 /// The Automatic Replies a script MailCraft wrote holds, read back through [`tokens`]; `None` for
 /// a script that isn't one of MailCraft's shape.
 pub fn read_vacation(script: &str) -> Option<Vacation> {

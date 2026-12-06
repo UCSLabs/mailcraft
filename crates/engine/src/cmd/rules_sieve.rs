@@ -253,7 +253,8 @@ pub fn for_server_check(s: &Session, account: Id, id: Option<Id>, name: &str, te
     let requires = check_block(&block, offers(a)).map(|c| c.needs).unwrap_or_default();
     let lines = block.matches('\n').count().max(1);
     let ours = crate::sieve::RuleScript { id: id.unwrap_or(0), text: block, requires, name: name.to_string() };
-    let (mut rules, _) = super::sieve_rules::blocks(&s.mailbox, account);
+    let replies_on = s.auto_replies.get(&account).is_some_and(|k| k.status != mailcraft_model::auto_replies::AutoReplyStatus::Disabled);
+    let (mut rules, _) = super::sieve_rules::blocks(&s.mailbox, account, replies_on);
     // Where the rule stands among those written: after those before it in the list of rules.
     let order = |rule: Id| s.mailbox.rules.iter().position(|r| r.id == rule);
     let place = id.and_then(order);

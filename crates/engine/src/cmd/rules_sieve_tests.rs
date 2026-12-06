@@ -46,7 +46,7 @@ fn sieve_session() -> (Session, Id, Id) {
 }
 
 fn due(s: &Session, account: Id) -> String {
-    script_due(s, account, false).unwrap()["text"].as_str().unwrap().to_string()
+    script_due(s, account, false, None).unwrap()["text"].as_str().unwrap().to_string()
 }
 
 /// The script due written, as the server then has it and runs it.
@@ -122,22 +122,25 @@ fn a_sieve_rule_goes_in_its_place_with_its_name_and_one_require_and_the_script_c
 #[test]
 fn the_script_with_replies_and_a_sieve_rule_that_replies_too_checks_and_reads_back() {
     let (mut s, account, _) = sieve_session();
-    replies(&mut s, account, json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "external": "Out."}));
+    let on = replies(&mut s, account, json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "external": "Out."}));
     let id = add(&mut s, account, "Auto", "if header :contains \"subject\" \"ping\" {\r\n  vacation :days 1 \"pong\";\r\n}\r\n");
-    let text = written(&mut s, account);
-    assert_eq!(text.matches("require ").count(), 1, "{text}");
-    check(&text, Some(&offers())).unwrap_or_else(|p| panic!("{p:?}\n{text}"));
-    // The replies read back are the owner's, not the rule's `vacation`.
-    assert!(crate::sieve::read_vacation(&text).is_some(), "{text}");
+    // While the replies are on, the rule's own `vacation` waits (#2108): nothing to write.
+    assert!(script_due(&s, account, false, None).is_none());
+    assert!(rule(&s, id).waiting());
+    check(&on, Some(&offers())).unwrap_or_else(|p| panic!("{p:?}\n{on}"));
     let known = s.auto_replies.get(&account).unwrap();
     assert_eq!((known.internal.as_str(), known.external.as_str()), ("Away.", "Out."));
     assert!(!s.sieve.get(&account).unwrap().changed_elsewhere);
-    assert!(rule(&s, id).on_server());
-    // With the replies off, the rule's `vacation` still has its `require`.
+    // With the replies off, the rule goes in, and its `vacation` has its `require`.
     let off = replies(&mut s, account, json!({"account": account, "status": "disabled"}));
+    assert_eq!(off.matches("require ").count(), 1, "{off}");
     assert!(off.contains("require [\"vacation\"];"), "{off}");
+    assert!(off.contains(&format!("# rule {id}\r\n")), "{off}");
     assert_eq!(s.auto_replies.get(&account).unwrap().status, mailcraft_model::auto_replies::AutoReplyStatus::Disabled);
     check(&off, Some(&offers())).unwrap_or_else(|p| panic!("{p:?}\n{off}"));
+    // The replies read back are the owner's, not the rule's `vacation`.
+    assert!(crate::sieve::read_vacation(&off).is_some(), "{off}");
+    assert!(rule(&s, id).on_server());
 }
 
 #[test]
@@ -384,4 +387,46 @@ fn the_editor_sees_every_problem_and_a_missing_extension_as_a_mistake() {
     let a = s.mailbox.account(account).unwrap().clone();
     let found = editor_problems(&a, "if body :contains \"x\" { keep; }");
     assert!(found.iter().any(|p| matches!(p.fault, Fault::ServerLacks(_)) && !p.warning), "{found:?}");
+}
+
+/// A Sieve rule with a `vacation` of its own, or a `reject`, would run beside MailCraft's replies
+/// for the messages it matches, and the server can't run both: the whole script would fail for
+/// those messages (RFC 5230 §4.7, RFC 5429 §2.4). While the replies are on it waits, out of the
+/// script, and is said as waiting; other rules stay; once the replies are off it goes back (#2108).
+#[test]
+fn a_rule_that_answers_the_sender_waits_while_the_replies_are_on() {
+    let (mut s, account, lists) = sieve_session();
+    let answers = add(&mut s, account, "Boss", "if address :is \"from\" \"boss@example.org\" {\n  vacation :days 1 \"At the airport: call me.\";\n}");
+    let refuses = add(&mut s, account, "No thanks", "if address :is \"from\" \"spam@example.net\" {\n  reject \"No thanks.\";\n}");
+    let files = run(
+        &mut s,
+        "rules.add",
+        json!({"name": "Plain", "account": account, "conditions": [{"type": "fromContains", "value": "boss@"}], "actions": [{"type": "moveTo", "value": lists}]}),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let off = written(&mut s, account);
+    assert!([answers, refuses, files].iter().all(|r| off.contains(&format!("# rule {r}\r\n"))), "{off}");
+    assert!([answers, refuses, files].iter().all(|r| rule(&s, *r).on_server()));
+
+    let on =
+        replies(&mut s, account, json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "external": "Away.", "audience": "all"}));
+    // One kind of answer for any message: MailCraft's two replies, which never meet, and no reject.
+    assert!(!on.contains(&format!("# rule {answers}\r\n")) && !on.contains(&format!("# rule {refuses}\r\n")), "{on}");
+    assert!(on.contains(&format!("# rule {files}\r\n")), "{on}");
+    assert_eq!(on.matches("vacation :days").count(), 2, "{on}");
+    assert!(!on.contains("reject"), "{on}");
+    assert!(check(&on, Some(&offers())).is_ok(), "{:?}", check(&on, Some(&offers())));
+    for r in [answers, refuses] {
+        assert!(rule(&s, r).waiting(), "{r}");
+        assert!(super::sieve_rules::waits_for_replies(&s, rule(&s, r), account), "{r}");
+    }
+    assert!(rule(&s, files).on_server());
+    assert!(!super::sieve_rules::waits_for_replies(&s, rule(&s, files), account));
+
+    // Off again: they go back in their places.
+    let back = replies(&mut s, account, json!({"account": account, "status": "disabled"}));
+    assert!([answers, refuses, files].iter().all(|r| back.contains(&format!("# rule {r}\r\n"))), "{back}");
+    assert!([answers, refuses, files].iter().all(|r| rule(&s, *r).on_server()));
+    assert!(!super::sieve_rules::waits_for_replies(&s, rule(&s, answers), account));
 }

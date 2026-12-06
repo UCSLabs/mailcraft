@@ -10541,6 +10541,12 @@ msgstr "Le script Sieve de MailCraft sur le serveur a été modifié ailleurs de
 #. interface
 #: crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "Le script Sieve de MailCraft sur le serveur a été modifié ailleurs : MailCraft le laisse donc tel quel, et ces règles s'exécutent sur cet ordinateur. Remplacez-le par celui de MailCraft pour les conserver sur le serveur : ce qui y a été modifié ailleurs sera perdu, et vos réponses automatiques sont désactivées, car MailCraft ne peut pas les distinguer de ce qui a été modifié."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
 msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
 msgstr "Le script Sieve de MailCraft sur le serveur a été modifié ailleurs : MailCraft le laisse donc tel quel, et ces règles s'exécutent sur cet ordinateur. Remplacez-le par celui de MailCraft pour les conserver sur le serveur : ce qui y a été modifié ailleurs sera perdu."
 
@@ -26582,6 +26588,12 @@ msgstr "elle et une autre règle conservée sur le serveur peuvent déplacer un 
 #, fuzzy
 msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
 msgstr "elle et la règle \"{other}\" peuvent toutes deux correspondre à un même message et le déplacer vers des dossiers différents (\"{folder}\" et \"{other_folder}\") : le serveur le classerait dans les deux, et MailCraft dans un seul"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "elle répond elle-même à l'expéditeur, ce que le serveur ne peut pas faire en plus de vos réponses automatiques : elle passe sur le serveur dès qu'elles sont désactivées"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs

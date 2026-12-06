@@ -116,6 +116,24 @@ pub struct SieveResult {
     pub checked: Option<ServerCheck>,
 }
 
+/// The write a script the engine said to write comes to (`account.setAutomaticReplies`' or
+/// `sync.sieveScript`'s `sieve`), or `None` when it names nothing to write.
+fn write_of(sieve: &Value) -> Option<SieveWrite> {
+    let text = sieve.get("text").and_then(Value::as_str).unwrap_or_default();
+    let name = sieve.get("name").and_then(Value::as_str).unwrap_or_default();
+    if text.is_empty() || name.is_empty() {
+        return None;
+    }
+    let own = sieve.get("own").and_then(Value::as_bool).unwrap_or(false);
+    Some(SieveWrite {
+        name: name.to_string(),
+        text: text.to_string(),
+        last_written: sieve.get("lastWritten").and_then(Value::as_str).map(str::to_string),
+        activate: sieve.get("activate").and_then(Value::as_bool).unwrap_or(false) && !own,
+        own,
+    })
+}
+
 /// Why an account's Sieve script can't be had just now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SieveTrouble {
@@ -165,8 +183,9 @@ pub struct SieveSync {
     /// What was found, for the accounts whose trouble is [`SieveTrouble::Unavailable`].
     pub(crate) unreached: HashMap<Id, Unreached>,
     /// The accounts whose waiting write is the rules' (else the Automatic Replies'), for what is
-    /// said of it.
-    rules_writes: HashSet<Id>,
+    /// said of it, and whether the owner asked for MailCraft's script, changed elsewhere, to be
+    /// replaced: a rules write is made again from what is known when it starts (#2108).
+    rules_writes: HashMap<Id, bool>,
     /// The mailbox opening all of this is about ([`mailcraft_engine::Session::openings`]).
     opening: u64,
     /// A check of a script under way (the Sieve rule editor's Check): its ticket and the answer
@@ -265,28 +284,18 @@ impl MailApp {
     /// The owner changed `account`'s replies: the script `account.setAutomaticReplies` said to
     /// write goes at the next chance.
     pub(crate) fn sieve_write(&mut self, account: Id, sieve: &Value) -> Result<(), String> {
-        self.sieve_queue(account, sieve, false)
+        self.sieve_queue(account, sieve, None)
     }
 
-    /// [`MailApp::sieve_write`], saying whether the write is the rules' (else the replies'), as
-    /// what is said when it ends (#2058).
-    fn sieve_queue(&mut self, account: Id, sieve: &Value, rules: bool) -> Result<(), String> {
+    /// [`MailApp::sieve_write`], saying whether the write is the rules' (`Some`, with whether it
+    /// replaces a script changed elsewhere; else the replies'), as what is said when it ends
+    /// (#2058).
+    fn sieve_queue(&mut self, account: Id, sieve: &Value, rules: Option<bool>) -> Result<(), String> {
         if self.services.sieve.is_none() {
             return Err(tl!("This build can't reach the server to change automatic replies. Use the desktop app.").to_string());
         }
-        let text = sieve.get("text").and_then(Value::as_str).unwrap_or_default();
-        let name = sieve.get("name").and_then(Value::as_str).unwrap_or_default();
-        if text.is_empty() || name.is_empty() {
-            return Err(tl!("Your automatic replies weren't changed").to_string());
-        }
-        let own = sieve.get("own").and_then(Value::as_bool).unwrap_or(false);
-        let write = SieveWrite {
-            name: name.to_string(),
-            text: text.to_string(),
-            last_written: sieve.get("lastWritten").and_then(Value::as_str).map(str::to_string),
-            activate: sieve.get("activate").and_then(Value::as_bool).unwrap_or(false) && !own,
-            own,
-        };
+        let Some(write) = write_of(sieve) else { return Err(tl!("Your automatic replies weren't changed").to_string()) };
+        let own = write.own;
         if own {
             self.sieve.own_saved.remove(&account);
             if self.sieve.own_waiting.insert(account, write).is_some() {
@@ -295,11 +304,10 @@ impl MailApp {
                 self.own_answered(account, false, Err(crate::i18n::with_reason(tl!("Your Sieve script wasn't saved"), why)));
             }
         } else {
-            if rules {
-                self.sieve.rules_writes.insert(account);
-            } else {
-                self.sieve.rules_writes.remove(&account);
-            }
+            match rules {
+                Some(replace) => self.sieve.rules_writes.insert(account, replace),
+                None => self.sieve.rules_writes.remove(&account),
+            };
             self.sieve.waiting.insert(account, write);
         }
         self.sieve_tick_at(now_ms());
@@ -324,6 +332,17 @@ impl MailApp {
             .or_else(|| self.sieve.wanted.iter().next().map(|a| (*a, false)));
         let Some((account, writing)) = next else { return false };
         let write = if writing { self.sieve.own_waiting.remove(&account).or_else(|| self.sieve.waiting.remove(&account)) } else { None };
+        // A rules write is made again from what is known now: a write that ended since it was
+        // queued (the replies', say) is in it, and what it may write over is what is there now
+        // (#2108). Nothing left to write: the server is read instead.
+        let rules_replace = if write.as_ref().is_some_and(|w| !w.own) { self.sieve.rules_writes.remove(&account) } else { None };
+        let write = match rules_replace {
+            Some(replace) => match self.session.run("sync.sieveScript", &json!({"account": account, "replace": replace})) {
+                Ok(answer) => answer.get("sieve").and_then(write_of),
+                Err(_) => write,
+            },
+            None => write,
+        };
         self.sieve.wanted.remove(&account);
         let Some(owner) = self.session.mailbox.account(account).cloned().filter(is_sieve_account) else { return false };
         let Some(secret) = self.sieve_secret(&owner) else {
@@ -342,7 +361,7 @@ impl MailApp {
         self.sieve.rx_server = server;
         // (Taken with the write it was queued for: a rule change queued while another write is under
         // way isn't said to be saved when that one ends, #2058.)
-        self.sieve.rx_rules = write.as_ref().is_some_and(|w| !w.own) && self.sieve.rules_writes.remove(&account);
+        self.sieve.rx_rules = write.is_some() && rules_replace.is_some();
         if write.as_ref().is_some_and(|w| w.own) {
             let waiting = self.sieve.own_answers_waiting.remove(&account).unwrap_or_default();
             self.sieve.own_answers_running.entry(account).or_default().extend(waiting);
@@ -542,9 +561,19 @@ impl MailApp {
         if !self.sieve_account(account) {
             return;
         }
-        let Ok(answer) = self.session.run("sync.sieveScript", &json!({"account": account, "replace": replace})) else { return };
+        let mut params = json!({"account": account, "replace": replace});
+        // A change of the Automatic Replies still waits: the rules write takes its place, so it
+        // carries those replies, and is said as theirs (#2108). (Over a script changed elsewhere,
+        // only because the owner chose to replace it for them.)
+        let pending = self.sieve.waiting.get(&account).filter(|w| !w.own && !self.sieve.rules_writes.contains_key(&account)).map(|w| w.text.clone());
+        if let Some(text) = &pending {
+            params["replies"] = json!(text);
+            params["replace"] = json!(replace || self.session.sieve.get(&account).is_some_and(|k| k.changed_elsewhere));
+        }
+        let Ok(answer) = self.session.run("sync.sieveScript", &params) else { return };
+        // (Nothing new to write: a waiting replies change stays as it is.)
         let Some(sieve) = answer.get("sieve").filter(|v| !v.is_null()).cloned() else { return };
-        let _ = self.sieve_queue(account, &sieve, true);
+        let _ = self.sieve_queue(account, &sieve, if pending.is_some() { None } else { Some(replace) });
     }
 
     /// After the engine ran `id`: a rule changed, so the script of each IMAP account whose server
@@ -625,6 +654,14 @@ impl MailApp {
             return Some((tl!("This server's Sieve scripts can't file mail into folders, so its rules run on this computer.").to_string(), false));
         }
         if sieve.changed_elsewhere {
+            // The replies are kept by a replacement only while their part is as MailCraft wrote
+            // it; else it turns them off, which is said before the owner chooses (#2108).
+            if sieve.replies_there.is_none() {
+                return Some((
+                    tl!("MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed.").to_string(),
+                    true,
+                ));
+            }
             return Some((
                 tl!("MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost.").to_string(),
                 true,

@@ -492,3 +492,102 @@ fn a_write_says_what_it_was_queued_for() {
     app.poll_sieve();
     assert_eq!(said(&app), "Automatic replies are on");
 }
+
+/// A rule change made while a change of the Automatic Replies waits to be written doesn't take
+/// its place: the one write carries both, and is said as the replies' (#2108).
+#[test]
+fn a_rule_change_keeps_a_waiting_replies_change() {
+    let (mut app, account, answers, jobs) = window();
+    read(&mut app, account, &answers, SieveResult { state: Some(state(&RULES, None, None)), ..Default::default() });
+    let inbox = app.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    app.session.mailbox.folder_mut(inbox).unwrap().remote = "INBOX".into();
+    // A read under way, its answer not taken in yet: the replies change waits behind it.
+    app.sieve.read.clear();
+    answers.lock().unwrap().push_back(SieveResult { account, state: Some(state(&RULES, None, None)), ..Default::default() });
+    app.execute("account.automaticReplies", json!({"account": account})).unwrap();
+    app.execute("account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    // Before it starts, a rule kept on the server is added.
+    app.execute(
+        "rules.add",
+        json!({"name": "Lists", "account": account, "conditions": [{"type": "fromContains", "value": "list"}], "actions": [{"type": "moveTo", "value": inbox}]}),
+    )
+    .unwrap();
+    for _ in 0..4 {
+        app.poll_sieve();
+    }
+    let writes: Vec<String> = jobs.lock().unwrap().iter().filter_map(|(_, w, _)| w.as_ref().map(|w| w.text.clone())).collect();
+    assert!(writes.last().is_some_and(|t| t.contains("Away.") && t.contains("fileinto")), "last write: {:?}", writes.last());
+    assert_eq!(said(&app), "Automatic replies are on");
+    assert_eq!(app.auto_replies_on(), vec![account]);
+}
+
+/// Replace with MailCraft's from the rules window keeps the Automatic Replies while their part of
+/// the changed script is as MailCraft wrote it (#2108).
+#[test]
+fn replace_from_the_rules_window_keeps_the_replies() {
+    let (mut app, account, answers, jobs) = window();
+    let (_, rule) = with_rule(&mut app, account, &answers);
+    app.poll_sieve();
+    app.execute("account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    app.poll_sieve();
+    assert_eq!(app.auto_replies_on(), vec![account]);
+    let ours = jobs.lock().unwrap().iter().rev().find_map(|(_, w, _)| w.clone()).unwrap().text;
+    let edited = format!("{ours}if header :contains \"subject\" \"invoice\" {{ fileinto \"INBOX/Lists\"; }}\r\n");
+    read(&mut app, account, &answers, SieveResult { state: Some(state(&RULES, Some(SCRIPT_NAME), Some(&edited))), ..Default::default() });
+    // The note says nothing of the replies: they are kept.
+    let (note, replace) = app.sieve_rules_note(account).unwrap();
+    assert!(replace);
+    assert!(!note.contains("automatic replies"), "{note}");
+    app.sieve_rules_write(account, true);
+    app.poll_sieve();
+    let written = jobs.lock().unwrap().iter().rev().find_map(|(_, w, _)| w.clone()).unwrap().text;
+    assert!(written.contains(&format!("# rule {rule}")));
+    assert!(written.contains("Away."), "the replies aren't in what was written");
+}
+
+/// When the replies' part was changed elsewhere too, the note says, before the owner clicks, that
+/// Replace with MailCraft's turns them off; and it does (#2108).
+#[test]
+fn the_rules_window_says_a_replacement_turns_changed_replies_off() {
+    let (mut app, account, answers, jobs) = window();
+    let (_, rule) = with_rule(&mut app, account, &answers);
+    app.poll_sieve();
+    app.execute("account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    app.poll_sieve();
+    let ours = jobs.lock().unwrap().iter().rev().find_map(|(_, w, _)| w.clone()).unwrap().text;
+    // (Another reply interval than MailCraft writes: their part isn't MailCraft's any more.)
+    let edited = ours.replace(":days 7 ", ":days 3 ");
+    assert_ne!(edited, ours);
+    read(&mut app, account, &answers, SieveResult { state: Some(state(&RULES, Some(SCRIPT_NAME), Some(&edited))), ..Default::default() });
+    let (note, replace) = app.sieve_rules_note(account).unwrap();
+    assert!(replace);
+    assert!(note.contains("your automatic replies are turned off"), "{note}");
+    app.sieve_rules_write(account, true);
+    app.poll_sieve();
+    let written = jobs.lock().unwrap().iter().rev().find_map(|(_, w, _)| w.clone()).unwrap().text;
+    assert!(written.contains(&format!("# rule {rule}")));
+    assert!(written.contains("# Automatic replies are off."), "{written}");
+}
+
+/// A Sieve rule that answers the sender waits while the replies are on, and the rules window says
+/// why (#2108).
+#[test]
+fn a_sieve_rule_that_replies_is_said_to_wait_for_the_replies() {
+    let (mut app, account, answers, _) = window();
+    read(&mut app, account, &answers, SieveResult { state: Some(state(&RULES, None, None)), ..Default::default() });
+    app.execute("account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away."})).unwrap();
+    app.poll_sieve();
+    let made = app
+        .execute(
+            "rules.addSieve",
+            json!({"account": account, "name": "Boss", "sieve": "if address :is \"from\" \"boss@example.org\" {\n  vacation :days 1 \"At the airport.\";\n}"}),
+        )
+        .unwrap();
+    let id = made["id"].as_u64().unwrap();
+    for _ in 0..3 {
+        app.poll_sieve();
+    }
+    let r = app.session.mailbox.rules.iter().find(|r| r.id == id).unwrap().clone();
+    let mark = crate::forms::rules::mark(&app, &r, account);
+    assert!(mark.contains("beside your automatic replies"), "{mark}");
+}
