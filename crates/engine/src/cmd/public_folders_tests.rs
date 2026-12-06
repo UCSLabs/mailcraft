@@ -557,9 +557,10 @@ fn an_account_that_is_no_id_is_refused_not_guessed() {
     // (A value that is present but no id names no account: guessing would act on the first one
     // while another may carry the same folder id (#1365 review).)
     for junk in [json!("2"), json!({}), json!(0), json!(-1), json!(true)] {
-        let params = json!({"account": junk, "id": "pf-phones"});
-        assert!(s.run("publicFolders.open", &params).is_err(), "{params}");
-        assert!(s.run("publicFolders.close", &params).is_err(), "{params}");
+        // (The close names the folder that IS shown: a guess at an account would take it away
+        // where the old parser took the junk for "no account named" (#1365 review).)
+        assert!(s.run("publicFolders.open", &json!({"account": junk, "id": "pf-phones"})).is_err(), "{junk}");
+        assert!(s.run("publicFolders.close", &json!({"account": junk, "id": "pf-holidays"})).is_err(), "{junk}");
     }
     assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
 }
