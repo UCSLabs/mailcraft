@@ -247,6 +247,19 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         return Err(failed!("this directory was read from another server or user than {name}'s", name = a.name));
     }
     let account = result.account;
+    // (A public folder the owner closed while this run was on its way must not come back with it:
+    // its calendar, its events and its address book are passed over, and what `close` removed of
+    // them stays removed. The account's own parts, and the folders still shown, are applied.)
+    let opened: Vec<String> = a.opened_public.iter().map(|o| o.id.clone()).collect();
+    let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;
+    let stale_public = |id: &str| !opened.iter().any(|o| o == id);
+    let closed_public: Vec<String> = result
+        .calendars
+        .iter()
+        .flat_map(|list| list.calendars.iter())
+        .filter(|c| is_public(c) && stale_public(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
     let mut uploaded = false;
@@ -275,6 +288,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let mut list_taken = false;
     let before: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account).map(|c| c.id).collect();
     if let Some(list) = &result.calendars {
+        // (The calendars of folders closed meanwhile are left out: they aren't on the server's
+        // list for this account any more, and what was there of them is already removed.)
+        let kept;
+        let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(&c.id)) {
+            kept = mailcraft_model::remote::CalendarsDownload {
+                calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(&c.id))).cloned().collect(),
+                ..list.clone()
+            };
+            &kept
+        } else {
+            list
+        };
         let applied = super::remote::apply_calendars(s, list)?;
         counts["calendars"] = applied.get("added").cloned().unwrap_or_else(|| json!(0));
         // (Nor one with a calendar the mailbox had no room for.)
@@ -285,6 +310,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
+        if closed_public.contains(&download.calendar) {
+            continue;
+        }
         events = events.saturating_add(download.events.len());
         match super::remote::take_in_events(s, download) {
             Ok(merged) => {
@@ -301,6 +329,10 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // (A public book closed meanwhile is passed over, like its calendar.)
+        if download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && stale_public(&f.id)) {
+            continue;
+        }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {
             refused = refused.saturating_add(1);

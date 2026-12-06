@@ -236,6 +236,9 @@ fn a_public_calendar_is_read_months_back_and_a_year_ahead_with_the_stretch_on_sc
 
     // Only a request with a public folder picked carries one.
     let (mut s, account) = session();
+    // The request reads its stretch from the session clock: pinned, so the strict bounds below
+    // hold whatever day the tests run on.
+    s.clock.now = Some(now);
     let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(now), Some(now + DAY), Part::Whole, false).unwrap();
     assert_eq!((request.public_from, request.public_to), (0, 0));
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
@@ -247,4 +250,78 @@ fn a_public_calendar_is_read_months_back_and_a_year_ahead_with_the_stretch_on_sc
     // A read of the calendar alone, as the owner moves (#1274), asks for the days it was given.
     let alone = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(now), Some(now + DAY), Part::Calendar, true).unwrap();
     assert_eq!((alone.public_from, alone.public_to), (now, now + DAY));
+}
+
+/// A run's result for `account` signing in as `email`, with a listing when `browsed` is given.
+fn result_of(account: u64, email: &str, browsed: Option<Vec<PublicFolder>>) -> EwsDirectoryResult {
+    EwsDirectoryResult {
+        account,
+        email: email.into(),
+        calendars: Some(CalendarsDownload {
+            account,
+            email: email.into(),
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        }),
+        contacts: vec![ContactsDownload { account, email: email.into(), complete: true, ..Default::default() }],
+        public_browsed: browsed.is_some(),
+        public_listing: browsed,
+        ..Default::default()
+    }
+}
+
+/// A folder the owner closed while a run was on its way must not come back with it (#1263 review).
+#[test]
+fn a_folder_closed_while_a_run_was_on_its_way_does_not_come_back_with_it() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // The owner closes both while the run is already on its way.
+    s.run("publicFolders.close", &json!({"id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "the closed calendar stays gone");
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_none(), "the closed book stays gone");
+    assert!(!s.mailbox.contacts.values().any(|c| c.display_name == "Front desk"), "and its contacts with it");
+    // What the run brought of the account's own is taken in as always.
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.is_empty()));
+    assert!(s.mailbox.main_contact_folder(account).is_some());
+}
+
+/// The folder an agent is asked about is the one the command's own account rules resolve;
+/// another account's folder of the same id is another target (#1263 review).
+#[test]
+fn a_question_names_the_folder_of_the_account_the_command_acts_on() {
+    let mut s = Session::empty();
+    let a = s
+        .run("account.add", &json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://a.example.org/EWS/Exchange.asmx"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let b = s
+        .run("account.add", &json!({"email": "ben@example.org", "kind": "exchange", "ews": {"url": "https://b.example.org/EWS/Exchange.asmx"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("publicFolders.list", &json!({"account": a})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(a, Some(listing()), false)).unwrap();
+    s.run("publicFolders.list", &json!({"account": b})).unwrap();
+    let staff = vec![PublicFolder { id: "pf-holidays".into(), name: "Staff list".into(), kind: PublicFolderKind::Calendar }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result_of(b, "ben@example.org", Some(staff))).unwrap();
+    assert_eq!(crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays"})), "the calendar \"Team / Holidays\"");
+    assert_eq!(
+        crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays", "account": b})),
+        "the calendar \"Staff list\""
+    );
+    // The target is the account the command would act on, and a folder its listing doesn't have
+    // is no target at all.
+    let (account, _) = crate::cmd::public_folders::target(&s, "publicFolders.open", &json!({"id": "pf-holidays", "account": b})).unwrap();
+    assert_eq!(account, b);
+    let (account, _) = crate::cmd::public_folders::target(&s, "publicFolders.open", &json!({"id": "pf-holidays"})).unwrap();
+    assert_eq!(account, a, "without an account: the first that can show public folders");
+    assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &json!({"id": "pf-nope"})).is_none());
+    assert!(crate::cmd::public_folders::target(&s, "publicFolders.close", &json!({"id": "pf-holidays"})).is_none(), "nothing is shown yet");
 }

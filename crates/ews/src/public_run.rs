@@ -43,7 +43,7 @@ const PAGE: u32 = 200;
 /// What a calendar or an address book is called whose folder has no name.
 const UNNAMED: &str = "Public folder";
 /// The group public calendars are listed in.
-const GROUP: &str = "Public Folders";
+const GROUP: &str = mailcraft_model::PUBLIC_GROUP;
 /// How many pages of one folder's items are followed.
 const MAX_PAGES: usize = 200;
 
@@ -76,10 +76,14 @@ pub(crate) fn path_name(path: &str, name: &str) -> String {
 impl<E: HttpExchange> Run<'_, E> {
     /// The public folders' part of a directory run: the ones picked are read, then the listing is
     /// made when it was asked for.
-    pub(crate) async fn public_folders(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) -> Result<(), Asked> {
-        // (What one run holds of contacts: the picked books share the room, as the account's own do.)
-        let mut room = ContactsRoom::new();
-        self.read_public(request, out, &mut room).await?;
+    pub(crate) async fn public_folders(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+    ) -> Result<(), Asked> {
+        // (The picked books share the run's contact room with the account's own books.)
+        self.read_public(request, out, room).await?;
         if request.browse_public {
             out.public_browsed = true;
             match self.list_public().await {
@@ -97,11 +101,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
         let (mut looked_at, mut requests) = (0usize, 0usize);
         while let Some((parent, path, depth)) = queue.pop_front() {
+            // (The whole traversal, not just one folder's paging: a parent already queued is not
+            // asked for once the budget is spent.)
+            if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
+                return Ok(found);
+            }
             let mut offset = 0u32;
             loop {
-                if requests >= MAX_REQUESTS {
-                    return Ok(found);
-                }
                 requests = requests.saturating_add(1);
                 let find = match &parent {
                     None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
@@ -113,8 +119,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => break,
                     Err(other) => return Err(other),
                 };
-                let before = page.folders.len();
+                // (What the server listed, entries it wouldn't take included: that is what its
+                // offset moves by, and whether the page moved at all — the kept ones can be none
+                // of a page that went on.)
+                let moved = page.listed;
                 for folder in page.folders {
+                    if looked_at >= MAX_LOOKED_AT {
+                        break;
+                    }
                     looked_at = looked_at.saturating_add(1);
                     let name = path_name(&path, &folder.display_name);
                     if let Some(kind) = kind_of(&folder.class)
@@ -129,10 +141,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
                     }
                 }
-                if page.last || before == 0 || looked_at >= MAX_LOOKED_AT {
+                if page.last || moved == 0 || looked_at >= MAX_LOOKED_AT {
                     break;
                 }
-                offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
+                offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
             }
         }
         Ok(found)
@@ -158,9 +170,13 @@ impl<E: HttpExchange> Run<'_, E> {
             match picked.kind {
                 PublicFolderKind::Calendar => {
                     let Some(list) = out.calendars.as_mut() else { continue };
-                    // (One account's lists of folders are capped; a public calendar past the
-                    // last place in them waits for the next run, as the account's own would.)
-                    if out.events.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
+                    // (One account's calendar list is capped; a public calendar past the last
+                    // place in it waits for the next run. The list then says it isn't whole, so
+                    // the one left out isn't taken for one the server removed — and its events,
+                    // which would come without a calendar to keep them read-only, aren't asked
+                    // for at all.)
+                    if list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
+                        list.complete = false;
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
@@ -178,7 +194,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     };
                     let from = from.max(1);
                     let to = to.max(from.saturating_add(1));
-                    match self.read_events(&folder, &picked.id, from, to, true, &[]).await {
+                    // (The series expected in the stretch, as the account's own calendars are read:
+                    // a series the listing no longer holds is then asked about by id and, gone on
+                    // the server, taken away here — a complete window alone would keep its
+                    // occurrences turning up.)
+                    let known: &[String] =
+                        request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
+                    match self.read_events(&folder, &picked.id, from, to, true, known).await {
                         Ok(download) => out.events.push(EventsDownload { account: request.account, email: request.email.clone(), ..download }),
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.)
@@ -238,6 +260,9 @@ impl<E: HttpExchange> Run<'_, E> {
     ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut listed = false;
+        // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
+        // book isn't whole and none of its contacts may be taken for gone.)
+        let mut short = false;
         let mut offset = 0u32;
         for _ in 0..MAX_PAGES {
             if room.spent() {
@@ -247,6 +272,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
+            short |= page.contacts > page.ids.len();
             ids.extend(page.ids);
             if page.last || moved == 0 {
                 listed = page.last;
@@ -255,7 +281,7 @@ impl<E: HttpExchange> Run<'_, E> {
             offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
         }
         let (contacts, whole) = self.read_contacts_whole(&ids, room).await?;
-        Ok((contacts, listed && whole))
+        Ok((contacts, listed && whole && !short))
     }
 }
 
