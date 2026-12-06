@@ -2833,8 +2833,8 @@ msgstr "Osnovno (uporabniško ime in geslo prek varne povezave)"
 msgid "Basic Text"
 msgstr "Osnovno besedilo"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Skp"
@@ -3431,8 +3431,8 @@ msgstr "Spremembe kategorij dovoljene"
 msgid "Category Changes to Send"
 msgstr "Spremembe kategorij za pošiljanje"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Kp"
@@ -17388,10 +17388,20 @@ msgid "Show As"
 msgstr "Pokaži kot"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "Pokaži Skp"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Pokaži koledar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "Pokaži Kp"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17410,6 +17420,11 @@ msgstr "Pokaži stike od"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Pokaži sodelavce"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "Pokaži polja"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17618,6 +17633,16 @@ msgstr "Prikazuj slike pošiljateljev iz Gravatar, favicon.im in Google"
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "Pokaži podpis, kot se pošlje"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "Pokaži vrstico Skp v sporočilih, ki jih pišete"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "Pokaži vrstico Kp v sporočilih, ki jih pišete"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

@@ -1042,6 +1042,13 @@ fn options(app: &MailApp) -> Tab {
     });
     Tab::of(vec![
         g(
+            "Show Fields",
+            vec![
+                Item::small("people", "Cc", "Show the Cc line in messages being written", "ui.showCc", no()).checked(app.ui.show_cc).at(3, 3),
+                Item::small("people", "Bcc", "Show the Bcc line in messages being written", "ui.showBcc", no()).checked(app.ui.show_bcc).at(3, 3),
+            ],
+        ),
+        g(
             "Encrypt",
             vec![
                 Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1),

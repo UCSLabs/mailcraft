@@ -2827,8 +2827,8 @@ msgstr "საბაზისო (მომხმარებლის სახ
 msgid "Basic Text"
 msgstr "ძირითადი ტექსტი"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "ფარული ასლი"
@@ -3425,8 +3425,8 @@ msgstr "კატეგორიების ცვლილებების �
 msgid "Category Changes to Send"
 msgstr "გასაგზავნი კატეგორიების ცვლილებები"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "ასლი"
@@ -17328,10 +17328,20 @@ msgid "Show As"
 msgstr "სტატუსი"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "ფარული ასლის ჩვენება"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "კალენდრის ჩვენება"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "ასლის ჩვენება"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17350,6 +17360,11 @@ msgstr "ვისი კონტაქტების ჩვენება"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "მონაწილეების ჩვენება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "ველების ჩვენება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17558,6 +17573,16 @@ msgstr "გამგზავნთა სურათების ჩვენ�
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "ხელმოწერის ჩვენება ისე, როგორც იგზავნება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "ფარული ასლის ხაზის ჩვენება იმ შეტყობინებებში, რომლებსაც წერთ"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "ასლის ხაზის ჩვენება იმ შეტყობინებებში, რომლებსაც წერთ"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

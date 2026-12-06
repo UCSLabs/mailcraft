@@ -2824,8 +2824,8 @@ msgstr "基本 (セキュリティで保護された接続でのユーザー名�
 msgid "Basic Text"
 msgstr "基本テキスト"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "BCC"
@@ -3422,8 +3422,8 @@ msgstr "分類項目の変更を許可済み"
 msgid "Category Changes to Send"
 msgstr "送信する分類項目の変更"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "CC"
@@ -17298,10 +17298,20 @@ msgid "Show As"
 msgstr "公開方法"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "BCC を表示"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "予定表の表示"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "CC を表示"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17320,6 +17330,11 @@ msgstr "連絡先を表示するアカウント"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "共同作成者の表示"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "フィールドを表示"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17528,6 +17543,16 @@ msgstr "Gravatar、favicon.im、Google から差出人の画像を表示する"
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "署名を送信時の状態で表示する"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "作成中のメッセージに BCC 行を表示する"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "作成中のメッセージに CC 行を表示する"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs

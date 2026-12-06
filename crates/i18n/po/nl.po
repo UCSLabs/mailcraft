@@ -2743,8 +2743,8 @@ msgstr "Basic (gebruikersnaam en wachtwoord over een beveiligde verbinding)"
 msgid "Basic Text"
 msgstr "Basistekst"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "BCC"
@@ -3327,8 +3327,8 @@ msgstr "Categoriewijzigingen toegestaan"
 msgid "Category Changes to Send"
 msgstr "Te verzenden categoriewijzigingen"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "CC"
@@ -16778,9 +16778,19 @@ msgid "Show As"
 msgstr "Weergeven als"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr "BCC weergeven"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 msgid "Show Calendar"
 msgstr "Agenda weergeven"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
+msgstr "CC weergeven"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -16798,6 +16808,11 @@ msgstr "Contactpersonen tonen van"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Bijdragers weergeven"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
+msgstr "Velden weergeven"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -16994,6 +17009,16 @@ msgstr "Afbeeldingen van afzenders van Gravatar, favicon.im en Google tonen"
 #, fuzzy
 msgid "Show signature as it is sent"
 msgstr "Handtekening tonen zoals die wordt verzonden"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Bcc line in messages being written"
+msgstr "De BCC-regel weergeven in berichten die worden opgesteld"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show the Cc line in messages being written"
+msgstr "De CC-regel weergeven in berichten die worden opgesteld"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
