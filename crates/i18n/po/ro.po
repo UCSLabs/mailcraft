@@ -4744,8 +4744,8 @@ msgstr "Cutia poștală nu a putut fi salvată: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}” nu a putut fi trimis: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}” nu a putut fi trimis: {why}. Este păstrat în Mesaje de trimis."

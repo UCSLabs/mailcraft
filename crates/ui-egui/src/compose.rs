@@ -14,6 +14,8 @@ mod attachment_tests;
 pub(crate) mod editor;
 #[cfg(test)]
 mod font_tests;
+#[cfg(test)]
+mod forwarded_logo_tests;
 pub(crate) mod from_list;
 #[cfg(test)]
 mod from_list_tests;

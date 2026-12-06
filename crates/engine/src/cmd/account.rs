@@ -1831,6 +1831,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
+    // Refused for good (5xx): it waits for the owner, never tried again by itself (#2347).
+    super::graph_send::hold_refused(mb, account, &result.refused);
     // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
     // try sends only the rest.
     for (id, addresses) in &result.blind_sent {

@@ -4743,8 +4743,8 @@ msgstr "საფოსტო ყუთი ვერ შეინახა: {err
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ ვერ გაიგზავნა: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}“ ვერ გაიგზავნა: {why}. წერილი გასაგზავნებში რჩება."
@@ -7829,7 +7829,7 @@ msgstr "პასუხები სხვა მისამართებზ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Header contains"
-msgstr "სათაური შეიცავს"
+msgstr "თავსართი შეიცავს"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs
@@ -25505,7 +25505,7 @@ msgstr "ზედმეტად ბევრი ფაილია: დან�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "header contains {words}"
-msgstr "სათაური შეიცავს {words}"
+msgstr "თავსართი შეიცავს {words}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

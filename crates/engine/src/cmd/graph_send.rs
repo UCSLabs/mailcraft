@@ -498,6 +498,28 @@ pub fn hold_lost(mb: &mut Mailbox, account: Id, ids: &[Id], server: &str, lang: 
     changed
 }
 
+/// Hold each of `refused`, a message of `account`'s Outbox its outgoing server refused for good
+/// and why (#2347): as one a Microsoft account's server refused is, it stays in the Outbox and
+/// isn't sent again until the owner says so (Send Again), so that the refusal is said once. The
+/// run told the owner already. Whether anything changed.
+pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> bool {
+    let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+    let mut changed = false;
+    for (id, why) in refused {
+        let Ok(m) = mb.message_mut(*id) else { continue };
+        if m.account != account || Some(m.folder) != outbox {
+            continue;
+        }
+        m.sending = false;
+        changed = true;
+        if m.held.is_empty() {
+            let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
+            m.held = format!("It wasn't sent: {why}. Change it, or send it again.");
+        }
+    }
+    changed
+}
+
 /// Why a shared mailbox's mail wasn't let go at the first send (#70), in plain words.
 fn hold_reason(code: &str) -> Option<&'static str> {
     match code {
