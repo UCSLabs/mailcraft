@@ -142,9 +142,13 @@ fn the_checkbox_works_in_general_in_light_and_dark() {
         assert!(!harness.state().ui.close_to_tray);
         // Starting hidden is a choice of its own: it leaves "Close to system tray" as saved.
         // (The checkbox is only there on Linux, FreeBSD and Windows.)
-        harness.get_by_label("Start hidden in system tray").click();
-        harness.run_steps(4);
-        assert_eq!(harness.state().ui.start_to_tray, cfg!(any(target_os = "linux", target_os = "freebsd", target_os = "windows")));
+        if cfg!(any(target_os = "linux", target_os = "freebsd", target_os = "windows")) {
+            harness.get_by_label("Start hidden in system tray").click();
+            harness.run_steps(4);
+            assert!(harness.state().ui.start_to_tray);
+        } else {
+            assert!(!harness.state().ui.start_to_tray, "no checkbox, and nothing switched it on");
+        }
         assert!(!harness.state().ui.close_to_tray);
     }
 }
