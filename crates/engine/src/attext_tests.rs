@@ -178,3 +178,22 @@ fn the_text_cap_counts_characters() {
     let t = text("l.log", "", long.as_bytes()).unwrap();
     assert_eq!(t.chars().count(), MAX_TEXT);
 }
+
+#[test]
+fn sheet_cells_stay_apart() {
+    // Inline strings in adjacent cells: neither </t>, </is> nor </v> carries whitespace.
+    let doc = br#"<worksheet><sheetData><row><c><is><t>Alpha</t></is></c><c><is><t>Beta</t></is></c></row></sheetData></worksheet>"#;
+    let zip = zip_of(&[("xl/worksheets/sheet1.xml", 8, doc)]);
+    let text = text("a.xlsx", "", &zip).unwrap();
+    assert_eq!(text.trim(), "Alpha Beta");
+}
+
+#[test]
+fn an_end_record_pointing_past_the_end_is_passed_over() {
+    // count says there are entries, the directory's offset is near the 32-bit ceiling:
+    // no candidate to believe, and no arithmetic on it that could overflow.
+    let mut zip = zip_of(&[("word/document.xml", 8, DOC)]);
+    let n = zip.len();
+    zip[n - 6..n - 2].copy_from_slice(&0xFFFF_FFFEu32.to_le_bytes());
+    assert!(text("a.docx", "", &zip).is_err());
+}

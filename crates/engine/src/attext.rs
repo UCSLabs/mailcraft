@@ -145,11 +145,12 @@ fn xml_text(bytes: &[u8]) -> String {
             }
             Ok(quick_xml::events::Event::End(e)) => {
                 // Block ends separate words (a paragraph, a table row or cell, a shared
-                // string, a sheet row); an inline end must not — Word splits a run in the
-                // middle of a word as it pleases ("In" + "voice" is "Invoice").
+                // string, a sheet row, a sheet cell and its inline string); an inline end
+                // must not — Word splits a run in the middle of a word as it pleases
+                // ("In" + "voice" is "Invoice").
                 let name = e.name();
                 let local = name.local_name();
-                if matches!(local.as_ref(), "p" | "tr" | "tc" | "si" | "row") {
+                if matches!(local.as_ref(), "p" | "tr" | "tc" | "si" | "row" | "c" | "is") {
                     raw.push(' ');
                 }
             }
@@ -198,7 +199,9 @@ impl<'a> Zip<'a> {
                 return Err("zip64 not read");
             }
             let inside = cd_at.checked_add(4).is_some_and(|end| end <= data.len());
-            let starts_right = count == 0 || data.get(cd_at..cd_at + 4) == Some(b"PK\x01\x02");
+            // `inside` first: only a directory inside `data` is looked at, so `cd_at + 4`
+            // cannot overflow here whatever the record claims.
+            let starts_right = count == 0 || (inside && data.get(cd_at..cd_at + 4) == Some(b"PK\x01\x02"));
             if inside && starts_right {
                 return Ok(Zip { data, at: cd_at, left: count });
             }
