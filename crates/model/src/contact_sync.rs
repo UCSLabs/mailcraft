@@ -132,6 +132,11 @@ impl ContactFolder {
             self.name = MAIN_FOLDER_NAME.into();
         }
         self.owner = self.owner.tidied()?;
+        // (A public folder is read-only here, whatever a saved file says: a change queued for one
+        // would go to the server as a write.)
+        if self.owner == FolderOwner::Public {
+            self.writable = false;
+        }
         self.delta = delta(&self.delta);
         Some(self)
     }

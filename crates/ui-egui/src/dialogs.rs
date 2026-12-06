@@ -2848,7 +2848,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
         }
         Dialog::PublicFolders { account, error } => {
-            let open = window(ctx, tl!("Public Folders"), 480.0, |ui| close |= crate::public_folders::show(app, ui, *account, error, &t));
+            let open = window(ctx, tl!("Public Folders"), 480.0, |ui| close |= crate::public_folders::show(app, ui, account, error, &t));
             close |= !open;
         }
         Dialog::Link { url, error, linked } => {
@@ -3457,6 +3457,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         ctx.move_to_top(layer);
         app.dialog = Some(dialog);
+        after_show(app);
         return;
     }
     // Closed. The window that opened it does not keep the next dialog: one opened below, or by
@@ -3484,6 +3485,20 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         } else {
             let _ = app.run(&id, json!({}));
         }
+    }
+    after_show(app);
+}
+
+/// What a dialog asked for that must wait for the dialog's frame: the Public Folders listing's
+/// Send/Receive (#1263). Started while the dialog is drawn, a password question it opens would be
+/// restored over by the dialog itself; started here, once the dialog is back in place (or gone),
+/// the question takes its place and stays.
+pub(crate) fn after_show(app: &mut MailApp) {
+    let Some(account) = app.public_folders_sync.take() else { return };
+    if let Err(e) = app.start_sync(&json!({"account": account}))
+        && let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog
+    {
+        *error = crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)]);
     }
 }
 

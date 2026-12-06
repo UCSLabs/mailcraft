@@ -30395,7 +30395,7 @@ msgid "{who} was added by a newer version of MailCraft, {then}"
 msgstr "{who} a été ajouté par une version plus récente de MailCraft, {then}"
 
 #. interface
-#: crates/ui-egui/src/public_folders.rs
+#: crates/ui-egui/src/dialogs.rs
 msgid "{why} The list is read at the next Send/Receive."
 msgstr ""
 

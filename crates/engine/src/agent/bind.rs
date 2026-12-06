@@ -243,6 +243,11 @@ pub struct Shown {
     /// keyed for this question alone. A key removed or replaced since the question changes it
     /// without changing the message, and the yes is then for another send (CodeRabbit on #1116).
     encryption: u64,
+    /// The account and public folder a `publicFolders` command resolves to when the question is
+    /// asked (#1263 review): two accounts can carry the same folder id, and a command run while
+    /// the question is up can move which account the params resolve to — the yes must reach the
+    /// one target the owner was shown, and no other account's copy of it.
+    public: Option<(Id, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -355,6 +360,10 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
+        let public = matches!(id, "publicFolders.open" | "publicFolders.close")
+            .then(|| crate::cmd::public_folders::target(s, id, params))
+            .flatten()
+            .map(|(account, folder)| (account, folder.id));
         Some(Shown {
             object,
             what: what.to_string(),
@@ -368,6 +377,7 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            public,
         })
     }
 
@@ -394,6 +404,13 @@ impl Shown {
                 return changed();
             }
             return Ok(Reach::All);
+        }
+        if let Some((account, folder)) = &self.public {
+            // (The very account and folder the question showed: a copy of the same id under
+            // another account is another target, and one that is gone is none.)
+            if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f.id != *folder) {
+                return changed();
+            }
         }
         // A folder's messages are bound by the folder and the messages themselves, below: the
         // command reads nothing else of the window but the folder in view.

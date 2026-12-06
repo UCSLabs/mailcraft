@@ -158,6 +158,9 @@ pub const PUBLIC_DAYS_AHEAD: i64 = 366;
 /// added to the one around today only when both together are no longer than this (Exchange
 /// refuses a calendar view of more than two years).
 pub const MAX_PUBLIC_STRETCH_DAYS: i64 = 700;
+/// The group public calendars are listed in. A directory result says its public calendars by it:
+/// the engine and the server read it, nothing of a mailbox stores it.
+pub const PUBLIC_GROUP: &str = "Public Folders";
 
 /// A shared mailbox open under an account whose calendar the account's server lists among the
 /// account's own calendars too (#70: a sharing invitation accepted in Outlook puts it there, under

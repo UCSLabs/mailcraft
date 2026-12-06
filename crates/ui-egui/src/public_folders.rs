@@ -41,13 +41,31 @@ fn rows(list: Option<&Value>) -> Vec<Row> {
     rows
 }
 
-/// The dialog's content for `account`; `error` is what went wrong last. Answers whether it is to close.
-pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: Id, error: &mut String, t: &Tokens) -> bool {
-    let owner = app.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
-    let listed = app.session.run("publicFolders.listed", &json!({"account": account})).unwrap_or_default();
+/// The dialog's content for `account`, which the owner can switch when more than one account can
+/// show public folders; `error` is what went wrong last. Answers whether it is to close.
+pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut String, t: &Tokens) -> bool {
+    // (Several Exchange server accounts can each have public folders: the dialog says whose it
+    // lists, ticks and removes.)
+    let eligible: Vec<(Id, String)> =
+        app.session.mailbox.accounts.iter().filter(|a| mailcraft_engine::cmd::public_folders::eligible(a)).map(|a| (a.id, a.email.clone())).collect();
+    if eligible.len() > 1 {
+        let current = eligible.iter().find(|(id, _)| id == account).map(|(_, email)| email.clone()).unwrap_or_default();
+        egui::ComboBox::from_id_salt("public_folders_account").selected_text(current).show_ui(ui, |ui| {
+            for (id, email) in &eligible {
+                ui.selectable_value(account, *id, email.clone());
+            }
+        });
+        ui.add_space(4.0);
+    }
+    let owner = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
+    let listed = app.session.run("publicFolders.listed", &json!({"account": *account})).unwrap_or_default();
     let pending = listed.get("pending").and_then(Value::as_bool).unwrap_or(false);
     let has_list = listed.get("listed").and_then(Value::as_bool).unwrap_or(false);
     let failed = listed.get("failed").and_then(Value::as_bool).unwrap_or(false);
+    // (Reading only while a read actually runs: a listing asked for while Work Offline holds, or
+    // when a Send/Receive wouldn't start, waits in the account's state, and List can be pressed
+    // again meanwhile (#1263 review).)
+    let reading = pending && (app.run_under_way() || app.ews_extra_syncing() || app.calendar_job_for(*account));
     let mut folders = rows(listed.get("folders"));
     // (What is shown and wasn't in a listing this session: the ones picked before.)
     for open in rows(listed.get("open")) {
@@ -66,7 +84,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: Id, error: &mut Stri
     ui.add_space(6.0);
     let mut toggled: Option<(String, bool)> = None;
     if folders.is_empty() {
-        if has_list && !pending {
+        if has_list && !pending && !failed {
             ui.label(egui::RichText::new(tl!("The public folders have no calendar or address book that you can see.")).color(t.text_dim));
         }
     } else {
@@ -83,7 +101,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: Id, error: &mut Stri
             }
         });
     }
-    if pending {
+    if reading {
         ui.horizontal(|ui| {
             ui.spinner();
             ui.label(egui::RichText::new(tl!("Reading the list of public folders from the server…")).color(t.text_dim));
@@ -101,11 +119,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: Id, error: &mut Stri
     crate::dialogs::button_row(ui, |ui| {
         close = ui.add(egui::Button::new(tl!("Close")).min_size(egui::vec2(72.0, 26.0))).clicked();
         let label = if has_list { tl!("List Again") } else { tl!("List Public Folders") };
-        list = crate::widgets::primary_button(ui, label, !pending).clicked();
+        list = crate::widgets::primary_button(ui, label, !reading).clicked();
     });
     if let Some((id, on)) = toggled {
         let command = if on { "publicFolders.open" } else { "publicFolders.close" };
-        match app.execute(command, json!({"account": account, "id": id})) {
+        match app.execute(command, json!({"account": *account, "id": id})) {
             Ok(_) => {
                 error.clear();
                 if on {
@@ -117,14 +135,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: Id, error: &mut Stri
     }
     if list {
         error.clear();
-        match app.execute("publicFolders.list", json!({"account": account})) {
-            // The listing comes with the account's Send/Receive; one already under way leaves it
-            // for the next.
-            Ok(_) => {
-                if let Err(e) = app.start_sync(&json!({"account": account})) {
-                    *error = crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)]);
-                }
-            }
+        match app.execute("publicFolders.list", json!({"account": *account})) {
+            // The listing comes with the account's Send/Receive; it is asked for once this
+            // dialog's frame is over ([`crate::dialogs::after_show`]), so that a password
+            // question it opens isn't restored over by this dialog (#1263 review).
+            Ok(_) => app.public_folders_sync = Some(*account),
             Err(e) => *error = e,
         }
     }

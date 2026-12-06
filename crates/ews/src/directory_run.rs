@@ -223,9 +223,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
             }
         }
-        // The account's address books, the same way.
+        // The account's address books, the same way. (What one run holds of contacts: the account's
+        // own books and the picked public ones share one room, as the account's own books do.)
+        let mut room = ContactsRoom::new();
         if request.contacts {
-            match self.read_contacts(request, mailbox, out).await {
+            match self.read_contacts(request, mailbox, out, &mut room).await {
                 Ok(()) => {}
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
@@ -233,7 +235,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The public folders' calendars and books the owner picked, and their listing when asked.
         if mailbox.is_none() {
-            self.public_folders(request, out).await?;
+            self.public_folders(request, out, &mut room).await?;
         }
         Ok(())
     }
@@ -370,13 +372,13 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut ContactsRoom,
     ) -> Result<(), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (More folders than one read keeps: which are missing is not known, so no folder's list
         // may remove contacts here.)
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         let mut listed_books: Vec<String> = Vec::new();
-        let mut room = ContactsRoom::new();
         for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -405,7 +407,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 });
                 continue;
             }
-            match self.read_book(folder, mailbox, &mut room).await {
+            match self.read_book(folder, mailbox, &mut *room).await {
                 Ok((contacts, complete)) => out.contacts.push(ContactsDownload {
                     account: request.account,
                     email: request.email.clone(),

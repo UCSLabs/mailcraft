@@ -11,7 +11,7 @@ use mailcraft_model::{PublicFolder, PublicFolderKind, Rights};
 
 use super::*;
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
-use crate::standin::{StandIn, response};
+use crate::standin::{StandIn, error_message, response};
 
 /// The account's own mailbox is the stand-in's; the public folders are answered here: a folder
 /// Team (mail) holding the calendar Holidays and the folder Archive, which the owner may not look
@@ -22,11 +22,16 @@ struct PublicServer {
     asked: Mutex<Vec<String>>,
     /// Answer `FindFolder` below any folder with one more folder, without end (a hostile server).
     endless: bool,
+    /// Answer `FindFolder` with full pages of two hundred folders that each hold more (a wide tree).
+    wide: bool,
+    /// Answer the root's first `FindFolder` page with entries that aren't folders at all, and the
+    /// pages after it with one real calendar folder.
+    junk_pages: bool,
 }
 
 impl PublicServer {
     fn new() -> Self {
-        Self { standin: StandIn::new(), asked: Mutex::new(Vec::new()), endless: false }
+        Self { standin: StandIn::new(), asked: Mutex::new(Vec::new()), endless: false, wide: false, junk_pages: false }
     }
 
     fn asked(&self) -> Vec<String> {
@@ -64,7 +69,16 @@ fn items(xml: &str) -> String {
 }
 
 fn refused(operation: &str, code: &str) -> String {
-    response(operation, &crate::standin::error_message(operation, code))
+    response(operation, &error_message(operation, code))
+}
+
+/// The answer's message that brings the calendar's one event whole.
+fn event_whole() -> String {
+    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Subject>Summer break</t:Subject>\
+     <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+     <t:UID>uid-1</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>"
+        .into()
 }
 
 impl HttpExchange for PublicServer {
@@ -76,6 +90,30 @@ impl HttpExchange for PublicServer {
         let answer = if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
             let n = self.asked().len();
             Some(folders(&folder(&format!("pf-{n}"), &format!("Level {n}"), "IPF.Appointment", 1)))
+        } else if find_folder && self.wide && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+            // (Full pages of two hundred folders, each holding another, on every page, without end.)
+            let n = self.asked().len();
+            let many: String = (0..200).map(|i| folder(&format!("pf-{n}-{i}"), &format!("Cal {n}-{i}"), "IPF.Appointment", 1)).collect();
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"999999\" IncludesLastItemInRange=\"false\"><t:Folders>{many}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
+        } else if find_folder && self.junk_pages && body.contains("publicfoldersroot") && body.contains("Offset=\"0\"") {
+            // (The first page lists three entries that carry no folder id at all — nothing here can
+            // be read, yet they are a page, and the walk must step over them.)
+            let junk = "<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>".repeat(3);
+            Some(response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"99\" IncludesLastItemInRange=\"false\"><t:Folders>{junk}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            ))
         } else if find_folder && body.contains("publicfoldersroot") {
             Some(folders(&(folder("pf-team", "Team", "IPF.Note", 2) + &folder("pf-phones", "Phone list", "IPF.Contact", 0))))
         } else if find_folder && body.contains("Id=\"pf-team\"") {
@@ -90,14 +128,12 @@ impl HttpExchange for PublicServer {
                 "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
                  <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
             ))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"s-gone\"") {
+            // (The batch reads the listed event and asks the known series by name: the server has
+            // it no longer and says so.)
+            Some(response("GetItem", &(event_whole() + &error_message("GetItem", "ErrorItemNotFound"))))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
-            Some(response(
-                "GetItem",
-                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
-                 <m:Items><t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Subject>Summer break</t:Subject>\
-                 <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
-                 <t:UID>uid-1</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
-            ))
+            Some(response("GetItem", &event_whole()))
         } else if find_item && body.contains("Id=\"pf-phones\"") {
             Some(items("<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/></t:Contact>"))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"c-1\"") {
@@ -106,6 +142,19 @@ impl HttpExchange for PublicServer {
                 "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
                  <m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk</t:DisplayName>\
                  <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk@example.org</t:Entry></t:EmailAddresses></t:Contact></m:Items>\
+                 </m:GetItemResponseMessage>",
+            ))
+        } else if find_item && body.contains("Id=\"pf-junk\"") {
+            // (One contact with an id and one entry the client can't ask for by anything.)
+            Some(items(
+                "<t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"AQ==\"/></t:Contact><t:Contact><t:DisplayName>Kept apart</t:DisplayName></t:Contact>",
+            ))
+        } else if body.contains("<m:GetItem") && body.contains("Id=\"c-2\"") {
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"AQ==\"/><t:DisplayName>Front desk two</t:DisplayName>\
+                 <t:EmailAddresses><t:Entry Key=\"EmailAddress1\">desk2@example.org</t:Entry></t:EmailAddresses></t:Contact></m:Items>\
                  </m:GetItemResponseMessage>",
             ))
         } else if find_item && body.contains("Id=\"pf-gone\"") {
@@ -263,6 +312,57 @@ fn a_public_folders_name_is_one_line_and_capped() {
     assert_eq!(path_name("Team", ""), "Team / Public folder");
     let long = path_name(&"ä".repeat(500), "x");
     assert_eq!(long.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
+}
+
+#[test]
+fn a_known_public_series_the_listing_no_longer_holds_is_asked_about_and_said_gone() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let request = EwsDirectoryRequest {
+        public,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-gone".into()] }],
+        ..request()
+    };
+    let result = run(&server, &request);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
+    assert!(events.gone.iter().any(|id| id == "s-gone"), "asked about by id and not there: {events:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_contact_entry_with_no_id_keeps_the_book_from_saying_everything_is_there() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-junk", "Odd book", PublicFolderKind::Contacts)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-junk")).expect("the odd book is told");
+    assert_eq!(book.contacts.iter().filter(|c| c.display_name == "Front desk two").count(), 1);
+    assert!(!book.complete, "an entry nobody can ask for is in nobody's list: none of the book may be taken for gone");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_wide_public_tree_spends_the_folder_budget_rather_than_the_request_cap() {
+    let server = PublicServer { wide: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    assert!(result.public_listing.unwrap().len() <= mailcraft_model::MAX_PUBLIC_LISTING);
+    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
+    // (Pages of two hundred folders spend the budget of folders to look at after ten of them; the
+    // walk ends there, rather than asking once more for every folder it had queued, up to the cap.)
+    assert!(public <= MAX_LOOKED_AT / PAGE as usize + 2, "{public} requests");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_page_of_entries_that_are_no_folders_still_moves_the_listing_on() {
+    let server = PublicServer { junk_pages: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (The first page was all entries without a folder id; the walk stepped over it instead of
+    // stopping, so what the pages after it hold is still found.)
+    assert!(listing.iter().any(|f| f.id == "pf-holidays"), "{listing:?}");
+    nothing_written(&server);
 }
 
 #[test]

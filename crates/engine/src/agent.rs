@@ -3694,10 +3694,13 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "publicFolders.open" => format!(
             "show {} of the public folders (read with the account's sign-in at each Send/Receive, read-only)",
-            crate::cmd::public_folders::described(s, params)
+            crate::cmd::public_folders::described(s, "publicFolders.open", params)
         ),
         "publicFolders.close" => {
-            format!("stop showing {} of the public folders, and remove it from this computer", crate::cmd::public_folders::described(s, params))
+            format!(
+                "stop showing {} of the public folders, and remove it from this computer",
+                crate::cmd::public_folders::described(s, "publicFolders.close", params)
+            )
         }
         "calendar.openShared" => {
             format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", clip(st("address"), 80))
