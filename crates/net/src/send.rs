@@ -198,12 +198,34 @@ pub(crate) fn relay_hint(account: &Account, e: NetError) -> NetError {
     }
 }
 
+/// Whether `e`, from handing a message to `smtp`, says the server will never take that message
+/// as it is (#2347): it refused it with a 5xx ([`Smtp::refused_for_good`]). Not when a relay told
+/// "no sign-in" asks for one after all (#836): that is the account's to put right, and the message
+/// goes once it is. Any other refusal of class 7 ("550 5.7.1 rejected by policy") is for good.
+pub(crate) fn refused_for_good(smtp: &Smtp<Stream<'_>>, account: &Account, e: &NetError) -> bool {
+    match e {
+        NetError::Proto(ProtoError::Rejected(why)) => {
+            smtp.refused_for_good() && !(account.outgoing_without_sign_in && asks_for_sign_in(&why.to_string()))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a refusal asks for a sign-in in so many words: a 530, or one that names
+/// authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for STARTTLS.
+/// Only the server's reply is read, from its code on: never the address put in front of it.
+pub(crate) fn asks_for_sign_in(said: &str) -> bool {
+    let reply: Vec<&str> = said.split_whitespace().skip_while(|word| !(word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit()))).collect();
+    let lower = reply.join(" ").to_ascii_lowercase();
+    !lower.contains("starttls") && (reply.first() == Some(&"530") || lower.contains("authenticat") || lower.contains("relay"))
+}
+
 /// Hand one message to an open session.
 pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<(), NetError> {
     let message = dated(message);
     // Bcc recipients are in the envelope only.
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
-    let bytes = mailcraft_mime_model::write(&message, &options);
+    let bytes = mailcraft_mime_model::write_to_send(&message, &options);
     let recipients: Vec<&str> = envelope.recipients.iter().map(String::as_str).collect();
     smtp.send(&envelope.from, &recipients, &bytes)?;
     Ok(())

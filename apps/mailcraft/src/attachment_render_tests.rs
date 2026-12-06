@@ -31,6 +31,60 @@ fn the_artcraft_launchers_folder_is_searched_after_the_one_installed_by_hand() {
     assert_eq!(installed_under(&roots, "PhotoCraft", "photocraft-cli.exe"), None);
 }
 
+/// On a Mac the helpers are looked for in PdfCraft's or PhotoCraft's app bundle, then in
+/// Homebrew's `bin` on Apple silicon, then on Intel Macs (#2019): the first folder that has one
+/// wins, and a folder without it is passed over.
+#[test]
+fn the_first_folder_that_has_the_helper_wins() {
+    let dirs: Vec<tempfile::TempDir> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let paths: Vec<PathBuf> = dirs.iter().map(|dir| dir.path().to_path_buf()).collect();
+    let name = format!("pdfcraft-cli{}", std::env::consts::EXE_SUFFIX);
+    let place = |dir: &Path| helper(&dir.join(&name), true);
+    assert_eq!(first_in(paths.clone(), &name), None);
+    let intel = place(&paths[2]);
+    assert_eq!(first_in(paths.clone(), &name), Some(intel));
+    let apple_silicon = place(&paths[1]);
+    assert_eq!(first_in(paths.clone(), &name), Some(apple_silicon));
+    let bundle = place(&paths[0]);
+    assert_eq!(first_in(paths.clone(), &name), Some(bundle));
+    assert_eq!(first_in(paths, &format!("photocraft-cli{}", std::env::consts::EXE_SUFFIX)), None);
+    assert_eq!(HOMEBREW_BINS, ["/opt/homebrew/bin", "/usr/local/bin"]);
+}
+
+/// A helper written at `file`, which may be run or not (on Unix, whether its execute bits are
+/// set), as its canonical path.
+fn helper(file: &Path, runs: bool) -> PathBuf {
+    fs::write(file, b"").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(file, fs::Permissions::from_mode(if runs { 0o755 } else { 0o644 })).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = runs;
+    file.canonicalize().unwrap()
+}
+
+/// A helper that may not be run, one copied into `/usr/local/bin` without its execute
+/// permission for instance, is passed over, and the folders after it are still looked in: it
+/// would only fail as it is started.
+#[cfg(unix)]
+#[test]
+fn a_helper_that_may_not_be_run_is_passed_over() {
+    let dirs: Vec<tempfile::TempDir> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let paths: Vec<PathBuf> = dirs.iter().map(|dir| dir.path().to_path_buf()).collect();
+    let name = "pdfcraft-cli";
+    let intel = helper(&paths[2].join(name), true);
+    helper(&paths[1].join(name), false);
+    helper(&paths[0].join(name), false);
+    assert_eq!(first_in(paths.clone(), name), Some(intel));
+    let apple_silicon = helper(&paths[1].join(name), true);
+    assert_eq!(first_in(paths.clone(), name), Some(apple_silicon));
+    fs::remove_file(paths[1].join(name)).unwrap();
+    fs::remove_file(paths[2].join(name)).unwrap();
+    assert_eq!(first_in(paths, name), None);
+}
+
 #[test]
 fn pdf_page_counts_are_bounded() {
     assert_eq!(pdf_pages(br#"{"pages":2}"#), Ok(2));

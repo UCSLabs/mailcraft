@@ -581,6 +581,8 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        page: crate::run::PAGE,
+        page_said: false,
         store: crate::folder::Store::Primary,
     }
 }

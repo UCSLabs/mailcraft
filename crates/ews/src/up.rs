@@ -335,7 +335,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 Ok(Some(ChangeOutcome::Refused { why: why(&code) }))
             }
-            Err(Asked::Bad | Asked::Unreadable) => {
+            Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
                 Ok(Some(ChangeOutcome::Refused { why: "the server's answer couldn't be used".to_owned() }))
             }
@@ -886,7 +886,7 @@ fn settle(error: Asked) -> Result<Option<MessageOutcome>, Asked> {
             log::warn!("ews up: the server refused a message change with {code}");
             Ok(Some(MessageOutcome::Refused { status: refused_status(&code) }))
         }
-        Asked::Bad | Asked::Unreadable => {
+        Asked::Bad | Asked::Unreadable | Asked::TooLarge => {
             log::warn!("ews up: a message change got an answer that could not be read");
             Ok(Some(MessageOutcome::Refused { status: 400 }))
         }
