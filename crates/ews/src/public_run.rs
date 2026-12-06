@@ -329,6 +329,10 @@ impl<E: HttpExchange> Run<'_, E> {
             if room.spent() {
                 break;
             }
+            // (The book reads its share of what's left over just the books still waiting for
+            // theirs — itself among them, so one truncated book can't take the whole of it
+            // away from the next (#1270 review).)
+            let left = again;
             again = again.saturating_sub(1);
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let folder = FolderInfo {
@@ -341,7 +345,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 class: String::new(),
                 rights: Rights::Read,
             };
-            let more = match self.read_public_contacts(&folder, room, again.max(1), &seen).await {
+            let more = match self.read_public_contacts(&folder, room, left, &seen).await {
                 Ok(read) => read,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (The first pass's contacts stand as they were; the book isn't whole.)

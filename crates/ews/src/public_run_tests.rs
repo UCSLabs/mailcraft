@@ -261,7 +261,7 @@ impl HttpExchange for PublicServer {
             ))
         } else if find_item && self.shares && body.contains("Id=\"pf-m-") {
             Some(items_raw("", 0, true))
-        } else if find_item && self.fat && body.contains("Id=\"pf-fat\"") {
+        } else if find_item && self.fat && body.contains("Id=\"pf-fat") {
             // (Two hundred contacts with full-length notes each: their bytes overrun one share
             // of the run's room long before their count does. With `reorder`, the second listing
             // hands them out in another order, as a server that keeps none is free to.)
@@ -681,5 +681,29 @@ fn a_second_listing_in_another_order_still_brings_every_contact() {
     assert_eq!(fat.contacts.len(), 200, "{}", fat.contacts.len());
     assert!(fat.complete, "the reorder doesn't leave a gap the whole claims not to have");
     assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
+    nothing_written(&server);
+}
+
+#[test]
+fn two_truncated_books_share_the_leftover_room_between_them() {
+    let server = PublicServer { fat: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![
+        picked("pf-fat", "Heavy book", PublicFolderKind::Contacts),
+        picked("pf-fat2", "Second heavy book", PublicFolderKind::Contacts),
+        picked("pf-small", "Small book", PublicFolderKind::Contacts),
+    ];
+    let result = run(&server, &request);
+    let a = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the first heavy book is told");
+    let b = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat2")).expect("the second heavy book is told");
+    let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the small book is told");
+    // (Both books overrun their share and both wait for the leftover at the run's end: the one
+    // read again first takes its share of the leftover, not the whole of it — the other gets
+    // the same measure, not the same nothing, and the next run finds them where this one left
+    // them (#1270 review).)
+    assert!(a.contacts.len() > 150 && b.contacts.len() > 150, "the leftover room reaches both: {} and {}", a.contacts.len(), b.contacts.len());
+    assert!(a.contacts.len().abs_diff(b.contacts.len()) <= 1, "the two truncated books came out alike: {} vs {}", a.contacts.len(), b.contacts.len());
+    assert_eq!(small.contacts.len(), 2);
+    assert!(small.complete);
     nothing_written(&server);
 }
