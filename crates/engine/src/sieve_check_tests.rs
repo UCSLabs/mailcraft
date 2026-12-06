@@ -614,3 +614,37 @@ fn a_long_require_list_is_checked_in_linear_time() {
     assert!(started.elapsed() < std::time::Duration::from_secs(20), "{:?}", started.elapsed());
     assert!(checked.is_ok());
 }
+
+/// An `if ihave` naming tens of thousands of extensions, around a couple of thousand commands
+/// that each look up what is declared or whether an unknown thing may be an extension's: each
+/// look-up is one, not a pass over every name the `ihave` gave (#2106 review).
+#[test]
+fn a_long_ihave_list_around_many_commands_is_checked_in_linear_time() {
+    // Known, and last in the table: each name costs a full look-up there.
+    let names: Vec<&str> = std::iter::repeat_n("\"vnd.dovecot.execute\"", 30_000).collect();
+    // (Within the caps: commands, tokens.) Each has a tag not known, so asks twice whether
+    // that may be an extension's, and asks whether `fileinto` is declared (it isn't).
+    let body = "fileinto :t \"a\";".repeat(1_900);
+    let script = format!("require [\"ihave\"];\r\nif ihave [{}] {{{body}}}\r\n", names.join(","));
+    let started = std::time::Instant::now();
+    let checked = check(&script, None);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1), "{:?}", started.elapsed());
+    assert!(checked.is_err());
+}
+
+/// A script of tens of thousands of different test names: what it can do is read with one
+/// look-up for each, not a pass over every name before it (#2106 review).
+#[test]
+fn many_different_names_are_read_for_effects_in_linear_time() {
+    let tests: Vec<String> = (0..64).map(|n| format!("t{n}")).collect();
+    let script: String = (0..700)
+        .map(|c| {
+            let list: Vec<String> = tests.iter().map(|t| format!("{t}x{c}")).collect();
+            format!("if anyof({}) {{}}\r\n", list.join(","))
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    let uses = effects(&script).unwrap_or_default();
+    assert!(started.elapsed() < std::time::Duration::from_secs(1), "{:?}", started.elapsed());
+    assert_eq!(uses.len(), 700 * 64 + 2, "{}", uses.len());
+}

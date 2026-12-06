@@ -32,7 +32,7 @@
 //! command). What isn't in the table counts as sending, and so does a text that can't be read:
 //! an agent's approval asks the most it could need ([`crate::agent`]).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use mailcraft_i18n::Text;
@@ -352,32 +352,40 @@ pub struct Use {
 /// when it can't be read as Sieve (which an approval counts as sending). A name not in the table
 /// is [`Effect::Sends`]. Only the syntax is read: a script with other mistakes still answers.
 pub fn effects(script: &str) -> Option<Vec<Use>> {
-    fn walk(nodes: &[Node], out: &mut Vec<Use>) {
+    /// The uses so far, and where each name is among them: one look-up a name, however many
+    /// different names a hostile script has (#2106).
+    #[derive(Default)]
+    struct Seen {
+        out: Vec<Use>,
+        at: HashMap<String, usize>,
+    }
+    fn walk(nodes: &[Node], seen: &mut Seen) {
         for node in nodes {
-            note(node, out);
+            note(node, seen);
             if let Some(block) = &node.block {
-                walk(block, out);
+                walk(block, seen);
             }
         }
     }
-    fn note(node: &Node, out: &mut Vec<Use>) {
+    fn note(node: &Node, seen: &mut Seen) {
         let name = short(&node.name.to_ascii_lowercase());
-        match out.iter_mut().find(|u| u.name == name) {
+        match seen.at.get(&name).and_then(|&i| seen.out.get_mut(i)) {
             Some(u) => u.count = u.count.saturating_add(1),
             None => {
                 let spec = lookup(&name);
                 let effect = spec.map_or(Effect::Sends, |s| s.effect);
-                out.push(Use { name, effect, known: spec.is_some(), count: 1 });
+                seen.at.insert(name.clone(), seen.out.len());
+                seen.out.push(Use { name, effect, known: spec.is_some(), count: 1 });
             }
         }
         for t in &node.tests {
-            note(t, out);
+            note(t, seen);
         }
     }
     let nodes = parse(script).ok()?;
-    let mut out = Vec::new();
-    walk(&nodes, &mut out);
-    Some(out)
+    let mut seen = Seen::default();
+    walk(&nodes, &mut seen);
+    Some(seen.out)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -864,7 +872,7 @@ struct Ctx<'a> {
     /// The same names, to look up (a list may hold thousands).
     required: HashSet<String>,
     /// Extensions an enclosing `if ihave` names (RFC 5463 §4).
-    ihave: Vec<String>,
+    ihave: Guards,
     /// A `require`d extension isn't known here, so what isn't known is only a warning.
     lenient: bool,
     needs: Vec<(String, Range<usize>)>,
@@ -898,12 +906,12 @@ impl Ctx<'_> {
     /// it isn't guessed at): a whole script that requires an extension not known here, or inside
     /// `if ihave` naming one. Never in a block.
     fn unknown_allowed(&self) -> bool {
-        (self.lenient || self.ihave.iter().any(|e| !known(e))) && !self.block_mode
+        (self.lenient || self.ihave.unknown > 0) && !self.block_mode
     }
 
     /// Whether `ext` is named by a `require` (or an enclosing `ihave`).
     fn declared(&self, ext: &str) -> bool {
-        givers(ext).any(|g| self.required.contains(g)) || self.ihave.iter().any(|r| gives(r, ext))
+        givers(ext).any(|g| self.required.contains(g) || self.ihave.has(g))
     }
 
     /// `name` (at `at`) uses `exts`.
@@ -1139,16 +1147,61 @@ impl Ctx<'_> {
     }
 }
 
+/// The extensions the enclosing `ihave`s name, as a stack (a block's are dropped after it), with
+/// how many times each is named and how many of them aren't known here: whether one is named, or
+/// any unknown one is, is one look-up, not a pass over every name a hostile `ihave` lists (#2106).
+#[derive(Default)]
+struct Guards {
+    stack: Vec<String>,
+    named: HashMap<String, usize>,
+    unknown: usize,
+}
+
+impl Guards {
+    fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    fn push(&mut self, ext: &str) {
+        let n = self.named.entry(ext.to_string()).or_default();
+        *n = n.saturating_add(1);
+        if !known(ext) {
+            self.unknown = self.unknown.saturating_add(1);
+        }
+        self.stack.push(ext.to_string());
+    }
+
+    /// Drop what was named after the first `len`.
+    fn truncate(&mut self, len: usize) {
+        while self.stack.len() > len {
+            let Some(ext) = self.stack.pop() else { break };
+            if let Some(n) = self.named.get_mut(&ext) {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    self.named.remove(&ext);
+                }
+            }
+            if !known(&ext) {
+                self.unknown = self.unknown.saturating_sub(1);
+            }
+        }
+    }
+
+    fn has(&self, ext: &str) -> bool {
+        self.named.contains_key(ext)
+    }
+}
+
 /// What a test that holds says the server has: what an `ihave` names, and what each `ihave` in an
 /// `allof` names, which holds only when all of them do (RFC 5463 §4); not in an `anyof`, which
 /// can hold without them, nor under `not` (#2058).
-fn ihave_guards(t: &Node, out: &mut Vec<String>, depth: usize) {
+fn ihave_guards(t: &Node, out: &mut Guards, depth: usize) {
     match t.name.as_str() {
         "ihave" => {
             for a in &t.args {
                 match &a.val {
-                    Val::Str(s) => out.push(s.clone()),
-                    Val::List(l) => out.extend(l.iter().cloned()),
+                    Val::Str(s) => out.push(s),
+                    Val::List(l) => l.iter().for_each(|s| out.push(s)),
                     _ => {}
                 }
             }
@@ -1162,14 +1215,9 @@ fn ihave_guards(t: &Node, out: &mut Vec<String>, depth: usize) {
     }
 }
 
-/// Whether the capability `have` (required, or on a server) gives `ext`: itself, exactly (RFC 5228:
-/// names that differ only in case are different), or one that includes it (`spamtestplus`
+/// The capabilities (required, or on a server) that give `ext`: itself, exactly (RFC 5228: names
+/// that differ only in case are different), and the one that includes it, if any (`spamtestplus`
 /// gives `spamtest`, RFC 5235 §3.2; `vacation-seconds` gives `vacation`, RFC 6131 §2).
-fn gives(have: &str, ext: &str) -> bool {
-    have == ext || (ext == "spamtest" && have == "spamtestplus") || (ext == "vacation" && have == "vacation-seconds")
-}
-
-/// The capabilities that give `ext` ([`gives`]): itself, and the one that includes it, if any.
 fn givers(ext: &str) -> impl Iterator<Item = &str> {
     let wider = match ext {
         "spamtest" => Some("spamtestplus"),
@@ -1203,7 +1251,7 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
         server,
         requires: Vec::new(),
         required: HashSet::new(),
-        ihave: Vec::new(),
+        ihave: Guards::default(),
         lenient: false,
         needs: Vec::new(),
         problems: Vec::new(),
@@ -1234,13 +1282,15 @@ fn run(script: &str, server: Option<&[String]>, block_mode: bool) -> Result<Chec
     if let Some(server) = cx.server {
         let wanted: Vec<(String, Range<usize>)> = if block_mode { cx.needs.clone() } else { cx.requires.clone() };
         let mut said: HashSet<&str> = HashSet::new();
+        // (A set: a long require list is looked up in it once a name, #2106.)
+        let offered: HashSet<&str> = server.iter().map(String::as_str).collect();
         let mut lacks = Vec::new();
         for (ext, at) in &wanted {
             if !said.insert(ext.as_str()) {
                 continue;
             }
             // Every extension, known to MailCraft or not, is looked for on the server by its exact name.
-            if !server.iter().any(|s| gives(s, ext)) {
+            if !givers(ext).any(|g| offered.contains(g)) {
                 lacks.push((Fault::ServerLacks(short(ext)), at.clone(), true));
             }
         }
