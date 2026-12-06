@@ -10268,8 +10268,9 @@ msgstr "MailCraft uruchomi się z pustą skrzynką pocztową i zostawi plik bez 
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "MailCraft starts with no window, only its icon beside the clock. Mail and reminders keep running. Click the icon to show the window again."
-msgstr ""
+msgstr "MailCraft starts with no window, only its icon beside the clock. Mail and reminders keep running. Click the icon to show the window again."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -18416,8 +18417,9 @@ msgstr "Data rozpoczęcia:"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Start hidden in system tray"
-msgstr ""
+msgstr "Start hidden in system tray"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

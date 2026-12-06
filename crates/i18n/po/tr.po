@@ -10250,6 +10250,12 @@ msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
 msgstr "MailCraft boş bir posta kutusuyla başlar ve dosyayı olduğu gibi bırakır."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "MailCraft starts with no window, only its icon beside the clock. Mail and reminders keep running. Click the icon to show the window again."
+msgstr "MailCraft starts with no window, only its icon beside the clock. Mail and reminders keep running. Click the icon to show the window again."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft stopped reading it before it was done."
@@ -18380,6 +18386,12 @@ msgstr "Başlangıç tarihi"
 #, fuzzy
 msgid "Start date:"
 msgstr "Başlangıç tarihi:"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Start hidden in system tray"
+msgstr "Start hidden in system tray"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
