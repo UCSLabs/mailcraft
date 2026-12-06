@@ -250,7 +250,9 @@ fn records_that_lie_are_not_believed() {
     // The same word twice in one message, a mask of no part, a part that doesn't exist.
     assert!(with(&[words_rec(&["one"]), doc(1, &[(0, 1), (0, 2)])]).is_err());
     assert!(with(&[words_rec(&["one"]), doc(1, &[(0, 0)])]).is_err());
-    assert!(with(&[words_rec(&["one"]), doc(1, &[(0, 64)])]).is_err());
+    assert!(with(&[words_rec(&["one"]), doc(1, &[(0, 128)])]).is_err());
+    // A part that exists since #2166 (the text of attachments) is believed.
+    assert!(with(&[words_rec(&["one"]), doc(1, &[(0, 64)])]).is_ok());
     // A word twice, an empty word, one too long, bytes that aren't text.
     assert!(with(&[words_rec(&["one", "one"])]).is_err());
     assert!(with(&[words_rec(&[""])]).is_err());
@@ -914,4 +916,35 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     let mut other = m.clone();
     other.body.html = Some("<p>Dinner?</p>".into());
     assert_ne!(fingerprint(&other), fingerprint(&m));
+}
+
+/// #2166: the text of an attachment's content is a part of its own in the index, and the
+/// fingerprint says when it was read (and when not).
+#[test]
+fn attachment_text_is_indexed_and_fingerprinted_apart() {
+    let m = Message {
+        subject: "Plan".into(),
+        attachments: vec![Attachment::new("notiz.txt", "text/plain", b"Geheimvertrag Timelkam".to_vec())],
+        ..Default::default()
+    };
+    // Off, the fingerprint is the base one; on, it differs, and it is stable; a message
+    // without attachments keeps its fingerprint either way.
+    let base = fingerprint_full(&m, false);
+    assert_eq!(base, fingerprint(&m));
+    let on = fingerprint_full(&m, true);
+    assert_ne!(on, base);
+    assert_eq!(on, fingerprint_full(&m, true));
+    let plain = Message { subject: "Plan".into(), ..Default::default() };
+    assert_eq!(fingerprint_full(&plain, true), fingerprint(&plain));
+
+    // The extracted text's words carry the new part; without extraction nothing does.
+    let text = crate::attext::text("notiz.txt", "text/plain", b"Geheimvertrag Timelkam").unwrap();
+    let doc = Doc::with_attexts(&m, "", "", &[text], on);
+    let part = doc.words.iter().find(|(w, _)| w == "geheimvertrag").map(|(_, f)| *f);
+    assert_eq!(part, Some(words::ATTACHMENT_TEXT));
+    // The attachment's name stays under its own part, as it always was.
+    let name = doc.words.iter().find(|(w, _)| w == "notiz").map(|(_, f)| *f);
+    assert_eq!(name, Some(words::ATTACHMENT));
+    let doc0 = Doc::with_hidden(&m, "", "", base);
+    assert!(doc0.words.iter().all(|(_, f)| f & words::ATTACHMENT_TEXT == 0));
 }

@@ -45,6 +45,12 @@ zeroize = "1"
 [workspace]
 
 [[bin]]
+name = "attext"
+path = "fuzz_targets/attext.rs"
+test = false
+doc = false
+
+[[bin]]
 name = "mime"
 path = "fuzz_targets/mime.rs"
 test = false
