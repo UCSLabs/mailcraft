@@ -150,19 +150,6 @@ pub fn ews_directory_request(
         // category and UpdateItem each, as Graph's sweep does.
         mailcraft_model::remote::EventsUpload { rename: None, ..upload }
     });
-    // The series expected in the stretch, by calendar: one the read doesn't bring is asked about.
-    let series = s
-        .mailbox
-        .calendars
-        .iter()
-        .filter(|calendar| calendar.origin.account == account)
-        .map(|calendar| mailcraft_model::remote::CalendarAsk {
-            calendar: calendar.origin.id.clone(),
-            series: super::remote::expected_series(s, account, &calendar.origin.id, from, to),
-        })
-        .filter(|ask| !ask.series.is_empty())
-        .take(mailcraft_model::remote::MAX_REMOTE_CALENDARS)
-        .collect();
     // The address books ride the same run: they are read whole, and what waits in the queue of
     // contact changes goes first (the days on screen read calendars alone).
     // The public folders' calendars and books the owner picked, and their listing when asked (#1263).
@@ -186,6 +173,27 @@ pub fn ews_directory_request(
         (false, true) => public_stretch(s.now(), from, to),
         (false, false) => (from, to),
     };
+    // The series expected in the stretch, by calendar: one the read doesn't bring is asked about.
+    let series = s
+        .mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account)
+        .map(|calendar| {
+            // (A picked public calendar is read for its own, wider stretch — a series only that
+            // stretch expects must be asked about against it too, or a deleted one of its far
+            // days would go unmissed (#1365 review).)
+            let public_calendar =
+                whole && public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == calendar.origin.id);
+            let (cfrom, cto) = if public_calendar { (public_from, public_to) } else { (from, to) };
+            mailcraft_model::remote::CalendarAsk {
+                calendar: calendar.origin.id.clone(),
+                series: super::remote::expected_series(s, account, &calendar.origin.id, cfrom, cto),
+            }
+        })
+        .filter(|ask| !ask.series.is_empty())
+        .take(mailcraft_model::remote::MAX_REMOTE_CALENDARS)
+        .collect();
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,
