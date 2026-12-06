@@ -1133,7 +1133,7 @@ fn flags(folder: &str, uid: u32, read: Option<bool>, flagged: Option<bool>, answ
 }
 
 fn moving(message: Id, from: &str, uid: u32, to: &str, to_folder: Id) -> RemoteOp {
-    RemoteOp::Move { message, from: from.into(), uid, to: to.into(), to_folder, create: Vec::new() }
+    RemoteOp::Move { message, from: from.into(), uid, to: to.into(), to_folder, create: Vec::new(), message_id: String::new() }
 }
 
 fn deleting(from: &str, uid: u32) -> RemoteOp {
@@ -1333,6 +1333,7 @@ fn a_folder_that_only_exists_here_gets_its_mailbox_first() {
         to: to.into(),
         to_folder,
         create: names.iter().map(|n| n.to_string()).collect(),
+        message_id: String::new(),
     };
     // Two messages for a folder two levels down from the top, one for a folder inside "Projects".
     let ops = vec![
@@ -1396,6 +1397,7 @@ fn a_mailbox_that_is_there_already_is_used_or_left_alone() {
         to: String::new(),
         to_folder,
         create: vec![name.into()],
+        message_id: String::new(),
     };
     // "Projects" is another folder's mailbox: a second folder can't have it.
     let result = sync(&pushing(&imap, &folders, vec![create(901, 1, 500, "Extra"), create(902, 2, 501, "Projects")]));
@@ -1480,7 +1482,15 @@ fn gmail() -> FakeImap {
 }
 
 fn archiving(message: Id, uid: u32, create: &str) -> RemoteOp {
-    RemoteOp::Move { message, from: "INBOX".into(), uid, to: String::new(), to_folder: ARCHIVE, create: vec![create.into()] }
+    RemoteOp::Move {
+        message,
+        from: "INBOX".into(),
+        uid,
+        to: String::new(),
+        to_folder: ARCHIVE,
+        create: vec![create.into()],
+        message_id: String::new(),
+    }
 }
 
 #[test]
@@ -1524,7 +1534,15 @@ fn archiving_at_gmail_takes_the_inbox_label_away_and_makes_none() {
     let result = sync(&pushing(
         &imap,
         &folders,
-        vec![RemoteOp::Move { message: 901, from: "[Gmail]/All Mail".into(), uid: 1, to: "INBOX".into(), to_folder: 100, create: Vec::new() }],
+        vec![RemoteOp::Move {
+            message: 901,
+            from: "[Gmail]/All Mail".into(),
+            uid: 1,
+            to: "INBOX".into(),
+            to_folder: 100,
+            create: Vec::new(),
+            message_id: String::new(),
+        }],
     ));
     assert_eq!(result.errors, Vec::<String>::new());
     assert_eq!(result.moved, [moved(901, "[Gmail]/All Mail", 1, 100, 4, 11)]);

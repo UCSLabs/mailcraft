@@ -1496,6 +1496,18 @@ msgstr "Dopo aver accettato, accettato con riserva o rifiutato una convocazione 
 msgid "Agenda"
 msgstr "Agenda"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Allinea a sinistra"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Allinea a destra"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3449,6 +3461,12 @@ msgstr "Cc: {names}"
 msgid "Celebrate"
 msgstr "Festeggia"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Centra"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -3706,7 +3724,7 @@ msgstr "Verifica aggiornamenti"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Check for new fonts"
-msgstr "Check for new fonts"
+msgstr "Cerca nuovi caratteri"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -6702,7 +6720,7 @@ msgstr "Trova un orario"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
-msgstr "Find a font"
+msgstr "Trova un carattere"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -9524,7 +9542,7 @@ msgstr "Mi piace"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Lime"
-msgstr "Lime"
+msgstr "Verde lime"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -9716,7 +9734,7 @@ msgstr "Esame del certificato del server…"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
-msgstr "Looking for fonts…"
+msgstr "Ricerca dei caratteri…"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -15710,7 +15728,7 @@ msgstr "Layout barra multifunzione"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rich Text"
-msgstr "Rich Text"
+msgstr "Testo formattato"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -30825,8 +30843,8 @@ msgstr "• a {to}, oggetto «{subject}»"
 #, fuzzy
 msgid "…and {n} more — type to narrow it"
 msgid_plural "…and {n} more — type to narrow it"
-msgstr[0] "…and {n} more — type to narrow it"
-msgstr[1] "…and {n} more — type to narrow it"
+msgstr[0] "…e ancora {n} — digita per restringere la ricerca"
+msgstr[1] "…e altri {n} — digita per restringere la ricerca"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
