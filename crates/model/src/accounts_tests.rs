@@ -231,7 +231,10 @@ fn the_checks_say_what_mains_say_of_an_ordinary_account() {
         // no sign-in of it.)
         let ordinary = a.kind != AccountKind::Microsoft || a.is_shared() || a.oauth.is_some();
         assert_eq!(row.can_sync_tasks(), a.keeps_tasks(), "{}", a.email);
-        assert_eq!(row.can_sync_contacts(), a.keeps_contacts(), "{}", a.email);
+        // (An Exchange server account's contacts are kept through its server once one that can be
+        // used is set, as its calendar is: none of these has one.)
+        let through_server = a.kind == AccountKind::Exchange && a.ews.is_none();
+        assert_eq!(row.can_sync_contacts(), a.keeps_contacts() && !through_server, "{}", a.email);
         assert_eq!(row.can_switch_to_graph(), a.on_imap_with_microsoft(), "{}", a.email);
         if ordinary {
             assert_eq!(row.can_sync_rules(), mb.keeps_rules(a.id), "{}", a.email);
@@ -527,7 +530,7 @@ fn contacts_server() -> Option<DavServer> {
 #[test]
 fn a_calendar_is_kept_whichever_server_keeps_it() {
     let ews = || Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
-    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar"]);
+    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar", "contacts"]);
     assert!(alone_with(AccountKind::Exchange, |_| {}).is_empty(), "no server set");
     assert!(alone_with(AccountKind::Exchange, |a| a.ews = Some(EwsServer::default())).is_empty(), "a server that can't be used");
     for kind in [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange] {
@@ -545,7 +548,7 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
     let owner = mb.add_account(Account { ews: ews(), ..account("ada@example.org", AccountKind::Exchange) });
     let archive = mb.add_archive(owner).unwrap();
     let shared = mb.add_account(Account { ews: ews(), shared_of: Some(owner), ..account("team@example.org", AccountKind::Exchange) });
-    assert_eq!(can(&mb, owner), ["calendar"]);
+    assert_eq!(can(&mb, owner), ["calendar", "contacts"]);
     assert!(can(&mb, archive).is_empty() && can(&mb, shared).is_empty());
     mb.account_mut(archive).unwrap().ews = ews();
     assert!(can(&mb, archive).is_empty(), "an online archive is read through its account's server");
