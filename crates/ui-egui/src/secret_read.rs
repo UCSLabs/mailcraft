@@ -43,7 +43,11 @@ struct Ask {
 }
 
 /// The reading itself; runs on a thread of its own, and may wait on the store for a long time.
-fn read(store: &dyn SecretStore, asks: Vec<Ask>, migrated: bool) -> SecretRead {
+/// `forget`: keys under which nothing is to be kept, removed unread first.
+fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: bool) -> SecretRead {
+    for key in forget {
+        store.delete(&key);
+    }
     let (mut answers, mut moved) = (Vec::new(), Vec::new());
     for Ask { key, old } in asks {
         if let Some(old) = old
@@ -83,16 +87,29 @@ impl MailApp {
             .mailbox
             .accounts
             .iter()
+            // (A JMAP account's secret is held in memory alone, M6: nothing is read for it, and no
+            // password kept under an old name moves to it.)
+            .filter(|a| a.kind != mailcraft_model::AccountKind::Jmap)
+            .filter(|a| a.goa.is_none())
             .flat_map(|a| {
                 ["password", "refresh"].map(|kind| Ask {
                     key: Self::secret_key(kind, a),
                     // (An Exchange server account is newer than the old names: nothing moves to it;
                     // nor to either of two accounts with one address: the old name doesn't say
                     // whose it was, AU3-03.)
-                    old: (migrate && a.kind != mailcraft_model::AccountKind::Exchange && !self.address_shared(&a.email))
-                        .then(|| Self::legacy_secret_key(kind, &a.email)),
+                    old: (migrate && !self.address_shared(&a.email)).then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a)).flatten(),
                 })
             })
+            .collect();
+        // What an earlier version filed under a JMAP account's names (a password moved there from
+        // its old name, before the filter above) is removed unread, so that none of it stays.
+        let forget: Vec<String> = self
+            .session
+            .mailbox
+            .accounts
+            .iter()
+            .filter(|a| a.kind == mailcraft_model::AccountKind::Jmap)
+            .flat_map(|a| ["password", "refresh"].map(|kind| Self::secret_key(kind, a)))
             .collect();
         // The addresses of the calendars subscribed to, which may hold a secret (#209): kept like a password.
         let subscribed = self
@@ -105,7 +122,7 @@ impl MailApp {
         asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: None }));
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("secret-read".into()).spawn(move || {
-            let _ = send.send(read(&*store, asks, migrate));
+            let _ = send.send(read(&*store, asks, forget, migrate));
         });
         match job {
             Ok(_) => self.secret_read = Some((self.session.openings(), receive)),
@@ -146,8 +163,8 @@ impl MailApp {
         {
             // (A calendar and contacts server's password is read where it is used. One that a read
             // brings anyway, started before its settings changed, is let go if no account's
-            // settings give that name any more.)
-            let dav_now: std::collections::HashSet<String> = self.session.mailbox.accounts.iter().flat_map(Self::dav_secret_keys).collect();
+            // settings give that name, as a password of the servers' own, any more.)
+            let dav_now = self.dav_own_secret_keys();
             for (key, secret) in brought.answers {
                 let stale = key.starts_with(mailcraft_host::secrets::DAV_PASSWORD) && !dav_now.contains(&key);
                 if let Some(secret) = secret.filter(|_| !stale) {
@@ -181,7 +198,7 @@ impl MailApp {
     /// Whether the store could still say something about what the account needs to sign in that
     /// this session doesn't have: remembered sign-ins are on, and neither memory nor the answers
     /// so far hold its secret.
-    fn store_may_know(&self, account: Id) -> bool {
+    pub(crate) fn store_may_know(&self, account: Id) -> bool {
         if !self.ui.remember_sign_in || self.services.secrets.is_none() {
             return false;
         }
@@ -189,7 +206,7 @@ impl MailApp {
         let Some(a) = self.session.mailbox.account(account) else { return false };
         // (A JMAP account's secret is never with the store; an Exchange server account's is, under
         // the name that holds its server's address and its user name, #252.)
-        if a.kind == mailcraft_model::AccountKind::Jmap {
+        if a.kind == mailcraft_model::AccountKind::Jmap || a.goa.is_some() {
             return false;
         }
         if a.oauth.is_some() {

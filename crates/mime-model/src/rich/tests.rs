@@ -1032,3 +1032,29 @@ fn a_picture_and_its_caption_after_a_space_alone_in_a_numbered_item_are_the_firs
     let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
     assert_eq!(lists, vec![ListKind::None]);
 }
+
+#[test]
+fn a_cid_written_into_pasted_html_is_dropped_and_never_stands_for_a_picture() {
+    let html = "<p>a<img src=\"CID:pasted-0\" alt=\"x\">b<img src=\"data:image/png;base64,AAAA\">c</p>";
+    let (out, found) = data_pictures_as_cid(html);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].cid, "pasted-0");
+    assert_eq!(out.to_ascii_lowercase().matches("cid:").count(), 1, "{out}");
+    assert!(!out.contains("CID:") && out.contains("<p>ab<img src=\"cid:pasted-0\""), "{out}");
+}
+
+#[test]
+fn a_long_description_is_cut_and_its_picture_still_found() {
+    let alt = "é".repeat(70 * 1024);
+    let html = format!("<img src=\"data:image/png;base64,AAAA\" alt=\"{alt}\">");
+    let (out, found) = data_pictures_as_cid(&html);
+    assert_eq!(found.len(), 1);
+    let mut claimed = 0;
+    let _ = from_html_with_pasted_pictures(&out, false, &mut |img| {
+        claimed += 1;
+        assert_eq!(img.cid, "pasted-0");
+        assert_eq!(img.alt.chars().count(), mailcraft_model::signature::MAX_ALT);
+        Some(1)
+    });
+    assert_eq!(claimed, 1, "the tag was read for its picture");
+}

@@ -209,17 +209,18 @@ fn join(spans: &mut Vec<Span>, more: impl IntoIterator<Item = Span>) {
 /// Whether `a` and `b` look alike (all but their text), compared in place: a line's last span may
 /// hold much of the text.
 fn same_look(a: &Span, b: &Span) -> bool {
-    let Span { text: _, bold, italic, underline, strike, code, link, bare, color, background, size, font, picture } = a;
-    (bold, italic, underline, strike, code, link, bare, color, background, size, font, picture)
-        == (&b.bold, &b.italic, &b.underline, &b.strike, &b.code, &b.link, &b.bare, &b.color, &b.background, &b.size, &b.font, &b.picture)
+    let Span { text: _, bold, weight, italic, underline, strike, code, link, bare, color, background, size, font, picture } = a;
+    (bold, weight, italic, underline, strike, code, link) == (&b.bold, &b.weight, &b.italic, &b.underline, &b.strike, &b.code, &b.link)
+        && (bare, color, background, size, font, picture) == (&b.bare, &b.color, &b.background, &b.size, &b.font, &b.picture)
 }
 
 /// `span`'s look, without its text (which a line's last span may hold much of).
 fn look_of(span: &Span) -> Span {
-    let Span { text: _, bold, italic, underline, strike, code, link, bare, color, background, size, font, picture } = span;
+    let Span { text: _, bold, weight, italic, underline, strike, code, link, bare, color, background, size, font, picture } = span;
     Span {
         text: String::new(),
         bold: *bold,
+        weight: *weight,
         italic: *italic,
         underline: *underline,
         strike: *strike,

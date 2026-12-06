@@ -35,7 +35,7 @@ use crate::{MailApp, theme::Tokens};
 pub(super) const SIZE: [f32; 2] = [980.0, 720.0];
 
 /// The tabs of its ribbon, in order.
-pub(crate) const TABS: [&str; 4] = ["Message", "Insert", "Format Text", "Review"];
+pub(crate) const TABS: [&str; 5] = ["Message", "Insert", "Options", "Format Text", "Review"];
 
 /// The commands that answer a message: the reading pane is theirs, and a window only from a
 /// message's own window or when File › Options says so; at the bound they stay in the pane.
@@ -207,7 +207,7 @@ pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), 
 /// The message being written of the draft `mail.editDraft` with `params` would open, when it is
 /// being written already.
 fn being_written(app: &MailApp, params: &Value) -> Option<u64> {
-    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.sel.focus())?;
+    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.reading())?;
     Some(app.session.all_composing().find(|c| c.draft == Some(draft))?.id)
 }
 
@@ -509,7 +509,9 @@ fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
     for (key, modifiers) in pressed {
         let Some(name) = crate::keys::key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
-        if !(modifiers.command || modifiers.alt || function) || (in_body && modifiers.command && crate::compose::editor::owns_chord(key)) {
+        if !(modifiers.command || modifiers.alt || function)
+            || (in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers))
+        {
             continue;
         }
         let combo = crate::keys::combo(modifiers, name);

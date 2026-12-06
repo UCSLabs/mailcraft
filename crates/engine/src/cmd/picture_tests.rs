@@ -598,9 +598,9 @@ fn a_hostile_paste_cannot_bring_a_picture_in_by_its_cid() {
         format!("cid:PIC-{FIRST_ID}.{}@MAILCRAFT.INVALID", fp(&mine).to_uppercase()),
         format!("cid:pic-{FIRST_ID}.{}@mailcraft.invalid.example", fp(&mine)),
         format!("cid:pic-{FIRST_ID}.x@mailcraft.invalid"),
-        // An attachment of the message, a picture in the HTML itself, one on the web.
+        // An attachment of the message, one on the web. (A picture written into the HTML itself
+        // is a new picture of the message, #2275, never one it holds.)
         format!("cid:{}", attached.content_id),
-        format!("data:image/png;base64,{}", b64(&theirs)),
         "https://example.org/a.png".to_string(),
     ] {
         let _ = s.run("edit.paste", &json!({"html": format!("<div><img src=\"{src}\" alt=\"x\" width=\"9999\"></div>")}));
@@ -615,6 +615,31 @@ fn a_hostile_paste_cannot_bring_a_picture_in_by_its_cid() {
     let html = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
     assert_eq!((html.matches("alt=\"Sales\"").count(), html.matches("width=\"120\"").count()), (2, 2), "{html}");
     assert!(!html.contains("Not this") && !html.contains("9999"), "{html}");
+}
+
+/// A paste whose HTML writes pictures into itself (as a copy in the reading pane does, #2275)
+/// brings each as a new picture and names none of the message's own: a `cid:` beside them, even
+/// the one a copy of this message gives its picture, is dropped. Without them, the same `cid:`
+/// shows the message's picture again.
+#[test]
+fn a_paste_with_pictures_written_into_it_brings_new_ones_and_names_none_of_the_messages_own() {
+    let mut s = message();
+    let mine = png_bytes(8);
+    run(&mut s, "insert.picture", json!({"data": b64(&mine), "file": "chart.png", "alt": "Sales", "at": 5}));
+    let held = format!("cid:pic-{FIRST_ID}.{}@mailcraft.invalid", super::format::fingerprint(&mine));
+    let end = compose(&s).body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    let written = format!("data:image/png;base64,{}", b64(&png_bytes(9)));
+    run(&mut s, "edit.paste", json!({"html": format!("<div>a<img src=\"{written}\" alt=\"New\">b<img src=\"{held}\" alt=\"x\">c</div>")}));
+    let c = compose(&s);
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 2, "the message's picture and the new one: {shown:?}");
+    assert_eq!(shown.iter().filter(|id| **id == FIRST_ID).count(), 1, "the message's own picture shown once only: {shown:?}");
+    assert_eq!(c.pictures.len(), 2);
+    assert!(c.pictures.iter().any(|p| p.id != FIRST_ID && p.data.as_ref() == png_bytes(9).as_slice()), "the new one is the bytes written");
+    // The same `cid:` alone is the message's own picture again.
+    run(&mut s, "edit.paste", json!({"html": format!("<div><img src=\"{held}\" alt=\"x\"></div>")}));
+    assert_eq!(compose(&s).body.text().pictures().iter().filter(|id| **id == FIRST_ID).count(), 2);
 }
 
 #[test]
@@ -906,10 +931,14 @@ fn a_draft_whose_attachments_take_many_of_the_names_its_picture_could_have_is_sa
     assert_eq!(resolved(&s, id, &[&png]), (vec![Some(png.clone())], true));
     let html = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
     assert!(html.contains(&format!("cid:pic-1048576.a-{TAKEN}@mailcraft.invalid")), "{html}");
-    // In plain text, which sends no picture, it is saved without one.
-    let (mut s, id, _) = draft_with_taken_names(TAKEN, true);
+    // In plain text, which sends no picture, the draft keeps it all the same (as a plain draft
+    // with pictures is kept), under the same free name.
+    let (mut s, id, png) = draft_with_taken_names(TAKEN, true);
     run(&mut s, "compose.saveDraft", json!({}));
-    assert!(s.mailbox.message(id).unwrap().body.html.is_none());
+    assert_eq!(resolved(&s, id, &[&png]), (vec![Some(png.clone())], true));
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.draft_plain);
+    assert!(m.body.html.as_deref().is_some_and(|html| html.contains(&format!("cid:pic-1048576.a-{TAKEN}@mailcraft.invalid"))));
 }
 
 #[test]

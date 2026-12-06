@@ -8,7 +8,8 @@
 //! no clock, so it builds for wasm32 unchanged and its futures need not be `Send`. (A `Retry-After` date is
 //! therefore for the exchange to turn into seconds: see [`connection`]. The one thing that asks the time is
 //! the writing of a message that goes out: its `Date` field is in this computer's zone, and one that was
-//! never dated is dated then, through `mailcraft-time`, as for every other way of sending.)
+//! never dated is dated then, through `mailcraft-time`, as for every other way of sending; and so are when a
+//! run's contacts were read and the uid of a new contact's card.)
 //!
 //! **The protocol core** builds the requests and judges what comes back, and does nothing else. It is
 //! written from the public specifications: RFC 3986 and the WHATWG URL Standard (addresses), RFC 6570
@@ -32,8 +33,12 @@
 //! - [`sync_mail`] takes the changes of an account's messages up to its server (marks, moves, deletions:
 //!   `Email/set`), sends what waits in its Outbox (an upload, `Email/import` and `EmailSubmission/set`,
 //!   where the server offers [`CAPABILITY_SUBMISSION`]), and reads its mailboxes and the newest messages in
-//!   them, as the request the engine worked out says; and hands what came of each over in pieces ([`mail`]).
+//!   them, as the request the engine worked out says; then keeps its contacts in step both ways, where the server
+//!   offers JMAP for Contacts (RFC 9610, [`mail::contacts`]); reads its calendars, read only, where the server offers
+//!   JMAP for Calendars ([`mail::calendars`]); and hands what came of each over in pieces ([`mail`]).
 //! - [`fetch`] brings messages whole: the raw octets an email's blob holds.
+//! - [`push`] listens to the session's event source (RFC 8620 §7.3) and says when the server has news, read
+//!   through an I/O-free parser of the event stream format ([`push::EventParser`]).
 //!
 //! Everything a server sends is hostile: sizes, counts, nesting and the length of every string are
 //! bounded, ids are held to the JMAP alphabet ([`Id`]), and nothing indexes into what came over the wire.
@@ -74,6 +79,9 @@ pub mod id;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod percent;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod push;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod redact;

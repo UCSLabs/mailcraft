@@ -28,8 +28,8 @@
 
 use mailcraft_html::{Block, BlockKind, Marker, Span};
 use mailcraft_model::rich::{
-    Align, CellAlignment, CellText, Font, ListKind, MAX_LEVEL, MAX_PASTED_CELLS, MAX_PASTED_COLUMNS, MAX_PASTED_ROWS, MAX_PASTED_SPANS, MAX_SIZE,
-    MIN_SIZE, Paragraph, PastedTable, RichText, Run, Style, TableCell, safe_color, safe_link,
+    Align, CellAlignment, CellText, Font, LINE_BREAK, ListKind, MAX_LEVEL, MAX_PARAGRAPHS, MAX_PASTED_CELLS, MAX_PASTED_COLUMNS, MAX_PASTED_ROWS,
+    MAX_PASTED_SPANS, MAX_SIZE, MIN_SIZE, Paragraph, PastedTable, RichText, Run, Style, TableCell, safe_color, safe_link,
 };
 use mailcraft_model::signature::{Layout, Picture, Signature};
 
@@ -342,6 +342,8 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
                 ' ' if after_space || index == total => out.push_str("&nbsp;"),
                 ' ' => out.push(' '),
                 '\t' => out.push_str("&nbsp;&nbsp;&nbsp;&nbsp;"),
+                // A manual line break stays inside the paragraph (`<br>`), never a mark.
+                LINE_BREAK => out.push_str("<br>"),
                 '&' => out.push_str("&amp;"),
                 '<' => out.push_str("&lt;"),
                 '>' => out.push_str("&gt;"),
@@ -350,7 +352,7 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
                 c if c.is_control() => {}
                 c => out.push(c),
             }
-            after_space = c == ' ' || c == '\t';
+            after_space = c == ' ' || c == '\t' || c == LINE_BREAK;
         }
         for end in close.iter().rev() {
             out.push_str(end);
@@ -364,12 +366,12 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
 /// [`to_html`] writes them (`<div><br></div>`): a reader shows nothing there, but the owner put
 /// them there.
 pub fn from_html(html: &str) -> RichText {
-    read(html, None, false, false).0
+    read(html, None, false, false, false).0
 }
 
 /// Paste into a message body, keeping the cells of a table as an editor object.
 pub fn from_html_for_compose(html: &str) -> RichText {
-    read(html, None, false, true).0
+    read(html, None, false, true, false).0
 }
 
 /// An `<img src="cid:…">` of an HTML draft this program wrote.
@@ -391,10 +393,12 @@ pub struct ImgRef {
 /// not taken: it stays among the draft's attachments.)
 ///
 /// The HTML is the owner's own, so a link keeps any address [`safe_link`] accepts (a link to
-/// `ms-settings:` they wrote comes back); [`from_html`] holds to what a reader follows. Never for
-/// received mail.
+/// `ms-settings:` they wrote comes back); [`from_html`] holds to what a reader follows. A `<br>`
+/// inside a block stays a manual line break in that paragraph (a list item stays one item);
+/// a block that is only `<br>` stays an empty paragraph. [`from_html`] still starts a paragraph
+/// at each `<br>`. Never for received mail.
 pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    read(html, Some(claim), true, true).0
+    read(html, Some(claim), true, true, true).0
 }
 
 /// [`from_html_with_pictures`] for a paste, whose links are held to what a reader follows as in
@@ -402,12 +406,170 @@ pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Opt
 /// into a message's body); and how many pictures the reading pane shows there that are not
 /// attached (written into the HTML, or on the web): a text never holds them.
 pub fn from_html_with_pictures_and_others(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (RichText, usize) {
-    read(html, Some(claim), false, tables)
+    read(html, Some(claim), false, tables, false)
+}
+
+/// Longest `<img>` tag looked through for its end, in bytes; a longer one is kept as it is.
+const MAX_TAG: usize = 64 * 1024;
+
+/// Longest `<img>` tag looked through when it may hold a `data:` picture: the biggest picture kept,
+/// written in base64 (a third larger), and the tag's other attributes. A picture over about 48 KB
+/// would otherwise run past [`MAX_TAG`] and be lost on paste.
+const MAX_DATA_TAG: usize = mailcraft_model::pictures::MAX_PICTURE_BYTES / 3 * 4 + MAX_TAG;
+
+/// Where the tag whose attributes start at `from` ends (just past its `>`), quotes respected;
+/// else how far it was looked through (`max` at most).
+fn tag_end(html: &str, from: usize, max: usize) -> Result<usize, usize> {
+    let bytes = html.as_bytes();
+    let limit = from.saturating_add(max).min(bytes.len());
+    let Some(window) = bytes.get(from..limit) else { return Err(bytes.len()) };
+    let mut quote = None;
+    for (i, b) in window.iter().enumerate() {
+        match (quote, *b) {
+            (Some(q), b) if b == q => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'\'') => quote = Some(*b),
+            (None, b'>') => return Ok(from + i + 1),
+            _ => {}
+        }
+    }
+    Err(limit)
+}
+
+/// The `src` of an `<img>` whose attributes are `attrs`, trimmed, with the `width` and `alt` it was
+/// written with (the `cid` left empty).
+fn img_parts(attrs: &str) -> Option<(String, ImgRef)> {
+    let chars: Vec<char> = attrs.trim_end_matches('>').chars().collect();
+    let (mut i, mut img, mut src) = (0usize, ImgRef::default(), None);
+    while i < chars.len() {
+        while chars.get(i).is_some_and(|c| c.is_whitespace() || *c == '/') {
+            i += 1;
+        }
+        let name_start = i;
+        while chars.get(i).is_some_and(|c| !c.is_whitespace() && !matches!(c, '=' | '/')) {
+            i += 1;
+        }
+        let name: String = chars.get(name_start..i).unwrap_or(&[]).iter().collect::<String>().to_ascii_lowercase();
+        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+            i += 1;
+        }
+        let mut value = String::new();
+        if chars.get(i) == Some(&'=') {
+            i += 1;
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            match chars.get(i) {
+                Some(q @ ('"' | '\'')) => {
+                    i += 1;
+                    while let Some(c) = chars.get(i).filter(|c| *c != q) {
+                        value.push(*c);
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                _ => {
+                    while let Some(c) = chars.get(i).filter(|c| !c.is_whitespace()) {
+                        value.push(*c);
+                        i += 1;
+                    }
+                }
+            }
+        }
+        match name.as_str() {
+            "src" => src = Some(value),
+            "width" => img.width = value.trim().parse().ok(),
+            "alt" => img.alt = value.replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"),
+            _ => {}
+        }
+    }
+    let src = src?;
+    Some((src.trim().to_string(), img))
+}
+
+/// A picture written into pasted HTML as a `data:` address, taken out by [`data_pictures_as_cid`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DataImg {
+    /// The `cid:` address it was given in the HTML (without the scheme).
+    pub cid: String,
+    /// The `data:` address itself, as written.
+    pub src: String,
+    pub width: Option<u16>,
+    pub alt: String,
+}
+
+/// Most pictures written into pasted HTML that are taken out.
+pub const MAX_DATA_IMGS: usize = 16;
+
+/// `html` with each `<img src="data:…">` (up to [`MAX_DATA_IMGS`]) given a `cid:` address of its own
+/// (`pasted-0`, `pasted-1`…) and listed, so that [`from_html_with_pasted_pictures`] can stand them
+/// in the text where they were once the caller has decoded and kept them. What `html` holds that
+/// is not such a picture is as it was. Nothing is decoded here.
+pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
+    let lower = html.to_ascii_lowercase();
+    let (mut out, mut at, mut found) = (String::with_capacity(html.len()), 0usize, Vec::new());
+    while found.len() < MAX_DATA_IMGS
+        && let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel)
+    {
+        let after = start + 4;
+        let boundary = html.as_bytes().get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'));
+        let end = if boundary { tag_end(html, after, MAX_DATA_TAG) } else { Err(after) };
+        let Ok(end) = end else {
+            // Not a tag of its own, or not closed in time: kept as it is, and not looked at again.
+            let mut skip = end.err().unwrap_or(after).max(after);
+            while !html.is_char_boundary(skip) {
+                skip = skip.saturating_sub(1);
+            }
+            out.push_str(html.get(at..skip).unwrap_or(""));
+            at = skip;
+            continue;
+        };
+        out.push_str(html.get(at..start).unwrap_or(""));
+        let tag = html.get(after..end).unwrap_or("");
+        let parts = img_parts(tag);
+        // A paste can never resolve a `cid:` of its own: one the HTML wrote could stand in for a
+        // picture it did not hold, or collide with the address given below. It is dropped.
+        if parts.as_ref().is_some_and(|(src, _)| src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:"))) {
+            at = end;
+            continue;
+        }
+        match parts.filter(|(src, _)| src.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:"))) {
+            Some((src, img)) => {
+                let cid = format!("pasted-{}", found.len());
+                out.push_str(&format!("<img src=\"cid:{cid}\""));
+                if let Some(width) = img.width {
+                    out.push_str(&format!(" width=\"{width}\""));
+                }
+                out.push_str(" alt=\"");
+                // The description as kept is short: a longer one is cut here, or it would stop the tag
+                // being read for its picture.
+                let alt: String = img.alt.chars().take(mailcraft_model::signature::MAX_ALT).collect();
+                out.push_str(&alt.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;"));
+                out.push_str("\">");
+                found.push(DataImg { cid, src, width: img.width, alt: img.alt });
+            }
+            None => out.push_str(html.get(start..end).unwrap_or("")),
+        }
+        at = end;
+    }
+    out.push_str(html.get(at..).unwrap_or(""));
+    (out, found)
+}
+
+/// Pasted HTML reduced to rich text, each `<img src="cid:…">` the reading pane shows that `claim`
+/// takes standing in the text where it was, as a picture run ([`data_pictures_as_cid`] gives the
+/// pictures written into it that address). Links hold to what a reader follows, as in
+/// [`from_html`], and `tables` says whether the cells of a table stay an editor object, as in
+/// [`from_html_for_compose`].
+pub fn from_html_with_pasted_pictures(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
+    read(html, Some(claim), false, tables, false).0
 }
 
 /// The text, and how many pictures shown there it leaves out ([`pictures_among`]). `tables`:
 /// a table's cells are kept as a table where they can be (a draft keeps only its own).
-fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: bool, tables: bool) -> (RichText, usize) {
+/// A `<br>` inside a block stays a manual line break when `keep_breaks` (a draft of this
+/// program's); otherwise it starts a paragraph.
+fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: bool, tables: bool, keep_breaks: bool) -> (RichText, usize) {
     // The look and the text only: pictures written into the HTML are not decoded for this.
     // A draft of this program's keeps the links its owner wrote; anything else, what a reader
     // follows.
@@ -426,7 +588,7 @@ fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: 
     };
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
     let copies = read.saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
-    let mut reader = Reader { out: Vec::new(), copies, tables };
+    let mut reader = Reader { out: Vec::new(), copies, tables, keep_breaks, lines: 0 };
     reader.blocks(&blocks);
     let (lead, trail) = edge_blank_lines(html);
     let found = !reader.out.is_empty();
@@ -476,6 +638,14 @@ struct Reader {
     /// What the runs still to be made may repeat of links ([`COPY_ALLOWANCE`]).
     copies: usize,
     tables: bool,
+    /// A `<br>` inside a block stays [`LINE_BREAK`] in that paragraph. A table's cells always
+    /// split on `<br>`, because that is how one cell holds several lines.
+    keep_breaks: bool,
+    /// Visual lines kept while `keep_breaks`. A manual break starts a line and does not open a
+    /// paragraph, so the paragraph cap does not count it. The same cap applies to the whole
+    /// document: each paragraph may keep [`MAX_PARAGRAPHS`] lines, and the document may keep
+    /// that many in total. Past it, a later line is not made into a run.
+    lines: usize,
 }
 
 /// The pictures among `blocks` that stand in a block of their own, which the text never holds
@@ -547,7 +717,8 @@ impl Reader {
         for row in &source.rows {
             let mut cells = Vec::with_capacity(row.cells.len());
             for cell in &row.cells {
-                let mut reader = Reader { out: Vec::new(), copies, tables: false };
+                // (A picture in a cell leaves the table out, and the cells are read again as text.)
+                let mut reader = Reader { out: Vec::new(), copies, tables: false, keep_breaks: false, lines: 0 };
                 reader.blocks(&cell.blocks);
                 copies = reader.copies;
                 spans += reader.out.iter().map(|p| p.runs.len()).sum::<usize>();
@@ -583,6 +754,17 @@ impl Reader {
 
     fn paragraph(&mut self, spans: &[Span], list: ListKind, level: u8, align: Align) {
         let mut cur: Vec<Run> = Vec::new();
+        // Visual lines in this paragraph. The first line is one. A later span that continues
+        // that line does not count again; only a manual break starts another. A break does not
+        // open a paragraph, so the paragraph cap would not apply. This many lines is the most
+        // the paragraph keeps, and (`self.lines`) the most the document keeps.
+        let mut lines = 1usize;
+        if self.keep_breaks {
+            if self.lines >= MAX_PARAGRAPHS {
+                return;
+            }
+            self.lines = self.lines.saturating_add(1);
+        }
         for span in spans {
             let style = Style {
                 bold: span.bold,
@@ -599,6 +781,33 @@ impl Reader {
                 continue;
             }
             let text = span.text.replace('\u{a0}', " ");
+            if self.keep_breaks {
+                // A `<br>` the HTML reader left as `\n` inside this block is a manual line break,
+                // not another paragraph (and not another item of the same list). The link is
+                // charged for each line, as when a break starts a paragraph: one span must not
+                // copy its link once per break with nothing counting it.
+                let mut started = false;
+                let mut full = false;
+                for line in text.split('\n') {
+                    if started {
+                        if lines >= MAX_PARAGRAPHS || self.lines >= MAX_PARAGRAPHS {
+                            full = true;
+                            break;
+                        }
+                        lines += 1;
+                        self.lines = self.lines.saturating_add(1);
+                    }
+                    if started {
+                        push_text(&mut cur, &LINE_BREAK.to_string(), &self.charged(&style));
+                    }
+                    started = true;
+                    self.push_line(&mut cur, line, &style);
+                }
+                if full {
+                    break;
+                }
+                continue;
+            }
             for (i, line) in text.split('\n').enumerate() {
                 if i > 0 {
                     if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
@@ -606,12 +815,18 @@ impl Reader {
                     }
                     self.out.push(Paragraph::new(std::mem::take(&mut cur), list).at_level(level).aligned(align));
                 }
-                cur.push(Run::new(line, self.charged(&style)));
+                self.push_line(&mut cur, line, &style);
             }
         }
         if self.out.len() < mailcraft_model::rich::MAX_PARAGRAPHS {
             self.out.push(Paragraph::new(cur, list).at_level(level).aligned(align));
         }
+    }
+
+    /// One line of a span as one run (an empty line included, so a `<br>` that splits paragraphs
+    /// leaves the empty paragraph).
+    fn push_line(&mut self, cur: &mut Vec<Run>, line: &str, style: &Style) {
+        cur.push(Run::new(line, self.charged(style)));
     }
 
     /// `style` for one more run, when what its link repeats fits in what is left
@@ -627,11 +842,26 @@ impl Reader {
     }
 }
 
+/// `text` on the run being built when it looks the same, otherwise a run of its own.
+fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
+    if let Some(run) = cur.last_mut()
+        && run.picture.is_none()
+        && run.table.is_none()
+        && run.style == *style
+    {
+        run.text.push_str(text);
+    } else {
+        cur.push(Run::new(text, style.clone()));
+    }
+}
+
 /// CSS pixels to points, within the model's sizes.
 fn px_to_points(px: u8) -> u8 {
     let points = (u16::from(px) * 3 + 2) / 4;
     u8::try_from(points).unwrap_or(MAX_SIZE).clamp(MIN_SIZE, MAX_SIZE)
 }
 
+#[cfg(test)]
+mod line_break_tests;
 #[cfg(test)]
 mod tests;

@@ -10,3 +10,9 @@ cc 2d3d6ca7e02d556f21ea5a60546d7f4f5402533c51b55aa08cbcd6836bdc1345 # shrinks to
 cc e481f5f0957f7ae17c829429f326062638dda3d072fb45880d9ce9dee19272d6 # shrinks to parts = [10, 21, 10, 11]
 cc c5d03542579eb84d629f68dbd66a3e1727732b502d132f1db13817fe1bef0e93 # shrinks to parts = [11, 10, 11]
 cc 0e71a72d57f8c3160cdadaa5fd5f9ffa63084db1a189622c85483d889d5c9900 # shrinks to parts = [11, 10, 6, 10, 11]
+cc 89486179205f692b956af1d8d162edbaeb6d1e849594785798f8c30318d6289a # shrinks to s = "<table><tr hidden><tbody>alpha "
+cc 655c62c98853ed6c4596655c0519bce0c3cbcc147867527313011c8ac7c62ce6 # shrinks to s = "<table><p hidden><tr><tbody><div>alpha "
+cc 47c41f58e27ab48f6c9bcdde8755bb20604917bf92d6d461d8475b5ed432d228 # shrinks to s = "<table><td>w <tbody>w "
+cc eaea5293fd2a461ad7fc8317e0e6622e009f97f698893c0f5f05de1e5c419d61 # shrinks to s = "<table><td><tbody><div hidden><tr>alpha "
+cc 1727e543e8fe9731dd9a023c08b520505e7bef01b8004b1e74f6131b98ee0286 # shrinks to s = "<table bgcolor=\"#123456\"><tr>"
+cc c8290228239a882033376b5b99fe1a2ac3a22cb106a65d206ab3f15a63fbbfe6 # shrinks to s = "<table style=\"font-size:10px\"><div style=\"display:table-row\" hidden><tbody>secretword <table>"

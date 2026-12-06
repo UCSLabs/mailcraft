@@ -891,10 +891,9 @@ fn the_open_signature_says_pictures_were_left_out_only_when_the_reader_shows_one
         let out = run(&mut s, "edit.paste", json!({"html": html}));
         assert!(out.get("note").is_none(), "{html}: {out}");
     }
-    // A picture it does not hold, one of the web and one written into the HTML are.
-    for html in
-        ["hello<img src=\"cid:other@x\">", "hello<img src=\"https://example.org/a.png\">", "hello<img src=\"data:image/png;base64,iVBORw0KGgo=\">"]
-    {
+    // A picture it does not hold and one of the web are. (One written into the HTML is kept as a
+    // picture of the signature, #2275.)
+    for html in ["hello<img src=\"cid:other@x\">", "hello<img src=\"https://example.org/a.png\">"] {
         let out = run(&mut s, "edit.paste", json!({"html": html}));
         assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{html}: {out}");
     }

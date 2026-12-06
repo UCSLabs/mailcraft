@@ -32,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use egui::{FontDefinitions, FontFamily};
+use mailcraft_html::fonts::{Generic, generic};
 use mailcraft_model::rich::Built;
 
 use crate::font_index::FontIndex;
@@ -73,23 +74,6 @@ pub enum Pick {
 /// The family a message font's face is registered under in egui.
 pub fn family_of(name: &str, bold: bool) -> FontFamily {
     FontFamily::Name(format!("{PREFIX}{name}{}", if bold { ":bold" } else { "" }).into())
-}
-
-enum Generic {
-    Serif,
-    Mono,
-    Own,
-}
-
-/// The generic families, and the keywords that stand for one.
-fn generic(name: &str) -> Option<Generic> {
-    Some(match name {
-        "serif" | "ui-serif" => Generic::Serif,
-        "monospace" | "ui-monospace" => Generic::Mono,
-        "sans-serif" | "ui-sans-serif" | "system-ui" | "-apple-system" | "blinkmacsystemfont" | "cursive" | "fantasy" | "emoji" | "math"
-        | "fangsong" | "ui-rounded" => Generic::Own,
-        _ => return None,
-    })
 }
 
 /// What is known of a name's face.
@@ -427,8 +411,8 @@ impl Store {
     /// Give egui every face that is ready and that its fonts don't have yet, each under a family
     /// of its own with the window's fonts behind it for the letters it lacks. egui takes them in
     /// at the start of the next pass, for which a repaint is asked. (The fonts given are egui's
-    /// own with these added: nothing else in the program changes its fonts after the first
-    /// frame, `theme::install_fonts`.)
+    /// own with these added: after the first frame, `theme::install_fonts_preferring`, only
+    /// `theme::set_japanese_preferred` changes them, and it too keeps what it finds.)
     fn install(&mut self, ctx: &egui::Context) {
         // While the fonts installed here are being looked at again, nothing is known about which
         // families are fixed width: a face given now would get the window's proportional fonts
@@ -621,7 +605,8 @@ impl Chooser {
             }
             let lookup = match generic(name) {
                 Some(Generic::Mono) => Lookup::Found(Pick::Mono),
-                Some(Generic::Own) => Lookup::Found(Pick::Own),
+                // (A keyword is never a narrow face.)
+                Some(Generic::Own | Generic::Condensed) => Lookup::Found(Pick::Own),
                 Some(Generic::Serif) => {
                     let mut found = Lookup::Found(Pick::Own);
                     for serif in SERIF {
