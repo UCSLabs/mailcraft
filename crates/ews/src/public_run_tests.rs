@@ -45,6 +45,11 @@ struct PublicServer {
     /// Answer the picked book pf-fat with 200 contacts of full-length notes each: too many
     /// bytes for one share of the run's room, few enough contacts for its count.
     fat: bool,
+    /// List pf-fat a second time in another order, as a server that keeps none is free to.
+    reorder: bool,
+    /// How often the picked books have been listed — the reorder flag answers the second time
+    /// differently.
+    listings: Mutex<usize>,
 }
 
 impl PublicServer {
@@ -62,6 +67,8 @@ impl PublicServer {
             cap_full: false,
             shares: false,
             fat: false,
+            reorder: false,
+            listings: Mutex::new(0),
         }
     }
 
@@ -256,8 +263,15 @@ impl HttpExchange for PublicServer {
             Some(items_raw("", 0, true))
         } else if find_item && self.fat && body.contains("Id=\"pf-fat\"") {
             // (Two hundred contacts with full-length notes each: their bytes overrun one share
-            // of the run's room long before their count does.)
-            let many: String = (0..200).map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            // of the run's room long before their count does. With `reorder`, the second listing
+            // hands them out in another order, as a server that keeps none is free to.)
+            let second = self.reorder && {
+                let mut n = self.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *n += 1;
+                *n > 1
+            };
+            let order: Vec<usize> = if second { (30..200).chain(0..30).collect() } else { (0..200).collect() };
+            let many: String = order.iter().map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
             Some(items_raw(&many, 200, true))
         } else if body.contains("<m:GetItem") && self.fat && body.contains("Id=\"c-f-") {
             let ids: Vec<String> =
@@ -645,10 +659,27 @@ fn a_book_cut_by_its_byte_share_finishes_when_a_later_book_leaves_room() {
     let result = run(&server, &request);
     let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
     // (Its share of the run's byte room ends the first read in the middle of the book; what the
-    // small pick leaves unused reaches it at the run's end, from the contact the byte share
-    // stopped at — none of them twice (#1270 review).)
+    // small pick leaves unused reaches it at the run's end, over every contact the first read
+    // didn't bring — none of them twice (#1270 review).)
     assert_eq!(fat.contacts.len(), 200, "{}", fat.contacts.len());
     assert!(fat.complete, "a byte-cut book is read on, not left a stuck prefix");
+    assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_second_listing_in_another_order_still_brings_every_contact() {
+    let server = PublicServer { fat: true, reorder: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    // (The server lists the book in another order the second time: the second pass steps over
+    // the contacts by who they are, not by where they stood, so none is skipped and the whole
+    // may be told. A complete download of every contact takes nobody's local copy away
+    // (#1270 review).)
+    assert_eq!(fat.contacts.len(), 200, "{}", fat.contacts.len());
+    assert!(fat.complete, "the reorder doesn't leave a gap the whole claims not to have");
     assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
     nothing_written(&server);
 }

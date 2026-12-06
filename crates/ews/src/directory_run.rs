@@ -623,7 +623,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false));
         }
-        let (contacts, whole, _capped, _hole, _pos) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
         Ok((contacts, listed && whole))
     }
 
@@ -633,8 +633,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// read leaves the list not whole — never the end of the run.
     /// The third answer says the read stopped at the room or the book's share: the rest of the
     /// ids wasn't read (`out_of_room`). The fourth says the server or the reader left a hole a
-    /// later pass couldn't close (`hole`). The fifth counts the ids the read got through — asked
-    /// about and answered, kept or gone — so a later read knows where to go on.
+    /// later pass couldn't close (`hole`): the list isn't whole, and reading it again this run
+    /// wouldn't change that (#1270 review).
     pub(crate) async fn read_contacts_whole(
         &mut self,
         ids: &[(String, String)],
@@ -642,7 +642,7 @@ impl<E: HttpExchange> Run<'_, E> {
         own: bool,
         cap_contacts: usize,
         cap_bytes: usize,
-    ) -> Result<(Vec<RemoteContact>, bool, bool, bool, usize), Asked> {
+    ) -> Result<(Vec<RemoteContact>, bool, bool, bool), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
@@ -652,10 +652,6 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An id nobody's answer can bring, or one the run's one-at-a-time budget left unread:
         // a later pass within the run wouldn't close that (#1270 review).)
         let mut hole = false;
-        // (How far this read got into `ids`: an id asked about and answered counts, one kept or
-        // not; one that ended the read in the middle of a batch doesn't, nor one of a batch that
-        // was never asked — a later read asks those again (#1270 review).)
-        let mut consumed = 0usize;
         let (mut taken, mut taken_bytes) = (0usize, 0usize);
         let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes < cap_bytes;
         // (A contact bigger than the book's remaining share doesn't fit either — the run-wide
@@ -676,12 +672,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 whole = false;
             }
             if get.ids().is_empty() {
-                consumed = consumed.saturating_add(batch.len());
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
                 Ok(items) => {
-                    let mut answered = 0usize;
                     for item in items {
                         match item {
                             directory::GotContact::Item(contact) => {
@@ -689,27 +683,21 @@ impl<E: HttpExchange> Run<'_, E> {
                                     taken = taken.saturating_add(1);
                                     taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
-                                    answered = answered.saturating_add(1);
                                 } else {
-                                    // (The read stops at this one: a later pass asks it again.)
                                     out_of_room = true;
                                     break;
                                 }
                             }
                             // (Listed a moment ago and gone now: the server hasn't it, and a
                             // whole list says so.)
-                            directory::GotContact::Gone => {
-                                answered = answered.saturating_add(1);
-                            }
+                            directory::GotContact::Gone => {}
                             // (The server has it and wouldn't say how: the list isn't whole.)
                             directory::GotContact::Failed => {
-                                answered = answered.saturating_add(1);
                                 hole = true;
                                 whole = false;
                             }
                         }
                     }
-                    consumed = consumed.saturating_add(answered);
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one contact the reader
@@ -737,17 +725,13 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 taken = taken.saturating_add(1);
                                                 taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
-                                                consumed = consumed.saturating_add(1);
                                             } else {
                                                 out_of_room = true;
                                                 break;
                                             }
                                         }
-                                        directory::GotContact::Gone => {
-                                            consumed = consumed.saturating_add(1);
-                                        }
+                                        directory::GotContact::Gone => {}
                                         directory::GotContact::Failed => {
-                                            consumed = consumed.saturating_add(1);
                                             hole = true;
                                             whole = false;
                                         }
@@ -782,7 +766,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, out_of_room, hole, consumed))
+        Ok((out, whole, out_of_room, hole))
     }
 
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
