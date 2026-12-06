@@ -7114,7 +7114,7 @@ msgid "Format Painter"
 msgstr "Copiar formato"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Formato de texto"
@@ -10793,6 +10793,12 @@ msgstr "Microsoft respondeu: {words}"
 msgid "Microsoft application ID"
 msgstr "Id. de aplicación de Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft non devolveu unha autorización de correo válida para esta conta"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10848,6 +10854,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft conserva tres enderezos de correo electrónico para un contacto; este permanece neste equipo."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "A autorización de correo de Microsoft está ocupada; ténteo de novo en breve"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Autorización de correo de Microsoft non dispoñíbel temporalmente"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Autorización de correo de Microsoft non dispoñíbel; comprobe o seu inicio de sesión"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10870,6 +10894,24 @@ msgstr "Microsoft xa non acepta seu inicio de sesión. Inicie sesión de novo pa
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft só permite que unha aplicación registrada muestre seu página de inicio de sesión, e esta compilación de MailCraft aínda non ten un registro propio."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "O inicio de sesión de Microsoft mudou durante a autorización; ténteo de novo"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Requírese inicio de sesión ou consentimento de Microsoft"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "O inicio de sesión ou a caixa de correo de Microsoft mudou"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13985,8 +14027,8 @@ msgstr "Páxinas:"
 msgid "Paper"
 msgstr "Papel"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Párrafo"
@@ -17659,6 +17701,18 @@ msgstr "Mostrar nomes de usuario, nomes para mostrar ou nomes reales"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Mostrar os números de semana na vista Mes e non calendario de navegación"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Amosar/Ocultar marcas de formato"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Amosar/Ocultar ¶"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20518,6 +20572,12 @@ msgstr "O intervalo necesita un día de inicio"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Os destinatarios cambiaron mentres se lle preguntaba: non se enviou. Prema Enviar de novo."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Non se puido gardar o inicio de sesión renovado. Consérvase só para esta sesión."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28328,6 +28388,12 @@ msgstr "as categorías de esta conta non se sincronizan con seu servidor"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "o inicio de sesión desta conta está xestionado por Contas en liña de GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "este enderezo é dun grupo de Microsoft 365, e MailCraft aínda non pode abrir a caixa de correo dun grupo"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28793,6 +28859,18 @@ msgstr "Non se puido abrir {address}."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "Non se puido abrir {address}: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} é un grupo de Microsoft 365, non unha caixa de correo compartida. MailCraft aínda non pode abrir a caixa de correo dun grupo."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} é un grupo de Microsoft 365. MailCraft aínda non pode abrir o calendario dun grupo."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
