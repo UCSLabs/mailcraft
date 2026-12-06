@@ -25003,8 +25003,9 @@ msgstr "wiadomości, która jest pisana lub czeka na wysłanie, nie można uśpi
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "wiadomość zawiera najwyżej {n} obrazów"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -25158,8 +25159,9 @@ msgstr "reguły udostępnionej skrzynki pocztowej są jej własne: ta wersja ich
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "podpis zawiera najwyżej {n} obrazów"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -27045,8 +27047,9 @@ msgstr "została tylko przejrzana, a nie wczytana w całości"
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "obraz trafiłby wtedy do podpisu, który zachowuje tylko własne obrazy: najpierw przenieś obraz"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -28136,8 +28139,9 @@ msgstr "podpis ma zmiany: zapisz go lub zamknij z odrzuceniem"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "podpis w wiadomości jest wysyłany tylko z własnymi obrazami: umieść obraz poza nim"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -28645,8 +28649,9 @@ msgstr "ta seria ma zbyt wiele zmienionych dni"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "ten podpis miał już tyle obrazów, ile może mieć"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

@@ -24292,8 +24292,9 @@ msgstr "een bericht dat wordt geschreven of wacht om te worden verzonden, kan ni
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "een bericht bevat hoogstens {n} afbeeldingen"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -24447,8 +24448,9 @@ msgstr "de regels van een gedeeld postvak zijn van dat postvak: deze versie maak
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "een handtekening bevat hoogstens {n} afbeeldingen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26328,8 +26330,9 @@ msgstr "dat is alleen bekeken, niet volledig gelezen"
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "daarmee komt de afbeelding in de handtekening, die alleen eigen afbeeldingen houdt: verplaats eerst de afbeelding"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -27412,8 +27415,9 @@ msgstr "de handtekening heeft wijzigingen: sla die op, of sluit die met verwerpe
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "de handtekening in het bericht gaat alleen met eigen afbeeldingen mee: zet de afbeelding erbuiten"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -27921,8 +27925,9 @@ msgstr "deze reeks heeft te veel gewijzigde dagen"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "deze handtekening heeft al zoveel afbeeldingen gehad als mogelijk is"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

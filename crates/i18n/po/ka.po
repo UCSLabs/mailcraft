@@ -24948,8 +24948,9 @@ msgstr "წერილის გადადება, რომელიც �
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "წერილი მაქსიმუმ {n} სურათს შეიცავს"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -25103,8 +25104,9 @@ msgstr "საერთო საფოსტო ყუთის წესებ
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "ხელმოწერა მაქსიმუმ {n} სურათს შეიცავს"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26987,8 +26989,9 @@ msgstr "ის მხოლოდ გადაიხედა და არა �
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "ამით სურათი ხელმოწერაში მოხვდებოდა, რომელიც მხოლოდ საკუთარ სურათებს ინახავს: ჯერ სურათი გადაიტანეთ"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -28078,8 +28081,9 @@ msgstr "ხელმოწერაში ცვლილებებია: შ
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "წერილში ხელმოწერა მხოლოდ საკუთარი სურათებით იგზავნება: სურათი მის გარეთ განათავსეთ"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -28587,8 +28591,9 @@ msgstr "ამ სერიას ზედმეტად ბევრი შ�
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "ამ ხელმოწერას უკვე ჰქონდა იმდენი სურათი, რამდენიც შეიძლება"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

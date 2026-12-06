@@ -24944,6 +24944,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "uma mensagem em redação ou esperando envio não pode ser adiada"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "uma mensagem contém no máximo {n} imagens"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25092,6 +25098,12 @@ msgstr "o endereço de uma caixa compartilhada não pode ser alterado: remova e 
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "as regras de uma caixa compartilhada são dela: esta versão não as cria"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "uma assinatura contém no máximo {n} imagens"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26973,6 +26985,12 @@ msgid "that was only looked at, not read in full"
 msgstr "isso só foi olhado, não lido por completo"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "isso colocaria a imagem na assinatura, que só mantém as próprias imagens: mova a imagem primeiro"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28059,6 +28077,12 @@ msgid "the signature has changes: save it, or close it with discard"
 msgstr "a assinatura tem alterações: salve-a ou feche descartando"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "a assinatura na mensagem é enviada só com as próprias imagens: coloque a imagem fora dela"
+
+#. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "the signature is no longer there"
@@ -28561,6 +28585,12 @@ msgstr "esta série tem dias cancelados demais"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "esta série tem dias alterados demais"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature has had as many pictures as it can"
+msgstr "esta assinatura já teve tantas imagens quanto pode ter"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

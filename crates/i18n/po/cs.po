@@ -25001,8 +25001,9 @@ msgstr "rozepsanou nebo k odeslání čekající zprávu nelze odložit"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "zpráva obsahuje nejvýše {n} obrázků"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -25156,8 +25157,9 @@ msgstr "sdílená poštovní schránka má vlastní pravidla: tato verze je nevy
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "podpis obsahuje nejvýše {n} obrázků"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -27043,8 +27045,9 @@ msgstr "to bylo jen nahlédnuto, ne přečteno celé"
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "tím by se obrázek dostal do podpisu, který má jen vlastní obrázky: nejprve obrázek přesuňte"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -28134,8 +28137,9 @@ msgstr "podpis obsahuje změny: uložte ho, nebo ho zavřete se zahozením"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "podpis ve zprávě se odesílá jen se svými obrázky: vložte obrázek mimo něj"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -28643,8 +28647,9 @@ msgstr "tato řada má příliš mnoho změněných dnů"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "tento podpis už měl tolik obrázků, kolik může mít"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

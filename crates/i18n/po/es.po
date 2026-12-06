@@ -24914,8 +24914,9 @@ msgstr "un mensaje que se está escribiendo o que espera para enviarse no se pue
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "un mensaje contiene como máximo {n} imágenes"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -25069,8 +25070,9 @@ msgstr "las reglas de un buzón compartido son suyas: esta versión no las crea"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "una firma contiene como máximo {n} imágenes"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26952,8 +26954,9 @@ msgstr "eso solo se miró, no se leyó completo"
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "eso pondría la imagen en la firma, que solo conserva sus propias imágenes: mueva primero la imagen"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -28042,8 +28045,9 @@ msgstr "la firma tiene cambios: guárdela o ciérrela con discard"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "la firma del mensaje se envía solo con sus propias imágenes: ponga la imagen fuera de ella"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -28551,8 +28555,9 @@ msgstr "esta serie tiene demasiados días cambiados"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "esta firma ya ha tenido tantas imágenes como puede tener"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

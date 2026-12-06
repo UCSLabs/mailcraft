@@ -24908,8 +24908,9 @@ msgstr "Egy üzenet, amit megírnak vagy várnak, hogy elküldjék, nem lehet el
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a message holds at most {n} pictures"
-msgstr ""
+msgstr "egy üzenet legfeljebb {n} képet tartalmazhat"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -25063,8 +25064,9 @@ msgstr "a megosztott postafiók szabályai a sajátjai: ez a verzió nem teszi �
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
-msgstr ""
+msgstr "egy aláírás legfeljebb {n} képet tartalmazhat"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26947,8 +26949,9 @@ msgstr "amit csak megnéztek, nem teljesen elolvastak."
 
 #. what a command says
 #: crates/model/src/rich.rs
+#, fuzzy
 msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
-msgstr ""
+msgstr "ezzel a kép az aláírásba kerülne, amely csak a saját képeit tartja meg: először helyezze át a képet"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -28038,8 +28041,9 @@ msgstr "az aláírásnak vannak módosításai: mentse el, vagy zárja be a hull
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
-msgstr ""
+msgstr "az üzenetben lévő aláírás csak a saját képeivel megy el: tegye a képet az aláíráson kívülre"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -28547,8 +28551,9 @@ msgstr "Ez a sorozat túl sok változás nap"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs crates/model/src/signature.rs
+#, fuzzy
 msgid "this signature has had as many pictures as it can"
-msgstr ""
+msgstr "ennek az aláírásnak már annyi képe volt, amennyi lehet"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
