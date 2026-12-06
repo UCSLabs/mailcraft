@@ -342,3 +342,49 @@ fn a_double_click_chooses_nothing_while_a_search_is_looking() {
     double_click(&mut harness, "Case000x005", None);
     assert_eq!(harness.state().chosen, Some(fifth), "the search done, a double click chooses the folder");
 }
+
+/// Clicks the arrow of the folder named `name` (a folder at the top, not under another) and
+/// presses Enter, both in one frame, in a tree drawn with `marked` marked: what Enter chose.
+fn close_and_enter(t: &Tree, name: &str, marked: Id) -> Option<Id> {
+    use egui_kittest::kittest::Queryable as _;
+    struct Frame {
+        drawn: Drawn,
+        enter: bool,
+    }
+    let tree = folder_tree(t, Opened::All, Some(marked), &[]);
+    let mut harness =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(600.0, 900.0)).build_ui_state(
+            |ui, f: &mut Frame| {
+                let enter = std::mem::take(&mut f.enter);
+                if let Some(chosen) = f.drawn.tree.ui(ui, &crate::theme::Tokens::light(), 800.0, enter) {
+                    f.drawn.chosen = Some(chosen);
+                }
+            },
+            Frame { drawn: Drawn { tree, chosen: None }, enter: false },
+        );
+    harness.run_steps(3);
+    let by = egui_kittest::kittest::By::new().role(egui::accesskit::Role::ListBoxOption).label(name);
+    let row = harness.query_all(by).next().map(|n| n.rect()).unwrap();
+    // (The arrow of a folder at the top: 6 in from the row's left, an indent wide.)
+    let at = egui::pos2(row.min.x + 14.0, row.center().y);
+    let events = &mut harness.input_mut().events;
+    events.push(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    harness.state_mut().enter = true;
+    harness.step();
+    let state = harness.state_mut();
+    assert!(!state.drawn.tree.shown_folders().contains(&t.harbour), "the click closed {name}");
+    state.drawn.chosen
+}
+
+/// Closing a folder and pressing Enter in the same frame doesn't choose a folder the click hid,
+/// and still chooses the folder marked when it stays shown.
+#[test]
+fn enter_with_a_click_that_closes_a_folder_never_chooses_a_hidden_one() {
+    let t = tree();
+    assert_eq!(close_and_enter(&t, "Projects", t.harbour), None, "Harbour, hidden under Projects, isn't chosen");
+    assert_eq!(close_and_enter(&t, "Projects", t.projects), Some(t.projects), "Projects, still shown, is chosen");
+    assert_eq!(close_and_enter(&t, "Projects", t.invoices), Some(t.invoices), "a folder elsewhere, still shown, is chosen");
+}

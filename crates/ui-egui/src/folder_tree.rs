@@ -477,6 +477,9 @@ impl FolderTree {
         self.view = (out.state.clamped_offset().y, out.inner_rect.height());
         if let Some((id, open)) = toggle {
             self.set_open(id, open);
+            // (At once, not next frame: a folder the click hid is no longer marked, so Enter in the
+            // same frame doesn't choose it.)
+            self.refresh();
         }
         if chosen.is_none() && enter {
             chosen = self.marked();
