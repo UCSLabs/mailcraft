@@ -23,11 +23,11 @@ fn client() -> Client {
     Client::new(URL, Secret::new(AUTHORIZATION)).unwrap()
 }
 
-fn base() -> EwsMailRequest {
+pub(crate) fn base() -> EwsMailRequest {
     EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), inbox_pass: false, ..Default::default() }
 }
 
-fn run_with<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) -> (Vec<EwsMailResult>, Vec<u32>) {
+pub(crate) fn run_with<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) -> (Vec<EwsMailResult>, Vec<u32>) {
     let (mut pieces, mut waits) = (Vec::new(), Vec::new());
     let cancel = AtomicBool::new(false);
     block_on(sync_mail(
@@ -45,7 +45,7 @@ fn run_with<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) -> (Vec<Ews
     (pieces, waits)
 }
 
-fn run(standin: &StandIn, request: &EwsMailRequest) -> EwsMailResult {
+pub(crate) fn run(standin: &StandIn, request: &EwsMailRequest) -> EwsMailResult {
     let (pieces, _) = run_with(standin, request);
     let mut all = EwsMailResult::default();
     for piece in pieces {
@@ -56,10 +56,10 @@ fn run(standin: &StandIn, request: &EwsMailRequest) -> EwsMailResult {
 
 /// Loses the answer to the first request of an operation that is never repeated: it is done, and
 /// the program is told the answer went missing.
-struct Losing<'a> {
-    inner: &'a StandIn,
-    operation: &'static str,
-    lost: Cell<u32>,
+pub(crate) struct Losing<'a> {
+    pub(crate) inner: &'a StandIn,
+    pub(crate) operation: &'static str,
+    pub(crate) lost: Cell<u32>,
 }
 
 impl HttpExchange for Losing<'_> {
@@ -355,6 +355,11 @@ fn a_busy_item_beside_items_that_were_done_is_its_own_and_the_rest_are_not_asked
     let reply = call("MoveItem", &moves.element(), busy("MoveItem") + &ok("MoveItem")).unwrap();
     let answers = moves.answers(&reply).unwrap();
     assert!(matches!(answers.as_slice(), [Err(ResponseCode::ServerBusy), Ok(_)]), "{answers:?}");
+    // Creates (a message made on the other server): made, busy. The busy one is its own: the whole
+    // request is not asked again, or the one made would be made twice.
+    let create = crate::soap::Element::new("m:CreateItem").child(crate::soap::Element::new("m:Items"));
+    assert!(call("CreateItem", &create, ok("CreateItem") + &busy("CreateItem")).is_ok(), "a busy create beside one that was made is its own");
+    assert!(matches!(call("CreateItem", &create, busy("CreateItem") + &busy("CreateItem")), Err(Error::Busy { .. })));
     // Nothing done beside it, or only refusals: the whole request is busy.
     for messages in
         [busy("DeleteItem") + &busy("DeleteItem") + &busy("DeleteItem"), denied("DeleteItem") + &busy("DeleteItem") + &denied("DeleteItem")]

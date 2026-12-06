@@ -267,6 +267,35 @@ fn a_rename_meanwhile_keeps_a_waiting_copy_into_another_account() {
     }
 }
 
+/// A Microsoft account's mail that a rule moves into an Exchange server account's folder waits for
+/// the download, as a copy does: that move is made of the whole message. Into another Microsoft
+/// account it needn't (the mail comes down as it is moved), nor into one of its own folders.
+#[test]
+fn a_move_from_a_microsoft_account_waits_only_when_it_goes_into_an_exchange_account() {
+    for (into, waits) in [(AccountKind::Exchange, true), (AccountKind::Microsoft, false)] {
+        let (mut mb, inbox, _) = mailbox(vec![]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Microsoft;
+        let b = mb.add_account(Account { email: "bea@example.org".into(), kind: into, ..Default::default() });
+        let theirs = mb.add_folder(b, None, "From Ada").unwrap();
+        let rule = Rule {
+            id: 1,
+            enabled: true,
+            account: a,
+            conditions: vec![Condition::SubjectContains(words("report"))],
+            actions: vec![Action::MoveTo(theirs)],
+            ..Default::default()
+        };
+        mb.rules.push(rule);
+        let m = listed(&mut mb, inbox);
+        mb.apply_rules(m, &clock());
+        assert_eq!(mb.message(m).unwrap().rules_waiting.is_some(), waits, "into {into:?}: waits for the download");
+        if waits {
+            assert_eq!(mb.message(m).unwrap().folder, inbox, "not moved before it is here whole");
+        }
+    }
+}
+
 /// A message downloaded before whose server has another version of it says so in the file until
 /// that version is here ([`Message::stale`]); a file from before has none.
 #[test]

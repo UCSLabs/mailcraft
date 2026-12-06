@@ -64,7 +64,12 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
             Ok(None) => log::warn!("message {} waits to go to another mailbox: the bytes it came as can't be read here, and are asked for", m.id),
             Ok(Some(m)) => {
                 spent = spent.saturating_add(size);
-                out.push(PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now)));
+                let mut up = PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now));
+                // An Exchange server account is given the message as it is, not its fields.
+                if mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
+                    up.whole = Some(Box::new(m.as_ref().clone()));
+                }
+                out.push(up);
             }
             Err(e) => log::warn!("message {} waits to go to another mailbox: {e}", m.id),
         }
@@ -146,7 +151,7 @@ pub(crate) fn safe_here(s: &Session, m: &Message, saved: bool, read: bool) -> bo
         let _ = s.held_for_original(m);
         false
     };
-    if s.mailbox.is_graph(m.account) {
+    if s.mailbox.keeps_changes_for_server(m.account) {
         m.server.as_ref().is_some_and(|server| !server.gone && !server.id.is_empty()) && released()
     } else if s.mailbox.puts_on_server(m.account) {
         m.uid != 0 && released()
@@ -277,7 +282,7 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
         m.moving_out.as_ref().is_some_and(|out| !out.left && !out.id.is_empty() && !going.contains(&out.account)) || moving.contains(&m.id)
     };
     // Safe only on a server, which keeps the copy: one on this computer goes with its account.
-    let kept = |m: &Message| mb.is_graph(m.account) || mb.puts_on_server(m.account);
+    let kept = |m: &Message| mb.puts_on_server(m.account);
     let waiting: Vec<(Id, bool)> = mb
         .messages
         .values()
@@ -308,7 +313,7 @@ pub(crate) fn put_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
 
 fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
     let Some(m) = mb.message(id) else { return };
-    let out = m.moving_out.clone().filter(|out| mb.is_graph(out.account) && !out.id.is_empty() && !out.left);
+    let out = m.moving_out.clone().filter(|out| mb.keeps_changes_for_server(out.account) && !out.id.is_empty() && !out.left);
     match out {
         Some(out) => {
             let folder = mb.folder_by_server(out.account, &out.folder).or_else(|| mb.folder_of_kind(out.account, FolderKind::Inbox));

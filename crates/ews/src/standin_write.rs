@@ -49,6 +49,39 @@ fn item_id_xml(item: &Item) -> String {
     format!("<t:ItemId Id=\"{}\" ChangeKey=\"{}\"/>", escape(&item.id), escape(&item.change_key))
 }
 
+/// A message as the service makes one, before what the request says is put on it.
+fn blank_item(draft: bool) -> Item {
+    Item {
+        id: String::new(),
+        change_key: String::new(),
+        folder: String::new(),
+        subject: String::new(),
+        from: ("Ada".into(), "ada@example.org".into()),
+        to: Vec::new(),
+        cc: Vec::new(),
+        reply_to: Vec::new(),
+        read_receipt: false,
+        received: "2026-10-14T16:00:00Z".into(),
+        sent: "2026-10-14T16:00:00Z".into(),
+        read: true,
+        flagged: false,
+        draft,
+        attachments: false,
+        categories: Vec::new(),
+        importance: "Normal".into(),
+        message_id: String::new(),
+        preview: String::new(),
+        bcc: Vec::new(),
+        body: (false, String::new()),
+        flag: "NotFlagged".into(),
+        marker: String::new(),
+        files: Vec::new(),
+        mime: Vec::new(),
+        conversation: String::new(),
+        element: "Message".into(),
+    }
+}
+
 fn people_of(node: &Node) -> Vec<(String, String)> {
     node.children.iter().map(|m| (m.text_of("Name").trim().to_owned(), m.text_of("EmailAddress").trim().to_owned())).collect()
 }
@@ -384,6 +417,10 @@ impl State {
         let parts = Check::children(operation, MESSAGES, &["SavedItemFolderId", "Items"])?;
         let items = Check::required(operation, parts.get(1).copied().flatten(), "Items")?;
         Check::is(items, MESSAGES, "Items", &[])?;
+        // Several messages made from their MIME at once, as received mail (flags and times given).
+        if disposition == "SaveOnly" && !items.children.is_empty() && items.children.iter().all(|m| m.child_in(TYPES, "MimeContent").is_some()) {
+            return self.create_placed(parts.first().copied().flatten(), items);
+        }
         let [message] = items.children.as_slice() else { return Err(invalid("Items holds one message here")) };
         Check::is(message, TYPES, "Message", &[])?;
         let saved_in = match parts.first().copied().flatten() {
@@ -394,35 +431,7 @@ impl State {
         if sending && saved_in.as_ref().is_none_or(|f| f.distinguished != "sentitems") && disposition == "SendAndSaveCopy" {
             return no("CreateItem", "ErrorFolderNotFound");
         }
-        let mut item = Item {
-            id: String::new(),
-            change_key: String::new(),
-            folder: String::new(),
-            subject: String::new(),
-            from: ("Ada".into(), "ada@example.org".into()),
-            to: Vec::new(),
-            cc: Vec::new(),
-            reply_to: Vec::new(),
-            read_receipt: false,
-            received: "2026-10-14T16:00:00Z".into(),
-            sent: "2026-10-14T16:00:00Z".into(),
-            read: true,
-            flagged: false,
-            draft: !sending,
-            attachments: false,
-            categories: Vec::new(),
-            importance: "Normal".into(),
-            message_id: String::new(),
-            preview: String::new(),
-            bcc: Vec::new(),
-            body: (false, String::new()),
-            flag: "NotFlagged".into(),
-            marker: String::new(),
-            files: Vec::new(),
-            mime: Vec::new(),
-            conversation: String::new(),
-            element: "Message".into(),
-        };
+        let mut item = blank_item(!sending);
         if let Some(mime) = message.child_in(TYPES, "MimeContent") {
             let bytes = crate::b64::decode(&mime.text, 64 << 20).ok_or_else(|| invalid("MimeContent is Base64"))?;
             let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -507,6 +516,55 @@ impl State {
         yes("CreateItem", &inner)
     }
 
+    /// `CreateItem` of messages made from their MIME into a folder: a message that was received,
+    /// not a draft, with the flags (`0x0E07`), the times (`0x0E06`, `0x0039`) and the marker its
+    /// request gives. One answer for each.
+    fn create_placed(&mut self, holder: Option<&Node>, items: &Node) -> Answer {
+        let folder = match holder {
+            Some(holder) => self.folder_of(holder)?,
+            None => None,
+        };
+        let Some(folder) = folder else { return no("CreateItem", "ErrorFolderNotFound") };
+        let mut messages = String::new();
+        for message in &items.children {
+            Check::is(message, TYPES, "Message", &[])?;
+            let mime = message.child_in(TYPES, "MimeContent").ok_or_else(|| invalid("a message made from MIME has its MimeContent"))?;
+            let bytes = crate::b64::decode(&mime.text, 64 << 20).ok_or_else(|| invalid("MimeContent is Base64"))?;
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let header = |name: &str| {
+                text.lines()
+                    .find_map(|l| l.split_once(':').filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_owned()))
+                    .unwrap_or_default()
+            };
+            let mut item = blank_item(true);
+            (item.subject, item.message_id, item.mime) = (header("Subject"), header("Message-ID"), bytes);
+            for property in message.children.iter().filter(|c| c.is(TYPES, "ExtendedProperty")) {
+                let uri = property.child_in(TYPES, "ExtendedFieldURI").ok_or_else(|| invalid("an ExtendedProperty names its property"))?;
+                let value = property.text_of("Value").trim().to_owned();
+                match (uri.attribute("PropertyTag"), uri.attribute("PropertyName")) {
+                    // (The flags of a message: the read bit, and none of "unsent", which makes it a received message.)
+                    (Some("0x0E07"), _) => {
+                        item.read = value == "1";
+                        item.draft = false;
+                    }
+                    (Some("0x0E06"), _) => item.received = value,
+                    (Some("0x0039"), _) => item.sent = value,
+                    (_, Some("MailCraftMarker")) => item.marker = value,
+                    _ => return Err(invalid("this stand-in knows the flags, the two times and the marker")),
+                }
+            }
+            item.id = self.next_id("item");
+            item.folder = folder.id.clone();
+            self.rev = self.rev.saturating_add(1);
+            item.change_key = format!("CQAAABYAAAA{}", self.rev);
+            let xml = item_id_xml(&item);
+            self.item_log.push(ItemLog { rev: self.rev, folder: folder.id.clone(), id: item.id.clone(), kind: ItemChange::Create });
+            self.items.push(item);
+            messages.push_str(&ok_message("CreateItem", &format!("<m:Items><t:Message>{xml}</t:Message></m:Items>")));
+        }
+        Ok((200, "NoError".into(), response("CreateItem", &messages)))
+    }
+
     fn find_item(&self, operation: &Node) -> Answer {
         Check::is(operation, MESSAGES, "FindItem", &["Traversal"])?;
         if !["Shallow", "SoftDeleted", "Associated"].contains(&Check::attribute(operation, "Traversal")?) {
@@ -515,21 +573,40 @@ impl State {
         let parts = Check::children(operation, MESSAGES, &["ItemShape", "IndexedPageItemView", "Restriction", "SortOrder", "ParentFolderIds"])?;
         Check::required(operation, parts.first().copied().flatten(), "ItemShape")?;
         let restriction = Check::required(operation, parts.get(2).copied().flatten(), "Restriction")?;
-        let equal = restriction.child_in(TYPES, "IsEqualTo").ok_or_else(|| invalid("this stand-in restricts by IsEqualTo"))?;
-        let value = equal
-            .child_in(TYPES, "FieldURIOrConstant")
-            .and_then(|c| c.child_in(TYPES, "Constant"))
-            .and_then(|c| c.attribute("Value"))
-            .ok_or_else(|| invalid("IsEqualTo needs a Constant"))?
-            .to_owned();
+        // One IsEqualTo, or an Or of several: the values a marker may have.
+        let value_of = |equal: &Node| -> Result<String, Refusal> {
+            Ok(equal
+                .child_in(TYPES, "FieldURIOrConstant")
+                .and_then(|c| c.child_in(TYPES, "Constant"))
+                .and_then(|c| c.attribute("Value"))
+                .ok_or_else(|| invalid("IsEqualTo needs a Constant"))?
+                .to_owned())
+        };
+        let values: Vec<String> = match restriction.child_in(TYPES, "Or") {
+            Some(or) => or.children.iter().map(&value_of).collect::<Result<_, _>>()?,
+            None => vec![value_of(
+                restriction.child_in(TYPES, "IsEqualTo").ok_or_else(|| invalid("this stand-in restricts by IsEqualTo, or an Or of them"))?,
+            )?],
+        };
         let parents = Check::required(operation, parts.get(4).copied().flatten(), "ParentFolderIds")?;
         let newest_first = parts.get(3).copied().flatten().is_some();
         let Some(folder) = self.folder_of(parents)? else { return no("FindItem", "ErrorFolderNotFound") };
-        let mut matching: Vec<_> = self.items.iter().filter(|i| i.folder == folder.id && !value.is_empty() && i.marker == value).collect();
+        let mut matching: Vec<_> =
+            self.items.iter().filter(|i| i.folder == folder.id && !i.marker.is_empty() && values.contains(&i.marker)).collect();
         if newest_first {
             matching.reverse();
         }
-        let found: String = matching.into_iter().map(|i| format!("<t:Message>{}</t:Message>", item_id_xml(i))).collect();
+        // (The marker comes with each item, as the request's AdditionalProperties ask.)
+        let found: String = matching
+            .into_iter()
+            .map(|i| {
+                format!(
+                    "<t:Message>{}<t:ExtendedProperty><t:ExtendedFieldURI DistinguishedPropertySetId=\"PublicStrings\" PropertyName=\"MailCraftMarker\" PropertyType=\"String\"/><t:Value>{}</t:Value></t:ExtendedProperty></t:Message>",
+                    item_id_xml(i),
+                    escape(&i.marker)
+                )
+            })
+            .collect();
         yes("FindItem", &format!("<m:RootFolder TotalItemsInView=\"1\" IncludesLastItemInRange=\"true\"><t:Items>{found}</t:Items></m:RootFolder>"))
     }
 
