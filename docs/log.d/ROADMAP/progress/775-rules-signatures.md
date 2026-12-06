@@ -1,0 +1,1 @@
+| 2026-11-30 | #775: three more checks on `AccountRow` (`crates/model/src/accounts.rs`): `can_have_rules` (not a shared mailbox, nor an account a newer MailCraft added), `can_have_signatures` and `can_change_settings` (not an account a newer MailCraft added); new code only, nothing calls them yet |

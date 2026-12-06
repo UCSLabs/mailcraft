@@ -80,16 +80,13 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
 /// account's once its server has listed an address book (one that keeps none has nowhere to put
 /// a contact).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
-    mailbox.account(account).is_some_and(|a| kept(mailbox, a))
+    mailbox.account_row(account).is_some_and(|a| a.can_sync_contacts())
 }
 
-fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts() || (a.kind == mailcraft_model::AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == a.id))
-}
-
-/// The Exchange server accounts whose organisation's address list can be searched (#1262).
+/// The Exchange server accounts whose organisation's address list can be searched (#1262), down
+/// the folder pane: an online archive too, after its account, as the pane shows it.
 pub fn address_lists(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.accounts.iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
+    mailbox.pane_order().into_iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
 }
 
 /// The account whose address list People shows in place of the contacts, while it has one.
@@ -116,9 +113,9 @@ fn address_book(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"account": account}))
 }
 
-/// The accounts whose contacts are read from their servers.
+/// The accounts whose contacts are read from their servers, down the folder pane.
 pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.accounts.iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
+    mailbox.account_rows().into_iter().filter(|a| a.can_sync_contacts()).map(|a| a.id).collect()
 }
 
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account
