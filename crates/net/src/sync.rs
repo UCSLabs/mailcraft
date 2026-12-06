@@ -978,12 +978,24 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if let Some(said) = left_out(&plan, dropped > 0) {
         run.out.problem(said);
     }
+    // The folders here that wait for a mailbox the list has (made by a run whose answer was
+    // never kept, #2036), handed over in the list's piece and taken in before the list, so that
+    // the list doesn't give that mailbox a new folder of its own. One the server says is for a
+    // standard folder's job is the list's to give, unless it holds the waiting folder's own mail.
+    // Another that two waiting folders would be made as is the first's whose mail it holds, or
+    // else the first's. When the connection goes while either is looked for, neither the list
+    // nor any of them is handed over: the next run decides.
+    let standard = plan.iter().filter(|(mailbox, kind)| kinds::designated(mailbox, *kind)).map(|(mailbox, _)| kinds::remote_name(mailbox)).collect();
+    let made = match crate::push::already_made(&mut imap, request, &mailboxes, personal.as_ref(), standard) {
+        Ok(made) => made,
+        Err((name, e)) => {
+            let alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&name)), &e);
+            run.out.unfiled.extend(owed);
+            return alive.then_some(imap);
+        }
+    };
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others);
-    // And, in the same piece, the folders here that wait for a mailbox it lists (made by a run
-    // whose answer was never kept, #2036): taken in before the list, so that the list doesn't
-    // give that mailbox a new folder of its own.
-    let made = crate::push::already_made(request, &mailboxes, personal.as_ref());
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
