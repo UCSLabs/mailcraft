@@ -609,6 +609,10 @@ fn a_long_category_exception_is_refused_not_cut() {
     let categorize = |name: &str| json!({"name": "Tag", "account": account, "conditions": [{"type": "subjectContains", "value": "report"}], "actions": [{"type": "categorize", "value": name}]});
     assert!(s.run("rules.add", &categorize(&long)).is_err());
     assert!(s.run("rules.add", &categorize(&"y".repeat(120))).is_ok());
+    // A control character counts as the space the list keeps it as (#454): two tabs inside make
+    // 122, refused; five before, which go with the trimming, leave 120, taken.
+    assert!(s.run("rules.add", &categorize(&format!("{}\t\t{}", "a".repeat(60), "b".repeat(60)))).is_err());
+    assert!(s.run("rules.add", &categorize(&format!("{}{}", "\u{7}".repeat(5), "z".repeat(120)))).is_ok());
 }
 
 /// A rule deletes Ann's mail, except if its header holds "multipart/signed" (her signed

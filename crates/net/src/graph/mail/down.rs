@@ -595,10 +595,10 @@ fn capped(value: &Value, name: &str, most: usize) -> String {
     text(value, name).chars().filter(|c| !c.is_control() || *c == ' ').take(most).collect()
 }
 
-fn address_of(value: &Value) -> Option<Address> {
+pub(super) fn address_of(value: &Value) -> Option<Address> {
     let at = value.get("emailAddress")?;
     let email = capped(at, "address", 320);
-    let name = capped(at, "name", 256);
+    let name = mailcraft_names::incoming(text(at, "name"), 256).unwrap_or_default();
     (!email.is_empty() || !name.is_empty()).then_some(Address { name, email })
 }
 

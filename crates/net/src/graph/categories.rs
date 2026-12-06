@@ -79,7 +79,9 @@ pub(super) fn push_categories_at(base: &str, token: &str, upload: &CategoriesUpl
     let read = graph.list(Doing::Categories, graph.url(MASTER_CATEGORIES), &[], MAX_REMOTE_CATEGORIES, &mut |entry: &Value| {
         // (Its name as a read keeps it, which is the name a change here has for it.)
         let (id, name) = (text(entry, "id"), mailcraft_model::remote::category_name(text(entry, "displayName")));
-        if valid_id(id) && !name.is_empty() {
+        if let Some(name) = name
+            && valid_id(id)
+        {
             there.push(There { id: id.to_string(), name, color: category_color(text(entry, "color")) });
         }
     });

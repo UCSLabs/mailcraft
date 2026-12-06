@@ -302,6 +302,46 @@ fn graphs_first_complete_listing_finds_the_folders_by_path() {
 }
 
 #[test]
+fn folders_one_name_once_cleaned_are_neither_taken_for_the_other() {
+    // IMAP listed `Reports ` and `Reports`, kept here as `Reports` and `Reports (2)` in the order
+    // it listed them: which is which on the server can't be told, so neither takes a server
+    // folder, its favourite mark with it, whichever Graph lists first (#454). One alone is found
+    // by its name, cleaned or not.
+    for spaced_first in [false, true] {
+        let (mut s, ids) = mailbox();
+        let dir = scratch(&format!("alike-{spaced_first}"));
+        s.path = Some(dir.join("mailbox.mailcraft"));
+        let mut imap = |name: &str, remote: &str| {
+            let id = s.mailbox.add_folder(ids.account, None, name).unwrap();
+            s.mailbox.folder_mut(id).unwrap().remote = remote.into();
+            id
+        };
+        let (reports, numbered, team) = (imap("Reports", "Reports "), imap("Reports (2)", "Reports"), imap("Team Projects", "Team  Projects"));
+        s.mailbox.folder_mut(reports).unwrap().favorite = true;
+        answer(&mut s, ids.account, "switch").unwrap();
+        let cleaned = |id: &str, name: &str| GraphFolder { name_cleaned: true, ..graph_folder(id, "", name, FolderKind::Custom) };
+        let mut server = vec![
+            graph_folder("in", "", "Inbox", FolderKind::Inbox),
+            graph_folder("dr", "", "Drafts", FolderKind::Drafts),
+            graph_folder("rp", "", "Reports", FolderKind::Custom),
+            cleaned("rs", "Reports"),
+            cleaned("tp", "Team Projects"),
+        ];
+        if spaced_first {
+            server.swap(2, 3);
+        }
+        listed(&mut s, ids.account, server, true);
+        assert!(s.mailbox.folder(reports).is_none() && s.mailbox.folder(numbered).is_none(), "spaced first: {spaced_first}");
+        for id in ["rp", "rs"] {
+            let found = s.mailbox.folder_by_server(ids.account, id).and_then(|f| s.mailbox.folder(f));
+            assert!(found.is_some_and(|f| !f.favorite), "{id}, spaced first: {spaced_first}");
+        }
+        assert_eq!(s.mailbox.folder_by_server(ids.account, "tp"), Some(team));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
 fn an_unlisted_folder_that_holds_mail_is_kept() {
     let (mut s, ids) = mailbox();
     let dir = scratch("unlisted");

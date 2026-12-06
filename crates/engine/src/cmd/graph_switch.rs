@@ -25,7 +25,8 @@
 //!    complete listing matches it by path (a special folder by its kind, any other by its name
 //!    under the folder it is in, as `graph_mail::adopt` does), so its favourite mark and the
 //!    rules that file into it stay. It is never made on the server; one that the listing doesn't
-//!    have goes ([`sweep_unlisted`]).
+//!    have goes ([`sweep_unlisted`]), and so does one whose name, cleaned, is more than one
+//!    folder's in its place, on the server or here (#454): which one it was can't be told.
 
 use std::collections::HashSet;
 
