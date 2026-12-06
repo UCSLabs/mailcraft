@@ -49,6 +49,9 @@ pub enum FolderOwner {
     Mailbox(String),
     /// A folder a person shared with the account's owner, by that person's address.
     Person(String),
+    /// A folder of the organisation's public folders (#1263), read with the account's sign-in
+    /// and never written here.
+    Public,
 }
 
 impl FolderOwner {
@@ -59,7 +62,7 @@ impl FolderOwner {
     /// The address of the mailbox the folder is in; `None` for the account's own.
     pub fn address(&self) -> Option<&str> {
         match self {
-            FolderOwner::Own => None,
+            FolderOwner::Own | FolderOwner::Public => None,
             FolderOwner::Mailbox(a) | FolderOwner::Person(a) => Some(a),
         }
     }
@@ -71,12 +74,13 @@ impl FolderOwner {
             FolderOwner::Own => Some(FolderOwner::Own),
             FolderOwner::Mailbox(a) => clean(a).map(FolderOwner::Mailbox),
             FolderOwner::Person(a) => clean(a).map(FolderOwner::Person),
+            FolderOwner::Public => Some(FolderOwner::Public),
         }
     }
 }
 
 /// A contacts folder of an account: its own contacts (and their subfolders), a shared mailbox's,
-/// or one another person shared.
+/// one another person shared, or one of the organisation's public folders.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ContactFolder {
@@ -128,6 +132,11 @@ impl ContactFolder {
             self.name = MAIN_FOLDER_NAME.into();
         }
         self.owner = self.owner.tidied()?;
+        // (A public folder is read-only here, whatever a saved file says: a change queued for one
+        // would go to the server as a write.)
+        if self.owner == FolderOwner::Public {
+            self.writable = false;
+        }
         self.delta = delta(&self.delta);
         Some(self)
     }

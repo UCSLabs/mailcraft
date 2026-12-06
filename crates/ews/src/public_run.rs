@@ -1,0 +1,358 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The public folders of an Exchange server account's organisation (#1263): the calendars and
+//! address books in them, listed for the owner to pick from, and the ones picked, read.
+//!
+//! Both go with the owner's own sign-in to the account's own server, as the rest of a run does:
+//! the server answers only what the owner may see. Nothing is written: a public calendar or
+//! address book is read-only here, whatever the server would let the owner do.
+//!
+//! **The listing** walks the tree from `publicfoldersroot` one level at a time (`FindFolder`,
+//! `Shallow`: a server need not allow a deep search of the public folders), within caps on the
+//! folders looked at, the depth and the requests, and keeps the calendars and the address books
+//! with the names of the folders they lie in. It is made only when the owner asks for it.
+//!
+//! **A folder picked** is read as one of the account's own is: its events in the stretch asked
+//! for, or its contacts whole, beside the account's own, so that it is kept and removed with them.
+//!
+//! The requests carry no routing headers (`X-AnchorMailbox`, `X-PublicFolderMailbox`): an
+//! organisation's own Exchange Server sends a request on to the public folder mailbox that has
+//! the folder, and Exchange Online, which wants them, is never reached through Exchange Web
+//! Services with a password.
+
+use std::collections::VecDeque;
+
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{ContactsDownload, EventsDownload, RemoteCalendar};
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
+use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
+
+use crate::directory;
+use crate::directory_run::ContactsRoom;
+use crate::error::ResponseCode;
+use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
+use crate::http::HttpExchange;
+use crate::run::{Asked, Run};
+
+/// Most folders a listing looks at, how deep it goes, and how many requests it makes.
+const MAX_LOOKED_AT: usize = 2_000;
+const MAX_DEPTH: usize = 8;
+const MAX_REQUESTS: usize = 200;
+/// Folders asked for in one page.
+const PAGE: u32 = 200;
+/// What a calendar or an address book is called whose folder has no name.
+const UNNAMED: &str = "Public folder";
+/// The group public calendars are listed in.
+const GROUP: &str = mailcraft_model::PUBLIC_GROUP;
+/// How many pages of one folder's items are followed.
+const MAX_PAGES: usize = 200;
+
+/// What a folder of `class` is, when it is one a listing keeps.
+pub(crate) fn kind_of(class: &str) -> Option<PublicFolderKind> {
+    let class = class.trim();
+    let is = |base: &str| {
+        class.len() >= base.len()
+            && class.get(..base.len()).is_some_and(|start| start.eq_ignore_ascii_case(base))
+            && class.get(base.len()..).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    if is("IPF.Appointment") {
+        Some(PublicFolderKind::Calendar)
+    } else if is("IPF.Contact") {
+        Some(PublicFolderKind::Contacts)
+    } else {
+        None
+    }
+}
+
+/// A folder's name with the names of the folders it lies in: one line, capped. The name of the
+/// folder itself is what the owner picks by, so it is the last thing the cap takes away: two
+/// calendars in long-winded folders otherwise get the same cut-off label (#1365 review).
+pub(crate) fn path_name(path: &str, name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let cleaned = cleaned.trim();
+    let name = if cleaned.is_empty() { UNNAMED } else { cleaned };
+    if path.is_empty() {
+        return name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    }
+    let whole = format!("{path} / {name}");
+    if whole.chars().count() <= MAX_PUBLIC_NAME {
+        return whole;
+    }
+    let leaf: String = name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    let room = MAX_PUBLIC_NAME.saturating_sub(leaf.chars().count().saturating_add(3));
+    let head: String = path.chars().take(room).collect::<String>().trim_end().to_owned();
+    if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
+}
+
+impl<E: HttpExchange> Run<'_, E> {
+    /// The public folders' part of a directory run: the ones picked are read, then the listing is
+    /// made when it was asked for.
+    pub(crate) async fn public_folders(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+    ) -> Result<(), Asked> {
+        // (The picked books share the run's contact room with the account's own books.)
+        self.read_public(request, out, room).await?;
+        if request.browse_public {
+            out.public_browsed = true;
+            match self.list_public().await {
+                Ok((listing, cut)) => {
+                    out.public_partial = cut;
+                    out.public_listing = Some(listing);
+                }
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
+            }
+        }
+        Ok(())
+    }
+
+    /// The calendars and address books in the public folders, as far as the caps go, and whether
+    /// the caps cut the walk short with folders still unlooked at.
+    pub(crate) async fn list_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
+        let mut found: Vec<PublicFolder> = Vec::new();
+        let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
+        let (mut looked_at, mut requests, mut cut) = (0usize, 0usize, false);
+        while let Some((parent, path, depth)) = queue.pop_front() {
+            let mut offset = 0u32;
+            loop {
+                // (Before every one request, the paging of one folder included: a server of pages
+                // that list nothing to look at spends neither budget and would ask without end.)
+                if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
+                    // (Work is still queued or a page is still open: what comes next waits for a
+                    // later listing, and this one says so — an empty answer would otherwise read
+                    // as a public-folder tree with nothing in it (#1365 review).)
+                    return Ok((found, true));
+                }
+                requests = requests.saturating_add(1);
+                let find = match &parent {
+                    None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
+                    Some(id) => FindFolder::below(id, offset, PAGE),
+                };
+                let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
+                    Ok(page) => page,
+                    // (A folder below the top that the owner may not look into is passed over.)
+                    Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => break,
+                    Err(other) => return Err(other),
+                };
+                // (What the server listed, entries it wouldn't take included: that is what its
+                // offset moves by, and whether the page moved at all — the kept ones can be none
+                // of a page that went on.)
+                let moved = page.listed;
+                for folder in page.folders {
+                    if looked_at >= MAX_LOOKED_AT {
+                        // (The page held more entries than the budget took: what they were stays
+                        // unseen, so this listing says it is not the whole tree.)
+                        cut = true;
+                        break;
+                    }
+                    looked_at = looked_at.saturating_add(1);
+                    let name = path_name(&path, &folder.display_name);
+                    if let Some(kind) = kind_of(&folder.class)
+                        && !found.iter().any(|have| have.id == folder.id.as_str())
+                    {
+                        if found.len() < MAX_PUBLIC_LISTING {
+                            found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
+                        } else {
+                            // (A calendar or book the result cap won't take: the tree holds more
+                            // than the listing shows, and says so (#1365 review).)
+                            cut = true;
+                        }
+                    }
+                    // (A server that doesn't say how many folders lie in one is asked.)
+                    let has_more = folder.child_folder_count.is_none_or(|count| count > 0);
+                    if has_more {
+                        if depth.saturating_add(1) >= MAX_DEPTH {
+                            // (Children the depth cap won't let the walk reach: an empty listing
+                            // would otherwise read as a tree with nothing in it (#1365 review).)
+                            cut = true;
+                        } else if looked_at < MAX_LOOKED_AT {
+                            queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
+                        } else {
+                            // (Its children wait for a later listing even when this folder was the
+                            // last in the queue — the walk was cut, whatever follows it here.)
+                            cut = true;
+                        }
+                    }
+                }
+                if page.last || moved == 0 {
+                    break;
+                }
+                if looked_at >= MAX_LOOKED_AT {
+                    // (The folder's pages go on and the budget won't have them.)
+                    cut = true;
+                    break;
+                }
+                offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+            }
+        }
+        Ok((found, cut))
+    }
+
+    /// The public calendars and address books the owner picked, beside the account's own: one
+    /// whose own list couldn't be read this time waits for the next run, as there is no list to
+    /// keep it in.
+    async fn read_public(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
+        // (How many picked books still wait for their contacts: each gets a share of the run's
+        // contact room, so a large one can't leave the later picks empty (#1270 review).)
+        let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
+        for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
+            let Some(id) = FolderId::new(&picked.id) else { continue };
+            let name = path_name("", &picked.name);
+            let folder = FolderInfo {
+                id,
+                change_key: None,
+                display_name: name.clone(),
+                total_count: None,
+                unread_count: None,
+                child_folder_count: None,
+                class: String::new(),
+                rights: Rights::Read,
+            };
+            match picked.kind {
+                PublicFolderKind::Calendar => {
+                    let Some(list) = out.calendars.as_mut() else { continue };
+                    // (One account's calendar list is capped; a public calendar past the last
+                    // place in it waits for the next run. The list then says it isn't whole, so
+                    // the one left out isn't taken for one the server removed — and its events,
+                    // which would come without a calendar to keep them read-only, aren't asked
+                    // for at all.)
+                    if list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
+                        list.complete = false;
+                        // (The owner picked it and sees nothing without this: the skip is said,
+                        // as a failed read is (#1365 review).)
+                        out.errors.push(
+                            "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
+                        );
+                        continue;
+                    }
+                    list.calendars.push(RemoteCalendar {
+                        id: picked.id.clone(),
+                        name,
+                        group: GROUP.to_owned(),
+                        rights: Rights::Read,
+                        ..Default::default()
+                    });
+                    // (A stretch of their own, around today: `public_from..public_to`.)
+                    let (from, to) = if request.public_to > request.public_from && request.public_from > 0 {
+                        (request.public_from, request.public_to)
+                    } else {
+                        (request.from, request.to)
+                    };
+                    let from = from.max(1);
+                    let to = to.max(from.saturating_add(1));
+                    // (The series expected in the stretch, as the account's own calendars are read:
+                    // a series the listing no longer holds is then asked about by id and, gone on
+                    // the server, taken away here — a complete window alone would keep its
+                    // occurrences turning up.)
+                    let known: &[String] =
+                        request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
+                    match self.read_events(&folder, &picked.id, from, to, true, known).await {
+                        Ok(download) => out.events.push(EventsDownload {
+                            account: request.account,
+                            email: request.email.clone(),
+                            group: GROUP.to_owned(),
+                            ..download
+                        }),
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        // (Its events stay as they were: there is no download to say otherwise.)
+                        Err(_) => out
+                            .errors
+                            .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned()),
+                    }
+                }
+                PublicFolderKind::Contacts => {
+                    if !request.contacts {
+                        continue;
+                    }
+                    // (One account's lists of folders are capped; a public book past the last
+                    // place in them waits for the next run, as the account's own would.)
+                    if out.contacts.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
+                        continue;
+                    }
+                    // (Even when its contacts can't be read, the book itself is told: the
+                    // folder keeps its name, and an empty list that isn't complete takes
+                    // nothing away.)
+                    let left = books_left;
+                    books_left = books_left.saturating_sub(1);
+                    let (contacts, complete) = match self.read_public_contacts(&folder, room, left).await {
+                        Ok(read) => read,
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        Err(_) => {
+                            out.errors.push(
+                                "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
+                            );
+                            (Vec::new(), false)
+                        }
+                    };
+                    out.contacts.push(ContactsDownload {
+                        account: request.account,
+                        email: request.email.clone(),
+                        complete,
+                        contacts,
+                        folder: Some(RemoteContactFolder {
+                            id: picked.id.clone(),
+                            name,
+                            owner: FolderOwner::Public,
+                            writable: false,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The contacts of one public address book, and whether they are all of them: the ids are
+    /// listed as the account's own are, and each comes whole with [`directory::GetContactItems`].
+    async fn read_public_contacts(
+        &mut self,
+        folder: &FolderInfo,
+        room: &mut ContactsRoom,
+        books_left: usize,
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
+        // (This book's share of what the run may still keep: contacts beyond it wait for a
+        // later run, and the book says it isn't whole (#1270 review).)
+        let (cap_contacts, cap_bytes) = room.share(books_left);
+        let mut ids: Vec<(String, String)> = Vec::new();
+        let mut listed = false;
+        // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
+        // book isn't whole and none of its contacts may be taken for gone.)
+        let mut short = false;
+        let mut offset = 0u32;
+        for _ in 0..MAX_PAGES {
+            if room.spent() {
+                // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
+                break;
+            }
+            let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
+            let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            let moved = page.listed;
+            short |= page.contacts > page.ids.len();
+            // (A list longer than one book read keeps is not retained to its end: what doesn't fit
+            // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
+            for id in page.ids {
+                if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
+                    ids.push(id);
+                } else {
+                    short = true;
+                }
+            }
+            if page.last || moved == 0 {
+                listed = page.last;
+                break;
+            }
+            offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+        }
+        let (contacts, whole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        Ok((contacts, listed && whole && !short))
+    }
+}
+
+#[cfg(test)]
+#[path = "public_run_tests.rs"]
+mod tests;

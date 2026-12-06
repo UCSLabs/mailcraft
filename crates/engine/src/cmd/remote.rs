@@ -2759,7 +2759,7 @@ fn deleted(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Time
 /// The calendar in the mailbox that follows the server's calendar `remote` of `account`
 /// (`remote` empty: the account's main one), made when there is none yet. With the id: whether
 /// it was made just now.
-fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str) -> Result<(Id, bool), CmdError> {
+fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -> Result<(Id, bool), CmdError> {
     if let Some(calendar) = mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote) {
         return Ok((calendar.id, false));
     }
@@ -2776,7 +2776,10 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str) -> Result<(Id,
     let color = super::calendar::next_color(mailbox);
     let id = mailbox.alloc_id();
     let origin = Origin { account, id: remote.to_string(), ..Default::default() };
-    mailbox.calendars.push(Calendar { id, name, color, visible: true, origin, ..Default::default() });
+    // (A calendar of the public group is read-only from its first moment, whatever download made
+    // it: the default would let local edits queue against a folder that never takes them.)
+    let rights = if group == mailcraft_model::PUBLIC_GROUP { mailcraft_model::Rights::Read } else { Default::default() };
+    mailbox.calendars.push(Calendar { id, name, color, visible: true, group: group.to_owned(), rights, origin, ..Default::default() });
     Ok((id, true))
 }
 
@@ -3134,7 +3137,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     if remote_calendar.len() > MAX_KEY || remote_calendar.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(bad("`calendar` isn't what a server calls a calendar"));
     }
-    let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar)?;
+    let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
     // that; one whose events can be listed again is at least read.
