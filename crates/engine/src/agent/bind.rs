@@ -159,6 +159,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sync.waitBeforeSending"
         | "ui.downloadPicturesAutomatically"
         | "ui.downloadPicturesFromContacts"
+        | "ui.keepPictures"
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"

@@ -56,3 +56,67 @@ fn a_compact_pane_gives_the_address_its_own_line() {
     assert!((wide.width() - narrow.width()).abs() < 1.0, "{wide:?} → {narrow:?}");
     assert!(address.min.y >= narrow.max.y - 0.5, "{narrow:?} and {address:?}");
 }
+
+#[test]
+fn reading_actions_keep_their_labels_on_narrow_and_wide_panes() {
+    use egui_kittest::kittest::Queryable as _;
+    for width in [960.0, 1600.0] {
+        let message = super::tests::web_message(0, "sender@example.org", "A readable subject", &[]);
+        let (app, ids) = super::tests::app_with(vec![message]);
+        let mut h = super::tests::window(app, (width, 800.0));
+        super::tests::select(&mut h, ids[0]);
+        h.run_steps(3);
+        let react = h.state().hit.rect("react", ids[0]).expect("the reading pane is visible");
+        let actions: Vec<_> = super::ACTIONS
+            .iter()
+            .map(|(_, label, _)| {
+                h.get_all_by_role_and_label(egui::accesskit::Role::Button, tl!(label))
+                    .map(|node| node.rect())
+                    .min_by(|a, b| (a.center().y - react.center().y).abs().total_cmp(&(b.center().y - react.center().y).abs()))
+                    .expect("labeled message action")
+            })
+            .collect();
+        for (index, rect) in actions.iter().enumerate() {
+            assert!(rect.right() <= width && rect.width() > 30.0);
+            assert!(!rect.intersects(react));
+            assert!(actions[index + 1..].iter().all(|other| !rect.intersects(*other)));
+        }
+    }
+}
+
+#[test]
+fn reading_actions_share_a_short_subject_row_and_follow_a_long_subject() {
+    use egui_kittest::kittest::Queryable as _;
+    for dark in [false, true] {
+        for (width, subject, below) in [
+            (1600.0, "Short subject", false),
+            (960.0, "A longer subject that requires room above the labeled reply and forwarding actions", true),
+            (1600.0, &"Long subject ".repeat(44), true),
+        ] {
+            let message = super::tests::web_message(0, "sender@example.org", subject, &[]);
+            let (mut app, ids) = super::tests::app_with(vec![message]);
+            app.execute("ui.theme", serde_json::json!({"value": if dark { "dark" } else { "light" }})).unwrap();
+            let mut h = super::tests::window(app, (width, 800.0));
+            super::tests::select(&mut h, ids[0]);
+            h.run_steps(3);
+            let subject_rect = h.get_by_label(subject).rect();
+            let action = h.state().hit.rect("react", ids[0]).unwrap();
+            let mut controls = vec![action];
+            controls.extend(super::ACTIONS.iter().map(|(_, label, _)| {
+                h.get_all_by_role_and_label(egui::accesskit::Role::Button, tl!(label))
+                    .map(|node| node.rect())
+                    .min_by(|a, b| (a.center().y - action.center().y).abs().total_cmp(&(b.center().y - action.center().y).abs()))
+                    .expect("a labeled reading action")
+            }));
+            for (index, rect) in controls.iter().enumerate() {
+                assert!(rect.left() >= subject_rect.left() && rect.right() <= width, "{width}: {rect:?}");
+                assert!(controls[index + 1..].iter().all(|other| !rect.shrink(0.5).intersects(other.shrink(0.5))));
+            }
+            if below {
+                assert!(action.top() >= subject_rect.bottom(), "{subject_rect:?} {action:?}");
+            } else {
+                assert!(action.center().y >= subject_rect.top() && action.center().y <= subject_rect.bottom(), "{subject_rect:?} {action:?}");
+            }
+        }
+    }
+}

@@ -1499,6 +1499,18 @@ msgstr "როცა ფოსტაში შეხვედრის მოთ
 msgid "Agenda"
 msgstr "დღის წესრიგი"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "მარცხნივ გასწორება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "მარჯვნივ გასწორება"
+
 #. command label
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -3455,6 +3467,12 @@ msgstr "ასლი: {names}"
 msgid "Celebrate"
 msgstr "ზეიმი"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "ცენტრში გასწორება"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4743,8 +4761,8 @@ msgstr "საფოსტო ყუთი ვერ შეინახა: {err
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ ვერ გაიგზავნა: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}“ ვერ გაიგზავნა: {why}. წერილი გასაგზავნებში რჩება."
@@ -7829,7 +7847,7 @@ msgstr "პასუხები სხვა მისამართებზ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Header contains"
-msgstr "სათაური შეიცავს"
+msgstr "თავსართი შეიცავს"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs
@@ -9132,6 +9150,12 @@ msgid "Keep Both"
 msgstr "ორივეს შენარჩუნება"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9172,6 +9196,12 @@ msgstr "ანგარიშის დატოვება"
 #, fuzzy
 msgid "Keep data"
 msgstr "მონაცემების დატოვება"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -12919,6 +12949,12 @@ msgstr "ოქტომბერი"
 msgid "Off"
 msgstr "გამორთულია"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "გამორთულია: სურათები მხოლოდ მეხსიერებაში ინახება და შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მათმა სერვერმა შეიძლება მეტი გახსნა დაინახოს."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -16012,6 +16048,18 @@ msgstr "წერილის შენახვა როგორც…"
 #, fuzzy
 msgid "Save Message File As"
 msgstr "წერილის ფაილის შენახვა როგორც"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Save Picture As"
+msgstr "სურათის შენახვა როგორც"
+
+#. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Save Picture As…"
+msgstr "სურათის შენახვა როგორც…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -22433,6 +22481,12 @@ msgid "This phone"
 msgstr "ეს ტელეფონი"
 
 #. interface
+#: crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "This picture can't be copied"
+msgstr "ამ სურათის კოპირება შეუძლებელია"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
@@ -23897,6 +23951,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "გამორთვისას ვებიდან მიღებული სურათებიდან არაფერი იწერება ამ კომპიუტერის დისკზე. ისინი მეხსიერებაში ინახება მხოლოდ მანამ, სანამ MailCraft მუშაობს, და იშლება, როცა ფანჯარა იმალება ან სურათებს გაასუფთავებთ. შემდეგ სურათი შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მისმა სერვერმა შეიძლება მეტი გახსნა დაინახოს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -24845,6 +24905,12 @@ msgid "a picture in a message is at most {mb} MB"
 msgstr "წერილში სურათი მაქსიმუმ {mb} მბ-ია"
 
 #. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "a picture is at most {mb} MB"
+msgstr "სურათი მაქსიმუმ {mb} მბ შეიძლება იყოს"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -25457,7 +25523,7 @@ msgstr "ზედმეტად ბევრი ფაილია: დან�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "header contains {words}"
-msgstr "სათაური შეიცავს {words}"
+msgstr "თავსართი შეიცავს {words}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26072,13 +26138,13 @@ msgid "no message being written has the id {id}"
 msgstr "დასაწერ წერილებში id {id} არცერთს არ აქვს"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "არცერთი წერილი არ იწერება"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "წერილი id-ით {id} არ არსებობს"
@@ -26528,7 +26594,7 @@ msgid "select a conversation in conversation view first"
 msgstr "ჯერ მონიშნეთ მიმოწერა მიმოწერების ხედში"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "ჯერ მონიშნეთ წერილი"
@@ -26710,6 +26776,12 @@ msgstr "ეს ანგარიში ონლაინ არქივი �
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "ეს ღონისძიება არ მეორდება"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "that is not a PNG, JPEG, GIF or WebP picture"
+msgstr "ეს არ არის PNG, JPEG, GIF ან WebP სურათი"
 
 #. what a command says
 #: crates/mobile/src/message.rs
@@ -27352,6 +27424,12 @@ msgstr "წერილს შესანახი დანართები 
 #, fuzzy
 msgid "the message has no recipients"
 msgstr "წერილს მიმღებები არ ჰყავს"
+
+#. what a command says
+#: crates/engine/src/cmd/save_picture.rs
+#, fuzzy
+msgid "the message has no such picture"
+msgstr "შეტყობინებაში ასეთი სურათი არ არის"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
@@ -30826,6 +30904,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "გამორთულია: შეტყობინების ყოველ გახსნაზე მისი სურათები თავიდან იტვირთება და მათი სერვერი ყოველ გახსნას ხედავს."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "გამორთულ მდგომარეობაში ვებ-სურათი მეხსიერებაში ინახება მხოლოდ ჩვენების დროს და ამ კომპიუტერის დისკზე არაფერი იწერება. ამ დროს იგივე სურათი შეტყობინების ყოველ გახსნაზე თავიდან იტვირთება, ამიტომ მისი სერვერი ყოველ გახსნას გებულობს, არა მხოლოდ პირველს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

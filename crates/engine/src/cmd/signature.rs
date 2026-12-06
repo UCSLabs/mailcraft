@@ -141,7 +141,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The open signature with the text it has now (pictures it no longer holds let go).
-fn edited(e: &SignatureEdit) -> Result<Signature, CmdError> {
+pub(super) fn edited(e: &SignatureEdit) -> Result<Signature, CmdError> {
     let mut sig = e.signature.clone();
     sig.set_body(e.body.text().clone()).map_err(|err| fail(err.to_string()))?;
     Ok(sig)

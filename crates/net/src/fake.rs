@@ -442,6 +442,8 @@ pub(crate) struct SmtpWorld {
     /// With `auth` and `auth_optional`: take MAIL FROM, then refuse every recipient of a connection that hasn't
     /// signed in as a relay does ("Relay access denied").
     pub(crate) deny_relay: bool,
+    /// What to answer once a message is in, instead of taking it: a refusal of it (`550 …`, `451 …`).
+    pub(crate) after_data: String,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -1259,8 +1261,16 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             let _ = out.write_all(b"354 go ahead\r\n");
             let Some(data) = read_data(&mut reader) else { return };
             let delivery = Delivery { from: std::mem::take(&mut from), recipients: std::mem::take(&mut recipients), data };
-            shared.lock().unwrap().delivered.push(delivery);
-            let _ = out.write_all(b"250 2.0.0 queued\r\n");
+            let mut world = shared.lock().unwrap();
+            if world.after_data.is_empty() {
+                world.delivered.push(delivery);
+                drop(world);
+                let _ = out.write_all(b"250 2.0.0 queued\r\n");
+            } else {
+                let refusal = format!("{}\r\n", world.after_data);
+                drop(world);
+                let _ = out.write_all(refusal.as_bytes());
+            }
             continue;
         } else if upper == "RSET" {
             from.clear();
