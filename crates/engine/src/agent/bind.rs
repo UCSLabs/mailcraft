@@ -367,9 +367,7 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
-        let public = matches!(id, "publicFolders.open" | "publicFolders.close")
-            .then(|| crate::cmd::public_folders::target(s, id, params))
-            .flatten();
+        let public = matches!(id, "publicFolders.open" | "publicFolders.close").then(|| crate::cmd::public_folders::target(s, id, params)).flatten();
         let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,

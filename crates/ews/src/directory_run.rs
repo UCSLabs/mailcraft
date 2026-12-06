@@ -105,6 +105,13 @@ impl ContactsRoom {
     pub(crate) fn spent(&self) -> bool {
         self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
     }
+
+    /// Whether the account's own reads have taken all their books may take: what the run holds
+    /// now belongs to the picked public books, and listing another own book would only ask for
+    /// contacts it can't keep (#1270 review).
+    pub(crate) fn own_spent(&self) -> bool {
+        self.contacts <= self.reserve_contacts
+    }
 }
 /// The bytes a contact holds: every string kept of it, each with what a string itself takes.
 fn kept_bytes(c: &RemoteContact) -> usize {
@@ -576,6 +583,12 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// One contacts folder: its contacts, and whether the folder's whole list of them is here.
     async fn read_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>, room: &mut ContactsRoom) -> Result<(Vec<RemoteContact>, bool), Asked> {
+        if room.own_spent() {
+            // (The own books have taken all their books may take: this one isn't listed either —
+            // the requests would fetch contacts the run can't keep, and what the run holds
+            // belongs to the picked public books (#1270 review).)
+            return Ok((Vec::new(), false));
+        }
         // A list says only which contacts the folder has; each is then read whole.
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut offset = 0u32;
@@ -610,7 +623,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false));
         }
-        let (contacts, whole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        let (contacts, whole, _capped) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
         Ok((contacts, listed && whole))
     }
 
@@ -618,6 +631,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// [`MAX_CONTACT_BATCHES`] requests; and whether every one was. One the server says it no
     /// longer has is simply not in the list, which is whole without it. One whose answer can't be
     /// read leaves the list not whole — never the end of the run.
+    /// The third answer says the read stopped at the room or the book's share: the rest of the
+    /// ids wasn't read (`capped`).
     pub(crate) async fn read_contacts_whole(
         &mut self,
         ids: &[(String, String)],
@@ -625,7 +640,7 @@ impl<E: HttpExchange> Run<'_, E> {
         own: bool,
         cap_contacts: usize,
         cap_bytes: usize,
-    ) -> Result<(Vec<RemoteContact>, bool), Asked> {
+    ) -> Result<(Vec<RemoteContact>, bool, bool), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
@@ -634,9 +649,14 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut out_of_room = false;
         let (mut taken, mut taken_bytes) = (0usize, 0usize);
         let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes < cap_bytes;
+        // (A contact bigger than the book's remaining share doesn't fit either — the run-wide
+        // room alone would let one cross its book's share by its whole size (#1270 review).)
+        let fits_one = |taken: usize, taken_bytes: usize, contact: &RemoteContact| {
+            fits(taken, taken_bytes) && kept_bytes(contact) <= cap_bytes.saturating_sub(taken_bytes)
+        };
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || room.spent() || !fits(taken, taken_bytes) {
+            if out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
                 whole = false;
                 break;
             }
@@ -650,7 +670,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     for item in items {
                         match item {
                             directory::GotContact::Item(contact) => {
-                                if fits(taken, taken_bytes) && room.spend(&contact, own) {
+                                if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                     taken = taken.saturating_add(1);
                                     taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
@@ -687,7 +707,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 for item in items {
                                     match item {
                                         directory::GotContact::Item(contact) => {
-                                            if fits(taken, taken_bytes) && room.spend(&contact, own) {
+                                            if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                                 taken = taken.saturating_add(1);
                                                 taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
@@ -724,7 +744,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole))
+        Ok((out, whole, out_of_room))
     }
 
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days

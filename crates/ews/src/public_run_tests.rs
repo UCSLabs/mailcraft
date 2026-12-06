@@ -605,10 +605,11 @@ fn the_picked_public_books_share_the_run_s_contact_room() {
     let big = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-big")).expect("the big book is told");
     let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the later pick is told");
     // (The big one takes its share — a twentieth of the run's ten thousand, less what the
-    // account's own books read first — and no more; the later pick still gets all of its
-    // contacts (#1270 review).)
-    assert!((400..=500).contains(&big.contacts.len()), "{}", big.contacts.len());
-    assert!(!big.complete, "the book its share ran out in is not whole");
+    // account's own books read first — and then, at the run's end, what the other picks left
+    // unused: all six hundred of its contacts. The later pick was never starved (#1270 review).)
+    assert_eq!(big.contacts.len(), 600, "{}", big.contacts.len());
+    assert!(big.complete, "the run's leftover capacity reaches the book its share ran out in");
+    assert_eq!(big.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 600, "no contact twice");
     assert_eq!(small.contacts.len(), 2);
     assert!(small.complete, "a later pick is not starved by an earlier one");
     nothing_written(&server);

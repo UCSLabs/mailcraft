@@ -920,3 +920,21 @@ fn each_picked_book_gets_its_share_of_the_room() {
     // (One book of zero books left still gets what stands, not nothing.)
     assert_eq!(room.share(0), (MAX_CONTACTS_RUN, MAX_CONTACT_BYTES_RUN));
 }
+
+#[test]
+fn an_own_book_past_the_reserve_knows_it_is_done() {
+    // (Once the own books have taken all their books may take, another one must not even be
+    // listed: the requests would fetch contacts the run can't keep (#1270 review).)
+    let mut room = ContactsRoom::new(1);
+    let small = RemoteContact { id: "c-1".into(), ..Default::default() };
+    assert!(!room.own_spent());
+    while room.spend(&small, true) {}
+    assert!(room.own_spent(), "the own reads are done at the reserve");
+    assert!(!room.spent(), "the reserve still stands for the picked books");
+    // (Without picks the own reads are done only when the room is.)
+    let mut plain = ContactsRoom::new(0);
+    assert!(!plain.own_spent());
+    while plain.spend(&small, true) {}
+    assert!(plain.own_spent());
+    assert!(plain.spent());
+}

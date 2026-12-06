@@ -204,6 +204,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (How many picked books still wait for their contacts: each gets a share of the run's
         // contact room, so a large one can't leave the later picks empty (#1270 review).)
         let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
+        // (Books the room cut short, with where their listing stopped: one more pass over just
+        // those, so capacity the other picks left unused reaches them (#1270 review).)
+        let mut filled: Vec<(PublicFolder, usize)> = Vec::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -283,16 +286,22 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
-                    let (contacts, complete) = match self.read_public_contacts(&folder, room, left).await {
+                    let (contacts, complete, retry, tried) = match self.read_public_contacts(&folder, room, left, 0).await {
                         Ok(read) => read,
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         Err(_) => {
                             out.errors.push(
                                 "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
                             );
-                            (Vec::new(), false)
+                            (Vec::new(), false, false, 0)
                         }
                     };
+                    if retry {
+                        // (Cut short by its share of the room: what the other picks leave unused
+                        // goes to it at the run's end, from where this listing stopped
+                        // (#1270 review).)
+                        filled.push((picked.clone(), tried));
+                    }
                     out.contacts.push(ContactsDownload {
                         account: request.account,
                         email: request.email.clone(),
@@ -310,25 +319,76 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
+        // (One more pass over the books whose share of the room ran out: capacity the other
+        // picks left unused reaches them, each continuing where its first read stopped in the
+        // book's list. A book that fills the run's whole room stays partly unread until the
+        // owner picks fewer books — it keeps saying it isn't whole, and the next run reads the
+        // same contacts again (#1270 review).)
+        let mut again = filled.len();
+        for (picked, tried) in filled {
+            if room.spent() {
+                break;
+            }
+            again = again.saturating_sub(1);
+            let Some(id) = FolderId::new(&picked.id) else { continue };
+            let folder = FolderInfo {
+                id,
+                change_key: None,
+                display_name: path_name("", &picked.name),
+                total_count: None,
+                unread_count: None,
+                child_folder_count: None,
+                class: String::new(),
+                rights: Rights::Read,
+            };
+            let more = match self.read_public_contacts(&folder, room, again.max(1), tried).await {
+                Ok(read) => read,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (The first pass's contacts stand as they were; the book isn't whole.)
+                Err(_) => continue,
+            };
+            let (contacts, complete, _retry, _tried) = more;
+            if let Some(book) = out.contacts.iter_mut().find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
+            {
+                // (Servers list in whatever order they like: a contact the first pass kept may
+                // turn up in the second one's range too, and is kept once.)
+                let have: std::collections::HashSet<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+                let fresh: Vec<_> = contacts.into_iter().filter(|c| !have.contains(c.id.as_str())).collect();
+                if !fresh.is_empty() {
+                    book.contacts.extend(fresh);
+                }
+                book.complete |= complete;
+            }
+        }
         Ok(())
     }
 
     /// The contacts of one public address book, and whether they are all of them: the ids are
     /// listed as the account's own are, and each comes whole with [`directory::GetContactItems`].
+    /// `skip`: contacts of this book an earlier read of this run already stepped over — the
+    /// listing steps over that many, so a second pass continues where the first stopped. The
+    /// third answer says a second pass is worth it — the read stopped at the room, not at the
+    /// server; the fourth counts the listed contacts this read stepped over.
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
         room: &mut ContactsRoom,
         books_left: usize,
-    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool), Asked> {
-        // (This book's share of what the run may still keep: contacts beyond it wait for a
-        // later run, and the book says it isn't whole (#1270 review).)
+        skip: usize,
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, usize), Asked> {
+        // (This book's share of what the run may still keep: a book that fills its share is read
+        // again at the run's end, over just the books that filled theirs, so capacity the other
+        // picks left unused reaches it. Contacts beyond the run's whole room stay unread until
+        // the owner picks fewer books — the book keeps saying it isn't whole (#1270 review).)
         let (cap_contacts, cap_bytes) = room.share(books_left);
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut listed = false;
         // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
         // book isn't whole and none of its contacts may be taken for gone.)
-        let mut short = false;
+        let mut junk = false;
+        // (The listing held more contacts than this book's share of the run's room may keep.)
+        let mut over = false;
+        let mut skipped = 0usize;
         let mut offset = 0u32;
         for _ in 0..MAX_PAGES {
             if room.spent() {
@@ -338,15 +398,24 @@ impl<E: HttpExchange> Run<'_, E> {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
-            short |= page.contacts > page.ids.len();
+            junk |= page.contacts > page.ids.len();
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
+                if skipped < skip {
+                    skipped = skipped.saturating_add(1);
+                    continue;
+                }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
                     ids.push(id);
                 } else {
-                    short = true;
+                    over = true;
+                    break;
                 }
+            }
+            if over {
+                // (Past this book's share: the rest of the listing isn't asked for either.)
+                break;
             }
             if page.last || moved == 0 {
                 listed = page.last;
@@ -354,8 +423,14 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
         }
-        let (contacts, whole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
-        Ok((contacts, listed && whole && !short))
+        let (contacts, whole, out_of_room) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        // (What the listing stepped over, kept or not: a second pass takes the book from here.)
+        let tried = skipped.saturating_add(ids.len());
+        // (Stopped by the room rather than by the server: the book is worth reading again when a
+        // later pick leaves its share unused. A listing or a read the server left a hole in isn't
+        // — a second pass wouldn't close that hole (#1270 review).)
+        let retry = (over || out_of_room || !listed) && !junk && whole;
+        Ok((contacts, listed && whole && !junk && !out_of_room, retry, tried))
     }
 }
 
