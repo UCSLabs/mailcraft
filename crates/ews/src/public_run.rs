@@ -64,13 +64,24 @@ pub(crate) fn kind_of(class: &str) -> Option<PublicFolderKind> {
     }
 }
 
-/// A folder's name with the names of the folders it lies in: one line, capped.
+/// A folder's name with the names of the folders it lies in: one line, capped. The name of the
+/// folder itself is what the owner picks by, so it is the last thing the cap takes away: two
+/// calendars in long-winded folders otherwise get the same cut-off label (#1365 review).
 pub(crate) fn path_name(path: &str, name: &str) -> String {
-    let name: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let name = name.trim();
-    let name = if name.is_empty() { UNNAMED } else { name };
-    let whole = if path.is_empty() { name.to_owned() } else { format!("{path} / {name}") };
-    whole.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned()
+    let cleaned: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let cleaned = cleaned.trim();
+    let name = if cleaned.is_empty() { UNNAMED } else { cleaned };
+    if path.is_empty() {
+        return name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    }
+    let whole = format!("{path} / {name}");
+    if whole.chars().count() <= MAX_PUBLIC_NAME {
+        return whole;
+    }
+    let leaf: String = name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    let room = MAX_PUBLIC_NAME.saturating_sub(leaf.chars().count().saturating_add(3));
+    let head: String = path.chars().take(room).collect::<String>().trim_end().to_owned();
+    if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
 
 impl<E: HttpExchange> Run<'_, E> {
@@ -140,15 +151,24 @@ impl<E: HttpExchange> Run<'_, E> {
                     looked_at = looked_at.saturating_add(1);
                     let name = path_name(&path, &folder.display_name);
                     if let Some(kind) = kind_of(&folder.class)
-                        && found.len() < MAX_PUBLIC_LISTING
                         && !found.iter().any(|have| have.id == folder.id.as_str())
                     {
-                        found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
+                        if found.len() < MAX_PUBLIC_LISTING {
+                            found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
+                        } else {
+                            // (A calendar or book the result cap won't take: the tree holds more
+                            // than the listing shows, and says so (#1365 review).)
+                            cut = true;
+                        }
                     }
                     // (A server that doesn't say how many folders lie in one is asked.)
                     let has_more = folder.child_folder_count.is_none_or(|count| count > 0);
-                    if has_more && depth.saturating_add(1) < MAX_DEPTH {
-                        if looked_at < MAX_LOOKED_AT {
+                    if has_more {
+                        if depth.saturating_add(1) >= MAX_DEPTH {
+                            // (Children the depth cap won't let the walk reach: an empty listing
+                            // would otherwise read as a tree with nothing in it (#1365 review).)
+                            cut = true;
+                        } else if looked_at < MAX_LOOKED_AT {
                             queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
                         } else {
                             // (Its children wait for a later listing even when this folder was the
@@ -198,6 +218,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // for at all.)
                     if list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
                         list.complete = false;
+                        // (The owner picked it and sees nothing without this: the skip is said,
+                        // as a failed read is (#1365 review).)
+                        out.errors.push(
+                            "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
+                        );
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
