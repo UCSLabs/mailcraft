@@ -7099,7 +7099,7 @@ msgid "Format Painter"
 msgstr "Formátummásoló"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Szöveg formázása"
@@ -10776,6 +10776,12 @@ msgstr "A Microsoft válasza: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft alkalmazásazonosító"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "A Microsoft nem adott vissza érvényes levelezési jogosultságot ehhez a fiókhoz"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10831,6 +10837,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "A Microsoft névjegyenként három e-mail-címet tárol; ez ezen a számítógépen marad."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "A Microsoft levelezési engedélyezése folyamatban van; próbálja újra kis idő múlva"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "A Microsoft levelezési engedélyezése átmenetileg nem érhető el"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "A Microsoft levelezési engedélyezése nem érhető el; ellenőrizze a bejelentkezését"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10853,6 +10877,24 @@ msgstr "A Microsoft már nem veszi be a bejelentkezést. Jelentkezzen be újra, 
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "A Microsoft csak regisztrált alkalmazást enged beiratkozási oldalának megjelenítésére, és a MailCraft felépítésének még nincs saját regisztrációja."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "A Microsoft-bejelentkezés az engedélyezés közben megváltozott; próbálja újra"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft-bejelentkezés vagy hozzájárulás szükséges"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "A Microsoft-bejelentkezés vagy a postaláda megváltozott"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13964,8 +14006,8 @@ msgstr "Oldalak:"
 msgid "Paper"
 msgstr "Papír"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Bekezdés"
@@ -17628,6 +17670,18 @@ msgstr "Felhasználónevek, név vagy valódi nevek megjelenítése"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Hetek sorszámának megjelenítése a havi nézetben és a kisnaptárban"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Formázási jelek megjelenítése vagy elrejtése"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "¶ megjelenítése/elrejtése"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20487,6 +20541,12 @@ msgstr "A tartományhoz kezdő nap szükséges"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "A címzettek megváltoztak, miközben kérdeztük: az üzenet nem lett elküldve. Nyomja meg újra a Küldés gombot."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "A megújított bejelentkezést nem sikerült menteni. Csak erre a munkamenetre marad meg."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28291,6 +28351,12 @@ msgstr "a fiók kategóriái nincsenek szinkronban a kiszolgálójával"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "ennek a fióknak a bejelentkezését a GNOME Online fiókok kezelik"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "ez a cím egy Microsoft 365-csoporté, és a MailCraft még nem tudja megnyitni egy csoport postafiókját"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28756,6 +28822,18 @@ msgstr "{address} nem volt kinyitva."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} nem volt kinyitva: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "A(z) {address} egy Microsoft 365-csoport, nem megosztott postafiók. A MailCraft még nem tudja megnyitni egy csoport postafiókját."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

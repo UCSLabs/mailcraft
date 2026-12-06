@@ -103,7 +103,11 @@ fn an_address_is_read_by_the_next_job_at_once_and_its_calendar_is_listed_under_s
 
 #[test]
 fn a_refusal_says_why_and_adds_nothing() {
-    for (why, words) in [(OpenedWhy::NoRights, "don't have access"), (OpenedWhy::NoSuchPerson, "no mailbox at")] {
+    for (why, words) in [
+        (OpenedWhy::NoRights, "don't have access"),
+        (OpenedWhy::NoSuchPerson, "no mailbox at"),
+        (OpenedWhy::IsGroup, "is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+    ] {
         let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
         answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![OpenedRefusal { address: CY.into(), why }]));
         app.begin_open_shared(owner, CY).unwrap();

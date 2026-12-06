@@ -7127,7 +7127,7 @@ msgid "Format Painter"
 msgstr "Kopírovat formát"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Formátovat text"
@@ -10814,6 +10814,12 @@ msgstr "Microsoft odpověděl: {words}"
 msgid "Microsoft application ID"
 msgstr "ID aplikace Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft nevrátil platné oprávnění k poště pro tento účet"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10869,6 +10875,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft uchovává u kontaktu tři e-mailové adresy; tato zůstane v tomto počítači."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Probíhá autorizace pošty Microsoft; zkuste to za chvíli znovu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Autorizace pošty Microsoft je dočasně nedostupná"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Autorizace pošty Microsoft není dostupná; zkontrolujte své přihlášení"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10891,6 +10915,24 @@ msgstr "Microsoft už vaše přihlášení nepřijímá. Přihlaste se znovu, ab
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft dovoluje zobrazit svou přihlašovací stránku jen registrované aplikaci a toto sestavení MailCraftu zatím vlastní registraci nemá."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "Přihlášení k Microsoftu se během autorizace změnilo; zkuste to znovu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Je vyžadováno přihlášení k Microsoftu nebo udělení souhlasu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Přihlášení k Microsoftu nebo poštovní schránka se změnily"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -14008,8 +14050,8 @@ msgstr "Stránky:"
 msgid "Paper"
 msgstr "Papír"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Odstavec"
@@ -17689,6 +17731,18 @@ msgstr "Zobrazovat uživatelská jména, zobrazovaná jména nebo skutečná jm�
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Zobrazovat čísla týdnů v zobrazení Měsíc a v navigátoru data"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Zobrazit nebo skrýt značky formátování"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Zobrazit/skrýt ¶"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20551,6 +20605,12 @@ msgstr "Rozsah potřebuje den, kterým začíná"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "Příjemci se změnili, zatímco jste byli dotázáni: zpráva nebyla odeslána. Stiskněte znovu Odeslat."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Obnovené přihlášení se nepodařilo uložit. Zůstává zachováno pouze pro tuto relaci."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28387,6 +28447,12 @@ msgstr "kategorie tohoto účtu nejsou synchronizované s jeho serverem"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "přihlášení k tomuto účtu je spravováno online účty GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "tato adresa patří skupině Microsoft 365 a MailCraft zatím neumí otevřít poštovní schránku skupiny"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28855,6 +28921,18 @@ msgstr "{address} nešlo otevřít."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} nešlo otevřít: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} je skupina Microsoft 365, ne sdílená poštovní schránka. MailCraft zatím neumí otevřít poštovní schránku skupiny."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} je skupina Microsoft 365. MailCraft zatím neumí otevřít kalendář skupiny."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

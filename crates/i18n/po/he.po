@@ -7115,7 +7115,7 @@ msgid "Format Painter"
 msgstr "מברשת עיצוב"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "עיצוב טקסט"
@@ -10794,6 +10794,12 @@ msgstr "תשובת Microsoft: {words}"
 msgid "Microsoft application ID"
 msgstr "מזהה יישום של Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft לא החזירה הרשאת דואר תקפה לחשבון זה"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10849,6 +10855,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft שומרת שלוש כתובות דוא\"ל לאיש קשר; כתובת זו נשארת במחשב זה."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "מתבצע כעת תהליך הרשאה לדואר של Microsoft; יש לנסות שוב בעוד רגע"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "הרשאת הדואר של Microsoft אינה זמינה באופן זמני"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "הרשאת הדואר של Microsoft אינה זמינה; יש לבדוק את הכניסה לחשבון"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10871,6 +10895,24 @@ msgstr "Microsoft אינה מקבלת עוד את הכניסה. יש להיכנ�
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft מאפשרת רק ליישום רשום להציג את דף הכניסה שלה, ולגרסה זו של MailCraft עדיין אין רישום משלה."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "הכניסה לחשבון Microsoft השתנתה במהלך מתן ההרשאה; יש לנסות שוב"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "נדרשת כניסה לחשבון Microsoft או מתן הסכמה"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "הכניסה לחשבון Microsoft או תיבת הדואר השתנו"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13986,8 +14028,8 @@ msgstr "עמודים:"
 msgid "Paper"
 msgstr "נייר"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "פסקה"
@@ -17660,6 +17702,18 @@ msgstr "הצגת שמות משתמש, שמות תצוגה או שמות אמית
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "הצגת מספרי שבועות בתצוגת החודש ובנווט התאריכים"
 
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "הצג או הסתר סימני עיצוב"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "הצג/הסתר ¶"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20519,6 +20573,12 @@ msgstr "הטווח דורש תאריך התחלה"
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "הנמענים השתנו בזמן שנשאלתם: ההודעה לא נשלחה. לחצו שוב על שליחה."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "לא ניתן היה לשמור את פרטי הכניסה המחודשים. הם נשמרים להפעלה זו בלבד."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -28331,6 +28391,12 @@ msgstr "הקטגוריות של חשבון זה אינן מסונכרנות עם
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "הכניסה של חשבון זה מנוהלת על ידי חשבונות GNOME מקוונים"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "כתובת זו שייכת לקבוצת Microsoft 365, ו-MailCraft עדיין לא יכול לפתוח תיבת דואר של קבוצה"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28796,6 +28862,18 @@ msgstr "לא ניתן לפתוח את {address}."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "לא ניתן לפתוח את {address}: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} היא קבוצת Microsoft 365, לא תיבת דואר משותפת. MailCraft עדיין לא יכול לפתוח תיבת דואר של קבוצה."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} היא קבוצת Microsoft 365. MailCraft עדיין לא יכול לפתוח לוח שנה של קבוצה."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs

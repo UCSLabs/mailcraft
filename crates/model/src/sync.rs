@@ -1787,6 +1787,9 @@ pub enum SharedRefusal {
     NoMailbox,
     /// `MailboxNotEnabledForRESTAPI`: the mailbox can't be reached through Microsoft Graph.
     NotThroughGraph,
+    /// `ErrorGroupIsUsedInNonGroupURI`: the address is a Microsoft 365 group's, whose mailbox
+    /// isn't a shared mailbox and is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
+    IsGroup,
 }
 
 impl SharedRefusal {
@@ -1796,6 +1799,7 @@ impl SharedRefusal {
             SharedRefusal::NoAccess => "Microsoft won't open this shared mailbox for you: you need Full Access to it",
             SharedRefusal::NoMailbox => "Microsoft has no mailbox at this address",
             SharedRefusal::NotThroughGraph => "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)",
+            SharedRefusal::IsGroup => "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet",
         }
     }
 }
