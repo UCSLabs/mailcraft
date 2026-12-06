@@ -778,6 +778,23 @@ fn a_draft_shows_a_picture_only_as_the_part_the_reading_pane_draws_for_its_addre
     }
 }
 
+/// A draft with a hundred thousand parts naming one of them, not a picture of the text's own,
+/// twenty thousand times reopens in a moment: the parts are looked up by name once.
+#[test]
+fn a_draft_with_many_parts_naming_one_many_times_reopens_in_a_moment() {
+    let mut parts = vec![inline_png("x", &png_bytes(8))];
+    parts.extend((0..100_000).map(|n| mailcraft_model::Attachment {
+        content_id: format!("part-{n}@example.org"),
+        ..mailcraft_model::Attachment::new("f.txt", "text/plain", b"f".to_vec())
+    }));
+    let html = format!("<html><body><div>{}</div></body></html>", "<img src=\"cid:x\">".repeat(20_000));
+    let mut s = session();
+    let id = hand_draft(&mut s, &html, parts);
+    let started = std::time::Instant::now();
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
+}
+
 #[test]
 fn a_draft_naming_its_picture_by_another_cid_shows_it_only_by_its_own() {
     use mailcraft_model::pictures::MAX_PICTURES;

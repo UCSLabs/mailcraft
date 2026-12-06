@@ -33,20 +33,23 @@ enum Place<'a> {
     /// when Insert Picture adds one), and the least id a new picture may have, so that none takes
     /// the id of one undo may show again.
     Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, least: Option<u32> },
-    /// The message, and the ids its text holds (the pictures just added among them, or a later
-    /// one near the cap would drop them to make room).
+    /// The message, and the ids it keeps: those its text holds, those the paste names of its own,
+    /// and the pictures just added (or a later one near the cap would drop them to make room).
     Message { c: &'a mut Compose, held: HashSet<u32> },
 }
 
 impl<'a> Keeper<'a> {
-    pub(super) fn of(s: &'a mut Session) -> Result<Self, CmdError> {
+    /// Where the pictures written into a paste go; `named`, the message's own pictures the paste
+    /// names, which a new one never makes room by letting go of.
+    pub(super) fn of(s: &'a mut Session, named: HashSet<u32>) -> Result<Self, CmdError> {
         if let Some(e) = s.signature_edit.as_mut() {
             let sig = Box::new(e.signature.clone());
             let least = e.next_picture;
             return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
         }
         let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-        let held = c.body.text().pictures().into_iter().collect();
+        let mut held = named;
+        held.extend(c.body.text().pictures());
         Ok(Keeper { place: Place::Message { c, held }, kept: Vec::new() })
     }
 

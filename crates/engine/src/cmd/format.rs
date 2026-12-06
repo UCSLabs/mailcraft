@@ -732,15 +732,29 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             let (prefix, pictures, _) = held(s);
             let holder: Vec<Picture> = pictures.to_vec();
             let mut names: Option<Vec<(String, u32, String)>> = None;
+            // The holder's picture a `cid:` names by the name a copy gives it, and its description.
+            let mut mine_of = |img: &ImgRef| {
+                let names = names.get_or_insert_with(|| holder.iter().map(|p| (picture_cid(prefix, p), p.id, p.alt.clone())).collect());
+                names.iter().find(|(cid, ..)| img.data.is_none() && *cid == img.cid).map(|(_, id, alt)| (*id, alt.clone()))
+            };
             // In a plain-text message, what each picture says, by the number it is given.
             let mut described: Vec<String> = Vec::new();
             // Pictures written into the HTML are kept where the paste goes (`pasted_pictures`).
-            let mut keeper = if plain { None } else { Some(super::pasted_pictures::Keeper::of(s)?) };
+            // A message's own pictures the paste names are kept for it first: a picture written
+            // into it, coming before one of them, could otherwise make room by letting go of one
+            // cut from the text. (The read asks about the same pictures whatever it is answered.)
+            let mut named: std::collections::HashSet<u32> = std::collections::HashSet::new();
+            if !plain && s.signature_edit.is_none() && html.to_ascii_lowercase().contains("data:") {
+                let _ = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut |img| {
+                    if let Some((id, _)) = mine_of(img) {
+                        named.insert(id);
+                    }
+                    None
+                });
+            }
+            let mut keeper = if plain { None } else { Some(super::pasted_pictures::Keeper::of(s, named)?) };
             let mut claim = |img: &ImgRef| {
-                let mut mine = || {
-                    let names = names.get_or_insert_with(|| holder.iter().map(|p| (picture_cid(prefix, p), p.id, p.alt.clone())).collect());
-                    names.iter().find(|(cid, ..)| img.data.is_none() && *cid == img.cid).map(|(_, id, alt)| (*id, alt.clone()))
-                };
+                let mut mine = || mine_of(img);
                 if plain {
                     let n = u32::try_from(described.len()).ok();
                     described.push(super::compose::said(&mine().map_or_else(|| img.alt.clone(), |(_, alt)| alt)));

@@ -2078,6 +2078,43 @@ fn hook_differs(html: &str) -> Option<String> {
 }
 
 /// A picture written into the message, which `parse` decodes from a budget the message shares.
+/// The composer's table read keeps its grid only when it draws the pictures written into the
+/// HTML as the pane draws them: with the budget of decoded pictures spent in another order, a
+/// grid that decodes a picture the pane leaves as a placeholder is not kept, and the hook is
+/// never asked about that picture's bytes.
+#[test]
+fn a_grid_that_decodes_a_written_picture_the_pane_leaves_undecoded_is_not_kept() {
+    let (a, b) = ("data:image/png;base64,iVBORw0KGgo=", "data:image/png;base64,iVBORw0KGgoBAgM=");
+    let b_bytes = b"\x89PNG\r\n\x1a\n\x01\x02\x03".to_vec();
+    let spent = "<img src=\"data:image/png;base64,AAAA\">".repeat(crate::MAX_DATA_PICTURES - 1);
+    let html = format!("{spent}<table background=\"{a}\"><tbody><tr><td></tbody>x</table><img src=\"{b}\">");
+    let decoded = |blocks: &[Block]| -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        fn walk(blocks: &[Block], out: &mut Vec<Vec<u8>>) {
+            for b in blocks {
+                if let BlockKind::Image { data: Some(p), .. } = &b.kind {
+                    out.push(p.0.to_vec());
+                }
+                if let BlockKind::Table(t) = &b.kind {
+                    for cell in t.rows.iter().flat_map(|r| r.cells.iter()) {
+                        walk(&cell.blocks, out);
+                    }
+                }
+            }
+        }
+        walk(blocks, &mut out);
+        out
+    };
+    assert!(!decoded(&parse(&html)).contains(&b_bytes), "the pane leaves it undecoded");
+    let mut asked = Vec::new();
+    let blocks = parse_text_with_tables_asking(&html, &mut |p| {
+        asked.push(p.data.map(|d| d.0.to_vec()));
+        None
+    });
+    assert!(!asked.contains(&Some(b_bytes.clone())), "{asked:?}");
+    assert!(!decoded(&blocks).contains(&b_bytes));
+}
+
 const WRITTEN: &str = "data:image/png;base64,iVBORw0KGgo=";
 
 /// The pieces of tag soup the hooked read is tried on: tables and implied ones, boxes, CSS table

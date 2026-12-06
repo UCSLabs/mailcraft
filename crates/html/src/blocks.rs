@@ -343,10 +343,22 @@ fn composer_read(html: &str, own_link: Option<fn(&str) -> Option<String>>, table
         let pane = read(ComposeTables::Off, Record::Looks);
         let grid = read(tables, Record::Looks);
         match (&grid.seen, &pane.seen) {
-            (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) => grid.blocks,
+            (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) && draws_alike(g, p) => grid.blocks,
             _ => pane.blocks,
         }
     }
+}
+
+/// Whether two reads of the same HTML drew the same pictures alike: each the same token, taken
+/// or not in the budget of pictures written into it, and decoded to the same bytes or not at all.
+/// A grid that spends that budget in another order could decode a picture the pane leaves as a
+/// placeholder, and the composer keeps what it decoded.
+fn draws_alike(g: &Seen, p: &Seen) -> bool {
+    fn bytes(d: &Drew) -> Option<&[u8]> {
+        d.picture.as_ref().map(|picture| picture.0.as_slice())
+    }
+    g.drawn.len() == p.drawn.len()
+        && g.drawn.iter().zip(&p.drawn).all(|((ga, gd), (pa, pd))| ga == pa && gd.taken == pd.taken && bytes(gd) == bytes(pd))
 }
 
 /// Whether `html` writes a `<table>` anywhere (the only element the grid reads its own way).

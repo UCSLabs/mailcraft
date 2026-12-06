@@ -1268,6 +1268,8 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     // Each picture taken: its id, the cid it was taken by and the attachment it was taken from.
     let mut cids: Vec<(u32, String, usize)> = Vec::new();
     let mut shown = 0usize;
+    // The parts by name once, for every address the text asks about.
+    let parts = mailcraft_model::shown::PartIndex::new(&m.attachments);
     let rich = own_html.as_deref().map(|html| {
         mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
             if shown == mailcraft_model::pictures::MAX_PICTURES {
@@ -1276,10 +1278,9 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             let id = match cids.iter().find(|(_, cid, _)| *cid == img.cid) {
                 Some((id, ..)) => *id,
                 None => {
-                    // Only the part the reading pane draws for this address (`shown::part_for`),
+                    // Only the part the reading pane draws for this address (`shown::part_for`'s rule),
                     // and only when it is that part's own name: never another of the same name.
-                    let (at, a) = mailcraft_model::shown::part_for(&m.attachments, &format!("cid:{}", img.cid))
-                        .filter(|(_, a)| a.inline && a.content_id == img.cid)?;
+                    let (at, a) = parts.find(&format!("cid:{}", img.cid)).filter(|(_, a)| a.inline && a.content_id == img.cid)?;
                     // Signature pictures become ordinary body pictures on reopen. Allocate above every
                     // existing pic- id so a signature id cannot collide with one later in the document.
                     let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
