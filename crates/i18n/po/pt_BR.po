@@ -1511,11 +1511,25 @@ msgstr "Alinhar Texto"
 msgid "All"
 msgstr "Todas"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Todas as\n"
+"contas"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Todas as contas"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Todas as contas no painel de pastas"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9129,6 +9143,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "Manter Ambos"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Manter os Favoritos à vista"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9494,6 +9513,11 @@ msgstr "Deixando de fora 1 mensagem de \"{name}\" que falhou ao baixar em {tries
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Deixando de fora {count} mensagens de \"{name}\" que falharam ao baixar em {tries} execuções; Tentar Mensagens Ignoradas tenta de novo"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Deixar os Favoritos rolarem"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

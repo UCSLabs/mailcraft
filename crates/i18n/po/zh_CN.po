@@ -1509,11 +1509,25 @@ msgstr "对齐文本"
 msgid "All"
 msgstr "全部"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"所有\n"
+"账户"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "所有账户"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "文件夹窗格中的所有账户"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9109,6 +9123,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "两者都保留"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "让收藏夹保持可见"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9474,6 +9493,11 @@ msgstr "“{name}”中有 1 封邮件在 {tries} 次运行中都下载失败，
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "“{name}”中有 {count} 封邮件在 {tries} 次运行中都下载失败，已被跳过；“重试跳过的邮件”会再次尝试"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "让收藏夹随之滚动"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

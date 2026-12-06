@@ -268,6 +268,52 @@ fn rows_go_down_the_pane_in_order() {
     assert!(row.min.y >= favorites.max.y - 0.5 && row.max.y <= heading.min.y + 0.5);
 }
 
+/// With the pin on the Favorites heading on, the Favorites stay at the top of the pane while the
+/// folders under them scroll; off (as it starts), they scroll with them.
+#[test]
+fn the_favorites_stay_put_when_pinned_and_scroll_when_not() {
+    for pinned in [true, false] {
+        let mut harness = window();
+        harness.state_mut().ui.pin_favorites = pinned;
+        // A pane too short for its folders.
+        harness.set_size(egui::vec2(1280.0, 400.0));
+        harness.run_steps(3);
+        let account = harness.state().session.mailbox.accounts.first().unwrap().id;
+        let favorites = harness.state().hit.rect("folderHeading", FAVORITES).unwrap();
+        let heading = harness.state().hit.rect("folderHeading", account).unwrap();
+        harness.event(egui::Event::PointerMoved(heading.center()));
+        harness.step();
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -3.0 * ROW_H),
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(3);
+        let scrolled = harness.state().hit.rect("folderHeading", account).unwrap();
+        assert!(scrolled.min.y < heading.min.y - ROW_H, "the folders scrolled: {heading:?} -> {scrolled:?}");
+        let now = harness.state().hit.rect("folderHeading", FAVORITES).unwrap();
+        assert_eq!(now == favorites, pinned, "pinned {pinned}: {favorites:?} -> {now:?}");
+    }
+}
+
+/// The pin is off until it is clicked, which does not fold the Favorites; a second click turns it off,
+/// and the choice is saved with the settings.
+#[test]
+fn the_pin_on_the_favorites_heading_toggles_and_is_remembered() {
+    let mut harness = window();
+    assert!(!harness.state().ui.pin_favorites);
+    let pin = harness.state().hit.rect("favoritesPin", 0).unwrap();
+    click(&mut harness, pin.center());
+    assert!(harness.state().ui.pin_favorites);
+    assert!(!harness.state().ui.collapsed_folders.contains(&FAVORITES), "the pin is not the heading");
+    let saved = serde_json::to_string(&harness.state().prefs()).unwrap();
+    let restored: crate::UiState = serde_json::from_str(&saved).unwrap();
+    assert!(restored.pin_favorites);
+    let pin = harness.state().hit.rect("favoritesPin", 0).unwrap();
+    click(&mut harness, pin.center());
+    assert!(!harness.state().ui.pin_favorites);
+}
+
 /// A click on the Favorites heading or on an account's folds what is under it away, another
 /// brings it back, and the choice is saved with the settings.
 #[test]

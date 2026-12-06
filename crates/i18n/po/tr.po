@@ -1514,11 +1514,25 @@ msgstr "Metni Hizala"
 msgid "All"
 msgstr "Tümü"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Tüm\n"
+"Hesaplar"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Tüm Hesaplar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Klasör bölmesinde Tüm Hesaplar"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9134,6 +9148,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "İkisini de Koru"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "Favorileri görünür tut"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9499,6 +9518,11 @@ msgstr "\"{name}\" için {tries} denemede indirilemeyen 1 ileti dışarıda bır
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "\"{name}\" için {tries} denemede indirilemeyen {count} ileti dışarıda bırakılıyor; Atlanan İletileri Yeniden Dene bunları tekrar dener"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "Favoriler kaydırılsın"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

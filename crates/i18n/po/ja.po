@@ -1511,11 +1511,25 @@ msgstr "文字の配置"
 msgid "All"
 msgstr "すべて"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"すべての\n"
+"アカウント"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "すべてのアカウント"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "フォルダー ペインにすべてのアカウントを表示"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9112,6 +9126,11 @@ msgstr "KB"
 msgid "Keep Both"
 msgstr "両方を保持"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "お気に入りを表示したままにする"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9477,6 +9496,11 @@ msgstr "「{name}」の 1 通のメッセージが{tries} 回の実行でダウ�
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "「{name}」の{count} 通のメッセージが{tries} 回の実行でダウンロードに失敗したため除外しています。「スキップしたメッセージを再試行」で再度試します"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "お気に入りをスクロールさせる"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

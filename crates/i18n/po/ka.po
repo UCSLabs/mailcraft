@@ -1511,11 +1511,25 @@ msgstr "ტექსტის სწორება"
 msgid "All"
 msgstr "ყველა"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"ყველა\n"
+"ანგარიში"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "ყველა ანგარიში"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "ყველა ანგარიში საქაღალდეების პანელში"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -9131,6 +9145,11 @@ msgstr "კბ"
 msgid "Keep Both"
 msgstr "ორივეს შენარჩუნება"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Keep Favorites in view"
+msgstr "რჩეულები თვალსაჩინოდ დარჩეს"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -9496,6 +9515,11 @@ msgstr "საქაღალდის „{name}“ 1 წერილი, რო
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "საქაღალდის „{name}“ {count} წერილი, რომლებიც {tries} მცდელობის შემდეგაც ვერ ჩამოიტვირთა, გამოტოვებულია; „გამოტოვებული წერილების ხელახლა ცდა“ მათ კიდევ სცდის"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Let Favorites scroll"
+msgstr "რჩეულების გადახვევის დაშვება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
