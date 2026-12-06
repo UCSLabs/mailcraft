@@ -935,7 +935,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         let shown: Vec<String> = s.mailbox.account(id).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
         let mut removed = 0usize;
         for folder in shown {
-            let (events, contacts, _) = super::public_folders::forget(s, id, &folder)?;
+            let (events, contacts, _) = super::public_folders::forget(&mut s.mailbox, id, &folder)?;
             removed = removed.saturating_add(events).saturating_add(contacts);
         }
         if removed > 0 {

@@ -4555,7 +4555,7 @@ impl Session {
         // (An undone open left the run's contacts and calendar of the folder standing outside the
         // undo step: they go with it, as closing the folder takes them (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
-            crate::cmd::public_folders::after_open_swap(self, &now, account);
+            crate::cmd::public_folders::after_open_swap(&mut self.mailbox, &now, account);
         }
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
@@ -4608,7 +4608,10 @@ impl Session {
         let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
         let other = now.task(item).is_some() && !there(&step.mailbox);
         let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
-        event || other || contact
+        // (A contact a run brought of a public book the step's mailbox doesn't show: the swap
+        // takes it with the book, as closing the folder does (#1270 review).)
+        let public = crate::cmd::public_folders::swap_takes_contact(&step.mailbox, now, &item);
+        event || other || contact || public
     }
 
     /// Whether undoing the last step (or redoing, `redo`) would put back another version of the
@@ -4671,7 +4674,12 @@ impl Session {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return (Vec::new(), Vec::new()) };
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
-        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        // (An undone open takes its folder's data with it, as closing does: the preview runs the
+        // same cleanup the undo itself will (#1270 review).)
+        for account in crate::cmd::public_folders::open_changed(&back, now) {
+            crate::cmd::public_folders::after_open_swap(&mut back, now, account);
+        }
         let taken = now.messages.keys().filter(|k| !back.messages.contains_key(k)).copied().collect();
         let categories_gone = |now: &[Category], to: &[Category]| -> Vec<String> {
             now.iter().filter(|c| !to.iter().any(|t| t.name.to_lowercase() == c.name.to_lowercase())).map(|c| c.name.to_lowercase()).collect()

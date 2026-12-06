@@ -246,8 +246,10 @@ pub struct Shown {
     /// The account and public folder a `publicFolders` command resolves to when the question is
     /// asked (#1263 review): two accounts can carry the same folder id, and a command run while
     /// the question is up can move which account the params resolve to — the yes must reach the
-    /// one target the owner was shown, and no other account's copy of it.
-    public: Option<(Id, String)>,
+    /// one target the owner was shown, and no other account's copy of it. The whole folder, not
+    /// just its id: a listing that renames it or changes its kind behind the question is another
+    /// folder than the one shown, however the displayed text reads (#1270 review).
+    public: Option<(Id, mailcraft_model::PublicFolder)>,
     /// Which Exchange server and sign-in that account had when the question was asked (#1270
     /// review): another server's listing can hold a folder with the same id, name and kind, and
     /// a yes given over the old server must not approve the new server's folder.
@@ -366,8 +368,7 @@ impl Shown {
         let encryption = encryption(&keys, s, id, params);
         let public = matches!(id, "publicFolders.open" | "publicFolders.close")
             .then(|| crate::cmd::public_folders::target(s, id, params))
-            .flatten()
-            .map(|(account, folder)| (account, folder.id));
+            .flatten();
         let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,
@@ -413,8 +414,9 @@ impl Shown {
         }
         if let Some((account, folder)) = &self.public {
             // (The very account and folder the question showed: a copy of the same id under
-            // another account is another target, and one that is gone is none.)
-            if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f.id != *folder) {
+            // another account is another target, a renamed or re-kinded one is another folder,
+            // and one that is gone is none.)
+            if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f != *folder) {
                 return changed();
             }
             // (And on the server the question was asked of: a new listing from another one can

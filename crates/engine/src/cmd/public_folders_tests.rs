@@ -654,3 +654,85 @@ fn an_online_archive_shows_no_public_folders() {
     assert!(s.run("publicFolders.listed", &json!({"account": 999})).is_err());
     assert!(s.run("publicFolders.list", &json!({"account": 999})).is_err());
 }
+#[test]
+fn a_rename_beyond_the_shown_text_is_another_question() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    // (A deep path: the leaf name tells the folders apart, so a long ancestor path must give way
+    // before it is cut away — two folders sharing that path would otherwise ask the same
+    // question (#1270 review).)
+    let deep = format!("{}/Holidays", "Annual leave planning ".repeat(6));
+    let found = vec![PublicFolder { id: "pf-holidays".into(), name: deep, kind: PublicFolderKind::Calendar }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    let params = json!({"account": account, "id": "pf-holidays"});
+    let what = crate::agent::describe(&s, "publicFolders.open", &params);
+    assert!(what.contains("Holidays"), "the leaf name stays in sight: {what}");
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.open", &params).is_ok(), "unchanged");
+    // (A refresh renames the folder beyond where the old text was cut: the displayed part reads
+    // as before, but the folder behind the yes is another one — the full name is bound apart
+    // from the shown text.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let renamed = vec![PublicFolder {
+        id: "pf-holidays".into(),
+        name: format!("{}/On call", "Annual leave planning ".repeat(6)),
+        kind: PublicFolderKind::Calendar,
+    }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
+    let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
+    assert!(refused.contains("has changed"), "{refused}");
+}
+
+#[test]
+fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (An undoable edit, and the first calendar download after its snapshot: the run's calendar
+    // came in outside any undo step, and undoing the edit must not leave the shown folders
+    // without it (#1270 review).)
+    // (The clock stamped before the step: while the mailbox had no times its zone was still open,
+    // and an undo across an unstamped clock leaves the run's events by the clock rule (#1674).)
+    s.mailbox.zone = s.zone().id().to_owned();
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar), "the calendar stays with its open folder");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == calendar), "and its events with it");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"), "the run's contacts too");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public), "and the book it came in under");
+    // (Done again and back once more: the folder keeps its data either way.)
+    s.run("edit.redo", &json!({})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar));
+}
+
+#[test]
+fn the_undo_preview_names_the_contacts_an_undone_open_takes() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    // (The undo itself takes the run's contact with the undone open; the preview runs the same
+    // rules, so it doesn't promise what the undo then takes anyway (#1270 review).)
+    let (messages, gone) = s.undo_takes(false);
+    assert!(messages.is_empty());
+    assert!(gone.iter().any(|g| g == &format!("contact {contact}")), "{gone:?}");
+    assert!(s.undo_removes(false, contact), "the item preview sees it too");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!s.mailbox.contacts.contains_key(&contact));
+    // (With the book shown again and its data read once more, an unrelated step's preview takes
+    // nothing of it: the removal rides on the open being undone, not on any step.)
+    s.run("edit.redo", &json!({})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    let (_, gone) = s.undo_takes(false);
+    assert!(!gone.iter().any(|g| g.starts_with("contact ")), "{gone:?}");
+    assert!(!s.undo_removes(false, contact));
+}
