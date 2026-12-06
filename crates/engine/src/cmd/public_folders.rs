@@ -170,7 +170,7 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
         .find(|a| under.is_none_or(|u| a.id == u) && a.opened_public.iter().any(|o| o.id == id))
         .map(|a| a.id)
         .ok_or_else(|| fail("That public folder isn't shown."))?;
-    let (events, contacts, name) = forget(s, account, &id)?;
+    let (events, contacts, name) = forget(&mut s.mailbox, account, &id)?;
     if events > 0 || contacts > 0 {
         s.mailbox_changed();
     }
@@ -179,30 +179,29 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
 /// calendar and events, or its address book and contacts. How many events and contacts, and its name.
-pub(crate) fn forget(s: &mut Session, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
-    let owner = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
+pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
+    let owner = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
     // (Only calendars the server listed under the public group: an own calendar whose id happens
     // to match a public folder id of an earlier listing is not public data (#1270 review).)
-    let here: Vec<Id> = s
-        .mailbox
+    let here: Vec<Id> = mb
         .calendars
         .iter()
         .filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP)
         .map(|c| c.id)
         .collect();
-    let events = super::remote::forget_calendars(&mut s.mailbox, &here);
-    let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, id);
+    let events = super::remote::forget_calendars(mb, &here);
+    let book = mb.contact_folder_named(account, &FolderOwner::Public, id);
     let gone: Vec<Id> =
-        s.mailbox.contacts.values().filter(|c| c.origin.account == account && book.is_some_and(|book| c.folder == book)).map(|c| c.id).collect();
+        mb.contacts.values().filter(|c| c.origin.account == account && book.is_some_and(|book| c.folder == book)).map(|c| c.id).collect();
     let mut contacts = 0usize;
     for contact in gone {
-        if s.mailbox.remove_contact(contact).is_ok() {
+        if mb.remove_contact(contact).is_ok() {
             contacts = contacts.saturating_add(1);
         }
     }
-    s.mailbox.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
+    mb.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
     Ok((events, contacts, name))
 }
 
@@ -237,16 +236,44 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
 pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
     match target(s, command, v) {
         Some((account, folder)) => {
-            let clean = |text: &str| -> String { text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect() };
+            let clean = |text: &str| -> String { text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
             let kind = match folder.kind {
                 PublicFolderKind::Calendar => "the calendar",
                 PublicFolderKind::Contacts => "the address book",
             };
             let who = s.mailbox.account(account).map(|a| clean(&a.email)).unwrap_or_default();
-            format!("{kind} \"{}\" of {}", clean(&folder.name).trim(), who.trim())
+            format!("{kind} \"{}\" of {}", shown_name(&clean(&folder.name)).trim(), who.trim())
         }
         None => "a folder".to_owned(),
     }
+}
+
+/// A folder path as the question shows it: a too-long path gives up its ancestor folders first,
+/// so the leaf name that tells two folders apart stays in sight and a rename of the leaf is a
+/// different question (#1270 review). The full name is bound to the yes apart from this text.
+fn shown_name(text: &str) -> String {
+    if text.chars().count() <= 120 {
+        return text.to_owned();
+    }
+    let mut parts: Vec<&str> = text.split('/').collect();
+    // (A lone leaf keeps its full 120; with ancestors behind it, "…/" leaves room at the front.)
+    let leaf_cap = if parts.len() > 1 { 118 } else { 120 };
+    let leaf: String = parts.pop().unwrap_or("").chars().take(leaf_cap).collect();
+    let mut used = leaf.chars().count();
+    let mut ancestors: Vec<&str> = Vec::new();
+    let mut dropped = false;
+    for part in parts.into_iter().rev() {
+        let add = part.chars().count().saturating_add(1);
+        if used.saturating_add(add) > 118 {
+            dropped = true;
+            break;
+        }
+        ancestors.push(part);
+        used = used.saturating_add(add);
+    }
+    ancestors.reverse();
+    let stem = if ancestors.is_empty() { leaf } else { format!("{}/{leaf}", ancestors.join("/")) };
+    if dropped { format!("…/{stem}") } else { stem }
 }
 
 /// What a directory run brought of the public folders, taken in after its calendars and contacts:
@@ -304,7 +331,7 @@ pub(crate) fn after_server_swap(s: &mut Session, before: &Mailbox, account: Id) 
         }
     }
     for id in stale {
-        let _ = forget(s, account, &id);
+        let _ = forget(&mut s.mailbox, account, &id);
     }
 }
 
@@ -321,37 +348,72 @@ pub(crate) fn open_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
 /// came between the open and the undo put its contacts and calendar into the mailbox outside any
 /// undo step, so an undone open would leave them under a folder nobody shows. They go, as they do
 /// when the owner closes the folder; a redo opens it again and the next run reads it whole.
-pub(crate) fn after_open_swap(s: &mut Session, before: &Mailbox, account: Id) {
-    let here: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+pub(crate) fn after_open_swap(mb: &mut Mailbox, before: &Mailbox, account: Id) {
+    let here: Vec<String> = mb.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
     let mut stale: Vec<String> = Vec::new();
-    for folder in s.mailbox.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public) {
+    for folder in mb.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public) {
         if !here.contains(&folder.remote) && !stale.contains(&folder.remote) {
             stale.push(folder.remote.clone());
         }
     }
-    for calendar in s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP) {
+    for calendar in mb.calendars.iter().filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP) {
         if !here.contains(&calendar.origin.id) && !stale.contains(&calendar.origin.id) {
             stale.push(calendar.origin.id.clone());
         }
     }
     for id in stale {
-        let _ = forget(s, account, &id);
+        let _ = forget(mb, account, &id);
     }
     // (Contacts a run brought in while the folder was shown, of a book the swap restored away
     // before the forget could name it: with no folder they have no home and no link to keep —
     // they go with the book they came in under (#1270 review).)
     let was_public: Vec<Id> =
         before.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public).map(|f| f.id).collect();
-    let orphans: Vec<Id> = s
-        .mailbox
+    let orphans: Vec<Id> = mb
         .contacts
         .iter()
-        .filter(|(_, c)| c.origin.account == account && was_public.contains(&c.folder) && !s.mailbox.contact_folders.iter().any(|f| f.id == c.folder))
+        .filter(|(_, c)| c.origin.account == account && was_public.contains(&c.folder) && !mb.contact_folders.iter().any(|f| f.id == c.folder))
         .map(|(id, _)| *id)
         .collect();
     for id in orphans {
-        let _ = s.mailbox.remove_contact(id);
+        let _ = mb.remove_contact(id);
     }
+}
+
+/// The calendar and address-book folder a run made of a shown public folder after the step's
+/// snapshot: the mailbox the undo (or redo) goes back to still shows the folder, so they belong
+/// there too — and the run's events, which the undo merge keeps by the calendars it finds here,
+/// and its contacts, which it leaves as they are. Undoing the open itself stays unaffected: its
+/// snapshot shows no folder, and [`after_open_swap`] then takes the rest (#1270 review).
+pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox) {
+    let shown: Vec<(Id, String)> = out.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+    for (account, id) in shown {
+        let public = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+        if out.calendars.iter().all(|c| !public(c))
+            && let Some(calendar) = now.calendars.iter().find(|c| public(c))
+        {
+            out.calendars.push(calendar.clone());
+        }
+        let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
+        if out.contact_folders.iter().all(|f| !book(f))
+            && let Some(folder) = now.contact_folders.iter().find(|f| book(f))
+        {
+            out.contact_folders.push(folder.clone());
+        }
+    }
+}
+
+/// Whether an undo (or redo) back to `then` takes `contact` away with it: its folder is a public
+/// book the mailbox it runs on shows while `then` doesn't — the same removal [`after_open_swap`]
+/// makes when the swap closes the book (#1270 review).
+pub(crate) fn swap_takes_contact(then: &Mailbox, now: &Mailbox, contact: &Id) -> bool {
+    let Some(c) = now.contact(*contact) else { return false };
+    let Some(book) = now.contact_folders.iter().find(|f| f.id == c.folder) else { return false };
+    if book.owner != FolderOwner::Public {
+        return false;
+    }
+    now.account(book.account).is_some_and(|n| n.opened_public.iter().any(|o| o.id == book.remote))
+        && then.account(book.account).is_some_and(|t| !t.opened_public.iter().any(|o| o.id == book.remote))
 }
 
 #[cfg(test)]

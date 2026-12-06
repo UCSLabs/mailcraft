@@ -141,6 +141,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // offset moves by, and whether the page moved at all — the kept ones can be none
                 // of a page that went on.)
                 let moved = page.listed;
+                // (Entries the server put in the page that couldn't be read as folders: the walk
+                // moves past them by `moved`, but a listing that didn't see everything it was
+                // told is not the whole tree (#1270 review).)
+                if page.folders.len() < moved {
+                    cut = true;
+                }
                 for folder in page.folders {
                     if looked_at >= MAX_LOOKED_AT {
                         // (The page held more entries than the budget took: what they were stays

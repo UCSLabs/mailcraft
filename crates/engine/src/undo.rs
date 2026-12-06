@@ -559,6 +559,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     out.gone_with_folders = parked;
     returned(&mut out, now);
+    // (A run's calendar of a public folder still shown here came after the step's snapshot: it
+    // stays, and its events with it — undoing an unrelated edit must not leave the open folder
+    // without its calendar (#1270 review).)
+    crate::cmd::public_folders::run_public_stay(&mut out, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo

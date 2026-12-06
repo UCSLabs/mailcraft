@@ -30,6 +30,9 @@ struct PublicServer {
     /// Answer every `FindFolder` with a full page of entries without a folder id that says it goes
     /// on, without end: nothing to look at and no last page.
     junk_forever: bool,
+    /// Answer the public folders' root with one last page whose only entry carries no folder id:
+    /// a walk that ends on entries it couldn't read.
+    junk_last: bool,
     /// Answer the account's own calendar root with 100 calendars, leaving no place in the list.
     full: bool,
     /// Answer the public folders with one chain of folders down to the last level, where the
@@ -50,6 +53,7 @@ impl PublicServer {
             wide: false,
             junk_pages: false,
             junk_forever: false,
+            junk_last: false,
             full: false,
             deep_whole: false,
             cap_full: false,
@@ -210,6 +214,10 @@ impl HttpExchange for PublicServer {
                      </m:FindFolderResponseMessage>"
                 ),
             ))
+        } else if find_folder && self.junk_last && body.contains("publicfoldersroot") {
+            // (The only page is the last, and its single entry carries no folder id: the walk
+            // ends having read nothing it could keep.)
+            Some(folders_raw("<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>", 1, true))
         } else if find_folder && body.contains("publicfoldersroot") {
             Some(folders(&(folder("pf-team", "Team", "IPF.Note", 2) + &folder("pf-phones", "Phone list", "IPF.Contact", 0))))
         } else if find_folder && body.contains("Id=\"pf-team\"") {
@@ -498,8 +506,22 @@ fn a_public_page_of_entries_that_are_no_folders_still_moves_the_listing_on() {
     // (The first page was all entries without a folder id; the walk stepped over it instead of
     // stopping, so what the pages after it hold is still found.)
     assert!(listing.iter().any(|f| f.id == "pf-holidays"), "{listing:?}");
-    // (The tree was walked to its end: no notice of an unfinished search.)
-    assert!(!result.public_partial);
+    // (A page carried entries it couldn't read as folders: the listing says it didn't see the
+    // whole tree, instead of promising one it only half saw (#1270 review).)
+    assert!(result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_walk_that_ends_on_unreadable_entries_doesnt_report_an_empty_tree() {
+    let server = PublicServer { junk_last: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (The one page was the last and its entry couldn't be read as a folder: an empty listing
+    // with no notice would read as a public-folder tree with nothing in it, when the entry may
+    // have been a folder the owner can see (#1270 review).)
+    assert!(listing.is_empty(), "{listing:?}");
+    assert!(result.public_partial, "the listing says it didn't see the whole tree");
     nothing_written(&server);
 }
 
