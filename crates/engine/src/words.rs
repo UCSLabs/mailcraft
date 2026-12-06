@@ -183,6 +183,30 @@ pub fn fingerprint(m: &Message) -> u64 {
     h.0
 }
 
+/// The version of what [`crate::attext`] reads of an attachment: another number is other text,
+/// and every message with attachments is read again.
+pub const ATTEXT_VERSION: u8 = 1;
+
+/// What the index read of a message, attachment text included when `attext` is on (#2166): the
+/// [`fingerprint`], and for a message with attachments the version of the extraction and each
+/// attachment's content (by its SHA-256, in memory or kept on disk, as the text is). A message
+/// without attachments keeps its fingerprint either way, so switching the option on reads only
+/// those again.
+pub fn fingerprint_full(m: &Message, attext: bool) -> u64 {
+    let base = fingerprint(m);
+    if !attext || m.attachments.is_empty() {
+        return base;
+    }
+    let mut h = Fnv::new().bytes(&base.to_le_bytes()).bytes(&[ATTEXT_VERSION]);
+    for a in &m.attachments {
+        h = match a.kept.as_ref() {
+            Some(r) => h.bytes(&r.sha256),
+            None => h.bytes(&sha256(&a.data)),
+        };
+    }
+    h.0
+}
+
 /// Whether `m`'s text is kept on disk and not in memory (or its reading failed, and its text says so).
 fn text_kept(m: &Message) -> bool {
     m.kept.as_deref().is_some_and(|k| k.text.is_some() && (m.body.text.is_empty() || k.failed))
@@ -256,8 +280,14 @@ impl Doc {
     /// [`Doc::with_fingerprint`], with `hidden` the words the sender hid, read from disk when
     /// they are kept there.
     pub fn with_hidden(m: &Message, body: &str, hidden: &str, fp: u64) -> Doc {
+        Doc::with_attexts(m, body, hidden, &[], fp)
+    }
+
+    /// [`Doc::with_hidden`], with `attexts` the text read of the attachments' contents (#2166),
+    /// each bounded as [`crate::attext`] bounds it; empty where none was read.
+    pub fn with_attexts(m: &Message, body: &str, hidden: &str, attexts: &[String], fp: u64) -> Doc {
         let mut seen: HashMap<String, u8> = HashMap::new();
-        words::texts_with(m, body, hidden, |field, text| {
+        words::texts_full(m, body, hidden, attexts, |field, text| {
             words::each(text, |w| {
                 let full = seen.len() >= MAX_DOC_WORDS;
                 match seen.get_mut(w) {
@@ -938,6 +968,10 @@ pub struct Words {
 struct Shared {
     /// `None` until the file has been read.
     index: std::sync::Mutex<Option<Index>>,
+    /// Whether the text of attachments' contents is read into the index (#2166). Off, a
+    /// message's words are what they always were; switching it changes what [`fingerprint_full`]
+    /// says of a message with attachments, so those are read again.
+    attext: AtomicBool,
     /// The background's progress through the messages it was given.
     done: AtomicUsize,
     total: AtomicUsize,
@@ -979,6 +1013,27 @@ fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
     }
 }
 
+/// The text of `m`'s attachments' contents, from memory or from the content folder, as
+/// [`crate::attext`] reads it; empty with the option off, and a file that gives no text (a
+/// picture, a kind not read, a damaged one) gives none. The extraction's own caps bound each
+/// file; [`crate::attext::MAX_TEXT`] bounds what any one of them hands on.
+fn attexts_of(m: &Message, reader: &crate::store::Reader, on: bool) -> Vec<String> {
+    if !on {
+        return Vec::new();
+    }
+    m.attachments
+        .iter()
+        .filter_map(|a| {
+            let bytes = match a.kept.as_ref() {
+                Some(r) => reader.read(r)?,
+                None => a.data.as_ref().clone(),
+            };
+            let text = crate::attext::text(&a.name, &a.mime, &bytes).ok()?;
+            (!text.trim().is_empty()).then_some(text)
+        })
+        .collect()
+}
+
 impl Words {
     /// The word index of the mailbox file at `mailbox`, read from beside it in the background,
     /// and then `messages` it hasn't got as they are read into it, newest first. A file that
@@ -986,6 +1041,7 @@ impl Words {
     pub fn open(mailbox: &Path, messages: Vec<Arc<Message>>) -> Words {
         let shared = Arc::new(Shared {
             index: std::sync::Mutex::new(None),
+            attext: AtomicBool::new(false),
             done: AtomicUsize::new(0),
             total: AtomicUsize::new(messages.len()),
             building: AtomicBool::new(true),
@@ -996,6 +1052,14 @@ impl Words {
         let mut words = Words { mailbox: mailbox.to_path_buf(), shared, thread: None, accounts: Vec::new(), stepped: false, left: 1 };
         words.build(messages, true);
         words
+    }
+
+    /// Whether the text of attachments' contents is read into the index (#2166). Switching it
+    /// changes what [`fingerprint_full`] says of a message with attachments, so a pass after
+    /// this reads those again; the caller schedules it. Off, nothing is extracted and a
+    /// message's words are what they always were.
+    pub fn set_attext(&self, on: bool) {
+        self.shared.attext.store(on, Ordering::Relaxed);
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).
@@ -1083,6 +1147,7 @@ impl Words {
         self.accounts = mb.accounts.iter().map(|a| a.id).collect();
         let mut out = InStep::default();
         let building = self.building();
+        let attext = self.shared.attext.load(Ordering::Relaxed);
         let mut later: Vec<Arc<Message>> = Vec::new();
         {
             let mut guard = lock(&self.shared.index);
@@ -1101,7 +1166,7 @@ impl Words {
                     held += 1;
                     continue;
                 }
-                let fp = fingerprint(m);
+                let fp = fingerprint_full(m, attext);
                 if index.current(m.id, fp) {
                     index.note_seen(m);
                     held += 1;
@@ -1134,6 +1199,14 @@ impl Words {
                 for (m, fp) in left {
                     // What the sender hid, kept on disk, is read by the background beside the text.
                     if m.kept.as_deref().is_some_and(|k| k.hidden.is_some()) && m.hidden_text.is_empty() {
+                        later.push(m.clone());
+                        out.left += 1;
+                        continue;
+                    }
+                    // Attachment text is the background's to extract (#2166), within its caps:
+                    // a message with attachments waits for it here, as hidden words kept on
+                    // disk do.
+                    if attext && !m.attachments.is_empty() {
                         later.push(m.clone());
                         out.left += 1;
                         continue;
@@ -1225,10 +1298,11 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             break;
         }
         let n = batch.len();
+        let attext = shared.attext.load(Ordering::Relaxed);
         let marked: Vec<(Arc<Message>, u64)> = batch
             .into_iter()
             .map(|m| {
-                let fp = fingerprint(&m);
+                let fp = fingerprint_full(&m, attext);
                 (m, fp)
             })
             .collect();
@@ -1252,7 +1326,7 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             if shared.cancel.load(Ordering::Relaxed) {
                 break;
             }
-            docs.push((Doc::with_hidden(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), fp), m));
+            docs.push((Doc::with_attexts(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), &attexts_of(&m, &reader, attext), fp), m));
         }
         {
             let mut guard = lock(&shared.index);
