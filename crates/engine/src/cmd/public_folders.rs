@@ -183,7 +183,15 @@ pub(crate) fn forget(s: &mut Session, account: Id, id: &str) -> Result<(usize, u
     let owner = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
-    let here: Vec<Id> = s.mailbox.calendars.iter().filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id).map(|c| c.id).collect();
+    // (Only calendars the server listed under the public group: an own calendar whose id happens
+    // to match a public folder id of an earlier listing is not public data (#1270 review).)
+    let here: Vec<Id> = s
+        .mailbox
+        .calendars
+        .iter()
+        .filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP)
+        .map(|c| c.id)
+        .collect();
     let events = super::remote::forget_calendars(&mut s.mailbox, &here);
     let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, id);
     let gone: Vec<Id> =
@@ -251,8 +259,10 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         let listing = s.public_folders.entry(account).or_default();
         listing.asked = false;
         listing.failed = result.public_listing.is_none();
-        listing.truncated = result.public_partial && result.public_listing.is_some();
+        // (A failed browse keeps the listing that came before it, and its marker with it: the
+        // old folders are still what the owner sees, cut or not (#1270 review).)
         if let Some(found) = &result.public_listing {
+            listing.truncated = result.public_partial;
             listing.folders = Some(found.iter().take(mailcraft_model::MAX_PUBLIC_LISTING).cloned().collect());
         }
     }

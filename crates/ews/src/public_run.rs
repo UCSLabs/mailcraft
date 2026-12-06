@@ -247,7 +247,12 @@ impl<E: HttpExchange> Run<'_, E> {
                     let known: &[String] =
                         request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
                     match self.read_events(&folder, &picked.id, from, to, true, known).await {
-                        Ok(download) => out.events.push(EventsDownload { account: request.account, email: request.email.clone(), ..download }),
+                        Ok(download) => out.events.push(EventsDownload {
+                            account: request.account,
+                            email: request.email.clone(),
+                            group: GROUP.to_owned(),
+                            ..download
+                        }),
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.)
                         Err(_) => out

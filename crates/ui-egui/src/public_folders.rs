@@ -126,7 +126,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     if has_list && !pending && truncated {
         ui.label(
             egui::RichText::new(tl!(
-                "The public folders hold more folders than one listing looks through; not every one was reached. List them again for another look."
+                "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
             ))
             .color(t.text_dim),
         );
