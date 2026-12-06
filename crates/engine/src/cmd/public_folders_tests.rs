@@ -311,10 +311,13 @@ fn a_question_names_the_folder_of_the_account_the_command_acts_on() {
     s.run("publicFolders.list", &json!({"account": b})).unwrap();
     let staff = vec![PublicFolder { id: "pf-holidays".into(), name: "Staff list".into(), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result_of(b, "ben@example.org", Some(staff))).unwrap();
-    assert_eq!(crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays"})), "the calendar \"Team / Holidays\"");
+    assert_eq!(
+        crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays"})),
+        "the calendar \"Team / Holidays\" of ada@example.org"
+    );
     assert_eq!(
         crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays", "account": b})),
-        "the calendar \"Staff list\""
+        "the calendar \"Staff list\" of ben@example.org"
     );
     // The target is the account the command would act on, and a folder its listing doesn't have
     // is no target at all.

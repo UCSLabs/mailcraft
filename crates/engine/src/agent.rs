@@ -3732,12 +3732,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "publicFolders.open" => format!(
-            "show {} of the public folders (read with the account's sign-in at each Send/Receive, read-only)",
+            "show {} among the public folders (read with that account's sign-in at each Send/Receive, read-only)",
             crate::cmd::public_folders::described(s, "publicFolders.open", params)
         ),
         "publicFolders.close" => {
             format!(
-                "stop showing {} of the public folders, and remove it from this computer",
+                "stop showing {} among the public folders, and remove it from this computer",
                 crate::cmd::public_folders::described(s, "publicFolders.close", params)
             )
         }

@@ -101,13 +101,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
         let (mut looked_at, mut requests) = (0usize, 0usize);
         while let Some((parent, path, depth)) = queue.pop_front() {
-            // (The whole traversal, not just one folder's paging: a parent already queued is not
-            // asked for once the budget is spent.)
-            if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
-                return Ok(found);
-            }
             let mut offset = 0u32;
             loop {
+                // (Before every one request, the paging of one folder included: a server of pages
+                // that list nothing to look at spends neither budget and would ask without end.)
+                if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
+                    return Ok(found);
+                }
                 requests = requests.saturating_add(1);
                 let find = match &parent {
                     None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
