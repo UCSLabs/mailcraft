@@ -3492,6 +3492,11 @@ msgstr "Tümünü Değiştir"
 msgid "Change Automatic Replies"
 msgstr "Otomatik Yanıtları Değiştir"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15415,6 +15420,11 @@ msgstr "Tümünü Değiştir"
 #, fuzzy
 msgid "Replace It"
 msgstr "Değiştir"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs

@@ -3486,6 +3486,11 @@ msgstr "すべて修正"
 msgid "Change Automatic Replies"
 msgstr "自動応答の変更"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15387,6 +15392,11 @@ msgstr "すべて置換"
 #, fuzzy
 msgid "Replace It"
 msgstr "置き換える"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs

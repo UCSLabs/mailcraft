@@ -231,6 +231,7 @@ const SAFE: &[&str] = &[
     "insert.businessCard",
     "insert.picture",
     "compose.picture.set",
+    "compose.picture.replace",
     "compose.removeAttachment",
     "compose.signature",
     "compose.signatureAsText",
