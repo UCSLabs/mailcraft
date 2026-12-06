@@ -21,10 +21,11 @@ use crate::session::{Compose, SignatureEdit};
 use crate::{CmdError, Session};
 
 /// Where the pictures written into a paste are kept: the open signature, or the message being
-/// written. Each picture is kept once however often the paste shows it.
+/// written. Each picture is kept once however often the paste shows it alike (the same bytes,
+/// width and description); written with another width or description, it is a picture of its own.
 pub(super) struct Keeper<'a> {
     place: Place<'a>,
-    kept: Vec<(Arc<Vec<u8>>, u32)>,
+    kept: Vec<(Arc<Vec<u8>>, Option<u16>, String, u32)>,
 }
 
 enum Place<'a> {
@@ -43,7 +44,12 @@ impl<'a> Keeper<'a> {
     /// names, which a new one never makes room by letting go of.
     pub(super) fn of(s: &'a mut Session, named: HashSet<u32>) -> Result<Self, CmdError> {
         if let Some(e) = s.signature_edit.as_mut() {
-            let sig = Box::new(e.signature.clone());
+            let mut sig = Box::new(e.signature.clone());
+            // Words typed since make an HTML signature rich text again, as its text replaced
+            // would (`Signature::set_body`), without letting go of the pictures it holds.
+            if sig.body() != e.body.text() {
+                sig.set_html(None).map_err(|err| fail(err.to_string()))?;
+            }
             let least = e.next_picture;
             return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
         }
@@ -56,7 +62,7 @@ impl<'a> Keeper<'a> {
     /// The id the picture `bytes` stands by in the text, kept with its description and width;
     /// `None` when it doesn't fit, or isn't a picture.
     pub(super) fn keep(&mut self, bytes: &Arc<Vec<u8>>, alt: &str, width: Option<u16>) -> Option<u32> {
-        if let Some((_, id)) = self.kept.iter().find(|(kept, _)| kept.as_slice() == bytes.as_slice()) {
+        if let Some((.., id)) = self.kept.iter().find(|(b, w, a, _)| b.as_slice() == bytes.as_slice() && *w == width && a == alt) {
             return Some(*id);
         }
         if bytes.len() > MAX_PICTURE_BYTES {
@@ -69,6 +75,7 @@ impl<'a> Keeper<'a> {
             _ => "webp",
         };
         let name = format!("pasted-{}.{ext}", self.kept.len());
+        let alt_given = alt.to_string();
         let alt = Some(alt).filter(|alt| !alt.is_empty());
         let id = match &mut self.place {
             Place::Signature { sig, least, .. } => {
@@ -85,7 +92,7 @@ impl<'a> Keeper<'a> {
                 id
             }
         };
-        self.kept.push((Arc::clone(bytes), id));
+        self.kept.push((Arc::clone(bytes), width, alt_given, id));
         Some(id)
     }
 

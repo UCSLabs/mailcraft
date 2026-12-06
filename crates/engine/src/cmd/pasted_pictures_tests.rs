@@ -283,3 +283,45 @@ fn a_picture_written_into_a_paste_never_takes_the_id_of_one_undo_may_bring_back_
     run(&mut s, "compose.redo", json!({}));
     assert_eq!((shown(&s), bytes_of(&s, new[0])), (new.clone(), Some(b)));
 }
+
+/// The same picture written into a paste twice, at two widths and with two descriptions, is two
+/// pictures, each as its tag gives it; written twice alike, it is kept once.
+#[test]
+fn a_picture_written_twice_into_a_paste_keeps_each_tags_width_and_description() {
+    let bytes = picture_of(600);
+    let uri = data_uri(&bytes);
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
+    run(&mut s, "compose.set", json!({"format": "html"}));
+    let html = format!(
+        "<img src=\"{uri}\" width=\"40\" alt=\"Small\"><img src=\"{uri}\" width=\"120\" alt=\"Large\"><img src=\"{uri}\" width=\"40\" alt=\"Small\">"
+    );
+    run(&mut s, "edit.paste", json!({"html": html}));
+    let c = s.compose.as_ref().unwrap();
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 3, "{shown:?}");
+    let look = |id: u32| c.pictures.iter().find(|p| p.id == id).map(|p| (p.width, p.alt.clone()));
+    assert_eq!(look(shown[0]), Some((Some(40), "Small".to_string())));
+    assert_eq!(look(shown[1]), Some((Some(120), "Large".to_string())));
+    assert_eq!(shown[2], shown[0], "written alike, kept once");
+    assert_eq!(c.pictures.iter().filter(|p| p.data.as_slice() == bytes.as_slice()).count(), 2);
+}
+
+/// A picture written into a paste into an HTML signature the owner has typed in (which makes
+/// it rich text again, as saving would) is kept, without saving first.
+#[test]
+fn a_picture_written_into_a_paste_is_kept_in_an_html_signature_typed_in() {
+    let bytes = picture_of(700);
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Work", "text": "Avery"}));
+    run(&mut s, "signature.html", json!({"name": "Work", "html": "<p>Avery</p>"}));
+    run(&mut s, "signature.open", json!({"name": "Work"}));
+    assert!(s.signature_edit.as_ref().unwrap().signature.html().is_some(), "an HTML signature");
+    run(&mut s, "compose.type", json!({"from": 5, "text": " Quinn"}));
+    let out = run(&mut s, "edit.paste", json!({"html": format!("<img src=\"{}\" alt=\"Logo\">", data_uri(&bytes))}));
+    assert!(out.get("note").is_none(), "nothing was left out: {out}");
+    let e = s.signature_edit.as_ref().unwrap();
+    let shown = e.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(e.signature.picture(shown[0]).map(|p| p.data.to_vec()), Some(bytes));
+}
