@@ -4743,8 +4743,8 @@ msgstr "Non se puido gardar a caixa de correo: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "Non se puido enviar «{subject}»: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "Non se puido enviar «{subject}»: {why}. Se conserva na Caixa de saída."
