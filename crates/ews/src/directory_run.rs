@@ -62,24 +62,42 @@ const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
 pub(crate) struct ContactsRoom {
     contacts: usize,
     bytes: usize,
+    /// What the account's own books leave standing for the public ones the owner picked: each
+    /// pick gets its first read even when the own books are large (#1270 review).
+    reserve_contacts: usize,
+    reserve_bytes: usize,
 }
 
 impl ContactsRoom {
-    pub(crate) fn new() -> ContactsRoom {
-        ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
+    /// The run's room for contacts; `public_books` address books the owner picked share half of
+    /// it between them, kept back from the account's own books.
+    pub(crate) fn new(public_books: usize) -> ContactsRoom {
+        let (reserve_contacts, reserve_bytes) = if public_books == 0 { (0, 0) } else { (MAX_CONTACTS_RUN / 2, MAX_CONTACT_BYTES_RUN / 2) };
+        ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN, reserve_contacts, reserve_bytes }
     }
 
     /// Take one contact's room: false when the run has read enough, and then the room is spent
-    /// whole, so that nothing more is read in this run.
-    fn spend(&mut self, contact: &RemoteContact) -> bool {
+    /// whole, so that nothing more is read in this run. The account's own reads (`own`) stop
+    /// where the picked public books' share begins.
+    pub(crate) fn spend(&mut self, contact: &RemoteContact, own: bool) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 || bytes > self.bytes {
             self.contacts = 0;
             return false;
         }
+        if own && (self.contacts.saturating_sub(1) < self.reserve_contacts || self.bytes.saturating_sub(bytes) < self.reserve_bytes) {
+            return false;
+        }
         self.contacts = self.contacts.saturating_sub(1);
         self.bytes = self.bytes.saturating_sub(bytes);
         true
+    }
+
+    /// The room one of `books` reads may take: each picked book gets a share, so a large one
+    /// can't leave the later picks empty (#1270 review).
+    pub(crate) fn share(&self, books: usize) -> (usize, usize) {
+        let books = books.max(1);
+        (self.contacts.checked_div(books).unwrap_or(0), self.bytes.checked_div(books).unwrap_or(0))
     }
 
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
@@ -296,7 +314,12 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The account's address books, the same way. (What one run holds of contacts: the account's
         // own books and the picked public ones share one room, as the account's own books do.)
-        let mut room = ContactsRoom::new();
+        let public_books = if request.contacts {
+            request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Contacts).count()
+        } else {
+            0
+        };
+        let mut room = ContactsRoom::new(public_books);
         if request.contacts {
             match self.read_contacts(request, mailbox, out, &mut room).await {
                 Ok(()) => {}
@@ -587,7 +610,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false));
         }
-        let (contacts, whole) = self.read_contacts_whole(&ids, room).await?;
+        let (contacts, whole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
         Ok((contacts, listed && whole))
     }
 
@@ -599,15 +622,21 @@ impl<E: HttpExchange> Run<'_, E> {
         &mut self,
         ids: &[(String, String)],
         room: &mut ContactsRoom,
+        own: bool,
+        cap_contacts: usize,
+        cap_bytes: usize,
     ) -> Result<(Vec<RemoteContact>, bool), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
-        // read and the list is not whole.)
+        // read and the list is not whole. A public book stops at its share of the room, so a
+        // large pick leaves the later ones room of their own (#1270 review).)
         let mut out_of_room = false;
+        let (mut taken, mut taken_bytes) = (0usize, 0usize);
+        let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes < cap_bytes;
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || room.spent() {
+            if out_of_room || room.spent() || !fits(taken, taken_bytes) {
                 whole = false;
                 break;
             }
@@ -621,7 +650,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     for item in items {
                         match item {
                             directory::GotContact::Item(contact) => {
-                                if room.spend(&contact) {
+                                if fits(taken, taken_bytes) && room.spend(&contact, own) {
+                                    taken = taken.saturating_add(1);
+                                    taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
@@ -656,7 +687,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                 for item in items {
                                     match item {
                                         directory::GotContact::Item(contact) => {
-                                            if room.spend(&contact) {
+                                            if fits(taken, taken_bytes) && room.spend(&contact, own) {
+                                                taken = taken.saturating_add(1);
+                                                taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
                                             } else {
                                                 out_of_room = true;

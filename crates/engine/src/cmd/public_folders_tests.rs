@@ -518,16 +518,66 @@ fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
     let (mut s, account) = session();
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), true)).unwrap();
-    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    // (Both steps back — the showing, then the edit that moved the account: the folders listed
-    // on the other server, and what was read of them, don't stay under the old one (#1365 review).)
-    s.run("edit.undo", &json!({})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    // (The folders are shown without a step of their own and their items read after: the undo
+    // then crosses the server change with the data really in the mailbox — a run's answer for a
+    // folder nobody shows is dropped, and its absence would prove nothing (#1270 review).)
+    for pick in listing() {
+        s.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+    }
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    // (The step back over the edit that moved the account: the folders listed on the other
+    // server, and what was read of them, don't stay under the old one (#1365 review).)
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
     assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"], false);
+}
+
+#[test]
+fn undoing_the_open_forgets_what_a_run_brought_of_the_folder() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (The run comes between the open and the undo: its contacts are in the mailbox outside any
+    // undo step, and an undone open must not leave them under a folder nobody shows.)
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
+    // (Done again, the folder is shown once more; the next run reads it whole.)
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+}
+
+#[test]
+fn a_public_group_events_download_makes_its_calendar_read_only() {
+    let (mut s, account) = session();
+    // (A download that names the public group makes its calendar on the way: the default rights
+    // would let local edits queue against a folder that never takes them (#1270 review).)
+    let download = mailcraft_model::remote::EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-new".into(),
+        group: "Public Folders".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: Vec::new(),
+        ..Default::default()
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-new").unwrap();
+    assert_eq!(calendar.rights, mailcraft_model::Rights::Read);
+    assert_eq!(calendar.group, "Public Folders");
 }
 
 #[test]

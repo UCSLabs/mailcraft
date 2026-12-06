@@ -37,6 +37,8 @@ struct PublicServer {
     deep_whole: bool,
     /// Answer the public folders' root with 301 calendar folders over two pages.
     cap_full: bool,
+    /// Answer the picked books pf-big (600 contacts), pf-small (two) and pf-m-* (none).
+    shares: bool,
 }
 
 impl PublicServer {
@@ -51,6 +53,7 @@ impl PublicServer {
             full: false,
             deep_whole: false,
             cap_full: false,
+            shares: false,
         }
     }
 
@@ -80,6 +83,33 @@ fn folders_raw(xml: &str, total: u32, last: bool) -> String {
 
 fn folders(xml: &str) -> String {
     folders_raw(xml, 1, true)
+}
+
+/// A `FindItem` answer with a given item count and last-page flag.
+fn items_raw(xml: &str, total: u32, last: bool) -> String {
+    response(
+        "FindItem",
+        &format!(
+            "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Items>{xml}</t:Items></m:RootFolder>\
+             </m:FindItemResponseMessage>"
+        ),
+    )
+}
+
+/// A `GetItem` answer with these contacts: one message each, as a batch answers.
+fn contacts_whole(contacts: &[String]) -> String {
+    response(
+        "GetItem",
+        &contacts
+            .iter()
+            .map(|contact| {
+                format!(
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{contact}</m:Items></m:GetItemResponseMessage>"
+                )
+            })
+            .collect::<String>(),
+    )
 }
 
 fn items(xml: &str) -> String {
@@ -200,6 +230,32 @@ impl HttpExchange for PublicServer {
             Some(response("GetItem", &(event_whole() + &error_message("GetItem", "ErrorItemNotFound"))))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
             Some(response("GetItem", &event_whole()))
+        } else if find_item && self.shares && body.contains("Id=\"pf-big\"") {
+            // (A book fuller than one share of the run's room — six hundred contacts.)
+            let many: String = (0..600).map(|i| format!("<t:Contact><t:ItemId Id=\"c-b-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&many, 600, true))
+        } else if find_item && self.shares && body.contains("Id=\"pf-small\"") {
+            Some(items_raw(
+                "<t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"AQ==\"/></t:Contact><t:Contact><t:ItemId Id=\"c-s-2\" ChangeKey=\"AQ==\"/></t:Contact>",
+                2,
+                true,
+            ))
+        } else if find_item && self.shares && body.contains("Id=\"pf-m-") {
+            Some(items_raw("", 0, true))
+        } else if body.contains("<m:GetItem") && self.shares && body.contains("Id=\"c-b-") {
+            // (Each batch's contacts, echoed whole: the room, not the server, decides how many.)
+            let ids: Vec<String> =
+                body.split("Id=\"c-b-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-b-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.shares && body.contains("Id=\"c-s-") {
+            Some(contacts_whole(&[
+                "<t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Ada Small</t:DisplayName></t:Contact>".to_owned(),
+                "<t:Contact><t:ItemId Id=\"c-s-2\" ChangeKey=\"AQ==\"/><t:DisplayName>Bo Small</t:DisplayName></t:Contact>".to_owned(),
+            ]))
         } else if find_item && body.contains("Id=\"pf-phones\"") {
             Some(items("<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"AQ==\"/></t:Contact>"))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"c-1\"") {
@@ -513,5 +569,25 @@ fn a_public_calendar_left_out_at_the_calendar_cap_is_said() {
     assert!(!list.calendars.iter().any(|c| c.id == "pf-holidays"));
     assert!(!list.complete);
     assert!(result.errors.iter().any(|e| e.contains("as many calendars as one run reads")), "{:?}", result.errors);
+    nothing_written(&server);
+}
+
+#[test]
+fn the_picked_public_books_share_the_run_s_contact_room() {
+    let server = PublicServer { shares: true, ..PublicServer::new() };
+    let mut request = request();
+    let mut picks = vec![picked("pf-big", "Big book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    picks.extend((0..18).map(|i| picked(&format!("pf-m-{i}"), &format!("Middle {i}"), PublicFolderKind::Contacts)));
+    request.public = picks;
+    let result = run(&server, &request);
+    let big = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-big")).expect("the big book is told");
+    let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the later pick is told");
+    // (The big one takes its share — a twentieth of the run's ten thousand, less what the
+    // account's own books read first — and no more; the later pick still gets all of its
+    // contacts (#1270 review).)
+    assert!((400..=500).contains(&big.contacts.len()), "{}", big.contacts.len());
+    assert!(!big.complete, "the book its share ran out in is not whole");
+    assert_eq!(small.contacts.len(), 2);
+    assert!(small.complete, "a later pick is not starved by an earlier one");
     nothing_written(&server);
 }

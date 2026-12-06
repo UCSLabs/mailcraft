@@ -4679,6 +4679,11 @@ impl Session {
         for account in crate::cmd::public_folders::server_changed(&now, &self.mailbox) {
             crate::cmd::public_folders::after_server_swap(self, &now, account);
         }
+        // (An undone open left the run's contacts and calendar of the folder standing outside the
+        // undo step: they go with it, as closing the folder takes them (#1270 review).)
+        for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
+            crate::cmd::public_folders::after_open_swap(self, &now, account);
+        }
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();

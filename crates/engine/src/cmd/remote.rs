@@ -2776,7 +2776,10 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     let color = super::calendar::next_color(mailbox);
     let id = mailbox.alloc_id();
     let origin = Origin { account, id: remote.to_string(), ..Default::default() };
-    mailbox.calendars.push(Calendar { id, name, color, visible: true, group: group.to_owned(), origin, ..Default::default() });
+    // (A calendar of the public group is read-only from its first moment, whatever download made
+    // it: the default would let local edits queue against a folder that never takes them.)
+    let rights = if group == mailcraft_model::PUBLIC_GROUP { mailcraft_model::Rights::Read } else { Default::default() };
+    mailbox.calendars.push(Calendar { id, name, color, visible: true, group: group.to_owned(), rights, origin, ..Default::default() });
     Ok((id, true))
 }
 
