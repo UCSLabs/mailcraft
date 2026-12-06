@@ -10068,6 +10068,11 @@ msgstr ""
 msgid "No Send/Receive is running"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "No account here can show public folders."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "No account here has a mail server to send this through."

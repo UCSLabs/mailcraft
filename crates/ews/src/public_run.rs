@@ -273,7 +273,15 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
             short |= page.contacts > page.ids.len();
-            ids.extend(page.ids);
+            // (A list longer than one book read keeps is not retained to its end: what doesn't fit
+            // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
+            for id in page.ids {
+                if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
+                    ids.push(id);
+                } else {
+                    short = true;
+                }
+            }
             if page.last || moved == 0 {
                 listed = page.last;
                 break;

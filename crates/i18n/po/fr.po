@@ -11605,6 +11605,11 @@ msgstr "Aucun rappel"
 msgid "No Send/Receive is running"
 msgstr "Aucun Envoyer/Recevoir n'est en cours"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "No account here can show public folders."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
