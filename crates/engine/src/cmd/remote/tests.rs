@@ -207,6 +207,7 @@ fn a_download_becomes_events_in_a_calendar_of_the_accounts_own() {
                 series: "series-1".into(),
                 guest: true,
                 occurrence: None,
+                original: None,
             },
             ..Default::default()
         }

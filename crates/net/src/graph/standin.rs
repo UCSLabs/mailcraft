@@ -2123,6 +2123,7 @@ impl State {
                 "ErrorAccessDenied" => "ErrorAccessDenied",
                 "ErrorInvalidRequest" => "ErrorInvalidRequest",
                 "ErrorInvalidUser" => "ErrorInvalidUser",
+                "ErrorGroupIsUsedInNonGroupURI" => "ErrorGroupIsUsedInNonGroupURI",
                 "ErrorQuotaExceeded" => "ErrorQuotaExceeded",
                 "ErrorSendAsDenied" => "ErrorSendAsDenied",
                 "ErrorMoveDistinguishedFolder" => "ErrorMoveDistinguishedFolder",

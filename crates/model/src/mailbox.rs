@@ -964,9 +964,11 @@ impl Account {
         !self.is_shared() && self.kind != AccountKind::Jmap && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
     }
 
-    /// Whether its contacts are read from Microsoft: as for its to-dos ([`Account::keeps_tasks`]).
+    /// Whether its server keeps its contacts: Microsoft for its to-dos as well ([`Account::keeps_tasks`]),
+    /// or an Exchange server account that is neither a shared mailbox nor an online archive — an
+    /// archive has no directory of its own, and its owner's run reads the one the archive lives in.
     pub fn keeps_contacts(&self) -> bool {
-        self.keeps_tasks()
+        self.keeps_tasks() || (self.kind == AccountKind::Exchange && !self.is_shared() && !self.is_archive())
     }
 
     /// Whether its contacts are kept through Microsoft Graph, which has only so many places for
@@ -976,6 +978,12 @@ impl Account {
         self.keeps_contacts()
             && !matches!(self.kind, AccountKind::Jmap | AccountKind::Exchange)
             && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
+    }
+
+    /// Whether its contacts are kept through Exchange Web Services, which has only so many places
+    /// for a contact's addresses, numbers and postal addresses ([`crate::contact_sync::ews_places`]).
+    pub fn contacts_in_ews(&self) -> bool {
+        self.kind == AccountKind::Exchange && self.keeps_contacts()
     }
 
     /// The shared mailbox's own address, when this is one. Read here rather than at each call
@@ -3396,6 +3404,7 @@ impl Mailbox {
             copy.stale = false;
             (copy.snooze, copy.follow_up) = (None, None);
             copy.placed.clear();
+            copy.vanished = false;
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
@@ -3435,6 +3444,7 @@ impl Mailbox {
         // (#566).
         copy.stale = false;
         copy.placed.clear();
+        copy.vanished = false;
         copy.left_gmail_inbox();
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
