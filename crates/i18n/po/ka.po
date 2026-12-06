@@ -12134,7 +12134,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "საქაღალდის საჩვენებლად ფაილების მენეჯერის გაშვება ვერ მოხერხდა."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "შესაბამისი საქაღალდე არ არის"
@@ -16454,7 +16454,7 @@ msgid "Search contacts"
 msgstr "კონტაქტების ძიება"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "საქაღალდეების ძიება"
@@ -16508,7 +16508,7 @@ msgid "Searching the server…"
 msgstr "სერვერზე ძიება…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "ძიება…"

@@ -1438,6 +1438,7 @@ struct FolderSearch {
 
 /// A folder as Move to Folder, Copy to Folder and the Move Items and Copy Items dialogs list it.
 /// Built in one pass over the mailbox when the list opens, not on every frame (#1176).
+#[derive(Clone)]
 pub(crate) struct FolderRow {
     pub(crate) id: Id,
     /// Its name, shown indented under its account's heading.
@@ -1541,7 +1542,7 @@ fn walk_folders(
 pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
     let in_view = account_in_view(app);
-    let mut accounts: Vec<&Account> = match scope {
+    let accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
         FolderScope::EveryAccount | FolderScope::CopyTargets => {
             let mut all = mb.pane_order();
@@ -1557,6 +1558,13 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
             all
         }
     };
+    account_folder_rows(mb, accounts)
+}
+
+/// The folders of `accounts`, in that order, each account's as a tree: as [`folder_rows`] lists
+/// them, for a list of accounts of its own (the accounts a rule's move may go to, #566). `bool`
+/// is whether more than one mailbox is listed.
+pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: Vec<&Account>) -> (Vec<FolderRow>, bool) {
     let many = accounts.len() > 1;
     // (Each account's folders under their parent, sorted as `Mailbox::children` sorts them.)
     let rank = |f: &Folder| FolderKind::STANDARD.iter().position(|k| *k == f.kind).unwrap_or(usize::MAX);
