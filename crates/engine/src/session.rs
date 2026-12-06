@@ -1045,6 +1045,11 @@ pub struct Prefs {
     pub auto_capitalize: bool,
     /// Lines of body text under each message in the list (0–3).
     pub preview_lines: u8,
+    /// The word index reads the text of attachments' contents too (Office Open XML documents
+    /// and plain text, #2166): a bounded extraction in the background, and search finds the
+    /// words like the message's own. Off (the default), only the attachments' names are read,
+    /// as they always were.
+    pub index_attachment_text: bool,
     /// The list has group headings (Today, Yesterday…; `view.groups`). Off: one continuous list.
     pub show_groups: bool,
     /// Each row of the list is one line: sender, subject, time and marks (`view.oneLine`).
@@ -1144,6 +1149,7 @@ impl Default for Prefs {
             mark_read_on_open: true,
             default_reminder: Some(15),
             quote_on_reply: true,
+            index_attachment_text: false,
             auto_lists: true,
             auto_capitalize: true,
             preview_lines: 1,
@@ -2730,7 +2736,7 @@ impl Session {
     /// before a search is answered (`search`), when an account went, and when the background is
     /// done.
     #[cfg(not(target_arch = "wasm32"))]
-    fn words_in_step(&mut self, search: bool) {
+    pub(crate) fn words_in_step(&mut self, search: bool) {
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words = None;
             return;
@@ -2743,6 +2749,7 @@ impl Session {
             ),
         };
         // Also once the background is done: what came while it read is looked at then.
+        words.set_attext(self.prefs.index_attachment_text);
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m| self.kept_text(m));
         }

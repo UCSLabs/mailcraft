@@ -137,3 +137,18 @@ fn what_a_save_kept_is_not_an_owners_edit() {
     let now = Compose { draft_sealed: Some(true), clear_copy_deleted: Some(false), ..before.clone() };
     assert!(!super::changes_owners_message(Some(&before), Some(&now)));
 }
+
+/// #2166: the option for reading attachment text is off by default, `file.options` switches it,
+/// and settings from before it exist read as off.
+#[test]
+fn index_attachment_text_option_roundtrips() {
+    let mut s = Session::new(crate::sample::mailbox(1_791_993_600, 0));
+    assert!(!s.prefs.index_attachment_text);
+    let said = s.run("file.options", &json!({"indexAttachmentText": true})).unwrap();
+    assert_eq!(said["indexAttachmentText"], json!(true));
+    assert!(s.prefs.index_attachment_text);
+    let back: crate::Prefs = serde_json::from_value(serde_json::to_value(&s.prefs).unwrap()).unwrap();
+    assert!(back.index_attachment_text);
+    let old: crate::Prefs = serde_json::from_value(json!({})).unwrap();
+    assert!(!old.index_attachment_text);
+}

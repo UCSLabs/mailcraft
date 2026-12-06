@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked), "indexAttachmentText"?: bool (search reads the text of Office documents and plain-text attachments, #2166)}"#,
         ),
     ]
 }
@@ -669,6 +669,16 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = p::u64(v, "syncMinutes") {
         prefs.sync_minutes = n.min(1440) as u32;
     }
+    if let Some(b) = p::bool(v, "indexAttachmentText") {
+        prefs.index_attachment_text = b;
+    }
+    let attext_changed = s.prefs.index_attachment_text != prefs.index_attachment_text;
     s.prefs = prefs;
+    // The switch reads the messages with attachments again (their fingerprints change), or
+    // leaves them at their base words; the pass starts now rather than at the next search.
+    #[cfg(not(target_arch = "wasm32"))]
+    if attext_changed {
+        s.words_in_step(false);
+    }
     serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))
 }
