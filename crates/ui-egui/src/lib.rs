@@ -3046,7 +3046,17 @@ impl MailApp {
         // What was done to the text being written leaves the keyboard in it.
         if r.is_ok()
             && (format_body
-                || matches!(id, "compose.link" | "compose.undo" | "compose.redo" | "edit.paste" | "compose.formatHtml" | "compose.formatPlain"))
+                || matches!(
+                    id,
+                    "compose.link"
+                        | "compose.undo"
+                        | "compose.redo"
+                        | "edit.paste"
+                        | "compose.formatHtml"
+                        | "compose.formatPlain"
+                        | "compose.editQuote"
+                        | "compose.removeQuote"
+                ))
         {
             self.want_body_focus();
         }

@@ -348,6 +348,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
             signature(app, ui);
             if c.quote {
                 ui.add_space(8.0);
+                quote_links(app, ui);
                 // The original senses the pointer over all of the view it is drawn in: kept to
                 // below where it begins, so that it doesn't lie over the owner's text and take a
                 // click meant for it (the body then never got the keyboard back, #158).
@@ -415,6 +416,40 @@ fn encryption_line(app: &mut MailApp, ui: &mut Ui) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
     resp.on_hover_text(format!("{}: {text}", tl!("Encrypt")));
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
+}
+
+/// Above the original a reply or forward in HTML carries: Edit original makes it text of the
+/// message, to be cut, copied and deleted in part as any other, and Remove original leaves it
+/// out (#1006). Undo puts it back either way.
+fn quote_links(app: &mut MailApp, ui: &mut Ui) {
+    let (edit, remove) = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(16.0, 0.0);
+            let edit = ui.link(tl!("Edit original")).on_hover_text(tl!(
+                "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+            ));
+            let remove = ui.link(tl!("Remove original")).on_hover_text(tl!("Leaves the original out of your message. Undo puts it back."));
+            (edit, remove)
+        })
+        .inner;
+    app.hit.add("composeEditQuote", 0, edit.rect);
+    app.hit.add("composeRemoveQuote", 0, remove.rect);
+    ui.add_space(6.0);
+    if edit.clicked()
+        && let Ok(answer) = app.run("compose.editQuote", json!({}))
+    {
+        let n = answer["picturesLeftOut"].as_u64().unwrap_or(0);
+        if n > 0 {
+            app.status(tln!(
+                n,
+                "{n} picture of the original couldn't be put in your text (from the web, or too large).",
+                "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+            ));
+        }
+    }
+    if remove.clicked() {
+        let _ = app.run("compose.removeQuote", json!({}));
+    }
 }
 
 fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, index: usize, name: &str, size: &str) {
