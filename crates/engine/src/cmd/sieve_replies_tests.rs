@@ -260,3 +260,49 @@ fn a_write_taken_without_a_read_after_it_is_still_known_as_mailcrafts() {
     assert!(s.run("sync.applySieve", &json!({"account": account, "written": {"result": "odd"}})).is_err());
     assert_eq!(s.mailbox.account(account).unwrap().sieve_written, digest(&text));
 }
+
+/// An agent's `replace` over MailCraft's script changed elsewhere is asked as what it is: writing
+/// over the script on the server, losing what was changed there. It is a delete as well as a send,
+/// so `--allow send` alone doesn't let it through, and the question says so (#2107).
+#[test]
+fn an_agents_replace_is_asked_as_writing_over_the_script() {
+    let (mut s, account) = session();
+    let theirs = "require \"fileinto\";\r\nif header :contains \"subject\" \"invoice\" { fileinto \"Invoices\"; }\r\n";
+    read(&mut s, account, state(&ALL, Some(SCRIPT_NAME), Some(theirs)));
+    let plain = json!({"account": account, "status": "alwaysEnabled", "internal": "Away."});
+    let replace = json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "replace": true});
+    let seen = json!({"account": account, "status": "disabled", "replace": digest(theirs)});
+    let id = "account.setAutomaticReplies";
+    assert_eq!(agent::classify(&s, id, &plain), Access::Owner(Class::Send));
+    for asked in [&replace, &seen] {
+        assert_eq!(agent::classify(&s, id, asked), Access::Owner(Class::Delete), "{asked}");
+        assert_eq!(agent::also(&s, id, asked, Class::Delete), vec![Class::Send], "{asked}");
+        let what = agent::describe(&s, id, asked);
+        assert!(what.starts_with("write over MailCraft's Sieve script on the server of ada@example.org"), "{what}");
+        assert!(what.contains("what was changed there is lost"), "{what}");
+        // `--allow send` alone asks; send and delete together let it through.
+        assert!(matches!(agent::check(&s, id, asked, &[Class::Send]), agent::Verdict::Ask(Class::Delete, _)), "{asked}");
+        assert!(matches!(agent::check(&s, id, asked, &[Class::Delete]), agent::Verdict::Ask(Class::Send, _)), "{asked}");
+        assert_eq!(agent::check(&s, id, asked, &[Class::Send, Class::Delete]), agent::Verdict::Run, "{asked}");
+        // A yes to the question covers it all: the question named it all.
+        assert_eq!(agent::answered(&s, id, asked, &[], Class::Delete), agent::Verdict::Run, "{asked}");
+    }
+    assert_ne!(agent::describe(&s, id, &replace), agent::describe(&s, id, &plain));
+    // It is written over all the same once let through: the filter is gone from what is written.
+    let change = run(&mut s, id, replace);
+    assert_eq!(change["sieve"]["lastWritten"], digest(theirs));
+    assert!(!change["sieve"]["text"].as_str().unwrap().contains("Invoices"));
+}
+
+/// Over a script nobody changed elsewhere, `replace` writes over nothing: asked as the change
+/// alone (#2107).
+#[test]
+fn a_replace_over_an_unchanged_script_is_asked_as_the_change_alone() {
+    let (mut s, account) = session();
+    read(&mut s, account, state(&ALL, None, None));
+    let id = "account.setAutomaticReplies";
+    let replace = json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "replace": true});
+    let plain = json!({"account": account, "status": "alwaysEnabled", "internal": "Away."});
+    assert_eq!(agent::classify(&s, id, &replace), Access::Owner(Class::Send));
+    assert_eq!(agent::describe(&s, id, &replace), agent::describe(&s, id, &plain));
+}

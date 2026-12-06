@@ -96,6 +96,18 @@ fn owner_of(a: &Account) -> Owner {
     Owner { domain, addresses: if email.is_empty() { Vec::new() } else { vec![email] } }
 }
 
+/// Whether `account.setAutomaticReplies` with these params writes over MailCraft's script on a
+/// Sieve account's server that was changed elsewhere (`"replace"` given): what was changed there,
+/// a webmail's filter say, is lost, and undo doesn't bring it back, since MailCraft keeps only its
+/// digest. An agent is asked about that as what it is (#2107).
+pub fn writes_over(s: &Session, v: &Value) -> bool {
+    let replace = matches!(v.get("replace"), Some(Value::Bool(true) | Value::String(_)));
+    replace
+        && p::id(v, "account").is_some_and(|account| {
+            s.mailbox.account(account).is_some_and(is_sieve_account) && s.sieve.get(&account).is_some_and(|k| k.changed_elsewhere)
+        })
+}
+
 /// `account.setAutomaticReplies` for a Sieve account: the script to write.
 pub(super) fn set(s: &Session, account: Id, status: AutoReplyStatus, audience: Option<ExternalAudience>, v: &Value) -> CmdResult {
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {account}", account))?;
