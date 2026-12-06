@@ -32,7 +32,7 @@ use std::ops::{Bound, Range, RangeBounds};
 
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 
-use crate::words::{self, ATTACHMENT, BODY, CC, FROM, SUBJECT, TO};
+use crate::words::{self, ATTACHMENT, ATTACHMENT_TEXT, BODY, CC, FROM, SUBJECT, TO};
 use crate::{Address, Category, FlagStatus, Importance, Message, Rgb, contains_ci};
 
 pub mod advanced;
@@ -325,7 +325,8 @@ fn keyword_kind(body: &str) -> Option<Kind> {
         "category" | "categories" => Kind::Category(v),
         "gmail" => Kind::Gmail(crate::GmailCategory::parse(&v)?),
         "label" | "labels" => Kind::Label(v),
-        "attachment" | "attachments" => words_in(ATTACHMENT, &v),
+        // Names and, where it was extracted (#2166), the text of the attachments' contents.
+        "attachment" | "attachments" => words_in(ATTACHMENT | ATTACHMENT_TEXT, &v),
         "has" | "hasattachment" | "hasattachments" => match v.to_ascii_lowercase().as_str() {
             "attachment" | "attachments" | "yes" | "true" => Kind::HasAttachment,
             _ => return None,
