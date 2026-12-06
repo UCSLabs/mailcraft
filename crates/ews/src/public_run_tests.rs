@@ -42,6 +42,9 @@ struct PublicServer {
     cap_full: bool,
     /// Answer the picked books pf-big (600 contacts), pf-small (two) and pf-m-* (none).
     shares: bool,
+    /// Answer the picked book pf-fat with 200 contacts of full-length notes each: too many
+    /// bytes for one share of the run's room, few enough contacts for its count.
+    fat: bool,
 }
 
 impl PublicServer {
@@ -58,6 +61,7 @@ impl PublicServer {
             deep_whole: false,
             cap_full: false,
             shares: false,
+            fat: false,
         }
     }
 
@@ -250,6 +254,24 @@ impl HttpExchange for PublicServer {
             ))
         } else if find_item && self.shares && body.contains("Id=\"pf-m-") {
             Some(items_raw("", 0, true))
+        } else if find_item && self.fat && body.contains("Id=\"pf-fat\"") {
+            // (Two hundred contacts with full-length notes each: their bytes overrun one share
+            // of the run's room long before their count does.)
+            let many: String = (0..200).map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&many, 200, true))
+        } else if body.contains("<m:GetItem") && self.fat && body.contains("Id=\"c-f-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let notes = "x".repeat(100_000);
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| {
+                    format!(
+                        "<t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact>"
+                    )
+                })
+                .collect();
+            Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.shares && body.contains("Id=\"c-b-") {
             // (Each batch's contacts, echoed whole: the room, not the server, decides how many.)
             let ids: Vec<String> =
@@ -612,5 +634,21 @@ fn the_picked_public_books_share_the_run_s_contact_room() {
     assert_eq!(big.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 600, "no contact twice");
     assert_eq!(small.contacts.len(), 2);
     assert!(small.complete, "a later pick is not starved by an earlier one");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_cut_by_its_byte_share_finishes_when_a_later_book_leaves_room() {
+    let server = PublicServer { fat: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    // (Its share of the run's byte room ends the first read in the middle of the book; what the
+    // small pick leaves unused reaches it at the run's end, from the contact the byte share
+    // stopped at — none of them twice (#1270 review).)
+    assert_eq!(fat.contacts.len(), 200, "{}", fat.contacts.len());
+    assert!(fat.complete, "a byte-cut book is read on, not left a stuck prefix");
+    assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
     nothing_written(&server);
 }

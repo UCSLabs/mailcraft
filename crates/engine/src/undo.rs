@@ -805,7 +805,13 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     if out.zone != now.zone {
-        return;
+        // (A mailbox whose clock had not been set yet has no times of its own to keep apart:
+        // what the run between brought comes over with the clock they were stamped in — the one
+        // way of keeping them without times by two clocks (#1270 review).)
+        if !(out.zone.is_empty() && out.events.is_empty()) {
+            return;
+        }
+        out.zone.clone_from(&now.zone);
     }
     let mine = |id: &Id| touched.changed_events.contains(id);
     // (One walk of both maps, as `touched` makes: an event the two share is as now already.)

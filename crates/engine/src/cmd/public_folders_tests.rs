@@ -684,6 +684,29 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
 }
 
 #[test]
+fn two_long_names_shown_alike_are_still_two_questions() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    // (Two leaves that only differ past where the shown text is cut: the words of the question
+    // are the same for both, so the binding to the whole folder is what keeps them apart
+    // (#1270 review).)
+    let stem = "Annual leave planning ".repeat(6);
+    let found = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-AAA"), kind: PublicFolderKind::Calendar }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    let params = json!({"account": account, "id": "pf-holidays"});
+    let what = crate::agent::describe(&s, "publicFolders.open", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.open", &params).is_ok(), "unchanged");
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let renamed = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-BBB"), kind: PublicFolderKind::Calendar }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
+    let after = crate::agent::describe(&s, "publicFolders.open", &params);
+    assert_eq!(after, what, "the two folders ask in the same words");
+    let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
+    assert!(refused.contains("has changed"), "{refused}");
+}
+
+#[test]
 fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
@@ -708,6 +731,24 @@ fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     s.run("edit.redo", &json!({})).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar));
+}
+
+#[test]
+fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (The same, with the clock not yet stamped at the step: the first download brings the zone
+    // with its events. The step has no times of its own to keep apart, so the events come over
+    // with that clock rather than being dropped by it (#1270 review).)
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar), "the calendar stays with its open folder");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == calendar), "its events come over with their clock");
 }
 
 #[test]

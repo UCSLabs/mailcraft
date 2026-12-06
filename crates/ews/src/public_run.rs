@@ -423,14 +423,15 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
         }
-        let (contacts, whole, out_of_room) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
-        // (What the listing stepped over, kept or not: a second pass takes the book from here.)
-        let tried = skipped.saturating_add(ids.len());
+        let (contacts, whole, out_of_room, hole, consumed) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        // (What the listing stepped over and what the read got through: a second pass takes the
+        // book from here, at its first contact that no answer brought.)
+        let tried = skipped.saturating_add(consumed);
         // (Stopped by the room rather than by the server: the book is worth reading again when a
         // later pick leaves its share unused. A listing or a read the server left a hole in isn't
         // — a second pass wouldn't close that hole (#1270 review).)
-        let retry = (over || out_of_room || !listed) && !junk && whole;
-        Ok((contacts, listed && whole && !junk && !out_of_room, retry, tried))
+        let retry = (over || out_of_room || !listed) && !junk && !hole;
+        Ok((contacts, listed && whole && !junk, retry, tried))
     }
 }
 
