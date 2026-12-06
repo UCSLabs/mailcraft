@@ -212,6 +212,29 @@ mod native {
             }
         }
 
+        /// The same error with every one of `secrets` blanked out at once, against the original
+        /// text, so that two that overlap leave no part of either behind (#1089).
+        pub(crate) fn without_all(self, secrets: &[&str]) -> NetError {
+            use mailcraft_proto::ProtoError as P;
+            let clean = |text: String| blank_all(&text, secrets);
+            let blank = |text: Text| text.map_plain(&|said: String| blank_all(&said, secrets));
+            match self {
+                NetError::Connect { host, reason } => NetError::Connect { host, reason: blank(reason) },
+                NetError::Tls { host, reason } => NetError::Tls { host, reason: blank(reason) },
+                NetError::Config(text) => NetError::Config(blank(text)),
+                NetError::Proto(e) => NetError::Proto(match e {
+                    P::Io(text) => P::Io(blank(text)),
+                    P::Protocol(text) => P::Protocol(blank(text)),
+                    P::Rejected(text) => P::Rejected(blank(text)),
+                    P::Auth(text) => P::Auth(blank(text)),
+                }),
+                NetError::ConsentNeeded(text) => NetError::ConsentNeeded(clean(text)),
+                NetError::Forbidden(text) => NetError::Forbidden(clean(text)),
+                NetError::Busy { text, retry_after } => NetError::Busy { text: clean(text), retry_after },
+                unworded @ (NetError::SignInCancelled | NetError::SignInTimedOut | NetError::SharedRefused(_) | NetError::Certificate(_)) => unworded,
+            }
+        }
+
         /// The same error with `secret` (a password, a token) blanked out, should a server have written it back.
         pub(crate) fn without(self, secret: &str) -> NetError {
             use mailcraft_proto::ProtoError as P;
@@ -313,6 +336,13 @@ mod native {
     /// `secret` is the account's password, or the access token of an account that signs in with
     /// OAuth ([`Account::oauth`]).
     pub fn test_account(account: &Account, secret: &str) -> Result<(), NetError> {
+        test_account_with(account, secret, None)
+    }
+
+    /// [`test_account`], with the password the outgoing server signs in with when it has one of
+    /// its own ([`Account::outgoing_own_sign_in`], #1089). `None` is the account's password only
+    /// when the outgoing server has no sign-in of its own; one that has requires its password.
+    pub fn test_account_with(account: &Account, secret: &str, outgoing_secret: Option<&str>) -> Result<(), NetError> {
         if account.incoming.is_none() && account.outgoing.is_none() {
             return Err(NetError::Config(said!("the account has no mail servers to check")));
         }
@@ -321,7 +351,15 @@ mod native {
             let _ = imap.logout();
         }
         if account.outgoing.is_some() {
-            let smtp = crate::send::open_smtp(account, secret).map_err(|e| e.without(secret))?;
+            // A sign-in of the outgoing server's own is never given the account's password: it is
+            // asked for, rather than sent to a server it was not kept for (#1089).
+            if account.outgoing_own_sign_in && outgoing_secret.is_none() {
+                return Err(NetError::Config(said!("enter a password to sign in")));
+            }
+            let smtp_secret = outgoing_secret.unwrap_or(secret);
+            let smtp =
+                crate::send::open_smtp_configured(account, smtp_secret, &crate::transport::Patience::default(), None, outgoing_secret.is_some())
+                    .map_err(|e| e.without_all(&[secret, smtp_secret]))?;
             let _ = smtp.quit();
         }
         Ok(())

@@ -151,3 +151,34 @@ fn a_dav_user_name_keeps_its_case_in_the_key_and_the_host_and_origin_do_not() {
     assert_eq!(dav_secret_key(&g, "https://outlook.office365.com/"), None);
     assert!(crate::dav_secret_keys(&g).iter().all(|k| !k.contains("googleapis")));
 }
+
+#[test]
+fn the_outgoing_password_is_bound_to_its_server_and_its_name() {
+    let server = |host: &str| Some(Server { host: host.to_string(), port: 465, ..Default::default() });
+    let account = Account {
+        email: "ada@lumen.example".into(),
+        incoming: server("imap.lumen.example"),
+        outgoing: server("smtp.lumen.example"),
+        username: "ada".into(),
+        outgoing_own_sign_in: true,
+        outgoing_username: "ada@relay.example".into(),
+        ..Default::default()
+    };
+    let one = secret_key("smtp", &account);
+    assert!(one.starts_with("smtp:ada@lumen.example|imap=imap.lumen.example:465|smtp=smtp.lumen.example:465|user=ada@relay.example"));
+    assert_ne!(one, secret_key("password", &account), "the outgoing password is not the account's");
+    let mut other_server = account.clone();
+    other_server.outgoing = server("smtp.other.example");
+    assert_ne!(one, secret_key("smtp", &other_server));
+    let mut other_name = account.clone();
+    other_name.outgoing_username = "grace@relay.example".into();
+    assert_ne!(one, secret_key("smtp", &other_name));
+    let mut shared = account.clone();
+    shared.outgoing_own_sign_in = false;
+    let shared_key = secret_key("smtp", &shared);
+    assert!(shared_key.ends_with("|user="), "no name of its own, no outgoing password");
+    // The incoming server's name is not part of it: changing that never loses the account's.
+    let mut renamed = shared.clone();
+    renamed.username = "grace".into();
+    assert_eq!(secret_key("smtp", &renamed), shared_key);
+}
