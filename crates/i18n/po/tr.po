@@ -21730,6 +21730,12 @@ msgstr "Bu hesabın Sık Kullanılanları Outlook'tan gelir ve orada değiştiri
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Bu hesabın takvimi henüz sorgulanamıyor: Gönder/Al önce oturum açar."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Bu randevunun takvim sunucusundaki belgesi bu bilgisayarda tutulmuyor (çok büyük veya yer açmak için bırakıldı), bu yüzden buradan değiştirilemez: sunucuda değiştirin."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

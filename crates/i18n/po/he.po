@@ -21726,6 +21726,12 @@ msgstr "המועדפים של חשבון זה מגיעים מ־Outlook ומשת�
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "עדיין לא ניתן לתשאל את לוח השנה של חשבון זה: שלח/קבל מחבר אותו תחילה."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה (הוא גדול מדי, או שוחרר כדי לפנות מקום), ולכן אי אפשר לשנות אותה מכאן: שנה אותה בשרת."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

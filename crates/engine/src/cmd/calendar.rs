@@ -116,7 +116,24 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     may_alter(s, &e)?;
+    document_kept(s, &e)?;
     Ok(e)
+}
+
+/// A calendar server's event is changed in the document the server sent (#209 D6): without that
+/// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
+/// never go up, so it is refused. One just made here, waiting for the read that brings its document
+/// and its ETag, is not: its change waits for that read. (Deleting needs no document.)
+fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    if s.path.as_deref().is_some_and(|file| crate::dav_raw::has(file, e.origin.account, &e.origin.id)) {
+        return Ok(());
+    }
+    Err(fail(
+        "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server.",
+    ))
 }
 
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
@@ -1198,7 +1215,8 @@ pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Event, String, Id,
     let before = changing(s, v)?;
     let name = clean_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     if kept_by(s, &before).is_some() {
-        writable(s, before.calendar)?;
+        // (A calendar server's that takes changes from here, too: categories go up, #209 D6.)
+        remote::writable_for_new(s, before.calendar)?;
     }
     let has = before.categories.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
     let on = p::bool(v, "value").unwrap_or(!has);

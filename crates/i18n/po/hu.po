@@ -21694,6 +21694,12 @@ msgstr "A fiók kedvencei az Outlookból származnak, és ott módosíthatók. A
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "A fiók naptára még nem érhető el. Előbb jelentkezzen be a Küldés/fogadás paranccsal."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma nincs tárolva ezen a számítógépen (túl nagy, vagy helyhiány miatt el lett engedve), ezért innen nem módosítható: módosítsa a kiszolgálón."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

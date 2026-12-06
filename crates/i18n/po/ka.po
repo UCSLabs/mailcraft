@@ -21726,6 +21726,12 @@ msgstr "ამ ანგარიშის რჩეულები Outlook-ი�
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "ამ ანგარიშის კალენდრის გამოკითხვა ჯერ შეუძლებელია: „გაგზავნა/მიღება“ ჯერ მასში შევა."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "ამ შეხვედრის დოკუმენტი კალენდრის სერვერიდან ამ კომპიუტერზე არ ინახება (ძალიან დიდია, ან ადგილისთვის გათავისუფლდა), ამიტომ აქედან ვერ შეიცვლება: შეცვალეთ სერვერზე."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

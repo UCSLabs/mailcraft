@@ -21769,6 +21769,12 @@ msgstr "Ulubione tego konta pochodzą z Outlooka i są tam zmieniane (Plik › O
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Nie można jeszcze zapytać kalendarza tego konta: Wyślij/Odbierz najpierw je zaloguje."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Dokument tego spotkania z serwera kalendarza nie jest przechowywany na tym komputerze (jest za duży lub został zwolniony, aby zrobić miejsce), więc nie można go tu zmienić: zmień je na serwerze."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

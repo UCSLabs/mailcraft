@@ -21615,6 +21615,12 @@ msgstr "Les favoris de ce compte proviennent d'Outlook et se modifient là-bas (
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Le calendrier de ce compte ne peut pas encore être interrogé : Envoyer/Recevoir le connecte d'abord."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Le document de ce rendez-vous provenant du serveur de calendrier n'est pas conservé sur cet ordinateur (il est trop volumineux ou a été libéré faute de place) ; il ne peut donc pas être modifié d'ici : modifiez-le sur le serveur."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

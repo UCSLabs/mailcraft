@@ -21811,6 +21811,12 @@ msgstr "Priljubljene tega računa prihajajo iz Outlooka in se spreminjajo tam (D
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Koledarja tega računa še ni mogoče vprašati: Pošlji/prejmi najprej prijavi račun."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Dokument tega sestanka s strežnika koledarja ni shranjen v tem računalniku (je prevelik ali je bil sproščen zaradi prostora), zato ga od tu ni mogoče spremeniti: spremenite ga na strežniku."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

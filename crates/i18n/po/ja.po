@@ -21685,6 +21685,12 @@ msgstr "このアカウントのお気に入りは Outlook から取得され、
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "このアカウントの予定表にはまだ問い合わせできません。先に送受信でサインインします。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません (大きすぎるか、空き容量のために解放されました)。そのため、ここからは変更できません。サーバーで変更してください。"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

@@ -21674,6 +21674,12 @@ msgstr "此账户的收藏夹来自 Outlook，并在 Outlook 中更改（也可�
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "暂时无法读取此账户的日历：“发送/接收”会先登录该账户。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "此约会来自日历服务器的文档未保存在这台计算机上（它太大，或为腾出空间已被释放），因此无法在此处更改：请在服务器上更改。"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

@@ -228,10 +228,13 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
     let current = super::calendar::current_calendar(s);
     let calendar = |id: &Id| {
         let c = s.mailbox.calendar(*id)?;
+        let read_only = remote::writable_for_new(s, c.id).is_err();
+        // (A calendar server's that takes changes from here is kept as read in its rights: #209 D6.)
+        let rights = if !read_only && c.rights == mailcraft_model::Rights::Read { mailcraft_model::Rights::Edit } else { c.rights };
         Some(json!({
             "id": c.id, "name": c.name, "color": c.shown_color().hex(), "ownColor": c.own_color.is_some(),
-            "visible": c.visible, "readOnly": remote::writable_for_new(s, c.id).is_err(), "current": c.id == current,
-            "rights": c.rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
+            "visible": c.visible, "readOnly": read_only, "current": c.id == current,
+            "rights": rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
         }))
     };
     let groups: Vec<Value> = calendar_groups(s)

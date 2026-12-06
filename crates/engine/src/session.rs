@@ -1980,7 +1980,17 @@ impl Session {
     pub fn settle_zone(&mut self) -> bool {
         let Some(zone) = self.zone_due() else { return false };
         let stamped = self.mailbox.zone.clone();
+        let from = self.mailbox.written_in();
         let moved = self.mailbox.rebase(zone);
+        // What was sent to a calendar server and is still to be answered (#209 D6) moves as the
+        // events do, so that its answer finds only what really changed here since.
+        if let Some(from) = from.filter(|from| *from != zone && !zone.is_local()) {
+            for sent in self.dav_sent.values_mut().chain(self.dav_first_sent.values_mut()) {
+                if let Some((fresh, _)) = sent.rebased(from, zone) {
+                    *sent = fresh;
+                }
+            }
+        }
         if self.mailbox.zone == stamped {
             // A name this program doesn't know: the times stay as they are written.
             return false;

@@ -1047,7 +1047,35 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         let making = |change: &&EventChange| change.kind == EventChangeKind::Create && change.account == account && change.event == before.id;
         let original = mailbox.event_changes.iter().find(making).filter(|change| !change.replaces.is_empty());
         let original = original.map(|change| (change.replaces.clone(), change.base.clone()));
+        // A new appointment for a calendar server may be there already, the answer to its put lost
+        // (#209 D6): what it would be called there is to be deleted once a read shows it as it went,
+        // and its calendar is read whole next, which settles that when it never got there.
+        let sent_to =
+            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && !change.token.is_empty()).and_then(|change| {
+                let calendar = mailbox.calendar(before.calendar).filter(|c| dav_addable(mailbox, c.id))?;
+                Some((format!("{}/{}.ics", calendar.origin.id.trim_end_matches('/'), change.token), calendar.origin.id.clone()))
+            });
         mailbox.event_changes.retain(|change| !(change.kind == EventChangeKind::Create && change.account == account && change.event == before.id));
+        if let Some((href, collection)) = sent_to
+            && room_for_change(mailbox).is_ok()
+        {
+            let mut base = before.clone();
+            base.origin = Origin { account, id: href.clone(), ..Default::default() };
+            mailbox.event_changes.push(EventChange {
+                account,
+                kind: EventChangeKind::Delete,
+                event: before.id,
+                remote: href,
+                base: Some(Box::new(base)),
+                ..Default::default()
+            });
+            if let Some(state) =
+                mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).and_then(|d| d.collections.iter_mut().find(|c| c.href == collection))
+            {
+                state.sync_token.clear();
+                state.ctag.clear();
+            }
+        }
         if let Some((remote, base)) = original {
             // (The original is on the server it was moved from, which may not be this one.)
             let account = base.as_deref().map_or(account, |base| base.origin.account);

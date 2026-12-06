@@ -21767,6 +21767,12 @@ msgstr "Oblíbené tohoto účtu pocházejí z Outlooku a mění se tam (Soubor 
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho nejprve přihlásí."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen (je příliš velký nebo byl kvůli místu uvolněn), proto ji odsud nelze změnit: změňte ji na serveru."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

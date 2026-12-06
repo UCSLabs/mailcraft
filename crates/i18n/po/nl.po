@@ -21123,6 +21123,12 @@ msgstr "De favorieten van dit account komen uit Outlook en worden daar gewijzigd
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "De agenda van dit account kan nog niet worden bevraagd: Verzenden/ontvangen meldt deze eerst aan."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgstr "Het document van deze afspraak van de agendaserver wordt niet op deze computer bewaard (het is te groot of is vrijgegeven om ruimte te maken), dus het kan hier niet worden gewijzigd: wijzig het op de server."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
