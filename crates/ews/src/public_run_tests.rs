@@ -30,11 +30,28 @@ struct PublicServer {
     /// Answer every `FindFolder` with a full page of entries without a folder id that says it goes
     /// on, without end: nothing to look at and no last page.
     junk_forever: bool,
+    /// Answer the account's own calendar root with 100 calendars, leaving no place in the list.
+    full: bool,
+    /// Answer the public folders with one chain of folders down to the last level, where the
+    /// folder is a leaf calendar.
+    deep_whole: bool,
+    /// Answer the public folders' root with 301 calendar folders over two pages.
+    cap_full: bool,
 }
 
 impl PublicServer {
     fn new() -> Self {
-        Self { standin: StandIn::new(), asked: Mutex::new(Vec::new()), endless: false, wide: false, junk_pages: false, junk_forever: false }
+        Self {
+            standin: StandIn::new(),
+            asked: Mutex::new(Vec::new()),
+            endless: false,
+            wide: false,
+            junk_pages: false,
+            junk_forever: false,
+            full: false,
+            deep_whole: false,
+            cap_full: false,
+        }
     }
 
     fn asked(&self) -> Vec<String> {
@@ -49,15 +66,20 @@ fn folder(id: &str, name: &str, class: &str, children: u32) -> String {
     )
 }
 
-fn folders(xml: &str) -> String {
+/// A `FindFolder` answer with a given view size and last-page flag.
+fn folders_raw(xml: &str, total: u32, last: bool) -> String {
     response(
         "FindFolder",
         &format!(
             "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
-             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"1\" IncludesLastItemInRange=\"true\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+             <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
              </m:FindFolderResponseMessage>"
         ),
     )
+}
+
+fn folders(xml: &str) -> String {
+    folders_raw(xml, 1, true)
 }
 
 fn items(xml: &str) -> String {
@@ -115,6 +137,37 @@ impl HttpExchange for PublicServer {
                      </m:FindFolderResponseMessage>"
                 ),
             ))
+        } else if find_folder && self.full && body.contains("msgfolderroot") {
+            // (The mailbox holds 100 calendars: the list is full before the public one is asked
+            // for, and the deep search of the mailbox finds them all at once.)
+            let many: String = (0..100).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 100, true))
+        } else if find_folder && self.cap_full && body.contains("publicfoldersroot") {
+            // (301 calendar folders over two pages: one more than a listing keeps.)
+            let off: u32 = body
+                .split("Offset=\"")
+                .nth(1)
+                .and_then(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
+                .unwrap_or(0);
+            let (n, last) = if off == 0 { (200u32, false) } else { (101u32, true) };
+            let many: String = (0..n).map(|i| folder(&format!("pf-cap-{}", off + i), &format!("Cal {}", off + i), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 301, last))
+        } else if find_folder && self.deep_whole && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-w-")) {
+            // (One chain down to the last level, where the folder is a calendar without children.)
+            if body.contains("publicfoldersroot") {
+                Some(folders(&folder("pf-w-1", "One", "IPF.Note", 1)))
+            } else {
+                let n: usize = body
+                    .split("Id=\"pf-w-")
+                    .nth(1)
+                    .and_then(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
+                    .unwrap_or(99);
+                if n >= 7 {
+                    Some(folders(&folder("pf-deep-cal", "Deep calendar", "IPF.Appointment", 0)))
+                } else {
+                    Some(folders(&folder(&format!("pf-w-{}", n + 1), &format!("Level {}", n + 1), "IPF.Note", 1)))
+                }
+            }
         } else if find_folder && self.junk_pages && body.contains("publicfoldersroot") && body.contains("Offset=\"0\"") {
             // (The first page lists three entries that carry no folder id at all — nothing here can
             // be read, yet they are a page, and the walk must step over them.)
@@ -302,6 +355,9 @@ fn a_public_folder_tree_without_end_is_walked_only_so_far() {
     let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
     let listing = result.public_listing.unwrap();
     assert!(listing.len() <= MAX_DEPTH, "{}", listing.len());
+    // (The last level held folders with children the depth cap won't reach: the listing says it
+    // isn't the whole tree (#1365 review).)
+    assert!(result.public_partial);
     let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
     assert!(public <= MAX_DEPTH, "{public} requests");
 }
@@ -325,6 +381,14 @@ fn a_public_folders_name_is_one_line_and_capped() {
     assert_eq!(path_name("Team", ""), "Team / Public folder");
     let long = path_name(&"ä".repeat(500), "x");
     assert_eq!(long.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
+    // (A path that fills the cap gives way before the folder's own name: siblings in deep,
+    // long-winded folders stay apart — the owner picks their calendars by these labels
+    // (#1365 review).)
+    let deep = "ä".repeat(300);
+    let holidays = path_name(&deep, "Holidays");
+    let on_call = path_name(&deep, "On call");
+    assert!(holidays.ends_with("Holidays") && on_call.ends_with("On call"), "{holidays}\n{on_call}");
+    assert_eq!(holidays.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
 }
 
 #[test]
@@ -411,5 +475,43 @@ fn a_public_calendar_is_read_for_its_own_stretch_and_the_accounts_for_the_one_on
         views.iter().filter(|body| !body.contains("pf-holidays")).all(|body| body.contains(&start(1_794_000_000))),
         "the account's own calendar is read for the stretch on screen: {views:?}"
     );
+    nothing_written(&server);
+}
+
+#[test]
+fn a_tree_that_ends_in_leaf_folders_at_the_last_level_stays_whole() {
+    let server = PublicServer { deep_whole: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    assert!(listing.iter().any(|f| f.id == "pf-deep-cal"), "{listing:?}");
+    // (The last level held only known leaves: nothing waited below the depth cap.)
+    assert!(!result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
+    let server = PublicServer { cap_full: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    // (301 calendars in the tree, 300 in a listing: the one left out is not taken for absence,
+    // the listing says it was cut (#1365 review).)
+    assert_eq!(listing.len(), mailcraft_model::MAX_PUBLIC_LISTING);
+    assert!(result.public_partial);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_calendar_left_out_at_the_calendar_cap_is_said() {
+    let server = PublicServer { full: true, ..PublicServer::new() };
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let list = result.calendars.unwrap();
+    // (The account's own calendars fill the list: the picked public one waits — and the owner
+    // hears why, as a failed read is told (#1365 review).)
+    assert!(list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS, "{}", list.calendars.len());
+    assert!(!list.calendars.iter().any(|c| c.id == "pf-holidays"));
+    assert!(!list.complete);
+    assert!(result.errors.iter().any(|e| e.contains("as many calendars as one run reads")), "{:?}", result.errors);
     nothing_written(&server);
 }

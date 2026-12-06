@@ -510,3 +510,72 @@ fn the_same_sign_in_spelled_otherwise_keeps_the_public_folders() {
         .unwrap();
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
 }
+
+#[test]
+fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
+    let (mut s, account) = session();
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), true)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (Both steps back — the showing, then the edit that moved the account: the folders listed
+    // on the other server, and what was read of them, don't stay under the old one (#1365 review).)
+    s.run("edit.undo", &json!({})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
+    assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"], false);
+}
+
+#[test]
+fn a_user_name_of_only_blanks_signs_in_with_the_address() {
+    let (mut s, account) = session();
+    // (A mailbox that carries a user name of blanks — the server names nobody, so the address
+    // signs in, as if the field were empty (#1270 review).)
+    s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap().username = "  ".to_owned();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "ada@example.org"}}))
+        .unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    // (A named sign-in is another one.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\ada"}}))
+        .unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+}
+
+#[test]
+fn an_account_that_is_no_id_is_refused_not_guessed() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (A value that is present but no id names no account: guessing would act on the first one
+    // while another may carry the same folder id (#1365 review).)
+    for junk in [json!("2"), json!({}), json!(0), json!(-1), json!(true)] {
+        let params = json!({"account": junk, "id": "pf-phones"});
+        assert!(s.run("publicFolders.open", &params).is_err(), "{params}");
+        assert!(s.run("publicFolders.close", &params).is_err(), "{params}");
+    }
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+}
+
+#[test]
+fn an_online_archive_shows_no_public_folders() {
+    let (mut s, account) = session();
+    let mut archive = s.mailbox.account(account).unwrap().clone();
+    archive.id = 999;
+    archive.email = "ada-archive@example.org".to_owned();
+    archive.archive_of = Some(account);
+    s.mailbox.accounts.push(archive.clone());
+    // (Its runs carry no directory part: a listing asked for there could never come, so the
+    // archive is not offered and not taken (#1365 review).)
+    assert!(archive.is_archive());
+    assert!(!crate::cmd::public_folders::eligible(&archive));
+    assert!(s.run("publicFolders.listed", &json!({"account": 999})).is_err());
+    assert!(s.run("publicFolders.list", &json!({"account": 999})).is_err());
+}
