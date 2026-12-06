@@ -210,3 +210,37 @@ fn a_dismissed_server_reminder_stays_dismissed_when_a_read_gives_it_a_new_id_her
     refresh(&mut app);
     assert!(app.reminders.showing.is_empty(), "the dismissal follows the server's item, not the local id");
 }
+
+/// A dismissed reminder of an invitation (an event with a UID) stays dismissed when its event goes
+/// to another calendar: the UID names the meeting, not the calendar it is kept in (#2432).
+#[test]
+fn a_dismissed_reminder_stays_dismissed_when_its_event_moves_to_another_calendar() {
+    use mailcraft_model::Event;
+    use mailcraft_time::DateTime;
+    let s = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    let start = DateTime::from_timestamp(NOW, 0);
+    let mut app = MailApp::new(s, crate::Services::default());
+    app.autosave = false;
+    let old: Vec<u64> = app.session.mailbox.events.keys().copied().collect();
+    for id in old {
+        app.session.mailbox.remove_event(id).unwrap();
+    }
+    let event = Event {
+        title: "Invited meeting".into(),
+        start,
+        end: start.add_minutes(30),
+        reminder_minutes: Some(15),
+        uid: "invitation-uid@example.org".into(),
+        ..Default::default()
+    };
+    let id = app.session.mailbox.add_event(event).unwrap();
+    refresh(&mut app);
+    assert!(app.reminders.showing.iter().any(|r| r.event == id));
+    assert_eq!(dismiss(&mut app, Some((id, &start.iso()))), 1);
+
+    let other = app.execute("calendar.addCalendar", json!({"name": "Projects"})).unwrap()["id"].as_u64().unwrap();
+    app.execute("calendar.edit", json!({"id": id, "calendar": other})).unwrap();
+    assert_eq!(app.session.mailbox.event(id).unwrap().calendar, other, "moved, the same event");
+    refresh(&mut app);
+    assert!(app.reminders.showing.is_empty(), "the dismissal follows the meeting into the other calendar");
+}
