@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use mailcraft_model::pictures::{self as model, MAX_PICTURE_BYTES, MAX_PICTURES, MAX_PICTURES_BYTES};
 use mailcraft_model::rich::Mark;
-use mailcraft_model::shown::{PartIndex, shown_ids, shown_in_place};
+use mailcraft_model::shown::PartIndex;
 use mailcraft_model::{Attachment, RichText};
 use serde_json::{Value, json};
 
@@ -181,8 +181,11 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
     // Everything on the quote is what a read-only forward sends with it (`attachments_of` sends
     // every `quote.pictures`, and #1632 put there exactly the parts the HTML draws). One the text
     // took stays in the text; the rest would otherwise leave with the quote. A reply leaves them out.
-    let added =
-        if forward { quote.pictures.iter().enumerate().filter(|(i, _)| !taken.contains(i)).map(|(_, a)| a.clone()).collect() } else { Vec::new() };
+    let added = if forward {
+        quote.pictures.iter().enumerate().filter(|(i, _)| !taken.contains(i)).map(|(_, a)| Attachment { inline: false, ..a.clone() }).collect()
+    } else {
+        Vec::new()
+    };
     if opening {
         c.attachments.retain(|a| !files.iter().any(|f| same_part(a, f)));
         put_files(&mut c.attachments, &added);
@@ -197,8 +200,9 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
 fn remove_quote(s: &mut Session, _: &Value) -> CmdResult {
     let (c, quote) = the_quote(s)?;
     let own = quote.pictures.len();
-    let ids = shown_ids(&quote.html);
-    let files: Vec<Attachment> = parts_of(c, &quote).into_iter().skip(own).filter(|a| shown_in_place(&ids, a)).collect();
+    let parts = parts_of(c, &quote);
+    let drawn = mailcraft_mime_model::drawn_parts(&quote.html, &parts);
+    let files: Vec<Attachment> = parts.into_iter().enumerate().filter(|(i, _)| *i >= own && drawn.contains(i)).map(|(_, a)| a).collect();
     c.body.push_mark(Mark { picture: QUOTE_STEP, width: None });
     take_out(c, quote, files, Vec::new());
     Ok(json!({}))

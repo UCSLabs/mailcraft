@@ -178,6 +178,36 @@ fn removing_a_forward_s_original_keeps_its_files_but_not_the_pictures_of_its_tex
 }
 
 #[test]
+fn removing_a_forward_s_original_keeps_a_file_that_shares_a_picture_s_content_id() {
+    let mut s = session();
+    // The HTML draws the first part of a Content-ID. A later part with the same id is a file.
+    let copy = Attachment {
+        content_id: "logo@thread.example".into(),
+        inline: false,
+        ..Attachment::new("logo-copy.png", "image/png", b"\x89PNG\r\n\x1a\ncopy".to_vec())
+    };
+    let id = thread(&mut s, THREAD, vec![copy]);
+    run(&mut s, "mail.forward", json!({"id": id}));
+    assert_eq!(names(&compose(&s).attachments), ["logo-copy.png", "notes.pdf"]);
+    assert_eq!(names(&compose(&s).quote.as_ref().unwrap().pictures), ["logo.png"]);
+
+    run(&mut s, "compose.removeQuote", json!({}));
+    assert_eq!(names(&compose(&s).attachments), ["logo-copy.png", "notes.pdf"]);
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(names(&compose(&s).quote.as_ref().unwrap().pictures), ["logo.png"]);
+    assert_eq!(names(&compose(&s).attachments), ["logo-copy.png", "notes.pdf"]);
+    run(&mut s, "compose.redo", json!({}));
+    assert!(compose(&s).quote.is_none());
+    assert_eq!(names(&compose(&s).attachments), ["logo-copy.png", "notes.pdf"]);
+
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(sent).unwrap();
+    assert!(m.attachments.iter().any(|a| a.name == "logo-copy.png"), "{:?}", names(&m.attachments));
+    assert!(m.attachments.iter().any(|a| a.name == "notes.pdf"), "{:?}", names(&m.attachments));
+}
+
+#[test]
 fn a_draft_keeps_the_original_as_it_was_edited() {
     let mut s = session();
     let id = thread(&mut s, THREAD, Vec::new());
@@ -371,4 +401,33 @@ fn edit_original_option_defaults_off_and_can_be_toggled() {
     assert_eq!(res["editOriginal"], json!(true));
     let res = run(&mut s, "file.options", json!({"editOriginal": false}));
     assert_eq!(res["editOriginal"], json!(false));
+}
+
+#[test]
+fn a_forward_s_picture_the_text_can_t_take_goes_as_an_ordinary_file() {
+    let mut s = session();
+    let mut big = b"\x89PNG\r\n\x1a\n".to_vec();
+    big.resize(6 * 1024 * 1024, 0);
+    let big = Attachment { content_id: "big@thread.example".into(), inline: true, ..Attachment::new("big.png", "image/png", big) };
+    let html = "<html><body><p>Kept words</p><img src=\"cid:big@thread.example\"></body></html>";
+    let id = thread(&mut s, html, vec![big]);
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.editQuote", json!({}));
+    let inline = compose(&s).attachments.iter().find(|a| a.name == "big.png").map(|a| a.inline);
+    assert_eq!(inline, Some(false), "{:?}", names(&compose(&s).attachments));
+
+    run(&mut s, "compose.undo", json!({}));
+    let c = compose(&s);
+    assert!(c.quote.as_ref().is_some_and(|q| q.pictures.iter().any(|a| a.name == "big.png")));
+    assert!(!c.attachments.iter().any(|a| a.name == "big.png"), "{:?}", names(&c.attachments));
+
+    run(&mut s, "compose.redo", json!({}));
+    let inline = compose(&s).attachments.iter().find(|a| a.name == "big.png").map(|a| a.inline);
+    assert_eq!(inline, Some(false), "{:?}", names(&compose(&s).attachments));
+
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(sent).unwrap();
+    let sent_big = m.attachments.iter().find(|a| a.name == "big.png");
+    assert!(sent_big.is_some_and(|a| !a.inline), "{:?}", names(&m.attachments));
 }
