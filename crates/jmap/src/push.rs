@@ -42,7 +42,9 @@
 //!   at most).
 //! - **No push.** A session with no usable event source, one that answers with anything but an event
 //!   stream, and a server that sends the request elsewhere end the watch ([`IdleEnd::NoIdle`]): the
-//!   account keeps to its timer.
+//!   account keeps to its timer. Once a stream has opened, only a session that names no event source
+//!   does: another answer of that kind on the way back (a proxy's 404 or maintenance page while the
+//!   server restarts) is waited out as a dropped stream is.
 //!
 //! What a server sends is hostile: the stream is read through the bounded [`EventParser`], no more than
 //! [`EVENT_SOURCE_RESPONSE_LIMIT`] octets of one stream are read (it is then opened again), and a
@@ -206,12 +208,15 @@ pub struct Reopen {
     tried: VecDeque<i64>,
     /// The next wait, in seconds.
     wait: u32,
+    /// Whether a stream has opened in this watch: the server had push, and a later opening that fails
+    /// the way a server without it would is a passing fault.
+    opened: bool,
 }
 
 impl Reopen {
     /// A watch that has opened nothing yet.
     pub fn new(timing: Timing) -> Reopen {
-        Reopen { timing, tried: VecDeque::new(), wait: timing.backoff }
+        Reopen { timing, tried: VecDeque::new(), wait: timing.backoff, opened: false }
     }
 
     /// Before an opening, at `now` (seconds): `None` to go on with it, or the end of the watch when the
@@ -227,8 +232,16 @@ impl Reopen {
         None
     }
 
+    /// A stream opened: from now on the server is known to have push ([`Reopen::failed`]).
+    pub fn opened(&mut self) {
+        self.opened = true;
+    }
+
     /// The opening failed with `error` at `now` (seconds): how many seconds to wait before the next, or the
-    /// end of the watch.
+    /// end of the watch. What says the server has no push (no event source, no mail, a redirect, another
+    /// status, something other than JMAP) ends the watch only before a stream has opened: once one has,
+    /// it is a passing fault (a proxy's 404 or maintenance page while the server restarts) and waited out
+    /// as a dropped connection is, within the hour's openings.
     pub fn failed(&mut self, error: &Error, now: i64) -> Result<u32, IdleEnd> {
         match error {
             Error::CredentialsRefused => Err(IdleEnd::Refused),
@@ -241,11 +254,12 @@ impl Reopen {
                 Ok(asked.max(wait).min(most))
             }
             Error::Transport(TransportError::Aborted) => Err(IdleEnd::Stopped),
-            Error::Transport(TransportError::RedirectRefused) => Err(IdleEnd::NoIdle),
+            Error::Transport(TransportError::RedirectRefused) if !self.opened => Err(IdleEnd::NoIdle),
             Error::Transport(_) => Ok(self.next_wait()),
             Error::Http { status, .. } if *status >= 500 => Ok(self.next_wait()),
             // A server that has no event source here, or no mail, or answers with something else.
-            _ => Err(IdleEnd::NoIdle),
+            _ if !self.opened => Err(IdleEnd::NoIdle),
+            _ => Ok(self.next_wait()),
         }
     }
 
@@ -390,6 +404,7 @@ async fn watching<H: PushHost>(host: &H, request: &JmapMailRequest, stop: &Atomi
             Ok((client, stream)) => {
                 turned_down = None;
                 opened = true;
+                reopen.opened();
                 // The catch-up run, for what came while the stream was closed.
                 note(IdleNote::Arrived);
                 let began = host.now();

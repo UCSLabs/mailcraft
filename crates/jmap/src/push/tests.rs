@@ -56,6 +56,9 @@ struct Host {
     pace: i64,
     /// The changes the stand-in makes right before each stream is opened, a stream at a time.
     changes: RefCell<VecDeque<Vec<&'static [&'static str]>>>,
+    /// How the event source answers each opening instead of opening a stream, an opening at a time: a
+    /// status, or `None` to open it.
+    refusals: RefCell<VecDeque<Option<u16>>>,
     timing: Timing,
 }
 
@@ -78,6 +81,7 @@ impl Host {
             then: Then::Ends,
             pace: 0,
             changes: RefCell::default(),
+            refusals: RefCell::default(),
             timing: Timing::default(),
         }
     }
@@ -156,6 +160,9 @@ impl PushHost for Host {
         self.open_withins.borrow_mut().push(within);
         if let Some(changes) = self.changes.borrow_mut().pop_front() {
             self.server.with(|d| changes.iter().for_each(|types| d.announce(ACCOUNT, types)));
+        }
+        if let Some(Some(status)) = self.refusals.borrow_mut().pop_front() {
+            self.server.with(|d| d.refuse_next_stream.push_back((status, None)));
         }
         self.opened.borrow_mut().push(request.clone());
         if self.stop_after.is_some_and(|most| self.opened.borrow().len() >= most) {
@@ -379,6 +386,52 @@ fn a_failed_opening_is_waited_out_or_ends_the_watch() {
     ] {
         assert_eq!(reopen.failed(&no_push, now), Err(IdleEnd::NoIdle), "{no_push:?}");
     }
+}
+
+#[test]
+fn once_a_stream_has_opened_an_answer_that_says_no_push_is_waited_out() {
+    let now = 1_000_000;
+    let mut reopen = Reopen::new(Timing::default());
+    reopen.opened();
+    let mut waits = Vec::new();
+    for passing in [
+        Error::NotFound,
+        Error::NoMailAccount,
+        Error::Transport(TransportError::RedirectRefused),
+        Error::Http { status: 404, detail: None },
+        Error::Unusable(crate::Unusable::WrongContentType),
+    ] {
+        waits.push(reopen.failed(&passing, now).unwrap_or_else(|end| panic!("{passing:?}: {end:?}")));
+    }
+    assert_eq!(waits, [5, 10, 20, 40, 80], "the wait doubles as for a dropped connection");
+    // A refusal and a stop still end it.
+    assert_eq!(reopen.failed(&Error::CredentialsRefused, now), Err(IdleEnd::Refused));
+    assert_eq!(reopen.failed(&Error::Transport(TransportError::Aborted), now), Err(IdleEnd::Stopped));
+}
+
+#[test]
+fn a_proxy_fault_after_a_stream_opened_is_waited_out_and_the_stream_opened_again() {
+    // The server restarts behind a proxy: the next opening is answered 404, the one after 400, then the
+    // event source is back.
+    let server = StandIn::new();
+    let mut host = Host::new(&server);
+    host.stop_after = Some(4);
+    host.refusals = RefCell::new(VecDeque::from([None, Some(404), Some(400)]));
+    let notes = host.watch();
+    assert_eq!(notes.last(), Some(&IdleNote::Ended(IdleEnd::Stopped)), "not NoIdle: push stays on");
+    assert_eq!(host.opened.borrow().len(), 4);
+    assert_eq!(server.with(|d| d.streams.len()), 2, "the first stream and the one after the fault");
+    assert_eq!(arrived(&notes), 2, "the catch-up of each stream that opened");
+    assert_eq!(*host.paused.borrow(), [5, 10, 20], "waited out as a dropped stream is");
+}
+
+#[test]
+fn before_any_stream_opened_a_404_ends_the_watch_without_push() {
+    let server = StandIn::new();
+    server.with(|d| d.refuse_next_stream.push_back((404, None)));
+    let host = Host::new(&server);
+    assert_eq!(host.watch(), [IdleNote::Ended(IdleEnd::NoIdle)]);
+    assert_eq!(host.opened.borrow().len(), 1);
 }
 
 #[test]
