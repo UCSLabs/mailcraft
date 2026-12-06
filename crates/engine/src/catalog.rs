@@ -14,6 +14,7 @@ File|Backstage|Info|file.info
 File|Backstage|Add Account|account.add
 File|Backstage|Account Settings|account.edit
 File|Backstage|Remove Account|account.remove
+File|Backstage|Set as Default Account|account.setDefault
 File|Backstage|Open Mailbox File|file.open
 File|Backstage|Save Mailbox|file.save
 File|Backstage|Save Mailbox As|file.saveAs
