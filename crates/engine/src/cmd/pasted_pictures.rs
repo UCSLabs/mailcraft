@@ -30,7 +30,7 @@ pub(super) struct Keeper<'a> {
 enum Place<'a> {
     /// The open signature as its text holds it now ([`super::signature::edited`]), and the least
     /// id a new picture may have, so that none takes the id of one undo may show again.
-    Signature { e: &'a mut SignatureEdit, sig: Signature, least: Option<u32> },
+    Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, least: Option<u32> },
     /// The message, and the ids its text holds (the pictures just added among them, or a later
     /// one near the cap would drop them to make room).
     Message { c: &'a mut Compose, held: HashSet<u32> },
@@ -39,7 +39,7 @@ enum Place<'a> {
 impl<'a> Keeper<'a> {
     pub(super) fn of(s: &'a mut Session) -> Result<Self, CmdError> {
         if let Some(e) = s.signature_edit.as_mut() {
-            let sig = super::signature::edited(e)?;
+            let sig = Box::new(super::signature::edited(e)?);
             let least = e.next_picture;
             return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
         }
@@ -90,7 +90,7 @@ impl<'a> Keeper<'a> {
         if let Place::Signature { e, sig, least } = self.place
             && !self.kept.is_empty()
         {
-            e.signature = sig;
+            e.signature = *sig;
             e.next_picture = least;
         }
     }
