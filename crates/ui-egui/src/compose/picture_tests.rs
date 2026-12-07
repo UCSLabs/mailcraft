@@ -486,10 +486,10 @@ fn a_picture_copied_in_the_message_is_pasted_by_ctrl_v_into_the_open_signature_a
     let mut h = writing_with(&board);
     type_in(&mut h, "ab");
     let chart = png(40);
-    let id = h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&chart), "alt": "Chart", "at": 0})).unwrap()
-        ["id"]
-        .as_u64()
-        .unwrap();
+    let id =
+        h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&chart), "alt": "Chart", "at": 0})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
     h.state_mut().execute("compose.picture.set", json!({"id": id, "width": 64})).unwrap();
     h.state_mut().execute("compose.select", json!({"from": 0, "to": 1})).unwrap();
     h.run_steps(1);

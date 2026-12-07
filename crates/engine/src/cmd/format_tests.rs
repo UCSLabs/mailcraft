@@ -875,12 +875,34 @@ fn a_signatures_picture_cut_from_the_message_is_not_pasted_back_but_one_copied_i
     run(&mut s, "edit.paste", json!({"html": from_signature["html"], "text": from_signature["text"]}));
     let shown = compose(&s).body.text().pictures();
     assert_eq!(shown.len(), 1);
-    assert!(compose(&s).pictures.iter().any(|p| p.id == shown[0] && p.alt == "Lumen Studio logo" && p.data.as_slice() == [b"\x89PNG\r\n\x1a\nIHDR....".as_slice(), &[1]].concat().as_slice()));
+    assert!(compose(&s).pictures.iter().any(|p| p.id == shown[0]
+        && p.alt == "Lumen Studio logo"
+        && p.data.as_slice() == [b"\x89PNG\r\n\x1a\nIHDR....".as_slice(), &[1]].concat().as_slice()));
     assert!(compose(&s).body.plain().starts_with(&format!("Hello{OBJECT}\n\nAvery Quinn")), "{:?}", compose(&s).body.plain());
     let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
     let m = s.mailbox.message(sent).unwrap();
     let html = m.body.html.as_deref().unwrap();
     assert!(m.attachments.len() == 1 && html.contains("cid:") && html.contains("Avery Quinn"), "{html}");
+}
+
+#[test]
+fn a_picture_copied_in_another_message_being_written_comes_as_this_ones_own() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    let first = compose(&s).id;
+    let copied = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    // Another message, the first still open in a window of its own.
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "See "}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    assert!(s.composing.iter().any(|c| c.id == first));
+    run(&mut s, "compose.select", json!({"from": 4}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    let shown = compose(&s).body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", compose(&s).body.plain());
+    let got = compose(&s).pictures.iter().find(|p| p.id == shown[0]).unwrap();
+    assert_eq!((got.alt.as_str(), got.width), ("Sales chart", Some(120)));
+    let first = s.composing.iter().find(|c| c.id == first).unwrap();
+    assert_eq!(got.data, first.pictures[0].data);
 }
 
 #[test]

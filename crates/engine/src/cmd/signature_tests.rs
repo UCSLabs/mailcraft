@@ -732,6 +732,55 @@ fn a_picture_copied_in_the_message_goes_into_the_open_signature_and_one_of_a_sig
 }
 
 #[test]
+fn the_same_picture_in_two_signatures_described_otherwise_comes_into_the_message_as_the_one_copied() {
+    let mut s = session();
+    for (name, alt) in [("First", "First logo"), ("Second", "Second logo")] {
+        run(&mut s, "signature.set", json!({"name": name, "text": "Avery"}));
+        run(&mut s, "signature.picture.add", json!({"name": name, "data": png(), "file": "logo.png", "alt": alt}));
+    }
+    run(&mut s, "signature.open", json!({"name": "Second"}));
+    let at = s.signature_edit.as_ref().unwrap().body.plain().chars().position(|c| c == mailcraft_model::rich::OBJECT).unwrap();
+    let copied = run(&mut s, "edit.copy", json!({"from": at, "to": at + 1}));
+    run(&mut s, "signature.close", json!({}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    let c = s.compose.as_ref().unwrap();
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", c.body.plain());
+    assert_eq!(c.pictures.iter().find(|p| p.id == shown[0]).unwrap().alt, "Second logo");
+}
+
+#[test]
+fn pictures_copied_in_the_message_past_the_room_the_open_signature_has_are_refused_and_change_nothing() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    for n in [1u8, 2] {
+        run(&mut s, "compose.select", json!({"from": 0}));
+        let data = mailcraft_charset::base64::STANDARD.encode([b"\x89PNG\r\n\x1a\nIHDR....".as_slice(), &[n]].concat());
+        run(&mut s, "insert.picture", json!({"data": data, "file": "chart.png", "alt": format!("Chart {n}")}));
+    }
+    let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 2}));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    let most = mailcraft_model::signature::MAX_PICTURES;
+    for n in 0..most - 1 {
+        run(&mut s, "compose.select", json!({"from": 0}));
+        let n = u8::try_from(n).unwrap();
+        let data = mailcraft_charset::base64::STANDARD.encode([b"\x89PNG\r\n\x1a\nIHDR....logo".as_slice(), &[n]].concat());
+        run(&mut s, "signature.picture.add", json!({"data": data, "file": "logo.png"}));
+    }
+    let before = s.signature_edit.as_ref().unwrap().clone();
+    let end = before.body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    let out = s.run("edit.paste", &json!({"html": copied["html"], "text": copied["text"]}));
+    assert!(out.as_ref().is_err_and(|e| e.to_string().contains("at most")), "{out:?}");
+    let e = s.signature_edit.as_ref().unwrap();
+    assert_eq!((e.body.text(), e.signature.pictures().len()), (before.body.text(), before.signature.pictures().len()));
+}
+
+#[test]
 fn a_picture_pasted_as_often_as_the_open_signature_holds_is_cut_and_pasted_back_whole_and_no_more_go_in() {
     let mut s = session();
     let id = open_with_logo(&mut s);
