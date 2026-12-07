@@ -467,6 +467,75 @@ fn ctrl_x_and_ctrl_v_move_a_picture_in_the_body_and_in_a_signature() {
     assert_eq!(e.body.text().pictures(), [u32::try_from(id).unwrap()]);
 }
 
+/// A click in the open signature's text, which gives it the keyboard.
+fn click_in_signature(h: &mut Window) {
+    let at = h.state().hit.rect("signatureBody", 0).unwrap().max - egui::vec2(4.0, 4.0);
+    h.event(Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(1);
+    assert!(super::editor::has_focus(&h.ctx));
+}
+
+#[test]
+fn a_picture_copied_in_the_message_is_pasted_by_ctrl_v_into_the_open_signature_and_one_of_the_signature_into_the_message() {
+    let board = PictureBoard::default();
+    let mut h = writing_with(&board);
+    type_in(&mut h, "ab");
+    let chart = png(40);
+    let id = h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&chart), "alt": "Chart", "at": 0})).unwrap()
+        ["id"]
+        .as_u64()
+        .unwrap();
+    h.state_mut().execute("compose.picture.set", json!({"id": id, "width": 64})).unwrap();
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 1})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Copy);
+    h.run_steps(2);
+    let text = board.1.borrow().clone();
+    // File › Signatures, the message still being written: Ctrl+V in the signature's text.
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    h.run_steps(2);
+    click_in_signature(&mut h);
+    h.event(Event::Paste(text));
+    h.run_steps(2);
+    let e = h.state().session.signature_edit.as_ref().unwrap();
+    assert_eq!(e.body.text().pictures().len(), 1, "{:?} {:?}", e.body.plain(), h.state().signature_note.as_ref().map(|n| n.text.clone()));
+    let got = e.signature.picture(e.body.text().pictures()[0]).unwrap();
+    assert_eq!((got.data.as_slice(), got.alt.as_str(), got.width), (chart.as_slice(), "Chart", Some(64)));
+    assert!(h.state().signature_note.is_none());
+    // And the other way: the signature's picture copied, then pasted into the message.
+    let logo = png(50);
+    h.state_mut().execute("compose.select", json!({"from": 0})).unwrap();
+    let id = h.state_mut().execute("signature.picture.add", json!({"data": crate::files::base64_lite::encode(&logo), "alt": "Logo"})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let at = h.state().session.signature_edit.as_ref().unwrap().body.text().pictures().iter().position(|p| u64::from(*p) == id).unwrap();
+    h.run_steps(1);
+    click_in_signature(&mut h);
+    h.state_mut().execute("compose.select", json!({"from": at, "to": at + 1})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Copy);
+    h.run_steps(2);
+    let text = board.1.borrow().clone();
+    h.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    h.run_steps(2);
+    h.state_mut().execute("compose.select", json!({"from": 1})).unwrap();
+    h.state_mut().want_body_focus();
+    h.run_steps(2);
+    h.event(Event::Paste(text));
+    h.run_steps(2);
+    let c = h.state().session.compose.as_ref().unwrap();
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 2, "{:?} {:?}", c.body.plain(), h.state().status_msg);
+    let got = shown.iter().filter_map(|id| c.pictures.iter().find(|p| p.id == *id)).find(|p| p.data.as_slice() == logo.as_slice());
+    assert_eq!(got.map(|p| p.alt.as_str()), Some("Logo"));
+}
+
 #[test]
 fn ctrl_x_of_the_break_that_would_join_a_picture_onto_the_signature_is_refused_and_says_why() {
     let board = PictureBoard::default();

@@ -851,7 +851,7 @@ fn a_pasted_img_naming_a_picture_the_message_does_not_hold_is_left_out() {
 }
 
 #[test]
-fn a_signatures_picture_cut_from_the_message_is_not_pasted_back_and_the_mail_is_sent_whole() {
+fn a_signatures_picture_cut_from_the_message_is_not_pasted_back_but_one_copied_in_the_signature_comes_as_the_messages_own() {
     let mut s = session();
     run(&mut s, "signature.set", json!({"name": "Logo", "text": "Avery Quinn", "default": true}));
     run(&mut s, "signature.picture.add", json!({"name": "Logo", "data": png(1), "file": "lumen-logo.png", "alt": "Lumen Studio logo"}));
@@ -868,14 +868,19 @@ fn a_signatures_picture_cut_from_the_message_is_not_pasted_back_and_the_mail_is_
     assert!(!cut["html"].as_str().unwrap().contains("<img"), "{cut}");
     run(&mut s, "compose.select", json!({"from": 5}));
     run(&mut s, "edit.paste", json!({"html": cut["html"], "text": cut["text"]}));
-    // Nor is it taken back as the signature names it: its description stands for it.
-    run(&mut s, "edit.paste", json!({"html": from_signature["html"], "text": from_signature["text"]}));
     assert!(compose(&s).body.text().pictures().is_empty());
-    assert!(compose(&s).body.plain().starts_with("Hello[Lumen Studio logo]\n\nAvery Quinn"), "{:?}", compose(&s).body.plain());
+    assert!(compose(&s).body.plain().starts_with("Hello\n\nAvery Quinn"), "{:?}", compose(&s).body.plain());
+    // Copied in File › Signatures, it comes as a new picture of the message's own, outside the
+    // signature, and goes out with the message (#580).
+    run(&mut s, "edit.paste", json!({"html": from_signature["html"], "text": from_signature["text"]}));
+    let shown = compose(&s).body.text().pictures();
+    assert_eq!(shown.len(), 1);
+    assert!(compose(&s).pictures.iter().any(|p| p.id == shown[0] && p.alt == "Lumen Studio logo" && p.data.as_slice() == [b"\x89PNG\r\n\x1a\nIHDR....".as_slice(), &[1]].concat().as_slice()));
+    assert!(compose(&s).body.plain().starts_with(&format!("Hello{OBJECT}\n\nAvery Quinn")), "{:?}", compose(&s).body.plain());
     let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
     let m = s.mailbox.message(sent).unwrap();
     let html = m.body.html.as_deref().unwrap();
-    assert!(m.attachments.is_empty() && !html.contains("cid:") && html.contains("Avery Quinn"), "{html}");
+    assert!(m.attachments.len() == 1 && html.contains("cid:") && html.contains("Avery Quinn"), "{html}");
 }
 
 #[test]

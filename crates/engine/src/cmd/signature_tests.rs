@@ -667,13 +667,68 @@ fn a_message_picture_alone_pasted_into_a_signature_leaves_its_text_as_it_was_and
     let own = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
     let before = s.signature_edit.as_ref().unwrap().body.text().clone();
     // A message's picture, as a copy of it gives it: the HTML and the picture's description beside
-    // it. The picture is left out, and its description doesn't come in its place.
+    // it. With no message being written that holds it, the picture is left out, and its
+    // description doesn't come in its place.
     let html = own["html"].as_str().unwrap().replace("cid:sig-", "cid:pic-");
     run(&mut s, "compose.select", json!({"from": 0}));
     let out = run(&mut s, "edit.paste", json!({"html": html, "text": own["text"]}));
     assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
     assert_eq!(s.signature_edit.as_ref().unwrap().body.text(), &before);
     assert_eq!(open_pictures(&s), [id]);
+}
+
+#[test]
+fn a_picture_copied_in_the_message_goes_into_the_open_signature_and_one_of_a_signature_into_another_and_into_the_message() {
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Short", "text": "Avery"}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let chart = b"\x89PNG\r\n\x1a\nIHDR....chart".to_vec();
+    let data = mailcraft_charset::base64::STANDARD.encode(&chart);
+    run(&mut s, "insert.picture", json!({"data": data, "file": "chart.png", "alt": "Sales", "width": 120}));
+    run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
+    let copied = run(&mut s, "edit.copy", json!({}));
+    let html = copied["html"].as_str().unwrap().to_string();
+    // File › Signatures, the message still being written.
+    let logo = open_with_logo(&mut s);
+    let end = s.signature_edit.as_ref().unwrap().body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    // Named with other bytes than the message's picture has, it is left out, and that is said.
+    let fp = super::format::fingerprint(&chart);
+    let forged = html.replace(&fp, "0123456789abcdef");
+    let out = run(&mut s, "edit.paste", json!({"html": forged, "text": copied["text"]}));
+    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
+    assert_eq!(open_pictures(&s), [logo]);
+    // As the copy names it, it comes as a new picture of the signature, as wide and described.
+    let out = run(&mut s, "edit.paste", json!({"html": html, "text": copied["text"]}));
+    assert!(out.get("note").is_none(), "{out}");
+    let shown = open_pictures(&s);
+    assert_eq!(shown.len(), 2);
+    let e = s.signature_edit.as_ref().unwrap();
+    let got = e.signature.picture(shown[1]).unwrap();
+    assert_eq!((got.data.as_slice(), got.alt.as_str(), got.width), (chart.as_slice(), "Sales", Some(120)));
+    assert_ne!(shown[1], logo);
+    // Saved, its logo copied there goes into another signature, and into the message.
+    run(&mut s, "signature.save", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
+    let logo_copied = run(&mut s, "edit.copy", json!({}));
+    run(&mut s, "signature.close", json!({}));
+    run(&mut s, "signature.open", json!({"name": "Short"}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": logo_copied["html"], "text": logo_copied["text"]}));
+    let e = s.signature_edit.as_ref().unwrap();
+    let pictures = e.body.text().pictures();
+    assert_eq!(pictures.len(), 1, "{:?}", e.body.plain());
+    assert_eq!(e.signature.picture(pictures[0]).unwrap().alt, "Lumen Studio logo");
+    run(&mut s, "signature.close", json!({"discard": true}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": logo_copied["html"], "text": logo_copied["text"]}));
+    let c = s.compose.as_ref().unwrap();
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 2, "{:?}", c.body.plain());
+    let alts: Vec<&str> = shown.iter().filter_map(|id| c.pictures.iter().find(|p| p.id == *id)).map(|p| p.alt.as_str()).collect();
+    assert_eq!(alts, ["Lumen Studio logo", "Sales"]);
 }
 
 #[test]
