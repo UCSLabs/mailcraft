@@ -2700,11 +2700,14 @@ proptest::proptest! {
 /// written into the HTML spent), then the text of a list item's further paragraph: the line is the
 /// item's, as the pane shows it, though the text stands in a block of its own after the
 /// placeholder; a picture after one on the web is still asked about and shown; and a line only
-/// refused pictures started takes nothing, so the item's number goes to the text.
+/// refused pictures started takes nothing, so the item's number goes to the text, and the first
+/// line kept after it takes the heading's kind.
 #[test]
 fn a_line_of_pictures_is_what_the_text_after_a_picture_not_asked_about_in_it_is() {
     let refused_first = "<ol><li>&nbsp;<img src=\"cid:a\"><img src=\"https://example.org/x.png\">caption<img src=\"cid:b\"></li></ol>".to_string();
-    for html in [soup(&[22, 1, 15, 2, 15, 23, 41]), soup(&[0, 22, 11, 10]), refused_first] {
+    let heading =
+        "<h1><img src=\"cid:a\"><img src=\"https://example.org/x\"><img src=\"cid:b\"><img src=\"https://example.org/y\">caption</h1>".to_string();
+    for html in [soup(&[22, 1, 15, 2, 15, 23, 41]), soup(&[0, 22, 11, 10]), refused_first, heading] {
         let differs = hook_differs(&html);
         assert!(differs.is_none(), "{differs:?}");
     }
