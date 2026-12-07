@@ -197,6 +197,11 @@ fn window_commands_validate() {
     a.services.system_locale = Some("tr-TR".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "tr");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Turkish);
+    // Bulgarian too, and Automatic in Bulgaria follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "bg"})).unwrap()["inForce"], "bg");
+    a.services.system_locale = Some("bg-BG".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "bg");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Bulgarian);
     assert_eq!(a.execute("ui.language", json!({"language": "en"})).unwrap()["inForce"], "en");
     assert_eq!(a.execute("ui.interfaceSize", json!({"value": 9000})).unwrap()["value"], 200);
     assert!(a.execute("ui.interfaceSize", json!({"value": "big"})).is_err());
