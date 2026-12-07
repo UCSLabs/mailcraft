@@ -74,8 +74,14 @@ impl<S: Read + Write> Imap<S> {
     ///
     /// An error is the connection's: the answers read before it are lost with it.
     pub fn status_many(&mut self, raw_names: &[&str]) -> Result<Vec<Option<FolderStatus>>, ProtoError> {
+        self.status_in_batches(raw_names, MAX_STATUS_BATCH)
+    }
+
+    /// [`Imap::status_many`], at most `size` asked in one go (1 to [`MAX_STATUS_BATCH`]); 1 asks
+    /// each alone, for a server that stalls when many come at once (#2160).
+    pub fn status_in_batches(&mut self, raw_names: &[&str], size: usize) -> Result<Vec<Option<FolderStatus>>, ProtoError> {
         let mut out = Vec::with_capacity(raw_names.len());
-        for batch in raw_names.chunks(MAX_STATUS_BATCH) {
+        for batch in raw_names.chunks(size.clamp(1, MAX_STATUS_BATCH)) {
             let plain = batch.iter().all(|name| name.len() <= MAX_QUOTED && name.bytes().all(|b| matches!(b, b' '..=b'~')));
             if plain && batch.len() > 1 {
                 out.extend(self.status_batch(batch)?);

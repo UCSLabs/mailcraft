@@ -197,7 +197,9 @@ pub struct Consent {
 }
 
 impl Consent {
-    /// The host, with its port when that is not the scheme's (lower case).
+    /// The host, with its port when that is not 443 (lower case); a host that isn't encrypted (a
+    /// test server on this machine) is named as its whole origin, `http://` first and with its port
+    /// when that is not 80: `http://127.0.0.1:8081`.
     pub fn host(&self) -> &str {
         &self.host
     }
@@ -554,6 +556,11 @@ pub struct Discovery {
     signed_in: Vec<String>,
     /// Origins the owner said no to.
     declined: Vec<String>,
+    /// The one origin the password was given for ([`Discovery::password_for`]), when it was: it
+    /// goes there unasked and to no other without the owner's yes.
+    only: Option<String>,
+    /// Origins the owner agreed to when asked.
+    agreed: Vec<String>,
     waiting: Waiting,
     requests: u8,
     reason: Option<Failure>,
@@ -604,6 +611,8 @@ impl Discovery {
             trusted: Vec::new(),
             signed_in: Vec::new(),
             declined: Vec::new(),
+            only: None,
+            agreed: Vec::new(),
             waiting,
             requests: 0,
             reason: None,
@@ -629,6 +638,16 @@ impl Discovery {
         }
         self.preset = self.preset.or_else(|| provider::dav_by_imap_host(&host));
         self.mail_host = Some(host);
+        self
+    }
+
+    /// The password is one the owner gave for the origin of `url` alone (a server's own, held or
+    /// remembered for it): it goes unasked to that origin only. Any other host, the mail server, a
+    /// host the domain's SRV record names and a known provider's own included, is asked about
+    /// before it may have it. An address that names no origin leaves no host unasked.
+    #[must_use]
+    pub fn password_for(mut self, url: &str) -> Self {
+        self.only = Some(Origin::parse(url.trim()).map(|origin| origin.base()).unwrap_or_default());
         self
     }
 
@@ -785,10 +804,21 @@ impl Discovery {
     /// the domain's SRV record, agreed to), the account's mail server, or the known provider's own
     /// DAV host for this account.
     fn may_sign_in(&self, origin: &Origin) -> bool {
+        if let Some(only) = &self.only {
+            let key = origin.base();
+            return *only == key || self.agreed.contains(&key);
+        }
         let secure_default = origin.secure() && origin.port() == 443;
         self.trusted.iter().any(|own| *own == origin.base())
             || (secure_default && self.mail_host.as_deref() == Some(origin.host()))
             || (secure_default && self.preset.is_some_and(|preset| preset.trusts(origin.host())))
+    }
+
+    /// Whether `origin` (`scheme://host[:port]`) is the known provider's own DAV host exactly as
+    /// its preset names it, over `https` on port 443: not a look-alike, another port or `http`.
+    fn preset_names(&self, origin: &str) -> bool {
+        let Ok(origin) = Origin::parse(origin) else { return false };
+        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.names(origin.host()))
     }
 
     /// Why the owner is asked about `origin`.
@@ -946,8 +976,10 @@ impl Discovery {
         }
         // The host the owner typed: they named it, so its Basic challenge is enough for the
         // password to go (a proxy that signs everybody in first answers every request with a
-        // bare 401). What answers must then be a DAV multistatus, or it is no calendar server.
-        if ask.basic && self.typed_origins.contains(&ask.origin) {
+        // bare 401). So is the known provider's own DAV host, as its preset names it (#1832:
+        // Infomaniak's asks for the password before it says what it is). What answers must then
+        // be a DAV multistatus, or it is no calendar server.
+        if ask.basic && (self.typed_origins.contains(&ask.origin) || self.preset_names(&ask.origin)) {
             if !self.unproven.contains(&ask.origin) && self.unproven.len() < MAX_TRUSTED {
                 self.unproven.push(ask.origin.clone());
             }
@@ -1175,6 +1207,9 @@ impl Discovery {
         if !self.trusted.contains(&ask.origin) {
             return self.fail_candidate(Failure::Declined);
         }
+        if !self.agreed.contains(&ask.origin) && self.agreed.len() < MAX_TRUSTED {
+            self.agreed.push(ask.origin.clone());
+        }
         // Asked before the request: it is made, without the password, and the host's own challenge
         // comes first. Asked before the password: the password goes.
         if ask.before { self.issue(ask.stage, ask.url, ask.options) } else { self.sign_in(ask) }
@@ -1229,9 +1264,15 @@ impl Discovery {
     }
 }
 
-/// The host of `origin` as the owner is asked about it: with its port when that is not the scheme's.
+/// The host of `origin` as the owner is asked about it: with its port when that is not 443, and,
+/// when it isn't encrypted (a test server on this machine), as its whole origin (`Origin::base`:
+/// `http://` first, its port when that is not 80), so a yes about `http://b` is never taken for
+/// one about `https://b`.
 fn label(origin: &Origin) -> String {
-    if origin.port() == if origin.secure() { 443 } else { 80 } { origin.host().to_owned() } else { format!("{}:{}", origin.host(), origin.port()) }
+    if !origin.secure() {
+        return origin.base();
+    }
+    if origin.port() == 443 { origin.host().to_owned() } else { format!("{}:{}", origin.host(), origin.port()) }
 }
 
 /// Whether `host` is an address by number and not a name: an IPv6 address in brackets, or a name

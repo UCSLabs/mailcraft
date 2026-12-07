@@ -56,8 +56,13 @@ mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
 pub mod edit;
+pub mod encrypting;
+#[cfg(test)]
+mod encrypting_tests;
+pub mod ews_directory;
 mod ews_down;
 pub mod ews_mail;
+mod ews_signature;
 mod ews_up;
 #[cfg(test)]
 mod failing_messages_tests;
@@ -93,12 +98,16 @@ pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
 pub mod graph_down;
+#[cfg(test)]
+mod graph_draft_thread_tests;
 pub mod graph_drafts;
 pub mod graph_mail;
 pub mod graph_place;
 pub mod graph_send;
 pub mod graph_switch;
 pub mod graph_up;
+#[cfg(test)]
+mod group_collapse_tests;
 pub mod help;
 #[cfg(test)]
 mod hidden_quote_tests;
@@ -143,6 +152,9 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+mod pasted_pictures;
+#[cfg(test)]
+mod pasted_pictures_tests;
 pub mod people;
 pub mod people_merge;
 pub mod picture;
@@ -172,6 +184,10 @@ pub mod rules;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
+mod rules_edit_agent_tests;
+#[cfg(test)]
+mod rules_edit_tests;
+#[cfg(test)]
 mod rules_holds_tests;
 #[cfg(test)]
 mod rules_parts_tests;
@@ -180,6 +196,8 @@ pub mod rules_remote;
 mod rules_remote_tests;
 #[cfg(test)]
 mod rules_waiting_tests;
+#[cfg(test)]
+mod search_favorite_tests;
 #[cfg(test)]
 mod search_scope_tests;
 pub mod search_server;
@@ -225,6 +243,7 @@ pub mod writing_tools;
 mod writing_tools_tests;
 #[cfg(test)]
 mod written_quote_tests;
+pub mod zimbra_mail;
 #[cfg(test)]
 mod zone_tests;
 pub mod zones;
@@ -281,12 +300,15 @@ pub fn registry() -> Registry {
     v.extend(react::specs());
     v.extend(signature::specs());
     v.extend(signing::specs());
+    v.extend(encrypting::specs());
     v.extend(senders::specs());
     v.extend(graph_mail::specs());
     v.extend(jmap_mail::specs());
     v.extend(ews_mail::specs());
     v.extend(dav_account::specs());
     v.extend(dav_sync::specs());
+    v.extend(ews_directory::specs());
+    v.extend(zimbra_mail::specs());
     v.extend(shared::specs());
     v.extend(graph_switch::specs());
     v.extend(graph_send::specs());
@@ -316,9 +338,11 @@ pub(crate) fn done() -> CmdResult {
     Ok(json!({}))
 }
 
-/// Enabled only with a message selected.
+/// Enabled only with a message selected. A collapsed group's row is not one (#929): it is the
+/// switch that expands the group and stands for no message, and the commands that act on a
+/// message would act on nothing, so they are as grey as they are with nothing selected.
 pub(crate) fn needs_message(s: &Session) -> Option<&'static str> {
-    if s.sel.messages.is_empty() { Some("select a message first") } else { None }
+    if s.sel.messages.is_empty() || s.on_collapsed_group() { Some("select a message first") } else { None }
 }
 
 /// Enabled only while a message is being written.
@@ -326,10 +350,21 @@ pub(crate) fn needs_compose(s: &Session) -> Option<&'static str> {
     if s.compose.is_none() { Some("no message is being written") } else { None }
 }
 
-/// The messages a command acts on: `ids` / `id` when given, else the selection. They are read
+/// The messages a command acts on: `ids` / `id` when given, else the selection, less a collapsed
+/// group's row, which stands for no message ([`Session::selected_alone`], #929). They are read
 /// strictly ([`p::ids_strict`], #553): named wrongly, they are refused, never taken for the selection.
-pub(crate) fn targets(s: &Session, v: &Value) -> Result<Vec<Id>, CmdError> {
-    named_or_selected(s, p::ids_strict(v)?)
+pub(crate) fn targets(s: &mut Session, v: &Value) -> Result<Vec<Id>, CmdError> {
+    let named = p::ids_strict(v)?;
+    let ids = if named.is_some() { named } else { Some(s.selected_alone()) };
+    named_or_selected(s, ids)
+}
+
+/// [`targets`] for a caller that can't fill the list's cache, such as the question put to the
+/// owner about an agent's Categorize ([`Session::selected_alone_now`]).
+pub(crate) fn targets_now(s: &Session, v: &Value) -> Result<Vec<Id>, CmdError> {
+    let named = p::ids_strict(v)?;
+    let ids = if named.is_some() { named } else { Some(s.selected_alone_now()) };
+    named_or_selected(s, ids)
 }
 
 /// As [`targets`], for Delete and Move: without `ids` / `id`, a message selected by its
@@ -500,8 +535,10 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
     if let Some(row) = next.flatten() {
         s.sel.messages = vec![row.id];
         // A conversation's row stands for it, as when it is stepped to; a message's own row under
-        // its open conversation for that message alone (#503).
-        s.sel.whole = if row.conversation() { vec![row.id] } else { Vec::new() };
+        // its open conversation for that message alone (#503). A collapsed group's row is the
+        // switch that expands the group and stands for no message (#929): the focus goes there,
+        // so the keyboard carries on from it, and no command acts on it.
+        s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
         if row.under.is_some() {
             s.sel.focus_row = Some((row.id, row.copy));
         }

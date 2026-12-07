@@ -215,7 +215,7 @@ fn digital_signatures_closes_with_its_mailbox_and_offers_no_key() {
     assert_eq!(chosen(&h).0, Some("9C".repeat(20)));
     click(&mut h, "No certificate or key");
     assert_eq!(chosen(&h), (None, false), "no key, and so no Always");
-    h.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    h.state_mut().session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
     h.run_steps(4);
     assert!(!open(&h), "closed with its mailbox");
     let _ = id;
@@ -239,4 +239,52 @@ fn a_pin_question_put_aside_tells_the_host() {
         assert_eq!(*host.unanswered.lock().unwrap(), 1, "{replace}");
         assert!(host.given.lock().unwrap().is_empty());
     }
+}
+
+/// #2422: a key chosen before under another name than the one its holder gives now is the one
+/// listed (and picked there), so it isn't said again as "Chosen now".
+#[test]
+fn a_listed_key_under_another_name_isnt_said_again() {
+    let (mut h, _) = opened();
+    if let Some(crate::dialogs::Dialog::DigitalSignatures(d)) = &mut h.state_mut().dialog {
+        d.chosen = SigningKey::new(SignatureFormat::OpenPgp, &"9C".repeat(20), "An older name");
+    }
+    h.run_steps(4);
+    assert_eq!(chosen(&h).0, Some("9C".repeat(20)));
+    assert!(h.query_by_label_contains("Chosen now").is_none(), "picked in the list, not said again");
+}
+
+/// #2422: the PIN question is the owner's to answer or put aside: an injected Cancel, Escape or
+/// the window's X leaves it open and tells the host nothing; the owner's own Cancel closes it.
+#[test]
+fn an_injected_cancel_leaves_the_pin_question_open() {
+    let host = Arc::new(PinHost::default());
+    let mut app = MailApp::new(Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    app.services.signing = Some(host.clone());
+    app.ask_for_signing_pin();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 900.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(4);
+    assert!(pin_open(&h));
+    h.state_mut().driven = true;
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run_steps(4);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    assert!(pin_open(&h), "an injected Cancel or Escape doesn't put the question aside");
+    assert_eq!(*host.unanswered.lock().unwrap(), 0);
+
+    h.state_mut().driven = false;
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run_steps(4);
+    assert!(!pin_open(&h), "the owner's own Cancel does");
+    assert_eq!(*host.unanswered.lock().unwrap(), 1);
 }

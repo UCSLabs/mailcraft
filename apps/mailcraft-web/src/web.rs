@@ -56,6 +56,16 @@ pub fn start() {
         {
             create.instance_descriptor.backends = eframe::wgpu::Backends::GL;
         }
+        // Ask the device for no more than the graphics chip offers (8192-pixel textures are more
+        // than some WebGL2 devices give), as the desktop app does (`graphics.rs`, #2069).
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
+            let wanted = std::sync::Arc::clone(&create.device_descriptor);
+            create.device_descriptor = std::sync::Arc::new(move |adapter| {
+                let mut descriptor = wanted(adapter);
+                descriptor.required_limits = descriptor.required_limits.or_worse_values_from(&adapter.limits());
+                descriptor
+            });
+        }
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
@@ -76,6 +86,8 @@ pub fn start() {
                     let build: mailcraft_ui_egui::opening::Build = Box::new(move |arrival| {
                         let mut services = services(build_inbox, ctx.clone());
                         crate::jmap::install(&mut services, &ctx, hook.clone());
+                        // Their servers' news the moment they have it (#1522).
+                        crate::push::install(&mut services, &ctx, hook.clone());
                         let mut session = Session::new(arrival.mailbox);
                         // The browser trusts no certification authority for mail (#30): handed in as
                         // none, so that its signers say so, not that they are still being read.

@@ -33,13 +33,19 @@
 //! date and no "complete": [`super::graph_down`]). A folder whose mailbox the server no longer lists goes with its
 //! mail, but not a standard folder, nor one holding mail only this computer has
 //! ([`jmap_down::keep_what_is_only_here`]).
+//!
+//! **Calendars** (#1072) are read with a run, after the contacts, when the server offers them: a month
+//! back and a year ahead, every quarter of an hour at the most ([`CALENDARS_EVERY`]). They are taken in
+//! as a Microsoft account's are (`sync.applyCalendars`, `sync.applyEvents`), and only ever read: every
+//! calendar of a JMAP account can only be read here, and none is where an event made without saying
+//! where goes ([`super::remote::server_calendar`]).
 
 use std::collections::HashSet;
 
 use mailcraft_model::contact_sync::ContactChangeKind;
 use mailcraft_model::sync::{
-    GraphFetchResult, JmapContactPlace, JmapContactsRequest, JmapFetchRequest, JmapMailRequest, JmapMailResult, JmapOutcome, JmapScope,
-    MAX_JMAP_WINDOW, SendOutcome, SyncPhase,
+    GraphFetchResult, JmapCalendarsRequest, JmapContactPlace, JmapContactsRequest, JmapFetchRequest, JmapMailRequest, JmapMailResult, JmapOutcome,
+    JmapScope, MAX_JMAP_WINDOW, SendOutcome, SyncPhase,
 };
 use mailcraft_model::{AccountKind, FolderKind, Id, JmapServer, Mailbox};
 use serde_json::{Value, json};
@@ -147,8 +153,23 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         // The thread ids of mail listed before they were asked for, in a run of every mailbox (#795).
         threads: if light { Vec::new() } else { super::thread_ids::to_ask(mb, account) },
         contacts: Some(contacts_request(s, account)?),
+        calendars: calendars_request(s, account),
         ..Default::default()
     })
+}
+
+/// How often a JMAP account's calendars are read, at the most (seconds).
+pub const CALENDARS_EVERY: i64 = 900;
+
+/// The calendars part of a JMAP run of `account` (#1072), when it is due: never read in this session,
+/// or last read [`CALENDARS_EVERY`] ago. The stretch is the one a Microsoft account's calendar is read
+/// for (a month back, a year ahead), and an event with no zone of its own is read in the zone the
+/// calendar is shown in.
+fn calendars_request(s: &Session, account: Id) -> Option<JmapCalendarsRequest> {
+    use crate::sync_driver::calendar::{WIDE_AHEAD, WIDE_BEHIND};
+    let now = s.now();
+    let due = s.jmap_calendars_read.get(&account).is_none_or(|read| now.saturating_sub(*read) >= CALENDARS_EVERY || *read > now);
+    due.then(|| JmapCalendarsRequest { from: now.saturating_sub(WIDE_BEHIND), to: now.saturating_add(WIDE_AHEAD), zone: s.zone().id() })
 }
 
 /// How long a new contact whose answer was lost waits for a read to say whether it was made (seconds).
@@ -182,6 +203,7 @@ fn contacts_request(s: &Session, account: Id) -> Result<JmapContactsRequest, Cmd
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
+    super::graph_send::hold_kept_encrypted(s, account);
     // What goes up for a message is the same at every run (`graph_send::date_undated`).
     let now = s.now();
     super::graph_send::date_undated(&mut s.mailbox, account, now);
@@ -363,6 +385,8 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let (dropped, kept) = super::contacts_remote::drop_gone_folders(&mut s.mailbox, account, &result.contact_listed);
     contacts_changed |= dropped;
     refused.extend(kept);
+    // The calendars (#1072): the list first, then each calendar's events, read only.
+    take_calendars(s, account, &result, &mut refused);
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
         // A mailbox that turns up twice in a run is read in part: neither of its windows is taken
@@ -461,6 +485,37 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     }))
 }
 
+/// Take in the calendars a JMAP run read (#1072): the list (`sync.applyCalendars`), then the events of
+/// each calendar it holds (`sync.applyEvents`). The events of a calendar the list didn't make are not
+/// taken in: the events alone would make a calendar that could be written to. Both say themselves when
+/// they changed the mailbox.
+fn take_calendars(s: &mut Session, account: Id, result: &JmapMailResult, refused: &mut Vec<String>) {
+    if let Some(list) = &result.calendar_list
+        && let Err(e) = super::remote::apply_calendars(s, list)
+    {
+        refused.push(e.to_string());
+    }
+    for download in result.calendar_events.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        let remote = download.calendar.trim();
+        if !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == remote) {
+            continue;
+        }
+        if let Err(e) = super::remote::take_in_events(s, download) {
+            refused.push(e.to_string());
+        }
+    }
+    // A meeting answered here before the server showed it was put on this computer: now that the
+    // server's copy is here, that one goes, and the meeting is there once.
+    if !result.calendar_events.is_empty() {
+        super::calendar::merge_answered_copies(s, account);
+    }
+    // (Not when the sign-in was refused: they are read again as soon as the owner has signed in.)
+    if result.calendars_read && !result.auth_refused {
+        let now = s.now();
+        s.jmap_calendars_read.insert(account, now);
+    }
+}
+
 /// Take in messages of a JMAP account fetched whole, as a Microsoft account's are
 /// ([`graph_mail::apply_graph_fetch`]), once the result is held to sizes ([`jmap_down::bounded_fetch`]).
 /// Not an undo step. As for a run's pieces, only for the account they were fetched for, and from the
@@ -486,6 +541,10 @@ mod tests;
 #[cfg(test)]
 #[path = "jmap_up_tests.rs"]
 mod up_tests;
+
+#[cfg(test)]
+#[path = "jmap_calendars_tests.rs"]
+mod calendars_tests;
 
 #[cfg(test)]
 #[path = "jmap_flag_tests.rs"]

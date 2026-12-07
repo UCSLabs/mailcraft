@@ -415,7 +415,7 @@ fn shown(text: &str) -> String {
 
 /// The line about `items`, put in `lines` when there are any: `one` names the only one by its
 /// `key`, `many` counts them by `{n}`.
-fn said_of(lines: &mut Vec<String>, items: &[String], key: &str, one: &str, many: &str) {
+pub(crate) fn said_of(lines: &mut Vec<String>, items: &[String], key: &str, one: &str, many: &str) {
     match items {
         [] => {}
         [only] => lines.push(mailcraft_i18n::fmt(one, &[(key, &shown(only))])),
@@ -655,7 +655,7 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         };
         bring_folder(out, now, folder);
         if let Ok(m) = out.message_mut(id) {
-            (m.folder, m.uid, m.synced) = (folder, uid, synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (folder, uid, synced, c.vanished && uid == 0);
         }
         if target == folder {
             continue;
@@ -678,7 +678,7 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         let Some(c) = now.message(*id) else { continue };
         bring_folder(out, now, c.folder);
         if let Ok(m) = out.message_mut(*id) {
-            (m.folder, m.uid, m.synced) = (c.folder, c.uid, c.synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (c.folder, c.uid, c.synced, c.vanished);
         }
     }
     // (All at once; should that be refused, each on its own, a refused one where the server has it.)
@@ -1335,7 +1335,15 @@ fn keep_attached(
         .find(|at| out.pending.get(*at).is_some_and(|p| p.source().1 == 0));
     if let Some(p) = at.and_then(|at| out.pending.get_mut(at)) {
         match p {
-            Pending::Move { uid: u, synced, .. } => (*u, *synced) = (uid, synced.map(|flags| flags.at(uid))),
+            Pending::Move { message, uid: u, synced, .. } => {
+                (*u, *synced) = (uid, synced.map(|flags| flags.at(uid)));
+                let message = *message;
+                if out.message(message).is_some_and(|m| m.account == account)
+                    && let Ok(m) = out.message_mut(message)
+                {
+                    m.vanished = false;
+                }
+            }
             Pending::Delete { uid: u, .. } => *u = uid,
         }
         return;
@@ -1364,6 +1372,7 @@ fn keep_attached(
         && let Ok(m) = out.message_mut(id)
     {
         m.uid = uid;
+        m.vanished = false;
         m.synced = m.synced.map(|flags| flags.at(uid));
     }
 }
@@ -1656,6 +1665,15 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         m.kept = t.kept.clone();
         m.hidden_text = t.hidden_text.clone();
     }
+    // With its attachments, what stood for them (#575), whether or not the change changed that:
+    // the server's answer then, if it has said otherwise since.
+    if t.attachments != a.attachments && !m.draft {
+        m.attachments_changed_here = match t.attachments_changed_here {
+            None if m.server_attachments != t.server_attachments => t.server_attachments,
+            kept => kept,
+        };
+    }
+    back!(attachments_on_server);
     if t.account != c.account {
         m.folder = t.folder;
     }

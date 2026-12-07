@@ -39,6 +39,8 @@ use crate::theme::{Tokens, medium, paint_clipped, regular, semibold};
 use crate::{MailApp, icons};
 
 pub(crate) use exchange::grouped;
+// (Every question that names a host before a password may go there keeps its end: #209's too.)
+pub(crate) use exchange::host_shown;
 pub(crate) use help::Help;
 
 /// The dialog's width in points.
@@ -442,6 +444,8 @@ impl GmailSwitches {
 
 /// The Add Account wizard, and Account Settings for an account that exists.
 pub struct AccountSetup {
+    /// Provider selected in the separate system-account import dialog. Applied only on Connect.
+    imported_kind: Option<(String, Kind)>,
     page: Page,
     /// Google refused the password: the password page links to Google's App passwords page.
     app_passwords: bool,
@@ -470,6 +474,9 @@ pub struct AccountSetup {
     note: String,
     /// Set for an account that signs in on its provider's page instead of with a password.
     oauth: Option<OAuth>,
+    /// The sign-in the provider's page was opened for, with the client it was opened with: what
+    /// it brings after the account is gone is judged by that client, not by one chosen since.
+    signing_in_with: Option<OAuth>,
     username: String,
     incoming: ServerFields,
     outgoing: ServerFields,
@@ -544,6 +551,8 @@ pub struct AccountSetup {
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
     color: Option<(Option<Rgb>, Option<Rgb>)>,
+    /// Default signatures selected in this dialog, applied only on Save.
+    signature_changes: [Option<String>; 2],
     /// For the settings of a Gmail account: whether Gmail's categories are shown under its Inbox,
     /// and whether desktop alerts are for Primary alone (#911), each as it was and as its box has
     /// it now.
@@ -617,8 +626,23 @@ fn google_conversion_ready(account: &Account) -> bool {
 }
 
 impl AccountSetup {
+    /// Start with the selected GOA account's public identity. No discovery request contacts a
+    /// provider; the owner still presses Connect in the unchanged setup wizard.
+    pub(crate) fn from_gnome(app: &MailApp, account: &crate::gnome_accounts::Account) -> Self {
+        use crate::gnome_accounts::Provider;
+        let mut setup = Self::with_identity(app, &account.email, &account.name);
+        setup.imported_kind = match account.provider {
+            Provider::Google => Some(Kind::Google),
+            Provider::Microsoft365 => Some(Kind::Microsoft365),
+            Provider::OutlookCom => Some(Kind::OutlookCom),
+            Provider::Unsupported => None,
+        }
+        .map(|kind| (account.email.trim().to_string(), kind));
+        setup
+    }
     fn blank(page: Page) -> AccountSetup {
         AccountSetup {
+            imported_kind: None,
             page,
             email: String::new(),
             name: String::new(),
@@ -633,6 +657,7 @@ impl AccountSetup {
             service: String::new(),
             note: String::new(),
             oauth: None,
+            signing_in_with: None,
             username: String::new(),
             incoming: ServerFields::default(),
             outgoing: ServerFields::default(),
@@ -669,6 +694,7 @@ impl AccountSetup {
             ask_conversation: None,
             senders: None,
             color: None,
+            signature_changes: Default::default(),
             gmail: None,
             graph: false,
             shared: None,
@@ -713,12 +739,16 @@ impl AccountSetup {
     }
 
     fn new(app: &MailApp, p: &Value) -> AccountSetup {
-        let text = |k: &str| line(p.get(k).and_then(Value::as_str).unwrap_or_default(), LINE);
+        let text = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default();
+        Self::with_identity(app, text("email"), text("displayName"))
+    }
+
+    fn with_identity(app: &MailApp, email: &str, display_name: &str) -> AccountSetup {
         let mut w = AccountSetup::blank(Page::Address);
         w.google_testers_only = app.services.google_testers_only;
         w.google_app_password_selected = w.google_testers_only;
-        w.email = text("email");
-        w.name = text("displayName");
+        w.email = line(email, LINE);
+        w.name = line(display_name, LINE);
         if w.name.is_empty() {
             // Whoever writes from here already most likely adds another address of their own.
             w.name = app.session.mailbox.default_account().filter(|a| !a.email.is_empty()).map(|a| line(&a.display_name, LINE)).unwrap_or_default();
@@ -1240,6 +1270,10 @@ impl AccountSetup {
 
     /// Connect on the first page: find out whose the address is, or ask, and move on.
     fn connect(&mut self, app: &mut MailApp) {
+        if let Some((_, kind)) = self.imported_kind.take().filter(|(email, _)| !self.manual && email.eq_ignore_ascii_case(self.email.trim())) {
+            self.pick(app, kind);
+            return;
+        }
         self.picked = false;
         let Some((command, params)) = self.preset_command(None, None) else {
             self.error = self.not_an_address();
@@ -1417,6 +1451,7 @@ impl AccountSetup {
         let Some(oauth) = self.oauth.clone() else { return };
         self.go(Page::SignIn);
         self.ended = None;
+        self.signing_in_with = Some(app.effective_oauth(oauth.clone()));
         match app.begin_setup_sign_in(oauth, self.email.trim(), self.mail_only) {
             Ok(()) => self.waiting = true,
             Err(e) => self.error = e,
@@ -1487,6 +1522,8 @@ impl AccountSetup {
     fn convert_existing_google(&mut self, app: &mut MailApp, tokens: mailcraft_model::sync::Tokens) {
         let Some(id) = self.edit.as_ref().map(|edit| edit.id) else { return };
         let Some(existing) = app.session.mailbox.account(id).cloned() else {
+            // (Its removal couldn't revoke this grant: it came after. It is revoked now, #2427.)
+            app.revoke_called_off_sign_in(self.signing_in_with.clone(), &self.email, &tokens);
             self.oauth = None;
             self.go(Page::Settings);
             self.error = tl!("This account was removed while Google sign-in was open").to_string();
@@ -1534,6 +1571,9 @@ impl AccountSetup {
                 && self.edit.as_ref().is_some_and(|edit| AccountSetup::edit(account).fields() == edit.baseline)
         });
         if !valid {
+            if app.session.mailbox.account(id).is_none() {
+                app.revoke_called_off_sign_in(self.signing_in_with.clone(), &self.email, &tokens);
+            }
             self.oauth = app.session.mailbox.account(id).and_then(|account| account.oauth.clone());
             self.reconnecting_google = false;
             self.go(Page::Settings);
@@ -1656,13 +1696,14 @@ impl AccountSetup {
     }
 
     /// Whether Account Settings has nothing unsaved: everything [`AccountSetup::save`] writes as
-    /// it was (its fields, a new password, the colour, asking before deleting a conversation, the
+    /// it was (its fields, a new password, signatures, the colour, asking before deleting a conversation, the
     /// mail kept offline, Gmail's switches and the sender addresses). A Google switch or
     /// reconnect, and Digital Signatures, close the dialog without saving, so they wait until
     /// this holds.
     fn unchanged(&self) -> bool {
         self.edit.as_ref().is_some_and(|edit| self.fields() == edit.baseline)
             && self.password.0.is_empty()
+            && self.signature_changes.iter().all(Option::is_none)
             && self.color.is_none_or(|(was, color)| was == color)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
@@ -1690,6 +1731,14 @@ impl AccountSetup {
         {
             self.error = e;
             return false;
+        }
+        let [new, reply] = &self.signature_changes;
+        if new.is_some() || reply.is_some() {
+            if let Err(e) = app.execute("signature.defaults", json!({"account": id, "new": new, "reply": reply})) {
+                self.error = e;
+                return false;
+            }
+            self.signature_changes = Default::default();
         }
         if let Some((_, on)) = self.desktop_mail_alerts.filter(|(was, on)| was != on) {
             if let Err(e) = app.execute("account.edit", json!({"id": id, "desktopMailAlerts": on})) {
@@ -2421,7 +2470,10 @@ impl AccountSetup {
         }
         let t = pass.t;
         let exchange = self.ews.is_some();
-        let asks = self.oauth.is_none()
+        let managed_account = self.edit.as_ref().and_then(|e| app.session.mailbox.account(e.id)).filter(|a| a.goa.is_some());
+        let managed = managed_account.is_some();
+        let asks = !managed
+            && self.oauth.is_none()
             && if exchange {
                 app.services.ews_setup.is_some() || app.services.ews.is_some()
             } else {
@@ -2432,13 +2484,16 @@ impl AccountSetup {
                 && account.kind == AccountKind::Imap
                 && account.incoming.as_ref().is_some_and(|server| server.host.trim().eq_ignore_ascii_case("imap.gmail.com"))
         });
-        let can_convert = saved_google.is_some() && self.oauth.is_none() && app.services.sign_in.is_some();
-        let can_reconnect =
-            self.edit.is_some() && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) && app.services.sign_in.is_some();
+        let can_convert = !managed && saved_google.is_some() && self.oauth.is_none() && app.services.sign_in.is_some();
+        let can_reconnect = !managed
+            && self.edit.is_some()
+            && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google)
+            && app.services.sign_in.is_some();
         let compatible = saved_google.is_some_and(google_conversion_ready);
         let unchanged = self.unchanged();
         let configured = app.google_registration_ready();
         let how = match &self.oauth {
+            _ if managed => tl!("This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME.").to_string(),
             None if exchange => tl!("Signs in to an Exchange server with a user name and password").to_string(),
             Some(oauth) => fmt(tl!("Signs in on the {provider} page in your browser"), &[("provider", oauth.provider.label())]),
             None if self.incoming.host.trim().is_empty() && self.outgoing.host.trim().is_empty() => {
@@ -2505,20 +2560,38 @@ impl AccountSetup {
             field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
             note(ui, tl!("Shown in the folder pane, such as Work or Home. Leave it empty to show the address."), t.text_dim);
             field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+            if let Some(account) = managed_account {
+                caption(ui, tl!("Signatures"), &t);
+                let fields = [(tl!("New messages"), account.signature.as_str()), (tl!("Replies and forwards"), account.reply_signature())];
+                for ((label, current), change) in fields.into_iter().zip(&mut self.signature_changes) {
+                    let selected = change.as_deref().unwrap_or(current);
+                    let shown = if selected.is_empty() { tl!("(none)") } else { selected };
+                    egui::ComboBox::from_label(label).selected_text(shown).show_ui(ui, |ui| {
+                        for name in std::iter::once("").chain(app.session.mailbox.signatures.iter().map(|s| s.name.as_str())) {
+                            let label = if name.is_empty() { tl!("(none)") } else { name };
+                            if ui.selectable_label(change.as_deref().unwrap_or(current).eq_ignore_ascii_case(name), label).clicked() {
+                                *change = (!current.eq_ignore_ascii_case(name)).then(|| name.to_owned());
+                            }
+                        }
+                    });
+                }
+            }
             if asks {
                 self.password_field(ui, pass, app.secret_watch(), tl!("Leave empty to keep the one in use"));
             }
             // (An account still on IMAP that signs in with Microsoft keeps them: it uses them.)
-            if exchange {
-                let server = self.ews.clone();
-                self.exchange_settings(ui, &t, server.as_ref());
-            } else if !self.graph {
-                self.settings(ui, pass);
-            }
-            if let Some(oauth) = &self.oauth {
-                field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
-                if oauth.provider == OAuthProvider::Microsoft {
-                    field(ui, pass, "tenant", tl!("Tenant"), &mut self.tenant, "common", 64);
+            if !managed {
+                if exchange {
+                    let server = self.ews.clone();
+                    self.exchange_settings(ui, &t, server.as_ref());
+                } else if !self.graph {
+                    self.settings(ui, pass);
+                }
+                if let Some(oauth) = &self.oauth {
+                    field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
+                    if oauth.provider == OAuthProvider::Microsoft {
+                        field(ui, pass, "tenant", tl!("Tenant"), &mut self.tenant, "common", 64);
+                    }
                 }
             }
             if let Some((_, keep)) = self.keep_offline.as_mut() {
@@ -2988,6 +3061,7 @@ mod tests {
     /// Servers found in the domain's own records, and the question before a password goes
     /// outside the domain (#1063).
     mod found_servers;
+    mod gnome_import;
     /// Google-specific keyboard, accessibility and compact-window behavior in both themes.
     mod google_accessibility_tests;
     /// The steps for making a Google app password, under the password field.

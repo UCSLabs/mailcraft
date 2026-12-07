@@ -485,10 +485,10 @@ fn local_only_names_what_the_server_has_no_place_for() {
     assert!(local_only(&mb, &Contact { folder: ms_folder, ..ada() }).is_empty(), "what fits isn't marked");
 }
 
-/// #1917: only a Microsoft (Graph) account's folders are marked: an account of another kind that
-/// keeps contacts (an Exchange server's, a JMAP server's) has no such limits.
+/// #1917: what an entry is measured against: a Microsoft account's Graph places, an Exchange
+/// server's fixed keys; an account that keeps contacts some other way has no such limits.
 #[test]
-fn an_account_that_keeps_contacts_but_not_through_graph_is_never_marked() {
+fn an_account_that_keeps_contacts_another_way_is_never_marked() {
     use crate::contact_sync::local_only;
     use crate::{AccountKind, OAuth, OAuthProvider};
     let mut mb = Mailbox::default();
@@ -497,15 +497,111 @@ fn an_account_that_keeps_contacts_but_not_through_graph_is_never_marked() {
     let jmap = mb.add_account(Account { email: "jm@example.org".into(), kind: AccountKind::Jmap, oauth: microsoft(), ..Default::default() });
     // One that keeps contacts without Graph: its kind decides, not that it keeps contacts.
     assert!(mb.account(exchange).unwrap().keeps_contacts());
-    for account in [exchange, jmap] {
-        assert!(!mb.account(account).unwrap().contacts_in_graph());
-        let folder = mb.ensure_main_contact_folder(account).unwrap();
-        let many = Contact {
-            folder,
-            emails: (1..=5).map(|n| Labeled::new("work", format!("a{n}@example.org"))).collect(),
-            websites: vec!["https://a.example".into(), "https://b.example".into()],
-            ..ada()
-        };
-        assert!(local_only(&mb, &many).is_empty(), "account {account}");
-    }
+    assert!(!mb.account(exchange).unwrap().contacts_in_graph());
+    assert!(!mb.account(jmap).unwrap().contacts_in_graph());
+    let many = |folder: Id| Contact {
+        folder,
+        emails: (1..=5).map(|n| Labeled::new("work", format!("a{n}@example.org"))).collect(),
+        websites: vec!["https://a.example".into(), "https://b.example".into()],
+        ..ada()
+    };
+    // A server as far as MailCraft knows keeps every entry: nothing is marked.
+    let jmap_folder = mb.ensure_main_contact_folder(jmap).unwrap();
+    assert!(local_only(&mb, &many(jmap_folder)).is_empty());
+    // The Exchange server has three address slots and one web page: the rest stays here.
+    let exchange_folder = mb.ensure_main_contact_folder(exchange).unwrap();
+    let marked = local_only(&mb, &many(exchange_folder));
+    assert_eq!(marked.emails, [3, 4]);
+    assert_eq!(marked.websites, [1]);
+    // An Exchange archive keeps no contacts of its own (#2418): nothing syncs it, nothing is marked.
+    let archive =
+        mb.add_account(Account { email: "arc@example.org".into(), kind: AccountKind::Exchange, archive_of: Some(exchange), ..Default::default() });
+    let archive_folder = mb.ensure_main_contact_folder(archive).unwrap();
+    assert!(local_only(&mb, &many(archive_folder)).is_empty());
+}
+
+/// The places an Exchange server has (#962): each number whose label names a key of its own
+/// takes it, the rest follow Graph's rule, and what doesn't fit stays on this computer.
+#[test]
+fn ews_places_fill_the_servers_fixed_keys() {
+    use crate::contact_sync::{ews_places, keep_ews_overflow};
+    let phones = vec![
+        Labeled::new("mobile", "+1 1"),
+        Labeled::new("home", "2"),
+        Labeled::new("home", "3"),
+        Labeled::new("home", "4"),
+        Labeled::new("other", "5"),
+        Labeled::new("work", "6"),
+        Labeled::new("work", "7"),
+        Labeled::new("work", "8"),
+        Labeled::new("home fax", "9"),
+        Labeled::new("pager", "10"),
+    ];
+    let places = ews_places(&[], &phones, &[], &[]);
+    assert_eq!(
+        places.phones,
+        [
+            (0, "MobilePhone"),
+            (8, "HomeFax"),
+            (9, "Pager"),
+            (1, "HomePhone"),
+            (2, "HomePhone2"),
+            (4, "OtherTelephone"),
+            (5, "BusinessPhone"),
+            (6, "BusinessPhone2"),
+        ]
+    );
+    assert!(!places.has_phone(3), "the third home number has no key left");
+    assert!(!places.has_phone(7), "the third business number has no key left");
+    // a merge keeps what the server has no key for: the third home number and the third
+    // business number never left this computer, the server's copy comes back to compare with
+    let old = Contact { phones: phones.clone(), ..ada() };
+    let mut fresh = Contact {
+        phones: vec![
+            phones[0].clone(),
+            phones[8].clone(),
+            phones[9].clone(),
+            phones[1].clone(),
+            phones[2].clone(),
+            phones[4].clone(),
+            phones[5].clone(),
+            phones[6].clone(),
+        ],
+        ..ada()
+    };
+    let base = keep_ews_overflow(&mut fresh, &old);
+    assert_eq!(fresh.phones.len(), 10, "what the server can't hold stays on this computer");
+    assert_eq!((fresh.phones[8].value.as_str(), fresh.phones[9].value.as_str()), ("4", "8"));
+    // The server's copy holds those two as well: entries that still have no place there must
+    // not read as a change, or every download would note the same one again.
+    assert_eq!(base.phones.len(), 10, "the server's copy holds every kept entry, and none twice");
+    assert_eq!((base.phones[8].value.as_str(), base.phones[9].value.as_str()), ("4", "8"));
+    assert_eq!(&base.phones[..8], &fresh.phones[..8], "what the server sent is its own, unchanged");
+}
+
+/// E-mail keys carry labels of their own: a work address goes under `EmailAddress1`, which a read
+/// labels back as "work", so an unchanged address keeps its label across a round trip. A second
+/// one of a kind and what has no fitting label take the free keys in order; what has none left
+/// stays on this computer.
+#[test]
+fn ews_email_keys_follow_their_labels() {
+    use crate::contact_sync::ews_places;
+    let places = ews_places(
+        &[Labeled::new("other", "o@example.org"), Labeled::new("home", "h@example.org"), Labeled::new("work", "w@example.org")],
+        &[],
+        &[],
+        &[],
+    );
+    assert_eq!(places.emails, [(0, "EmailAddress3"), (1, "EmailAddress2"), (2, "EmailAddress1")]);
+
+    let crowded = [
+        Labeled::new("work", "a@example.org"),
+        Labeled::new("work", "b@example.org"),
+        Labeled::new("school", "c@example.org"),
+        Labeled::new("school", "d@example.org"),
+    ];
+    let places = ews_places(&crowded, &[], &[], &[]);
+    assert_eq!(places.emails, [(0, "EmailAddress1"), (1, "EmailAddress2"), (2, "EmailAddress3")]);
+    // the second work address takes the home key, the first unlabelled one the other key, and the
+    // fourth has no key left — the (usize, key) pairs are what the writer and the clear pass use
 }

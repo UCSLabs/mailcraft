@@ -105,6 +105,10 @@ impl std::fmt::Debug for ItemsPage {
 }
 
 impl SyncFolderItems {
+    /// The operation's own name: the ask carries it, and the run's too-large arms are said
+    /// against it (the page-halving exception of #1783 is exactly this request).
+    pub(crate) const NAME: &'static str = "m:SyncFolderItems";
+
     /// Reads folder `folder` (its server id) from `state` (empty: from its start), `max` changes
     /// at the most (1 to 512).
     pub fn new(folder: &str, state: &str, max: u32, shape: Shape) -> Self {
@@ -126,7 +130,7 @@ impl SyncFolderItems {
         }
         let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("Default")).child(extra);
         let folder = Element::new("m:SyncFolderId").child(Element::new("t:FolderId").attr("Id", &self.folder));
-        let mut operation = Element::new("m:SyncFolderItems").child(shape).child(folder);
+        let mut operation = Element::new(Self::NAME).child(shape).child(folder);
         if !self.state.is_empty() {
             operation = operation.child(Element::new("m:SyncState").text(&self.state));
         }
@@ -288,7 +292,8 @@ fn read_item(item: &Node) -> Option<GraphMessage> {
         sent: time(item, "DateTimeSent"),
         received: time(item, "DateTimeReceived"),
         preview: line(item.child_in(TYPES, "Preview").map_or("", |n| n.text.as_str()), MAX_PREVIEW),
-        has_attachments: flag(item, "HasAttachments"),
+        // Nothing said (an element left out) is no answer, as with Graph and JMAP (#575).
+        has_attachments: item.child_in(TYPES, "HasAttachments").map(|_| flag(item, "HasAttachments")),
         draft: item.child_in(TYPES, "IsDraft").map(|n| n.text.trim().eq_ignore_ascii_case("true")),
         cut,
         categories_cut,

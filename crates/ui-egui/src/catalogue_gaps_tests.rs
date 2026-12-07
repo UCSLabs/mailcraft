@@ -6,19 +6,23 @@
 
 use mailcraft_i18n::po;
 
-const POS: [(&str, &str); 13] = [
+const POS: [(&str, &str); 17] = [
     ("cs", include_str!("../../i18n/po/cs.po")),
     ("de", include_str!("../../i18n/po/de.po")),
     ("es", include_str!("../../i18n/po/es.po")),
     ("fr", include_str!("../../i18n/po/fr.po")),
+    ("he", include_str!("../../i18n/po/he.po")),
     ("hu", include_str!("../../i18n/po/hu.po")),
     ("it", include_str!("../../i18n/po/it.po")),
+    ("ja", include_str!("../../i18n/po/ja.po")),
     ("ka", include_str!("../../i18n/po/ka.po")),
     ("nl", include_str!("../../i18n/po/nl.po")),
     ("pl", include_str!("../../i18n/po/pl.po")),
     ("ro", include_str!("../../i18n/po/ro.po")),
     ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
     ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
+    ("sl", include_str!("../../i18n/po/sl.po")),
+    ("tr", include_str!("../../i18n/po/tr.po")),
     ("zh_CN", include_str!("../../i18n/po/zh_CN.po")),
 ];
 
