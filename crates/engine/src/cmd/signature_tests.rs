@@ -836,6 +836,25 @@ fn a_photo_named_many_times_in_a_paste_into_a_full_signature_is_left_out_in_a_mo
     assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
     assert_eq!(s.signature_edit.as_ref().unwrap().signature.pictures().len(), before);
     assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    // With room for pictures but not for its bytes (two large ones taking most of what a
+    // signature's pictures may weigh), a photo named many times, described otherwise each time,
+    // is made smaller once, found not to fit, and left out each time without being made again.
+    run(&mut s, "signature.close", json!({"discard": true}));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    for (n, side) in [(1u32, 270u32), (2, 270)] {
+        run(&mut s, "compose.select", json!({"from": 0}));
+        let mut heavy = photo(side, side);
+        heavy.extend(std::iter::repeat_n(0u8, usize::try_from(n).unwrap()));
+        assert!(heavy.len() <= mailcraft_model::signature::MAX_PICTURE_BYTES && heavy.len() > 200 * 1024, "{}", heavy.len());
+        run(&mut s, "signature.picture.add", json!({"data": mailcraft_charset::base64::STANDARD.encode(&heavy), "file": "heavy.png"}));
+    }
+    let html = copied["html"].as_str().unwrap();
+    let many: String = (0..3000).map(|n| html.replace("alt=\"Team\"", &format!("alt=\"Team {n}\""))).collect();
+    assert!(many.contains("Team 2999"));
+    let started = std::time::Instant::now();
+    let out = run(&mut s, "edit.paste", json!({"html": many}));
+    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
     // With room for it, a photo named many times is made smaller once, and shown as often as the
     // signature may.
     run(&mut s, "signature.close", json!({"discard": true}));

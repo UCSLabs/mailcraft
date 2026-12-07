@@ -73,6 +73,12 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
     limits.max_alloc = Some(MAX_ALLOC);
     decoder.set_limits(limits).ok()?;
     let (w, h) = decoder.dimensions();
+    // A picture whose canvas would take more than the budget is never decoded, nor looked through
+    // for frames (a GIF's frames are drawn on a canvas of its whole size, which the decoder that
+    // counts them would make without limits): it is left as it is, for the caps to refuse.
+    if u64::from(w).saturating_mul(u64::from(h)).saturating_mul(4) > MAX_ALLOC {
+        return None;
+    }
     let wide = caps.scale_wide && w > caps.width;
     let webp = caps.no_webp && format == ImageFormat::WebP;
     if bytes.len() <= caps.bytes && !wide && !webp {
@@ -125,3 +131,7 @@ fn moves(bytes: &[u8], format: ImageFormat) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+#[path = "picture_fit_tests.rs"]
+mod picture_fit_tests;
