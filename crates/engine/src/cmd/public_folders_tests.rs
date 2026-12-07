@@ -319,6 +319,109 @@ fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
 }
 
 #[test]
+fn repair_keeps_everything_that_only_shares_a_stale_rows_damaged_id() {
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Calendar, Contact, Event, Origin, PUBLIC_GROUP};
+    let (mut s, account) = session();
+    // (A picked public book and a stale one of the same account share a damaged local id: the
+    // picked one stands by its pick, not by the id (#1270 review).)
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![PublicFolder { id: "pf-live".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts }];
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-live".into(),
+        name: "Team book".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-stale".into(),
+        name: "Gone book".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox
+        .contacts
+        .insert(778, std::sync::Arc::new(Contact { id: 778, folder: 500, display_name: "In the live book".into(), ..Default::default() }));
+    // (A stale public folder row with id 0 names no book — its removal must not empty the
+    // On-this-computer folder (#1270 review).)
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 0,
+        account,
+        remote: "pf-zero".into(),
+        name: "Bad row".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contacts.insert(779, std::sync::Arc::new(Contact { id: 779, folder: 0, display_name: "Local".into(), ..Default::default() }));
+    // (An ordinary calendar and a stale public mirror share a local id: the ordinary one stands
+    // with its events; only the mirror's own identity is stale (#1270 review).)
+    s.mailbox.calendars.push(Calendar {
+        id: 601,
+        name: "Mine".into(),
+        origin: Origin { account, id: "mine-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 601,
+        name: "Mirror".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-mirror".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.events.insert(881, std::sync::Arc::new(Event { id: 881, calendar: 601, title: "Mines".into(), ..Default::default() }));
+    // (Two bad ids whose renames cross — the first calendar is renamed onto the id the second
+    // still carries: each event follows its own calendar's original id once, never into the
+    // other's new one (#1270 review).)
+    let bad_a: mailcraft_model::Id = (1 << 53) + 2;
+    let bad_b: mailcraft_model::Id = (1 << 53) + 1;
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    file["nextId"] = serde_json::json!(bad_b);
+    s.mailbox = serde_json::from_value(file).unwrap();
+    s.mailbox.calendars.push(Calendar {
+        id: bad_a,
+        name: "First".into(),
+        origin: Origin { account, id: "first-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: bad_b,
+        name: "Second".into(),
+        origin: Origin { account, id: "second-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.events.insert(882, std::sync::Arc::new(Event { id: 882, calendar: bad_a, title: "From first".into(), ..Default::default() }));
+    s.mailbox.events.insert(883, std::sync::Arc::new(Event { id: 883, calendar: bad_b, title: "From second".into(), ..Default::default() }));
+    s.mailbox.repair();
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-live"), "the picked book stands on its pick");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-stale"), "the stale row goes");
+    assert!(s.mailbox.contact(778).is_some(), "the picked book's contacts stay");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-zero"), "the row with no valid id goes");
+    assert!(s.mailbox.contact(779).is_some(), "and the local contacts none of it belongs to stay");
+    assert!(s.mailbox.calendars.iter().any(|c| c.name == "Mine"), "the ordinary calendar of the shared id stands");
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-mirror"), "the mirror goes");
+    assert!(s.mailbox.events.values().any(|e| e.title == "Mines"), "and its events stay with the calendar that survived");
+    let first_id = s.mailbox.calendars.iter().find(|c| c.origin.id == "first-1").map(|c| c.id);
+    let second_id = s.mailbox.calendars.iter().find(|c| c.origin.id == "second-1").map(|c| c.id);
+    assert!(
+        s.mailbox.event(882).is_some_and(|e| first_id.is_some_and(|id| e.calendar == id)),
+        "the first calendar's event follows it once: {:?}",
+        s.mailbox.event(882).map(|e| e.calendar)
+    );
+    assert!(
+        s.mailbox.event(883).is_some_and(|e| second_id.is_some_and(|id| e.calendar == id)),
+        "and the second's follows the second, not the first's new id: {:?}",
+        s.mailbox.event(883).map(|e| e.calendar)
+    );
+}
+
+#[test]
 fn undoing_a_close_leaves_the_account_at_its_folder_cap() {
     use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
     let (mut s, account) = session();
@@ -528,16 +631,19 @@ fn public_events_are_left_out_while_no_calendar_records_their_public_folder() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    // (A run whose list of calendars names no main one is refused whole — its read-only public
-    // descriptor isn't recorded. Its events must not make the calendar on the way, which would
-    // give it the default edit rights a public folder must never have (#1365 review).)
+    // (A run whose list of calendars names no main one is no whole of the account's own and
+    // removes nothing — but the read-only public descriptors on it stand: the owner picked
+    // them, and they wait for nothing the account's own calendars must bring (#1270 review).
+    // The calendar is read-only from the descriptor, and the events come to that row — never to
+    // one made on the way with default edit rights.)
     let mut whole = result(account, None, true);
     if let Some(list) = &mut whole.calendars {
         list.calendars.retain(|c| !c.main);
     }
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &whole).unwrap();
-    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "{:?}", s.mailbox.calendars);
-    assert!(s.mailbox.events.values().all(|e| e.title != "Summer break"), "{:?}", s.mailbox.events);
+    let row = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays");
+    assert!(row.is_some_and(|c| c.rights == Rights::Read), "{:?}", s.mailbox.calendars);
+    assert!(s.mailbox.events.values().any(|e| e.title == "Summer break"), "{:?}", s.mailbox.events);
 }
 
 #[test]
@@ -842,9 +948,9 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
 fn two_long_names_shown_alike_are_still_two_questions() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    // (Two leaves that only differ past where the shown text is cut: the words of the question
-    // are the same for both, so the binding to the whole folder is what keeps them apart
-    // (#1270 review).)
+    // (Two leaves that only differ past where a head-only cut would fall: the shown name keeps
+    // the tail as well, so the questions read apart (#1365 review); the binding to the whole
+    // folder guards the rest.)
     let stem = "Annual leave planning ".repeat(6);
     let found = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-AAA"), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
@@ -856,7 +962,7 @@ fn two_long_names_shown_alike_are_still_two_questions() {
     let renamed = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-BBB"), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
     let after = crate::agent::describe(&s, "publicFolders.open", &params);
-    assert_eq!(after, what, "the two folders ask in the same words");
+    assert_ne!(after, what, "a name differing only past the head cut shows its tail: two questions, not one");
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
     assert!(refused.contains("has changed"), "{refused}");
 }

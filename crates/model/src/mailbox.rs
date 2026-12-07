@@ -4543,22 +4543,22 @@ impl Mailbox {
         use crate::contact_sync::FolderOwner;
         let mut fixed = Vec::new();
         let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
-        let gone: Vec<(Id, Id)> = self
-            .contact_folders
-            .iter()
-            .filter(|f| f.owner == FolderOwner::Public && !shown.contains(&(f.account, f.remote.clone())))
-            .map(|f| (f.id, f.account))
-            .collect();
+        let stale_book = |f: &crate::contact_sync::ContactFolder| f.owner == FolderOwner::Public && !shown.contains(&(f.account, f.remote.clone()));
+        let gone: Vec<(Id, Id)> = self.contact_folders.iter().filter(|f| stale_book(f)).map(|f| (f.id, f.account)).collect();
         if !gone.is_empty() {
-            self.contact_folders.retain(|f| f.owner != FolderOwner::Public || !gone.contains(&(f.id, f.account)));
+            // (Rows go by the stale-pick predicate, never by the local id: a picked book the file
+            // gave the same damaged id as a stale one stands, and keeps its contacts (#1270
+            // review).)
+            self.contact_folders.retain(|f| !stale_book(f));
             // (An id the file gave twice — a stale public book over an own one of the same id:
             // the row went, the id stays with the book that kept it, and its contacts with the
-            // id (#1270 review).)
+            // id. Id 0 names no book at all — it is the folder of the local contacts, and no
+            // stale row may empty it (#1270 review).)
             let kept_ids: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
             let homeless: Vec<Id> = self
                 .contacts
                 .iter()
-                .filter(|(_, c)| gone.iter().any(|(id, _)| *id == c.folder) && !kept_ids.contains(&c.folder))
+                .filter(|(_, c)| c.folder != 0 && gone.iter().any(|(id, _)| *id == c.folder) && !kept_ids.contains(&c.folder))
                 .map(|(id, _)| *id)
                 .collect();
             for id in homeless {
@@ -4571,20 +4571,27 @@ impl Mailbox {
         // account of another kind can have a calendar group of its server named like the label,
         // and that calendar is nobody's mirror to clear (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
-        let gone_cals: Vec<Id> = self
+        let gone_cals: Vec<(Id, String)> = self
             .calendars
             .iter()
             .filter(|c| {
                 c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()))
             })
-            .map(|c| c.id)
+            .map(|c| (c.origin.account, c.origin.id.clone()))
             .collect();
         if !gone_cals.is_empty() {
-            let events: Vec<Id> = self.events.values().filter(|e| gone_cals.contains(&e.calendar)).map(|e| e.id).collect();
+            let is_gone = |c: &Calendar| gone_cals.contains(&(c.origin.account, c.origin.id.clone()));
+            // (Rows go by the server's own identity, never by the local id: an ordinary calendar
+            // the file gave a stale mirror's damaged id stands with its events — and events leave
+            // only where no calendar of that id survives (#1270 review).)
+            let removed: Vec<Id> = self.calendars.iter().filter(|c| is_gone(c)).map(|c| c.id).collect();
+            let surviving: HashSet<Id> = self.calendars.iter().filter(|c| !is_gone(c)).map(|c| c.id).collect();
+            let events: Vec<Id> =
+                self.events.values().filter(|e| removed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
             for id in events {
                 let _ = self.remove_event(id);
             }
-            self.calendars.retain(|c| !gone_cals.contains(&c.id));
+            self.calendars.retain(|c| !is_gone(c));
             fixed.push("calendars of public folders no longer shown removed".into());
         }
         fixed
@@ -6234,20 +6241,24 @@ impl Mailbox {
                 *bad_of.entry(c.id).or_default() += 1;
             }
         }
-        let mut renamed: Vec<(Id, Id)> = Vec::new();
+        // (One lookup per event, at its original id: a sequential rewrite would move an event
+        // twice when one renamed calendar's new id is another's old one (#1270 review).)
+        let mut renamed: HashMap<Id, Id> = HashMap::new();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
                 c.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
-                    renamed.push((old, c.id));
+                    renamed.insert(old, c.id);
                 }
             }
         }
-        for (old, new) in renamed {
-            for e in self.events.values_mut().filter(|e| e.calendar == old) {
-                Arc::make_mut(e).calendar = new;
+        if !renamed.is_empty() {
+            for e in self.events.values_mut() {
+                if let Some(new) = renamed.get(&e.calendar) {
+                    Arc::make_mut(e).calendar = *new;
+                }
             }
         }
         for c in &mut self.calendars {

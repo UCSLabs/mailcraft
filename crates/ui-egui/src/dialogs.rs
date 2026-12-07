@@ -3525,10 +3525,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
 /// the question takes its place and stays.
 pub(crate) fn after_show(app: &mut MailApp) {
     let Some(account) = app.public_folders_sync.take() else { return };
-    if let Err(e) = app.start_sync(&json!({"account": account}))
-        && let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog
-    {
-        *error = crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)]);
+    if let Err(e) = app.start_sync(&json!({"account": account})) {
+        // (The refusal belongs where the press came from: the dialog when it is still open, the
+        // status line when the same frame closed it — a List pressed under Work Offline would
+        // else leave the owner without a word (#1365 review).)
+        if let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog {
+            *error = crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)]);
+        } else {
+            app.status(e);
+        }
     }
 }
 

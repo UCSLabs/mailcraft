@@ -3141,12 +3141,15 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
     // that; one whose events can be listed again is at least read.
+    let exchange_account = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
     if let Some(shown) = mailbox.calendars.iter_mut().find(|shown| shown.id == calendar) {
         let rights = if download.free_busy {
             Rights::FreeBusy
-        } else if download.group == mailcraft_model::PUBLIC_GROUP {
-            // (The read-only promise holds for a reused row too: a saved file can name edit
-            // rights this feature never grants (#1365 review).)
+        } else if download.group == mailcraft_model::PUBLIC_GROUP || (exchange_account && shown.group == mailcraft_model::PUBLIC_GROUP) {
+            // (The read-only promise holds for a reused row too, and holds on the stored row's
+            // own identity: a host's payload that leaves out the group finds an Exchange public
+            // calendar just as read-only, while a Graph calendar's group of the same name is
+            // nobody's public book (#1365 review).)
             Rights::Read
         } else if shown.rights == Rights::FreeBusy {
             Rights::Read
@@ -3765,9 +3768,17 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     // A list that doesn't say which calendar is the main one can't be told from the calendar
     // that is here already (its events would come a second time, under another calendar's
-    // name): nothing is made of it.
-    if !none_listed && !download.calendars.iter().any(|calendar| calendar.main) {
-        return Ok(json!({"added": 0, "updated": 0, "removed": 0, "complete": false}));
+    // name): nothing of the account's own is made of it. The read-only calendars of the public
+    // folders are told apart by their group and their rights and stand on such a list — the run
+    // that brings them without a main calendar has one the owner picked and can't be waiting for
+    // the account's own (#1270 review). Such a list never removes anything.
+    let no_main = !none_listed && !download.calendars.iter().any(|calendar| calendar.main);
+    if no_main {
+        download.calendars.retain(|calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && calendar.rights == Rights::Read);
+        if download.calendars.is_empty() {
+            return Ok(json!({"added": 0, "updated": 0, "removed": 0, "complete": false}));
+        }
+        download.complete = false;
     }
     let mailbox = &mut s.mailbox;
     let (mut added, mut updated) = (0usize, 0usize);

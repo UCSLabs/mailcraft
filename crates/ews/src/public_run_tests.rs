@@ -758,10 +758,11 @@ fn a_public_calendar_is_read_for_its_own_stretch_and_the_accounts_for_the_one_on
     let views: Vec<String> = server.asked().into_iter().filter(|body| body.contains("CalendarView")).collect();
     let start = |at: i64| format!("StartDate=\"{}\"", mailcraft_time::format_iso_utc(at));
     assert!(views.iter().any(|body| body.contains("pf-holidays") && body.contains(&start(public_from))), "{views:?}");
-    assert!(
-        views.iter().filter(|body| !body.contains("pf-holidays")).all(|body| body.contains(&start(1_794_000_000))),
-        "the account's own calendar is read for the stretch on screen: {views:?}"
-    );
+    // (At least one own view must stand there: a `.all()` over none would pass a regression
+    // that read only the picked public calendar (#1270 review).)
+    let own: Vec<&String> = views.iter().filter(|body| !body.contains("pf-holidays")).collect();
+    assert!(!own.is_empty(), "the account's own calendars are read as well: {views:?}");
+    assert!(own.iter().all(|body| body.contains(&start(1_794_000_000))), "the account's own calendar is read for the stretch on screen: {views:?}");
     nothing_written(&server);
 }
 

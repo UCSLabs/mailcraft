@@ -740,9 +740,11 @@ pub fn ews_id_ok(id: &str) -> bool {
 /// Whether `id` may be a public folder the owner picks to be shown: [`ews_id_ok`], and one that
 /// the engine's storage keeps unchanged — [`crate::remote`] trims an id and won't keep one with
 /// whitespace, so a pick of a space-padded id would be stored apart from what the merge keeps
-/// and out of reach of a close (#1270 review).
+/// and out of reach of a close (#1270 review). And one outside the namespace of calendars opened
+/// by address: the calendar merge reserves that prefix for those, and would drop a public
+/// calendar that came under it (#1365 review).
 pub fn ews_pick_ok(id: &str) -> bool {
-    ews_id_ok(id) && !id.chars().any(char::is_whitespace)
+    ews_id_ok(id) && !id.chars().any(char::is_whitespace) && !id.starts_with(crate::remote::OPENED_PREFIX)
 }
 
 /// Whether `state` may be a sync state: at most [`MAX_EWS_STATE`] bytes, no control character.

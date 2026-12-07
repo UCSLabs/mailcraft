@@ -248,7 +248,7 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         .contact_folders
         .iter()
         .filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public)
-        .filter(|f| !mailbox.contact_folders.iter().any(|g| g.account == f.account && g.remote == f.remote))
+        .filter(|f| !mailbox.contact_folders.iter().any(|g| g.account == f.account && g.owner == f.owner && g.remote == f.remote))
         .map(|f| (f.account, f.remote.clone()))
         .collect();
     mailbox.contact_folders.clone_from(&now.contact_folders);

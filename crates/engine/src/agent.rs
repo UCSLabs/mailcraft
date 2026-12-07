@@ -3830,6 +3830,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     Some((was, now)) => format!("change the account {a}; its servers change from {was} to {now}"),
                     None => format!("change the account {a}"),
                 };
+                // (A changed Exchange server leaves no public-folder pick standing and removes
+                // what it cached (account.rs): the approval says what goes with the server
+                // (#1365 review).)
+                if let Some(new) = new.as_ref()
+                    && crate::cmd::public_folders::server_of(account) != crate::cmd::public_folders::server_of(new)
+                    && !account.opened_public.is_empty()
+                {
+                    let n = account.opened_public.len();
+                    text.push_str(&format!("; the {n} public folder(s) it shows and what they hold on this computer go with the old server"));
+                }
                 // The tick of a relay that takes mail without a sign-in (#836) is named: it decides
                 // whether the password is shown to the outgoing server.
                 match new.map(|new| new.outgoing_without_sign_in) {

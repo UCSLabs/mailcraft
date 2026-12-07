@@ -291,10 +291,14 @@ impl MailApp {
 
     /// A manual Send/Receive in an unconfirmed mailbox: ask to confirm the servers instead.
     pub(crate) fn ask_to_confirm_servers(&mut self) -> Result<Value, String> {
-        if self.dialog.is_none() {
-            let ask = self.confirm_servers_question();
-            self.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "ui.confirmServers".into(), params: json!({}), ask: Box::new(ask) }));
+        if self.dialog.is_some() {
+            // (Something else is on the screen and the question can't take its place: say so
+            // rather than answering "pending" having opened nothing — a caller waiting on that
+            // answer would hang without a word (#1270 review).)
+            return Err(tl!("This mailbox was opened from a file: confirm its servers first").to_string());
         }
+        let ask = self.confirm_servers_question();
+        self.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "ui.confirmServers".into(), params: json!({}), ask: Box::new(ask) }));
         Ok(json!({"pending": "confirmServers"}))
     }
 }

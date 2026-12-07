@@ -4337,6 +4337,21 @@ impl Session {
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
         }
+        // (The same path is the same mailbox only while its accounts still connect where the
+        // public listing was read: a file from elsewhere saved under the old name would keep a
+        // listing of another server's folders under these accounts' ids (#1270 review).)
+        let same_accounts = from.is_some() && from == self.path && {
+            let ident = |mb: &Mailbox| -> Vec<(Id, String, String)> {
+                mb.accounts
+                    .iter()
+                    .map(|a| {
+                        let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
+                        (a.id, a.email.clone(), format!("{:?}\u{1}{server}", a.kind))
+                    })
+                    .collect()
+            };
+            ident(&self.mailbox) == ident(&mailbox)
+        };
         self.mailbox = mailbox;
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
@@ -4374,7 +4389,7 @@ impl Session {
         // this copy of it: reading the same file back — Save, or File › Open of the open file —
         // is not another mailbox, and the owner's listing question must not go silent there
         // (#1270 review).)
-        if from.is_none() || from != self.path {
+        if !same_accounts {
             self.public_folders.clear();
         }
         self.openings = self.openings.wrapping_add(1);

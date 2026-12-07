@@ -350,16 +350,15 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (The reservation did its work: what the picked books left standing comes back to the
         // account's own books, so an empty pick no longer keeps the last of every run's contacts
-        // unread. Only the books the first pass left short are listed again, bounded by what the
-        // run still holds (#1270 review).)
-        if request.contacts && !room.spent() {
-            let short: Vec<(String, usize)> = out
+        // unread. Only a run that kept a reservation back has anything to give back — with no
+        // picks the own books held the whole room from the start, and re-listing their short
+        // books would only ask the server again for what the room couldn't keep (#1270 review).)
+        if request.contacts && public_books > 0 && !room.spent() {
+            let short: Vec<String> = out
                 .contacts
                 .iter()
                 .filter(|d| d.account == request.account && !d.complete)
-                .filter_map(|d| {
-                    d.folder.as_ref().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own).map(|f| (f.id.clone(), d.contacts.len()))
-                })
+                .filter_map(|d| d.folder.as_ref().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own).map(|f| f.id.clone()))
                 .collect();
             if !short.is_empty() {
                 room.release();
@@ -664,36 +663,32 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// The account's own books the first pass left short, after the picked public books had
-    /// their turn: each is listed again and its unread contacts read — the ones already brought
-    /// are skipped by their place in the listing, and a server that shifted the listing between
-    /// the two passes costs a contact room or a duplicate answer, never a wrong removal (the
-    /// merge knows every contact by the server's id, and a whole second list says what the
-    /// server has). Bounded by what the run still holds (#1270 review).
+    /// their turn: each is listed again and its unread contacts read — what the first pass
+    /// brought is skipped by the server's id, never by its place in the listing, so a contact
+    /// the first pass failed to read is asked for again and a shifted listing costs a contact
+    /// room or a duplicate answer, never a wrong removal. The book is only called whole when
+    /// the second listing still holds every contact the first pass brought (#1270 review).
+    /// Bounded by what the run still holds.
     async fn read_own_continuation(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
-        short: &[(String, usize)],
+        short: &[String],
     ) -> Result<(), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             let book_id = if main { String::new() } else { folder.id.as_str().to_owned() };
-            let Some((_, already)) = short.iter().find(|(id, _)| *id == book_id) else { continue };
+            if !short.contains(&book_id) {
+                continue;
+            }
             if room.spent() {
                 break;
             }
-            let read_again = async {
-                let (ids, list_whole) = self.list_book(folder, mailbox).await?;
-                let rest: Vec<(String, String)> = ids.into_iter().skip(*already).collect();
-                let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await?;
-                Ok::<_, Asked>((contacts, list_whole && whole))
-            }
-            .await;
-            let (contacts, complete) = match read_again {
+            let (ids, list_whole) = match self.list_book(folder, mailbox).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (One book that can't be read again keeps what the first pass brought of it.)
@@ -706,12 +701,23 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             };
             let have: std::collections::HashSet<String> = download.contacts.iter().map(|c| c.id.clone()).collect();
+            let rest: Vec<(String, String)> = ids.iter().filter(|(id, _)| !have.contains(id)).cloned().collect();
+            let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
+            // (A contact the first pass brought that the second listing no longer names: the
+            // download may carry it, but can't claim to be the book whole.)
+            let first_still_listed = have.iter().all(|id| listed_ids.contains(id));
+            let read_again = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await;
+            let (contacts, whole, _capped, _hole) = match read_again {
+                Ok(answer) => answer,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => continue,
+            };
             for contact in contacts {
                 if !have.contains(contact.id.as_str()) {
                     download.contacts.push(contact);
                 }
             }
-            download.complete = whole_books && complete;
+            download.complete = whole_books && list_whole && whole && first_still_listed;
         }
         Ok(())
     }

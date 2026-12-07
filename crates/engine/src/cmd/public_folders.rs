@@ -198,8 +198,10 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         .collect();
     let events = super::remote::forget_calendars(mb, &here);
     let book = mb.contact_folder_named(account, &FolderOwner::Public, id);
-    let gone: Vec<Id> =
-        mb.contacts.values().filter(|c| c.origin.account == account && book.is_some_and(|book| c.folder == book)).map(|c| c.id).collect();
+    // (Membership is the folder: a contact the file left without an origin still sits in the book
+    // and leaves with it, where the origin's account alone would strand it as an
+    // On-this-computer contact. Id 0 names no book — it is the local folder (#1270 review).)
+    let gone: Vec<Id> = mb.contacts.values().filter(|c| book.is_some_and(|book| book != 0 && c.folder == book)).map(|c| c.id).collect();
     let mut contacts = 0usize;
     for contact in gone {
         if mb.remove_contact(contact).is_ok() {
@@ -285,8 +287,18 @@ fn shown_name(text: &str) -> String {
     // (A lone leaf keeps its full 120; with ancestors behind it, "…/" leaves room at the front.)
     let leaf_cap = if parts.len() > 1 { 118 } else { 120 };
     let leaf_full = parts.pop().unwrap_or("");
-    let leaf_cut = leaf_full.chars().count() > leaf_cap;
-    let leaf: String = leaf_full.chars().take(leaf_cap).collect();
+    // (A shortened leaf shows both its ends and says it was shortened: two folders whose names
+    // share a long prefix must not read as one question, and the tail tells them apart (#1365
+    // review). The full name is what the yes binds to.)
+    let leaf: String = if leaf_full.chars().count() > leaf_cap {
+        let chars: Vec<char> = leaf_full.chars().collect();
+        let head_n = leaf_cap.saturating_sub(6).max(1);
+        let head: String = chars.iter().take(head_n).collect();
+        let tail: String = chars.iter().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();
+        format!("{head}…{tail}")
+    } else {
+        leaf_full.to_owned()
+    };
     let mut used = leaf.chars().count();
     let mut ancestors: Vec<&str> = Vec::new();
     let mut dropped = false;
@@ -301,10 +313,7 @@ fn shown_name(text: &str) -> String {
     }
     ancestors.reverse();
     let stem = if ancestors.is_empty() { leaf } else { format!("{}/{leaf}", ancestors.join("/")) };
-    let stem = if dropped { format!("…/{stem}") } else { stem };
-    // (A shortened leaf says it was shortened: two folders whose names share the kept prefix
-    // must not read as one question (#1365 review). The full name is what the yes binds to.)
-    if leaf_cut { format!("{stem}…") } else { stem }
+    if dropped { format!("…/{stem}") } else { stem }
 }
 
 /// What a directory run brought of the public folders, taken in after its calendars and contacts:

@@ -239,6 +239,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Books whose read failed outright: they are said as such, and must not also be
         // counted among the ones the room left short (#1270 review).)
         let mut unread: Vec<String> = Vec::new();
+        let mut late_cals = 0usize;
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -254,6 +255,16 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             match picked.kind {
                 PublicFolderKind::Calendar => {
+                    // (The owner picked this calendar: its read-only descriptor doesn't wait for
+                    // the account's own list to come — a list of public calendars alone says what
+                    // it holds and never claims to be the account's whole (#1270 review).)
+                    if out.calendars.is_none() {
+                        out.calendars = Some(mailcraft_model::remote::CalendarsDownload {
+                            account: request.account,
+                            email: request.email.clone(),
+                            ..Default::default()
+                        });
+                    }
                     let Some(list) = out.calendars.as_mut() else { continue };
                     // (One account's calendar list is capped; a public calendar past the last
                     // place in it waits for the next run. The list then says it isn't whole, so
@@ -295,6 +306,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // calendars came first: this one waits for the next run. The list says it
                         // isn't whole, and no download takes anything for gone (#1270 review).)
                         list.complete = false;
+                        late_cals = late_cals.saturating_add(1);
                         continue;
                     }
                     match self.read_events(&folder, &picked.id, from, to, true, known, events).await {
@@ -366,6 +378,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
+        // (The owner picked them and sees nothing without this: calendars the event room left
+        // for the next run are said, as a failed read is (#1270 review).)
+        if late_cals > 0 {
+            out.errors.push(format!(
+                "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
+            ));
+        }
         // (Rounds over the books whose share of the room ran out: capacity the other picks left
         // unused reaches them, each round listing its book again and keeping the contacts earlier
         // reads didn't bring — by who they are, since a server needn't list the same order twice.
@@ -377,6 +396,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // share of zero for one book is no reason to stop the others from taking theirs
         // (#1270 review).)
         let mut waiting = filled;
+        let mut last_chance = false;
         for _round in 0..MAX_RETRY_ROUNDS {
             if waiting.is_empty() || room.spent() {
                 break;
@@ -392,8 +412,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 // (The book reads its share of what's left over just the books still waiting for
                 // theirs — itself among them, so one truncated book can't take the whole of it
-                // away from the next (#1270 review).)
-                let left = again;
+                // away from the next (#1270 review). In the last round every waiting book may
+                // reach for the whole room: a share split among several can be smaller than one
+                // contact, and a book that needs more than its share but less than the room
+                // would then wait while the room stood by (#1270 review).)
+                let left = if last_chance { 1 } else { again };
                 again = again.saturating_sub(1);
                 let Some(id) = FolderId::new(&picked.id) else { continue };
                 let folder = FolderInfo {
@@ -411,7 +434,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 let seen: std::collections::HashSet<String> = out
                     .contacts
                     .iter()
-                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
+                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
                     .map(|d| d.contacts.iter().map(|c| c.id.clone()).collect())
                     .unwrap_or_default();
                 let more = match self.read_public_contacts(&folder, room, left, &seen).await {
@@ -421,8 +444,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     Err(_) => continue,
                 };
                 let (contacts, complete, _retry, listing) = more;
-                if let Some(book) =
-                    out.contacts.iter_mut().find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.id == picked.id))
+                if let Some(book) = out
+                    .contacts
+                    .iter_mut()
+                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
                 {
                     // (A listing that reached its end says what the book holds now: a contact
                     // deleted between the reads is gone from it, and mustn't survive inside a
@@ -446,11 +471,18 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             waiting = still;
             if !brought && waiting.len() == waiting_before {
-                // (Nothing new this round and nobody left the waiting list either: the next one
-                // would ask the same of the same server. A book that came whole without reading
-                // anything more is progress — its measure is shared among the books that stay
-                // (#1270 review).)
-                break;
+                if last_chance {
+                    // (Nothing new even with the whole room to reach for: the next round would
+                    // ask the same of the same server. A book that came whole without reading
+                    // anything more is progress — its measure is shared among the books that
+                    // stay (#1270 review).)
+                    break;
+                }
+                // (Shares split among the waiting books may have been smaller than any one
+                // contact they hold back: one round left, and each book gets the whole room
+                // for itself (#1270 review).)
+                last_chance = true;
+                continue;
             }
         }
         // (A picked book the run couldn't finish shows only part of itself, and the owner must
