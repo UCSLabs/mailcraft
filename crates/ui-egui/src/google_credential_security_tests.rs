@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Google's OAuth credentials never enter MailCraft files or diagnostics. All credentials and
+//! Google's OAuth credentials never enter SigmaMail files or diagnostics. All credentials and
 //! messages in this audit are synthetic, on fake accounts with .example/example.org addresses.
 
 use std::collections::HashMap;

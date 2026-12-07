@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=MailCraft
+Name=SigmaMail
 GenericName=Mail Client
 Comment=Read and write mail, keep a calendar, contacts and tasks
-Exec=mailcraft %U
-TryExec=mailcraft
-Icon=io.github.billsecond.mailcraft
+Exec=sigmamail %U
+TryExec=sigmamail
+Icon=io.github.openw4.sigmamail
 Terminal=false
 StartupNotify=true
-StartupWMClass=io.github.billsecond.mailcraft
+StartupWMClass=io.github.openw4.sigmamail
 Categories=Office;Email;Calendar;ContactManagement;
 Keywords=mail;email;e-mail;inbox;calendar;contacts;tasks;imap;smtp;
 MimeType=message/rfc822;application/mbox;text/calendar;text/vcard;x-scheme-handler/mailto;

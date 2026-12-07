@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A password is remembered as soon as the server has let the Send/Receive in, not only when the
-//! whole run ends with no problem (#802): a run with a problem in one folder, or one that MailCraft
+//! whole run ends with no problem (#802): a run with a problem in one folder, or one that SigmaMail
 //! is closed during, keeps it all the same. A sign-in refused in the run still forgets it.
 
 use std::collections::HashMap;
@@ -115,7 +115,7 @@ fn an_imap_password_is_kept_once_the_server_lets_the_run_in_whatever_comes_after
         assert_eq!((kept(&a, &store, id).as_deref(), store.writes()), (Some(typed), writes));
     }
 
-    // MailCraft closed during the first download: the next start finds the password.
+    // SigmaMail closed during the first download: the next start finds the password.
     let store = Store::default();
     let (mut a, id, pipe) = imap_run(&store);
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));

@@ -53,7 +53,7 @@ const MODE_W: f32 = 24.0;
 /// A note after the buttons is drawn when this much room is left for it.
 const NOTE_MIN: f32 = 180.0;
 
-/// The sizes of the ribbon: MailCraft's own, or closer together where the look is dense
+/// The sizes of the ribbon: SigmaMail's own, or closer together where the look is dense
 /// ([`Tokens::dense`], Classic Light, #1203). The row is fitted to the window the same way at
 /// either size ([`plan`]): a narrower button only leaves more of the row in view.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1408,13 +1408,13 @@ fn help() -> Tab {
                 Item::big("notes", "Feedback", "help.feedback", no()).at(0, 4),
                 Item::big("favorite", "What's\nNew", "help.whatsNew", no()).at(0, 3),
                 Item::big("search", "Search\nCommands", "ui.dialog", json!({"name": "commands"})).key("help.commands").at(0, 1),
-                Item::big("about", "About\nMailCraft", "ui.dialog", json!({"name": "about"})).key("help.about").at(0, 2),
+                Item::big("about", "About\nSigmaMail", "ui.dialog", json!({"name": "about"})).key("help.about").at(0, 2),
                 Item::big("copy", "Copy\nDiagnostics", "ui.copyDiagnostics", no()).at(0, 3),
                 Item::big("report", "Report a\nProblem", "ui.reportProblem", no()).at(0, 4),
             ],
         )],
         note: tl!(
-            "MailCraft is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
+            "SigmaMail is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
         ),
         note_width: 420.0,
     }
@@ -2136,7 +2136,7 @@ pub(crate) fn font_search_key() -> egui::Id {
     egui::Id::unique("mailcraft-font-search")
 }
 
-/// The fonts a message may be written in (`format.font`): the six MailCraft has fallbacks for,
+/// The fonts a message may be written in (`format.font`): the six SigmaMail has fallbacks for,
 /// and after them every family installed on this computer, with a field to find one among them
 /// (#1493). The same menu serves the composer and File › Signatures.
 pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {

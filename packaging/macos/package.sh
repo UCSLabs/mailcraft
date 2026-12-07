@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build, sign and (optionally) notarize the macOS release artifacts:
 #
-#   $DIST/mailcraft-<version>-macos-<arch>.dmg          MailCraft.app on a drag-to-Applications DMG
-#   $DIST/mailcraft-cli-<version>-macos-<arch>.zip      the headless CLI
+#   $DIST/sigmamail-<version>-macos-<arch>.dmg          SigmaMail.app on a drag-to-Applications DMG
+#   $DIST/sigmamail-cli-<version>-macos-<arch>.zip      the headless CLI
 #
 # Usage: packaging/macos/package.sh [--arch universal|aarch64|x86_64] [--skip-build | --build-only] [--no-run]
 #
@@ -49,9 +49,9 @@ export MACOSX_DEPLOYMENT_TARGET=11.0
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SHORT_VERSION="${VERSION%%-*}"
 WORK="$CARGO_TARGET_DIR/macos-package"
-APP="$WORK/MailCraft.app"
-DMG="$DIST/mailcraft-$VERSION-macos-$ARCH.dmg"
-CLI_ZIP="$DIST/mailcraft-cli-$VERSION-macos-$ARCH.zip"
+APP="$WORK/SigmaMail.app"
+DMG="$DIST/sigmamail-$VERSION-macos-$ARCH.dmg"
+CLI_ZIP="$DIST/sigmamail-cli-$VERSION-macos-$ARCH.zip"
 
 NOTARIZE=0
 if [[ $IDENTITY == "-" ]]; then
@@ -62,7 +62,7 @@ else
   warn "macOS: APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID incomplete; signed but not notarized"
 fi
 
-echo "==> MailCraft $VERSION for macOS ($ARCH), identity: $IDENTITY, notarize: $NOTARIZE"
+echo "==> SigmaMail $VERSION for macOS ($ARCH), identity: $IDENTITY, notarize: $NOTARIZE"
 
 # ---- build -------------------------------------------------------------------------------------
 if [[ $SKIP_BUILD == 0 ]]; then
@@ -115,12 +115,12 @@ notarize() {
   fi
 }
 
-# ---- MailCraft.app ----------------------------------------------------------------------------
+# ---- SigmaMail.app ----------------------------------------------------------------------------
 echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
-cp "$WORK/bin/mailcraft" "$APP/Contents/MacOS/MailCraft"
-cp "$ROOT/assets/app-icon/mailcraft.icns" "$APP/Contents/Resources/MailCraft.icns"
+cp "$WORK/bin/mailcraft" "$APP/Contents/MacOS/SigmaMail"
+cp "$ROOT/assets/app-icon/mailcraft.icns" "$APP/Contents/Resources/SigmaMail.icns"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR), and the
 # spelling dictionary's copyright notice, in the same place.
 copy_font_licences "$APP/Contents/Resources"
@@ -134,13 +134,13 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 
 # Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
 # Today the only nested code is the main executable; frameworks/helpers would be signed here too.
-sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/MailCraft"
+sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/SigmaMail"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 
 if [[ $NOTARIZE == 1 ]]; then
-  ditto -c -k --keepParent "$APP" "$WORK/MailCraft-notarize.zip"
-  notarize "$WORK/MailCraft-notarize.zip"
+  ditto -c -k --keepParent "$APP" "$WORK/SigmaMail-notarize.zip"
+  notarize "$WORK/SigmaMail-notarize.zip"
   xcrun stapler staple "$APP"
   xcrun stapler validate "$APP"
   spctl --assess --type execute -vvv "$APP"
@@ -150,10 +150,10 @@ fi
 echo "==> building $DMG"
 STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
-ditto "$APP" "$STAGE/MailCraft.app"
+ditto "$APP" "$STAGE/SigmaMail.app"
 ln -s /Applications "$STAGE/Applications"
 # Finder window layout: background, icon size and positions (packaging/macos/dmg/README.md).
-# MailCraft has no DMG artwork yet (packaging/macos/dmg/README.md): without it the DMG opens as a
+# SigmaMail has no DMG artwork yet (packaging/macos/dmg/README.md): without it the DMG opens as a
 # plain Finder window.
 if [[ -f "$HERE/dmg/background.tiff" ]] && [[ -f "$HERE/dmg/dmg-layout.DS_Store" ]]; then
   mkdir -p "$STAGE/.background"
@@ -169,7 +169,7 @@ rm -f "$DMG"
 # The volume name has no version: .DS_Store finds the background through an alias that includes it.
 made=0
 for attempt in 1 2 3 4 5; do
-  if hdiutil create -volname "MailCraft" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"; then
+  if hdiutil create -volname "SigmaMail" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG"; then
     made=1
     break
   fi
@@ -191,12 +191,12 @@ fi
 
 # ---- CLI ---------------------------------------------------------------------------------------
 echo "==> building $CLI_ZIP"
-CLI_DIR="$WORK/mailcraft-cli-$VERSION-macos-$ARCH"
+CLI_DIR="$WORK/sigmamail-cli-$VERSION-macos-$ARCH"
 mkdir -p "$CLI_DIR"
-cp "$WORK/bin/mailcraft-cli" "$CLI_DIR/"
+cp "$WORK/bin/mailcraft-cli" "$CLI_DIR/sigmamail-cli"
 copy_docs "$CLI_DIR"
-sign --options runtime "$CLI_DIR/mailcraft-cli"
-codesign --verify --strict --verbose=2 "$CLI_DIR/mailcraft-cli"
+sign --options runtime "$CLI_DIR/sigmamail-cli"
+codesign --verify --strict --verbose=2 "$CLI_DIR/sigmamail-cli"
 rm -f "$CLI_ZIP"
 ditto -c -k --norsrc --noextattr --keepParent "$CLI_DIR" "$CLI_ZIP"
 # A bare Mach-O can't carry a stapled ticket; Gatekeeper looks the notarization up online.

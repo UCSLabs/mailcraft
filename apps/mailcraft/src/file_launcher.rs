@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Opening a file with the system's program for its kind (#126), and a folder in the system's
-//! file manager (#460: File › Info › Open MailCraft's data folder), without a shell.
+//! file manager (#460: File › Info › Open SigmaMail's data folder), without a shell.
 //!
 //! The system's own opener is started as a program with the file's whole path as one argument:
 //!
@@ -214,13 +214,13 @@ fn typer_output_within(command: &mut Command, deadline: Duration) -> std::io::Re
     }
 }
 
-/// Whether MailCraft runs in a Flatpak sandbox, where `gio open` hands the file to the portal,
+/// Whether SigmaMail runs in a Flatpak sandbox, where `gio open` hands the file to the portal,
 /// which types it again outside, by the computer's own database.
 fn in_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists()
 }
 
-/// The mark of a file refused because MailCraft runs in a Flatpak sandbox ([`kinds_for`]), told
+/// The mark of a file refused because SigmaMail runs in a Flatpak sandbox ([`kinds_for`]), told
 /// apart from any other failure ([`sandbox_refused`]).
 #[derive(Debug)]
 struct SandboxRefused;

@@ -6,7 +6,7 @@ security problem is treated before feature work.
 ## Reporting a vulnerability
 
 **Please don't open a public issue.** Report it privately through GitHub:
-[Report a vulnerability](https://github.com/UCSLabs/mailcraft/security/advisories/new)
+[Report a vulnerability](https://github.com/OpenW4/SigmaMail/security/advisories/new)
 (the repository's Security tab, "Report a vulnerability").
 
 Say what you found, the version (File › About, or Copy Diagnostics), the platform, and how to

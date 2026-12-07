@@ -723,7 +723,7 @@ fn is_mailto_link(text: &str) -> bool {
     text.trim().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
 }
 
-/// The next calendar or contact file the system asked MailCraft to open, asked about once
+/// The next calendar or contact file the system asked SigmaMail to open, asked about once
 /// nothing else is: Import runs `file.import` with it, Cancel leaves it. The question is the
 /// window's, so only the owner answers it (an agent can't name a file to import).
 pub(crate) fn ask_next(app: &mut MailApp) {

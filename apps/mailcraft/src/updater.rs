@@ -19,17 +19,17 @@ pub const FOLDER: &str = "updates";
 /// The file whose presence turns updating by itself off for every user of the computer, on
 /// macOS and on Linux and FreeBSD. What is in it doesn't matter.
 #[cfg(target_os = "macos")]
-pub const POLICY_FILE: &str = "/Library/Application Support/MailCraft/no-automatic-updates";
+pub const POLICY_FILE: &str = "/Library/Application Support/SigmaMail/no-automatic-updates";
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub const POLICY_FILE: &str = "/etc/mailcraft/no-automatic-updates";
+pub const POLICY_FILE: &str = "/etc/sigmamail/no-automatic-updates";
 
 /// On Windows: `DisableAutomaticUpdates`, a DWORD other than 0 under this key of the machine's.
 #[cfg(target_os = "windows")]
-pub const POLICY_KEY: &str = r"Software\Policies\MailCraft";
+pub const POLICY_KEY: &str = r"Software\Policies\SigmaMail";
 #[cfg(target_os = "windows")]
 pub const POLICY_VALUE: &str = "DisableAutomaticUpdates";
 
-/// Whether the organisation has turned updating MailCraft by itself off for this computer.
+/// Whether the organisation has turned updating SigmaMail by itself off for this computer.
 pub fn turned_off_by_organisation() -> bool {
     #[cfg(target_os = "windows")]
     {

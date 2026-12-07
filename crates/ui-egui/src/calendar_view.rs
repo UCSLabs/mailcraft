@@ -1562,7 +1562,7 @@ fn clear_of_the_window(app: &MailApp, ctx: &egui::Context) -> bool {
         && !a_window_of_the_system_has_the_keyboard(app, ctx)
 }
 
-/// Whether a window of the system that MailCraft has open now is the one the backend says has the
+/// Whether a window of the system that SigmaMail has open now is the one the backend says has the
 /// keyboard: one of its own appointment, message or compose windows, as the window layer lists the
 /// ones it holds open ([`crate::windows::viewports`]), or the Reminders window while it is a
 /// deferred viewport of the system of its own ([`crate::reminders::live_viewport`]). Only the
@@ -1571,7 +1571,7 @@ fn clear_of_the_window(app: &MailApp, ctx: &egui::Context) -> bool {
 /// the host shows these windows inside the main one they are no viewports of the system at all —
 /// what is over the main window is a layer, and [`clear_of_the_window`] reads the active one — so
 /// nothing is asked of the backend then, and the keyboard's behaviour there is as it was. The main
-/// window's own report is not read: with no MailCraft window focused (a terminal has the keyboard)
+/// window's own report is not read: with no SigmaMail window focused (a terminal has the keyboard)
 /// local control still acts on the Calendar.
 fn a_window_of_the_system_has_the_keyboard(app: &MailApp, ctx: &egui::Context) -> bool {
     if ctx.embed_viewports() {
@@ -1948,7 +1948,7 @@ fn extras_line(app: &mut MailApp, ui: &mut Ui, account: Id) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let tip =
-        tl!("Sign in once more, so that MailCraft may read the categories and the working hours your mailbox has. Your calendar works as it is.");
+        tl!("Sign in once more, so that SigmaMail may read the categories and the working hours your mailbox has. Your calendar works as it is.");
     if resp.on_hover_text(tip).clicked()
         && let Err(e) = app.run("ui.connectMicrosoft", json!({"account": account}))
     {
@@ -2027,7 +2027,7 @@ pub(crate) fn work_hours_option(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mut own = app.session.prefs.own_work_hours;
     let tip = tl!(
-        "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
+        "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once SigmaMail may read them. The ones above are used until then."
     );
     if ui.checkbox(&mut own, tl!("Use my own working hours")).on_hover_text(tip).changed() {
         let _ = app.run("view.workHours", json!({"own": own}));
@@ -2080,7 +2080,7 @@ fn connect_notice(app: &mut MailApp, ui: &mut Ui) {
     );
     paint_clipped(&p, pos2(r.min.x + 12.0, r.center().y), button.min.x - r.min.x - 24.0, text, regular(12.0), t.text);
     app.hit.add("calendarConnect", account, button);
-    if resp.on_hover_text(tl!("Sign in once more, so that MailCraft may show and change your calendar")).clicked()
+    if resp.on_hover_text(tl!("Sign in once more, so that SigmaMail may show and change your calendar")).clicked()
         && let Err(e) = app.run("ui.connectMicrosoft", json!({"account": account}))
     {
         app.status(e);

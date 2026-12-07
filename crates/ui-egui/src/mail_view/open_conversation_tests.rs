@@ -281,7 +281,7 @@ fn the_account_on_this_computer_is_asked_with_no_box_as_it_has_no_account_settin
     w.run_steps(3);
     let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &w.state().dialog else { panic!("no question") };
     assert!(ask.tick.is_none());
-    // Nor for one a newer MailCraft added, which keeps its settings as that one wrote them.
+    // Nor for one a newer SigmaMail added, which keeps its settings as that one wrote them.
     let (mut w, newer, _, _) = release_checklist();
     if let Some(a) = w.state_mut().session.mailbox.accounts.iter_mut().find(|a| a.id == account) {
         a.kind = mailcraft_model::AccountKind::Unknown;

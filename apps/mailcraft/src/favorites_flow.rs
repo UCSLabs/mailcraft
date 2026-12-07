@@ -361,7 +361,7 @@ fn switching_outlooks_list_off_restores_the_favourites_made_here_exactly() {
     let marks = flow.marked();
     flow.look(0.0);
     assert_ne!(flow.listed(), own);
-    // File › Options: the ones kept in MailCraft instead. They are back exactly, and can be changed.
+    // File › Options: the ones kept in SigmaMail instead. They are back exactly, and can be changed.
     let shown = flow.app.execute("view.favorites", json!({"own": true})).unwrap();
     assert_eq!(shown["own"], true);
     assert_eq!((flow.listed(), flow.marked()), (own.clone(), marks.clone()));

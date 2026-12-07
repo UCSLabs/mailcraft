@@ -80,7 +80,7 @@ fn the_first_look_learns_the_list_may_be_changed_and_a_change_goes_after_a_quiet
     answers.lock().unwrap().push_back(covered(owner, &["Red category", "Made in Outlook"]));
     // Checking, before the job has said.
     let (line, _) = app.categories_read_only_line(owner).unwrap();
-    assert!(line.contains("Checking whether MailCraft may change them"), "{line}");
+    assert!(line.contains("Checking whether SigmaMail may change them"), "{line}");
     assert!(app.categories_tick_at(0.0));
     // One at a time.
     assert!(!app.categories_tick_at(1.0));
@@ -576,7 +576,7 @@ fn agent(app: &mut MailApp, command: &str, params: serde_json::Value) -> (Option
 
 #[test]
 fn an_agents_change_to_outlooks_list_runs_on_the_owners_yes() {
-    // A list kept in step that MailCraft may change, with one category kept on this computer only.
+    // A list kept in step that SigmaMail may change, with one category kept on this computer only.
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
     s.mailbox.categories = vec![Category { name: "Old local".into(), color: OUTLOOK_COLORS[3] }];
     let owner = s.run("account.add", &json!({"email": OWNER, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
@@ -686,7 +686,7 @@ fn offline_before_the_first_look_the_categories_window_says_it_waits_to_check_no
     let (mut app, owner, ..) = window();
     app.session.prefs.offline = true;
     let (line, allow) = app.categories_read_only_line(owner).unwrap();
-    assert!(line.contains("until MailCraft can check") && !line.contains("No permission"), "{line}");
+    assert!(line.contains("until SigmaMail can check") && !line.contains("No permission"), "{line}");
     assert!(!allow, "nothing to allow yet");
 }
 

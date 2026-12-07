@@ -3,7 +3,7 @@
 //! Spelling dictionaries for the desktop window (#1797).
 //!
 //! Windows and macOS ask the operating system, and every platform also has the US English list
-//! built into MailCraft. The system's checker is asked on the UI thread.
+//! built into SigmaMail. The system's checker is asked on the UI thread.
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::cell::RefCell;

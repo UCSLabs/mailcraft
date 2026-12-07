@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! S/MIME private keys where the system keeps them (#30): the Windows certificate store, the
-//! macOS keychain, and PKCS#11 tokens on Linux and FreeBSD. MailCraft never holds the private key
+//! macOS keychain, and PKCS#11 tokens on Linux and FreeBSD. SigmaMail never holds the private key
 //! itself: it lists the owner's certificates, hands the system a digest to sign or a wrapped
 //! content-encryption key to unwrap, and takes back the result.
 //!
@@ -24,9 +24,9 @@
 //! - importing a `.p12` into the system's store where there is one.
 //!
 //! PINs (R14): on Windows and macOS the system asks for a PIN or the keychain password itself,
-//! in its own window, and MailCraft never sees it. A PKCS#11 token whose reader has a protected
+//! in its own window, and SigmaMail never sees it. A PKCS#11 token whose reader has a protected
 //! path (a PIN pad) is asked on the reader; any other token needs the PIN the owner typed into
-//! MailCraft's window, handed in as a [`Pin`] together with the token it was asked for: held in
+//! SigmaMail's window, handed in as a [`Pin`] together with the token it was asked for: held in
 //! memory, cleared when dropped, never logged, and shown by `Debug` as `Pin(…)`. Nothing here
 //! keeps a PIN between calls.
 //!
@@ -72,7 +72,7 @@ pub const MAX_WRAPPED_KEY_LEN: usize = 2048;
 /// The smallest RSA key used (NIST SP 800-131A; RFC 8551 §2.4.1 makes 2048 the floor for signing).
 pub const MIN_RSA_BITS: u32 = 2048;
 
-/// A PIN or passphrase the owner typed into MailCraft's window: in memory only, overwritten
+/// A PIN or passphrase the owner typed into SigmaMail's window: in memory only, overwritten
 /// when dropped, and never shown by `Debug` or `Display`. Deliberately not `Clone`.
 pub struct Pin(Zeroizing<String>);
 

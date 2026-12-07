@@ -10,7 +10,7 @@
 //! that crashed survives the next launch. Runs without preferences (`MAILCRAFT_NO_PREFS`) log to
 //! standard error only.
 //!
-//! Levels: `info` for MailCraft's own crates, `warn` for everything else (wgpu and naga are
+//! Levels: `info` for SigmaMail's own crates, `warn` for everything else (wgpu and naga are
 //! chatty). `RUST_LOG` replaces that with env_logger-style directives: `debug`,
 //! `warn,mailcraft_mime=trace`, `wgpu_core=info`. A directive ending in `*` matches every target
 //! that starts with it (`mailcraft*=debug`).

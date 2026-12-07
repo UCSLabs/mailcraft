@@ -40,9 +40,9 @@ use crate::{MailApp, i18n};
 /// What every command and control request is answered while the mailbox opens.
 pub const STILL_OPENING: &str = "the mailbox is still opening";
 
-/// What opening (or saving to) a mailbox file that another MailCraft window has open is refused
+/// What opening (or saving to) a mailbox file that another SigmaMail window has open is refused
 /// with (#517).
-pub const OPEN_ELSEWHERE: &str = "that mailbox is open in another MailCraft window; close it there first";
+pub const OPEN_ELSEWHERE: &str = "that mailbox is open in another SigmaMail window; close it there first";
 
 /// How long opening may take before the opening screen shows (a quick open never shows it).
 pub const SHOW_AFTER_MS: f64 = 300.0;
@@ -466,12 +466,12 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
         Some(Trouble::Unreadable(why)) => (
             tl!("Your mailbox couldn't be opened"),
             tl!(why).to_string(),
-            tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
+            tl!("SigmaMail starts with an empty mailbox and leaves the file as it is."),
         ),
         Some(Trouble::Stopped) | None => (
             tl!("Your mailbox couldn't be opened"),
-            tl!("MailCraft stopped reading it before it was done.").to_string(),
-            tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
+            tl!("SigmaMail stopped reading it before it was done.").to_string(),
+            tl!("SigmaMail starts with an empty mailbox and leaves the file as it is."),
         ),
         Some(Trouble::Damaged) => {
             (tl!("Part of your mailbox is damaged"), crate::damaged_mailbox_notice(), tl!("Everything else in it opens as usual."))
@@ -541,8 +541,8 @@ pub fn unkept_text(state: StoredState) -> Option<String> {
         StoredState::Held => Some(stored_held_text()),
         StoredState::Unreadable => Some(tl!("Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export.").to_string()),
         StoredState::Behind => Some(stored_overtaken_text()),
-        StoredState::Waiting => Some(tl!("Not kept in this browser yet: checking whether another MailCraft tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export.").to_string()),
-        StoredState::Elsewhere => Some(tl!("Not kept in this browser: another MailCraft tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export.").to_string()),
+        StoredState::Waiting => Some(tl!("Not kept in this browser yet: checking whether another SigmaMail tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export.").to_string()),
+        StoredState::Elsewhere => Some(tl!("Not kept in this browser: another SigmaMail tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export.").to_string()),
     }
 }
 
@@ -671,7 +671,7 @@ pub(crate) fn replaces_kept(app: &MailApp, id: &str, params: &Value) -> bool {
 pub(crate) fn replace_kept_question(app: &MailApp) -> crate::dialogs::Question {
     let text = match stored_state(app) {
         Some(StoredState::Elsewhere | StoredState::Waiting) => tl!(
-            "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
+            "Another SigmaMail tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
         ),
         _ => tl!("The mailbox kept in this browser is replaced by the other one as soon as it is saved, for good."),
     };
@@ -856,7 +856,7 @@ pub fn stored_held_text() -> String {
 
 /// Why the browser's storage wasn't written: another tab saved there since (I2).
 pub fn stored_overtaken_text() -> String {
-    tl!("Not kept in this browser: the mailbox stored here isn't the one in this window (another MailCraft tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info).").to_string()
+    tl!("Not kept in this browser: the mailbox stored here isn't the one in this window (another SigmaMail tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info).").to_string()
 }
 
 /// Why nothing was replaced (the browser shell's `keep.rs`).
@@ -866,10 +866,10 @@ pub fn replace_refused_text(state: StoredState) -> String {
             tl!("Nothing is replaced: this browser didn't let the page read its storage. Reload the page to try again.").to_string()
         }
         StoredState::Waiting => {
-            tl!("Nothing is replaced while the page checks whether another MailCraft tab keeps the mailbox stored here. Try again in a moment.")
+            tl!("Nothing is replaced while the page checks whether another SigmaMail tab keeps the mailbox stored here. Try again in a moment.")
                 .to_string()
         }
-        _ => tl!("Nothing is replaced while another MailCraft tab keeps the mailbox stored here. Close that tab first.").to_string(),
+        _ => tl!("Nothing is replaced while another SigmaMail tab keeps the mailbox stored here. Close that tab first.").to_string(),
     }
 }
 
@@ -898,11 +898,11 @@ pub fn look_around_text() -> String {
     tl!("A sample or an empty mailbox opened by the page's address never replaces the one kept in this browser.").to_string()
 }
 
-/// MailCraft's logo, the app icon itself, as a texture made once and kept in the context.
+/// SigmaMail's logo, the app icon itself, as a texture made once and kept in the context.
 /// `None` when the picture can't be read (the screen then shows no mark).
 pub(crate) fn logo(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     /// The 256 px icon every build ships (`assets/app-icon`, attributed in `ATTRIBUTION.md`).
-    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.billsecond.mailcraft.png");
+    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.openw4.sigmamail.png");
     let id = egui::Id::unique("mailcraft-opening-logo");
     if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(texture);
@@ -938,7 +938,7 @@ pub(crate) fn reads_ahead(app: &MailApp, params: &Value) -> bool {
 }
 
 /// The mailbox file `id` with `params` would open or write, when it isn't the one open, has its
-/// lock taken for this window first (#517): `Some(why)` when another MailCraft has it open. The
+/// lock taken for this window first (#517): `Some(why)` when another SigmaMail has it open. The
 /// lock of the one open is let go of by the host once the window no longer has it.
 pub(crate) fn claim_refused(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     let claim = app.services.claim_mailbox.as_ref()?;
@@ -1004,7 +1004,7 @@ pub(crate) fn poll_ahead(app: &mut MailApp, ctx: &egui::Context) {
             return;
         }
         Ok(read) => read,
-        Err(TryRecvError::Disconnected) => Err(tl!("MailCraft stopped reading it before it was done.").to_string()),
+        Err(TryRecvError::Disconnected) => Err(tl!("SigmaMail stopped reading it before it was done.").to_string()),
     };
     let Some(ahead) = app.reading_ahead.take() else { return };
     match read {

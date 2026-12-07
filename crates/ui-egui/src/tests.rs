@@ -2096,7 +2096,7 @@ fn a_change_made_during_a_long_download_goes_out_without_waiting_for_it() {
     assert!(!a.syncing());
 }
 
-/// Started with a `mailto:` link (MailCraft is the system's mail program and a link was clicked
+/// Started with a `mailto:` link (SigmaMail is the system's mail program and a link was clicked
 /// somewhere), the program opens a new message to whoever the link names.
 #[test]
 fn a_mailto_link_handed_to_the_program_starts_a_message() {
@@ -2287,7 +2287,7 @@ fn info_account_card_keeps_what_follows_below_it() {
 }
 
 /// #313: File › Info has Remove for the only account too, beside its Settings, and the question
-/// says MailCraft will have no account afterwards. The empty mailbox left has nothing to remove.
+/// says SigmaMail will have no account afterwards. The empty mailbox left has nothing to remove.
 #[test]
 fn the_only_account_can_be_removed_in_file_info() {
     use egui_kittest::kittest::Queryable;
@@ -2305,7 +2305,7 @@ fn the_only_account_can_be_removed_in_file_info() {
     h.get_by_label("Remove").click();
     h.run_steps(3);
     let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &h.state().dialog else { panic!("no question") };
-    assert!(ask.text.contains("MailCraft will have no account afterwards"), "{}", ask.text);
+    assert!(ask.text.contains("SigmaMail will have no account afterwards"), "{}", ask.text);
     assert!(h.state().session.mailbox.account(only).is_some(), "only asked so far");
 
     // Not said for an account that isn't the last.
@@ -2359,7 +2359,7 @@ fn search_pills_are_only_how_the_box_draws_the_query() {
     assert_eq!(harness.state_mut().session.rows().len(), 1, "the Atlas welcome from Priya");
 }
 
-/// An account a newer MailCraft added: its card in File › Info says what it is, no Send/Receive
+/// An account a newer SigmaMail added: its card in File › Info says what it is, no Send/Receive
 /// of the window takes it in, and the window lays it out as any other.
 #[test]
 fn an_account_a_newer_version_added_is_said_to_be_one_and_left_out_of_send_receive() {
@@ -2369,7 +2369,7 @@ fn an_account_a_newer_version_added_is_said_to_be_one_and_left_out_of_send_recei
     let newer = mailcraft_model::Account { email: "ada@jmap.example".into(), kind: mailcraft_model::AccountKind::Unknown, ..Default::default() };
     let newer = a.session.mailbox.add_account(newer);
     let card = crate::backstage::account_detail(&a, a.session.mailbox.account(newer).unwrap());
-    assert_eq!(card, "Added by a newer version of MailCraft: send and receive with it there");
+    assert_eq!(card, "Added by a newer version of SigmaMail: send and receive with it there");
     assert_eq!(a.server_accounts(), vec![imap]);
     a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
     let mut h = window(a);

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Installing a new version of MailCraft, and going back to the one before, for a copy that
+//! Installing a new version of SigmaMail, and going back to the one before, for a copy that
 //! updates itself (`install.rs`: the Windows `.msi`, the macOS app, a Linux AppImage).
 //!
 //! The window says when a new version is downloaded and checked (`mailcraft_ui_egui::updates`);
@@ -8,9 +8,9 @@
 //!
 //! - **Windows:** the `.msi` is installed by Windows Installer (`msiexec /i <file> /passive
 //!   /norestart`), whose administrator prompt comes once per update. That can't happen while
-//!   MailCraft runs (its own file is in use), so a copy of this program, in the data folder,
+//!   SigmaMail runs (its own file is in use), so a copy of this program, in the data folder,
 //!   waits for this one to have gone ([`FINISH_UPDATE`], [`finish`]), checks the file again,
-//!   runs the installer, keeps the `.msi` for going back and starts MailCraft again when it was
+//!   runs the installer, keeps the `.msi` for going back and starts SigmaMail again when it was
 //!   asked to. A no to the prompt leaves the old version, which says so at its next start.
 //! - **macOS:** the disk image is attached read-only where nothing else sees it (`hdiutil attach
 //!   -nobrowse -readonly`), the app in it copied beside the running one and put in its place by
@@ -50,7 +50,7 @@ use serde_json::{Value, json};
 
 use crate::install::Install;
 
-/// Started with this, MailCraft waits for the version it replaced to have gone before it opens
+/// Started with this, SigmaMail waits for the version it replaced to have gone before it opens
 /// the mailbox.
 pub const AFTER_UPDATE: &str = "--after-update";
 /// Started with this (a copy of the program in the data folder, on Windows), it installs an
@@ -237,18 +237,18 @@ pub fn at_start(folders: &Folders, running: &str) -> UpdateStart {
                 out.didnt_start = Some((running.to_string(), record.from.clone()));
             }
             if let Err(e) = write_json(&folders.starts(), &json!({"version": running, "unfinished": unfinished.saturating_add(1).min(1_000)})) {
-                log::warn!("couldn't note this start of a newly installed MailCraft: {}", e.kind());
+                log::warn!("couldn't note this start of a newly installed SigmaMail: {}", e.kind());
             }
         }
     } else {
         if record.from == running {
-            // What was to be installed when MailCraft last closed wasn't.
+            // What was to be installed when SigmaMail last closed wasn't.
             if record.back {
                 out.not_gone_back = Some(record.to.clone());
             } else {
                 out.not_installed = Some(record.to.clone());
             }
-            log::warn!("MailCraft {} was to be installed and wasn't; {running} is still the one here", record.to);
+            log::warn!("SigmaMail {} was to be installed and wasn't; {running} is still the one here", record.to);
         }
         let _ = fs::remove_file(folders.record());
         let _ = fs::remove_file(folders.starts());
@@ -461,7 +461,7 @@ impl Job {
 }
 
 /// The copy of the program in the data folder, on Windows: wait for the program that started
-/// it to have gone, check the `.msi`, install it, keep it for going back, and start MailCraft
+/// it to have gone, check the `.msi`, install it, keep it for going back, and start SigmaMail
 /// again when it was asked to. Returns the process's exit code.
 pub fn finish(job: &Job, folders: &Folders) -> i32 {
     wait_for_the_old_one(folders);
@@ -839,7 +839,7 @@ fn put_back(running: &Path, aside: &Path, staged: &Path, cause: io::Error) -> io
 /// beside it is kept until the owner has put it right. Best effort.
 fn mark_unfinished(running: &Path) {
     if let Ok(marker) = beside(running, "unfinished")
-        && let Err(e) = fs::write(&marker, b"An update of MailCraft didn't finish: see the log.\n")
+        && let Err(e) = fs::write(&marker, b"An update of SigmaMail didn't finish: see the log.\n")
     {
         log::warn!("the unfinished update couldn't be marked: {}", e.kind());
     }
@@ -853,7 +853,7 @@ fn mark_unfinished(running: &Path) {
 pub fn clear_leftovers(folders: &Folders, target: &Path) -> bool {
     let Ok(lock) = open_lock(folders) else { return false };
     if lock.try_lock().is_err() {
-        log::info!("an update is being installed; what is beside MailCraft is left for now");
+        log::info!("an update is being installed; what is beside SigmaMail is left for now");
         return false;
     }
     let (Ok(marker), Ok(new), Ok(old)) = (beside(target, "unfinished"), beside(target, "new"), beside(target, "old")) else {
@@ -870,8 +870,8 @@ pub fn clear_leftovers(folders: &Folders, target: &Path) -> bool {
             continue;
         }
         match remove_stubborn(path) {
-            Ok(()) => log::info!("removed what an earlier update left beside MailCraft (.{what})"),
-            Err(e) => log::warn!("what an earlier update left beside MailCraft (.{what}) couldn't be removed: {}", e.kind()),
+            Ok(()) => log::info!("removed what an earlier update left beside SigmaMail (.{what})"),
+            Err(e) => log::warn!("what an earlier update left beside SigmaMail (.{what}) couldn't be removed: {}", e.kind()),
         }
     }
     let _ = lock.unlock();
@@ -926,7 +926,7 @@ pub fn on_exit(folders: &Folders, install: Install, what: OnExit, verified: Opti
     // Held from here until this program has gone: another start leaves what is beside the app
     // alone meanwhile ([`clear_leftovers`]), and a new version waits for it.
     if !hold_lock(folders) {
-        log::warn!("the update lock couldn't be taken; another start may tidy beside MailCraft meanwhile");
+        log::warn!("the update lock couldn't be taken; another start may tidy beside SigmaMail meanwhile");
     }
     match what {
         OnExit::Install { version, restart } => {
@@ -963,7 +963,7 @@ pub fn on_exit(folders: &Folders, install: Install, what: OnExit, verified: Opti
             let kept = read_kept(&previous).filter(|k| k.version == to).ok_or("the version to go back to isn't kept")?;
             if let Some(mailbox) = mailbox {
                 match mailcraft_engine::store_before::put_back(mailbox, running) {
-                    Ok(true) => log::info!("the mailbox file from before MailCraft {running} changed its format is put back"),
+                    Ok(true) => log::info!("the mailbox file from before SigmaMail {running} changed its format is put back"),
                     Ok(false) => {}
                     Err(e) => return Err(format!("the mailbox file from before couldn't be put back ({})", e.kind())),
                 }
@@ -1014,7 +1014,7 @@ fn install_appimage(folders: &Folders, image: &Path, new: &Path, sha256: [u8; 32
     let previous = folders.previous();
     let _ = remove_stubborn(&previous);
     fs::create_dir_all(&previous).map_err(|e| e.to_string())?;
-    let name = image.file_name().and_then(OsStr::to_str).filter(|n| plain_name(n)).unwrap_or("MailCraft.AppImage").to_string();
+    let name = image.file_name().and_then(OsStr::to_str).filter(|n| plain_name(n)).unwrap_or("SigmaMail.AppImage").to_string();
     let keep = previous.join(&name);
     let replaced = replace(image, new, Some(&keep), Some(sha256), &mut |_| true).map_err(|e| format!("the AppImage couldn't be replaced: {e}"))?;
     // Only a version that was kept is offered to go back to.
@@ -1062,7 +1062,7 @@ fn install_mac_app_with(
 }
 
 /// The app in the disk image attached at `mount` in place of `app`, with `run` running
-/// `codesign`. A signed MailCraft is replaced only by an app whose signature holds, checked
+/// `codesign`. A signed SigmaMail is replaced only by an app whose signature holds, checked
 /// before the swap and again in its place after it; one that doesn't hold there is swapped back.
 fn mac_swap(folders: &Folders, app: &Path, mount: &Path, running: &str, run: &mut dyn FnMut(&Run) -> Option<i32>) -> Result<(), String> {
     let new = app_in(mount).ok_or("the disk image has no app")?;
@@ -1076,7 +1076,7 @@ fn mac_swap(folders: &Folders, app: &Path, mount: &Path, running: &str, run: &mu
     let previous = folders.previous();
     let _ = remove_stubborn(&previous);
     fs::create_dir_all(&previous).map_err(|e| e.to_string())?;
-    let name = app.file_name().and_then(OsStr::to_str).filter(|n| plain_name(n)).unwrap_or("MailCraft.app").to_string();
+    let name = app.file_name().and_then(OsStr::to_str).filter(|n| plain_name(n)).unwrap_or("SigmaMail.app").to_string();
     let mut holds = |placed: &Path| !signed || run(&codesign_verify(placed)) == Some(0);
     let replaced = replace(app, &new, Some(&previous.join(&name)), None, &mut holds).map_err(|e| format!("the app couldn't be replaced: {e}"))?;
     // Only a version that was kept is offered to go back to.
@@ -1106,7 +1106,7 @@ fn windows_helper(folders: &Folders, job: &Job) -> Result<(), String> {
     let copy = dir.join("mailcraft-update.exe");
     fs::copy(&exe, &copy).map_err(|e| format!("the installer's helper couldn't be made: {}", e.kind()))?;
     if !hold_lock(folders) {
-        log::warn!("the installer may start before MailCraft has gone");
+        log::warn!("the installer may start before SigmaMail has gone");
     }
     Run { program: copy, args: job.args() }.spawn_detached().map_err(|e| format!("the installer couldn't be started: {}", e.kind()))
 }

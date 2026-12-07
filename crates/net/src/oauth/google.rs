@@ -6,7 +6,7 @@
 
 use super::*;
 
-const GOOGLE_DESKTOP_ID: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_ID") {
+const GOOGLE_DESKTOP_ID: &str = match option_env!("SIGMAMAIL_GOOGLE_CLIENT_ID") {
     Some(id) => id,
     None => "",
 };

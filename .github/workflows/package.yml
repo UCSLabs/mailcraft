@@ -6,10 +6,10 @@ name: Package
 # public repository, a fork included.
 #
 # File names follow the Craft apps' releases, which is what lets ArtCraft Launcher find them:
-#   mailcraft-<ver>-windows-{x64,x86,arm64}.msi, mailcraft-<ver>-windows-{x64,x86,arm64}-portable.zip
-#   mailcraft-<ver>-macos-universal.dmg, mailcraft-cli-<ver>-macos-universal.zip
-#   mailcraft-<ver>-linux-{x86_64,aarch64}.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak}
-#   mailcraft-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.zip
+#   sigmamail-<ver>-windows-{x64,x86,arm64}.msi, sigmamail-<ver>-windows-{x64,x86,arm64}-portable.zip
+#   sigmamail-<ver>-macos-universal.dmg, sigmamail-cli-<ver>-macos-universal.zip
+#   sigmamail-<ver>-linux-{x86_64,aarch64}.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak}
+#   sigmamail-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.zip
 #
 # Building and signing are separate jobs. A job that compiles (cargo, and every build script and
 # macro of every dependency) or runs what was compiled has no signing secret, no Azure sign-in, no
@@ -104,6 +104,9 @@ env:
   RUST_BACKTRACE: 1
   WIX_VERSION: "5.0.2"
   NFPM_VERSION: "2.47.0"
+  SIGMAMAIL_RELEASE_PUBLIC_KEY: ${{ vars.SIGMAMAIL_RELEASE_PUBLIC_KEY }}
+  SIGMAMAIL_RELEASE_SPARE_PUBLIC_KEY: ${{ vars.SIGMAMAIL_RELEASE_SPARE_PUBLIC_KEY }}
+  SIGMAMAIL_MS_CLIENT_ID: ${{ vars.SIGMAMAIL_MS_CLIENT_ID }}
 
 jobs:
   # Compiles the two Windows programs. No signing secret, no environment.
@@ -133,8 +136,8 @@ jobs:
       - name: Build
         shell: pwsh
         env:
-          MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
-          MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
+          SIGMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
+          SIGMAMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
         run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }} -BuildOnly
       - name: Hand the programs on by digest
         id: seal
@@ -287,8 +290,10 @@ jobs:
           $zip = (Get-Item dist/release/*-portable.zip).FullName
           $dir = Join-Path $env:RUNNER_TEMP 'portable'
           Expand-Archive -Path $zip -DestinationPath $dir -Force
-          $cli = (Get-ChildItem -Path $dir -Recurse -Filter mailcraft-cli.exe | Select-Object -First 1).FullName
-          if (-not $cli) { throw 'no mailcraft-cli.exe in the portable zip' }
+          $cli = (Get-ChildItem -Path $dir -Recurse -Filter sigmamail-cli.exe | Select-Object -First 1).FullName
+          if (-not $cli) { throw 'no sigmamail-cli.exe in the portable zip' }
+          $app = Join-Path (Split-Path $cli) 'sigmamail.exe'
+          if ((Get-Item $app).VersionInfo.ProductName -ne 'SigmaMail') { throw 'incorrect portable executable branding' }
           & $cli --version
           if ($LASTEXITCODE -ne 0) { throw "mailcraft-cli --version failed ($LASTEXITCODE)" }
       - name: Install, check and uninstall the MSI
@@ -298,16 +303,17 @@ jobs:
           $msi = (Get-Item dist/release/*.msi).FullName
           $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "$env:RUNNER_TEMP\install.log") -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "install failed ($($p.ExitCode))" }
-          $dir = Join-Path $env:ProgramFiles 'MailCraft'
-          foreach ($f in 'mailcraft.exe', 'mailcraft-cli.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" } }
-          & (Join-Path $dir 'mailcraft-cli.exe') --version
-          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'MailCraft' }
-          if (-not $entry) { throw 'no installed-programs entry named MailCraft' }
+          $dir = Join-Path $env:ProgramFiles 'SigmaMail'
+          foreach ($f in 'sigmamail.exe', 'sigmamail-cli.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" } }
+          & (Join-Path $dir 'sigmamail-cli.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'installed CLI failed' }
+          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'SigmaMail' }
+          if (-not $entry) { throw 'no installed-programs entry named SigmaMail' }
           $entry | Format-List DisplayName, DisplayVersion, Publisher, PSChildName
-          if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications').MailCraft) { throw 'MailCraft is not offered as a mail program' }
+          if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications').SigmaMail) { throw 'SigmaMail is not offered as a mail program' }
           $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry.PSChildName, '/qn', '/norestart') -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
-          if (Test-Path (Join-Path $dir 'mailcraft.exe')) { throw 'uninstall left mailcraft.exe behind' }
+          if (Test-Path (Join-Path $dir 'sigmamail.exe')) { throw 'uninstall left sigmamail.exe behind' }
 
   # Compiles the two macOS programs for both architectures. No signing secret, no environment.
   macos-build:
@@ -325,8 +331,8 @@ jobs:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - name: Build
         env:
-          MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
-          MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
+          SIGMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
+          SIGMAMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
         run: bash packaging/macos/package.sh --arch universal --build-only
       - name: Hand the programs on by digest
         id: seal
@@ -423,7 +429,7 @@ jobs:
           dmg=$(ls dist/release/*-macos-universal.dmg)
           mnt=$(mktemp -d)
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
-          app="$mnt/MailCraft.app"
+          app="$mnt/SigmaMail.app"
           # The app as somebody gets it: the signature holds for the copy in the image too. When
           # it doesn't, say what the image attached to which file.
           if ! codesign --verify --deep --strict --verbose=4 "$app"; then
@@ -434,15 +440,17 @@ jobs:
             hdiutil detach "$mnt" || true
             exit 1
           fi
-          plutil -p "$app/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleIconFile|CFBundleShortVersionString"
-          lipo -info "$app/Contents/MacOS/MailCraft"
-          "$app/Contents/MacOS/MailCraft" --version
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "io.github.openw4.sigmamail"
+          test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = "SigmaMail"
+          test -s "$app/Contents/Resources/SigmaMail.icns"
+          lipo -info "$app/Contents/MacOS/SigmaMail"
+          "$app/Contents/MacOS/SigmaMail" --version
           hdiutil detach "$mnt"
       - name: Run the CLI from its zip
         run: |
           dir=$(mktemp -d)
-          ditto -x -k dist/release/mailcraft-cli-*-macos-universal.zip "$dir"
-          cli=$(ls "$dir"/*/mailcraft-cli)
+          ditto -x -k dist/release/sigmamail-cli-*-macos-universal.zip "$dir"
+          cli=$(ls "$dir"/*/sigmamail-cli)
           codesign --verify --strict --verbose=2 "$cli"
           "$cli" --version
 
@@ -485,21 +493,22 @@ jobs:
           toolchain: 1.98.1
       - name: Build and package (AppImage, deb, rpm, tar.gz)
         env:
-          MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
-          MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
+          SIGMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
+          SIGMAMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
         run: bash packaging/linux/package.sh
       # The .deb for real: installed with its dependencies, the window started on a virtual
       # display, and removed again.
       - name: Install, start and remove the .deb
         run: |
-          dpkg-deb --info dist/release/*.deb
+          deb=$(ls dist/release/*.deb)
+          test "$(dpkg-deb --field "$deb" Package)" = sigmamail
           sudo apt-get install -y ./dist/release/*.deb
-          mailcraft-cli --version
-          desktop-file-validate /usr/share/applications/*mailcraft.desktop
-          MAILCRAFT_NO_PREFS=1 timeout 20 xvfb-run -a mailcraft --sample >"$RUNNER_TEMP/window.log" 2>&1 || code=$?
+          sigmamail-cli --version
+          desktop-file-validate /usr/share/applications/io.github.openw4.sigmamail.desktop
+          MAILCRAFT_NO_PREFS=1 timeout 20 xvfb-run -a sigmamail --sample >"$RUNNER_TEMP/window.log" 2>&1 || code=$?
           # Still running when the time was up (124) is what a window that started looks like.
           if [ "${code:-0}" != 124 ]; then cat "$RUNNER_TEMP/window.log"; echo "::error::the window did not stay up (exit ${code:-0})"; exit 1; fi
-          sudo apt-get remove -y mailcraft
+          sudo apt-get remove -y sigmamail
       - name: Hand the release files on by digest
         id: seal
         env:
@@ -545,7 +554,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
           DIST: ${{ github.workspace }}/dist/flatpak
         run: |
-          set -- dist/linux/mailcraft-*-linux-"$ARCH".tar.gz
+          set -- dist/linux/sigmamail-*-linux-"$ARCH".tar.gz
           if [ ! -f "$1" ]; then echo "::error::no tar.gz for $ARCH in dist/linux"; exit 1; fi
           bash packaging/linux/flatpak-bundle.sh "$1"
       - name: Hand the bundle on by digest
@@ -578,12 +587,12 @@ jobs:
         # no FreeBSD tarball, and this step shows as failed.
         continue-on-error: true
         env:
-          MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
-          MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
+          SIGMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
+          SIGMAMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           release: "15.1"
-          envs: "MAILCRAFT_GOOGLE_CLIENT_ID MAILCRAFT_GOOGLE_CLIENT_SECRET"
+          envs: "SIGMAMAIL_GOOGLE_CLIENT_ID SIGMAMAIL_GOOGLE_CLIENT_SECRET"
           usesh: true
           cpu: 4
           mem: 12288

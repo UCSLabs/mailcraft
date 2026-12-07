@@ -16,12 +16,12 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon("../../assets/app-icon/mailcraft.ico")
-        .set("ProductName", "MailCraft")
-        .set("FileDescription", "MailCraft mail and calendar")
-        .set("CompanyName", "MailCraft contributors")
+        .set("ProductName", "SigmaMail")
+        .set("FileDescription", "SigmaMail mail and calendar")
+        .set("CompanyName", "OpenW4")
         .set("LegalCopyright", "Copyright (c) the MailCraft authors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "mailcraft.exe")
-        .set("InternalName", "mailcraft");
+        .set("OriginalFilename", "sigmamail.exe")
+        .set("InternalName", "sigmamail");
     if let Err(e) = res.compile() {
         if std::env::var_os("MAILCRAFT_REQUIRE_WINRES").is_some() {
             eprintln!("embedding Windows resources failed: {e}");

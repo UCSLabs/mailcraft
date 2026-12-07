@@ -12,7 +12,7 @@ set -euo pipefail
 # shellcheck source=../env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 LINUX="$ROOT/packaging/linux"
-APP_ID=io.github.billsecond.mailcraft
+APP_ID=io.github.openw4.sigmamail
 
 SKIP_BUILD=0
 while [[ $# -gt 0 ]]; do

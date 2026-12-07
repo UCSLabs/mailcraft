@@ -152,7 +152,7 @@ fn a_large_custom_dictionary_is_deduped_quickly() {
 
 #[test]
 fn custom_words_live_in_the_settings_remove_mailcraft_data_deletes() {
-    // File › Info › Remove MailCraft's data deletes the settings folder, and with it `ui.json`
+    // File › Info › Remove SigmaMail's data deletes the settings folder, and with it `ui.json`
     // (the desktop host; the wipe tests assert the file is gone). The browser keeps the same
     // `UiState` under its own key. The custom dictionary is that state, so it goes with it.
     // Ignore All is this run only and is not in the file.

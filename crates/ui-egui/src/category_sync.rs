@@ -458,11 +458,11 @@ impl MailApp {
         let (said, allow) = match self.category_sync.perm.get(&owner) {
             // No job has said yet in this session (the host has none in the browser).
             None if self.services.graph_categories.is_some() && !self.offline() => {
-                (line(tl!("Categories from {address}'s server. Checking whether MailCraft may change them…")), false)
+                (line(tl!("Categories from {address}'s server. Checking whether SigmaMail may change them…")), false)
             }
             // Offline: nothing is known yet, as File › Info says.
             None if host => {
-                (line(tl!("Categories from {address}'s server. Read-only here until MailCraft can check whether it may change them")), false)
+                (line(tl!("Categories from {address}'s server. Read-only here until SigmaMail can check whether it may change them")), false)
             }
             Some(Permission::Asking) => (line(tl!("Categories from {address}'s server. Asking for your permission to change them…")), false),
             Some(Permission::Refused(why)) => (
@@ -491,17 +491,17 @@ impl MailApp {
         Some(match self.category_sync.perm.get(&account) {
             Some(Permission::Given) => (tl!("Categories: kept in step with Outlook").to_string(), false, Perm::Fine),
             Some(Permission::Needed | Permission::Declined | Permission::Denied) => {
-                (tl!("Categories: read-only here (MailCraft may not change them)").to_string(), true, Perm::Waits)
+                (tl!("Categories: read-only here (SigmaMail may not change them)").to_string(), true, Perm::Waits)
             }
             Some(Permission::Asking) => (tl!("Categories: asking for your permission…").to_string(), false, Perm::Asking),
             Some(Permission::Refused(why)) => {
                 (crate::i18n::fmt(tl!("Categories: read-only here ({why})"), &[("why", shown(why).as_str())]), true, Perm::Waits)
             }
             Some(Permission::SignInOver(_)) => (tl!("Categories: Microsoft no longer takes the sign-in").to_string(), true, Perm::Waits),
-            // (Offline, or before the first look: a list MailCraft may not change yet is read-only
+            // (Offline, or before the first look: a list SigmaMail may not change yet is read-only
             // until it is known.)
             None if self.session.mailbox.categories_read_only(account).is_some() => {
-                (tl!("Categories: read-only here until MailCraft can check whether it may change them").to_string(), false, Perm::Waits)
+                (tl!("Categories: read-only here until SigmaMail can check whether it may change them").to_string(), false, Perm::Waits)
             }
             None => (tl!("Categories: checking…").to_string(), false, Perm::Fine),
         })

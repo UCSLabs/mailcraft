@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! MailCraft names its own features in plain, generic words (#521). Another company's product
+//! SigmaMail names its own features in plain, generic words (#521). Another company's product
 //! name, or a name it coined for one of its features, appears in the interface only to say that
-//! MailCraft connects to that product. Two walks check it: every catalog, ribbon and command
+//! SigmaMail connects to that product. Two walks check it: every catalog, ribbon and command
 //! label, where the exceptions are whole labels ([`ALLOWED`]), and every text the window shows
 //! through `tl!`, as `cargo xtask i18n` gathered it into `messages.pot` (CI fails when that is
 //! stale), where the exceptions are phrases ([`ALLOWED_PHRASES`]): account setup and help text
@@ -17,8 +17,8 @@ use crate::{MailApp, Services, ribbon};
 const NOW: i64 = 1_791_993_600;
 
 /// Names that are not ours to give a feature of our own. Matched case-insensitively. It holds
-/// the names of products MailCraft could be mistaken for, or whose features it has, and names
-/// another company coined for a feature. The brands of services MailCraft connects to, such as
+/// the names of products SigmaMail could be mistaken for, or whose features it has, and names
+/// another company coined for a feature. The brands of services SigmaMail connects to, such as
 /// a Teams meeting or Microsoft To Do, are left out: naming them is how the owner knows what
 /// a meeting link or a task list is kept in step with.
 const FORBIDDEN: &[&str] = &[
@@ -36,7 +36,7 @@ const FORBIDDEN: &[&str] = &[
     "SharePoint",
 ];
 
-/// Labels that may contain one of those names, each with why: they say what MailCraft connects
+/// Labels that may contain one of those names, each with why: they say what SigmaMail connects
 /// to, or the word is not a product's name there. The label must match exactly.
 const ALLOWED: &[(&str, &str)] = &[
     ("Favorites from Outlook", "reads the Favorites the owner keeps in Outlook on the web, through Microsoft Graph"),

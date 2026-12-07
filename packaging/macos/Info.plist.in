@@ -7,13 +7,13 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>MailCraft</string>
+  <string>SigmaMail</string>
   <key>CFBundleName</key>
-  <string>MailCraft</string>
+  <string>SigmaMail</string>
   <key>CFBundleExecutable</key>
-  <string>MailCraft</string>
+  <string>SigmaMail</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.billsecond.mailcraft</string>
+  <string>io.github.openw4.sigmamail</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>
@@ -24,12 +24,12 @@
   <string>@SHORT_VERSION@</string>
   <key>CFBundleVersion</key>
   <string>@SHORT_VERSION@</string>
-  <key>MailCraftVersion</key>
+  <key>SigmaMailVersion</key>
   <string>@VERSION@</string>
-  <key>MailCraftBuildCommit</key>
+  <key>SigmaMailBuildCommit</key>
   <string>@BUILD_SHA@</string>
   <key>CFBundleIconFile</key>
-  <string>MailCraft</string>
+  <string>SigmaMail</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
   <!-- Must match MACOSX_DEPLOYMENT_TARGET in package.sh. Big Sur is the first release on
@@ -43,10 +43,10 @@
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © the MailCraft authors. MIT OR Apache-2.0.</string>
+  <string>Copyright © the MailCraft authors and SigmaMail contributors. MIT OR Apache-2.0.</string>
 
-  <!-- Files MailCraft opens: messages, calendars, contact cards (the system's own type
-       declarations). LSHandlerRank Alternate: MailCraft is offered in Open With and in the
+  <!-- Files SigmaMail opens: messages, calendars, contact cards (the system's own type
+       declarations). LSHandlerRank Alternate: SigmaMail is offered in Open With and in the
        system's choice of program, and never becomes what opens them unless the owner chooses it.
        A second start is the Finder's open-documents event to the running app (apple_events.rs).
        No CFBundleURLTypes for mailto: yet: a link arrives as a GetURL Apple event, which the app

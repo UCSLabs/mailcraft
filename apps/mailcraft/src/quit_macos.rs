@@ -4,7 +4,7 @@
 //! Written from the public documentation of `NSApplication`, Grand Central Dispatch and `muda`,
 //! through the generated bindings' safe calls only.
 //!
-//! eframe closing the window can crash AppKit (its Touch Bar), so a close MailCraft allows goes
+//! eframe closing the window can crash AppKit (its Touch Bar), so a close SigmaMail allows goes
 //! through `-[NSApplication terminate:]`, scheduled on the main queue: `terminate:` runs the
 //! application's shutdown, which ends the event loop, and `eframe::App::on_exit` saves.
 

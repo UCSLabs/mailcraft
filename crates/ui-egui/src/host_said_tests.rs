@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What the host says went wrong with a mail server is shown in the interface's language where
-//! the words are MailCraft's, and as the server said it where they are the server's (#872). The
+//! the words are SigmaMail's, and as the server said it where they are the server's (#872). The
 //! errors here are the host's own: a real check and a real Send/Receive (`mailcraft-net`)
 //! against a small IMAP server on this machine.
 

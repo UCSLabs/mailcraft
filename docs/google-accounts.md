@@ -308,8 +308,8 @@ account, or Workspace domain-wide delegation. No fixed public callback server is
 
 | Value | Purpose and destination |
 |---|---|
-| Google Desktop client ID | Identifies the application. Supply it at build time or in `MAILCRAFT_GOOGLE_CLIENT_ID`. **File → Options → Accounts → Google Desktop application ID** can override the public ID, but must match the registration paired with the host's configured secret. |
-| Matching Google Desktop client secret | Supply the same Desktop registration's value at build time or in `MAILCRAFT_GOOGLE_CLIENT_SECRET`. There is no client-secret field in File → Options. It is not an account password. |
+| Google Desktop client ID | Identifies the application. Supply it at build time or in `SIGMAMAIL_GOOGLE_CLIENT_ID`. **File → Options → Accounts → Google Desktop application ID** can override the public ID, but must match the registration paired with the host's configured secret. |
+| Matching Google Desktop client secret | Supply the same Desktop registration's value at build time or in `SIGMAMAIL_GOOGLE_CLIENT_SECRET`. There is no client-secret field in File → Options. It is not an account password. |
 | Google account password | Enter only on Google's browser sign-in page. |
 | Google app password | Enter only after choosing the explicit app-password account route. It is not an OAuth registration value. |
 
@@ -332,8 +332,8 @@ Both registration values can be supplied when building or launching the desktop 
 
 | Setting | Source |
 |---|---|
-| `MAILCRAFT_GOOGLE_CLIENT_ID` | Build-time default or process-environment override for the Desktop client ID. |
-| `MAILCRAFT_GOOGLE_CLIENT_SECRET` | Build-time default or process-environment override for its matching registration value. |
+| `SIGMAMAIL_GOOGLE_CLIENT_ID` | Build-time default or process-environment override for the Desktop client ID. |
+| `SIGMAMAIL_GOOGLE_CLIENT_SECRET` | Build-time default or process-environment override for its matching registration value. |
 | Google Desktop application ID in File → Options | A nonempty local override of the public client ID; it cannot supply or change the host's registration secret. |
 
 The host takes a present process-environment value before its compiled default. Unset an

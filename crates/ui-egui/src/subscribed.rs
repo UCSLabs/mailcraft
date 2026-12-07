@@ -6,7 +6,7 @@
 //! The engine makes the calendar and takes in what a look at the web brought; this is the part in
 //! between that has the address. The address of a subscribed calendar may hold a secret (the
 //! private addresses calendar services hand out have a token in the path), so it is kept as a
-//! password is: in the system's credential store when the owner lets MailCraft remember sign-ins
+//! password is: in the system's credential store when the owner lets SigmaMail remember sign-ins
 //! (`MailApp::secret_cache` has what the background read of the store found), and in memory for
 //! the session otherwise. With neither, the calendar stays listed, with what it held, and File ›
 //! Info asks for its address again. It is never in the mailbox file, `ui.json`, a log line or a
@@ -78,7 +78,7 @@ impl Subscribed {
         self.next_ask = 0.0;
     }
 
-    /// Let go of every address held in memory (Remove MailCraft's Data).
+    /// Let go of every address held in memory (Remove SigmaMail's Data).
     pub(crate) fn forget_addresses(&mut self) {
         self.addresses.clear();
         self.again = None;

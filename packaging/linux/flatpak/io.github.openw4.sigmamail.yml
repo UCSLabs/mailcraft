@@ -1,22 +1,22 @@
-# Flatpak manifest for MailCraft, ready for a Flathub submission.
+# Flatpak manifest for SigmaMail, ready for a Flathub submission.
 #
 # Flatpak builds run offline, so the crate sources must be vendored first. From the repo root:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
 #   python3 flatpak-cargo-generator.py Cargo.lock -o packaging/linux/flatpak/cargo-sources.json
-#   flatpak-builder --user --install --force-clean build-flatpak packaging/linux/flatpak/io.github.billsecond.mailcraft.yml
-#   flatpak run io.github.billsecond.mailcraft
+#   flatpak-builder --user --install --force-clean build-flatpak packaging/linux/flatpak/io.github.openw4.sigmamail.yml
+#   flatpak run io.github.openw4.sigmamail
 #
 # For Flathub, replace the `dir` source with a `git` source pinned to a release tag and commit.
-# The release's .flatpak bundles come from io.github.billsecond.mailcraft.bundle.yml instead (see there);
+# The release's .flatpak bundles come from io.github.openw4.sigmamail.bundle.yml instead (see there);
 # keep runtime, runtime-version, sdk and finish-args identical in both (packaging-lint checks this).
-id: io.github.billsecond.mailcraft
+id: io.github.openw4.sigmamail
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-command: mailcraft
+command: sigmamail
 finish-args:
   # Display: Wayland first; X11 only when no Wayland compositor is running.
   - --socket=wayland
@@ -41,7 +41,7 @@ finish-args:
   # Optional import and mail credentials for accounts explicitly linked to GNOME.
   - --talk-name=org.gnome.OnlineAccounts
   # Deliberately not granted: network (the optional --control server listens on 127.0.0.1 in
-  # the sandbox; `flatpak override --user --share=network io.github.billsecond.mailcraft` exposes it to
+  # the sandbox; `flatpak override --user --share=network io.github.openw4.sigmamail` exposes it to
   # host agents) and home/host filesystem access.
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
@@ -54,18 +54,18 @@ modules:
         CARGO_NET_OFFLINE: 'true'
     build-commands:
       - cargo --offline build --release --locked -p mailcraft -p mailcraft-cli
-      - install -Dm755 target/release/mailcraft /app/bin/mailcraft
-      - install -Dm755 target/release/mailcraft-cli /app/bin/mailcraft-cli
-      - install -Dm644 packaging/linux/io.github.billsecond.mailcraft.desktop /app/share/applications/io.github.billsecond.mailcraft.desktop
-      - install -Dm644 packaging/linux/io.github.billsecond.mailcraft.mime.xml /app/share/mime/packages/io.github.billsecond.mailcraft.xml
+      - install -Dm755 target/release/mailcraft /app/bin/sigmamail
+      - install -Dm755 target/release/mailcraft-cli /app/bin/sigmamail-cli
+      - install -Dm644 packaging/linux/io.github.openw4.sigmamail.desktop /app/share/applications/io.github.openw4.sigmamail.desktop
+      - install -Dm644 packaging/linux/io.github.openw4.sigmamail.mime.xml /app/share/mime/packages/io.github.openw4.sigmamail.xml
       - mkdir -p /app/share/icons && cp -R assets/app-icon/hicolor /app/share/icons/
-      - install -Dm644 NOTICE /app/share/doc/mailcraft/NOTICE
-      - install -Dm644 assets/dictionaries/en_US/README_en_US.txt /app/share/doc/mailcraft/LICENSE-en_US-dictionary.txt
+      - install -Dm644 NOTICE /app/share/doc/sigmamail/NOTICE
+      - install -Dm644 assets/dictionaries/en_US/README_en_US.txt /app/share/doc/sigmamail/LICENSE-en_US-dictionary.txt
       - >-
         version=$(awk '/^\[/{p=($0=="[workspace.package]");next} p&&$1=="version"{gsub(/[" ]/,"",$3);print $3;exit}' Cargo.toml);
         install -d /app/share/metainfo;
         sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(date -u +%Y-%m-%d)/"
-        packaging/linux/io.github.billsecond.mailcraft.metainfo.xml.in > /app/share/metainfo/io.github.billsecond.mailcraft.metainfo.xml
+        packaging/linux/io.github.openw4.sigmamail.metainfo.xml.in > /app/share/metainfo/io.github.openw4.sigmamail.metainfo.xml
     sources:
       - type: dir
         path: ../../..

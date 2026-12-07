@@ -113,7 +113,7 @@ const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
 const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
-const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
+const GOOGLE_DESKTOP_SECRET: &str = match option_env!("SIGMAMAIL_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
     None => "",
 };

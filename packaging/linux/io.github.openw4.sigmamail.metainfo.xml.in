@@ -2,26 +2,26 @@
 <!-- AppStream metadata (software centres, Flathub). Template: package.sh and the Flatpak
      manifest substitute @VERSION@ and @DATE@ from Cargo.toml and the build date. -->
 <component type="desktop-application">
-  <id>io.github.billsecond.mailcraft</id>
+  <id>io.github.openw4.sigmamail</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
-  <name>MailCraft</name>
+  <name>SigmaMail</name>
   <summary>Read and write mail, keep a calendar, contacts and tasks</summary>
   <developer id="io.github.billsecond">
-    <name>MailCraft contributors</name>
+    <name>OpenW4</name>
   </developer>
   <description>
     <p>
-      MailCraft is a fast, open-source mail program with a familiar ribbon: mail with folders, rules, flags and categories, a calendar with recurring events, contacts and tasks. It talks to IMAP and SMTP servers, reads and writes .eml, .mbox, .ics and .vcf files, and can be driven by AI agents over MCP.
+      SigmaMail is a fast, open-source mail program with a familiar ribbon: mail with folders, rules, flags and categories, a calendar with recurring events, contacts and tasks. It talks to IMAP and SMTP servers, reads and writes .eml, .mbox, .ics and .vcf files, and can be driven by AI agents over MCP.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.billsecond.mailcraft.desktop</launchable>
-  <icon type="stock">io.github.billsecond.mailcraft</icon>
+  <launchable type="desktop-id">io.github.openw4.sigmamail.desktop</launchable>
+  <icon type="stock">io.github.openw4.sigmamail</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
-  <url type="homepage">https://github.com/UCSLabs/mailcraft</url>
-  <url type="bugtracker">https://github.com/UCSLabs/mailcraft/issues</url>
-  <url type="help">https://github.com/UCSLabs/mailcraft</url>
-  <url type="contact">https://github.com/UCSLabs/mailcraft/issues</url>
+  <url type="homepage">https://github.com/OpenW4/SigmaMail</url>
+  <url type="bugtracker">https://github.com/OpenW4/SigmaMail/issues</url>
+  <url type="help">https://github.com/OpenW4/SigmaMail</url>
+  <url type="contact">https://github.com/OpenW4/SigmaMail/issues</url>
   <categories>
     <category>Office</category>
     <category>WordProcessor</category>
@@ -35,7 +35,7 @@
   <screenshots>
     <screenshot type="default">
       <caption>The Open Studio Handbook sample with the Navigation pane</caption>
-      <image>https://raw.githubusercontent.com/billsecond/mailcraft/main/docs/images/mail-dark.png</image>
+      <image>https://raw.githubusercontent.com/OpenW4/SigmaMail/main/docs/images/mail-dark.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -51,7 +51,7 @@
     <control>tablet</control>
   </supports>
   <provides>
-    <binary>mailcraft</binary>
+    <binary>sigmamail</binary>
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>

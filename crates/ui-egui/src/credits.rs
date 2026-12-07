@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! About ▸ Contributors: everyone who contributed to MailCraft, by GitHub username always, and by
+//! About ▸ Contributors: everyone who contributed to SigmaMail, by GitHub username always, and by
 //! a display or real name only when they chose one for themselves (`docs/contributors.md`). The tables are baked into the binary by `build.rs`
 //! from `contributors/`; nothing is read at run time.
 //!
@@ -323,7 +323,7 @@ pub fn contributors_ui(ui: &mut egui::Ui, t: &Tokens) {
 /// built in (the earliest tester first). Nothing to sort and no numbers.
 pub fn testers_ui(ui: &mut egui::Ui, t: &Tokens) {
     ui.label(
-        RichText::new(tl!("MailCraft is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you.")).color(t.text),
+        RichText::new(tl!("SigmaMail is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you.")).color(t.text),
     );
     ui.separator();
     egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(340.0).show(ui, |ui| {

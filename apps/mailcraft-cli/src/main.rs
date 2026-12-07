@@ -48,7 +48,7 @@ USAGE:
                                                 Send/Receive with the account's mail server; the
                                                 password is read from MAILCRAFT_PASSWORD. An account
                                                 that signs in on its provider's page prints the
-                                                page to open (application id: MAILCRAFT_MS_CLIENT_ID),
+                                                page to open (application id: SIGMAMAIL_MS_CLIENT_ID),
                                                 or takes a token from MAILCRAFT_ACCESS_TOKEN
   mailcraft-cli detect <address> [--offline]    the mail servers and sign-in an address usually
                                                 takes; for a domain it doesn't know it asks the
@@ -275,8 +275,8 @@ fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Resu
             let hint = s.mailbox.account(signer).map(|a| a.email.clone()).unwrap_or_default();
             let mut oauth = s.mailbox.account(signer).and_then(|a| a.oauth.clone()).unwrap_or_default();
             if oauth.client_id.is_empty() {
-                let built_in = option_env!("MAILCRAFT_MS_CLIENT_ID").unwrap_or_default().to_string();
-                oauth.client_id = std::env::var("MAILCRAFT_MS_CLIENT_ID").unwrap_or(built_in);
+                let built_in = option_env!("SIGMAMAIL_MS_CLIENT_ID").unwrap_or_default().to_string();
+                oauth.client_id = std::env::var("SIGMAMAIL_MS_CLIENT_ID").unwrap_or(built_in);
             }
             let open = |url: &str| eprintln!("sync: open this page in a browser to sign in:\n{url}");
             let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -649,10 +649,10 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                 // Never give a Google sign-in the Microsoft app registration.
                                 let (variable, built_in) = match oauth.provider {
                                     mailcraft_model::OAuthProvider::Microsoft => {
-                                        ("MAILCRAFT_MS_CLIENT_ID", option_env!("MAILCRAFT_MS_CLIENT_ID").unwrap_or_default())
+                                        ("SIGMAMAIL_MS_CLIENT_ID", option_env!("SIGMAMAIL_MS_CLIENT_ID").unwrap_or_default())
                                     }
                                     mailcraft_model::OAuthProvider::Google => {
-                                        ("MAILCRAFT_GOOGLE_CLIENT_ID", option_env!("MAILCRAFT_GOOGLE_CLIENT_ID").unwrap_or_default())
+                                        ("SIGMAMAIL_GOOGLE_CLIENT_ID", option_env!("SIGMAMAIL_GOOGLE_CLIENT_ID").unwrap_or_default())
                                     }
                                 };
                                 oauth.client_id = std::env::var(variable).unwrap_or_else(|_| built_in.to_string());
@@ -669,8 +669,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                     mailcraft_net::oauth::sign_in(&oauth, &request.account.email, &open, &cancel)
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
-                                    let default = option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_default();
-                                    let secret = std::env::var("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_else(|_| default.to_string());
+                                    let default = option_env!("SIGMAMAIL_GOOGLE_CLIENT_SECRET").unwrap_or_default();
+                                    let secret = std::env::var("SIGMAMAIL_GOOGLE_CLIENT_SECRET").unwrap_or_else(|_| default.to_string());
                                     mailcraft_net::oauth::sign_in_google_at(
                                         &mailcraft_net::oauth::Endpoints::of(&oauth),
                                         &oauth,
@@ -790,7 +790,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
             mailcraft_mcp::Server::with_policy(backend, policy).serve(std::io::stdin().lock(), std::io::stdout().lock())?;
             Ok(())
         }
-        "--version" | "-V" => write_stdout(|o| writeln!(o, "mailcraft-cli {}", env!("CARGO_PKG_VERSION"))),
+        "--version" | "-V" => write_stdout(|o| writeln!(o, "sigmamail-cli {}", env!("CARGO_PKG_VERSION"))),
         "" | "-h" | "--help" | "help" => write_stdout(|o| write!(o, "{USAGE}")),
         other => Err(Failure::Error(format!("unknown command `{other}`\n\n{USAGE}"))),
     }

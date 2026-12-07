@@ -1,0 +1,170 @@
+name: SigmaMail package acceptance
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  WIX_VERSION: "5.0.2"
+  NFPM_VERSION: "2.47.0"
+
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - run: cargo test --locked -p mailcraft-control-key
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - name: Install WiX and its dialog and shell extensions
+        shell: pwsh
+        run: |
+          $pins = @{
+            'wix'                    = 'f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173'
+            'wixtoolset.ui.wixext'   = '5ef2c707614b9f70b6bbadd2d4abcb4124efee215e9b16bfbc80113079a604c7'
+            'wixtoolset.util.wixext' = 'dda1cc1b4d3b2305b1246f167c6af6fcded5000be84b3bbff3dda4f442bf4740'
+          }
+          if ($env:WIX_VERSION -ne '5.0.2') { throw "the pinned hashes are for WiX 5.0.2, not $env:WIX_VERSION" }
+          $dir = Join-Path $env:RUNNER_TEMP 'wix-nupkg'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          foreach ($id in $pins.Keys) {
+            $file = Join-Path $dir "$id.$env:WIX_VERSION.nupkg"
+            Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$id/$env:WIX_VERSION/$id.$env:WIX_VERSION.nupkg" -OutFile $file
+            $got = (Get-FileHash -Algorithm SHA256 -Path $file).Hash.ToLowerInvariant()
+            if ($got -ne $pins[$id]) { throw "$id $env:WIX_VERSION does not match its pinned sha256 (got $got)" }
+          }
+          dotnet tool install --global wix --version $env:WIX_VERSION --add-source $dir
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install wix failed' }
+          wix extension add -g "WixToolset.UI.wixext/$env:WIX_VERSION" "WixToolset.Util.wixext/$env:WIX_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'wix extension add failed' }
+      - name: Build MSI and portable ZIP
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Arch x64
+      - name: Run the portable CLI
+        shell: pwsh
+        run: |
+          $zip = (Get-Item dist/release/*-portable.zip).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'portable'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $cli = (Get-ChildItem -Path $dir -Recurse -Filter sigmamail-cli.exe | Select-Object -First 1).FullName
+          if (-not $cli) { throw 'no sigmamail-cli.exe in the portable zip' }
+          $app = Join-Path (Split-Path $cli) 'sigmamail.exe'
+          if ((Get-Item $app).VersionInfo.ProductName -ne 'SigmaMail') { throw 'incorrect portable executable branding' }
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { throw "mailcraft-cli --version failed ($LASTEXITCODE)" }
+      - name: Install, check and uninstall the MSI
+        shell: pwsh
+        run: |
+          $msi = (Get-Item dist/release/*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "$env:RUNNER_TEMP\install.log") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "install failed ($($p.ExitCode))" }
+          $dir = Join-Path $env:ProgramFiles 'SigmaMail'
+          foreach ($f in 'sigmamail.exe', 'sigmamail-cli.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" } }
+          & (Join-Path $dir 'sigmamail-cli.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'installed CLI failed' }
+          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'SigmaMail' }
+          if (-not $entry) { throw 'no installed-programs entry named SigmaMail' }
+          $entry | Format-List DisplayName, DisplayVersion, Publisher, PSChildName
+          if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications').SigmaMail) { throw 'SigmaMail is not offered as a mail program' }
+          $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry.PSChildName, '/qn', '/norestart') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
+          if (Test-Path (Join-Path $dir 'sigmamail.exe')) { throw 'uninstall left sigmamail.exe behind' }
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install system libraries and packaging tools
+        env:
+          DEB_ARCH: amd64
+        run: |
+          .github/scripts/apt-mirrors.sh
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev \
+            desktop-file-utils appstream zsync file xvfb libxkbcommon-x11-0 libegl1 mesa-vulkan-drivers
+          curl --proto =https --proto-redir =https --tlsv1.2 -fsSL -o "$RUNNER_TEMP/nfpm.deb" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_${DEB_ARCH}.deb"
+          case "${NFPM_VERSION}:${DEB_ARCH}" in
+            2.47.0:amd64) expected=3f1cf344bd0b57373ca55636a78c08b0491f7293d609a456a9ac3b0b150fda97 ;;
+            2.47.0:arm64) expected=27419eb382695a7942be8ad52259f3ec1854fad001b3ae4baed34ce39a223b97 ;;
+            *) echo "::error::no checksum for nfpm ${NFPM_VERSION} ${DEB_ARCH}"; exit 1 ;;
+          esac
+          echo "$expected  $RUNNER_TEMP/nfpm.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/nfpm.deb"
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - name: Build Linux packages
+        run: bash packaging/linux/package.sh --formats "deb rpm tar"
+      - name: Install, start and remove the .deb
+        run: |
+          deb=$(ls dist/release/*.deb)
+          test "$(dpkg-deb --field "$deb" Package)" = sigmamail
+          sudo apt-get install -y ./dist/release/*.deb
+          sigmamail-cli --version
+          desktop-file-validate /usr/share/applications/io.github.openw4.sigmamail.desktop
+          MAILCRAFT_NO_PREFS=1 timeout 20 xvfb-run -a sigmamail --sample >"$RUNNER_TEMP/window.log" 2>&1 || code=$?
+          # Still running when the time was up (124) is what a window that started looks like.
+          if [ "${code:-0}" != 124 ]; then cat "$RUNNER_TEMP/window.log"; echo "::error::the window did not stay up (exit ${code:-0})"; exit 1; fi
+          sudo apt-get remove -y sigmamail
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Build universal macOS packages
+        run: bash packaging/macos/package.sh --arch universal
+      - name: Check the .dmg
+        run: |
+          dmg=$(ls dist/release/*-macos-universal.dmg)
+          mnt=$(mktemp -d)
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
+          app="$mnt/SigmaMail.app"
+          # The app as somebody gets it: the signature holds for the copy in the image too. When
+          # it doesn't, say what the image attached to which file.
+          if ! codesign --verify --deep --strict --verbose=4 "$app"; then
+            echo "::group::What is attached to the files in the image"
+            xattr -lr "$app" || true
+            ls -laO@ "$mnt" "$app" "$app/Contents" "$app/Contents/MacOS" "$app/Contents/Resources" || true
+            echo "::endgroup::"
+            hdiutil detach "$mnt" || true
+            exit 1
+          fi
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "io.github.openw4.sigmamail"
+          test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = "SigmaMail"
+          test -s "$app/Contents/Resources/SigmaMail.icns"
+          lipo -info "$app/Contents/MacOS/SigmaMail"
+          "$app/Contents/MacOS/SigmaMail" --version
+          hdiutil detach "$mnt"
+      - name: Run the CLI from its zip
+        run: |
+          dir=$(mktemp -d)
+          ditto -x -k dist/release/sigmamail-cli-*-macos-universal.zip "$dir"
+          cli=$(ls "$dir"/*/sigmamail-cli)
+          codesign --verify --strict --verbose=2 "$cli"
+          "$cli" --version
