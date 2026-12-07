@@ -753,7 +753,7 @@ fn the_same_picture_in_two_signatures_described_otherwise_comes_into_the_message
 }
 
 #[test]
-fn pictures_copied_in_the_message_past_the_room_the_open_signature_has_are_refused_and_change_nothing() {
+fn pictures_copied_in_the_message_past_the_room_the_open_signature_has_come_as_far_as_it_holds_and_the_rest_are_said() {
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
     run(&mut s, "compose.formatHtml", json!({}));
@@ -771,13 +771,15 @@ fn pictures_copied_in_the_message_past_the_room_the_open_signature_has_are_refus
         let data = mailcraft_charset::base64::STANDARD.encode([b"\x89PNG\r\n\x1a\nIHDR....logo".as_slice(), &[n]].concat());
         run(&mut s, "signature.picture.add", json!({"data": data, "file": "logo.png"}));
     }
-    let before = s.signature_edit.as_ref().unwrap().clone();
-    let end = before.body.text().len();
+    let end = s.signature_edit.as_ref().unwrap().body.text().len();
     run(&mut s, "compose.select", json!({"from": end}));
-    let out = s.run("edit.paste", &json!({"html": copied["html"], "text": copied["text"]}));
-    assert!(out.as_ref().is_err_and(|e| e.to_string().contains("at most")), "{out:?}");
+    // They are copies, still in the message: as pictures written into the HTML, one that doesn't
+    // fit is left out, and that is said, rather than the paste refused.
+    let out = run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
     let e = s.signature_edit.as_ref().unwrap();
-    assert_eq!((e.body.text(), e.signature.pictures().len()), (before.body.text(), before.signature.pictures().len()));
+    assert_eq!((e.body.text().pictures().len(), e.signature.pictures().len()), (most, most));
+    assert_eq!(s.compose.as_ref().unwrap().body.text().pictures().len(), 2);
 }
 
 #[test]

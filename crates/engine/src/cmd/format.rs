@@ -91,7 +91,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
             .pure()
-            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something; otherwise HTML is the text a copy of it gives: lists with their markers, links with their address, each picture named by cid: as its description. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. A cid: picture comes only when it is one edit.copy named of the message's own pictures (in a signature, the open signature's) that it holds now, the same bytes, as wide and described as it has it; one edit.copy named of another message being written (into the open signature, of the current one too) or of a stored signature, the same bytes, comes as a new picture of the message or the open signature, as wide and described as the HTML has it, within its caps; a paste that would show one in the message's signature (which goes out with its own pictures only), or have the text show pictures more than 30 times (a signature's, 10), each time counted, is refused; any other picture is left out, which a signature's answer says in `note` when the reading pane shows it (and then `text` doesn't come in its place). A picture written into the HTML as a data: address (a copy in the reading pane writes them so) is kept as a new picture of the message or the open signature, within its caps; such HTML resolves no cid: of its own. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
+            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something; otherwise HTML is the text a copy of it gives: lists with their markers, links with their address, each picture named by cid: as its description. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. A cid: picture comes only when it is one edit.copy named of the message's own pictures (in a signature, the open signature's) that it holds now, the same bytes, as wide and described as it has it; one edit.copy named of another message being written (into the open signature, of the current one too) or of a stored signature, the same bytes, comes as a new picture of the message or the open signature, as wide and described as the HTML has it, as a picture written into the HTML does (below); a paste that would show one in the message's signature (which goes out with its own pictures only), or have the text show pictures more than 30 times (a signature's, 10), each time counted, is refused; any other picture is left out, which a signature's answer says in `note` when the reading pane shows it (and then `text` doesn't come in its place). A picture written into the HTML as a data: address (a copy in the reading pane writes them so) is kept as a new picture of the message or the open signature, within its caps (one that doesn't fit is left out, as a copy, never a reason to refuse the paste); such HTML resolves no cid: of its own. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
         CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),
@@ -762,18 +762,6 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                 let names = lent_names.get_or_insert_with(|| lent.iter().map(|(prefix, p)| (picture_cid(prefix, p), Arc::clone(&p.data))).collect());
                 names.iter().find(|(cid, _)| img.data.is_none() && *cid == img.cid).map(|(_, bytes)| Arc::clone(bytes))
             };
-            // The room there is before the paste ([`room`]): a new picture past it is not kept,
-            // and the paste is refused below, so that it keeps nothing.
-            let room_before = if plain { None } else { room(s) };
-            let taken = std::cell::Cell::new(0usize);
-            let over = std::cell::Cell::new(false);
-            let keep = |keeper: &mut super::pasted_pictures::Keeper<'_>, bytes: &Arc<Vec<u8>>, alt: &str, width: Option<u16>| {
-                if room_before.is_some_and(|room| taken.get() >= room) {
-                    over.set(true);
-                    return None;
-                }
-                keeper.keep(bytes, alt, width)
-            };
             // In a plain-text message, what each picture says, by the number it is given.
             let mut described: Vec<String> = Vec::new();
             // Pictures written into the HTML are kept where the paste goes (`pasted_pictures`).
@@ -805,16 +793,15 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                     return n;
                 }
                 let id = match (&img.data, keeper.as_mut()) {
-                    (Some(bytes), Some(keeper)) => keep(keeper, bytes, &img.alt, img.width),
+                    (Some(bytes), Some(keeper)) => keeper.keep(bytes, &img.alt, img.width),
                     // One the holder doesn't hold, copied in another place: kept as a new picture,
                     // as one written into the HTML is.
                     (None, Some(keeper)) => {
-                        mine().map(|(id, _)| id).or_else(|| lent_of(img).and_then(|bytes| keep(keeper, &bytes, &img.alt, img.width)))
+                        mine().map(|(id, _)| id).or_else(|| lent_of(img).and_then(|bytes| keeper.keep(&bytes, &img.alt, img.width)))
                     }
                     _ => mine().map(|(id, _)| id),
                 };
                 left_out += usize::from(id.is_none());
-                taken.set(taken.get() + usize::from(id.is_some()));
                 id
             };
             let (rich, others) = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut claim);
@@ -831,7 +818,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                 let shown = rich.pictures().len();
                 match room(s) {
                     None if shown > 0 => return Err(not_in_signature()),
-                    Some(room) if shown > room || over.get() => return Err(too_many(s)),
+                    Some(room) if shown > room => return Err(too_many(s)),
                     _ => rich,
                 }
             };
