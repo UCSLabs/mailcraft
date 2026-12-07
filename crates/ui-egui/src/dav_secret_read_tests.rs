@@ -410,3 +410,18 @@ fn a_read_under_way_when_remembering_is_switched_off_brings_nothing_back() {
     assert!(!a.dav.secrets.is_reading(), "the read has answered and was taken in");
     assert_eq!(a.dav_password(id, HOME), None, "what the read brought from before the switch isn't taken in");
 }
+
+/// Nothing is read from the store for servers an account may not have
+/// ([`mailcraft_model::Account::may_have_dav`]): no job uses them, and a locked store would ask to
+/// be unlocked for nothing (#2419).
+#[test]
+fn nothing_is_read_for_servers_an_account_may_not_have() {
+    let store = Arc::new(Store::default());
+    let (mut a, id, sent) = app(&store, true);
+    store.set(&key(&a, id), "own").unwrap();
+    // (Set here, past what drops them: opening the file and changing the account's kind.)
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Microsoft;
+    until_a_job(&mut a, &sent);
+    assert_eq!(store.asked.load(Ordering::SeqCst), 0);
+    assert!(sent.lock().unwrap().is_empty(), "no job either");
+}

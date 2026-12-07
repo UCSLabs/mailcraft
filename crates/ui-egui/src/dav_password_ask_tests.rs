@@ -100,3 +100,21 @@ fn the_dialog_goes_when_another_mailbox_takes_the_place_of_this_one() {
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none());
 }
+
+/// Settings an account may not have are never used ([`mailcraft_model::Account::may_have_dav`]):
+/// nothing is asked for them, were they ever on a Microsoft account or a shared mailbox (#2419).
+#[test]
+fn nothing_is_asked_for_servers_an_account_may_not_have() {
+    for make in [
+        |a: &mut mailcraft_model::Account| a.kind = mailcraft_model::AccountKind::Microsoft,
+        |a: &mut mailcraft_model::Account| a.shared_of = Some(a.id + 1),
+    ] {
+        let (mut a, id) = app(true, CAL);
+        assert_eq!(a.dav_origins_wanting_password(id), vec![CAL.to_string()]);
+        // (Set here, past what drops them: opening the file and changing the account's kind.)
+        make(a.session.mailbox.account_mut(id).unwrap());
+        assert!(!a.session.mailbox.account(id).unwrap().may_have_dav());
+        assert!(a.dav_origins_wanting_password(id).is_empty());
+        assert!(DavPasswordAsk::open(&a, id).is_none());
+    }
+}

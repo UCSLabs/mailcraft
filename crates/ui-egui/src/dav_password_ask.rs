@@ -35,13 +35,15 @@ pub enum Outcome {
 
 impl MailApp {
     /// The origins of the account's calendar servers that want a password of their own the owner
-    /// hasn't given in this session, nor the store. Empty while the feature is off, or when they
-    /// take the mail password.
+    /// hasn't given in this session, nor the store. Empty while the feature is off, when they take
+    /// the mail password, or for an account that may have no such servers, whose settings are never
+    /// used ([`mailcraft_model::Account::may_have_dav`], #2419).
     pub(crate) fn dav_origins_wanting_password(&self, account: Id) -> Vec<String> {
         if !self.session.dav_enabled {
             return Vec::new();
         }
-        let Some(server) = self.session.mailbox.account(account).filter(|a| a.dav_own_password()).and_then(|a| a.dav.as_ref()) else {
+        let Some(server) = self.session.mailbox.account(account).filter(|a| a.may_have_dav() && a.dav_own_password()).and_then(|a| a.dav.as_ref())
+        else {
             return Vec::new();
         };
         server.home_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
