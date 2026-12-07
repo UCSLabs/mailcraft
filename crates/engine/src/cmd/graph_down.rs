@@ -380,9 +380,14 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
 /// listing says — its subject and the people it goes to. The first such, so that two sent alike
 /// are paired with their copies in the order they were sent.
 fn awaiting_copy(mb: &Mailbox, account: Id, sent: Id, there: &GraphMessage) -> Option<Id> {
-    // The names a server gives the people are its own; the addresses are the message's.
-    let same_people = |ours: &[mailcraft_model::Address], theirs: &[mailcraft_model::Address]| {
-        ours.len() == theirs.len() && ours.iter().zip(theirs).all(|(ours, theirs)| ours.email.eq_ignore_ascii_case(&theirs.email))
+    // Join the local pending send with its Sent Items copy only on the server's
+    // `internetMessageId`, which a draft keeps when it is sent. Subject and recipients are not
+    // identities: another client's message can share both, and joining it would rebind the local
+    // message to the wrong server item. Without a non-empty id on both sides they stay distinct.
+    let same_message_id = |ours: &str, theirs: &str| {
+        let normalize = |id: &str| id.trim().trim_start_matches('<').trim_end_matches('>').to_owned();
+        let (ours, theirs) = (normalize(ours), normalize(theirs));
+        !ours.is_empty() && ours.eq_ignore_ascii_case(&theirs)
     };
     mb.messages
         .values()
@@ -391,8 +396,7 @@ fn awaiting_copy(mb: &Mailbox, account: Id, sent: Id, there: &GraphMessage) -> O
                 && m.folder == sent
                 && (m.sent_pending || m.sent_here)
                 && m.server.as_ref().is_some_and(|s| !s.gone && s.id != there.server.id)
-                && m.subject.trim() == there.subject.trim()
-                && same_people(&m.to, &there.to)
+                && same_message_id(&m.message_id, &there.message_id)
         })
         .map(|m| m.id)
         .min()

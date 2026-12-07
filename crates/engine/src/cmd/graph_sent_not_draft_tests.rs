@@ -746,6 +746,9 @@ fn a_sent_copy_under_an_id_of_the_servers_own_is_the_message_sent() {
     let (mut mb, account) = mailbox();
     let sent = mb.folder_of_kind(account, FolderKind::Sent).unwrap();
     let id = sent_a_draft_here(&mut mb, account);
+    // The draft and the server's copy carry the same `internetMessageId`, which is the only
+    // identity that may join them.
+    mb.message_mut(id).unwrap().message_id = "copy@example.org".into();
     let mut index = ServerIndex::default();
     let removed = MessagePage { folder: "FD".into(), removed: vec!["AAkD1".into()], ..Default::default() };
     take_page(&mut mb, &mut index, account, &removed, &mut Down::default());
@@ -775,6 +778,38 @@ fn another_message_in_sent_items_is_no_copy_of_the_one_sent_here() {
     take_page(&mut mb, &mut index, account, &other, &mut Down::default());
     assert_eq!(mb.messages_in(sent).count(), 2, "a message sent elsewhere was taken for the copy");
     assert!(mb.message(id).unwrap().sent_pending, "the message sent here ended its wait for another message's listing");
+}
+
+/// Another client can send a different message with the same subject and recipients, and it can
+/// be listed before the real copy. Only `internetMessageId` joins the pending send: the unrelated
+/// message comes down as its own, the local send keeps its id and stays pending, and the real copy
+/// still joins it once listed.
+#[test]
+fn a_same_subject_message_before_the_real_copy_is_not_taken_for_it() {
+    let (mut mb, account) = mailbox();
+    let sent = mb.folder_of_kind(account, FolderKind::Sent).unwrap();
+    let id = sent_a_draft_here(&mut mb, account);
+    mb.message_mut(id).unwrap().message_id = "real@example.org".into();
+    let mut index = ServerIndex::default();
+    let removed = MessagePage { folder: "FD".into(), removed: vec!["AAkD1".into()], ..Default::default() };
+    take_page(&mut mb, &mut index, account, &removed, &mut Down::default());
+    // Same trimmed subject and To addresses, a different internetMessageId, listed first.
+    let mut other = page("FS", "AAkC0", Some(false));
+    other.messages[0].message_id = "other@example.org".into();
+    take_page(&mut mb, &mut index, account, &other, &mut Down::default());
+    assert_eq!(mb.messages_in(sent).count(), 2, "the unrelated message was not added as its own");
+    let m = mb.message(id).expect("the pending send is still here");
+    assert!(m.sent_pending, "the unrelated listing ended the pending send's wait");
+    assert!(m.server.as_ref().is_some_and(|s| s.id == "AAkD1"), "the pending send was rebound to the unrelated id");
+    assert_eq!(m.message_id, "real@example.org");
+    // The real copy, with the draft's internetMessageId, joins the pending send.
+    let mut filed = page("FS", "AAkC1", Some(false));
+    filed.messages[0].message_id = "real@example.org".into();
+    take_page(&mut mb, &mut index, account, &filed, &mut Down::default());
+    assert_eq!(mb.messages_in(sent).count(), 2, "the real copy came down beside the unrelated message");
+    let m = mb.message(id).expect("the message sent is the one here");
+    assert!(!m.sent_pending && !m.sent_here, "the real copy did not end the pending state");
+    assert!(m.server.as_ref().is_some_and(|s| s.id == "AAkC1"), "the real copy's id did not become the message sent's");
 }
 
 /// A draft sent from another device, listed in Sent Items without a change key to compare (as a
