@@ -55,6 +55,14 @@ struct PublicServer {
     own_books: bool,
     /// Answer pf-many1 with 6500 and pf-many2 with 3400 contacts, listed 512 to a page.
     many: bool,
+    /// Answer pf-shift's first page with ten contacts and every later page with nothing: the
+    /// server lost an item between the two requests, so the second page can't lead with the
+    /// first one's last.
+    shift: bool,
+    /// Answer pf-t1 and pf-t2 with 3334 contacts, pf-t2's listings after the first with one
+    /// item fewer (deleted between the passes), pf-t3 with 3333: the run's room leaves exactly
+    /// one contact over — only a round that frees pf-t2 without spending it gets it to pf-t1.
+    tight: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -80,6 +88,8 @@ impl PublicServer {
             empty_page: false,
             own_books: false,
             many: false,
+            shift: false,
+            tight: false,
             listings: Mutex::new(0),
         }
     }
@@ -250,6 +260,16 @@ impl HttpExchange for PublicServer {
             // (The only page is the last, and its single entry carries no folder id: the walk
             // ends having read nothing it could keep.)
             Some(folders_raw("<t:Folder><t:DisplayName>?</t:DisplayName></t:Folder>", 1, true))
+        } else if find_folder && self.junk_pages && body.contains("publicfoldersroot") {
+            // (After the junk page the walk must step to exactly offset 3 — three entries were
+            // listed, whoever they were. Any other offset steps over entries a server may have
+            // shifted up, so it gets an empty last page here and the test sees the loss
+            // (#1365 review).)
+            if body.contains("Offset=\"3\"") {
+                Some(folders(&(folder("pf-team", "Team", "IPF.Note", 2) + &folder("pf-phones", "Phone list", "IPF.Contact", 0))))
+            } else {
+                Some(folders_raw("", 0, true))
+            }
         } else if find_folder && body.contains("publicfoldersroot") {
             Some(folders(&(folder("pf-team", "Team", "IPF.Note", 2) + &folder("pf-phones", "Phone list", "IPF.Contact", 0))))
         } else if find_folder && body.contains("Id=\"pf-team\"") {
@@ -312,6 +332,59 @@ impl HttpExchange for PublicServer {
                 .map(|i| format!("<t:Contact><t:ItemId Id=\"c-m{}-{i}\" ChangeKey=\"AQ==\"/></t:Contact>", if one { 1 } else { 2 }))
                 .collect();
             Some(items_raw(&page, total as u32, end >= total))
+        } else if find_item && self.shift && body.contains("Id=\"pf-shift\"") {
+            // (Ten contacts on the first page; every later page comes back empty: an item went
+            // between the two requests, so the second page can't lead with the first one's
+            // last.)
+            let off: u32 = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                let page: String = (0..10).map(|i| format!("<t:Contact><t:ItemId Id=\"c-sh-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+                Some(items_raw(&page, 10, false))
+            } else {
+                Some(items_raw("", 9, true))
+            }
+        } else if body.contains("<m:GetItem") && self.shift && body.contains("Id=\"c-sh") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-sh-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-sh-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.tight && body.contains("Id=\"pf-t") {
+            // (Three books against the run's room: the first two fill their share exactly and
+            // wait, the third comes whole out of the first pass. pf-t2 answers its second
+            // listing with one item fewer — deleted between the passes, so a round finds that
+            // book already whole without reading anything more, leaving the one contact of
+            // room over for pf-t1's last.)
+            let book = body.split("Id=\"pf-t").nth(1).and_then(|rest| rest.chars().next()).unwrap_or('1');
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let second = if book == '2' {
+                let mut n = self.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *n += 1;
+                *n > 1
+            } else {
+                false
+            };
+            let total: usize = match (book, second) {
+                ('2', true) => 3333,
+                ('3', _) => 3333,
+                _ => 3334,
+            };
+            let end = off.saturating_add(512).min(total);
+            let page: String = (off..end).map(|i| format!("<t:Contact><t:ItemId Id=\"c-t{book}-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&page, total as u32, end >= total))
+        } else if body.contains("<m:GetItem") && self.tight && body.contains("Id=\"c-t") {
+            let ids: Vec<String> = body
+                .split("Id=\"c-t")
+                .skip(1)
+                .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                .collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-t{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.many && body.contains("Id=\"c-m") {
             let ids: Vec<String> = body
                 .split("Id=\"c-m")
@@ -529,16 +602,23 @@ fn a_public_folders_name_is_one_line_and_capped() {
     assert_eq!(path_name("", "  Holidays\r\n"), "Holidays");
     assert_eq!(path_name("Team", "Holi\u{0}days"), "Team / Holi days");
     assert_eq!(path_name("Team", ""), "Team / Public folder");
-    let long = path_name(&"ä".repeat(500), "x");
-    assert_eq!(long.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
-    // (A path that fills the cap gives way before the folder's own name: siblings in deep,
-    // long-winded folders stay apart — the owner picks their calendars by these labels
-    // (#1365 review).)
+    // (A parent that doesn't fit whole is dropped, not cut: half an ancestor name tells the
+    // owner nothing. The folder's own name is what they pick by (#1365 review).)
+    assert_eq!(path_name(&"ä".repeat(500), "x"), "x");
     let deep = "ä".repeat(300);
     let holidays = path_name(&deep, "Holidays");
     let on_call = path_name(&deep, "On call");
     assert!(holidays.ends_with("Holidays") && on_call.ends_with("On call"), "{holidays}\n{on_call}");
-    assert_eq!(holidays.chars().count(), mailcraft_model::MAX_PUBLIC_NAME);
+    assert!(holidays.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
+    // (Two "Holidays" under one long ancestor, in different parents: the parents tell them
+    // apart, so the cap keeps the nearest parent whole and drops the ancestor (#1365 review).)
+    let ancestor = "The shared folders of the whole organisation, kept under one roof".repeat(2);
+    let finance = path_name(&format!("{ancestor} / Finance"), "Holidays");
+    let legal = path_name(&format!("{ancestor} / Legal"), "Holidays");
+    assert!(finance.ends_with("Finance / Holidays"), "{finance}");
+    assert!(legal.ends_with("Legal / Holidays"), "{legal}");
+    assert_ne!(finance, legal);
+    assert!(finance.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
 }
 
 #[test]
@@ -827,5 +907,48 @@ fn a_book_finished_by_a_round_leaves_its_measure_to_the_books_still_waiting() {
     assert!(b.complete, "the second large book too");
     assert_eq!(small.contacts.len(), 2);
     assert!(small.complete);
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_whose_listing_shifted_between_pages_stays_unfinished() {
+    let server = PublicServer { shift: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-shift", "Shifted book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-shift")).expect("the book is told");
+    // (The second page couldn't lead with the first one's last: an item went between the two
+    // requests and whoever moved up would be stepped over. The walk saw the ten it listed, but
+    // the book isn't whole — its listing may not stand as the end, and no contact of it may be
+    // taken for gone (#1270 review).)
+    assert_eq!(book.contacts.len(), 10, "{}", book.contacts.len());
+    assert!(!book.complete, "a shifted listing doesn't finish the book");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_that_completes_frees_its_measure_for_the_books_that_stay_waiting() {
+    let server = PublicServer { tight: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![
+        picked("pf-t1", "First", PublicFolderKind::Contacts),
+        picked("pf-t2", "Second", PublicFolderKind::Contacts),
+        picked("pf-t3", "Third", PublicFolderKind::Contacts),
+    ];
+    let result = run(&server, &request);
+    let one = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-t1")).expect("the first book is told");
+    let two = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-t2")).expect("the second book is told");
+    let three = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-t3")).expect("the third book is told");
+    // (The run's room leaves one contact over. A retry round shares it between two waiting
+    // books as a share of zero, so pf-t1 reads nothing — but pf-t2's second listing says its
+    // book whole without adding a contact, and a round that frees a book is progress: the
+    // next shares what was its measure among the books that stay, and pf-t1 finishes its
+    // last contact (#1270 review).)
+    assert_eq!(one.contacts.len(), 3334, "{}", one.contacts.len());
+    assert!(one.complete, "the first book finishes its last contact");
+    assert_eq!(two.contacts.len(), 3333, "{}", two.contacts.len());
+    assert!(two.complete, "a book already whole finishes without reading anything more");
+    assert_eq!(three.contacts.len(), 3333);
+    assert!(three.complete);
     nothing_written(&server);
 }

@@ -4533,6 +4533,47 @@ impl Mailbox {
         self.main_contact_folder(account).or_else(|| self.add_contact_folder(crate::contact_sync::ContactFolder::main(account)))
     }
 
+    /// What a shown public folder left cached, with its pick gone from the account: the load
+    /// clamp drops a pick that could never be closed again, and an older file may have had one
+    /// trimmed — the address book and calendar a run made of that folder go with it, and the
+    /// contacts and events a run brought. They are read-only mirrors of the server: kept on,
+    /// they would sit as local copies of what only the server owns, in a book nobody can close
+    /// (#1270 review). Picking the folder again reads it all back.
+    fn repair_public_caches(&mut self) -> Vec<String> {
+        use crate::contact_sync::FolderOwner;
+        let mut fixed = Vec::new();
+        let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+        let gone: Vec<Id> = self
+            .contact_folders
+            .iter()
+            .filter(|f| f.owner == FolderOwner::Public && !shown.contains(&(f.account, f.remote.clone())))
+            .map(|f| f.id)
+            .collect();
+        if !gone.is_empty() {
+            self.contact_folders.retain(|f| !gone.contains(&f.id));
+            let homeless: Vec<Id> = self.contacts.iter().filter(|(_, c)| gone.contains(&c.folder)).map(|(id, _)| *id).collect();
+            for id in homeless {
+                let _ = self.remove_contact(id);
+            }
+            fixed.push("address books of public folders no longer shown removed".into());
+        }
+        let gone_cals: Vec<Id> = self
+            .calendars
+            .iter()
+            .filter(|c| c.group == crate::PUBLIC_GROUP && !shown.contains(&(c.origin.account, c.origin.id.clone())))
+            .map(|c| c.id)
+            .collect();
+        if !gone_cals.is_empty() {
+            let events: Vec<Id> = self.events.values().filter(|e| gone_cals.contains(&e.calendar)).map(|e| e.id).collect();
+            for id in events {
+                let _ = self.remove_event(id);
+            }
+            self.calendars.retain(|c| !gone_cals.contains(&c.id));
+            fixed.push("calendars of public folders no longer shown removed".into());
+        }
+        fixed
+    }
+
     /// Contacts folders and their changes as a file may have them, put right (#1917): a file
     /// from before folders were kept has its accounts' contacts in each account's main folder;
     /// folders of accounts that are gone, or beyond the cap, go (their contacts are kept on
@@ -6512,7 +6553,9 @@ impl Mailbox {
         self.next_id = self.next_id.max(1);
         // Again once the accounts' ids are put right: one of them may have been taken twice.
         self.repair_default_account(&mut fixed);
-        // (After the ids are put right: a folder it makes takes a new one.)
+        // (After the picks are clamped: what a dropped pick left cached goes with it. And after
+        // the ids are put right: a folder it makes takes a new one.)
+        fixed.extend(self.repair_public_caches());
         fixed.extend(self.repair_contact_folders());
         fixed
     }

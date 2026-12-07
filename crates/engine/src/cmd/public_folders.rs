@@ -56,9 +56,14 @@ pub fn specs() -> Vec<CommandSpec> {
 
 /// Whether public folders can be shown under `account`: an Exchange server account's own (a
 /// shared mailbox opened under one has its owner's; an online archive has none — its runs carry
-/// no directory part, so a listing asked for there would never come, #1365 review).
+/// no directory part, so a listing asked for there would never come, #1365 review) with a server
+/// address that can be used — the run answering a browse is built from it, and an account whose
+/// settings can't build one would sit on `pending` forever (#1365 review).
 pub fn eligible(account: &Account) -> bool {
-    account.kind == AccountKind::Exchange && !account.is_shared() && !account.is_archive()
+    account.kind == AccountKind::Exchange
+        && !account.is_shared()
+        && !account.is_archive()
+        && account.ews.as_ref().is_some_and(|server| server.problem().is_none())
 }
 
 /// The Exchange server an account signs in at and the sign-in it uses there (its address when

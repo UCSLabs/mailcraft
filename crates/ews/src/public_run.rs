@@ -84,7 +84,19 @@ pub(crate) fn path_name(path: &str, name: &str) -> String {
     }
     let leaf: String = name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
     let room = MAX_PUBLIC_NAME.saturating_sub(leaf.chars().count().saturating_add(3));
-    let head: String = path.chars().take(room).collect::<String>().trim_end().to_owned();
+    // (The folders nearest the leaf are what tell two of one name apart — two "Holidays" under one
+    // long ancestor read as the same calendar when the cap keeps the ancestor and drops the
+    // parents. So the cap drops whole folders from the far end, the nearest first kept
+    // (#1365 review).)
+    let mut head = String::new();
+    for seg in path.split('/').rev() {
+        let seg = seg.trim();
+        let need = seg.chars().count().saturating_add(if head.is_empty() { 0 } else { 3 });
+        if head.chars().count().saturating_add(need) > room {
+            break;
+        }
+        head = if head.is_empty() { seg.to_owned() } else { format!("{seg} / {head}") };
+    }
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
 
@@ -341,14 +353,17 @@ impl<E: HttpExchange> Run<'_, E> {
         // reads didn't bring — by who they are, since a server needn't list the same order twice.
         // A round shares what's left only among the books still waiting, and a book that comes
         // whole out of one frees its measure for the rest in the next; rounds end with the room,
-        // when nobody waits, or when one brings nothing new to anybody — and a book the run's
-        // whole room can't hold stays partly unread until the owner picks fewer books, saying so
+        // when nobody waits, or when one brings nothing new to anybody and the waiting list
+        // doesn't shrink — a book that came whole is progress even when it read nothing more,
+        // since the next round shares what was its measure among the books that stay, and a
+        // share of zero for one book is no reason to stop the others from taking theirs
         // (#1270 review).)
         let mut waiting = filled;
         for _round in 0..MAX_RETRY_ROUNDS {
             if waiting.is_empty() || room.spent() {
                 break;
             }
+            let waiting_before = waiting.len();
             let mut again = waiting.len();
             let mut still = Vec::new();
             let mut brought = false;
@@ -412,8 +427,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             waiting = still;
-            if !brought {
-                // (Nothing new this round: the next one would ask the same of the same server.)
+            if !brought && waiting.len() == waiting_before {
+                // (Nothing new this round and nobody left the waiting list either: the next one
+                // would ask the same of the same server. A book that came whole without reading
+                // anything more is progress — its measure is shared among the books that stay
+                // (#1270 review).)
                 break;
             }
         }
@@ -452,6 +470,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The listing held more contacts than this book's share of the run's room may keep.)
         let mut over = false;
         let mut offset = 0u32;
+        // (The entry a page ended with: each later page is asked for one entry back from where
+        // the page before ended, so it must lead with exactly that entry. Leading with another
+        // one — or with none — means the server's listing shifted between the two requests: an
+        // item was deleted while the book was read and whoever moved up would be stepped over.
+        // That rides `junk`: the book isn't whole and none of its contacts may be taken for
+        // gone (#1270 review).)
+        let mut back_to = Option::<String>::None;
         for _ in 0..MAX_PAGES {
             if room.spent() {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
@@ -461,10 +486,17 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
             junk |= page.contacts > page.ids.len();
+            junk |= back_to.as_ref().is_some_and(|last| page.ids.first().is_none_or(|(id, _)| id != last));
+            let repeated = std::mem::take(&mut back_to);
+            back_to = page.ids.last().map(|(id, _)| id.clone());
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
                 all_ids.insert(id.0.clone());
+                if repeated.as_deref().is_some_and(|last| last == id.0.as_str()) {
+                    // (The entry the page before ended with: the step back asked for it again.)
+                    continue;
+                }
                 if seen.contains(id.0.as_str()) {
                     // (Brought by the first read already: the second pass asks for nobody twice.)
                     continue;
@@ -484,7 +516,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 listed = page.last;
                 break;
             }
-            offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+            // (One entry back: the next page leads with this one's last, which is how a shift
+            // between the two requests shows.)
+            offset = offset.saturating_add(u32::try_from(moved.saturating_sub(1)).unwrap_or(u32::MAX));
         }
         let (contacts, whole, _out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
         let complete = listed && whole && !junk;

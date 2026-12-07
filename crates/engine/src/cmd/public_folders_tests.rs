@@ -228,6 +228,88 @@ fn an_account_keeps_only_public_folders_that_can_be() {
 }
 
 #[test]
+fn a_pick_the_load_clamp_drops_takes_its_cached_book_contacts_and_calendar_with_it() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    // (As an older build's file comes in: the phone list's pick carries padding. The clamp
+    // drops it at load — and what a run had cached of that folder must go with it: kept on,
+    // it would sit as local copies of what only the server owns, in a book nobody can close
+    // again (#1270 review).)
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![
+        PublicFolder { id: "pf-holidays".into(), name: "Team / Holidays".into(), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: " pf-phones ".into(), name: "Phone list".into(), kind: PublicFolderKind::Contacts },
+    ];
+    s.mailbox.repair();
+    let a = s.mailbox.account(account).unwrap();
+    assert_eq!(a.opened_public.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec!["pf-holidays"], "the padded pick goes at load");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public), "the book it showed goes with it");
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.account != account || c.origin.id != "c-1"), "and the run's contact of it with those");
+    // (The holidays' pick stands, so its calendar and events stay.)
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "a picked calendar keeps its cache");
+}
+
+#[test]
+fn undoing_a_close_leaves_the_account_at_its_folder_cap() {
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (A Send/Receive after the close filled the account's last free folder slot: the restored
+    // book would be one over the cap its reload enforces.)
+    let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    s.run("edit.undo", &json!({})).unwrap();
+    // (The pick comes back — it costs no folder — but the book waits for a slot: the account
+    // never holds more than the cap, and no restored contact sits on a folder that isn't
+    // there (#1270 review).)
+    assert!(pick_shown(&s, account, "pf-phones"), "the pick comes back");
+    assert!(
+        !s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public),
+        "the book waits until a folder slot frees"
+    );
+    assert_eq!(s.mailbox.contact_folders.iter().filter(|f| f.account == account).count(), MAX_CONTACT_FOLDERS, "the cap stands");
+    assert!(s.mailbox.contact(contact).is_none(), "the run's contact goes with the book it came in under");
+}
+
+fn pick_shown(s: &Session, account: u64, id: &str) -> bool {
+    s.mailbox.account(account).is_some_and(|a| a.opened_public.iter().any(|p| p.id == id))
+}
+
+#[test]
+fn the_default_account_for_a_browse_skips_one_whose_server_cannot_be_used() {
+    // (An Exchange account loaded without usable server settings: the run answering a browse is
+    // built from those settings, so such an account must not be the default a listing hangs on
+    // waiting for an answer that can never come (#1365 review).)
+    let (mut s, account) = session();
+    s.mailbox.accounts.insert(
+        0,
+        Account {
+            id: 999,
+            name: "Bare".into(),
+            email: "bare@example.org".into(),
+            kind: mailcraft_model::AccountKind::Exchange,
+            ..Default::default()
+        },
+    );
+    let answer = s.run("publicFolders.list", &json!({})).unwrap();
+    assert_eq!(answer["account"].as_u64(), Some(account), "the browse goes to the account that can answer it");
+}
+
+#[test]
 fn a_public_calendar_is_read_months_back_and_a_year_ahead_with_the_stretch_on_screen() {
     use crate::cmd::ews_directory::public_stretch;
     const DAY: i64 = 86_400;
@@ -877,4 +959,15 @@ fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
         "redo closes the book again"
     );
     assert!(!s.mailbox.contacts.contains_key(&contact), "and the contact with it");
+    // (Undo → redo → undo: the second undo brings the book back whole again — the redo's cleanup
+    // took the contact outside the recorded step, so it must still be restored with the book
+    // (#1270 review).)
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(
+        s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "the second undo brings the book back"
+    );
+    let c = s.mailbox.contact(contact).unwrap_or_else(|| panic!("the second undo brings the contact back too"));
+    assert!(c.origin.is_remote(), "and the contact keeps its link to its server");
+    assert!(!s.mailbox.contact_changes.iter().any(|n| n.contact == contact), "and nothing waits to be sent for it");
 }

@@ -4670,9 +4670,6 @@ impl Session {
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
-        // Undone, the step is to be done again from here: what that does is the way back (with
-        // the events it told their servers of again).
-        let touched = crate::undo::touched(&now, &self.mailbox);
         // (A public folder's id belongs to the Exchange server that listed it: a step taken back
         // or redone over an account whose server or sign-in changed leaves no listing or data of
         // the other server behind (#1365 review).)
@@ -4684,6 +4681,11 @@ impl Session {
         for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
             crate::cmd::public_folders::after_open_swap(&mut self.mailbox, &now, account);
         }
+        // Undone, the step is to be done again from here: what that does is the way back (with
+        // the events it told their servers of again) — recorded after the public folders' own
+        // cleanup above, so what that took with a closed book is part of the step and comes
+        // back with the next undo (#1270 review).
+        let touched = crate::undo::touched(&now, &self.mailbox);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
