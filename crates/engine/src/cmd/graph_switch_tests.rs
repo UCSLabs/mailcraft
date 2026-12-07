@@ -383,3 +383,34 @@ fn a_switched_account_has_no_calendar_and_contacts_server_of_its_own() {
     assert!(s.mailbox.calendars.iter().find(|c| c.id == calendar).is_some_and(|c| c.origin.is_local() && c.rights.can_edit()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What the session held of the account's calendar server goes with its settings, as when they are
+/// put away (#2419): what was listed, asked and read in, the documents kept as they came, and any
+/// read asked for before the switch.
+#[test]
+fn a_switched_account_lets_go_of_what_was_held_of_its_calendar_server() {
+    let (mut s, ids) = mailbox();
+    let id = ids.account;
+    const WORK: &str = "https://dav.example.org/cal/work/";
+    let doc = format!("{WORK}a.ics");
+    s.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer {
+        calendar_homes: vec!["https://dav.example.org/cal/".into()],
+        collections: vec![mailcraft_model::DavCollectionState { href: WORK.into(), ..Default::default() }],
+        ..Default::default()
+    });
+    let dir = scratch("dav-held");
+    let file = dir.join("mailbox.mailcraft");
+    s.path = Some(file.clone());
+    s.dav_listed.insert(id, 1);
+    s.dav_asked.insert(id, 1);
+    s.dav_seen.entry(id).or_default().insert(format!("{WORK}todo.ics"), crate::cmd::dav_sync::Seen { bare: true, ..Default::default() });
+    s.dav_generation.insert(id, 2);
+    assert!(crate::dav_raw::Store::open(&file, id).keep(&doc, "BEGIN:VCALENDAR", 0, &std::collections::HashMap::new));
+    assert_eq!(answer(&mut s, id, "switch").unwrap()["switched"], json!(true));
+    assert!(!s.dav_listed.contains_key(&id) && !s.dav_asked.contains_key(&id) && !s.dav_seen.contains_key(&id));
+    assert_eq!(s.dav_generation.get(&id), Some(&3), "a read asked for before isn't taken in");
+    crate::dav_raw::settle();
+    assert!(!crate::dav_raw::has(&file, id, &doc));
+    assert!(!crate::store::dav_dir(&file).join(id.to_string()).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

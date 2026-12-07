@@ -1024,3 +1024,33 @@ fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
         assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event), "{edit}: nothing of it goes to a server");
     }
 }
+
+/// An account edited to a kind that has no calendar server lets go of what was held of the one it
+/// had, as putting the server away does (#2419): what was listed, asked and read in, the documents
+/// kept as they came, and any read asked for before. What the server gave stays, as the mailbox's
+/// own.
+#[test]
+fn an_account_edited_to_a_kind_without_a_server_lets_go_of_what_was_held_of_it() {
+    let dir = std::env::temp_dir().join(format!("mc-dav-edited-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("mailbox.mailcraft");
+    let (mut s, id) = session();
+    s.path = Some(file.clone());
+    s.run("sync.davRequest", &json!({})).unwrap();
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
+    s.dav_seen.entry(id).or_default().insert(format!("{COLLECTION}todo.ics"), crate::cmd::dav_sync::Seen { bare: true, ..Default::default() });
+    let doc = format!("{COLLECTION}a.ics");
+    assert!(crate::dav_raw::has(&file, id, &doc));
+    assert!(s.dav_listed.contains_key(&id) && s.dav_asked.contains_key(&id));
+    let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
+    s.run("account.edit", &json!({"id": id, "kind": "microsoft"})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.is_none());
+    assert!(!s.dav_listed.contains_key(&id) && !s.dav_asked.contains_key(&id) && !s.dav_seen.contains_key(&id));
+    assert_eq!(s.dav_generation.get(&id).copied(), Some(generation + 1), "a read asked for before isn't taken in");
+    assert!(s.mailbox.events.values().any(|e| e.title == "A" && e.origin.is_local()), "kept as the mailbox's own");
+    crate::dav_raw::settle();
+    assert!(!crate::dav_raw::has(&file, id, &doc));
+    assert!(!crate::store::dav_dir(&file).join(id.to_string()).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
