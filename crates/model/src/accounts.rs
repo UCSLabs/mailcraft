@@ -375,9 +375,9 @@ impl Mailbox {
     }
 
     /// What [`Mailbox::remove_account`] removes with `account`, as rows: the account, then its
-    /// online archive and the shared mailboxes opened through it, as the folder pane lists them,
-    /// and, until [`Mailbox::repair`] gives them ids of their own, another account with its id.
-    /// Empty when there is no such account.
+    /// online archive, then the shared mailboxes opened through it in the order they were added
+    /// (whether or not the folder pane lists them under it), and, until [`Mailbox::repair`] gives
+    /// them ids of their own, another account with its id. Empty when there is no such account.
     pub fn rows_removed_with(&self, account: Id) -> Vec<AccountRow<'_>> {
         let Some(row) = self.account_row(account) else { return Vec::new() };
         let goes =
