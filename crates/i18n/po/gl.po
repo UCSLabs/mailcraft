@@ -21498,8 +21498,8 @@ msgstr "Non hai nada que substituír: os cambios desta xanela gárdanse neste na
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Tamén había texto e ficheiros sen cifrar que ninguén asinou. Non se amosan aquí."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Tamén había texto e ficheiros sen cifrar que ninguén asinou. O texto non se amosa aquí; os ficheiros lístanse primeiro, marcados como non cifrados."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21510,10 +21510,10 @@ msgstr "Tamén había texto sen cifrar que ninguén asinou. Non se amosa aquí."
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Tamén había {n} ficheiro sen cifrar. Non se amosa aquí."
-msgstr[1] "Tamén había {n} ficheiros sen cifrar. Non se amosan aquí."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Tamén había {n} ficheiro sen cifrar. Lístase primeiro, marcado como non cifrado."
+msgstr[1] "Tamén había {n} ficheiros sen cifrar. Lístanse primeiro, marcados como non cifrados."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31039,6 +31039,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Liñas"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Tamén había texto e ficheiros sen cifrar que ninguén asinou. Non se amosan aquí."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Tamén había {n} ficheiro sen cifrar. Non se amosa aquí."
+#~ msgstr[1] "Tamén había {n} ficheiros sen cifrar. Non se amosan aquí."
 
 #, fuzzy
 #~ msgid "New rule"
