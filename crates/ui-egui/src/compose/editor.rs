@@ -1959,13 +1959,19 @@ mod formatting_marks_tests;
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one
 /// picture the clipboard has beside it.
 fn pictures_only(html: &str) -> bool {
+    pictures_alone(html) == 1
+}
+
+/// How many pictures the HTML is, when it is pictures and nothing else that reads (a copy of
+/// pictures alone in MailCraft, a browser's Copy Image); else 0. A table or a rule (whose words
+/// `Block::text` doesn't hold) is something else.
+pub(crate) fn pictures_alone(html: &str) -> usize {
     use mailcraft_html::BlockKind;
     let blocks = mailcraft_html::parse_text(html);
-    let pictures = blocks.iter().filter(|b| matches!(b.kind, BlockKind::Image { .. })).count();
-    pictures == 1
-        && blocks.iter().all(|b| match b.kind {
-            BlockKind::Image { .. } => true,
-            BlockKind::Table(_) | BlockKind::Rule => false,
-            _ => b.text().trim().is_empty(),
-        })
+    let alone = blocks.iter().all(|b| match b.kind {
+        BlockKind::Image { .. } => true,
+        BlockKind::Table(_) | BlockKind::Rule => false,
+        _ => b.text().trim().is_empty(),
+    });
+    if alone { blocks.iter().filter(|b| matches!(b.kind, BlockKind::Image { .. })).count() } else { 0 }
 }

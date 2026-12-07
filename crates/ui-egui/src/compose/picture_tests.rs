@@ -537,6 +537,43 @@ fn a_picture_copied_in_the_message_is_pasted_by_ctrl_v_into_the_open_signature_a
 }
 
 #[test]
+fn paste_picture_in_file_signatures_takes_a_picture_copied_in_the_message_and_not_its_words() {
+    let board = PictureBoard::default();
+    let mut h = writing_with(&board);
+    type_in(&mut h, "ab");
+    let chart = png(40);
+    h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&chart), "alt": "Chart", "at": 0})).unwrap();
+    // The picture and a word beside it, then the picture alone.
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 2})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Copy);
+    h.run_steps(2);
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    h.run_steps(2);
+    let before = h.state().session.signature_edit.as_ref().unwrap().body.text().clone();
+    crate::signatures::paste_picture(h.state_mut());
+    let e = h.state().session.signature_edit.as_ref().unwrap();
+    assert_eq!(e.body.text(), &before, "a picture with words beside it is more than a picture");
+    assert!(h.state().signature_note.as_ref().is_some_and(|n| n.error));
+    // The picture alone, copied as Ctrl+C copies it in the message.
+    h.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    h.run_steps(2);
+    let copied = h.state_mut().execute("edit.copy", json!({"from": 0, "to": 1})).unwrap();
+    board.put(copied["html"].as_str().unwrap(), copied["text"].as_str().unwrap()).unwrap();
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    h.run_steps(2);
+    crate::signatures::paste_picture(h.state_mut());
+    let e = h.state().session.signature_edit.as_ref().unwrap();
+    let shown = e.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?} {:?}", e.body.plain(), h.state().signature_note.as_ref().map(|n| n.text.clone()));
+    let got = e.signature.picture(shown[0]).unwrap();
+    assert_eq!((got.data.as_slice(), got.alt.as_str()), (chart.as_slice(), "Chart"));
+    assert!(!e.body.plain().contains("[Chart]"));
+    assert!(h.state().signature_note.is_none());
+}
+
+#[test]
 fn ctrl_x_of_the_break_that_would_join_a_picture_onto_the_signature_is_refused_and_says_why() {
     let board = PictureBoard::default();
     let mut a = app();
