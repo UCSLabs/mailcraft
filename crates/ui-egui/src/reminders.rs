@@ -116,12 +116,14 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 /// is known by what the server calls it (or its UID), so that a read that gives it a new id here
 /// does not bring a dismissed reminder back. A UID names the meeting wherever it is kept, so the
 /// calendar isn't part of it: an event moved to another calendar keeps its dismissal (#2432).
+/// (`uid-v2`: a key of the builds that had the calendar in it, `uid:<account>:<calendar>:<UID>`,
+/// would otherwise read as another UID's.)
 pub(crate) fn key(app: &MailApp, event: u64, occurrence: &str) -> String {
     let identity = app.session.mailbox.event(event).map_or_else(
         || format!("id:{event}"),
         |e| {
             if !e.uid.trim().is_empty() {
-                format!("uid:{}:{}", e.origin.account, e.uid)
+                format!("uid-v2:{}:{}", e.origin.account, e.uid)
             } else if !e.origin.id.trim().is_empty() {
                 format!("remote:{}:{}", e.origin.account, e.origin.id)
             } else {

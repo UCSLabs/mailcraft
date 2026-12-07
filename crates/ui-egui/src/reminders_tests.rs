@@ -244,3 +244,31 @@ fn a_dismissed_reminder_stays_dismissed_when_its_event_moves_to_another_calendar
     refresh(&mut app);
     assert!(app.reminders.showing.is_empty(), "the dismissal follows the meeting into the other calendar");
 }
+
+/// A dismissal kept by a build that had the calendar in the key hides no other meeting's reminder:
+/// its `uid:<account>:<calendar>:<UID>` of UID `foo` in calendar 7 would otherwise read as the key
+/// of UID `7:foo` (CodeRabbit on #2461).
+#[test]
+fn a_dismissal_kept_with_the_calendar_in_its_key_hides_no_other_meeting() {
+    use mailcraft_model::Event;
+    use mailcraft_time::DateTime;
+    let mut app = app();
+    let start = DateTime::from_timestamp(NOW, 0);
+    let old: Vec<u64> = app.session.mailbox.events.keys().copied().collect();
+    for id in old {
+        app.session.mailbox.remove_event(id).unwrap();
+    }
+    let event = Event {
+        title: "Another meeting".into(),
+        start,
+        end: start.add_minutes(30),
+        reminder_minutes: Some(15),
+        uid: "7:foo@example.org".into(),
+        ..Default::default()
+    };
+    let id = app.session.mailbox.add_event(event).unwrap();
+    let account = app.session.mailbox.event(id).unwrap().origin.account;
+    app.ui.dismissed_reminders.push(format!("uid:{account}:7:foo@example.org@{}", start.iso()));
+    refresh(&mut app);
+    assert!(app.reminders.showing.iter().any(|r| r.event == id), "never dismissed, so it shows");
+}
