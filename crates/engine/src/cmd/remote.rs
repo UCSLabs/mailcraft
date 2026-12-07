@@ -3144,6 +3144,10 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     if let Some(shown) = mailbox.calendars.iter_mut().find(|shown| shown.id == calendar) {
         let rights = if download.free_busy {
             Rights::FreeBusy
+        } else if download.group == mailcraft_model::PUBLIC_GROUP {
+            // (The read-only promise holds for a reused row too: a saved file can name edit
+            // rights this feature never grants (#1365 review).)
+            Rights::Read
         } else if shown.rights == Rights::FreeBusy {
             Rights::Read
         } else {

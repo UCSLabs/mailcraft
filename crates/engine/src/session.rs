@@ -4370,7 +4370,13 @@ impl Session {
         self.dav_seen.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
-        self.public_folders.clear();
+        // (The listed public folders and the request to list them belong to the mailbox, not to
+        // this copy of it: reading the same file back — Save, or File › Open of the open file —
+        // is not another mailbox, and the owner's listing question must not go silent there
+        // (#1270 review).)
+        if from.is_none() || from != self.path {
+            self.public_folders.clear();
+        }
         self.openings = self.openings.wrapping_add(1);
         // What the sync driver remembered is the old mailbox's: its accounts' ids may name others.
         self.driver.reset();

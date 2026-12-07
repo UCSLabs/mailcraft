@@ -240,6 +240,17 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             .cloned()
             .collect()
     };
+    // (A public book `now` holds while the step's mailbox doesn't: this step closed it — redoing
+    // a close, or undoing an open. Only such a book takes its contacts as a local-only removal;
+    // a step that left the book open — undoing a rename in it — must keep reading from the
+    // server's copy, not treat the open book as closed (#1270 review).)
+    let reclosed: HashSet<(Id, String)> = now
+        .contact_folders
+        .iter()
+        .filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public)
+        .filter(|f| !mailbox.contact_folders.iter().any(|g| g.account == f.account && g.remote == f.remote))
+        .map(|f| (f.account, f.remote.clone()))
+        .collect();
     mailbox.contact_folders.clone_from(&now.contact_folders);
     // (Cap: an account never holds more than [`mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS`]
     // folders, not even for one swap — a Send/Receive after the close may have filled the last
@@ -308,10 +319,8 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         // is noted and none is put back over the step's way; the step itself records the
         // removal, so the next undo brings the contact back with the book (#1270 review).)
         let reclosed_book = now.contact(*id).is_some_and(|c| {
-            now.contact_folder(c.folder).is_some_and(|f| {
-                f.owner == mailcraft_model::contact_sync::FolderOwner::Public
-                    && !restored.iter().any(|(acc, rid)| f.account == *acc && f.remote == *rid)
-            })
+            now.contact_folder(c.folder)
+                .is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && reclosed.contains(&(f.account, f.remote.clone())))
         });
         let differs = match (mailbox.contact(*id), now.contact(*id)) {
             (Some(a), Some(b)) => !ContactField::changed(b, a).is_empty(),

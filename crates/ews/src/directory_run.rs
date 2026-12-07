@@ -106,6 +106,13 @@ impl ContactsRoom {
         self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
     }
 
+    /// The picked public books have had their turn: what was kept back for them comes back to
+    /// the account's own reads (#1270 review).
+    pub(crate) fn release(&mut self) {
+        self.reserve_contacts = 0;
+        self.reserve_bytes = 0;
+    }
+
     /// Whether the account's own reads have taken all their books may take: what the run holds
     /// now belongs to the picked public books, and listing another own book would only ask for
     /// contacts it can't keep (#1270 review).
@@ -311,9 +318,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 return Err(Asked::Stop(stop));
             }
         }
+        // (What one run may hold of events, shared by the account's own calendars and the picked
+        // public ones: two budgets would let one run hold twice what one run may (#1270 review).)
+        let mut events_room = EventsRoom::new();
         // The account's calendars: a refused or changed item is then read as the server has it.
         if request.calendars {
-            match self.read_calendars(request, mailbox, out).await {
+            match self.read_calendars(request, mailbox, out, &mut events_room).await {
                 Ok(()) => {}
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
@@ -336,7 +346,27 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The public folders' calendars and books the owner picked, and their listing when asked.
         if mailbox.is_none() {
-            self.public_folders(request, out, &mut room).await?;
+            self.public_folders(request, out, &mut room, &mut events_room).await?;
+        }
+        // (The reservation did its work: what the picked books left standing comes back to the
+        // account's own books, so an empty pick no longer keeps the last of every run's contacts
+        // unread. Only the books the first pass left short are listed again, bounded by what the
+        // run still holds (#1270 review).)
+        if request.contacts && !room.spent() {
+            let short: Vec<(String, usize)> = out
+                .contacts
+                .iter()
+                .filter(|d| d.account == request.account && !d.complete)
+                .filter_map(|d| {
+                    d.folder.as_ref().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own).map(|f| (f.id.clone(), d.contacts.len()))
+                })
+                .collect();
+            if !short.is_empty() {
+                room.release();
+                if let Err(Asked::Stop(stop)) = self.read_own_continuation(request, mailbox, out, &mut room, &short).await {
+                    return Err(Asked::Stop(stop));
+                }
+            }
         }
         Ok(())
     }
@@ -460,6 +490,7 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut EventsRoom,
     ) -> Result<(), Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
         let mut list = CalendarsDownload {
@@ -470,7 +501,6 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
-        let mut room = EventsRoom::new();
         for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
@@ -491,7 +521,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut room).await {
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, room).await {
                 Ok(mut download) => {
                     download.account = request.account;
                     download.email = request.email.clone();
@@ -590,6 +620,17 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok((Vec::new(), false));
         }
         // A list says only which contacts the folder has; each is then read whole.
+        let (ids, listed) = self.list_book(folder, mailbox).await?;
+        if room.spent() {
+            // (The run has read enough: the listed contacts are left, and the list is not whole.)
+            return Ok((Vec::new(), false));
+        }
+        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        Ok((contacts, listed && whole))
+    }
+
+    /// Which contacts one folder has, in its listing order, and whether the list is whole.
+    async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut offset = 0u32;
         let mut capped = false;
@@ -619,12 +660,60 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
         }
-        if room.spent() {
-            // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok((Vec::new(), false));
+        Ok((ids, listed))
+    }
+
+    /// The account's own books the first pass left short, after the picked public books had
+    /// their turn: each is listed again and its unread contacts read — the ones already brought
+    /// are skipped by their place in the listing, and a server that shifted the listing between
+    /// the two passes costs a contact room or a duplicate answer, never a wrong removal (the
+    /// merge knows every contact by the server's id, and a whole second list says what the
+    /// server has). Bounded by what the run still holds (#1270 review).
+    async fn read_own_continuation(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        mailbox: Option<&str>,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut ContactsRoom,
+        short: &[(String, usize)],
+    ) -> Result<(), Asked> {
+        let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
+        let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
+        for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
+            let main = default.as_ref().is_some_and(|default| default.id == folder.id);
+            let book_id = if main { String::new() } else { folder.id.as_str().to_owned() };
+            let Some((_, already)) = short.iter().find(|(id, _)| *id == book_id) else { continue };
+            if room.spent() {
+                break;
+            }
+            let read_again = async {
+                let (ids, list_whole) = self.list_book(folder, mailbox).await?;
+                let rest: Vec<(String, String)> = ids.into_iter().skip(*already).collect();
+                let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await?;
+                Ok::<_, Asked>((contacts, list_whole && whole))
+            }
+            .await;
+            let (contacts, complete) = match read_again {
+                Ok(answer) => answer,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (One book that can't be read again keeps what the first pass brought of it.)
+                Err(_) => continue,
+            };
+            let Some(download) = out.contacts.iter_mut().find(|d| {
+                d.account == request.account
+                    && d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own && f.id == book_id)
+            }) else {
+                continue;
+            };
+            let have: std::collections::HashSet<String> = download.contacts.iter().map(|c| c.id.clone()).collect();
+            for contact in contacts {
+                if !have.contains(contact.id.as_str()) {
+                    download.contacts.push(contact);
+                }
+            }
+            download.complete = whole_books && complete;
         }
-        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
-        Ok((contacts, listed && whole))
+        Ok(())
     }
 
     /// The contacts `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most

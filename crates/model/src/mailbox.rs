@@ -4543,24 +4543,40 @@ impl Mailbox {
         use crate::contact_sync::FolderOwner;
         let mut fixed = Vec::new();
         let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
-        let gone: Vec<Id> = self
+        let gone: Vec<(Id, Id)> = self
             .contact_folders
             .iter()
             .filter(|f| f.owner == FolderOwner::Public && !shown.contains(&(f.account, f.remote.clone())))
-            .map(|f| f.id)
+            .map(|f| (f.id, f.account))
             .collect();
         if !gone.is_empty() {
-            self.contact_folders.retain(|f| !gone.contains(&f.id));
-            let homeless: Vec<Id> = self.contacts.iter().filter(|(_, c)| gone.contains(&c.folder)).map(|(id, _)| *id).collect();
+            self.contact_folders.retain(|f| f.owner != FolderOwner::Public || !gone.contains(&(f.id, f.account)));
+            // (An id the file gave twice — a stale public book over an own one of the same id:
+            // the row went, the id stays with the book that kept it, and its contacts with the
+            // id (#1270 review).)
+            let kept_ids: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+            let homeless: Vec<Id> = self
+                .contacts
+                .iter()
+                .filter(|(_, c)| gone.iter().any(|(id, _)| *id == c.folder) && !kept_ids.contains(&c.folder))
+                .map(|(id, _)| *id)
+                .collect();
             for id in homeless {
                 let _ = self.remove_contact(id);
             }
             fixed.push("address books of public folders no longer shown removed".into());
         }
+        // (Public folders are an Exchange thing, and an Exchange calendar's group is never read
+        // from the server — so a calendar of one with the label can only be this feature's. An
+        // account of another kind can have a calendar group of its server named like the label,
+        // and that calendar is nobody's mirror to clear (#1270 review).)
+        let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         let gone_cals: Vec<Id> = self
             .calendars
             .iter()
-            .filter(|c| c.group == crate::PUBLIC_GROUP && !shown.contains(&(c.origin.account, c.origin.id.clone())))
+            .filter(|c| {
+                c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()))
+            })
             .map(|c| c.id)
             .collect();
         if !gone_cals.is_empty() {
@@ -6209,10 +6225,29 @@ impl Mailbox {
         }
         // Accounts and folders with duplicate, missing or out-of-range ids get new ones.
         let mut seen = std::collections::BTreeSet::new();
+        // (A bad id only one calendar carried: its events follow it to the new id, so renaming
+        // doesn't orphan them into another calendar; a bad id two calendars shared names no one
+        // and the events keep their old orphaning.)
+        let mut bad_of: HashMap<Id, usize> = HashMap::new();
+        for c in &self.calendars {
+            if c.id == 0 || !sane(&c.id) {
+                *bad_of.entry(c.id).or_default() += 1;
+            }
+        }
+        let mut renamed: Vec<(Id, Id)> = Vec::new();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
+                let old = c.id;
                 c.id = self.next_id;
-                self.next_id += 1;
+                self.next_id = self.next_id.saturating_add(1);
+                if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
+                    renamed.push((old, c.id));
+                }
+            }
+        }
+        for (old, new) in renamed {
+            for e in self.events.values_mut().filter(|e| e.calendar == old) {
+                Arc::make_mut(e).calendar = new;
             }
         }
         for c in &mut self.calendars {
@@ -6525,6 +6560,10 @@ impl Mailbox {
         if dropped > 0 {
             fixed.push(format!("{dropped} change(s) waiting for the mail server dropped"));
         }
+        // (After the picks are clamped with their accounts above, and before the orphaning below:
+        // a stale public calendar's events leave with it, they are not first moved to a calendar
+        // of the mailbox's own and left there (#1270 review).)
+        fixed.extend(self.repair_public_caches());
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one

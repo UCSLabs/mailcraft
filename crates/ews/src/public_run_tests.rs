@@ -63,6 +63,12 @@ struct PublicServer {
     /// item fewer (deleted between the passes), pf-t3 with 3333: the run's room leaves exactly
     /// one contact over — only a round that frees pf-t2 without spending it gets it to pf-t1.
     tight: bool,
+    /// Answer the account's own contacts folder with this many contacts of its own, 512 to a
+    /// page: enough to show the run reading past its public reservation into them.
+    own_big: usize,
+    /// Answer pf-one with three contacts, one to a page: partial pages that are not the last
+    /// are allowed, and the walk must step over them rather than stand still.
+    onepager: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -90,6 +96,8 @@ impl PublicServer {
             many: false,
             shift: false,
             tight: false,
+            own_big: 0,
+            onepager: false,
             listings: Mutex::new(0),
         }
     }
@@ -351,6 +359,36 @@ impl HttpExchange for PublicServer {
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-sh-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
+        } else if find_item && self.own_big > 0 && !body.contains("Id=\"pf-") {
+            // (The account's own book, listed 512 to a page: the run's own reads, so the
+            // continuation after the public turn has something to come back to (#1270 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let end = off.saturating_add(512).min(self.own_big);
+            let page: String = (off..end).map(|i| format!("<t:Contact><t:ItemId Id=\"c-w-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&page, self.own_big as u32, end >= self.own_big))
+        } else if body.contains("<m:GetItem") && self.own_big > 0 && body.contains("Id=\"c-w-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-w-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-w-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Own {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.onepager && body.contains("Id=\"pf-one") {
+            // (One entry to a page, three in all: every nonfinal page holds a single entry,
+            // and each must move the walk on (#1270 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let end = off.saturating_add(1).min(3);
+            let page: String = (off..end).map(|i| format!("<t:Contact><t:ItemId Id=\"c-o-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&page, 3, end >= 3))
+        } else if body.contains("<m:GetItem") && self.onepager && body.contains("Id=\"c-o-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-o-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-o-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Single {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
         } else if find_item && self.tight && body.contains("Id=\"pf-t") {
             // (Three books against the run's room: the first two fill their share exactly and
             // wait, the third comes whole out of the first pass. pf-t2 answers its second
@@ -360,8 +398,13 @@ impl HttpExchange for PublicServer {
             let book = body.split("Id=\"pf-t").nth(1).and_then(|rest| rest.chars().next()).unwrap_or('1');
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             let second = if book == '2' {
+                // (The pass counts listings, not pages: a book changes between the passes, not
+                // between two pages of one listing — and the pass number holds for every
+                // continuation page of its listing (#1270 review).)
                 let mut n = self.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                *n += 1;
+                if off == 0 {
+                    *n += 1;
+                }
                 *n > 1
             } else {
                 false
@@ -950,5 +993,51 @@ fn a_book_that_completes_frees_its_measure_for_the_books_that_stay_waiting() {
     assert!(two.complete, "a book already whole finishes without reading anything more");
     assert_eq!(three.contacts.len(), 3333);
     assert!(three.complete);
+    // (Exactly two listings of the second book: the first pass told it 3334 and cut it short —
+    // both waiting books entered the first retry round — and only there did its second listing
+    // tell it whole. A fixture that changed between pages, or a loop that gave up on an empty
+    // round, couldn't end with the first book whole and this counter at two (#1270 review).)
+    assert_eq!(
+        *server.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
+        2,
+        "the second book listed once in the first pass and once in a retry round"
+    );
+    nothing_written(&server);
+}
+
+#[test]
+fn an_empty_pick_leaves_the_account_the_whole_run_room_for_its_own_books() {
+    // (6000 own contacts and one empty picked book: the reservation keeps the first pass of the
+    // own books at half the room — but the empty pick uses none of its share, so what it left
+    // standing comes back and the last thousand are read in the same run, not left unread on
+    // every run with that selection (#1270 review).)
+    let server = PublicServer { shares: true, own_big: 6000, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    let free = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-m-0")).expect("the empty pick is told");
+    assert!(free.complete, "the empty book came whole, using none of its share");
+    assert_eq!(own.contacts.len(), 6000, "{}", own.contacts.len());
+    assert!(own.complete, "the room the empty pick left comes back to the account's own books in the same run");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_server_that_pages_one_entry_at_a_time_is_still_walked_to_its_end() {
+    // (Partial pages that are not the last are allowed and have no minimum size: a walk that
+    // steps one entry back would stand still on a one-entry page — it steps whole there, and
+    // the contacts after the first entry are reached (#1270 review).)
+    let server = PublicServer { onepager: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-one", "One by one", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-one")).expect("the book is told");
+    assert_eq!(book.contacts.len(), 3, "{}", book.contacts.len());
+    assert!(book.complete, "a one-entry page moves the walk on instead of spinning on its offset");
     nothing_written(&server);
 }

@@ -243,13 +243,79 @@ fn a_pick_the_load_clamp_drops_takes_its_cached_book_contacts_and_calendar_with_
         PublicFolder { id: "pf-holidays".into(), name: "Team / Holidays".into(), kind: PublicFolderKind::Calendar },
         PublicFolder { id: " pf-phones ".into(), name: "Phone list".into(), kind: PublicFolderKind::Contacts },
     ];
+    let cached = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").map(|c| c.id);
     s.mailbox.repair();
     let a = s.mailbox.account(account).unwrap();
     assert_eq!(a.opened_public.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec!["pf-holidays"], "the padded pick goes at load");
     assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public), "the book it showed goes with it");
-    assert!(s.mailbox.contacts.values().all(|c| c.origin.account != account || c.origin.id != "c-1"), "and the run's contact of it with those");
+    // (Gone by its local id: an origin left out would leave the contact standing as a local
+    // copy of what only the server owns — the very thing this cleanup is for (#1270 review).)
+    assert!(cached.is_some_and(|id| s.mailbox.contact(id).is_none()), "and the run's contact of it is removed with it");
     // (The holidays' pick stands, so its calendar and events stay.)
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "a picked calendar keeps its cache");
+}
+
+#[test]
+fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Account, AccountKind, Calendar, Contact, Event, Origin, PUBLIC_GROUP};
+    let (mut s, account) = session();
+    // (A Microsoft account: its server lists calendars under the owner's group names, and one
+    // of those can be named like our label (#1270 review).)
+    s.mailbox.accounts.push(Account {
+        id: 900,
+        name: "Graph".into(),
+        email: "graph@example.org".into(),
+        kind: AccountKind::Microsoft,
+        ..Default::default()
+    });
+    // (An own book and a stale public mirror of the file share the local id: the repair that
+    // clears stale mirrors must resolve the id before it deletes anything by it.)
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: String::new(),
+        name: "Own book".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-x".into(),
+        name: "Stale mirror".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contacts.insert(777, std::sync::Arc::new(Contact { id: 777, folder: 500, display_name: "Kept".into(), ..Default::default() }));
+    s.mailbox.calendars.push(Calendar {
+        id: 600,
+        name: "Team days".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 900, id: "graph-group-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (A stale public mirror with an id out of range: its events carry the old id until the
+    // repair renames the calendar — they leave with it, and don't survive the move an
+    // orphaning would make into a calendar of the mailbox's own (#1270 review).)
+    let bad: mailcraft_model::Id = (1 << 53) + 7;
+    s.mailbox.calendars.push(Calendar {
+        id: bad,
+        name: "Old mirror".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-gone".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.events.insert(880, std::sync::Arc::new(Event { id: 880, calendar: bad, title: "Old".into(), ..Default::default() }));
+    s.mailbox.repair();
+    assert!(s.mailbox.contact(777).is_some(), "contacts of an id an own book keeps stay with it");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.id == 500 && f.owner == FolderOwner::Own), "the own book stands");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-x"), "the stale mirror's row goes");
+    assert!(s.mailbox.calendars.iter().any(|c| c.name == "Team days"), "a Microsoft calendar of a group named like the label is nobody's mirror");
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-gone"), "the stale public calendar goes");
+    assert!(s.mailbox.events.values().all(|e| e.title != "Old"), "its event goes with it, not into another calendar");
 }
 
 #[test]

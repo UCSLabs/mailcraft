@@ -247,10 +247,31 @@ pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
                 PublicFolderKind::Contacts => "the address book",
             };
             let who = s.mailbox.account(account).map(|a| clean(&a.email)).unwrap_or_default();
-            format!("{kind} \"{}\" of {}", shown_name(&clean(&folder.name)).trim(), who.trim())
+            // (Two Exchange accounts of one mailbox can carry the same address and folders of
+            // one name: the question must say which account it asks about. The account's own
+            // label tells them, and where labels match too, the server's host does
+            // (#1365 review).)
+            let extra = match s.mailbox.account(account) {
+                Some(a) if s.mailbox.accounts.iter().any(|o| o.id != a.id && o.email.eq_ignore_ascii_case(&a.email)) => {
+                    let label = clean(&a.name);
+                    match a.ews.as_ref().map(|server| host_of(&server.url)).filter(|host| !host.is_empty()) {
+                        Some(host) => format!(" (account \"{label}\" at {host})"),
+                        None => format!(" (account \"{label}\")"),
+                    }
+                }
+                _ => String::new(),
+            };
+            format!("{kind} \"{}\" of {}{extra}", shown_name(&clean(&folder.name)).trim(), who.trim())
         }
         None => "a folder".to_owned(),
     }
+}
+
+/// The host a server url names, for the question that has to tell two accounts of one address
+/// apart; empty when the url names none.
+fn host_of(url: &str) -> String {
+    let after = url.split_once("://").map_or(url, |(_, rest)| rest);
+    after.split(['/', '?', '#']).next().unwrap_or("").to_owned()
 }
 
 /// A folder path as the question shows it: a too-long path gives up its ancestor folders first,
@@ -263,7 +284,9 @@ fn shown_name(text: &str) -> String {
     let mut parts: Vec<&str> = text.split('/').collect();
     // (A lone leaf keeps its full 120; with ancestors behind it, "…/" leaves room at the front.)
     let leaf_cap = if parts.len() > 1 { 118 } else { 120 };
-    let leaf: String = parts.pop().unwrap_or("").chars().take(leaf_cap).collect();
+    let leaf_full = parts.pop().unwrap_or("");
+    let leaf_cut = leaf_full.chars().count() > leaf_cap;
+    let leaf: String = leaf_full.chars().take(leaf_cap).collect();
     let mut used = leaf.chars().count();
     let mut ancestors: Vec<&str> = Vec::new();
     let mut dropped = false;
@@ -278,7 +301,10 @@ fn shown_name(text: &str) -> String {
     }
     ancestors.reverse();
     let stem = if ancestors.is_empty() { leaf } else { format!("{}/{leaf}", ancestors.join("/")) };
-    if dropped { format!("…/{stem}") } else { stem }
+    let stem = if dropped { format!("…/{stem}") } else { stem };
+    // (A shortened leaf says it was shortened: two folders whose names share the kept prefix
+    // must not read as one question (#1365 review). The full name is what the yes binds to.)
+    if leaf_cut { format!("{stem}…") } else { stem }
 }
 
 /// What a directory run brought of the public folders, taken in after its calendars and contacts:

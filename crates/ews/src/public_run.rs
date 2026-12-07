@@ -108,9 +108,10 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &EwsDirectoryRequest,
         out: &mut EwsDirectoryResult,
         room: &mut ContactsRoom,
+        events: &mut EventsRoom,
     ) -> Result<(), Asked> {
         // (The picked books share the run's contact room with the account's own books.)
-        self.read_public(request, out, room).await?;
+        self.read_public(request, out, room, events).await?;
         if request.browse_public {
             out.public_browsed = true;
             match self.list_public().await {
@@ -222,16 +223,22 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The public calendars and address books the owner picked, beside the account's own: one
     /// whose own list couldn't be read this time waits for the next run, as there is no list to
     /// keep it in.
-    async fn read_public(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
+    async fn read_public(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+        events: &mut EventsRoom,
+    ) -> Result<(), Asked> {
         // (How many picked books still wait for their contacts: each gets a share of the run's
         // contact room, so a large one can't leave the later picks empty (#1270 review).)
         let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
         // (Books the room cut short: rounds over just those, so capacity the other picks left
         // unused reaches them (#1270 review).)
         let mut filled: Vec<PublicFolder> = Vec::new();
-        // (What this run may still hold of events, shared over the picked calendars as over the
-        // account's own: a read it cuts short is not whole and removes nothing.)
-        let mut events_room = EventsRoom::new();
+        // (Books whose read failed outright: they are said as such, and must not also be
+        // counted among the ones the room left short (#1270 review).)
+        let mut unread: Vec<String> = Vec::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -283,7 +290,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     // occurrences turning up.)
                     let known: &[String] =
                         request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-                    match self.read_events(&folder, &picked.id, from, to, true, known, &mut events_room).await {
+                    if events.spent() {
+                        // (The run holds as many events as one run may, and the account's own
+                        // calendars came first: this one waits for the next run. The list says it
+                        // isn't whole, and no download takes anything for gone (#1270 review).)
+                        list.complete = false;
+                        continue;
+                    }
+                    match self.read_events(&folder, &picked.id, from, to, true, known, events).await {
                         Ok(download) => out.events.push(EventsDownload {
                             account: request.account,
                             email: request.email.clone(),
@@ -325,6 +339,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 out.errors.push(
                                     "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
                                 );
+                                unread.push(picked.id.clone());
                                 (Vec::new(), false, false, None)
                             }
                         };
@@ -438,6 +453,23 @@ impl<E: HttpExchange> Run<'_, E> {
                 break;
             }
         }
+        // (A picked book the run couldn't finish shows only part of itself, and the owner must
+        // know it's a part: nothing of it is taken for gone, and the next run reads on. Only
+        // what still waits is said — a retry that finished the book says nothing (#1270 review).)
+        let partial = out
+            .contacts
+            .iter()
+            .filter(|d| {
+                d.account == request.account
+                    && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && !unread.contains(&f.id))
+                    && !d.complete
+            })
+            .count();
+        if partial > 0 {
+            out.errors.push(format!(
+                "Couldn't read all of {partial} address book(s) in the public folders: they hold more contacts than one run reads, and the rest wait for the next"
+            ));
+        }
         Ok(())
     }
 
@@ -520,8 +552,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 break;
             }
             // (One entry back: the next page leads with this one's last, which is how a shift
-            // between the two requests shows.)
-            offset = offset.saturating_add(u32::try_from(moved.saturating_sub(1)).unwrap_or(u32::MAX));
+            // between the two requests shows. A page of a single entry can't step one back
+            // without standing still — it steps whole, and then the next page leads with its
+            // neighbour, so there is nothing to check there (#1270 review).)
+            let step = if moved <= 1 { moved } else { moved.saturating_sub(1) };
+            if moved <= 1 {
+                back_to = None;
+            }
+            offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
         let (contacts, whole, _out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
         let complete = listed && whole && !junk;
