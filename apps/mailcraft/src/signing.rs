@@ -499,14 +499,21 @@ pub(crate) fn gpg() -> Result<crate::own_keys::gnupg::Gpg, String> {
 }
 
 /// The public keys GnuPG has for `fingerprints` (`gpg --export`), at most [`MAX_EXPORT`] bytes.
-/// Each is a fingerprint in hex, checked, so nothing else reaches gpg's command line.
+/// Only [`exportable`] fingerprints reach gpg's command line.
 pub(crate) fn exported(gpg: &crate::own_keys::gnupg::Gpg, fingerprints: &[String]) -> Result<Vec<u8>, String> {
-    if fingerprints.is_empty() || fingerprints.iter().any(|f| f.is_empty() || f.len() > 64 || !f.bytes().all(|b| b.is_ascii_hexdigit())) {
+    let fingerprints = exportable(fingerprints);
+    if fingerprints.is_empty() {
         return Ok(Vec::new());
     }
     let mut args = vec!["--batch", "--no-tty", "--export-options", "export-minimal", "--export"];
-    args.extend(fingerprints.iter().map(String::as_str));
+    args.extend(fingerprints);
     crate::own_keys::gnupg::run_within(gpg.program(), &args, EXPORT_TIMEOUT, MAX_EXPORT)
+}
+
+/// The fingerprints that are one in hex, at most 64 digits: a malformed one is left out, not the
+/// rest with it (#2422).
+pub(crate) fn exportable(fingerprints: &[String]) -> Vec<&str> {
+    fingerprints.iter().map(String::as_str).filter(|f| !f.is_empty() && f.len() <= 64 && f.bytes().all(|b| b.is_ascii_hexdigit())).collect()
 }
 
 /// The fingerprints (hex) of the owner's own keys: those GnuPG has a private key for, as
@@ -524,19 +531,6 @@ pub(crate) fn agent_key(sexp: &mailcraft_assuan::Sexp) -> Option<mailcraft_openp
     let ecc = sexp.find("ecc")?;
     let curve = std::str::from_utf8(ecc.value("curve")?).ok()?;
     Some(mailcraft_openpgp::AgentKey::Ecc { curve, q: ecc.value("q")? })
-}
-
-/// The hash a key signs with: as large as its curve, SHA-256 for the rest.
-pub(crate) fn hash_for(agent: &mailcraft_openpgp::AgentKey<'_>) -> mailcraft_openpgp::HashAlgorithm {
-    use mailcraft_openpgp::HashAlgorithm as H;
-    match agent {
-        mailcraft_openpgp::AgentKey::Ecc { curve, .. } => match curve.trim_matches('"').to_ascii_lowercase().as_str() {
-            "nist p-384" | "nistp384" | "secp384r1" | "1.3.132.0.34" => H::Sha384,
-            "nist p-521" | "nistp521" | "secp521r1" | "1.3.132.0.35" => H::Sha512,
-            _ => H::Sha256,
-        },
-        mailcraft_openpgp::AgentKey::Rsa { .. } => H::Sha256,
-    }
 }
 
 /// What gpg-agent signed, as the OpenPGP packet takes it.
@@ -586,7 +580,7 @@ fn openpgp(entity: &[u8], key: &SigningKey, now: i64) -> Result<(String, &'stati
         if let Some(at) = candidates.iter().position(|c| c.matches(&found))
             && best.as_ref().is_none_or(|(b, _, _)| at < *b)
         {
-            best = Some((at, info.keygrip, hash_for(&found)));
+            best = Some((at, info.keygrip, found.hash()));
         }
     }
     let (at, keygrip, hash) = best.ok_or("gpg-agent doesn't hold the OpenPGP key's private key (insert its smartcard?)")?;

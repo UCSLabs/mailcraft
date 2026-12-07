@@ -753,7 +753,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // left for the next read.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
-        download.events.extend(masters.into_iter().filter(|event| event.recurrence.is_some()));
+        // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
+        // here, and its occurrences are events of their own. Left out, a series known here would
+        // keep its old rule, and its old days, CodeRabbit on #2471.)
+        download.events.extend(masters);
         if room.spent() {
             // (The run holds as many events as one run may: the stretch is not listed, and what
             // is here is not whole.)
@@ -925,6 +928,15 @@ impl<E: HttpExchange> Run<'_, E> {
     /// the version of the series it changed, when it changed one.
     async fn push_one(&mut self, op: &EventOp, pushing: &mut Pushing<'_>) -> Result<(String, String, String), Asked> {
         let zone = op.fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(pushing.zone);
+        // A rule the server can't keep as it is is refused before anything is asked: sent, it
+        // would become another series there, with the people invited told of its other days.
+        if matches!(op.kind, EventChangeKind::Create | EventChangeKind::Update)
+            && let Some(repeat) = &op.fields.repeat
+            && let Some(rule) = &repeat.rule
+            && !directory::repeat_kept(rule, Some(repeat.first))
+        {
+            return Err(Asked::Code(ResponseCode::Other(directory::UNKEPT_REPEAT.to_owned())));
+        }
         // Which item it is about, and the version of it the change was made to: one occurrence
         // of a series is found by its time first, once the series is the version it was made to.
         let (target, key) = if op.kind == EventChangeKind::Create {
@@ -1030,12 +1042,15 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let event = event_from_fields(op);
         let sender = pushing.owner;
-        let element = directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, Some(sender)), op.send);
+        let unkept = || Asked::Code(ResponseCode::Other(directory::UNKEPT_REPEAT.to_owned()));
+        let element =
+            directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, Some(sender)).ok_or_else(unkept)?, op.send);
         let made = match self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await {
             // A server that doesn't take those properties still takes the appointment.
             Err(Asked::Code(ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation)) => {
                 log::info!("ews calendar: the server refused an appointment's sender properties; it is made without them");
-                let element = directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, None), op.send);
+                let element =
+                    directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, None).ok_or_else(unkept)?, op.send);
                 self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await
             }
             other => other,
@@ -1259,8 +1274,9 @@ const NEAR: i64 = 90;
 const NEAR_DAY: i64 = 12 * 3_600 - 1;
 
 /// The reasons this program gives itself for not making a change ([`refusal`], [`refusal_contact`]).
-const OWN_REASONS: [&str; 6] = [
+const OWN_REASONS: [&str; 7] = [
     NOT_KNOWN,
+    directory::UNKEPT_REPEAT,
     NOT_KNOWN_CONTACT,
     CANT_LOOK,
     "its notes on the server are longer than are kept here",

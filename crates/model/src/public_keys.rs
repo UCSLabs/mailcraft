@@ -33,14 +33,17 @@ const MAX_FINGERPRINT: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// From a Digitally signed message that arrived (#30 R9): learnt, nothing the owner did.
-    #[default]
-    Collected,
     /// Imported by the owner from a file (`keys.import`).
     Imported,
     /// One of several keys that arrived for an address, which the owner said to use (#30 part 7):
     /// by their word in the window, never a command's.
     Chosen,
+    /// From a Digitally signed message that arrived (#30 R9): learnt, nothing the owner did. Also
+    /// what a source a later build names is read as: kept, and trusted least (#2422; last, as
+    /// serde wants it).
+    #[default]
+    #[serde(other)]
+    Collected,
 }
 
 impl KeySource {

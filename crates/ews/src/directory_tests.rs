@@ -105,7 +105,7 @@ fn only_the_people_a_server_can_name_are_written() {
         },
     ];
     let event = RemoteEvent { title: "Review".into(), start: 1_795_000_000, end: 1_795_001_800, attendees: people, ..Default::default() };
-    let written = calendar_item(&event, "", None).write();
+    let written = calendar_item(&event, "", None).unwrap().write();
     assert!(written.contains("<t:EmailAddress>ada@example.org</t:EmailAddress>"), "the address: {written}");
     assert!(written.contains("<t:RoutingType>SMTP</t:RoutingType>"), "as SMTP: {written}");
     assert!(written.contains("<t:RoutingType>EX</t:RoutingType>"), "the directory name as EX: {written}");
@@ -143,12 +143,12 @@ fn people_without_an_address() -> Attendee {
 #[test]
 fn an_appointment_made_here_names_this_account_as_its_sender() {
     let event = RemoteEvent { title: "Review".into(), start: 1_795_000_000, end: 1_795_001_800, ..Default::default() };
-    let written = calendar_item(&event, "", Some(&Address::new("", "ada@example.org"))).write();
+    let written = calendar_item(&event, "", Some(&Address::new("", "ada@example.org"))).unwrap().write();
     assert!(written.contains("PropertyTag=\"0x0042\""), "the name: {written}");
     assert!(written.contains("PropertyTag=\"0x0065\""), "the address: {written}");
     assert!(written.contains("PropertyTag=\"0x0064\""), "how it is named: {written}");
     assert!(written.contains("<t:Value>ada@example.org</t:Value>"), "the account: {written}");
-    let plain = calendar_item(&event, "", None).write();
+    let plain = calendar_item(&event, "", None).unwrap().write();
     assert!(!plain.contains("0x0042") && !plain.contains("0x0065"), "nothing of the sender when there is none: {plain}");
 }
 
@@ -159,7 +159,7 @@ fn an_appointment_made_here_names_this_account_as_its_sender() {
 #[test]
 fn a_plain_appointment_says_it_is_not_a_meeting() {
     let plain = RemoteEvent { title: "Lunch".into(), start: 1_795_000_000, end: 1_795_001_800, ..Default::default() };
-    let written = calendar_item(&plain, "", None).write();
+    let written = calendar_item(&plain, "", None).unwrap().write();
     assert!(written.contains("PropertyId=\"33303\""), "the appointment state flags: {written}");
     assert!(written.contains("PropertySetId=\"00062002-0000-0000-C000-000000000046\""), "in the appointment's own set: {written}");
     // Before Start, where the item's own part of the schema puts extended properties.
@@ -174,7 +174,7 @@ fn a_plain_appointment_says_it_is_not_a_meeting() {
         attendees: vec![Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None }],
         ..Default::default()
     };
-    let written = calendar_item(&meeting, "", None).write();
+    let written = calendar_item(&meeting, "", None).unwrap().write();
     assert!(!written.contains("33303"), "the server sets the flags of a meeting: {written}");
 }
 
@@ -217,7 +217,7 @@ fn a_new_event_s_parts_are_in_the_schema_s_order() {
         series_day: Some(Date { year: 2027, month: 1, day: 15 }),
         ..RemoteEvent::default()
     };
-    let written = calendar_item(&event, "Europe/London", None).write();
+    let written = calendar_item(&event, "Europe/London", None).unwrap().write();
     let order = [
         "<t:Subject>",
         "<t:Sensitivity>",

@@ -900,35 +900,66 @@ fn child_in_types<'n>(node: &'n Node, name: &str) -> Option<&'n Node> {
     node.child_in(TYPES, name)
 }
 
-/// The rule a `Recurrence` element says, when the mailbox can keep it.
+/// The rule a `Recurrence` element says, when the mailbox can keep it whole: `None` for one it
+/// can't (a relative pattern on "a weekday", a weekend day or any day; days it doesn't know; a day
+/// of the month or a month other than the rule's first day has). The series' occurrences are then
+/// events of their own, and its rule is never written back as something else.
 fn read_recurrence(node: &Node) -> Option<Recurrence> {
     let pattern = node.children.first()?;
     let range = node.children.get(1);
-    let interval = |p: &Node| p.child_in(TYPES, "Interval").and_then(|n| n.text.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 999);
-    let mut rule = Recurrence { interval: interval(pattern), ..Recurrence::default() };
-    let mut named = false;
+    let first = range.and_then(|range| child_day(range, "StartDate"));
+    let interval = match pattern.child_in(TYPES, "Interval") {
+        Some(n) => n.text.trim().parse::<u32>().ok().filter(|n| (1..=MAX_INTERVAL).contains(n))?,
+        None => 1,
+    };
+    let mut rule = Recurrence { interval, ..Recurrence::default() };
+    // (The day of the month and the month a pattern says are the rule's first day's: the model
+    // counts from that day, so one that says another is not kept.)
+    let on_first = |name: &str, of: fn(Date) -> u8| match (child_number::<u8>(pattern, name), first) {
+        (Some(said), Some(first)) => said == of(first),
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
     match pattern.name.as_str() {
-        "DailyRecurrence" => {
-            rule.freq = Freq::Daily;
-            named = true;
-        }
+        "DailyRecurrence" => rule.freq = Freq::Daily,
         "WeeklyRecurrence" => {
             rule.freq = Freq::Weekly;
             // (The days it falls on: a series on Mondays and Wednesdays is not one on Mondays.)
-            rule.by_day = days_of_week(child_text(pattern, "DaysOfWeek"));
-            named = true;
+            rule.by_day = days_of_week(child_text(pattern, "DaysOfWeek"))?;
+            // Weeks are counted from Monday here; every other week is another series when the
+            // server's weeks start on another day that falls between its days. (Not said, as
+            // Exchange 2010 doesn't: Sunday, as what is written here is taken.)
+            let week_start = match child_text(pattern, "FirstDayOfWeek") {
+                "" => Weekday::Sun,
+                named => weekday_named(named)?,
+            };
+            if interval > 1 && !same_weeks(&rule.by_day, first, week_start) {
+                return None;
+            }
         }
         "AbsoluteMonthlyRecurrence" => {
             rule.freq = Freq::Monthly;
-            named = true;
+            if !on_first("DayOfMonth", |day| day.day) {
+                return None;
+            }
         }
         "AbsoluteYearlyRecurrence" => {
             rule.freq = Freq::Yearly;
-            named = true;
+            if !on_first("DayOfMonth", |day| day.day) || !month_is_first(pattern, first) {
+                return None;
+            }
         }
         "RelativeMonthlyRecurrence" | "RelativeYearlyRecurrence" => {
-            rule.freq = if pattern.name == "RelativeYearlyRecurrence" { Freq::Yearly } else { Freq::Monthly };
-            rule.by_day = days_of_week(child_text(pattern, "DaysOfWeek"));
+            let yearly = pattern.name == "RelativeYearlyRecurrence";
+            rule.freq = if yearly { Freq::Yearly } else { Freq::Monthly };
+            if yearly && !month_is_first(pattern, first) {
+                return None;
+            }
+            // One weekday, counted: "the last weekday" (any of Monday to Friday) is not "the
+            // last Friday", and the model has no way of saying it.
+            let mut days = child_text(pattern, "DaysOfWeek").split([' ', ',', ';']).filter(|day| !day.trim().is_empty());
+            let (Some(day), None) = (days.next().and_then(|day| weekday_named(day.trim())), days.next()) else { return None };
+            rule.by_day = vec![day];
             rule.nth = Some(match child_text(pattern, "DayOfWeekIndex") {
                 "First" => 1,
                 "Second" => 2,
@@ -937,40 +968,91 @@ fn read_recurrence(node: &Node) -> Option<Recurrence> {
                 "Last" => -1,
                 _ => return None,
             });
-            named = true;
         }
-        _ => {}
-    }
-    if !named {
-        return None;
+        _ => return None,
     }
     if let Some(range) = range {
         match range.name.as_str() {
-            "EndDateRecurrence" => rule.until = child_day(range, "EndDate"),
+            "EndDateRecurrence" => rule.until = Some(child_day(range, "EndDate")?),
             "NumberedRecurrence" => {
-                rule.count = range.child_in(TYPES, "NumberOfOccurrences").and_then(|n| n.text.trim().parse::<u32>().ok()).filter(|n| *n > 0)
+                rule.count = Some(range.child_in(TYPES, "NumberOfOccurrences").and_then(|n| n.text.trim().parse::<u32>().ok()).filter(|n| *n > 0)?)
             }
-            _ => {}
+            "NoEndRecurrence" => {}
+            _ => return None,
         }
     }
     Some(rule)
 }
 
-/// The weekdays a `DaysOfWeek` text names (`Monday Wednesday`, or `Monday,Wednesday`).
-fn days_of_week(text: &str) -> Vec<Weekday> {
-    text.split([' ', ',', ';'])
-        .filter_map(|day| match day.trim() {
-            "Sunday" => Some(Weekday::Sun),
-            "Monday" => Some(Weekday::Mon),
-            "Tuesday" => Some(Weekday::Tue),
-            "Wednesday" => Some(Weekday::Wed),
-            "Thursday" => Some(Weekday::Thu),
-            "Friday" => Some(Weekday::Fri),
-            "Saturday" => Some(Weekday::Sat),
-            _ => None,
-        })
-        .collect()
+/// Whether a yearly pattern's `Month` is the month of the rule's first day (when that is known).
+fn month_is_first(pattern: &Node, first: Option<Date>) -> bool {
+    let said = (1u8..).zip(MONTHS).find(|(_, name)| *name == child_text(pattern, "Month")).map(|(month, _)| month);
+    match (said, first) {
+        (Some(said), Some(first)) => said == first.month,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
 }
+
+/// The weekdays a `DaysOfWeek` text names (`Monday Wednesday`, or `Monday,Wednesday`; `Weekday`
+/// is Monday to Friday, `WeekendDay` Saturday and Sunday, `Day` all seven), in order; `None` when
+/// it names none, or one this program doesn't know.
+fn days_of_week(text: &str) -> Option<Vec<Weekday>> {
+    const WEEK: [Weekday; 7] = [Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri, Weekday::Sat, Weekday::Sun];
+    let mut days = Vec::new();
+    for (n, name) in text.split([' ', ',', ';']).map(str::trim).filter(|name| !name.is_empty()).enumerate() {
+        // (More names than there are ways of naming days: not a list this program reads.)
+        if n >= 16 {
+            return None;
+        }
+        match name {
+            "Day" => days.extend(WEEK),
+            "Weekday" => days.extend(&WEEK[..5]),
+            "WeekendDay" => days.extend(&WEEK[5..]),
+            _ => days.push(weekday_named(name)?),
+        }
+    }
+    days.sort();
+    days.dedup();
+    (!days.is_empty()).then_some(days)
+}
+
+/// Whether every other (third, ...) week on `days`, from `first`, falls on the same days with
+/// weeks that start on `week_start` as with weeks that start on Monday, as the model counts them:
+/// so when the days (and the first one's) all lie on the same side of `week_start`.
+fn same_weeks(days: &[Weekday], first: Option<Date>, week_start: Weekday) -> bool {
+    let start = week_start.index();
+    let mut all = days.iter().copied().chain(first.map(Date::weekday));
+    let after = |day: Weekday| day.index() >= start;
+    match all.next() {
+        Some(one) => all.all(|day| after(day) == after(one)),
+        None => true,
+    }
+}
+
+/// The weekday a `DayOfWeekType` names, when it is one day.
+fn weekday_named(name: &str) -> Option<Weekday> {
+    WEEKDAYS.iter().find(|(said, _)| *said == name).map(|(_, day)| *day)
+}
+
+/// The days of the week as the schema names them.
+const WEEKDAYS: [(&str, Weekday); 7] = [
+    ("Sunday", Weekday::Sun),
+    ("Monday", Weekday::Mon),
+    ("Tuesday", Weekday::Tue),
+    ("Wednesday", Weekday::Wed),
+    ("Thursday", Weekday::Thu),
+    ("Friday", Weekday::Fri),
+    ("Saturday", Weekday::Sat),
+];
+
+/// The months as the schema names them.
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/// The most days, weeks or months between a series' occurrences (read or written), and the most
+/// occurrences written: as many as Exchange's own forms offer.
+const MAX_INTERVAL: u32 = 999;
+const MAX_OCCURRENCES: u32 = 999;
 
 // ---- what goes up ----
 
@@ -1005,8 +1087,8 @@ fn read_token(node: &Node) -> String {
 
 /// The `t:CalendarItem` element of a new event, whole. Its parts are in the schema's order (the
 /// item's own, then the calendar's): a server that validates the order (Exchange Server) refuses
-/// anything else.
-pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) -> Element {
+/// anything else. `None` when its rule can't be said to the server as it is ([`UNKEPT_REPEAT`]).
+pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) -> Option<Element> {
     let mut item = Element::new("t:CalendarItem").child(Element::new("t:Subject").text(&line(&event.title, MAX_LINE)));
     if event.private {
         item = item.child(Element::new("t:Sensitivity").text("Private"));
@@ -1047,12 +1129,12 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
         item = item.child(people.into_iter().fold(Element::new(name), Element::child));
     }
     if let Some(rule) = &event.recurrence {
-        item = item.child(recurrence_element(rule, anchor_day(event.series_day, event.start, event.all_day, zone)));
+        item = item.child(recurrence_element(rule, anchor_day(event.series_day, event.start, event.all_day, zone))?);
     }
     if !zone.trim().is_empty() {
         item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
     }
-    item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" }))
+    Some(item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" })))
 }
 
 /// The longest reminder written, in minutes (four weeks).
@@ -1215,87 +1297,103 @@ fn appointment_state_flags() -> Element {
 }
 
 /// The `t:Recurrence` element of a rule, counted from `first`, the day of its first occurrence
-/// (in the series' own zone). Its dates are days (`xs:date`), as the schema has them.
-fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Element {
+/// (in the series' own zone). Its dates are days (`xs:date`), as the schema has them. `None` for
+/// a rule the schema has no way of saying as it is ([`UNKEPT_REPEAT`]): it is refused rather
+/// than sent as another series.
+fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element> {
     let first = first.unwrap_or(Date { year: 1970, month: 1, day: 1 });
-    let interval = rule.interval.clamp(1, 999).to_string();
-    let days = || weekdays(rule, first);
-    let nth = || nth_name(rule.nth.unwrap_or(1));
-    let pattern = match rule.freq {
-        Freq::Daily => Element::new("t:DailyRecurrence").child(Element::new("t:Interval").text(&interval)),
-        Freq::Weekly => {
-            Element::new("t:WeeklyRecurrence").child(Element::new("t:Interval").text(&interval)).child(Element::new("t:DaysOfWeek").text(&days()))
+    // (0 reads as 1, as the model has it.)
+    let interval = rule.interval.max(1);
+    if interval > MAX_INTERVAL {
+        return None;
+    }
+    let mut days = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
+    days.sort();
+    days.dedup();
+    let names = || days.iter().map(|day| weekday_name(*day)).collect::<Vec<_>>().join(" ");
+    let interval_element = || Element::new("t:Interval").text(&interval.to_string());
+    let weekly = |every: u32| {
+        // Weeks are counted from Monday here, and the schema's oldest versions can't say so: a
+        // server counts them from Sunday, and every other week on a Sunday and another day
+        // would fall on other days there.
+        if every > 1 && !same_weeks(&days, Some(first), Weekday::Sun) {
+            return None;
         }
-        Freq::Monthly if rule.nth.is_some() => Element::new("t:RelativeMonthlyRecurrence")
-            .child(Element::new("t:Interval").text(&interval))
-            .child(Element::new("t:DaysOfWeek").text(&days()))
-            .child(Element::new("t:DayOfWeekIndex").text(nth())),
-        Freq::Yearly if rule.nth.is_some() => Element::new("t:RelativeYearlyRecurrence")
-            .child(Element::new("t:DaysOfWeek").text(&days()))
-            .child(Element::new("t:DayOfWeekIndex").text(nth()))
-            .child(Element::new("t:Month").text(month_name(first.month))),
-        Freq::Monthly => Element::new("t:AbsoluteMonthlyRecurrence")
-            .child(Element::new("t:Interval").text(&interval))
-            .child(Element::new("t:DayOfMonth").text(&first.day.to_string())),
-        Freq::Yearly => Element::new("t:AbsoluteYearlyRecurrence")
+        Some(
+            Element::new("t:WeeklyRecurrence")
+                .child(Element::new("t:Interval").text(&every.to_string()))
+                .child(Element::new("t:DaysOfWeek").text(&names())),
+        )
+    };
+    let pattern = match (rule.freq, rule.nth.filter(|nth| *nth != 0)) {
+        (Freq::Daily, _) if rule.by_day.is_empty() => Element::new("t:DailyRecurrence").child(interval_element()),
+        // "Every weekday": the schema has no daily pattern on some days, and says it as a week
+        // with those days in it. Every other day on some days has no such way.
+        (Freq::Daily, _) if interval == 1 => weekly(1)?,
+        (Freq::Daily, _) => return None,
+        (Freq::Weekly, _) => weekly(interval)?,
+        (Freq::Monthly, None) => {
+            Element::new("t:AbsoluteMonthlyRecurrence").child(interval_element()).child(Element::new("t:DayOfMonth").text(&first.day.to_string()))
+        }
+        // (The yearly patterns have no interval: every other year has no way of being said.)
+        (Freq::Yearly, _) if interval != 1 => return None,
+        (Freq::Yearly, None) => Element::new("t:AbsoluteYearlyRecurrence")
             .child(Element::new("t:DayOfMonth").text(&first.day.to_string()))
-            .child(Element::new("t:Month").text(month_name(first.month))),
+            .child(Element::new("t:Month").text(month_name(first.month)?)),
+        // One weekday, counted first to fourth or last (a fifth has no name).
+        (Freq::Monthly | Freq::Yearly, Some(_)) if days.len() != 1 => return None,
+        (Freq::Monthly, Some(nth)) => Element::new("t:RelativeMonthlyRecurrence")
+            .child(interval_element())
+            .child(Element::new("t:DaysOfWeek").text(&names()))
+            .child(Element::new("t:DayOfWeekIndex").text(nth_name(nth)?)),
+        (Freq::Yearly, Some(nth)) => Element::new("t:RelativeYearlyRecurrence")
+            .child(Element::new("t:DaysOfWeek").text(&names()))
+            .child(Element::new("t:DayOfWeekIndex").text(nth_name(nth)?))
+            .child(Element::new("t:Month").text(month_name(first.month)?)),
     };
     let start = Element::new("t:StartDate").text(&first.iso());
+    // (A range ends one way: a rule with both a count and a last day has no way of being said.)
+    if rule.count.is_some() && rule.until.is_some() {
+        return None;
+    }
     let range = if let Some(count) = rule.count {
-        Element::new("t:NumberedRecurrence").child(start).child(Element::new("t:NumberOfOccurrences").text(&count.clamp(1, 999).to_string()))
+        if !(1..=MAX_OCCURRENCES).contains(&count) {
+            return None;
+        }
+        Element::new("t:NumberedRecurrence").child(start).child(Element::new("t:NumberOfOccurrences").text(&count.to_string()))
     } else if let Some(until) = rule.until {
         Element::new("t:EndDateRecurrence").child(start).child(Element::new("t:EndDate").text(&until.iso()))
     } else {
         Element::new("t:NoEndRecurrence").child(start)
     };
-    Element::new("t:Recurrence").child(pattern).child(range)
+    Some(Element::new("t:Recurrence").child(pattern).child(range))
 }
 
-/// The weekdays of a rule, or the day of its first occurrence when it names none.
-fn weekdays(rule: &Recurrence, first: Date) -> String {
-    let days = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
-    days.iter()
-        .take(7)
-        .map(|day| match day {
-            Weekday::Sun => "Sunday",
-            Weekday::Mon => "Monday",
-            Weekday::Tue => "Tuesday",
-            Weekday::Wed => "Wednesday",
-            Weekday::Thu => "Thursday",
-            Weekday::Fri => "Friday",
-            Weekday::Sat => "Saturday",
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Why a change to a series is refused when its rule can't be said to an Exchange server as it is.
+pub const UNKEPT_REPEAT: &str = "it repeats in a way the server has no way of keeping";
+
+/// Whether a series' rule, counted from `first`, can be said to an Exchange server as it is.
+pub fn repeat_kept(rule: &Recurrence, first: Option<Date>) -> bool {
+    recurrence_element(rule, first).is_some()
 }
 
-fn nth_name(nth: i8) -> &'static str {
+fn weekday_name(day: Weekday) -> &'static str {
+    WEEKDAYS.iter().find(|(_, known)| *known == day).map_or("Monday", |(name, _)| *name)
+}
+
+fn nth_name(nth: i8) -> Option<&'static str> {
     match nth {
-        1 => "First",
-        2 => "Second",
-        3 => "Third",
-        4 => "Fourth",
-        -1 => "Last",
-        _ => "First",
+        1 => Some("First"),
+        2 => Some("Second"),
+        3 => Some("Third"),
+        4 => Some("Fourth"),
+        -1 => Some("Last"),
+        _ => None,
     }
 }
 
-fn month_name(month: u8) -> &'static str {
-    match month {
-        1 => "January",
-        2 => "February",
-        3 => "March",
-        4 => "April",
-        5 => "May",
-        6 => "June",
-        7 => "July",
-        8 => "August",
-        9 => "September",
-        10 => "October",
-        11 => "November",
-        _ => "December",
-    }
+fn month_name(month: u8) -> Option<&'static str> {
+    MONTHS.get(usize::from(month).checked_sub(1)?).copied()
 }
 
 /// `CreateItem` with one calendar item in `folder` (empty: the default calendar of `mailbox`, the
@@ -1590,7 +1688,8 @@ fn delete_field(uri: &str) -> Element {
 /// `UpdateItem` of an event, with only the fields the upload says (`None` leaves a field as the
 /// server has it), made to the version `change_key` names: a server that has a newer one refuses
 /// it (`ErrorIrresolvableConflict`, `NeverOverwrite`) rather than lose what was changed there. `None` when there is
-/// no such version to name: nothing is overwritten blind.
+/// no such version to name: nothing is overwritten blind; nor is a rule the server can't keep as
+/// it is ([`repeat_kept`], which the caller asks first to say why).
 pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, change_key: &str, send: bool, zone: &str) -> Option<Element> {
     if change_key.trim().is_empty() {
         return None;
@@ -1635,7 +1734,7 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
     if let Some(repeat) = &fields.repeat {
         match &repeat.rule {
             // (Counted from the first day the series has here, whether its time changed or not.)
-            Some(rule) => put(set("calendar:Recurrence", recurrence_element(rule, Some(repeat.first)))),
+            Some(rule) => put(set("calendar:Recurrence", recurrence_element(rule, Some(repeat.first))?)),
             None => put(delete_field("calendar:Recurrence")),
         }
     }
@@ -1809,3 +1908,7 @@ pub fn answered(reply: &Reply) -> Result<Option<(String, String)>, Error> {
 #[cfg(test)]
 #[path = "directory_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "recurrence_tests.rs"]
+mod recurrence_tests;

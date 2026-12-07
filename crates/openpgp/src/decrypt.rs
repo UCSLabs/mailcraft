@@ -797,6 +797,9 @@ pub(crate) fn capped(mut reader: impl Read, budget: usize) -> Option<Zeroizing<V
 /// [`few_packets_in_front`] before rPGP reads them (it reads every one in front of the data into
 /// memory, however many). A layer is inflated to at most what `budget` leaves beside the layer
 /// it comes from (which is let go of next), so the two never hold more than `budget` together.
+/// That bounds the inflating only: the literal data is then copied out of the last layer (up to
+/// [`MAX_PLAINTEXT`] more), and the caller still holds the encrypted packets, so opening the
+/// largest message takes about three to four times [`MAX_PLAINTEXT`] at its peak.
 pub(crate) fn read_plaintext(first: Zeroizing<Vec<u8>>, budget: usize) -> Result<Plaintext, DecryptError> {
     let mut bytes = first;
     for _ in 0..=MAX_LAYERS {
@@ -840,9 +843,11 @@ fn literal(mut message: Message<'_>) -> Option<Plaintext> {
         for full in reader.signatures()?.iter().take(8) {
             let packet = pgp::packet::Packet::Signature(full.signature().clone());
             signatures.extend_from_slice(&packet.to_bytes().ok()?);
-        }
-        if signatures.len() > MAX_SIGNATURE_BYTES {
-            signatures.clear();
+            // More than is checked: what is kept already makes the check say it can't check
+            // them; dropping them would show the message as unsigned (#2421).
+            if signatures.len() > MAX_SIGNATURE_BYTES {
+                break;
+            }
         }
     }
     Some(Plaintext { data, signatures })

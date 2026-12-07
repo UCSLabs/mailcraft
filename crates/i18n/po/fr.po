@@ -258,6 +258,22 @@ msgid "+{n} more"
 msgstr "+{n} autres"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} autre clé"
+msgstr[1] "+{n} autres clés"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} autre destinataire"
+msgstr[1] "+{n} autres destinataires"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid ", stopped at a limit"
 msgstr ", arrêté à une limite"

@@ -3231,7 +3231,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut fixed: HashSet<String> = HashSet::new();
     let mut ruleless: HashSet<String> = HashSet::new();
     for master in &series {
-        if master.recurrence.is_none() || shapes.len() >= MAX_SERIES {
+        if shapes.len() >= MAX_SERIES {
             ruleless.insert(master.id.clone());
             merged.skipped += 1;
             continue;
@@ -3239,13 +3239,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
         match waiting.get(&master.id) {
             // Deleted here, and the server is yet to hear: it stays deleted.
             Some(EventChangeKind::Delete) => merged.skipped += 1,
-            // Changed here, and the server is yet to hear: what the download has is the older.
+            // Changed here, and the server is yet to hear: what the download has is the older,
+            // whatever its rule. (Its occurrences are its own days, not events beside it.)
             Some(_) if known.contains_key(&master.id) => {
                 if let Some(here) = kept(mailbox, &known, &master.id) {
                     shapes.insert(master.id.clone(), here);
                     fixed.insert(master.id.clone());
                 }
                 merged.unchanged += 1;
+            }
+            _ if master.recurrence.is_none() => {
+                ruleless.insert(master.id.clone());
+                merged.skipped += 1;
             }
             _ => {
                 let mut fresh = series_from_remote(master, &email, offset_at);

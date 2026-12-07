@@ -737,3 +737,26 @@ fn session_key_packets_inside_decrypted_data_are_counted_too() {
     assert!(few_packets_in_front(&flood).is_none());
     assert!(crate::read_opened(&flood).is_none());
 }
+
+#[test]
+fn signatures_too_large_to_check_are_kept_to_read_as_cant_check() {
+    use crate::decrypt::read_plaintext;
+    use crate::fixtures::config;
+    use pgp::packet::{Notation, Packet, SignatureType, Subpacket, SubpacketData};
+    // #2421: over 64 KiB of signature packets inside the encryption read as "can't check", not
+    // as no signature at all.
+    let key = &CV25519.primary_key;
+    let note = |n: usize| SubpacketData::Notation(Notation { readable: false, name: "big@example.org".into(), value: vec![7u8; n].into() });
+    let mut c = config(key, SignatureType::Binary, 1_700_000_000, vec![note(60_000)]);
+    c.unhashed_subpackets.push(Subpacket::regular(note(20_000)).unwrap());
+    let sig = c.sign(key, &Password::empty(), &b"x"[..]).unwrap();
+    let mut bytes = Packet::Signature(sig).to_bytes().unwrap();
+    assert!(bytes.len() > 64 * 1024);
+    bytes.extend_from_slice(&packet(11, b"b\0\0\0\0\0x"));
+    let plain = read_plaintext(Zeroizing::new(bytes), 1 << 20).unwrap();
+    assert_eq!(&plain.data[..], b"x");
+    assert!(!plain.signatures.is_empty(), "signatures too large to check are kept, not dropped");
+    let checked =
+        crate::verify_inside(&plain.signatures, &plain.data, "alice@example.org", &crate::KeyRing::new(), 1_700_000_100, true, |_, _| false);
+    assert!(matches!(checked.outcome, crate::Outcome::CantCheck { why: crate::CantCheck::Unreadable, .. }), "{:?}", checked.outcome);
+}

@@ -1920,6 +1920,36 @@ fn a_series_made_elsewhere_keeps_its_days_of_the_week_here() {
     assert_eq!(shown(&s, "Tokyo call"), [(5, 20), (12, 20), (19, 20), (26, 20)]);
 }
 
+/// A series changed here, with the server yet to hear, whose rule on the server became one that
+/// can't be said here (CodeRabbit on #2471): it stays as the owner left it, and the server's
+/// occurrences of it are its own days, not events beside it. Once the server has heard, a rule it
+/// still can't say here is dropped: the occurrences are events of their own, and nothing is left
+/// on the old days beyond them.
+#[test]
+fn a_series_changed_here_keeps_its_rule_while_the_server_s_can_t_be_said() {
+    let (mut s, account) = session();
+    apply_events(&mut s, &october(account, standup(&STANDUP_DAYS))).unwrap();
+    let series = event_called(&s, account, "s-1");
+    run(&mut s, "calendar.edit", json!({"id": series.id, "location": "Room 2"}));
+    let ruleless = |days: &[u8]| {
+        let mut events = standup(days);
+        events.last_mut().unwrap().recurrence = None;
+        october(account, events)
+    };
+    apply_events(&mut s, &ruleless(&[5, 7])).unwrap();
+    let kept = s.mailbox.event(series.id).unwrap();
+    assert_eq!((kept.recurrence.is_some(), kept.location.as_str()), (true, "Room 2"));
+    assert_eq!(from_server(&s, account).iter().filter(|e| e.title == "Stand-up").count(), 1, "no occurrence beside the series");
+    assert_eq!(ops(&s, account).len(), 1, "the change still waits");
+
+    push_done(&mut s, account);
+    apply_events(&mut s, &ruleless(&[5, 7])).unwrap();
+    assert!(from_server(&s, account).iter().all(|e| e.recurrence.is_none()));
+    assert_eq!(shown(&s, "Stand-up"), [(5, 9), (7, 9)]);
+    let later = s.mailbox.events.values().filter(|e| e.title == "Stand-up").flat_map(|e| e.occurrences(day(11, 1), day(12, 31))).count();
+    assert_eq!(later, 0, "nothing on the old days beyond the stretch");
+}
+
 #[test]
 fn one_day_of_a_series_or_all_of_it_is_changed_on_the_server() {
     let (mut s, account) = session();

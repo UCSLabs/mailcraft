@@ -352,3 +352,13 @@ fn an_undo_of_an_import_gives_back_a_choice_evicted_since() {
     assert!(kept.iter().any(|k| k.fingerprint == "AA" && k.source == KeySource::Chosen));
     assert!(!kept.iter().any(|k| k.fingerprint == "BB"));
 }
+
+/// #2422: a key whose source a later build names (and this one doesn't know) is kept, as only
+/// collected from mail, rather than left out and lost at the next save.
+#[test]
+fn a_source_this_build_doesnt_know_is_kept_as_collected() {
+    let later = serde_json::json!({"ada@example.org": [{"format": "smime", "data": "MAEC", "fingerprint": "BB", "source": "someLaterSource"}]});
+    let read: PublicKeys = serde_json::from_value(later).unwrap();
+    assert_eq!(read.of("ada@example.org").len(), 1, "kept");
+    assert_eq!(read.of("ada@example.org")[0].source, KeySource::Collected);
+}

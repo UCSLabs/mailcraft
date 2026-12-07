@@ -764,6 +764,30 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     assert!(!read.complete, "what the budget left out is not whole");
 }
 
+/// A rule the schema can't say as it is (#2415): the change is refused with the reason, and
+/// nothing is sent, so the series on the server and the people invited are left as they are.
+#[test]
+fn a_series_rule_the_server_cant_keep_is_refused_before_anything_is_sent() {
+    let first = Date { year: 2026, month: 10, day: 30 };
+    let fifth = Recurrence { freq: Freq::Monthly, interval: 1, by_day: vec![mailcraft_time::Weekday::Fri], nth: Some(5), ..Recurrence::default() };
+    let repeat = Some(EventRepeat { rule: Some(fifth), first });
+    let server = Script::new(&[]);
+    let outcome = push(&server, update(EventFields { repeat: repeat.clone(), ..Default::default() }));
+    assert_eq!((outcome.result, outcome.error.as_str()), (EventResult::Refused, "it repeats in a way the server has no way of keeping"));
+    let server = Script::new(&[]);
+    let create = EventOp {
+        kind: EventChangeKind::Create,
+        remote: String::new(),
+        change_key: String::new(),
+        token: "tok-1".into(),
+        ..update(EventFields { title: Some("Board".into()), repeat, ..Default::default() })
+    };
+    let outcome = push(&server, create);
+    assert_eq!((outcome.result, outcome.error.as_str()), (EventResult::Refused, "it repeats in a way the server has no way of keeping"));
+    for sent in server.asked() {
+        assert!(!sent.contains("UpdateItem") && !sent.contains("CreateItem") && !sent.contains("FindItem"), "{sent}");
+    }
+}
 /// A server that answers a list in another mailbox that asks for added properties with an empty
 /// page, as Grommunio does; anything else as `script` says.
 struct EmptyWhenAsked(Script);
@@ -819,4 +843,27 @@ fn a_new_event_in_a_shared_mailbox_is_found_by_its_mark_and_not_made_twice() {
     let outcome = push_shared(&server, EventOp { tries: 1, ..lunch("mc-token-1") });
     assert_eq!((outcome.result, outcome.remote.as_str()), (EventResult::Done, "e-9"));
     assert!(server.0.asked().iter().all(|sent| !sent.contains("<m:CreateItem")));
+}
+
+/// A series whose rule on the server can't be kept here comes down with no rule (CodeRabbit on
+/// #2471): the merge then drops the rule kept here, and its occurrences are events of their own.
+/// Left out, a series known here would keep its old rule, and its old days with it.
+#[test]
+fn a_series_whose_rule_cant_be_kept_comes_down_with_no_rule() {
+    let master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-2"/><t:Subject>Stand-up</t:Subject><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:RelativeMonthlyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Weekday</t:DaysOfWeek><t:DayOfWeekIndex>Last</t:DayOfWeekIndex></t:RelativeMonthlyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-05</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#;
+    let listed = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-2"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    let days = [occurrence("o-30", "k-30", "uid-1", "2026-10-30T09:00:00Z")];
+    let server = Script::new(&[view(listed), whole(&[Some(master.to_owned())]), view(&days.concat()), whole(&[Some(days[0].clone())])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
+    let series = read.events.iter().find(|e| e.id == "s-1").expect("the series comes down");
+    assert_eq!((series.kind, series.recurrence.is_none()), (mailcraft_model::remote::RemoteEventKind::SeriesMaster, true));
+    let day = read.events.iter().find(|e| e.id == "o-30").expect("its occurrence comes down");
+    assert_eq!(day.series, "s-1");
+    assert!(read.complete);
 }

@@ -85,8 +85,23 @@ fn agent_answers_are_read() {
     assert!(matches!(agent_key(&rsa), Some(mailcraft_openpgp::AgentKey::Rsa { n: [1, 2, 3], e: [3] })));
     let ecc = mailcraft_assuan::sexp::parse(b"(10:public-key(3:ecc(5:curve10:NIST P-384)(1:q2:\x04\x01)))").unwrap();
     let key = agent_key(&ecc).unwrap();
-    assert_eq!(hash_for(&key), mailcraft_openpgp::HashAlgorithm::Sha384);
+    assert_eq!(key.hash(), mailcraft_openpgp::HashAlgorithm::Sha384);
+    // Every name the OpenPGP crate knows the curve by takes the hash it needs (#2422).
+    for (curve, hash) in [
+        ("p-384", mailcraft_openpgp::HashAlgorithm::Sha384),
+        (" NIST P-521 ", mailcraft_openpgp::HashAlgorithm::Sha512),
+        ("ed25519", mailcraft_openpgp::HashAlgorithm::Sha256),
+    ] {
+        assert_eq!(mailcraft_openpgp::AgentKey::Ecc { curve, q: &[4, 1] }.hash(), hash, "{curve}");
+    }
     assert!(agent_key(&mailcraft_assuan::sexp::parse(b"(10:public-key(3:dsa))").unwrap()).is_none());
+}
+
+#[test]
+fn one_bad_fingerprint_doesnt_lose_the_owners_other_keys() {
+    let listed = ["".to_string(), "AB12".to_string(), "zz".to_string(), "0".repeat(65), "cd34".to_string()];
+    assert_eq!(exportable(&listed), ["AB12", "cd34"], "#2422");
+    assert!(exportable(&["--export-secret-keys".to_string()]).is_empty());
 }
 
 #[test]

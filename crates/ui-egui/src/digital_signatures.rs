@@ -208,9 +208,11 @@ impl DigitalSignatures {
                 }
             }
         }
-        if let Some(chosen) =
-            self.chosen.as_ref().filter(|k| !self.keys.as_ref().is_some_and(|r| r.as_ref().is_ok_and(|ks| ks.iter().any(|c| c.key == **k))))
-        {
+        if let Some(chosen) = self.chosen.as_ref().filter(|k| {
+            !self.keys.as_ref().is_some_and(|r| {
+                r.as_ref().is_ok_and(|ks| ks.iter().take(MAX_SHOWN).any(|c| c.key.format == k.format && c.key.fingerprint == k.fingerprint))
+            })
+        }) {
             let name = chosen.shown();
             ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Chosen now: {key}"), &[("key", &name)])).color(t.text_dim).size(11.0));
         }
@@ -306,6 +308,8 @@ impl SigningPin {
             app.session.retry_decryptions_waiting_for_pin();
             return true;
         }
+        // Put aside by the owner's own Cancel only, as OK is given (#2422).
+        let cancel = cancel && !app.driven;
         if cancel {
             self.close(app);
         }
