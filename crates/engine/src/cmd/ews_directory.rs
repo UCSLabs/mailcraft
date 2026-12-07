@@ -232,12 +232,17 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             Err(e) => said.push(e.to_string()),
         }
     }
+    // (Whether the calendar list was taken in: one with no main calendar takes nothing in.)
+    let mut list_taken = false;
     if let Some(list) = &result.calendars {
         let applied = super::remote::apply_calendars(s, list)?;
         counts["calendars"] = applied.get("added").cloned().unwrap_or_else(|| json!(0));
+        // (Nor one with a calendar the mailbox had no room for.)
+        list_taken = applied.get("complete").and_then(Value::as_bool) != Some(false) && applied.get("skipped").and_then(Value::as_u64) == Some(0);
     }
     let mut events = 0usize;
-    // (Folders and calendars the merge refused: what is said of them is beside what is only told.)
+    // (Folders and calendars the merge refused: what is said of them is beside what is only told.
+    // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
         events = events.saturating_add(download.events.len());
@@ -252,6 +257,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         }
     }
     counts["events"] = json!(events);
+    let calendars_refused = refused;
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
@@ -282,6 +288,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         "updated": counts["updated"],
         "contactsUpdated": counts["contactsUpdated"],
         "refused": refused,
+        "calendarsRefused": calendars_refused,
+        // The calendars came whole: their list taken in and none of them refused (#2416).
+        "calendarsTaken": list_taken && calendars_refused == 0,
         "errors": said,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,

@@ -87,7 +87,7 @@ The themes that close the gap to Outlook's own features, taken in this order, ea
 against a pass/fail checklist, several at once. The shortfalls behind them are in
 [`docs/gaps.md`](docs/gaps.md).
 
-1. Printing
+1. Printing: shipped; a print preview and other calendar styles remain (gap 15)
 2. Paragraph alignment
 3. Message list columns
 4. The To-Do Bar
@@ -188,12 +188,12 @@ the first people MailCraft is for. Each is a shortfall in [`docs/gaps.md`](docs/
    screen. Under way (`apps/mailcraft-android`, MB3: accounts and sign-in, the mail list, background
    Send/Receive with new-mail notifications); not in a release yet.
 3. Bringing an Outlook archive across: `.pst` files come in (#815); `.msg` files remain (gap 12).
-4. Printing messages, calendars and contacts (gap 15).
+4. Printing messages, calendars and contacts: shipped; what remains is a print preview and other calendar print styles (gap 15).
 5. Warnings before sending (a recipient who looks like someone the owner writes to but isn't, many
    people outside the organisation who would see each other's addresses) and Report Phishing;
    the warnings about a sender when reading came with #508 (gap 17).
 6. The rest of Snooze, whose first part (the commands `mail.snooze`, `mail.unsnooze` and `mail.returnDue`, no menu or dialog yet) is in 0.13.0 (gap 17).
-7. Signed and encrypted mail with S/MIME and OpenPGP: signatures are checked where a message is read; signing and encrypting what is sent, and opening encrypted mail, remain (gap 16, [#30](https://github.com/UCSLabs/mailcraft/issues/30)).
+7. Signed and encrypted mail with S/MIME and OpenPGP: signatures are checked where a message is read, mail can be signed and encrypted when it is sent, and encrypted mail is opened; what remains is in gap 16 ([#30](https://github.com/UCSLabs/mailcraft/issues/30)).
 8. New mail the moment it arrives on IMAP accounts (IDLE), not at the next run (gap 2): done for the Inbox of accounts whose server offers IDLE (#276).
 9. Calendars and contacts beyond Microsoft (CalDAV, CardDAV, subscribed calendars) and Google
    accounts (gaps 3, 5); with the Google account, Google Keep's notes ([#232](https://github.com/UCSLabs/mailcraft/issues/232), [#233](https://github.com/UCSLabs/mailcraft/issues/233)).

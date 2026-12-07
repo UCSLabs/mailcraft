@@ -14543,14 +14543,6 @@ msgstr[0] "{n} oldal nyomtatása ezen: {printer}"
 msgstr[1] "{n} oldal nyomtatása ezen: {printer}"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "{n} oldal nyomtatása ezen: {printer}. Csak az első oldal kerül nyomtatásra: a többi kimarad"
-msgstr[1] "{n} oldal nyomtatása ezen: {printer}. Csak az első {n} oldal kerül nyomtatásra: a többi kimarad"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -19967,6 +19959,12 @@ msgstr "A fájl nem tartalmaz eseményt."
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "A fájl nagyobb, mint egy OpenPGP kulcs lehet."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "A nyomtatandó fájlt nem sikerült megírni."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27612,6 +27610,12 @@ msgid "the result is for another account"
 msgstr "az eredmény egy másik fiókhoz tartozik"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "az eredmény nem nevez meg Zimbra-kiszolgálót"
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"
@@ -31004,6 +31008,11 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "{n} oldal nyomtatása ezen: {printer}. Csak az első oldal kerül nyomtatásra: a többi kimarad"
+#~ msgstr[1] "{n} oldal nyomtatása ezen: {printer}. Csak az első {n} oldal kerül nyomtatásra: a többi kimarad"
+
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Volt még szöveg és fájl is, amely nem volt titkosítva, és senki nem írta alá. Itt nem jelennek meg."
 

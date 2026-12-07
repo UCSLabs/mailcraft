@@ -3756,6 +3756,8 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let mailbox = &mut s.mailbox;
     let (mut added, mut updated) = (0usize, 0usize);
+    // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
+    let mut skipped = 0usize;
     let mut listed: HashSet<String> = HashSet::new();
     for remote in &download.calendars {
         // The main one has no name of its own here: it is "the account's calendar".
@@ -3800,6 +3802,8 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 ..Default::default()
             });
             added += 1;
+        } else {
+            skipped = skipped.saturating_add(1);
         }
     }
     // What the server no longer lists: never the main one, and only when the list is all of it.
@@ -3836,7 +3840,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         s.mailbox_changed();
     }
     Ok(json!({
-        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "dropped": dropped_json(&dropped),
+        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "skipped": skipped, "dropped": dropped_json(&dropped),
         "refused": about_opened["refused"], "duplicates": about_opened["duplicates"], "listedTwice": about_opened["listedTwice"],
     }))
 }

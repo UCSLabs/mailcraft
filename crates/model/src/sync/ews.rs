@@ -233,7 +233,9 @@ impl EwsDirectoryResult {
     /// Whether this answer is within what is taken in, or why not.
     pub fn check(&self) -> Result<(), &'static str> {
         const TOO_MANY: &str = "has more in it than is taken in";
-        if self.email.len() > crate::EwsServer::MAX_USERNAME || self.url.len() > crate::EwsServer::MAX_URL {
+        // (Counted in characters, as a mail run's are, #2416.)
+        let too_long = |name: &str| name.chars().take(crate::EwsServer::MAX_USERNAME + 1).count() > crate::EwsServer::MAX_USERNAME;
+        if too_long(&self.email) || too_long(&self.username) || self.url.len() > crate::EwsServer::MAX_URL {
             return Err("names an account or a server that is too long");
         }
         if self.errors.len() > MAX_EWS_ERRORS || self.errors.iter().any(|e| e.chars().take(MAX_EWS_ERROR + 1).count() > MAX_EWS_ERROR) {

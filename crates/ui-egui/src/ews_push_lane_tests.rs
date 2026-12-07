@@ -317,7 +317,7 @@ fn stop_calls_off_every_run_under_way() {
 /// days it read count as read (#2418).
 #[test]
 fn a_run_beside_the_first_keeps_the_calendar_read_away() {
-    use mailcraft_model::remote::EventsDownload;
+    use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar};
     use mailcraft_model::sync::EwsDirectoryResult;
     let (mut a, _, pipes) = app();
     let asked: Arc<Mutex<Vec<u64>>> = Default::default();
@@ -350,7 +350,17 @@ fn a_run_beside_the_first_keeps_the_calendar_read_away() {
     // The second's calendar part comes whole and is taken in: those days count as read.
     let events =
         EventsDownload { account: second, email: "bo@example.org".into(), from: window.0, to: window.1, complete: true, ..Default::default() };
-    let directory = EwsDirectoryResult { account: second, email: "bo@example.org".into(), events: vec![events], ..Default::default() };
+    // (With the calendar list a run reads before its events: without it, nothing counts as read.)
+    let main = RemoteCalendar { id: "cal-main".into(), main: true, ..Default::default() };
+    let calendars =
+        CalendarsDownload { account: second, email: "bo@example.org".into(), complete: true, calendars: vec![main], ..Default::default() };
+    let directory = EwsDirectoryResult {
+        account: second,
+        email: "bo@example.org".into(),
+        calendars: Some(calendars),
+        events: vec![events],
+        ..Default::default()
+    };
     let last = EwsMailResult { partial: false, directory: Some(Box::new(directory)), ..piece(second, "bo@example.org") };
     pipes.lock().unwrap()[&second].send(last).unwrap();
     a.poll_sync();
