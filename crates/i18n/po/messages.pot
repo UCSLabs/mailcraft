@@ -13372,6 +13372,11 @@ msgid "Save as iCalendar…"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 msgid "Save draft"
 msgstr ""
@@ -22592,7 +22597,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 msgid "the end is before the start"
 msgstr ""
 

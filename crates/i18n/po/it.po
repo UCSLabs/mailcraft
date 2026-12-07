@@ -16113,6 +16113,12 @@ msgid "Save as iCalendar…"
 msgstr "Salva come iCalendar…"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Salva non conserva ciò che è stato trovato su {hosts}: MailCraft non te lo ha chiesto. Digita il suo indirizzo per usarlo."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Save draft"
@@ -27180,7 +27186,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "la connessione cifrata è stata danneggiata lungo il percorso (di solito è colpa di un antivirus o di un firewall che analizza le connessioni di posta: disattivi l'analisi della posta o SSL per MailCraft, oppure chieda al provider di posta)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "la fine è precedente all'inizio"

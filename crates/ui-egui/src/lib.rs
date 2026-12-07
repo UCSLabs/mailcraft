@@ -4688,7 +4688,8 @@ impl MailApp {
             self.secrets_opening = opening;
             // A question about the mailbox that was open goes with it: it names messages and
             // accounts by ids, which the other mailbox may have too (#503). So does a calendar
-            // server's password being typed: it would be held for the other mailbox's account.
+            // server's password being typed: it would be held for the other mailbox's account, and
+            // the window that sets up its servers would save them for it (#2412).
             // (And the stop before an Encrypted send, which names its message the same way:
             // CodeRabbit on #1116.)
             if matches!(
@@ -4697,6 +4698,7 @@ impl MailApp {
                     dialogs::Dialog::Confirm { .. }
                         | dialogs::Dialog::SearchFavorite { .. }
                         | dialogs::Dialog::DavPassword(..)
+                        | dialogs::Dialog::DavSettings(..)
                         | dialogs::Dialog::EncryptStop(_)
                 )
             ) {

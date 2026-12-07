@@ -733,11 +733,17 @@ pub struct Quote {
     /// The original's header lines and its HTML made fit to quote (the inside of its `<body>`,
     /// with only the elements and attributes that give it its look), for the HTML part.
     pub html: String,
-    /// The original's pictures its HTML shows (`cid:`), sent with a reply so the quote keeps
-    /// them (a forward carries every attachment anyway), and those written into it (`data:`),
-    /// each made a part of its own that the quote refers to (#602), sent with both.
+    /// The original's pictures its HTML shows (`cid:`), sent with a reply or forward so the quote
+    /// keeps them, and those written into it (`data:`), each made a part of its own that the quote
+    /// refers to (#602). In Plain Text a reply sends none; a forward sends them all as ordinary
+    /// files (#2424).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Attachment>,
+    /// It is the original of a forward, which carries all of it ([`Quote::pictures`] too) in
+    /// Plain Text as well: as written, or a draft of a forward opened again (or one that doesn't
+    /// say what it answers: then its pictures go rather than are lost).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub forward: bool,
 }
 
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a

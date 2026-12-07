@@ -3813,12 +3813,15 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     };
     let mut dropped: Vec<Dropped> = Vec::new();
     if !gone.is_empty() {
+        // (The calendars go first: a mailbox with as many calendars as it may have then has room
+        // for one of its own to keep what wasn't sent.)
+        mailbox.calendars.retain(|calendar| !gone.contains(&calendar.id));
+        dropped = keep_unsent(mailbox, account, &gone);
         let events: Vec<Id> = mailbox.events.values().filter(|event| gone.contains(&event.calendar)).map(|event| event.id).collect();
         for id in events {
             let _ = mailbox.remove_event(id);
         }
-        mailbox.calendars.retain(|calendar| !gone.contains(&calendar.id));
-        dropped = tidy_changes(mailbox);
+        dropped.extend(tidy_changes(mailbox));
     }
     settle_calendars(mailbox);
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
@@ -3831,6 +3834,40 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "dropped": dropped_json(&dropped),
         "refused": about_opened["refused"], "duplicates": about_opened["duplicates"], "listedTwice": about_opened["listedTwice"],
     }))
+}
+
+/// Why a waiting change is given up when the server no longer lists its calendar ([`keep_unsent`]).
+const CALENDAR_GONE: &str = "the server no longer lists its calendar; the event is kept on this computer";
+
+/// Keep on this computer what was made or changed here in `account`'s calendars `gone` (the
+/// server no longer lists them) and not sent yet: it would go with them, and nothing else has
+/// it. Its changes go, and the owner is told; what the server had of it stays the server's.
+fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> {
+    let in_gone = |event: &Event| event.origin.account == account && gone.contains(&event.calendar);
+    let mut unsent: Vec<(Id, EventChangeKind)> = mailbox
+        .event_changes
+        .iter()
+        .filter(|change| change.account == account && matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update))
+        .filter(|change| mailbox.event(change.event).is_some_and(in_gone))
+        .map(|change| (change.event, change.kind))
+        .collect();
+    unsent.sort_by_key(|(id, _)| *id);
+    unsent.dedup_by_key(|(id, _)| *id);
+    let mut told = Vec::new();
+    for (id, kind) in unsent {
+        let name = called(mailbox.event(id));
+        // (The calendars that went made room for one of the mailbox's own, so this holds.)
+        if !keep_on_this_computer(mailbox, id) {
+            continue;
+        }
+        mailbox.event_changes.retain(|change| change.event != id);
+        log::warn!("calendar: an event not yet sent was in a calendar the server no longer lists; kept on this computer ({kind:?})");
+        let message = format!(
+            "{name} was in a calendar the server no longer lists, before what was done to it here was sent. It is kept on this computer only."
+        );
+        told.push(Dropped { account, kind, reason: CALENDAR_GONE, message });
+    }
+    told
 }
 
 /// Remove the calendars `ids` and their events from the mailbox, and the changes of them that

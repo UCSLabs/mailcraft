@@ -57,6 +57,13 @@ pub struct DavSettings {
     pub(crate) found: Option<Result<DavFound, DavFindFailure>>,
     /// The credential store was asked again for the mail password ([`DavSettings::ask_store`]).
     store_asked: bool,
+    /// The origins the owner saw named besides the fields' own: the addresses a search was asked
+    /// with and the hosts the owner said yes to in its questions. A home Find found elsewhere isn't
+    /// kept ([`DavSettings::unseen_origins`], #2412).
+    seen: Vec<String>,
+    /// The mailbox it was opened in ([`mailcraft_engine::Session::openings`]): in another, whose
+    /// account may have the same id (#503), it does nothing and goes (#2412).
+    opening: u64,
 }
 
 /// A search under way: what the host tells, where the owner's answers go, and the question open.
@@ -131,6 +138,8 @@ impl DavSettings {
             finding: None,
             found: None,
             store_asked: false,
+            seen: Vec::new(),
+            opening: app.session.openings(),
         })
     }
 
@@ -199,7 +208,7 @@ impl DavSettings {
     /// came from a file whose servers the owner hasn't confirmed: the addresses filled in, and the
     /// mail server, are the file's (#2280).
     pub(crate) fn find(&mut self, app: &MailApp) -> bool {
-        if app.unconfirmed {
+        if app.unconfirmed || self.replaced(app) {
             return false;
         }
         // (Typed before an address, the password is for the server the address names now.)
@@ -263,6 +272,12 @@ impl DavSettings {
                             self.contacts = home.clone();
                             self.contact_homes = found.contact_homes.clone();
                         }
+                        // (The hosts the owner saw: typed, or said yes to. A question names a host
+                        // with its port when that isn't 443, and a plain one with its scheme,
+                        // which then makes no https origin.)
+                        let named = agreed.iter().map(|host| format!("https://{host}/")).chain([calendars.clone(), contacts.clone()]);
+                        let seen: Vec<String> = named.filter_map(|address| origin_of(&address)).collect();
+                        self.seen.extend(seen);
                         self.follow_agreed(carried, &agreed);
                     }
                     // (What wasn't put in the fields isn't offered as found: Save wouldn't keep it.)
@@ -326,18 +341,56 @@ impl DavSettings {
         card.is_some() && origin_of(self.calendars.trim()).is_some_and(|cal| Some(cal) != card)
     }
 
+    /// Whether another mailbox took the place of the one the window was opened in.
+    pub(crate) fn replaced(&self, app: &MailApp) -> bool {
+        app.session.openings() != self.opening
+    }
+
+    /// The homes Save keeps (calendars, contacts), and the origins of those it doesn't. A field
+    /// as it was stands for its whole list, one the owner changed for what it says. Of a list,
+    /// only the homes on an origin the owner saw are kept: the fields', one kept already (saved,
+    /// or listed in Confirm servers), one a search was asked with or the owner said yes to. Any
+    /// other, which Find found on a host that answered without a password, would be given the
+    /// mail password on its first 401 with no one having seen it (#2412).
+    fn homes(&self, app: &MailApp) -> ((Vec<String>, Vec<String>), Vec<String>) {
+        let kept = app.session.mailbox.account(self.account).and_then(|a| a.dav.as_ref()).map(|d| d.home_origins()).unwrap_or_default();
+        let fields = [origin_of(self.calendars.trim()), origin_of(self.contacts.trim())];
+        let seen = |origin: &String| kept.contains(origin) || self.seen.contains(origin) || fields.iter().flatten().any(|f| f == origin);
+        let mut unseen: Vec<String> = Vec::new();
+        let mut homes = |field: &str, list: &[String]| match field.trim() {
+            "" => vec![],
+            typed if list.first().is_some_and(|first| first == typed) => {
+                let mut keep = vec![typed.to_string()];
+                for home in list.iter().skip(1) {
+                    match origin_of(home) {
+                        Some(origin) if seen(&origin) => keep.push(home.clone()),
+                        Some(origin) if !unseen.contains(&origin) => unseen.push(origin),
+                        _ => {}
+                    }
+                }
+                keep
+            }
+            typed => vec![typed.to_string()],
+        };
+        let calendars = homes(&self.calendars, &self.calendar_homes);
+        let contacts = homes(&self.contacts, &self.contact_homes);
+        ((calendars, contacts), unseen)
+    }
+
+    /// The origins of homes Find found that Save doesn't keep: the owner never saw them named.
+    pub(crate) fn unseen_origins(&self, app: &MailApp) -> Vec<String> {
+        self.homes(app).1
+    }
+
     /// Keep the settings, and hold the password typed for its origin. False, with the reason in
     /// [`DavSettings::error`], when the command refused them.
     pub(crate) fn save(&mut self, app: &mut MailApp) -> bool {
+        if self.replaced(app) {
+            return false;
+        }
         self.bind_typed_password();
         self.drop_password_of_another_origin();
-        // (A field as it was stands for its whole list; one the owner changed, for what it says.)
-        let homes = |field: &str, list: &[String]| match field.trim() {
-            "" => vec![],
-            typed if list.first().is_some_and(|first| first == typed) => list.to_vec(),
-            typed => vec![typed.to_string()],
-        };
-        let (calendar_homes, contact_homes) = (homes(&self.calendars, &self.calendar_homes), homes(&self.contacts, &self.contact_homes));
+        let (calendar_homes, contact_homes) = self.homes(app).0;
         // (A password that couldn't be held under the new settings (the old one under that name is
         // still being removed) is known before anything is kept: the settings stay as they were,
         // and the window, with what was typed, for another Save.)
@@ -417,7 +470,7 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
 
 pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {
     let watch = app.secret_watch();
-    let Some(account) = app.session.mailbox.account(d.account).cloned() else { return Outcome::Close };
+    let Some(account) = app.session.mailbox.account(d.account).cloned().filter(|_| !d.replaced(app)) else { return Outcome::Close };
     let who = account.email.trim().to_string();
     let set_up = account.dav.is_some();
     let remember = app.ui.remember_sign_in;
@@ -532,6 +585,18 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                     ],
                 );
                 hint(ui, t, &line);
+                let unseen = d.unseen_origins(app);
+                if !unseen.is_empty() {
+                    let hosts: Vec<String> = unseen.iter().map(|o| host_shown(o)).collect();
+                    hint(
+                        ui,
+                        t,
+                        &crate::i18n::fmt(
+                            tl!("Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."),
+                            &[("hosts", &hosts.join(", "))],
+                        ),
+                    );
+                }
                 if found.passed_over > 0 {
                     hint(
                         ui,

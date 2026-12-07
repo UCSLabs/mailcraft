@@ -207,8 +207,9 @@ impl Session {
             What::Messages => Ok(Vec::new()),
             What::Calendar { from, to, style } => {
                 // A month in view prints that month: its grid's days of the months either side are
-                // shaded in it, not printed as months of their own.
-                let (view_from, view_to) = if self.view.calendar == crate::CalView::Month {
+                // shaded in it, not printed as months of their own. Chosen weeks print those weeks
+                // (#2431), each month they touch with its days outside them shaded.
+                let (view_from, view_to) = if self.view.calendar == crate::CalView::Month && self.view.selected_weeks().is_none() {
                     (self.view.date.start_of_month(), self.view.date.end_of_month())
                 } else {
                     crate::cmd::view::calendar_range(self)

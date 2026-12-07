@@ -763,3 +763,60 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     assert!(held <= budget, "{held} held in {budget}: {:?}", read.events.iter().map(|e| (&e.id, &e.series)).collect::<Vec<_>>());
     assert!(!read.complete, "what the budget left out is not whole");
 }
+
+/// A server that answers a list in another mailbox that asks for added properties with an empty
+/// page, as Grommunio does; anything else as `script` says.
+struct EmptyWhenAsked(Script);
+
+impl crate::http::HttpExchange for EmptyWhenAsked {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:FindItem") && body.contains("<t:AdditionalProperties>") {
+            self.0.asked.lock().unwrap().push(body.into_owned());
+            return Ok(crate::http::HttpResponse::new(200, view("").into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// Send `op` up through `server`, for the calendar of the shared mailbox `team@example.org`.
+fn push_shared(server: &EmptyWhenAsked, op: EventOp) -> EventOutcome {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        mailbox: "team@example.org".into(),
+        changes: Some(EventsUpload { ops: vec![op], ..Default::default() }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, server, &request, &cancel, &mut |_| true)).unwrap();
+    result.uploaded.unwrap().outcomes.into_iter().next().unwrap()
+}
+
+/// In a shared mailbox's calendar (#2416), one day of a series is looked for plain, as the
+/// calendar is read: a server that answers a richer view there with an empty page doesn't have
+/// the change taken for "no such day" and lost.
+#[test]
+fn one_day_of_a_series_in_a_shared_mailbox_is_looked_for_plain() {
+    let at = mailcraft_time::iso_to_timestamp("2026-10-14T09:00:00Z", 0).unwrap();
+    let listed = r#"<t:CalendarItem><t:ItemId Id="o-14" ChangeKey="k-14"/></t:CalendarItem>"#;
+    let read = whole(&[Some(occurrence("o-14", "k-14", "uid-1", "2026-10-14T09:00:00Z"))]);
+    let server = EmptyWhenAsked(Script::new(&[master("sk-1"), view(listed), read, deleted()]));
+    let op = EventOp { kind: EventChangeKind::Delete, series: "s-1".into(), change_key: "sk-1".into(), occurrence: at, ..Default::default() };
+    assert_eq!(push_shared(&server, op).result, EventResult::Done);
+    let asked = server.0.asked();
+    assert!(asked.iter().any(|sent| sent.contains(r#"<m:DeleteItem"#) && sent.contains(r#"Id="o-14""#)), "{asked:?}");
+    assert!(asked.iter().filter(|sent| sent.contains("<m:FindItem")).all(|sent| !sent.contains("AdditionalProperties")), "{asked:?}");
+}
+
+/// A new event tried before in a shared mailbox's calendar is looked for by its mark plain: found,
+/// it is not made a second time.
+#[test]
+fn a_new_event_in_a_shared_mailbox_is_found_by_its_mark_and_not_made_twice() {
+    let found = r#"<t:CalendarItem><t:ItemId Id="e-9" ChangeKey="ck-9"/></t:CalendarItem>"#;
+    let server = EmptyWhenAsked(Script::new(&[view(found)]));
+    let outcome = push_shared(&server, EventOp { tries: 1, ..lunch("mc-token-1") });
+    assert_eq!((outcome.result, outcome.remote.as_str()), (EventResult::Done, "e-9"));
+    assert!(server.0.asked().iter().all(|sent| !sent.contains("<m:CreateItem")));
+}

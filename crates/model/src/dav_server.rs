@@ -347,11 +347,14 @@ impl crate::Account {
     /// Whether an account of this kind may have calendar and contacts servers of its own: one that
     /// has mail servers or a server of its own (IMAP, JMAP, Exchange server), not a Microsoft account
     /// (Microsoft Graph keeps its calendars) nor one that only lives here, nor a shared mailbox
-    /// (which follows its owner's). Settings that a file gives any other account are never used:
-    /// nothing is read from them and no password goes there, so that every host a secret may go
-    /// to is one Confirm servers shows (#2280). The one place this is decided.
+    /// (which follows its owner's), nor an online archive (which has no server or sign-in of its
+    /// own, and no line in Confirm servers, #2412). Settings that a file gives any other account
+    /// are never used: nothing is read from them and no password goes there, so that every host a
+    /// secret may go to is one Confirm servers shows (#2280). The one place this is decided.
     pub fn may_have_dav(&self) -> bool {
-        !self.is_shared() && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+        !self.is_shared()
+            && !self.is_archive()
+            && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a

@@ -300,6 +300,22 @@ fn the_month_in_view_prints_that_month_alone() {
 }
 
 #[test]
+fn a_month_view_of_chosen_weeks_prints_those_weeks() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    s.view.calendar = crate::CalView::Month;
+    s.view.date = mailcraft_time::Date::parse_iso("2026-01-26").unwrap();
+    s.view.weeks = 3;
+    let (from, to) = crate::cmd::view::calendar_range(&s);
+    assert_eq!(to.month, 2, "the weeks run into February: {from:?} {to:?}");
+    let docs = s.print_docs(&Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() }).unwrap();
+    let text = page_text(&s, &Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() });
+    assert!(text.contains("January 2026") && text.contains("February 2026"), "{text}");
+    let said = &docs[0].fields[0].1;
+    assert!(said.contains("January") && said.contains("February"), "{said}");
+}
+
+#[test]
 fn an_item_over_several_days_is_in_each_of_them_in_the_month() {
     let mut s = sample();
     s.run("calendar.new", &json!({"title": "Holiday week", "start": "2026-09-28", "end": "2026-10-04", "allDay": true})).unwrap();
@@ -543,4 +559,53 @@ fn an_encrypted_message_is_refused_not_printed_as_its_envelope() {
     assert!(e.contains("Encrypted"), "{e}");
     // Any other message prints as before.
     assert!(s.run("file.saveAsPdf", &json!({"id": other})).is_ok());
+}
+
+/// Runs `f` on a thread of its own and fails if it does not finish within a few seconds.
+fn finishes_quickly(f: impl FnOnce() + Send + 'static) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        f();
+        let _ = tx.send(());
+    });
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "the print never finished");
+}
+
+#[test]
+fn the_last_weeks_the_calendar_has_print_and_stop() {
+    // Six weeks from 9999-11-15 run into the calendar's last day, which cannot be stepped past.
+    finishes_quickly(|| {
+        let mut s = sample();
+        s.view.module = crate::Module::Calendar;
+        s.view.calendar = crate::CalView::Month;
+        s.view.date = mailcraft_time::Date::parse_iso("9999-11-15").unwrap();
+        s.view.weeks = 6;
+        let text = page_text(&s, &Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() });
+        assert!(text.contains("December 9999"), "{text}");
+        // Day by day to the last day, and a month grid of only the last month.
+        let last = mailcraft_time::Date::parse_iso("9999-12-31").unwrap();
+        for (from, style) in [
+            ("9999-12-01", crate::print_views::CalendarStyle::Agenda),
+            ("9999-12-31", crate::print_views::CalendarStyle::Month),
+            ("0001-01-01", crate::print_views::CalendarStyle::Month),
+        ] {
+            let from = mailcraft_time::Date::parse_iso(from).unwrap();
+            let to = if from.year == 1 { from.end_of_month() } else { last };
+            let what = crate::print::What::Calendar { from: Some(from), to: Some(to), style: Some(style) };
+            s.print_docs(&Request { what, ..Request::default() }).unwrap();
+        }
+    });
+}
+
+#[test]
+fn a_first_day_past_the_weeks_in_view_says_the_end_is_before_it() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    s.view.calendar = crate::CalView::Month;
+    s.view.date = mailcraft_time::Date::parse_iso("2026-01-05").unwrap();
+    s.view.weeks = 2;
+    let from = mailcraft_time::Date::parse_iso("2026-01-25").unwrap();
+    let what = crate::print::What::Calendar { from: Some(from), to: None, style: None };
+    let Err(e) = s.print_docs(&Request { what, ..Request::default() }) else { panic!("printed days after their end") };
+    assert!(e.to_string().contains("the end is before the start"), "{e}");
 }
