@@ -4,6 +4,12 @@ use super::*;
 
 /// A GIF whose canvas is `side` square, holding one 1x1 frame, padded with a comment to `bytes`.
 fn gif_on_a_canvas(side: u16, bytes: usize) -> Vec<u8> {
+    gif(side, 1, 1, bytes)
+}
+
+/// A GIF whose canvas is `side` square, holding `frames` frames `frame` square, padded with a
+/// comment to `bytes`.
+fn gif(side: u16, frame: u16, frames: usize, bytes: usize) -> Vec<u8> {
     let mut g = b"GIF89a".to_vec();
     g.extend(side.to_le_bytes());
     g.extend(side.to_le_bytes());
@@ -15,8 +21,34 @@ fn gif_on_a_canvas(side: u16, bytes: usize) -> Vec<u8> {
         g.extend([b'x'; 255]);
     }
     g.push(0);
-    g.extend([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b]);
+    for _ in 0..frames {
+        g.extend([0x2c, 0, 0, 0, 0]);
+        g.extend(frame.to_le_bytes());
+        g.extend(frame.to_le_bytes());
+        g.extend([0, 0x02, 0x02, 0x44, 0x01, 0x00]);
+    }
+    g.push(0x3b);
     g
+}
+
+#[test]
+fn a_gif_with_a_frame_larger_than_its_canvas_is_never_drawn_to_count_its_frames() {
+    // A 600-pixel canvas passes the budget; its one frame says 16,384 pixels square, which the
+    // decoder that counted frames drew at 1 GiB.
+    let big = gif(600, 16_384, 1, 300 * 1024);
+    assert!(big.len() > signature::MAX_PICTURE_BYTES);
+    assert_eq!(gif_frames(&big), 1);
+    let started = std::time::Instant::now();
+    let _ = fit_signature(big);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    // Frames are counted by their blocks: one, two (a picture that moves, left as it is), and a
+    // GIF cut short counts what came before.
+    let two = gif(600, 1, 2, 300 * 1024);
+    assert_eq!(gif_frames(&two), 2);
+    assert_eq!(fit_signature(two.clone()), (two.clone(), None));
+    // (Each frame here is 15 bytes, and the trailer one.)
+    assert_eq!(gif_frames(&two[..two.len() - 16]), 1);
+    assert_eq!(gif_frames(b"GIF89a"), 0);
 }
 
 #[test]

@@ -124,12 +124,54 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
 
 /// Whether the picture has more than one frame.
 fn moves(bytes: &[u8], format: ImageFormat) -> bool {
-    use image::AnimationDecoder as _;
     match format {
-        ImageFormat::Gif => image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).is_ok_and(|d| d.into_frames().take(2).count() > 1),
+        ImageFormat::Gif => gif_frames(bytes) > 1,
         ImageFormat::WebP => image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).is_ok_and(|d| d.has_animation()),
         _ => false,
     }
+}
+
+/// How many frames a GIF has (two at the most: that is all that is asked), counted by walking its
+/// blocks: nothing of it is decoded, so a frame larger than its canvas, of any size, takes no
+/// memory. A GIF that ends early or holds a block of no kind it knows counts what came before.
+fn gif_frames(b: &[u8]) -> usize {
+    // The blocks of data that follow, each its length and then its bytes, to the empty one: where
+    // they end.
+    let sub_blocks = |mut i: usize| -> Option<usize> {
+        loop {
+            let n = usize::from(*b.get(i)?);
+            i = i.checked_add(1)?;
+            if n == 0 {
+                return Some(i);
+            }
+            i = i.checked_add(n)?;
+        }
+    };
+    // A colour table after a block whose packed field is `packed`: its length.
+    let table = |packed: u8| if packed & 0x80 != 0 { 3usize << ((packed & 7) + 1) } else { 0 };
+    let Some(&screen) = b.get(10) else { return 0 };
+    let mut at = 13 + table(screen);
+    let mut frames = 0;
+    while frames < 2 {
+        at = match b.get(at) {
+            // An extension: its label, then its blocks.
+            Some(0x21) => match at.checked_add(2).and_then(sub_blocks) {
+                Some(next) => next,
+                None => break,
+            },
+            // A frame: its descriptor, its colour table, the code size, then its blocks.
+            Some(0x2c) => {
+                frames += 1;
+                let Some(&packed) = b.get(at + 9) else { break };
+                match (at + 10 + table(packed)).checked_add(1).and_then(sub_blocks) {
+                    Some(next) => next,
+                    None => break,
+                }
+            }
+            _ => break,
+        };
+    }
+    frames
 }
 
 #[cfg(test)]
