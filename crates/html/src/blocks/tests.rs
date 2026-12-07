@@ -2699,10 +2699,12 @@ proptest::proptest! {
 /// A line of pictures, then one the hook isn't asked about (a placeholder, the budget of pictures
 /// written into the HTML spent), then the text of a list item's further paragraph: the line is the
 /// item's, as the pane shows it, though the text stands in a block of its own after the
-/// placeholder; and a picture after one on the web is still asked about and shown.
+/// placeholder; a picture after one on the web is still asked about and shown; and a line only
+/// refused pictures started takes nothing, so the item's number goes to the text.
 #[test]
 fn a_line_of_pictures_is_what_the_text_after_a_picture_not_asked_about_in_it_is() {
-    for html in [soup(&[22, 1, 15, 2, 15, 23, 41]), soup(&[0, 22, 11, 10])] {
+    let refused_first = "<ol><li>&nbsp;<img src=\"cid:a\"><img src=\"https://example.org/x.png\">caption<img src=\"cid:b\"></li></ol>".to_string();
+    for html in [soup(&[22, 1, 15, 2, 15, 23, 41]), soup(&[0, 22, 11, 10]), refused_first] {
         let differs = hook_differs(&html);
         assert!(differs.is_none(), "{differs:?}");
     }

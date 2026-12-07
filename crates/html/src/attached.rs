@@ -167,12 +167,13 @@ fn starts(block: &Block, out: &[Line]) -> bool {
     !block.beside || out.last().is_none_or(|line| matches!(line.block.kind, BlockKind::Table(_) | BlockKind::Rule))
 }
 
-/// The line `start` of `out`, when pictures alone started it and no text has said yet what it is,
-/// is what the text of the line `at`, further on in the same line shown, is (`kind`): as it would
-/// be had the text gone on in its block.
+/// The line `start` of `out`, when pictures alone started it, one of them kept, and no text has
+/// said yet what it is, is what the text of the line `at`, further on in the same line shown, is
+/// (`kind`): as it would be had the text gone on in its block. (A line only refused pictures
+/// started is no line, and is left to be dropped.)
 fn take_kind(out: &mut [Line], start: usize, at: usize, kind: &BlockKind) {
     if start < at
-        && let Some(line) = out.get_mut(start).filter(|line| line.made && line.holds.is_none())
+        && let Some(line) = out.get_mut(start).filter(|line| line.made && line.holds.is_none() && !line.blank)
     {
         line.block.kind = kind.clone();
         line.made = false;
