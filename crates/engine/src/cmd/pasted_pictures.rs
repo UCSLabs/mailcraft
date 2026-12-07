@@ -26,6 +26,9 @@ use crate::{CmdError, Session};
 pub(super) struct Keeper<'a> {
     place: Place<'a>,
     kept: Vec<(Arc<Vec<u8>>, Option<u16>, String, u32)>,
+    /// Each picture's bytes as they were made to fit where they go, or `None` when they were not
+    /// kept: a paste may name one many times, and a picture is decoded and saved again once.
+    fitted: Vec<(Arc<Vec<u8>>, Option<Arc<Vec<u8>>>)>,
 }
 
 enum Place<'a> {
@@ -51,12 +54,12 @@ impl<'a> Keeper<'a> {
                 sig.set_html(None).map_err(|err| fail(err.to_string()))?;
             }
             let least = e.next_picture;
-            return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new() });
+            return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new(), fitted: Vec::new() });
         }
         let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
         let mut held = named;
         held.extend(c.body.text().pictures());
-        Ok(Keeper { place: Place::Message { c, held }, kept: Vec::new() })
+        Ok(Keeper { place: Place::Message { c, held }, kept: Vec::new(), fitted: Vec::new() })
     }
 
     /// The id the picture `bytes` stands by in the text, kept with its description and width;
@@ -65,29 +68,55 @@ impl<'a> Keeper<'a> {
         if let Some((.., id)) = self.kept.iter().find(|(b, w, a, _)| b.as_slice() == bytes.as_slice() && *w == width && a == alt) {
             return Some(*id);
         }
-        // Made to fit where it goes, as Insert Picture there makes one: a signature takes smaller
-        // pictures than a message (a photo copied in a message is often over its cap).
-        let (data, _) = match self.place {
-            Place::Signature { .. } => crate::picture_fit::fit_signature(bytes.to_vec()),
-            Place::Message { .. } => crate::picture_fit::fit(bytes.to_vec()),
-        };
-        if data.len() > MAX_PICTURE_BYTES {
+        // A signature holding as many pictures as it may takes none, and nothing is decoded for it.
+        if let Place::Signature { sig, .. } = &self.place
+            && sig.pictures().len() >= mailcraft_model::signature::MAX_PICTURES
+        {
             return None;
         }
-        let ext = match picture_mime(&data)? {
+        let same = |b: &Arc<Vec<u8>>| Arc::ptr_eq(b, bytes) || b.as_slice() == bytes.as_slice();
+        let data = match self.fitted.iter().find(|(b, _)| same(b)) {
+            Some((_, done)) => Arc::clone(done.as_ref()?),
+            None => {
+                // Made to fit where it goes, as Insert Picture there makes one: a signature takes
+                // smaller pictures than a message (a photo copied in a message is often over its
+                // cap).
+                let (data, _) = match self.place {
+                    Place::Signature { .. } => crate::picture_fit::fit_signature(bytes.to_vec()),
+                    Place::Message { .. } => crate::picture_fit::fit(bytes.to_vec()),
+                };
+                let data = Some(Arc::new(data)).filter(|d| d.len() <= MAX_PICTURE_BYTES);
+                self.fitted.push((Arc::clone(bytes), data.clone()));
+                data?
+            }
+        };
+        let kept = self.hold(&data, alt, width);
+        if kept.is_none()
+            && let Some(entry) = self.fitted.iter_mut().find(|(b, _)| Arc::ptr_eq(b, bytes) || b.as_slice() == bytes.as_slice())
+        {
+            // Not held now, it isn't later in the same paste: the room only shrinks.
+            entry.1 = None;
+        }
+        let id = kept?;
+        self.kept.push((Arc::clone(bytes), width, alt.to_string(), id));
+        Some(id)
+    }
+
+    /// `data`, made to fit, kept with its description and width where the paste goes: its id.
+    fn hold(&mut self, data: &Arc<Vec<u8>>, alt: &str, width: Option<u16>) -> Option<u32> {
+        let ext = match picture_mime(data)? {
             "image/png" => "png",
             "image/jpeg" => "jpg",
             "image/gif" => "gif",
             _ => "webp",
         };
         let name = format!("pasted-{}.{ext}", self.kept.len());
-        let alt_given = alt.to_string();
         // Described as the HTML has it, an empty description too: a signature would otherwise take
         // the generated name's (`pasted 0`).
         let alt = Some(alt);
         let id = match &mut self.place {
             Place::Signature { sig, least, .. } => {
-                let id = sig.hold_picture(&name, data, alt, (*least)?).ok()?;
+                let id = sig.hold_picture(&name, data.to_vec(), alt, (*least)?).ok()?;
                 *least = id.checked_add(1);
                 if let Some(width) = width {
                     let _ = sig.set_picture(id, Some(Some(width)), None);
@@ -95,12 +124,11 @@ impl<'a> Keeper<'a> {
                 id
             }
             Place::Message { c, held } => {
-                let id = model::add(&mut c.pictures, &mut c.picture_seq, held, &name, data, alt, width).ok()?;
+                let id = model::add(&mut c.pictures, &mut c.picture_seq, held, &name, data.to_vec(), alt, width).ok()?;
                 held.insert(id);
                 id
             }
         };
-        self.kept.push((Arc::clone(bytes), width, alt_given, id));
         Some(id)
     }
 

@@ -84,8 +84,10 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
     let img = image::DynamicImage::from_decoder(decoder).ok()?;
     let opaque = !img.color().has_alpha();
     let mut width = w.min(caps.width);
+    // (A picture saved again only for its kind, a small WebP, is tried at its own width.)
+    let first = width;
     for _ in 0..TRIES {
-        if width < 16 {
+        if width < 16 && width != first {
             return None;
         }
         let height = u32::try_from(u64::from(h) * u64::from(width) / u64::from(w.max(1))).ok()?.max(1);

@@ -790,6 +790,64 @@ fn a_photo_copied_in_the_message_over_a_signatures_cap_comes_into_the_open_signa
     assert_eq!(s.mailbox.signature("Standard").unwrap().pictures().len(), 1);
 }
 
+/// The open message's first picture as a copy of it gives it, after `data` (base64) is put in.
+fn copied_from_message(s: &mut Session, data: &str) -> Value {
+    run(s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(s, "compose.formatHtml", json!({}));
+    run(s, "compose.select", json!({"from": 0}));
+    run(s, "insert.picture", json!({"data": data, "file": "picture", "alt": "Team"}));
+    run(s, "compose.select", json!({"from": 0, "to": 1}));
+    run(s, "edit.copy", json!({}))
+}
+
+#[test]
+fn a_small_webp_copied_in_the_message_comes_into_the_open_signature_as_a_kind_it_takes() {
+    use image::ImageEncoder as _;
+    let mut s = session();
+    let mut webp = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut webp).write_image(&[200u8; 8 * 8 * 4], 8, 8, image::ExtendedColorType::Rgba8).unwrap();
+    let copied = copied_from_message(&mut s, &mailcraft_charset::base64::STANDARD.encode(&webp));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let out = run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    assert!(out.get("note").is_none(), "{out}");
+    let e = s.signature_edit.as_ref().unwrap();
+    let shown = e.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", e.body.plain());
+    assert!(matches!(e.signature.picture(shown[0]).unwrap().mime.as_str(), "image/png" | "image/jpeg"));
+}
+
+#[test]
+fn a_photo_named_many_times_in_a_paste_into_a_full_signature_is_left_out_in_a_moment() {
+    let mut s = session();
+    let copied = copied_from_message(&mut s, &mailcraft_charset::base64::STANDARD.encode(photo(900, 700)));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    for n in 0..mailcraft_model::signature::MAX_PICTURES {
+        run(&mut s, "compose.select", json!({"from": 0}));
+        let n = u8::try_from(n).unwrap();
+        let data = mailcraft_charset::base64::STANDARD.encode([b"\x89PNG\r\n\x1a\nIHDR....logo".as_slice(), &[n]].concat());
+        run(&mut s, "signature.picture.add", json!({"data": data, "file": "logo.png"}));
+    }
+    let many = copied["html"].as_str().unwrap().repeat(3000);
+    let before = s.signature_edit.as_ref().unwrap().signature.pictures().len();
+    let started = std::time::Instant::now();
+    // It doesn't fit, so it is left out, and that is said; nothing is decoded for it.
+    let out = run(&mut s, "edit.paste", json!({"html": many}));
+    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
+    assert_eq!(s.signature_edit.as_ref().unwrap().signature.pictures().len(), before);
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    // With room for it, a photo named many times is made smaller once, and shown as often as the
+    // signature may.
+    run(&mut s, "signature.close", json!({"discard": true}));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    let room = mailcraft_model::signature::MAX_PICTURES;
+    let started = std::time::Instant::now();
+    run(&mut s, "edit.paste", json!({"html": copied["html"].as_str().unwrap().repeat(room)}));
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    let e = s.signature_edit.as_ref().unwrap();
+    assert_eq!((e.body.text().pictures().len(), e.signature.pictures().len()), (room, 1));
+}
+
 #[test]
 fn the_same_picture_in_two_signatures_described_otherwise_comes_into_the_message_as_the_one_copied() {
     let mut s = session();
