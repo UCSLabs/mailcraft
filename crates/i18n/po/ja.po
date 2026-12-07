@@ -14540,13 +14540,6 @@ msgid_plural "Printing {n} pages on {printer}"
 msgstr[0] "{printer} で {n} ページを印刷しています"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "{printer} で {n} ページを印刷しています。最初の{n}ページだけが印刷されます。残りは省かれます"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -19966,6 +19959,12 @@ msgstr "ファイルにイベントがありません。"
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "ファイルは OpenPGP 鍵として扱える大きさを超えています。"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "印刷するファイルを書き込めませんでした。"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -30843,6 +30842,10 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "{printer} で {n} ページを印刷しています。最初の{n}ページだけが印刷されます。残りは省かれます"
+
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "暗号化されておらず、誰も署名していないテキストとファイルもありました。ここには表示されません。"
 

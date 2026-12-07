@@ -318,6 +318,8 @@ impl Session {
 /// The bundled faces with those of `groups` behind them, read and checked once and kept while the
 /// files are the same.
 fn fonts_for(groups: Vec<Vec<std::path::PathBuf>>) -> Result<mailcraft_print::Fonts, CmdError> {
+    // lean: the last fonts stay until quit (the system's fallback faces can be tens of MB); drop
+    // them when the Print dialog closes if that ever matters.
     static KEPT: Mutex<Option<(Vec<Vec<std::path::PathBuf>>, mailcraft_print::Fonts)>> = Mutex::new(None);
     if let Ok(kept) = KEPT.lock()
         && let Some((known, fonts)) = kept.as_ref()
@@ -478,8 +480,12 @@ fn leave_out(doc: &mut Doc, gone: &std::collections::HashSet<String>, note: &str
 }
 
 /// `blocks` without the pictures at the addresses `gone`, inside tables too.
-fn without_pictures(blocks: &mut Vec<mailcraft_html::Block>, gone: &std::collections::HashSet<String>) {
+pub(crate) fn without_pictures(blocks: &mut Vec<mailcraft_html::Block>, gone: &std::collections::HashSet<String>) {
     blocks.retain(|b| !matches!(&b.kind, BlockKind::Image { src, .. } if gone.contains(src.trim())));
+    // What is first in its container isn't beside anything (the html crate's rule).
+    if let Some(first) = blocks.first_mut() {
+        first.beside = false;
+    }
     for b in blocks {
         if let BlockKind::Table(table) = &mut b.kind {
             for cell in table.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {

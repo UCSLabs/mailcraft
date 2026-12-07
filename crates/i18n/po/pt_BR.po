@@ -14564,14 +14564,6 @@ msgstr[0] "Imprimindo {n} página em {printer}"
 msgstr[1] "Imprimindo {n} páginas em {printer}"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Imprimindo {n} página em {printer}. Somente a primeira página é impressa: o restante fica de fora"
-msgstr[1] "Imprimindo {n} páginas em {printer}. Somente as primeiras {n} páginas são impressas: o restante fica de fora"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -19998,6 +19990,12 @@ msgstr "O arquivo não contém eventos."
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "O arquivo é maior do que uma chave OpenPGP pode ser."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Não foi possível gravar o arquivo a imprimir."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -31047,6 +31045,11 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Imprimindo {n} página em {printer}. Somente a primeira página é impressa: o restante fica de fora"
+#~ msgstr[1] "Imprimindo {n} páginas em {printer}. Somente as primeiras {n} páginas são impressas: o restante fica de fora"
+
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Havia também texto e arquivos que não estavam criptografados e que ninguém assinou. Eles não são mostrados aqui."
 

@@ -609,3 +609,12 @@ fn a_first_day_past_the_weeks_in_view_says_the_end_is_before_it() {
     let Err(e) = s.print_docs(&Request { what, ..Request::default() }) else { panic!("printed days after their end") };
     assert!(e.to_string().contains("the end is before the start"), "{e}");
 }
+
+#[test]
+fn a_block_first_after_a_picture_is_left_out_is_not_beside_anything() {
+    let mut blocks = mailcraft_html::parse(r#"<img src="https://example.org/a.png"> Total 7"#);
+    let gone: std::collections::HashSet<String> = ["https://example.org/a.png".to_string()].into();
+    crate::print::without_pictures(&mut blocks, &gone);
+    assert!(!blocks.is_empty() && blocks.iter().all(|b| !matches!(b.kind, mailcraft_html::BlockKind::Image { .. })));
+    assert!(!blocks[0].beside);
+}
