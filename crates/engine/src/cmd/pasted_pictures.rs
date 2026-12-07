@@ -76,7 +76,9 @@ impl<'a> Keeper<'a> {
         };
         let name = format!("pasted-{}.{ext}", self.kept.len());
         let alt_given = alt.to_string();
-        let alt = Some(alt).filter(|alt| !alt.is_empty());
+        // Described as the HTML has it, an empty description too: a signature would otherwise take
+        // the generated name's (`pasted 0`).
+        let alt = Some(alt);
         let id = match &mut self.place {
             Place::Signature { sig, least, .. } => {
                 let id = sig.hold_picture(&name, bytes.to_vec(), alt, (*least)?).ok()?;

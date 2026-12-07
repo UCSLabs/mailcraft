@@ -732,6 +732,23 @@ fn a_picture_copied_in_the_message_goes_into_the_open_signature_and_one_of_a_sig
 }
 
 #[test]
+fn a_picture_copied_in_the_message_without_a_description_comes_into_the_open_signature_without_one() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "insert.picture", json!({"data": png(), "file": "chart.png", "alt": ""}));
+    let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    let e = s.signature_edit.as_ref().unwrap();
+    let shown = e.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", e.body.plain());
+    assert_eq!(e.signature.picture(shown[0]).unwrap().alt, "");
+}
+
+#[test]
 fn the_same_picture_in_two_signatures_described_otherwise_comes_into_the_message_as_the_one_copied() {
     let mut s = session();
     for (name, alt) in [("First", "First logo"), ("Second", "Second logo")] {
