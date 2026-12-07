@@ -277,6 +277,8 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
         return None;
     }
     request.push_only = true;
+    // (It reads nothing: nor the archive's place, #2417.)
+    request.probe_archive = false;
     request.states.clear();
     request.threads.clear();
     request.hierarchy.clear();

@@ -385,6 +385,10 @@ async fn watching<H: PushHost>(host: &H, request: &JmapMailRequest, stop: &Atomi
             Err(Unopened::Failed(_)) if stop.load(Ordering::Relaxed) => return IdleEnd::Stopped,
             Err(Unopened::Failed(error)) => match reopen.failed(&error, host.now()) {
                 Ok(wait) => wait,
+                // Once a stream has opened here, the server has push: an answer that says otherwise
+                // now (a proxy's page while the server restarts) is passing, tried again within the
+                // hour's openings (#2426).
+                Err(IdleEnd::NoIdle) if opened => reopen.next_wait(),
                 Err(end) => return end,
             },
             Ok((client, stream)) => {

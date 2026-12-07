@@ -21459,8 +21459,8 @@ msgstr "置き換えるものはありません。このウィンドウの変更
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "暗号化されておらず、誰も署名していないテキストとファイルもありました。ここには表示されません。"
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "暗号化されておらず、誰も署名していないテキストとファイルもありました。テキストはここには表示されません。ファイルは「暗号化なし」と表示されて先頭に一覧されます。"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21471,9 +21471,9 @@ msgstr "暗号化されておらず、誰も署名していないテキストも
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "暗号化されていないファイルが {n} 件ありました。ここには表示されません。"
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "暗号化されていないファイルも {n} 件ありました。「暗号化なし」と表示されて先頭に一覧されます。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -30835,6 +30835,15 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "暗号化されておらず、誰も署名していないテキストとファイルもありました。ここには表示されません。"
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "暗号化されていないファイルが {n} 件ありました。ここには表示されません。"
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

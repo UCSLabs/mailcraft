@@ -21539,8 +21539,8 @@ msgstr "Není co nahrazovat: změny tohoto okna se v tomto prohlížeči ukláda
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Byl tam také text a soubory, které nebyly zašifrovány a nikdo je nepodepsal. Nejsou zde zobrazeny."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Byl tu také text a soubory, které nebyly šifrované a nikdo je nepodepsal. Text se zde nezobrazuje; soubory jsou uvedeny jako první a označeny jako nešifrované."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21551,11 +21551,11 @@ msgstr "Byl tam také text, který nebyl zašifrován a nikdo ho nepodepsal. Nen
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Byl tam také {n} soubor, který nebyl zašifrován. Není zde zobrazen."
-msgstr[1] "Byly tam také {n} soubory, které nebyly zašifrovány. Nejsou zde zobrazeny."
-msgstr[2] "Bylo tam také {n} souborů, které nebyly zašifrovány. Nejsou zde zobrazeny."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Byl tu také {n} soubor, který nebyl šifrovaný. Je uveden jako první a označen jako nešifrovaný."
+msgstr[1] "Byly tu také {n} soubory, které nebyly šifrované. Jsou uvedeny jako první a označeny jako nešifrované."
+msgstr[2] "Bylo tu také {n} souborů, které nebyly šifrované. Jsou uvedeny jako první a označeny jako nešifrované."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31243,6 +31243,17 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Byl tam také text a soubory, které nebyly zašifrovány a nikdo je nepodepsal. Nejsou zde zobrazeny."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Byl tam také {n} soubor, který nebyl zašifrován. Není zde zobrazen."
+#~ msgstr[1] "Byly tam také {n} soubory, které nebyly zašifrovány. Nejsou zde zobrazeny."
+#~ msgstr[2] "Bylo tam také {n} souborů, které nebyly zašifrovány. Nejsou zde zobrazeny."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

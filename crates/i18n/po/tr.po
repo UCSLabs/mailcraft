@@ -21502,8 +21502,8 @@ msgstr "Değiştirilecek bir şey yok: bu pencerenin değişiklikleri geldikçe 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Şifrelenmemiş metin ve dosyalar da vardı ve kimse onları imzalamadı. Burada gösterilmezler."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Şifrelenmemiş ve kimsenin imzalamadığı metin ve dosyalar da vardı. Metin burada gösterilmez; dosyalar en başta, şifrelenmemiş olarak işaretli listelenir."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21514,10 +21514,10 @@ msgstr "Şifrelenmemiş bir metin de vardı ve kimse onu imzalamadı. Burada gö
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmez."
-msgstr[1] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmezler."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Şifrelenmemiş {n} dosya da vardı. En başta, şifrelenmemiş olarak işaretli listelenir."
+msgstr[1] "Şifrelenmemiş {n} dosya da vardı. En başta, şifrelenmemiş olarak işaretli listelenir."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31042,6 +31042,16 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Şifrelenmemiş metin ve dosyalar da vardı ve kimse onları imzalamadı. Burada gösterilmezler."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmez."
+#~ msgstr[1] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmezler."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

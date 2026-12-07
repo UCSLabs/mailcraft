@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! #2160: a server that stalls when many STATUS commands come at once still has all its folders
-//! read, and is asked one at a time from then on; a server that takes them at once still gets
-//! them at once.
+//! read, and is asked one at a time from then on once it has done so twice in a row; a server
+//! that takes them at once still gets them at once, also after one passing failure (#2426).
 
 use mailcraft_model::{AccountKind, Server};
 
@@ -67,13 +67,35 @@ fn a_server_that_stalls_on_many_status_at_once_still_has_every_folder_read() {
     assert_eq!(read(&first).len(), FOLDERS + 1, "{:?}", read(&first));
     assert_eq!(imap.world().connections, 2, "one fresh connection after the stall");
 
-    // The next run doesn't wait for the stall again: one connection, each folder asked alone.
-    imap.world().status_at_once = 0;
+    // Once may have been a passing drop: the batch is tried again, and stalls again.
     let second = run(&request);
     assert!(second.errors.is_empty(), "{:?}", second.errors);
-    assert_eq!(read(&second).len(), FOLDERS + 1);
-    assert_eq!(imap.world().connections, 3);
-    assert_eq!(imap.world().status_at_once, 1, "no batch was sent the second time");
+    assert_eq!(imap.world().connections, 4, "a batch again, and a fresh connection after it");
+
+    // Twice in a row: the next run doesn't wait for the stall again: one connection, each
+    // folder asked alone.
+    imap.world().status_at_once = 0;
+    let third = run(&request);
+    assert!(third.errors.is_empty(), "{:?}", third.errors);
+    assert_eq!(read(&third).len(), FOLDERS + 1);
+    assert_eq!(imap.world().connections, 5);
+    assert_eq!(imap.world().status_at_once, 1, "no batch was sent the third time");
+}
+
+#[test]
+fn a_batch_that_goes_between_two_failures_keeps_the_server_asked_in_batches() {
+    // #2426: a passing drop now and then never makes a server one-at-a-time.
+    let imap = server("now-and-then", Some(3));
+    let request = request(&imap, "now-and-then");
+    assert!(run(&request).errors.is_empty());
+    imap.world().stall_on_status_over = None;
+    assert!(run(&request).errors.is_empty());
+    imap.world().stall_on_status_over = Some(3);
+    assert!(run(&request).errors.is_empty());
+    imap.world().stall_on_status_over = None;
+    imap.world().status_at_once = 0;
+    assert!(run(&request).errors.is_empty());
+    assert!(imap.world().status_at_once > 3, "still asked in a batch: {}", imap.world().status_at_once);
 }
 
 #[test]

@@ -1135,7 +1135,8 @@ const SESSION_RETRIES: usize = 3;
 /// absent, and is read. `Err` when the connection is gone (said in the run).
 ///
 /// A server that stalls or breaks off when many are asked at once (#2160) is asked again on a
-/// fresh connection, one folder at a time, and so from then on ([`one_at_a_time`]).
+/// fresh connection, one folder at a time, and so from then on once that has happened twice in a
+/// row ([`one_at_a_time`]).
 fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
     let asked: Vec<(String, &str)> = plan
         .iter()
@@ -1151,9 +1152,14 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
     let account = &run.request.account;
     let server = account.incoming.as_ref().map(|server| format!("{}:{}:{}", server.host.trim().to_ascii_lowercase(), server.port, account.login()));
     let server = server.unwrap_or_default();
-    let alone = one_at_a_time(&server, false);
+    let alone = one_at_a_time(&server, None);
     let answers = match imap.status_in_batches(&raws, if alone { 1 } else { MAX_STATUS_BATCH }) {
-        Ok(answers) => answers,
+        Ok(answers) => {
+            if !alone && raws.len() > 1 {
+                one_at_a_time(&server, Some(true));
+            }
+            answers
+        }
         Err(e) if !alone && raws.len() > 1 && !run.cancelled() && run.reconnects < MAX_RECONNECTS => {
             log::info!("STATUS of {} folders at once failed ({e}); asked again one at a time on a fresh connection", raws.len());
             run.reconnects += 1;
@@ -1185,7 +1191,7 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
             run.counted = 0;
             match imap.status_in_batches(&raws, 1) {
                 Ok(answers) => {
-                    one_at_a_time(&server, true);
+                    one_at_a_time(&server, Some(false));
                     answers
                 }
                 Err(e) => {
@@ -1204,21 +1210,32 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
 }
 
 /// Whether the IMAP server at `server` (`host:port:user`) is asked STATUS one folder at a time
-/// (#2160); `learnt` makes it so for as long as this program runs.
-// lean: in memory only, so the first run after a restart pays one timeout again; keep it with
+/// (#2160): so once a batch has failed twice in a row, each time got past one at a time, for as
+/// long as this program runs. A single passing drop doesn't make it so (#2426). `batch` is how a
+/// batch of more than one went: `Some(false)` failed, `Some(true)` went (the count starts afresh).
+// lean: in memory only, so the first runs after a restart pay the timeout again; keep it with
 // the account if that proves too slow.
-fn one_at_a_time(server: &str, learnt: bool) -> bool {
+fn one_at_a_time(server: &str, batch: Option<bool>) -> bool {
+    /// Failures in a row that make it so.
+    const LEARNT_AFTER: u8 = 2;
     /// Most servers remembered; past that the list starts again.
     const MAX_REMEMBERED: usize = 256;
-    static ALONE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    let mut alone = ALONE.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if learnt && !server.is_empty() {
-        if alone.len() >= MAX_REMEMBERED {
-            alone.clear();
+    static FAILED: OnceLock<Mutex<HashMap<String, u8>>> = OnceLock::new();
+    let mut failed = FAILED.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match batch {
+        Some(true) => {
+            failed.remove(server);
         }
-        alone.insert(server.to_owned());
+        Some(false) if !server.is_empty() => {
+            if failed.len() >= MAX_REMEMBERED && !failed.contains_key(server) {
+                failed.clear();
+            }
+            let count = failed.entry(server.to_owned()).or_default();
+            *count = count.saturating_add(1);
+        }
+        _ => {}
     }
-    alone.contains(server)
+    failed.get(server).is_some_and(|count| *count >= LEARNT_AFTER)
 }
 
 /// Whether a folder, last read whole when the server said `state.status` of it, is as it was

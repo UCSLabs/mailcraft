@@ -21537,8 +21537,8 @@ msgstr "Nu există nimic de înlocuit: modificările acestei ferestre sunt păst
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Mai erau și text și fișiere care nu erau criptate și pe care nu le-a semnat nimeni. Nu sunt afișate aici."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Au mai fost și text și fișiere necriptate, pe care nu le-a semnat nimeni. Textul nu este afișat aici; fișierele sunt listate primele, marcate ca necriptate."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21549,11 +21549,11 @@ msgstr "Mai era și text care nu era criptat și pe care nu l-a semnat nimeni. N
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Mai era și {n} fișier care nu era criptat. Nu este afișat aici."
-msgstr[1] "Mai erau și {n} fișiere care nu erau criptate. Nu sunt afișate aici."
-msgstr[2] "Mai erau și {n} de fișiere care nu erau criptate. Nu sunt afișate aici."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "A mai fost {n} fișier necriptat. Este listat primul, marcat ca necriptat."
+msgstr[1] "Au mai fost {n} fișiere necriptate. Sunt listate primele, marcate ca necriptate."
+msgstr[2] "Au mai fost {n} de fișiere necriptate. Sunt listate primele, marcate ca necriptate."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31237,6 +31237,17 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Mai erau și text și fișiere care nu erau criptate și pe care nu le-a semnat nimeni. Nu sunt afișate aici."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Mai era și {n} fișier care nu era criptat. Nu este afișat aici."
+#~ msgstr[1] "Mai erau și {n} fișiere care nu erau criptate. Nu sunt afișate aici."
+#~ msgstr[2] "Mai erau și {n} de fișiere care nu erau criptate. Nu sunt afișate aici."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

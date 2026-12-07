@@ -21499,8 +21499,8 @@ msgstr "אין מה להחליף: השינויים בחלון הזה נשמרי�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "היו גם טקסט וקבצים שלא הוצפנו ושאף אחד לא חתם עליהם. הם לא מוצגים כאן."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "היו גם טקסט וקבצים שלא הוצפנו ושאף אחד לא חתם עליהם. הטקסט אינו מוצג כאן; הקבצים מופיעים ראשונים, מסומנים כלא מוצפנים."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21511,10 +21511,10 @@ msgstr "היה גם טקסט שלא הוצפן ושאף אחד לא חתם על�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "היה גם {n} קובץ שלא הוצפן. הוא לא מוצג כאן."
-msgstr[1] "היו גם {n} קבצים שלא הוצפנו. הם לא מוצגים כאן."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "היה גם קובץ {n} שלא הוצפן. הוא מופיע ראשון, מסומן כלא מוצפן."
+msgstr[1] "היו גם {n} קבצים שלא הוצפנו. הם מופיעים ראשונים, מסומנים כלא מוצפנים."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31042,6 +31042,16 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "היו גם טקסט וקבצים שלא הוצפנו ושאף אחד לא חתם עליהם. הם לא מוצגים כאן."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "היה גם {n} קובץ שלא הוצפן. הוא לא מוצג כאן."
+#~ msgstr[1] "היו גם {n} קבצים שלא הוצפנו. הם לא מוצגים כאן."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

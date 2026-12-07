@@ -21582,8 +21582,8 @@ msgstr "Ni česa nadomestiti: spremembe tega okna se sproti shranjujejo v tem br
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Bilo je tudi besedilo in datoteke, ki niso bile šifrirane in jih ni nihče podpisal. Besedilo tu ni prikazano; datoteke so navedene najprej, označene kot nešifrirane."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21594,12 +21594,12 @@ msgstr "Bilo je tudi besedilo, ki ni bilo šifrirano in ga ni nihče podpisal. T
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Tu ni prikazana."
-msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Tu nista prikazani."
-msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Tu niso prikazane."
-msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Tu niso prikazane."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Navedena je najprej, označena kot nešifrirana."
+msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Navedeni sta najprej, označeni kot nešifrirani."
+msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Navedene so najprej, označene kot nešifrirane."
+msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Navedene so najprej, označene kot nešifrirane."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31447,6 +31447,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Tu ni prikazana."
+#~ msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Tu nista prikazani."
+#~ msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Tu niso prikazane."
+#~ msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Tu niso prikazane."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

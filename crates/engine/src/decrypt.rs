@@ -331,7 +331,7 @@ impl Session {
 
     /// Whether `m` is an Encrypted message as it is stored, without remembering anything: by the
     /// bytes it came as, else (they can't be read, or there are none) by its parts. A draft never.
-    pub(crate) fn stored_encrypted(&self, m: &Message) -> bool {
+    pub fn stored_encrypted(&self, m: &Message) -> bool {
         if m.draft {
             return false;
         }

@@ -804,8 +804,10 @@ fn gmail_labels(app: &mut MailApp, ui: &mut Ui, m: &Message) {
 }
 
 pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: &Tokens) {
-    // The calendar part of a meeting is what its bar shows: it is not one of the files.
-    let meeting = invitation::info(app, ui.ctx(), m);
+    // The calendar part of a meeting is what its bar shows: it is not one of the files. (What an
+    // Encrypted message opened to shows no bar, and its parts aren't numbered as the stored
+    // message's: there the calendar part is a file like any other, #2423.)
+    let meeting = if app.session.is_decrypted_view(m) { None } else { invitation::info(app, ui.ctx(), m) };
     // The signature part of a message whose signature was checked (that very part, by its bytes)
     // is what its bar says; it is reached from the bar's Details (#30).
     let signature = app.session.digital_signature_known(m.id).and_then(|_| app.session.digital_signature_part(m.id));

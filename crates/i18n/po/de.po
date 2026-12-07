@@ -20338,8 +20338,8 @@ msgstr "Es gibt nichts zu ersetzen: Die Änderungen dieses Fensters werden laufe
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Es gab auch Text und Dateien, die nicht verschlüsselt waren und die niemand signiert hat. Sie werden hier nicht angezeigt."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Es gab auch Text und Dateien, die nicht verschlüsselt waren und die niemand signiert hat. Der Text wird hier nicht angezeigt; die Dateien stehen zuerst in der Liste, als nicht verschlüsselt markiert."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -20350,10 +20350,10 @@ msgstr "Es gab auch Text, der nicht verschlüsselt war und den niemand signiert 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Es gab auch {n} Datei, die nicht verschlüsselt war. Sie wird hier nicht angezeigt."
-msgstr[1] "Es gab auch {n} Dateien, die nicht verschlüsselt waren. Sie werden hier nicht angezeigt."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Es gab auch {n} Datei, die nicht verschlüsselt war. Sie steht zuerst in der Liste, als nicht verschlüsselt markiert."
+msgstr[1] "Es gab auch {n} Dateien, die nicht verschlüsselt waren. Sie stehen zuerst in der Liste, als nicht verschlüsselt markiert."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -29447,6 +29447,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Es gab auch Text und Dateien, die nicht verschlüsselt waren und die niemand signiert hat. Sie werden hier nicht angezeigt."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Es gab auch {n} Datei, die nicht verschlüsselt war. Sie wird hier nicht angezeigt."
+#~ msgstr[1] "Es gab auch {n} Dateien, die nicht verschlüsselt waren. Sie werden hier nicht angezeigt."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

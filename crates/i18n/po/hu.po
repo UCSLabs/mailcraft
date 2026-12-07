@@ -21467,8 +21467,8 @@ msgstr "Nincs mit lecserélni: ennek az ablaknak a módosításai folyamatosan t
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Volt még szöveg és fájl is, amely nem volt titkosítva, és senki nem írta alá. Itt nem jelennek meg."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Volt titkosítatlan szöveg és fájl is, amelyet senki sem írt alá. A szöveg itt nem látható; a fájlok elöl szerepelnek, nem titkosítottként jelölve."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21479,10 +21479,10 @@ msgstr "Volt még szöveg is, amely nem volt titkosítva, és senki nem írta al
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelenik meg."
-msgstr[1] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelennek meg."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Volt még {n} titkosítatlan fájl is. Elöl szerepel, nem titkosítottként jelölve."
+msgstr[1] "Volt még {n} titkosítatlan fájl is. Elöl szerepelnek, nem titkosítottként jelölve."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31002,6 +31002,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Volt még szöveg és fájl is, amely nem volt titkosítva, és senki nem írta alá. Itt nem jelennek meg."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelenik meg."
+#~ msgstr[1] "Volt még {n} fájl, amely nem volt titkosítva. Itt nem jelennek meg."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

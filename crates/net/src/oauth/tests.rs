@@ -1439,6 +1439,15 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
 }
 
 #[test]
+fn a_refusal_that_repeats_two_overlapping_secrets_keeps_no_part_of_either() {
+    // #2426: blanked one after the other, "abc" would leave the "d" of "bcd" behind.
+    let answer = Answer { status: 400, body: br#"{"error":"invalid_grant","error_description":"code abcdx was used"}"#.to_vec() };
+    let Err(refused) = tokens_from(&answer, "", MS, 1_000, &["abc", "bcd"]) else { panic!("a refusal") };
+    let said = refused.error.to_string();
+    assert!(said.contains("code ***x was used"), "{said}");
+}
+
+#[test]
 fn requests_are_judged_by_their_first_line() {
     let judged = |request: &str| {
         let (page, outcome) = judge(request.as_bytes(), "the-state");

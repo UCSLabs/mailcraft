@@ -21059,8 +21059,8 @@ msgstr "Il n'y a rien à remplacer : les modifications de cette fenêtre sont co
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Ils ne sont pas affichés ici."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Le texte n'est pas affiché ici ; les fichiers sont listés en premier, marqués non chiffrés."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21071,10 +21071,10 @@ msgstr "Il y avait aussi du texte non chiffré, que personne n'a signé. Il n'es
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il n'est pas affiché ici."
-msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils ne sont pas affichés ici."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il est listé en premier, marqué non chiffré."
+msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils sont listés en premier, marqués non chiffrés."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -30538,6 +30538,16 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Ils ne sont pas affichés ici."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il n'est pas affiché ici."
+#~ msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils ne sont pas affichés ici."
 
 #~ msgid "The colour is set in Outlook"
 #~ msgstr "La couleur est définie dans Outlook"

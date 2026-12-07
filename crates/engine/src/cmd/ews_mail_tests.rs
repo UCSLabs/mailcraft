@@ -1407,3 +1407,17 @@ fn only_the_mailbox_s_own_full_run_reads_its_calendars() {
     let archive = s.mailbox.archive_of(account).map(|a| a.id).unwrap();
     assert!(ews_mail_request(&s, archive, false).unwrap().directory.is_none());
 }
+
+/// The run that only goes up never asks for the archive's place, even when it is due (#2417).
+#[test]
+fn a_push_only_request_never_probes_the_archive() {
+    let (mut s, account) = session();
+    list(&mut s, account);
+    read(&mut s, account, page("F1", vec![mail("M1", "Hello", 1_700_000_000)], true, true), "S1");
+    end(&mut s, account, true);
+    if let Some(ews) = s.mailbox.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
+        ews.archive_recheck = true;
+    }
+    assert!(ews_mail_request(&s, account, true).unwrap().probe_archive, "a run that reads asks");
+    assert!(!ews_push_request(&s, account).unwrap().probe_archive);
+}

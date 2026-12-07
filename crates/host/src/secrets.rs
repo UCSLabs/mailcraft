@@ -154,7 +154,9 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         // and the certificate it trusts besides the system's, when it does. A user name may carry
         // `|` itself: quoted, so that a name of `a|pin=x` never reads as the key of another's.)
         let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
-        let url = a.zimbra.as_ref().map_or("none".to_string(), |z| esc(z.base()));
+        // (The address as one server is named, whatever the case or a port its scheme goes to
+        // anyway: an edit that names the same server keeps the password, #2427.)
+        let url = a.zimbra.as_ref().map_or("none".to_string(), |z| esc(&z.server_key()));
         let user = a.zimbra.as_ref().map_or_else(String::new, |z| esc(&z.username.trim().to_ascii_lowercase()));
         match a.zimbra.as_ref().map(|z| z.trusted.trim().to_ascii_lowercase()).filter(|pin| !pin.is_empty()) {
             Some(pin) => format!("{kind}:{address}|zimbra-v2={url}|user={user}|pin={pin}"),

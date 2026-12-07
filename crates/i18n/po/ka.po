@@ -21499,8 +21499,8 @@ msgstr "ჩასანაცვლებელი არაფერია: ა
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "ასევე იყო ტექსტი და ფაილები, რომლებიც დაშიფრული არ იყო და არავის მოუწერია მათზე ხელი. ისინი აქ არ ჩანს."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "ასევე იყო დაუშიფრავი ტექსტი და ფაილები, რომლებსაც არავინ მოაწერა ხელი. ტექსტი აქ არ ჩანს; ფაილები პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21511,10 +21511,10 @@ msgstr "ასევე იყო ტექსტი, რომელიც დ�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "ასევე იყო {n} ფაილი, რომელიც დაშიფრული არ იყო. ის აქ არ ჩანს."
-msgstr[1] "ასევე იყო {n} ფაილი, რომლებიც დაშიფრული არ იყო. ისინი აქ არ ჩანს."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "ასევე იყო {n} დაუშიფრავი ფაილი. ის პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
+msgstr[1] "ასევე იყო {n} დაუშიფრავი ფაილი. ისინი პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -31042,6 +31042,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "ასევე იყო ტექსტი და ფაილები, რომლებიც დაშიფრული არ იყო და არავის მოუწერია მათზე ხელი. ისინი აქ არ ჩანს."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "ასევე იყო {n} ფაილი, რომელიც დაშიფრული არ იყო. ის აქ არ ჩანს."
+#~ msgstr[1] "ასევე იყო {n} ფაილი, რომლებიც დაშიფრული არ იყო. ისინი აქ არ ჩანს."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
