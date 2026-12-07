@@ -122,11 +122,11 @@ pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.account_rows().into_iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
 }
 
-/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty),
-/// asked without putting the accounts in the folder pane's order: [`shows`] asks it of every
-/// contact the list counts.
+/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty, as
+/// it leaves out an online archive), asked without putting the accounts in the folder pane's
+/// order: [`shows`] asks it of every contact the list counts.
 fn has_contact_accounts(mailbox: &Mailbox) -> bool {
-    mailbox.accounts.iter().any(|a| keeps_contacts(mailbox, a.id))
+    mailbox.accounts.iter().any(|a| !a.is_archive() && keeps_contacts(mailbox, a.id))
 }
 
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account
