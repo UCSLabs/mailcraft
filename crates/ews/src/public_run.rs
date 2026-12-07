@@ -28,7 +28,7 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
 use crate::directory;
-use crate::directory_run::ContactsRoom;
+use crate::directory_run::{ContactsRoom, EventsRoom};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -229,6 +229,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Books the room cut short: rounds over just those, so capacity the other picks left
         // unused reaches them (#1270 review).)
         let mut filled: Vec<PublicFolder> = Vec::new();
+        // (What this run may still hold of events, shared over the picked calendars as over the
+        // account's own: a read it cuts short is not whole and removes nothing.)
+        let mut events_room = EventsRoom::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -280,7 +283,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // occurrences turning up.)
                     let known: &[String] =
                         request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-                    match self.read_events(&folder, &picked.id, from, to, true, known).await {
+                    match self.read_events(&folder, &picked.id, from, to, true, known, &mut events_room).await {
                         Ok(download) => out.events.push(EventsDownload {
                             account: request.account,
                             email: request.email.clone(),
