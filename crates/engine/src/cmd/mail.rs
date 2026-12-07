@@ -680,6 +680,12 @@ fn get(s: &mut Session, v: &Value) -> CmdResult {
 /// What checking message `id`'s Digital signature found, for an agent, with which attachment the
 /// signature file is (`signaturePart`, opened or saved by its index as any other).
 fn signature_for_agent(s: &mut Session, id: Id) -> Value {
+    // (An Encrypted message's signature is inside the encryption: like the rest of what it opens
+    // to, never an agent's, #2420; also while what was opened is still held and the bytes it
+    // came as can't be read to say what it is.)
+    if s.encryption_of(id).is_some() || s.decrypted_signature(id).is_some() {
+        return Value::Null;
+    }
     let Some(d) = s.digital_signature(id) else { return Value::Null };
     let mut v = d.for_agent(id);
     if let (Some(part), Some(o)) = (s.digital_signature_part(id), v.as_object_mut()) {

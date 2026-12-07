@@ -37,7 +37,7 @@ pub const MAX_KEPT: usize = 16;
 /// How many bytes of plaintext are kept in all (a message larger than this is not opened).
 pub const MAX_KEPT_BYTES: usize = 256 << 20;
 /// The most messages whose kind is remembered.
-const MAX_KINDS: usize = 8_192;
+pub(crate) const MAX_KINDS: usize = 8_192;
 
 /// Why an Encrypted message wasn't opened. Texts for the owner are the window's; none of these
 /// says anything about what was wrong with the message beyond what is the same for every one
@@ -256,6 +256,17 @@ impl Decryptions {
         }
     }
 
+    /// Note how far message `id` got, short of opened (asked of the host, or failed): bounded as
+    /// `kinds` is (past the bound, what waits or failed is forgotten, and asked again when looked at).
+    fn note(&mut self, id: Id, entry: Entry) {
+        // (Replacing what waited or failed for `id` adds nothing, and keeps the other jobs waiting.)
+        let replaces = self.entries.get(&id).is_some_and(|e| !matches!(e, Entry::Opened(_)));
+        if !replaces && self.entries.len().saturating_sub(self.order.len()) >= MAX_KINDS {
+            self.entries.retain(|_, e| matches!(e, Entry::Opened(_)));
+        }
+        self.entries.insert(id, entry);
+    }
+
     fn drop_entry(&mut self, id: Id) {
         if let Some(Entry::Opened(d)) = self.entries.remove(&id) {
             self.bytes = self.bytes.saturating_sub(d.bytes);
@@ -429,7 +440,7 @@ impl Session {
         self.decryptions.drop_entry(id);
         self.decryptions.tokens = self.decryptions.tokens.wrapping_add(1);
         let token = self.decryptions.tokens;
-        self.decryptions.entries.insert(id, Entry::Pending(format, basis, token));
+        self.decryptions.note(id, Entry::Pending(format, basis, token));
         Some(DecryptJob { id, format, original, token })
     }
 
@@ -461,7 +472,7 @@ impl Session {
                 None => Entry::Failed(format, Failure::Failed, basis),
             },
         };
-        self.decryptions.entries.insert(id, entry);
+        self.decryptions.note(id, entry);
     }
 
     /// Message `id` is to be opened again (the owner asked, or the PIN it waited for was given).

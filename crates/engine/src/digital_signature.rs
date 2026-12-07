@@ -368,8 +368,11 @@ pub(crate) fn kept_pgp_key(key: &pgp::PublicKey, seen: i64) -> Option<PublicKey>
 
 /// Two copies of one OpenPGP key to keep, as one: every User ID, subkey and self-signature of both
 /// ([`pgp::KeyRing::insert`]). When that is too large to keep, the later copy with the
-/// revocations of the earlier one; then the revoked copy, if only one is; else the later copy
-/// (#2222: a revocation is never lost to the size).
+/// revocations of the earlier one; then the earlier copy with the later one's. When neither
+/// fits, one copy as it is: the one whose key is revoked, if only one is; else the earlier one
+/// when it carries a revocation (of a subkey or a User ID) the later one lacks; else the later
+/// one (#2222, #2420: a revocation one copy carries is lost to the size only when both carry
+/// one the other lacks).
 fn merged_kept(a: &PublicKey, b: &PublicKey) -> PublicKey {
     merged_within(a, b, MAX_KEY_BYTES)
 }
@@ -389,18 +392,28 @@ pub(crate) fn merged_within(a: &PublicKey, b: &PublicKey, limit: usize) -> Publi
     if let Some(kept) = fits(&ring) {
         return kept;
     }
-    let mut ring = pgp::KeyRing::new();
-    for key in parse(b) {
-        ring.insert(key);
+    // One copy with the revocations of the other, and whether the other carried any it lacked.
+    let with_revocations_of = |kept: &PublicKey, other: &PublicKey| {
+        let mut ring = pgp::KeyRing::new();
+        for key in parse(kept) {
+            ring.insert(key);
+        }
+        let mut added = false;
+        for key in parse(other) {
+            added |= ring.insert_revocations(&key);
+        }
+        (fits(&ring), added)
+    };
+    let (kept, a_adds) = with_revocations_of(b, a);
+    if let Some(kept) = kept {
+        return kept;
     }
-    for key in parse(a) {
-        ring.insert_revocations(&key);
-    }
-    if let Some(kept) = fits(&ring) {
+    if let (Some(kept), _) = with_revocations_of(a, b) {
         return kept;
     }
     let revoked = |k: &PublicKey| parse(k).iter().any(pgp::PublicKey::revoked);
-    if revoked(a) && !revoked(b) { PublicKey { seen, ..a.clone() } } else { b.clone() }
+    let keep_a = if revoked(a) != revoked(b) { revoked(a) } else { a_adds };
+    if keep_a { PublicKey { seen, ..a.clone() } } else { b.clone() }
 }
 
 /// Whether what is here of `m` (its parts, without the bytes it came as) carries an S/MIME

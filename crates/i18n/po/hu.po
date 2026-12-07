@@ -28430,6 +28430,12 @@ msgstr "ez a letöltés másik fiókhoz tartozik. A jelenlegi fiók: {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ez a piszkozat a saját kulcsával titkosítva van tárolva, és titkosítva tárolt piszkozat megnyitása szerkesztésre a MailCraft ezen verziójában még nem lehetséges: amit írt, itt biztonságban van, és a piszkozat továbbra is törölhető"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "Ez a vázlat még nem töltődött le: nyisd meg, ha már online vagy, majd szerkesztsd meg"
 

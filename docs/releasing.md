@@ -389,7 +389,13 @@ Both write to `dist/release/`. Also: `packaging/macos/package.sh --arch universa
 Every workflow that builds MailCraft (CI, the packages, the release, FreeBSD) uses one pinned Rust
 version, **1.98.1**, not whatever `stable` is that day, so a release built again from its tag uses
 the same compiler, with `Cargo.lock` pinning the crates and the actions pinned by commit. Fuzzing
-alone uses nightly, as cargo-fuzz needs. Moving to a newer Rust is a change of its own: replace the
+alone uses nightly, as cargo-fuzz needs, and a dated one (`NIGHTLY` at the top of
+`.github/workflows/fuzz.yml`), so its build cache's key changes only when the date does. A
+maintainer moves it by hand, when moving the pinned Rust (or sooner, when `fuzz/`'s lock needs a
+newer compiler): set it to a recent date whose `channel-rust-nightly.toml` lists
+`x86_64-unknown-linux-gnu`, and run the Fuzz workflow on the pull request (changing `fuzz.yml`
+fuzzes every target). The first weekly run after the merge writes the cache for the new date.
+Moving to a newer Rust is a change of its own: replace the
 version in `.github/workflows/ci.yml`, `package.yml` and `release.yml` together, and run
 `cargo xtask ci` with it first. There is no `rust-toolchain.toml`: the workflows say the version,
 and a contributor's own toolchain is theirs to choose (`rust-version` in `Cargo.toml` is the floor).

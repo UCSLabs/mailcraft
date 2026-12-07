@@ -28406,6 +28406,12 @@ msgstr "このダウンロードは{name}ではなく別のアカウントのも
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "この下書きはあなた自身の鍵で暗号化して保存されています。暗号化して保存された下書きを編集のために開くことは、このバージョンの MailCraft ではまだできません。書いた内容はここで安全に保たれており、下書きは削除できます"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "この下書きはまだダウンロードされていません。オンラインのときに一度開いてから編集してください"
 

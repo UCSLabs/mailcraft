@@ -27972,6 +27972,12 @@ msgstr "ce téléchargement était destiné à un autre compte, pas à {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ce brouillon est conservé chiffré avec votre propre clé, et ouvrir pour modification un brouillon conservé chiffré n'est pas encore possible dans cette version de MailCraft : ce que vous avez écrit est en sécurité ici, et le brouillon peut toujours être supprimé"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "ce brouillon n'est pas encore téléchargé : ouvrez-le une fois en ligne, puis modifiez-le"
 

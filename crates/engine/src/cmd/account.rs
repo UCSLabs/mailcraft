@@ -916,10 +916,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
     *s.mailbox.account_mut(id)? = a;
     if let Some(collections) = dav_dropped {
-        // (A read asked for before this is not taken in.)
-        let generation = s.dav_generation.entry(id).or_default();
-        *generation = generation.wrapping_add(1);
-        s.dav_listed.remove(&id);
+        super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
     // Its online archive goes by its address, name and colour (#1834 review).
@@ -1109,13 +1106,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     for account in accounts {
         super::remote::forget(s, account)?;
         // And what its calendar server gave, kept beside the mailbox.
-        s.dav_listed.remove(&account);
-        s.dav_asked.remove(&account);
-        s.dav_seen.remove(&account);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(file) = s.path.clone() {
-            crate::dav_raw::drop_all(&file, account);
-        }
+        super::dav_sync::forget_server(s, account);
     }
     // (Their mailbox's working hours go once the removal has gone through: `Session::run`.)
     s.mailbox.remove_account(id)?;

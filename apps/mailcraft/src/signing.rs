@@ -5,7 +5,7 @@
 //!
 //! A message the owner sent with Sign on carries the key it is to be signed with
 //! ([`Message::sign_with`]). Before a run sends anything (IMAP and SMTP, Microsoft Graph, an
-//! Exchange server), on the run's own thread, each such message is signed here: its signed part
+//! Exchange server; a JMAP run signs nothing yet and holds such a message), on the run's own thread, each such message is signed here: its signed part
 //! is written once ([`mailcraft_mime_model::signable`]), signed, and the `multipart/signed` body that
 //! results is kept as the bytes the message goes as ([`Message::original`]), so SMTP, the copy in
 //! Sent Items, Graph's `sendMail` and EWS's `MimeContent` all carry the same signed bytes. One
@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::signing::{SigningKey, Unsigned};
-use mailcraft_model::sync::{EwsMailResult, SendDone, SendOutcome, SendUp, SyncRequest, SyncResult};
+use mailcraft_model::sync::{EwsMailResult, SendUp, SyncRequest, SyncResult};
 use mailcraft_model::{Id, Message, Original};
 use mailcraft_ui_egui::digital_signatures::{SigningChoice, SigningHost};
 use mailcraft_ui_egui::own_keys::KeyPlace;
@@ -188,10 +188,10 @@ pub(crate) fn signed_run(
     });
 }
 
-/// What an Exchange run hands over first when some of its sends couldn't be signed: those held,
+/// What an Exchange run hands over first when some of its sends couldn't be signed: those to hold,
 /// with why. Never the last piece (`partial`), as for [`signed_run`]: the rest of the run follows.
-pub(crate) fn held_piece(account: Id, email: String, held: Vec<SendDone>) -> Option<EwsMailResult> {
-    (!held.is_empty()).then(|| EwsMailResult { account, email, sent: held, partial: true, ..Default::default() })
+pub(crate) fn held_piece(account: Id, email: String, unsigned: Vec<Unsigned>) -> Option<EwsMailResult> {
+    (!unsigned.is_empty()).then(|| EwsMailResult { account, email, unsigned, partial: true, ..Default::default() })
 }
 
 /// Sign the Outbox messages of an IMAP or a Graph run that are to be signed; those that can't be
@@ -205,25 +205,6 @@ pub(crate) fn sign_outbox(outbox: &mut Vec<Message>) -> Vec<Unsigned> {
 /// Once `stopped`, no more is signed ([`sign_outbox_with`]).
 pub(crate) fn sign_sends(sends: &mut Vec<SendUp>, stopped: &dyn Fn() -> bool) -> Vec<Unsigned> {
     sign_sends_with(sends, &|m| sign(&host(), m, now()), stopped)
-}
-
-/// What a run that answers each send says of one that couldn't be signed: held, with why.
-pub(crate) fn held_sends(unsigned: Vec<Unsigned>) -> Vec<SendDone> {
-    unsigned
-        .into_iter()
-        .map(|u| SendDone {
-            message: u.message,
-            outcome: SendOutcome::Held {
-                lost: false,
-                why: if u.encrypting {
-                    mailcraft_model::encrypting::held_unencrypted(&u.why)
-                } else {
-                    mailcraft_model::signing::held_unsigned(&u.why)
-                },
-            },
-            ..SendDone::default()
-        })
-        .collect()
 }
 
 /// Sign each message of `outbox` that is to be signed with `sign`; one that can't be is taken out
@@ -317,7 +298,7 @@ pub(crate) fn finish(m: &mut Message, entity: &[u8], kind: mailcraft_mime::Signa
     m.original = Original::new(body);
     if mailcraft_mime_model::signature_missing(m) {
         m.original = None;
-        return Err("the signed message is too large".into());
+        return Err("the signed message couldn't be kept to send (it may be too large)".into());
     }
     Ok(())
 }

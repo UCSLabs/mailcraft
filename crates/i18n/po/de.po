@@ -27004,6 +27004,12 @@ msgstr "dieser Download war für ein anderes Konto, nicht für {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "dieser Entwurf wird mit Ihrem eigenen Schlüssel verschlüsselt aufbewahrt, und einen verschlüsselt aufbewahrten Entwurf zum Bearbeiten zu öffnen, ist in dieser Version von MailCraft noch nicht möglich: Was Sie geschrieben haben, ist hier sicher, und der Entwurf kann weiterhin gelöscht werden"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "dieser Entwurf ist noch nicht heruntergeladen: Öffnen Sie ihn, sobald Sie online sind, und bearbeiten Sie ihn dann"
 

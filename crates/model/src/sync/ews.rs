@@ -602,6 +602,10 @@ pub struct EwsMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// The sends that were to be Digitally signed or Encrypted and couldn't be: not sent, and held
+    /// in the Outbox with why, as an IMAP run's are (#2424).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsigned: Vec<crate::signing::Unsigned>,
     /// What became of each look for clear copies ([`EwsMailRequest::clear_copies`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cleared: Vec<crate::sync::ClearCopies>,
@@ -732,6 +736,7 @@ impl EwsMailResult {
             || self.messages.len() > super::MAX_MESSAGE_CHANGES
             || self.drafts.len() > MAX_EWS_PAGE_MESSAGES
             || self.sent.len() > MAX_EWS_PAGE_MESSAGES
+            || self.unsigned.len() > MAX_EWS_PAGE_MESSAGES
             || self.placed.len() > MAX_EWS_PAGE_MESSAGES
         {
             return Err(TOO_MANY);
@@ -835,6 +840,7 @@ impl EwsMailResult {
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.unsigned.extend(piece.unsigned);
         self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
         if let Some(more) = piece.folders {

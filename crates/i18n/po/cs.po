@@ -28528,6 +28528,12 @@ msgstr "toto stahování bylo pro jiný účet, ne pro {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "tento koncept je uchováván zašifrovaný vaším vlastním klíčem a otevřít zašifrovaný koncept k úpravám zatím v této verzi MailCraftu nelze: co jste napsali, je zde v bezpečí a koncept lze stále smazat"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "tento koncept ještě není stažený: otevřete ho, až budete online, a pak ho upravte"
 

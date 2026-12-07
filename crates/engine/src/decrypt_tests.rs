@@ -163,8 +163,10 @@ fn a_digital_signature_inside_the_encryption_is_checked_like_any_other() {
     let d = s.digital_signature(id).expect("the signature inside");
     assert_eq!(d.verdict, Verdict::Verified, "{d:?}");
     assert_eq!(s.digital_signature_known(id).map(|d| d.verdict), Some(Verdict::Verified));
+    // #2420: but never an agent's, like the rest of what it opens to.
     let agent = s.run("mail.digitalSignature", &json!({"id": id})).unwrap();
-    assert_eq!(agent["digitalSignature"]["result"], "verified");
+    assert!(agent["digitalSignature"].is_null(), "{agent}");
+    assert!(s.run("mail.get", &json!({"id": id})).unwrap()["digitalSignature"].is_null());
     // The signature file isn't one of the files shown; the text is.
     let shown = s.decrypted_message(id).unwrap();
     assert!(shown.body.text.contains("Hello Bob"));
@@ -767,4 +769,40 @@ fn an_openpgp_signature_inside_is_for_the_messages_own_sender() {
     assert_eq!(check(alice, reheaded(SIGNED.as_bytes(), &["From"], "From: mallory@example.org\n")), Verdict::NotVerified);
     // (Mallory has no key here: Alice's signature for Mallory's message is never Verified.)
     assert_ne!(check("mallory@example.org", reheaded(SIGNED.as_bytes(), &["From", "To", "Subject"], "")), Verdict::Verified);
+}
+
+/// #2420: what failed is remembered for a bounded number of messages, as what each one is: past
+/// that, the oldest failures are forgotten and asked again when looked at.
+#[test]
+fn failures_kept_are_bounded() {
+    let many = crate::decrypt::MAX_KINDS + 1;
+    let messages: Vec<Vec<u8>> = (0..many).map(|i| smime("alice@smime.example", &format!("Vault {i}"))).collect();
+    let refs: Vec<&[u8]> = messages.iter().map(Vec::as_slice).collect();
+    let (mut s, ids) = session_with(&refs);
+    for id in &ids {
+        let t = s.begin_decrypt(*id).unwrap().token;
+        s.finish_decrypt(*id, t, Err(Failure::NoKey));
+    }
+    assert_eq!(s.decryption(ids[0]), Decryption::Waiting(SignatureFormat::Smime), "forgotten");
+    assert_eq!(s.decryption(ids[many - 1]), Decryption::Failed(SignatureFormat::Smime, Failure::NoKey));
+}
+
+/// #2420: a job finishing at the bound replaces its own entry, so the other jobs still waiting
+/// are kept and their answers are taken in.
+#[test]
+fn a_job_finishing_at_the_bound_keeps_the_others_waiting() {
+    let many = crate::decrypt::MAX_KINDS;
+    let messages: Vec<Vec<u8>> = (0..many).map(|i| smime("alice@smime.example", &format!("Vault {i}"))).collect();
+    let refs: Vec<&[u8]> = messages.iter().map(Vec::as_slice).collect();
+    let (mut s, ids) = session_with(&refs);
+    for id in &ids[..many - 2] {
+        let t = s.begin_decrypt(*id).unwrap().token;
+        s.finish_decrypt(*id, t, Err(Failure::NoKey));
+    }
+    let (b, c) = (ids[many - 2], ids[many - 1]);
+    let tb = s.begin_decrypt(b).unwrap().token;
+    let tc = s.begin_decrypt(c).unwrap().token;
+    s.finish_decrypt(b, tb, Err(Failure::NoKey));
+    s.finish_decrypt(c, tc, Err(Failure::NoKey));
+    assert_eq!(s.decryption(c), Decryption::Failed(SignatureFormat::Smime, Failure::NoKey));
 }

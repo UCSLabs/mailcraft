@@ -171,6 +171,7 @@ fn a_result_beyond_the_caps_is_refused() {
         ("a long marker", Box::new(|r| r.cleared[0].marker = "m".repeat(257))),
         ("an empty marker", Box::new(|r| r.cleared[0].marker = String::new())),
         ("a long id of a copy taken", Box::new(|r| r.cleared[0].taken = vec![long_id.clone()])),
+        ("too many sends held unsigned", Box::new(|r| r.unsigned = vec![crate::signing::Unsigned::default(); MAX_EWS_PAGE_MESSAGES + 1])),
     ];
     // (A sound look is taken in.)
     let mut sound = whole_result();
@@ -227,4 +228,13 @@ fn a_calendar_read_too_big_never_costs_what_became_of_the_changes() {
         ..Default::default()
     };
     assert_eq!(result.check(), Ok(()));
+}
+
+/// #2424: pieces absorbed keep the sends each held unsigned, with why.
+#[test]
+fn absorbing_keeps_the_sends_held_unsigned() {
+    let held = |message| crate::signing::Unsigned { message, why: "the smartcard needs its PIN".into(), encrypting: false };
+    let mut all = EwsMailResult { unsigned: vec![held(1)], ..Default::default() };
+    all.absorb(EwsMailResult { unsigned: vec![held(2)], ..Default::default() });
+    assert_eq!(all.unsigned, vec![held(1), held(2)]);
 }

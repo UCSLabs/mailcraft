@@ -28470,6 +28470,12 @@ msgstr "ეს ჩამოტვირთვა სხვა ანგარი
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ეს მონახაზი თქვენი საკუთარი გასაღებით დაშიფრული სახით ინახება, ხოლო დაშიფრული მონახაზის რედაქტირებისთვის გახსნა MailCraft-ის ამ ვერსიაში ჯერ შეუძლებელია: რაც დაწერეთ, აქ უსაფრთხოდაა და მონახაზის წაშლა კვლავ შესაძლებელია"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "ეს მონახაზი ჯერ არ ჩამოტვირთულა: გახსენით, როცა ონლაინ იქნებით, შემდეგ დაარედაქტირეთ"
 

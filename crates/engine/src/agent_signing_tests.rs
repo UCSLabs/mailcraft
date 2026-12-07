@@ -111,3 +111,42 @@ fn moving_a_signed_message_to_another_account_keeps_sign_on() {
     s.run("compose.set", &json!({"account": b})).unwrap();
     assert_eq!(s.compose.as_ref().unwrap().sign, None);
 }
+
+/// #2424: Send Later's question says how it is signed and from where, as Send's does, so that a
+/// signing change between the question and the yes is another question.
+#[test]
+fn the_question_about_sending_later_says_how_it_is_signed() {
+    let mut s = writing(true);
+    let later = json!({"at": 2_000_000_000});
+    let d = describe(&s, "compose.sendLater", &later);
+    assert!(d.contains("Digitally signed with the S/MIME certificate") && d.contains("not before"), "{d}");
+    s.compose.as_mut().unwrap().from = "team@mail.example".into();
+    assert!(describe(&s, "compose.sendLater", &later).contains("from team@mail.example"));
+    let a = s.compose.as_ref().unwrap().account;
+    s.mailbox.account_mut(a).unwrap().signing.key = None;
+    assert!(describe(&s, "compose.sendLater", &later).contains("can't be yet"));
+}
+
+/// #2424: the owner's yes to a send is for the signing key the question was asked with, whole: a
+/// key replaced since, though it ends in the digits the question showed, refuses it.
+#[test]
+fn a_yes_to_a_send_is_refused_when_its_signing_key_changed_since() {
+    let mut s = writing(true);
+    let a = s.compose.as_ref().unwrap().account;
+    let same_tail = format!("{}{}", "cd".repeat(24), &FP[48..]);
+    for (id, params) in [("compose.send", json!({})), ("compose.sendLater", json!({"at": 2_000_000_000}))] {
+        s.run("account.setSigning", &json!({"account": a, "key": {"format": "smime", "fingerprint": FP, "label": "Ada Example"}, "always": true}))
+            .unwrap();
+        let what = describe(&s, id, &params);
+        let shown = super::bind::Shown::new(&s, id, &params, &what).unwrap();
+        assert!(shown.check(&s, id, &params).is_ok(), "{id}: unchanged");
+        s.run(
+            "account.setSigning",
+            &json!({"account": a, "key": {"format": "smime", "fingerprint": same_tail, "label": "Ada Example"}, "always": true}),
+        )
+        .unwrap();
+        assert_eq!(describe(&s, id, &params), what, "{id}: the question reads the same");
+        let refused = shown.check(&s, id, &params).err().unwrap();
+        assert!(refused.contains("Digitally signed"), "{id}: {refused}");
+    }
+}

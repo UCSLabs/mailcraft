@@ -28589,6 +28589,12 @@ msgstr "ta prenos je bil za drug račun, ne za {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ta osnutek se hrani šifriran z vašim lastnim ključem, odpiranje šifriranega osnutka za urejanje pa v tej različici MailCrafta še ni mogoče: kar ste napisali, je tu varno, osnutek pa je še vedno mogoče izbrisati"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "ta osnutek še ni prenesen: odprite ga, ko ste povezani, in ga nato uredite"
 

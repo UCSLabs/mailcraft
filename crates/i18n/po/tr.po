@@ -28471,6 +28471,12 @@ msgstr "bu indirme {name} için değil, başka bir hesap içindi"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "bu taslak kendi anahtarınızla Şifreli olarak saklanıyor ve Şifreli saklanan bir taslağı düzenlemek için açmak MailCraft'ın bu sürümünde henüz mümkün değil: yazdıklarınız burada güvende ve taslak hâlâ silinebilir"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "bu taslak henüz indirilmedi: çevrimiçi olduğunuzda açın, ardından düzenleyin"
 

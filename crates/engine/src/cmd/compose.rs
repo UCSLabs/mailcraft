@@ -15,6 +15,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
+use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
@@ -1147,7 +1148,7 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     }
     // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
     if m.sealed_draft {
-        return Err(fail(super::encrypting::SEALED_DRAFT));
+        return Err(fail(SEALED_DRAFT));
     }
     // Only its headers are here: written over, the server's whole draft would be lost.
     if m.unfetched {
@@ -2171,6 +2172,11 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
             let listed = s.mailbox.clear_markers.iter().any(|c| c.account == d.account && c.marker == sd.marker);
             if !sd.marker.is_empty() && (listed || d.local_only) {
                 retired = Some(std::mem::take(&mut sd.marker));
+                // (Nor is the server's copy, which still carries that marker until this goes: a
+                // look during the wait would take the draft waiting to be sent. It goes as a new
+                // draft, the old copy taken away by the look, #2424.)
+                m.server = None;
+                sd.synced = None;
             }
         }
     }

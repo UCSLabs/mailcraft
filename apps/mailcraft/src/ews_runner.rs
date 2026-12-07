@@ -523,7 +523,7 @@ pub(crate) fn run_mail(job: EwsJob, wake: &egui::Context) -> Receiver<EwsMailRes
         let EwsJob { mut request, secret, cancel } = job;
         // What is to go Digitally signed is signed first; what can't be is held (#30). Stopped
         // meanwhile, no more is signed: what is left waits in the Outbox for the next run.
-        let held = crate::signing::held_sends(crate::signing::sign_sends(&mut request.sends, &|| cancel.load(Ordering::Relaxed)));
+        let held = crate::signing::sign_sends(&mut request.sends, &|| cancel.load(Ordering::Relaxed));
         if let Some(piece) = crate::signing::held_piece(request.account, request.email.clone(), held)
             && tx.send(piece).is_err()
         {

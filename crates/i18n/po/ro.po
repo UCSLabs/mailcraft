@@ -28522,6 +28522,12 @@ msgstr "această descărcare era pentru alt cont, nu pentru {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "această ciornă este păstrată criptată cu propria dumneavoastră cheie, iar deschiderea pentru editare a unei ciorne păstrate criptate nu este încă posibilă în această versiune de MailCraft: ce ați scris este în siguranță aici, iar ciorna poate fi încă ștearsă"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "această ciornă nu este încă descărcată: deschideți-o când sunteți online, apoi editați-o"
 

@@ -984,7 +984,7 @@ fn draft_in(kind: mailcraft_model::AccountKind) -> (Session, Id) {
 #[test]
 fn a_draft_with_encrypt_on_never_goes_up_on_any_kind_of_account() {
     use mailcraft_model::AccountKind;
-    // (A JMAP account sends nothing from here yet, so nothing of it is Encrypted, a draft included.)
+    // (Nothing a JMAP account sends is Encrypted yet, a draft included.)
     let (mut s, _) = draft_in(AccountKind::Jmap);
     assert!(s.run("compose.encrypt", &json!({"value": true})).is_err());
     for kind in [AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Imap] {
@@ -1832,4 +1832,52 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             assert_eq!((m.folder, m.draft, m.sent_here), (sent, false, true), "kept as the sent copy");
         }
     }
+}
+
+/// #2424: a draft whose server copy still carries a marker the mailbox's list looks for is never
+/// sent as that copy: a look during the Undo Send wait would take the very draft waiting to go.
+/// It goes as a new one, with a marker of its own.
+#[test]
+fn a_draft_whose_marker_is_looked_for_is_never_sent_as_its_server_copy() {
+    let mut s = Session::empty();
+    s.clock.now = Some(NOW);
+    let a = microsoft_draft(&mut s, "Plan");
+    let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+    let marker = crate::cmd::graph_drafts::marker("ab12cd34", 7, 9);
+    {
+        let m = s.mailbox.message_mut(id).unwrap();
+        m.server = Some(mailcraft_model::sync::ServerMessage { id: "AAMkAD-draft".into(), folder: "drafts".into(), ..Default::default() });
+        m.server_draft.as_mut().unwrap().marker = marker.clone();
+        m.server_draft.as_mut().unwrap().synced = Some(Default::default());
+    }
+    crate::cmd::graph_drafts::add_marker(&mut s.mailbox, a, marker.clone(), NOW + 3600);
+    s.run("compose.send", &json!({})).unwrap();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    let going = s.mailbox.messages.values().find(|m| m.folder == outbox).unwrap();
+    assert!(going.server.is_none(), "{:?}", going.server);
+    assert!(going.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty() && sd.marker != marker));
+    // (Nor does what the old copy had stand for what the new one has: back in Drafts, it goes up whole.)
+    assert!(going.server_draft.as_ref().is_some_and(|sd| sd.synced.is_none()));
+}
+
+/// #2424: a message to be signed with no key to sign with is planned by the window as the run plans
+/// it (#2222: in the form that key would be in, S/MIME), never said Encrypted in another form.
+#[test]
+fn a_message_to_be_signed_with_no_key_is_planned_as_the_window_planned_it() {
+    let (mut s, a) = imap();
+    import(&mut s, PGP_MAYA.as_bytes());
+    import(&mut s, PGP_OWNER.as_bytes());
+    s.mailbox.account_mut(a).unwrap().signing.always = true;
+    write(&mut s, a, "maya@lumen.example");
+    s.run("compose.encrypt", &json!({"value": true})).unwrap();
+    let window = will_encrypt(&s, s.compose.as_ref().unwrap());
+    assert!(matches!(&window, Will::Missing { format: SignatureFormat::Smime, .. }), "{window:?}");
+    // (At the run: signing decided first, then what it is Encrypted to.)
+    let queued = crate::cmd::signing::decided(
+        &s.mailbox,
+        Message { account: a, to: vec![mailcraft_model::Address::new("", "maya@lumen.example")], encrypt: Some(true), ..Default::default() },
+        NOW,
+    );
+    assert!(queued.sign_with.is_some_and(|k| k.checked().is_none()), "still to be signed, and held for it");
+    assert!(queued.encrypt_with.is_none(), "not Encrypted in a form the window didn't say");
 }

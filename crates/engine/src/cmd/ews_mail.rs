@@ -609,6 +609,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     errors.extend(refused.iter().cloned());
     s.graph_said.extend(refused);
+    // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
+    // the run's problems, as for IMAP and Graph (#2424).
+    let mut unsigned = Vec::new();
+    if super::signing::hold_unsigned(&mut s.mailbox, account, &result.unsigned, s.interface_language, &mut unsigned) {
+        taken.updated += 1;
+    }
+    // (Said at the run's end too, as what was refused is: a later piece may end it.)
+    errors.extend(unsigned.iter().cloned());
+    s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
         let lost;
         (down.removed, lost) = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
