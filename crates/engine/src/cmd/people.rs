@@ -118,13 +118,20 @@ pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.account_rows().into_iter().filter(|a| a.can_sync_contacts()).map(|a| a.id).collect()
 }
 
+/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty),
+/// asked without putting the accounts in the folder pane's order: [`shows`] asks it of every
+/// contact the list counts.
+fn has_contact_accounts(mailbox: &Mailbox) -> bool {
+    mailbox.accounts.iter().any(|a| keeps_contacts(mailbox, a.id))
+}
+
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account
 /// that keeps contacts there is nothing to choose, and an account that no longer does is All
 /// accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
     match s.view.people_account {
         AccountChoice::Account(account) if keeps_contacts(&s.mailbox, account) => s.view.people_account,
-        AccountChoice::Here if !contact_accounts(&s.mailbox).is_empty() => AccountChoice::Here,
+        AccountChoice::Here if has_contact_accounts(&s.mailbox) => AccountChoice::Here,
         _ => AccountChoice::All,
     }
 }
@@ -166,7 +173,7 @@ fn reveal_beside_list(s: &mut Session, id: Id) {
 /// "On this computer" means something only beside an account that keeps contacts: once the last
 /// of them goes, the list is back on All accounts, so one added later doesn't open People on it.
 pub(crate) fn forget_here(s: &mut Session) {
-    if s.view.people_account == AccountChoice::Here && contact_accounts(&s.mailbox).is_empty() {
+    if s.view.people_account == AccountChoice::Here && !has_contact_accounts(&s.mailbox) {
         s.view.people_account = AccountChoice::All;
     }
 }
