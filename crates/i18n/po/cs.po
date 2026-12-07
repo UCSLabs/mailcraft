@@ -1115,6 +1115,12 @@ msgstr "Podpis účtu"
 msgid "Accounts"
 msgstr "Účty"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Rychlé akce"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4828,6 +4834,12 @@ msgstr "Země"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Vytvořit rychlou akci"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5120,6 +5132,12 @@ msgid ""
 msgstr ""
 "Odstranit\n"
 "složku"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Odstranit rychlou akci"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -6001,6 +6019,12 @@ msgid ""
 msgstr ""
 "Upravit\n"
 "úkol"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Upravit rychlou akci"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8081,7 +8105,7 @@ msgid "Hold Unsent Mail"
 msgstr "Zadržet neodeslanou poštu"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Domů"
@@ -10435,6 +10459,12 @@ msgstr "Vytvořit podpis z těchto údajů"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Vytvoří jednu testovací událost za rok od dnešního dne v kalendáři vašeho účtu, změní ji a zase odstraní a ukáže, co server odpověděl"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Spravovat rychlé akce"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11159,6 +11189,12 @@ msgstr "Přesunout „{name}“ do:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Přesunout účet"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Přesunout rychlou akci"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15933,6 +15969,12 @@ msgstr "Pravidla: pravidla serveru nelze s tímto přihlášením přečíst"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Pravidla: čeká se na vaše oprávnění uchovávat je na serveru"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Spustit rychlou akci"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18481,6 +18523,18 @@ msgstr "Stavový řádek · Soubor"
 #, fuzzy
 msgid "Status:"
 msgstr "Stav:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "Krok {n} rychlé akce „{name}“ selhal a nic nebylo změněno: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "Pro krok {n} rychlé akce „{name}“ nezbyla žádná zpráva (dřívější krok je přesunul); nic nebylo změněno"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25329,6 +25383,12 @@ msgstr[0] "a {n} další, teď nesloučený"
 msgstr[1] "a {n} další, teď nesloučené"
 msgstr[2] "a {n} dalších, teď nesloučených"
 
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "jiná rychlá akce už má Ctrl+Shift+{key}"
+
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -26105,6 +26165,12 @@ msgstr "vyžaduje alespoň dvě poštovní schránky (sdílená schránka se po�
 #, fuzzy
 msgid "never"
 msgstr "nikdy"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "žádná rychlá akce nemá ID {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26919,6 +26985,12 @@ msgstr "předmět obsahuje {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "předmět nebo tělo obsahuje {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "tato rychlá akce už neexistuje"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28251,6 +28323,12 @@ msgstr "jejich vlastních kalendářích"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "už je uloženo 50 hledání"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "rychlých akcí je už {n}"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

@@ -9,6 +9,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod accounts;
+pub mod action_shortcuts;
+#[cfg(test)]
+mod action_shortcuts_tests;
 mod address;
 mod archive;
 pub mod auth_results;
@@ -80,6 +83,7 @@ pub mod zoned;
 use serde::{Deserialize, Serialize};
 
 pub use accounts::AccountRow;
+pub use action_shortcuts::{ActionShortcut, ShortcutStep};
 pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address};
 pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,

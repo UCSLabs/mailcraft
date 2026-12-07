@@ -1117,6 +1117,12 @@ msgstr "Podpis računa"
 msgid "Accounts"
 msgstr "Računi"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Hitra dejanja"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4835,6 +4841,12 @@ msgstr "Država"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Ustvari hitro dejanje"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5128,6 +5140,12 @@ msgid ""
 msgstr ""
 "Izbriši\n"
 "mapo"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Izbriši hitro dejanje"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -6010,6 +6028,12 @@ msgid ""
 msgstr ""
 "Uredi\n"
 "opravilo"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Uredi hitro dejanje"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8102,7 +8126,7 @@ msgid "Hold Unsent Mail"
 msgstr "Zadrži neposlano pošto"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Osnovno"
@@ -10459,6 +10483,12 @@ msgstr "Ustvari podpis iz teh podatkov"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Ustvari en preizkusni sestanek leto od danes v koledarju vašega računa, ga spremeni, znova izbriše in pokaže, kaj je strežnik odgovoril"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Upravljaj hitra dejanja"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11184,6 +11214,12 @@ msgstr "Premakni »{name}« v:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Premakni račun"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Premakni hitro dejanje"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15961,6 +15997,12 @@ msgstr "Pravila: strežniških pravil s to prijavo ni mogoče prebrati"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Pravila: čakanje na vaše dovoljenje za shranjevanje na strežniku"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Zaženi hitro dejanje"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18514,6 +18556,18 @@ msgstr "Vrstica stanja · Datoteka"
 #, fuzzy
 msgid "Status:"
 msgstr "Stanje:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "Korak {n} hitrega dejanja »{name}« ni uspel in nič ni bilo spremenjeno: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "Za korak {n} hitrega dejanja »{name}« ni ostalo nobeno sporočilo (prejšnji korak jih je premaknil); nič ni bilo spremenjeno"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25389,6 +25443,12 @@ msgstr[1] "in še {n}, zdaj nezdružena"
 msgstr[2] "in še {n}, zdaj nezdruženi"
 msgstr[3] "in še {n}, zdaj nezdruženih"
 
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "drugo hitro dejanje že ima Ctrl+Shift+{key}"
+
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -26165,6 +26225,12 @@ msgstr "potrebuje vsaj dva nabiralnika (skupni nabiralnik šteje)"
 #, fuzzy
 msgid "never"
 msgstr "nikoli"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "nobeno hitro dejanje nima ID-ja {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26979,6 +27045,12 @@ msgstr "zadeva vsebuje {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "zadeva ali telo vsebuje {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "tega hitrega dejanja ni več"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28311,6 +28383,12 @@ msgstr "njihovi lastni koledarji"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "že je shranjenih 50 iskanj"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "hitrih dejanj je že {n}"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

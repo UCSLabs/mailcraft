@@ -149,6 +149,10 @@ pub fn object(id: &str) -> Option<Object> {
         | "junk.remove"
         | "junk.list" => Account,
         "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" | "rules.edit" => Rule,
+        // Action Shortcuts (#2335): run, on the messages it names; made or changed, kept as
+        // the mailbox's settings are.
+        "quickSteps.run" => Messages,
+        "quickSteps.new" | "quickSteps.edit" | "quickSteps.remove" | "quickSteps.move" => Options,
         _ if id.starts_with("signature.") => Signature,
         "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,

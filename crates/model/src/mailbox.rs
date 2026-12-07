@@ -1453,6 +1453,11 @@ pub struct Mailbox {
     /// Searches saved from Advanced Search, newest first, shown at the top of Favorites.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub search_favorites: Vec<SearchFavorite>,
+    /// Action Shortcuts (#2335): several steps on the selected messages in one click, in the
+    /// order Home › Action Shortcuts shows them. Always written, an empty list too, so that a
+    /// file whose owner removed them all keeps none; a file from before has [`crate::action_shortcuts::starters`].
+    #[serde(default = "crate::action_shortcuts::starters", deserialize_with = "crate::action_shortcuts::read_shortcuts")]
+    pub action_shortcuts: Vec<crate::ActionShortcut>,
     /// The Favorites of the accounts whose server has a list of them ([`ServerFavorites`]), one
     /// entry an account at most ([`Mailbox::server_favorites`]). Nothing is written of it until
     /// a server's list has been taken in.
@@ -1606,6 +1611,7 @@ impl Default for Mailbox {
             event_checks: Vec::new(),
             favorites_from_server: Vec::new(),
             search_favorites: Vec::new(),
+            action_shortcuts: crate::action_shortcuts::starters(),
             queued: Vec::new(),
             account_categories: BTreeMap::new(),
             server_categories: BTreeMap::new(),
@@ -5562,6 +5568,9 @@ impl Mailbox {
             fixed.push(format!("rules cut to {MAX_RULES}"));
         }
         let mut saved_searches = self.repair_search_favorites();
+        if crate::action_shortcuts::repair(&mut self.action_shortcuts) {
+            fixed.push("Action Shortcuts tidied".to_string());
+        }
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
         }

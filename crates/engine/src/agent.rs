@@ -118,6 +118,10 @@ impl Access {
 }
 
 const SAFE: &[&str] = &[
+    // Action Shortcuts (#2335): listed, and run, which is weighed by each of its steps
+    // ([`classify`]).
+    "quickSteps.manage",
+    "quickSteps.run",
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
     "search.openServerResult",
     // File: content goes in and out as `data`; a path is refused separately.
@@ -626,6 +630,11 @@ const SETTINGS: &[&str] = &[
     // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
     "sync.waitBeforeSending",
     "calendar.deleteAnsweredRequests",
+    // Action Shortcuts (#2335): what a click of the owner's then does.
+    "quickSteps.new",
+    "quickSteps.edit",
+    "quickSteps.remove",
+    "quickSteps.move",
     "rules.add",
     "rules.remove",
     "rules.enable",
@@ -888,6 +897,10 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if id == "calendar.paste" {
         return paste_access(s, params);
     }
+    // An Action Shortcut is as much as the most any of its steps is (#2335).
+    if id == "quickSteps.run" {
+        return shortcut_access(s, params);
+    }
     let sends = p::bool(params, "send") == Some(true);
     // An appointment's window with changes the owner hasn't saved closes with the appointment
     // (`unsaved`, from `agent_gate`): taking that away is asked about every time (#494).
@@ -1004,6 +1017,27 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "ui.closeDialog" | "ui.dialog" if params.get("unsaved").is_some_and(|v| !v.is_null()) => Access::Asked(Class::Delete),
         _ => Access::Safe,
     }
+}
+
+/// `quickSteps.run` with `params`: the strictest class of its steps, each weighed as it would
+/// run on the messages named (#2335). One that names no shortcut, or one whose steps may not
+/// run, changes nothing: the command refuses it.
+fn shortcut_access(s: &Session, params: &Value) -> Access {
+    let Some(shortcut) = crate::cmd::action_shortcuts::shortcut_to_run(s, params) else { return Access::Safe };
+    let rank = |a: Access| match a {
+        Access::Safe => 0,
+        Access::Owner(_) => 1,
+        Access::Asked(_) => 2,
+        Access::Never => 3,
+    };
+    let mut most = Access::Safe;
+    for (command, step) in crate::cmd::action_shortcuts::steps_as_run(shortcut, params) {
+        let a = classify(s, &command, &step);
+        if rank(a) > rank(most) {
+            most = a;
+        }
+    }
+    most
 }
 
 /// Whether `id` closes the message being written: [`LEAVING`]. Those that start another open it
@@ -2139,6 +2173,8 @@ pub const NEEDS_IDS: &[&str] = &[
     "mail.sendAgain",
     "mail.cancelSend",
     "mail.setSendTime",
+    // Runs steps that move, delete, reply to or forward the messages it is run on (#2335).
+    "quickSteps.run",
     // Reaches every list of the messages it names (#1207): named by `ids`, never the selection.
     "ui.unsubscribeMany",
 ];
@@ -2374,6 +2410,52 @@ fn clip(s: &str, n: usize) -> String {
     let clean: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let clean = clean.trim();
     if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
+}
+
+/// An Action Shortcut run (#2335): its name, the messages and each step, as the owner is asked.
+fn shortcut_text(s: &Session, params: &Value) -> String {
+    let Some(shortcut) = crate::cmd::action_shortcuts::shortcut_to_run(s, params) else {
+        return "run an Action Shortcut that isn't there (nothing would be done)".to_string();
+    };
+    let ids = crate::cmd::targets_now(s, params).unwrap_or_default();
+    let steps: Vec<String> =
+        crate::cmd::action_shortcuts::steps_as_run(shortcut, params).iter().map(|(command, step)| step_text(s, command, step)).collect();
+    format!("run the Action Shortcut {} on {}: {}", quoted(&shortcut.name), messages_text(s, &ids), steps.join(", then "))
+}
+
+/// One step of a shortcut, in words: its command and what it is given beside the messages.
+fn step_text(s: &Session, command: &str, step: &Value) -> String {
+    let label = s.registry.get(command).map(|c| c.label).unwrap_or(command);
+    let folder = p::id(step, "folder").map(|f| format!(" to {}", quoted(&s.mailbox.folder_path(f)))).unwrap_or_default();
+    let category = p::str(step, "category").map(|c| format!(" {}", quoted(&clip(c, 80)))).unwrap_or_default();
+    let to = p::str(step, "to").map(|t| format!(" to {}", quoted(&clip(t, 200)))).unwrap_or_default();
+    format!("{label}{folder}{category}{to}")
+}
+
+/// A change to the Action Shortcuts (#2335), in words: which, and the steps it would have.
+fn shortcut_change_text(s: &Session, id: &str, params: &Value) -> String {
+    let named = p::id(params, "id").and_then(|n| s.mailbox.action_shortcuts.iter().find(|x| u64::from(x.id) == n));
+    let name = p::str(params, "name").map(|n| clip(n, 80)).or_else(|| named.map(|x| x.name.clone())).unwrap_or_default();
+    let steps: Vec<String> = params
+        .get("steps")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .take(mailcraft_model::action_shortcuts::MAX_STEPS)
+                .map(|step| {
+                    let command = step.get("command").and_then(Value::as_str).unwrap_or("");
+                    step_text(s, &clip(command, 64), step.get("params").unwrap_or(&Value::Null))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let steps = if steps.is_empty() { String::new() } else { format!(", with the steps {}", steps.join(", then ")) };
+    match id {
+        "quickSteps.new" => format!("create the Action Shortcut {}{steps}", quoted(&name)),
+        "quickSteps.edit" => format!("change the Action Shortcut {}{steps}", quoted(&name)),
+        "quickSteps.remove" => format!("delete the Action Shortcut {}", quoted(&name)),
+        _ => format!("move the Action Shortcut {} in the list", quoted(&name)),
+    }
 }
 
 fn quoted(s: &str) -> String {
@@ -3424,6 +3506,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let beside = crate::cmd::rules::rule_from_params(s, params).map(|r| beside_said(s, r.account, 0, true));
             format!("{}{}", rule_text(s, params), beside.unwrap_or_default())
         }
+        "quickSteps.run" => shortcut_text(s, params),
+        "quickSteps.new" | "quickSteps.edit" | "quickSteps.remove" | "quickSteps.move" => shortcut_change_text(s, id, params),
         "rules.fromMessage" => match crate::cmd::rules::rule_from_message(s, params) {
             Ok((r, _)) => {
                 let beside = beside_said(s, r.account, 0, true);

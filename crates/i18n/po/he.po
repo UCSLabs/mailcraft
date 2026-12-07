@@ -1112,6 +1112,12 @@ msgstr "חתימת החשבון"
 msgid "Accounts"
 msgstr "חשבונות"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "קיצורי פעולה"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4824,6 +4830,12 @@ msgstr "מדינה"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "יצירת קיצור פעולה"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5115,6 +5127,12 @@ msgid ""
 msgstr ""
 "מחיקת\n"
 "תיקייה"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "מחיקת קיצור פעולה"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5995,6 +6013,12 @@ msgid ""
 msgstr ""
 "עריכת\n"
 "משימה"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "עריכת קיצור פעולה"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8063,7 +8087,7 @@ msgid "Hold Unsent Mail"
 msgstr "השארת דואר שלא נשלח בהמתנה"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "בית"
@@ -10414,6 +10438,12 @@ msgstr "יצירת החתימה מהפרטים האלה"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "יוצר פגישת בדיקה אחת בעוד שנה מהיום בלוח השנה של החשבון, משנה אותה ומוחק אותה שוב, ומציג את תשובת השרת"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "ניהול קיצורי פעולה"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11137,6 +11167,12 @@ msgstr "העברת \"{name}\" אל:"
 #, fuzzy
 msgid "Move Account"
 msgstr "העברת חשבון"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "הזזת קיצור פעולה"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15908,6 +15944,12 @@ msgstr "כללים: לא ניתן לקרוא את כללי השרת עם התח�
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "כללים: ממתינים להרשאתך כדי להישמר בשרת"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "הפעלת קיצור פעולה"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18451,6 +18493,18 @@ msgstr "שורת המצב · קובץ"
 #, fuzzy
 msgid "Status:"
 msgstr "מצב:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "שלב {n} של קיצור הפעולה „{name}” נכשל, ושום דבר לא שונה: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "לשלב {n} של קיצור הפעולה „{name}” לא נותרה הודעה לפעול עליה (שלב קודם העביר אותן); שום דבר לא שונה"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25272,6 +25326,12 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "ועוד {n}, לא מוזג כעת"
 msgstr[1] "ועוד {n}, לא מוזגו כעת"
 
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "לקיצור פעולה אחר כבר יש Ctrl+Shift+{key}"
+
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -26048,6 +26108,12 @@ msgstr "נדרשות שתי תיבות דואר לפחות (תיבת דואר מ
 #, fuzzy
 msgid "never"
 msgstr "לעולם לא"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "לאף קיצור פעולה אין את המזהה {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26862,6 +26928,12 @@ msgstr "הנושא מכיל {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "הנושא או גוף ההודעה מכילים {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "קיצור הפעולה הזה כבר לא קיים"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28194,6 +28266,12 @@ msgstr "לוחות השנה שלהם עצמם"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "כבר יש 50 חיפושים שמורים"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "כבר יש {n} קיצורי פעולה"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

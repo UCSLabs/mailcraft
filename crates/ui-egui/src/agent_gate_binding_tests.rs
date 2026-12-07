@@ -82,6 +82,9 @@ fn ids(a: &MailApp) -> Ids {
     }
 }
 
+/// The id [`Setup::Shortcut`] gives the shortcut it makes: the one after the sample's starters.
+const SHORTCUT: u64 = 4;
+
 /// `text` with the sample's ids put in for `$name`, as JSON.
 fn params(text: &str, i: &Ids) -> Value {
     let mut t = text.to_string();
@@ -99,6 +102,7 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$pasteEvent", i.paste_event),
         ("$rule", i.rule),
         ("$calendar", i.calendar),
+        ("$shortcut", SHORTCUT),
     ] {
         t = t.replace(k, &v.to_string());
     }
@@ -119,6 +123,8 @@ enum Setup {
     Window,
     /// A folder of the owner's, in view.
     Folder,
+    /// An Action Shortcut of the owner's that moves mail into the Outbox (#2335), `$shortcut`.
+    Shortcut,
     /// A change to the Safe Senders to undo, or (`true`) to redo.
     Step(bool),
     /// The account signs in with Microsoft, and the selected to-do is in its To Do list shared
@@ -236,6 +242,12 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("rules.move", r#"{"id": $rule}"#, Setup::None),
     ("rules.keepOnServer", r#"{"id": $rule}"#, Setup::None),
     ("rules.edit", r#"{"id": $rule}"#, Setup::None),
+    // Action Shortcuts (#2335): the sample's first starter, and one that files mail into the Outbox.
+    ("quickSteps.new", r#"{"name": "x", "steps": [{"command": "mail.markRead"}]}"#, Setup::None),
+    ("quickSteps.edit", r#"{"id": 1, "name": "y"}"#, Setup::None),
+    ("quickSteps.remove", r#"{"id": 1}"#, Setup::None),
+    ("quickSteps.move", r#"{"id": 1, "to": 2}"#, Setup::None),
+    ("quickSteps.run", r#"{"shortcut": $shortcut, "ids": [$message]}"#, Setup::Shortcut),
     ("junk.blockSender", "{}", Setup::None),
     ("junk.neverBlockSender", "{}", Setup::None),
     ("junk.neverBlockDomain", "{}", Setup::None),
@@ -369,6 +381,11 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
         }
         Setup::Window => {
             a.execute("ui.openWindow", json!({"message": i.message})).unwrap();
+        }
+        Setup::Shortcut => {
+            let steps = json!([{"command": "mail.markRead"}, {"command": "mail.move", "params": {"folder": i.outbox}}]);
+            let made = a.execute("quickSteps.new", json!({"name": "Out", "steps": steps})).unwrap();
+            assert_eq!(made["id"].as_u64(), Some(SHORTCUT));
         }
         Setup::Folder => {
             let made = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap();

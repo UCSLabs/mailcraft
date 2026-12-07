@@ -1113,6 +1113,12 @@ msgstr "Assinatura da conta"
 msgid "Accounts"
 msgstr "Contas"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Ações rápidas"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4825,6 +4831,12 @@ msgstr "País"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Criar ação rápida"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5116,6 +5128,12 @@ msgid ""
 msgstr ""
 "Excluir\n"
 "Pasta"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Eliminar ação rápida"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5996,6 +6014,12 @@ msgid ""
 msgstr ""
 "Editar\n"
 "Tarefa"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Editar ação rápida"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8062,7 +8086,7 @@ msgid "Hold Unsent Mail"
 msgstr "Reter E-mail Não Enviado"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Início"
@@ -10413,6 +10437,12 @@ msgstr "Criar a assinatura com estes detalhes"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Cria um compromisso de teste daqui a um ano no calendário da conta, altera e elimina de novo, e mostra a resposta do servidor"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Gerir ações rápidas"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11136,6 +11166,12 @@ msgstr "Mover \"{name}\" para:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Mover Conta"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Mover ação rápida"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15907,6 +15943,12 @@ msgstr "Regras: as regras do servidor não podem ser lidas com esta entrada"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Regras: aguardando sua permissão para mantê-las no servidor"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Executar ação rápida"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18450,6 +18492,18 @@ msgstr "Barra de status · Ficheiro"
 #, fuzzy
 msgid "Status:"
 msgstr "Status:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "O passo {n} da ação rápida «{name}» falhou e nada foi alterado: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "O passo {n} da ação rápida «{name}» já não tem mensagens sobre as quais agir (um passo anterior moveu-as); nada foi alterado"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25269,6 +25323,12 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "e mais {n}, não fundido agora"
 msgstr[1] "e mais {n}, não fundidos agora"
 
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "outra ação rápida já tem Ctrl+Shift+{key}"
+
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -26045,6 +26105,12 @@ msgstr "precisa de pelo menos duas caixas de correio (uma partilhada conta)"
 #, fuzzy
 msgid "never"
 msgstr "nunca"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "nenhuma ação rápida tem o id {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26859,6 +26925,12 @@ msgstr "o assunto contém {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "o assunto ou o corpo contém {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "essa ação rápida já não existe"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28191,6 +28263,12 @@ msgstr "os próprios calendários"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "já existem 50 pesquisas guardadas"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "já existem {n} ações rápidas"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

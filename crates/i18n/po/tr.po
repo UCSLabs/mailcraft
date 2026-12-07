@@ -1115,6 +1115,12 @@ msgstr "Hesap imzası"
 msgid "Accounts"
 msgstr "Hesaplar"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Hızlı Eylemler"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4827,6 +4833,12 @@ msgstr "Ülke"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Hızlı Eylem Oluştur"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5118,6 +5130,12 @@ msgid ""
 msgstr ""
 "Klasörü\n"
 "Sil"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Hızlı Eylemi Sil"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5998,6 +6016,12 @@ msgid ""
 msgstr ""
 "Görevi\n"
 "Düzenle"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Hızlı Eylemi Düzenle"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8066,7 +8090,7 @@ msgid "Hold Unsent Mail"
 msgstr "Gönderilmemiş Postayı Beklet"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Giriş"
@@ -10417,6 +10441,12 @@ msgstr "İmzayı bu bilgilerden oluştur"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Hesabınızın takviminde bugünden bir yıl sonrası için bir deneme randevusu oluşturur, değiştirir, yeniden siler ve sunucunun yanıtını gösterir"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Hızlı Eylemleri Yönet"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11140,6 +11170,12 @@ msgstr "\"{name}\" kişisini şuraya taşı:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Hesabı Taşı"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Hızlı Eylemi Taşı"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15911,6 +15947,12 @@ msgstr "Kurallar: bu oturum açmayla sunucu kuralları okunamıyor"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Kurallar: sunucuda tutulabilmesi için izniniz bekleniyor"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Hızlı Eylemi Çalıştır"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18454,6 +18496,18 @@ msgstr "Durum çubuğu · Dosya"
 #, fuzzy
 msgid "Status:"
 msgstr "Durum:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "“{name}” hızlı eyleminin {n}. adımı başarısız oldu ve hiçbir şey değiştirilmedi: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "“{name}” hızlı eyleminin {n}. adımı için ileti kalmadı (önceki bir adım onları taşıdı); hiçbir şey değiştirilmedi"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25273,6 +25327,12 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "ve {n} tane daha, şimdi birleştirilmedi"
 msgstr[1] "ve {n} tane daha, şimdi birleştirilmedi"
 
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "başka bir hızlı eylemde Ctrl+Shift+{key} zaten var"
+
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -26049,6 +26109,12 @@ msgstr "en az iki posta kutusu gerekir (paylaşılan posta kutusu sayılır)"
 #, fuzzy
 msgid "never"
 msgstr "hiçbir zaman"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "{id} kimliğine sahip hızlı eylem yok"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26863,6 +26929,12 @@ msgstr "konu {words} içerir"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "konu veya gövde {words} içerir"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "bu hızlı eylem artık yok"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28195,6 +28267,12 @@ msgstr "kendi takvimleri"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "zaten 50 kayıtlı arama var"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "zaten {n} hızlı eylem var"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
