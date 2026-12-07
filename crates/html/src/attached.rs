@@ -35,6 +35,10 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
     let mut out: Vec<Line> = Vec::with_capacity(blocks.len());
     // Whether the last line of `out` is one that a block standing beside it goes on in.
     let mut open = false;
+    // The line of `out` the line being shown starts with: blocks beside it are shown in that line
+    // whether or not they go on in its block (a picture not put to the hook, a placeholder or one
+    // on the web, stands there as a block of its own, and what comes after it is another).
+    let mut start = 0usize;
     for mut block in blocks {
         if let BlockKind::Table(table) = &mut block.kind {
             for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
@@ -83,6 +87,9 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                     };
                     let blank = picture.is_none();
                     let block = Block { kind, spans: picture.into_iter().collect(), aside: Aside::default(), ..block };
+                    if starts(&block, &out) {
+                        start = out.len();
+                    }
                     out.push(Line { block, made: true, holds, blank });
                 }
             }
@@ -90,6 +97,8 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
             continue;
         }
         let text = !matches!(block.kind, BlockKind::Image { .. } | BlockKind::Table(_) | BlockKind::Rule);
+        // What the text said a line a picture started is, when it went on in it.
+        let mut said = None;
         match out.last_mut().filter(|_| text && block.beside && open) {
             Some(line) => {
                 let mut spans = std::mem::take(&mut line.block.spans);
@@ -106,6 +115,7 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                     let (space, gap, beside) = (line.block.space, line.block.gap, line.block.beside);
                     line.block = Block { kind, spans, space, gap, beside, aside: Aside::default(), ..block };
                     line.made = false;
+                    said = Some(line.block.kind.clone());
                 } else {
                     line.block.spans = spans;
                 }
@@ -115,8 +125,19 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
             None => {
                 open = text;
                 let kind = marked(&block.kind, block.aside.marker_of, given);
-                out.push(Line { block: Block { kind, aside: Aside::default(), ..block }, made: false, holds: None, blank: false });
+                let block = Block { kind, aside: Aside::default(), ..block };
+                if starts(&block, &out) {
+                    start = out.len();
+                } else if text {
+                    let at = out.len();
+                    take_kind(&mut out, start, at, &block.kind);
+                }
+                out.push(Line { block, made: false, holds: None, blank: false });
             }
+        }
+        if let Some(kind) = said {
+            let at = out.len().saturating_sub(1);
+            take_kind(&mut out, start, at, &kind);
         }
     }
     // A line refused pictures started, with nothing but the white space between them, is no line;
@@ -138,6 +159,24 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
         kept.push(line.block);
     }
     kept
+}
+
+/// Whether `block`, put after `out`, starts a line of its own: it doesn't stand beside what is
+/// before it, or that is a table or a rule, which no line goes on past.
+fn starts(block: &Block, out: &[Line]) -> bool {
+    !block.beside || out.last().is_none_or(|line| matches!(line.block.kind, BlockKind::Table(_) | BlockKind::Rule))
+}
+
+/// The line `start` of `out`, when pictures alone started it and no text has said yet what it is,
+/// is what the text of the line `at`, further on in the same line shown, is (`kind`): as it would
+/// be had the text gone on in its block.
+fn take_kind(out: &mut [Line], start: usize, at: usize, kind: &BlockKind) {
+    if start < at
+        && let Some(line) = out.get_mut(start).filter(|line| line.made && line.holds.is_none())
+    {
+        line.block.kind = kind.clone();
+        line.made = false;
+    }
 }
 
 /// `kind` of a block that took the marker of the list item `marker_of`: the item's, unless a
