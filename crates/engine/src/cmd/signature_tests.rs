@@ -748,6 +748,48 @@ fn a_picture_copied_in_the_message_without_a_description_comes_into_the_open_sig
     assert_eq!(e.signature.picture(shown[0]).unwrap().alt, "");
 }
 
+/// A PNG of `w` x `h` of noise, which hardly compresses: a photo's bytes.
+fn photo(w: u32, h: u32) -> Vec<u8> {
+    use image::ImageEncoder as _;
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let rgb: Vec<u8> = (0..w * h * 3)
+        .map(|_| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 56) as u8
+        })
+        .collect();
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out).write_image(&rgb, w, h, image::ExtendedColorType::Rgb8).unwrap();
+    out
+}
+
+#[test]
+fn a_photo_copied_in_the_message_over_a_signatures_cap_comes_into_the_open_signature_made_smaller() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let big = photo(900, 700);
+    assert!(big.len() > mailcraft_model::signature::MAX_PICTURE_BYTES);
+    let data = mailcraft_charset::base64::STANDARD.encode(&big);
+    run(&mut s, "insert.picture", json!({"data": data, "file": "photo.png", "alt": "Team"}));
+    run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
+    let copied = run(&mut s, "edit.copy", json!({}));
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let out = run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    assert!(out.get("note").is_none(), "{out}");
+    let e = s.signature_edit.as_ref().unwrap();
+    let shown = e.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", e.body.plain());
+    let p = e.signature.picture(shown[0]).unwrap();
+    let (w, _) = image::ImageReader::new(std::io::Cursor::new(p.data.as_slice())).with_guessed_format().unwrap().into_dimensions().unwrap();
+    assert!(p.data.len() <= mailcraft_model::signature::MAX_PICTURE_BYTES && w <= 600 && p.alt == "Team", "{} {w}", p.data.len());
+    // Saved, it stays.
+    run(&mut s, "signature.save", json!({}));
+    assert_eq!(s.mailbox.signature("Standard").unwrap().pictures().len(), 1);
+}
+
 #[test]
 fn the_same_picture_in_two_signatures_described_otherwise_comes_into_the_message_as_the_one_copied() {
     let mut s = session();

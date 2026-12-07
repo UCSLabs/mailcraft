@@ -65,10 +65,16 @@ impl<'a> Keeper<'a> {
         if let Some((.., id)) = self.kept.iter().find(|(b, w, a, _)| b.as_slice() == bytes.as_slice() && *w == width && a == alt) {
             return Some(*id);
         }
-        if bytes.len() > MAX_PICTURE_BYTES {
+        // Made to fit where it goes, as Insert Picture there makes one: a signature takes smaller
+        // pictures than a message (a photo copied in a message is often over its cap).
+        let (data, _) = match self.place {
+            Place::Signature { .. } => crate::picture_fit::fit_signature(bytes.to_vec()),
+            Place::Message { .. } => crate::picture_fit::fit(bytes.to_vec()),
+        };
+        if data.len() > MAX_PICTURE_BYTES {
             return None;
         }
-        let ext = match picture_mime(bytes)? {
+        let ext = match picture_mime(&data)? {
             "image/png" => "png",
             "image/jpeg" => "jpg",
             "image/gif" => "gif",
@@ -81,7 +87,7 @@ impl<'a> Keeper<'a> {
         let alt = Some(alt);
         let id = match &mut self.place {
             Place::Signature { sig, least, .. } => {
-                let id = sig.hold_picture(&name, bytes.to_vec(), alt, (*least)?).ok()?;
+                let id = sig.hold_picture(&name, data, alt, (*least)?).ok()?;
                 *least = id.checked_add(1);
                 if let Some(width) = width {
                     let _ = sig.set_picture(id, Some(Some(width)), None);
@@ -89,7 +95,7 @@ impl<'a> Keeper<'a> {
                 id
             }
             Place::Message { c, held } => {
-                let id = model::add(&mut c.pictures, &mut c.picture_seq, held, &name, bytes.to_vec(), alt, width).ok()?;
+                let id = model::add(&mut c.pictures, &mut c.picture_seq, held, &name, data, alt, width).ok()?;
                 held.insert(id);
                 id
             }
