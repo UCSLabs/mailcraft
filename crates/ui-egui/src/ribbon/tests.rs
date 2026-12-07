@@ -657,6 +657,7 @@ fn the_classic_layout_sets_every_control_in_its_group() {
             ("Delete", vec!["Delete", "Archive", "Junk", "Delete Permanently"]),
             ("Respond", vec!["Reply", "Reply\nAll", "Forward", "Forward as Attachment", "Reply and Delete", "View Source", "Meeting", "Add Sender"]),
             ("Move", vec!["Move", "Rules", "Resend Message"]),
+            ("Action Shortcuts", vec!["Action\nShortcuts"]),
             ("Tags", vec!["Unread/\nRead", "Categorize", "Follow\nUp", "Pin"]),
             ("Find", vec!["Filter\nEmail", "Related", "From Sender"]),
             ("Send/Receive", vec!["Send/Receive\nAll Folders"]),

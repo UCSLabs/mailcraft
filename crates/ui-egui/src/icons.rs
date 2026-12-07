@@ -595,6 +595,15 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.rounded(&[(7.5, 2.5), (12.5, 2.5), (12.0, 8.0), (14.5, 10.5), (5.5, 10.5), (8.0, 8.0)], true, 0.5, c);
             pen.line(&[(10.0, 10.5), (10.0, 17.5)]);
         }
+        // Action Shortcuts (#2335): a lightning bolt, several steps at once.
+        "bolt" | "actionShortcuts" => {
+            pen.rounded(&[(11.5, 2.5), (4.5, 11.0), (9.5, 11.0), (8.5, 17.5), (15.5, 9.0), (10.5, 9.0)], true, 0.5, c);
+        }
+        // A label on a string: a tag with its point to the left and a hole in it.
+        "tag" => {
+            pen.rounded(&[(2.5, 10.0), (7.5, 4.5), (17.5, 4.5), (17.5, 15.5), (7.5, 15.5)], true, 1.0, c);
+            pen.circle(8.0, 10.0, 1.5, a);
+        }
         // A message, and an arrow that takes it somewhere.
         "rules" | "createRule" => {
             pen.envelope(2.5, 2.5, 12.5, 9.5, c);
@@ -1378,6 +1387,9 @@ pub const NAMES: &[&str] = &[
     "category",
     "categories",
     "pin",
+    "bolt",
+    "actionShortcuts",
+    "tag",
     "rules",
     "createRule",
     "attach",

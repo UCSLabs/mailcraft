@@ -739,6 +739,22 @@ fn module_delete(app: &MailApp) -> Option<&'static str> {
     }
 }
 
+/// The digit 1 to 9 of a key, for Ctrl+Shift+1 to 9 (#2335).
+pub(crate) fn shortcut_digit(key: Key) -> Option<u8> {
+    Some(match key {
+        Key::Num1 => 1,
+        Key::Num2 => 2,
+        Key::Num3 => 3,
+        Key::Num4 => 4,
+        Key::Num5 => 5,
+        Key::Num6 => 6,
+        Key::Num7 => 7,
+        Key::Num8 => 8,
+        Key::Num9 => 9,
+        _ => return None,
+    })
+}
+
 /// Command shortcuts when no text field has the keyboard and no dialog is open. Keys with Mod (or
 /// function keys) also work while typing, except the ones text editing needs.
 pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
@@ -796,7 +812,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             let _ = app.run(id, json!({}));
             continue;
         }
-        let egui::Event::Key { key, pressed: true, modifiers, .. } = e else { continue };
+        let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e else { continue };
         // Escape alone is handed out above (an open menu keeps it, to close).
         if key == Key::Escape && modifiers.is_none() {
             continue;
@@ -828,6 +844,22 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         {
             app.text_selection.scroll(place, scroll);
             ctx.request_repaint();
+            continue;
+        }
+        // Ctrl+Shift+1 to 9 (⌘⇧ on a Mac) run the Action Shortcut that has the key (#2335). With
+        // Shift held the key is the digit's symbol on most layouts, so the place on the keyboard
+        // says which.
+        if !typing
+            && modifiers.command
+            && modifiers.shift
+            && !modifiers.alt
+            && let Some(n) = shortcut_digit(physical_key.unwrap_or(key))
+        {
+            if app.session.view.module == mailcraft_engine::Module::Mail
+                && let Some(id) = app.session.mailbox.action_shortcuts.iter().find(|s| s.key == n).map(|s| s.id)
+            {
+                let _ = app.run("quickSteps.run", json!({"shortcut": id}));
+            }
             continue;
         }
         let Some(name) = key_name(key) else { continue };

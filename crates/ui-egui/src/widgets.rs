@@ -225,6 +225,49 @@ pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) 
     }
 }
 
+/// How wide [`icon_menu_item`] is with `label` and `keys`: the items of one menu take the widest.
+pub fn icon_menu_item_width(ui: &Ui, label: &str, keys: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let w = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let keys_w = if keys.is_empty() { 0.0 } else { w(keys) + 24.0 };
+    (w(label) + 34.0 + keys_w).clamp(190.0, 380.0)
+}
+
+/// A menu item with an icon before its label and a key after it (the Action Shortcuts menu, #2335),
+/// `width` wide ([`icon_menu_item_width`]). `label` is the owner's own text, shown as it is, cut
+/// where it doesn't fit.
+pub fn icon_menu_item(ui: &mut Ui, icon: &str, label: &str, keys: &str, enabled: bool, width: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let height = ui.spacing().interact_size.y.max(22.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(width, height), if enabled { Sense::click() } else { Sense::hover() });
+    if resp.hovered() && enabled {
+        ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    let c = if enabled { t.icon } else { t.text_disabled };
+    let ink = if enabled { t.text } else { t.text_disabled };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(16.0, 16.0)),
+        icon,
+        c,
+        if enabled { t.accent } else { c },
+    );
+    let keys_galley =
+        (!keys.is_empty()).then(|| ui.painter().layout_no_wrap(keys.to_owned(), font.clone(), if enabled { t.text_dim } else { t.text_disabled }));
+    let keys_w = keys_galley.as_ref().map_or(0.0, |g| g.size().x + 24.0);
+    let room = (r.width() - 34.0 - keys_w).max(0.0);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, ink);
+    let clip = Rect::from_min_size(pos2(r.min.x + 26.0, r.min.y), vec2(room, r.height()));
+    ui.painter().with_clip_rect(clip.intersect(ui.clip_rect())).galley(pos2(r.min.x + 26.0, r.center().y - galley.size().y / 2.0), galley, ink);
+    if let Some(g) = keys_galley {
+        let at = pos2(r.max.x - 8.0 - g.size().x, r.center().y - g.size().y / 2.0);
+        ui.painter().galley(at, g, ink);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    if enabled { resp } else { resp.on_hover_text(crate::tl!("Select a message first")) }
+}
+
 /// A menu item with a check mark when `checked` (the current choice of several).
 pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: &str, params: Value) {
     // An invisible mark keeps the unchecked labels aligned with the checked one.

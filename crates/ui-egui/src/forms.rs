@@ -31,6 +31,8 @@ pub enum Form {
     Rules(Box<rules::RulesForm>),
     /// Junk E-mail Options: the Safe and Blocked Senders lists (#504).
     Junk(Box<junk::JunkForm>),
+    /// Manage Action Shortcuts, and Create or Edit one (#2335).
+    Shortcuts(Box<action_shortcuts::ShortcutsForm>),
 }
 
 impl Form {
@@ -53,6 +55,8 @@ impl Form {
             "categories" => Form::Categories(Box::new(categories::CategoriesForm::new(s, params)?)),
             "rules" => Form::Rules(Box::new(rules::RulesForm::new(s, params))),
             "junkOptions" => Form::Junk(Box::new(junk::JunkForm::new(s, params))),
+            "quickSteps" => Form::Shortcuts(Box::new(action_shortcuts::ShortcutsForm::list())),
+            "quickStep" => Form::Shortcuts(Box::new(action_shortcuts::ShortcutsForm::editor(s, params)?)),
             _ => return None,
         })
     }
@@ -68,6 +72,13 @@ impl Form {
             Form::Categories(_) => "categories",
             Form::Rules(_) => "rules",
             Form::Junk(_) => "junkOptions",
+            Form::Shortcuts(f) => {
+                if f.alone {
+                    "quickStep"
+                } else {
+                    "quickSteps"
+                }
+            }
         }
     }
 
@@ -88,6 +99,7 @@ impl Form {
                 }
             }
             Form::Junk(_) => tl!("Junk E-mail Options").to_string(),
+            Form::Shortcuts(f) => f.title(),
         }
     }
 
@@ -101,6 +113,7 @@ impl Form {
             Form::Categories(_) => 420.0,
             Form::Rules(_) => 620.0,
             Form::Junk(_) => junk::WIDTH,
+            Form::Shortcuts(_) => action_shortcuts::WIDTH,
         }
     }
 
@@ -129,6 +142,7 @@ impl Form {
             Form::Categories(f) => f.show(app, ui),
             Form::Rules(f) => f.show(app, ui),
             Form::Junk(f) => f.show(app, ui),
+            Form::Shortcuts(f) => f.show(app, ui),
         }
     }
 
@@ -184,7 +198,7 @@ impl Form {
             Form::Event(f) => f.editing(),
             Form::Contact(f) => f.editing(),
             Form::Task(f) => f.editing(),
-            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => None,
+            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) | Form::Shortcuts(_) => None,
         }
     }
 
@@ -196,7 +210,7 @@ impl Form {
             Form::Event(f) => f.dirty(),
             Form::Contact(f) => f.dirty(),
             Form::Task(f) => f.dirty(),
-            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => false,
+            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) | Form::Shortcuts(_) => false,
         }
     }
 
@@ -214,7 +228,7 @@ impl Form {
             Form::Event(f) => (if f.is_meeting() { "meeting" } else { "appointment" }, f.subject().to_string()),
             Form::Contact(f) => ("contact", f.subject()),
             Form::Task(f) => ("task", f.subject().to_string()),
-            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) => return None,
+            Form::Account(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_) | Form::Shortcuts(_) => return None,
         };
         self.changed().then(|| serde_json::json!({"form": form, "title": title}))
     }
@@ -4570,6 +4584,9 @@ mod categories {
     mod tests;
 }
 
+mod action_shortcuts;
+#[cfg(test)]
+mod action_shortcuts_tests;
 #[cfg(test)]
 mod categories_tests;
 mod junk;

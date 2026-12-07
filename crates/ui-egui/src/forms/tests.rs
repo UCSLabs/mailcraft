@@ -68,6 +68,8 @@ fn forms_open_by_name() {
         ("account", "Add Account", 520.0),
         ("categories", "Categories", 420.0),
         ("rules", "Rules", 620.0),
+        ("quickSteps", "Manage Action Shortcuts", 560.0),
+        ("quickStep", "Create Action Shortcut", 560.0),
     ] {
         let f = Form::open(name, &a, &json!({})).unwrap_or_else(|| panic!("{name}"));
         assert_eq!((f.name(), f.title().as_str(), f.width()), (name, title, width));

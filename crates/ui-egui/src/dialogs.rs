@@ -2231,6 +2231,10 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "rules.list" => Some("rules"),
         "junk.list" => Some("junkOptions"),
         "category.list" => Some("categories"),
+        // Action Shortcuts (#2335): the list to manage, and the editor for one to make or change.
+        "quickSteps.manage" => Some("quickSteps"),
+        "quickSteps.new" if !has("name") && !has("steps") => Some("quickStep"),
+        "quickSteps.edit" if !has("name") && !has("steps") && !has("icon") && !has("key") => Some("quickStep"),
         // (What it answers is a table to look at.)
         "folder.properties" => Some("folderProperties"),
         "ui.reportProblem" if !has("what") => Some("reportProblem"),
