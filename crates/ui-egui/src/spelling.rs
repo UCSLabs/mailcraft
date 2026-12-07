@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Offline spelling in the editable part of a message. A host provides dictionaries: the operating
-//! system's, where it has them, and the US English list built into MailCraft. Ranges returned by
+//! system's, where it has them, and the US English list built into SigmaMail. Ranges returned by
 //! the host use bytes; the composer edits by character offset.
 
 use std::ops::Range;

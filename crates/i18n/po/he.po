@@ -1,7 +1,7 @@
-# MailCraft's interface in Hebrew. Kept up to date by `cargo xtask i18n`; see docs/translating.md.
+# SigmaMail's interface in Hebrew. Kept up to date by `cargo xtask i18n`; see docs/translating.md.
 msgid ""
 msgstr ""
-"Project-Id-Version: MailCraft\n"
+"Project-Id-Version: SigmaMail\n"
 "Language: he\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -413,14 +413,13 @@ msgstr "שנתיים"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
-msgstr "2. פתיחת דף סיסמאות האפליקציות של Google, כניסה לחשבון שמתווסף, הקלדת שם כגון MailCraft ולחיצה על Create."
+msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as SigmaMail and press Create."
+msgstr "2. פתיחת דף סיסמאות האפליקציות של Google, כניסה לחשבון שמתווסף, הקלדת שם כגון SigmaMail ולחיצה על Create."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "2. When they have approved MailCraft, come back here and sign in again."
-msgstr "2. לאחר שמנהל המערכת יאשר את MailCraft, חזרו לכאן והתחברו שוב."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -623,8 +622,8 @@ msgstr "תאריך"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
-msgstr "התראת שולחן עבודה על הדואר שכלל זה פועל עליו בעת הגעתו, כש־MailCraft אינו החלון שבחזית, גם כשההתראה על דואר חדש כבויה בקובץ › אפשרויות"
+msgid "A desktop alert for the mail this rule acts on as it arrives, while SigmaMail isn't the window in front, even when the one for new mail is off in File › Options"
+msgstr "התראת שולחן עבודה על הדואר שכלל זה פועל עליו בעת הגעתו, כש־SigmaMail אינו החלון שבחזית, גם כשההתראה על דואר חדש כבויה בקובץ › אפשרויות"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -761,8 +760,8 @@ msgstr "הודעה למי שאין לו מפתח ציבורי יוצאת כמו�
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
-msgstr "גרסה חדשה מורדת ברקע, נשמרת רק אם חתימת השחרור של MailCraft מאשרת שהיא שלנו, ומותקנת בעת הפעלה מחדש לצורך עדכון או בעת יציאה."
+msgid "A new version is downloaded in the background, kept only when SigmaMail's own release signature says it is ours, and installed when you restart to update or quit."
+msgstr "גרסה חדשה מורדת ברקע, נשמרת רק אם חתימת השחרור של SigmaMail מאשרת שהיא שלנו, ומותקנת בעת הפעלה מחדש לצורך עדכון או בעת יציאה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -796,9 +795,8 @@ msgstr "א׳ בראש הרשימה"
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailCraft doesn't use by itself: keep the key in GnuPG, whose agent MailCraft signs with, and leave it out of here."
-msgstr "חלק ממפתח זה הוא מסוג RSA (ייתכן שתת-מפתח להצפנה), שבו MailCraft אינו משתמש בעצמו: יש לשמור את המפתח ב-GnuPG, שבאמצעות הסוכן שלו MailCraft חותם, ולהשאיר אותו מחוץ לכאן."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -898,9 +896,8 @@ msgstr "שרת ביקש סיסמה מבלי לומר שהוא מחזיק לוח�
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-#, fuzzy
 msgid "A shared mailbox's automatic replies are set by whoever manages it; MailCraft sets only your own account's"
-msgstr "התשובות האוטומטיות של תיבת דואר משותפת נקבעות על ידי מי שמנהל אותה; MailCraft קובע רק את התשובות של החשבון האישי"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -923,8 +920,8 @@ msgstr "תיבת דואר משותפת, הנקראת באמצעות ההתחבר
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
-msgstr "הודעה קצרה עם הקישור לדף זה, להדבקה בדוא\"ל או בצ'אט. MailCraft אינו שולח דבר בעצמו."
+msgid "A short note with the link to that page, to paste into mail or chat. SigmaMail sends nothing itself."
+msgstr "הודעה קצרה עם הקישור לדף זה, להדבקה בדוא\"ל או בצ'אט. SigmaMail אינו שולח דבר בעצמו."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -967,16 +964,16 @@ msgstr "אודות"
 #, fuzzy
 msgid ""
 "About\n"
-"MailCraft"
+"SigmaMail"
 msgstr ""
 "אודות\n"
-"MailCraft"
+"SigmaMail"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
-msgid "About MailCraft"
-msgstr "אודות MailCraft"
+msgid "About SigmaMail"
+msgstr "אודות SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -1383,8 +1380,8 @@ msgstr "הוספה ללוח השנה"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Added by a newer version of MailCraft: send and receive with it there"
-msgstr "נוסף על ידי גרסה חדשה יותר של MailCraft: יש לשלוח ולקבל דואר באמצעותה שם"
+msgid "Added by a newer version of SigmaMail: send and receive with it there"
+msgstr "נוסף על ידי גרסה חדשה יותר של SigmaMail: יש לשלוח ולקבל דואר באמצעותה שם"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -1655,18 +1652,6 @@ msgid "Allow Keeping Tasks in Step with Microsoft To Do"
 msgstr "אפשר סנכרון משימות עם Microsoft To Do"
 
 #. interface
-#: crates/ui-egui/src/server_sync.rs
-#, fuzzy
-msgid "Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…"
-msgstr "יש לאשר ל־MailCraft לסנכרן תיבת דואר זו עם Outlook בדף שנפתח בדפדפן…"
-
-#. interface
-#: crates/ui-egui/src/shared_mailboxes.rs
-#, fuzzy
-msgid "Allow MailCraft to read shared mailboxes on the page that opened in your browser…"
-msgstr "יש לאפשר ל־MailCraft לקרוא תיבות דואר משותפות בדף שנפתח בדפדפן…"
-
-#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Allow New Time Proposals"
@@ -1683,6 +1668,18 @@ msgstr "התרת קריאת יומנים של אנשים אחרים"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "התרת שליחה מתיבות דואר משותפות"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Allow SigmaMail to keep this mailbox in step with Outlook on the page that opened in your browser…"
+msgstr "יש לאשר ל־SigmaMail לסנכרן תיבת דואר זו עם Outlook בדף שנפתח בדפדפן…"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "Allow SigmaMail to read shared mailboxes on the page that opened in your browser…"
+msgstr "יש לאפשר ל־SigmaMail לקרוא תיבות דואר משותפות בדף שנפתח בדפדפן…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -1879,8 +1876,8 @@ msgstr "רשות תעודות בשרשרת אל רשות מהימנה אינה �
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
-msgstr "כתובת https:// או webcal://. דבר לא נקרא עד ללחיצה על הרשמה למנוי. לוח השנה מופיע תחת 'לוחות שנה אחרים', לקריאה בלבד, ומתעדכן מהאינטרנט מדי שעה ובלחיצה על שליחה/קבלה; ניתן לבחור מרווח זמן אחר תחת קובץ › מידע. הבקשה לכתובתו נשלחת בחיבור מוצפן, ללא פרטים מזהים. כתובת פרטית מכילה סוד: היא נשמרת כמו סיסמה, במאגר פרטי ההתחברות של המערכת כאשר מאושר ל־MailCraft לזכור התחברויות, ואחרת עד ליציאה מהתוכנה."
+msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let SigmaMail remember sign-ins, and otherwise until you quit."
+msgstr "כתובת https:// או webcal://. דבר לא נקרא עד ללחיצה על הרשמה למנוי. לוח השנה מופיע תחת 'לוחות שנה אחרים', לקריאה בלבד, ומתעדכן מהאינטרנט מדי שעה ובלחיצה על שליחה/קבלה; ניתן לבחור מרווח זמן אחר תחת קובץ › מידע. הבקשה לכתובתו נשלחת בחיבור מוצפן, ללא פרטים מזהים. כתובת פרטית מכילה סוד: היא נשמרת כמו סיסמה, במאגר פרטי ההתחברות של המערכת כאשר מאושר ל־SigmaMail לזכור התחברויות, ואחרת עד ליציאה מהתוכנה."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -1924,9 +1921,8 @@ msgstr[1] "ועוד {n} קישורים מסוג זה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
-msgstr "Android סגר את MailCraft בזמן שהדף של Microsoft היה פתוח, ולכן לא ניתן היה להשלים את ההתחברות. דבר לא נוסף."
+msgstr ""
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -1937,8 +1933,8 @@ msgstr "הנפשות"
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
-msgstr "כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה בדפדפן הזה, או שזה עדיין לא ידוע: תיבת הדואר האחרת לא נשמרת כאן. לאחר שלכרטיסייה זו תינתן הרשאה, רק 'החלפת תיבת הדואר השמורה' תכתוב אותה במקום השמורה, לצמיתות."
+msgid "Another SigmaMail tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
+msgstr "כרטיסיית SigmaMail אחרת מחזיקה את תיבת הדואר השמורה בדפדפן הזה, או שזה עדיין לא ידוע: תיבת הדואר האחרת לא נשמרת כאן. לאחר שלכרטיסייה זו תינתן הרשאה, רק 'החלפת תיבת הדואר השמורה' תכתוב אותה במקום השמורה, לצמיתות."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -1997,8 +1993,8 @@ msgstr "שרת דואר אחר"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
-msgstr "כל מה שעדיין ממתין להישלח לשרת יישלח תחילה: דואר בתיבת הדואר היוצא, וכן דגלים והעברות שבוצעו בזמן שהייתם במצב לא מקוון. אם MailCraft לא מצליח להגיע לשרת, המעבר ימתין עד שיתאפשר חיבור."
+msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If SigmaMail can't reach the server, the switch waits until it can."
+msgstr "כל מה שעדיין ממתין להישלח לשרת יישלח תחילה: דואר בתיבת הדואר היוצא, וכן דגלים והעברות שבוצעו בזמן שהייתם במצב לא מקוון. אם SigmaMail לא מצליח להגיע לשרת, המעבר ימתין עד שיתאפשר חיבור."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
@@ -2391,8 +2387,8 @@ msgstr "בקשו כעת מהשרת של החשבון את לוח השנה סבי
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
-msgid "Ask the list to stop sending you its mail. MailCraft asks first and says how."
-msgstr "בקשה מרשימת התפוצה להפסיק לשלוח דואר. MailCraft ישאל תחילה ויסביר כיצד."
+msgid "Ask the list to stop sending you its mail. SigmaMail asks first and says how."
+msgstr "בקשה מרשימת התפוצה להפסיק לשלוח דואר. SigmaMail ישאל תחילה ויסביר כיצד."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2672,9 +2668,8 @@ msgstr "תשובות אוטומטיות נשלחות עבור {address}"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2697,20 +2692,20 @@ msgstr "התשובות האוטומטיות מוגדרות לטווח הזמני
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: MailCraft may change them"
-msgstr "תשובות אוטומטיות: ל-MailCraft מותר לשנות אותן"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: MailCraft needs you to sign in again to read them"
-msgstr "תשובות אוטומטיות: יש להתחבר מחדש כדי ש־MailCraft יוכל לקרוא אותן"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies: Microsoft no longer takes the sign-in"
 msgstr "תשובות אוטומטיות: Microsoft כבר אינה מאשרת את ההתחברות"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Automatic replies: SigmaMail may change them"
+msgstr "תשובות אוטומטיות: ל-SigmaMail מותר לשנות אותן"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Automatic replies: SigmaMail needs you to sign in again to read them"
+msgstr "תשובות אוטומטיות: יש להתחבר מחדש כדי ש־SigmaMail יוכל לקרוא אותן"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2775,8 +2770,8 @@ msgstr "תשובות אוטומטיות: קורא…"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: your organisation doesn't let MailCraft change them"
-msgstr "תשובות אוטומטיות: הארגון אינו מאפשר ל־MailCraft לשנות אותן"
+msgid "Automatic replies: your organisation doesn't let SigmaMail change them"
+msgstr "תשובות אוטומטיות: הארגון אינו מאפשר ל־SigmaMail לשנות אותן"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -2787,8 +2782,8 @@ msgstr "הגדרה אוטומטית (Autodiscover)"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Automatic setup can't sign in to this server. Type its address in Server settings and MailCraft will sign in with NTLM."
-msgstr "ההגדרה האוטומטית אינה יכולה להתחבר לשרת זה. יש להקליד את כתובתו בהגדרות השרת, ו-MailCraft יתחבר באמצעות NTLM."
+msgid "Automatic setup can't sign in to this server. Type its address in Server settings and SigmaMail will sign in with NTLM."
+msgstr "ההגדרה האוטומטית אינה יכולה להתחבר לשרת זה. יש להקליד את כתובתו בהגדרות השרת, ו-SigmaMail יתחבר באמצעות NTLM."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -2967,8 +2962,8 @@ msgstr "ייבוא"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Bring mail from your GNOME accounts into MailCraft."
-msgstr "הכנס דואר מחשבונות ה-GNOME שלך אל MailCraft."
+msgid "Bring mail from your GNOME accounts into SigmaMail."
+msgstr "הכנס דואר מחשבונות ה-GNOME שלך אל SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/recent_attachments.rs
@@ -3343,8 +3338,8 @@ msgstr "קטגוריות מהשרת של {address}. מבקש את הרשאתכם
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories from {address}'s server. Checking whether MailCraft may change them…"
-msgstr "קטגוריות מהשרת של {address}. בודק אם MailCraft רשאי לשנות אותן…"
+msgid "Categories from {address}'s server. Checking whether SigmaMail may change them…"
+msgstr "קטגוריות מהשרת של {address}. בודק אם SigmaMail רשאי לשנות אותן…"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -3367,8 +3362,8 @@ msgstr "קטגוריות מהשרת של {address}. אין הרשאה לשנות
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories from {address}'s server. Read-only here until MailCraft can check whether it may change them"
-msgstr "קטגוריות מהשרת של {address}. לקריאה בלבד כאן עד ש-MailCraft יוכל לבדוק אם מותר לו לשנות אותן"
+msgid "Categories from {address}'s server. Read-only here until SigmaMail can check whether it may change them"
+msgstr "קטגוריות מהשרת של {address}. לקריאה בלבד כאן עד ש-SigmaMail יוכל לבדוק אם מותר לו לשנות אותן"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -3403,8 +3398,8 @@ msgstr "קטגוריות: מסונכרנות עם Outlook"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories: read-only here (MailCraft may not change them)"
-msgstr "קטגוריות: לקריאה בלבד כאן (MailCraft אינו רשאי לשנות אותן)"
+msgid "Categories: read-only here (SigmaMail may not change them)"
+msgstr "קטגוריות: לקריאה בלבד כאן (SigmaMail אינו רשאי לשנות אותן)"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -3415,8 +3410,8 @@ msgstr "קטגוריות: לקריאה בלבד כאן ({why})"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories: read-only here until MailCraft can check whether it may change them"
-msgstr "קטגוריות: לקריאה בלבד כאן עד ש-MailCraft יוכל לבדוק אם מותר לו לשנות אותן"
+msgid "Categories: read-only here until SigmaMail can check whether it may change them"
+msgstr "קטגוריות: לקריאה בלבד כאן עד ש-SigmaMail יוכל לבדוק אם מותר לו לשנות אותן"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
@@ -3717,8 +3712,8 @@ msgstr "יש לבדוק את שני השרתים לפני החיבור."
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Check daily for new versions of MailCraft, and download and install them when you quit? Only GitHub is asked; nothing about you or your mail is sent."
-msgstr "לבדוק מדי יום אם קיימות גרסאות חדשות של MailCraft, ולהוריד ולהתקין אותן בעת היציאה? הפנייה מתבצעת אל GitHub בלבד; שום מידע אישי או דואר אינו נשלח."
+msgid "Check daily for new versions of SigmaMail, and download and install them when you quit? Only GitHub is asked; nothing about you or your mail is sent."
+msgstr "לבדוק מדי יום אם קיימות גרסאות חדשות של SigmaMail, ולהוריד ולהתקין אותן בעת היציאה? הפנייה מתבצעת אל GitHub בלבד; שום מידע אישי או דואר אינו נשלח."
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4080,12 +4075,6 @@ msgstr "סגירה"
 msgid "Close Dialog"
 msgstr "סגירת תיבת דו־שיח"
 
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "Close MailCraft, install the new version and start it again. Otherwise it is installed when you quit."
-msgstr "יש לסגור את MailCraft, להתקין את הגרסה החדשה ולהפעיל מחדש. אחרת היא תותקן ביציאה."
-
 #. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -4097,6 +4086,12 @@ msgstr "סגירת הודעה"
 #, fuzzy
 msgid "Close Search"
 msgstr "סגירת חיפוש"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "Close SigmaMail, install the new version and start it again. Otherwise it is installed when you quit."
+msgstr "יש לסגור את SigmaMail, להתקין את הגרסה החדשה ולהפעיל מחדש. אחרת היא תותקן ביציאה."
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -4422,9 +4417,8 @@ msgstr "עותקים"
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
-#, fuzzy
 msgid "Copies a short message with the address of Microsoft's page where an administrator of your organisation approves MailCraft, once for everybody. Nothing is sent: paste it into mail or chat yourself."
-msgstr "מעתיק הודעה קצרה עם כתובת הדף של Microsoft שבו מנהל המערכת של הארגון מאשר את MailCraft, פעם אחת עבור כולם. דבר לא נשלח: יש להדביק אותה בדוא\"ל או בצ'אט ידנית."
+msgstr ""
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
@@ -4529,8 +4523,8 @@ msgstr "העתקת הפריטים שנבחרו לתיקייה:"
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
-msgid "Copy the version, the platform and the end of MailCraft's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
-msgstr "העתקת מספר הגרסה, פרטי הפלטפורמה וסוף יומן הפעילות של MailCraft לצורך דיווח על בעיה. המידע אינו כולל הודעות, כתובות, סיסמאות או אסימוני גישה, ודבר אינו נשלח."
+msgid "Copy the version, the platform and the end of SigmaMail's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
+msgstr "העתקת מספר הגרסה, פרטי הפלטפורמה וסוף יומן הפעילות של SigmaMail לצורך דיווח על בעיה. המידע אינו כולל הודעות, כתובות, סיסמאות או אסימוני גישה, ודבר אינו נשלח."
 
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
@@ -5295,8 +5289,8 @@ msgstr "התראות שולחן עבודה"
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
-msgid "Desktop alerts are turned off for MailCraft in System Settings."
-msgstr "התראות שולחן העבודה עבור MailCraft כבויות בהגדרות המערכת."
+msgid "Desktop alerts are turned off for SigmaMail in System Settings."
+msgstr "התראות שולחן העבודה עבור SigmaMail כבויות בהגדרות המערכת."
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
@@ -5757,8 +5751,8 @@ msgstr "הורדה אוטומטית"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
-msgstr "לא ניתן להבחין בין תמונות שהורדו לקבצים מצורפים שנפתחו לפי חשבון: קובץ › מידע › הסרת הנתונים של MailCraft ממחשב זה מנקה אותם."
+msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove SigmaMail's data from this computer clears them."
+msgstr "לא ניתן להבחין בין תמונות שהורדו לקבצים מצורפים שנפתחו לפי חשבון: קובץ › מידע › הסרת הנתונים של SigmaMail ממחשב זה מנקה אותם."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -6415,8 +6409,8 @@ msgstr "כל השאר בו נפתח כרגיל."
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Everything else is gone. MailCraft quits when you close this."
-msgstr "כל שאר הנתונים הוסרו. MailCraft ייסגר כשתסגור חלון זה."
+msgid "Everything else is gone. SigmaMail quits when you close this."
+msgstr "כל שאר הנתונים הוסרו. SigmaMail ייסגר כשתסגור חלון זה."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6780,9 +6774,8 @@ msgstr "טביעת אצבע:"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
-#, fuzzy
 msgid "Finish on Microsoft's page in your browser. MailCraft is waiting."
-msgstr "יש להשלים את הפעולה בדף של Microsoft בדפדפן. MailCraft ממתין."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
@@ -6798,9 +6791,8 @@ msgstr "יש להשלים תחילה את ההתחברות (הדפדפן ממת�
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
-msgstr "יש להשלים את הכניסה בדף של Microsoft בדפדפן. MailCraft ממתין."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -7027,8 +7019,8 @@ msgstr "עבור חשבונות IMAP. חשבונות Microsoft ושרת Exchange
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
-msgstr "עבור שרת דואר שהארגון מפעיל בעצמו. MailCraft יחפש את השרת לפי הכתובת, או שניתן להזין את כתובתו תחת ״הגדרות שרת״. דבר לא יישלח עד ללחיצה על ״התחברות״."
+msgid "For a mail server your organisation runs itself. SigmaMail looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
+msgstr "עבור שרת דואר שהארגון מפעיל בעצמו. SigmaMail יחפש את השרת לפי הכתובת, או שניתן להזין את כתובתו תחת ״הגדרות שרת״. דבר לא יישלח עד ללחיצה על ״התחברות״."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7039,8 +7031,8 @@ msgstr "עבור שרת ממסר (relay) שמקבל דואר ללא סיסמה: 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "עבור חשבון שנכנס באמצעות Microsoft: התיקיות שמוגדרות תחת מועדפים ב־Outlook, באותו סדר. הן נקראות מהשרת ולעולם אינן משתנות שם. בלי אפשרות זו, יוצגו המועדפים שסימנת ב־MailCraft."
+msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in SigmaMail are shown."
+msgstr "עבור חשבון שנכנס באמצעות Microsoft: התיקיות שמוגדרות תחת מועדפים ב־Outlook, באותו סדר. הן נקראות מהשרת ולעולם אינן משתנות שם. בלי אפשרות זו, יוצגו המועדפים שסימנת ב־SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -7281,8 +7273,8 @@ msgstr "מחוץ לארגון."
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
-msgid "From the organisation's address book of {account}, held in memory while MailCraft runs and never saved: Add to Contacts keeps a copy on this computer."
-msgstr "מפנקס הכתובות הארגוני של {account}, נשמר בזיכרון בלבד כל עוד MailCraft פועל ואינו נשמר בדיסק: ״הוספה לאנשי הקשר״ שומרת עותק במחשב זה."
+msgid "From the organisation's address book of {account}, held in memory while SigmaMail runs and never saved: Add to Contacts keeps a copy on this computer."
+msgstr "מפנקס הכתובות הארגוני של {account}, נשמר בזיכרון בלבד כל עוד SigmaMail פועל ואינו נשמר בדיסק: ״הוספה לאנשי הקשר״ שומרת עותק במחשב זה."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -7465,14 +7457,14 @@ msgstr "הדף ב־GitHub מכיל את מרב המידע שקישור יכול 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "GitHub's page is open: attach the diagnostics file there, then submit. MailCraft sent nothing."
-msgstr "הדף של GitHub פתוח: יש לצרף שם את קובץ האבחון ולאחר מכן לשלוח. MailCraft לא שלח דבר."
+msgid "GitHub's page is open: attach the diagnostics file there, then submit. SigmaMail sent nothing."
+msgstr "הדף של GitHub פתוח: יש לצרף שם את קובץ האבחון ולאחר מכן לשלוח. SigmaMail לא שלח דבר."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "GitHub's page is open: check it, then submit. MailCraft sent nothing."
-msgstr "הדף של GitHub פתוח: יש לבדוק את הפרטים ולאחר מכן לשלוח. MailCraft לא שלח דבר."
+msgid "GitHub's page is open: check it, then submit. SigmaMail sent nothing."
+msgstr "הדף של GitHub פתוח: יש לבדוק את הפרטים ולאחר מכן לשלוח. SigmaMail לא שלח דבר."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7635,8 +7627,8 @@ msgstr "יוצא ללא הצפנה: אין מפתח ציבורי יחיד עבו
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Going back to MailCraft {version} didn't happen: this version is still the one here."
-msgstr "החזרה אל MailCraft {version} לא בוצעה: גרסה זו עדיין מותקנת כאן."
+msgid "Going back to SigmaMail {version} didn't happen: this version is still the one here."
+msgstr "החזרה אל SigmaMail {version} לא בוצעה: גרסה זו עדיין מותקנת כאן."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -7671,14 +7663,14 @@ msgstr "מותר לשלוח אסימוני גישה של Google OAuth אך ור�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google blocked access to MailCraft"
-msgstr "Google חסמה את הגישה של MailCraft"
+msgid "Google blocked access to SigmaMail"
+msgstr "Google חסמה את הגישה של SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not authorize MailCraft. Your mailbox was not changed. You can retry or choose an app password."
-msgstr "Google לא אישרה את MailCraft. תיבת הדואר לא שונתה. אפשר לנסות שוב או לבחור בסיסמה לאפליקציה."
+msgid "Google did not authorize SigmaMail. Your mailbox was not changed. You can retry or choose an app password."
+msgstr "Google לא אישרה את SigmaMail. תיבת הדואר לא שונתה. אפשר לנסות שוב או לבחור בסיסמה לאפליקציה."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7695,8 +7687,8 @@ msgstr "Google לא אישרה מחדש את החשבון שלא השתנה. פ�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
-msgstr "Google לא החזירה אותך אל MailCraft. אם הופיעה שגיאה 403 או הודעה שהגישה נחסמה מפני שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את החשבון כמשתמש בדיקה. אם הארגון חסם את הגישה, יש לפנות למנהל ה־Workspace שלו. אחרת, יש לנסות שוב. הדואר וההגדרות נותרו ללא שינוי."
+msgid "Google did not return to SigmaMail. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
+msgstr "Google לא החזירה אותך אל SigmaMail. אם הופיעה שגיאה 403 או הודעה שהגישה נחסמה מפני שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את החשבון כמשתמש בדיקה. אם הארגון חסם את הגישה, יש לפנות למנהל ה־Workspace שלו. אחרת, יש לנסות שוב. הדואר וההגדרות נותרו ללא שינוי."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7737,8 +7729,8 @@ msgstr "כניסה באמצעות Google אינה מוגדרת בגרסה זו. 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "הכניסה באמצעות Google פתוחה לבודקים מוזמנים בלבד בזמן ש־Google בוחנת את MailCraft."
+msgid "Google sign-in is open only to invited testers while Google reviews SigmaMail."
+msgstr "הכניסה באמצעות Google פתוחה לבודקים מוזמנים בלבד בזמן ש־Google בוחנת את SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7866,33 +7858,8 @@ msgstr "גובה"
 msgid "Held:"
 msgstr "בהמתנה:"
 
-#. interface
-#: crates/ui-egui/src/approval.rs
-#, fuzzy
-msgid ""
-"Hello,\n"
-"\n"
-"I would like to use MailCraft with my work account. MailCraft is an open-source mail and calendar program that runs on my own computer. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
-"\n"
-"{link}\n"
-"\n"
-"After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
-"\n"
-"Thank you"
-msgstr ""
-"שלום,\n"
-"\n"
-"ברצוני להשתמש ב־MailCraft עם חשבון העבודה שלי. MailCraft הוא יישום דואר ולוח שנה בקוד פתוח הפועל במחשב שלי. הארגון שלנו מאפשר רק למנהל מערכת לאשר יישום חדש, ולכן נדרש אישור מנהל מערכת פעם אחת עבור הארגון כולו. דף האישור של Microsoft נמצא כאן:\n"
-"\n"
-"{link}\n"
-"\n"
-"לאחר האישור, ייתכן שהדפדפן יציג דף שלא ניתן להגיע אליו. זה צפוי: זו כתובת במחשב ששום שירות אינו מאזין בה, והאישור כבר ניתן בשלב זה.\n"
-"\n"
-"תודה"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid ""
 "Hello,\n"
 "\n"
@@ -7904,9 +7871,24 @@ msgid ""
 "\n"
 "Thank you"
 msgstr ""
+
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid ""
+"Hello,\n"
+"\n"
+"I would like to use SigmaMail with my work account. SigmaMail is an open-source mail and calendar program that runs on my own computer. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
+"\n"
+"{link}\n"
+"\n"
+"After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
+"\n"
+"Thank you"
+msgstr ""
 "שלום,\n"
 "\n"
-"ברצוני להשתמש ב־MailCraft עם חשבון העבודה שלי. MailCraft הוא יישום דואר ולוח שנה בקוד פתוח הפועל בטלפון שלי. הארגון שלנו מאפשר רק למנהל מערכת לאשר יישום חדש, ולכן נדרש אישור מנהל מערכת פעם אחת עבור הארגון כולו. דף האישור של Microsoft נמצא כאן:\n"
+"ברצוני להשתמש ב־SigmaMail עם חשבון העבודה שלי. SigmaMail הוא יישום דואר ולוח שנה בקוד פתוח הפועל במחשב שלי. הארגון שלנו מאפשר רק למנהל מערכת לאשר יישום חדש, ולכן נדרש אישור מנהל מערכת פעם אחת עבור הארגון כולו. דף האישור של Microsoft נמצא כאן:\n"
 "\n"
 "{link}\n"
 "\n"
@@ -7944,17 +7926,17 @@ msgstr "הסתרת עותק ועותק מוסתר"
 msgid "Hide Details"
 msgstr "הסתרת פרטים"
 
-#. interface
-#: crates/ui-egui/src/menubar.rs
-#, fuzzy
-msgid "Hide MailCraft"
-msgstr "הסתרת MailCraft"
-
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Hide Online Archive"
 msgstr "הסתרת ארכיון מקוון"
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "Hide SigmaMail"
+msgstr "הסתרת SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -8115,8 +8097,8 @@ msgstr "העותק אצלי: החלפה"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "I'm an Administrator: Approve MailCraft for My Organisation"
-msgstr "אני מנהל מערכת: אישור MailCraft עבור הארגון שלי"
+msgid "I'm an Administrator: Approve SigmaMail for My Organisation"
+msgstr "אני מנהל מערכת: אישור SigmaMail עבור הארגון שלי"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8133,8 +8115,8 @@ msgstr "סמלים"
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "אם Google מציינת שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את כתובת הדוא״ל כמשתמש בדיקה. אם הארגון חוסם את MailCraft, יש לפנות למנהל ה־Workspace שלו. ייתכן שדפים אלה לא יחזירו לכאן: יש לבטל, ולאחר מכן לנסות שוב לאחר שתאושר הגישה, או להשתמש בסיסמה לאפליקציה אם הדבר מותר."
+msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks SigmaMail, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "אם Google מציינת שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את כתובת הדוא״ל כמשתמש בדיקה. אם הארגון חוסם את SigmaMail, יש לפנות למנהל ה־Workspace שלו. ייתכן שדפים אלה לא יחזירו לכאן: יש לבטל, ולאחר מכן לנסות שוב לאחר שתאושר הגישה, או להשתמש בסיסמה לאפליקציה אם הדבר מותר."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8145,8 +8127,8 @@ msgstr "אם הדף של Google אומר שההגדרה אינה זמינה, ה�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "אם MailCraft עדיין נמצא במצב בדיקה של Google, יש לבקש מהמפתח להוסיף כתובת זו לרשימת משתמשי הבדיקה (Test users). אם הארגון חסם את הגישה, יש לפנות למנהל ה־Google Workspace. תיבת הדואר לא שונתה."
+msgid "If SigmaMail is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+msgstr "אם SigmaMail עדיין נמצא במצב בדיקה של Google, יש לבקש מהמפתח להוסיף כתובת זו לרשימת משתמשי הבדיקה (Test users). אם הארגון חסם את הגישה, יש לפנות למנהל ה־Google Workspace. תיבת הדואר לא שונתה."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8465,8 +8447,8 @@ msgstr "בוצע ייבוא של {what}; התהליך נעצר לאחר {count}:
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Imported: MailCraft keeps it in the system's credential store, still protected by its passphrase."
-msgstr "יובא: MailCraft שומר אותו במאגר פרטי ההתחברות של המערכת, כשהוא עדיין מוגן באמצעות ביטוי הסיסמה שלו."
+msgid "Imported: SigmaMail keeps it in the system's credential store, still protected by its passphrase."
+msgstr "יובא: SigmaMail שומר אותו במאגר פרטי ההתחברות של המערכת, כשהוא עדיין מוגן באמצעות ביטוי הסיסמה שלו."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -8819,8 +8801,8 @@ msgstr "הוא יישלח כדואר מתיבת הדואר היוצא בפעול
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
-msgstr "הוא יועבר לשרת ברגע של־MailCraft תהיה הרשאה לשנות את כללי השרת (קובץ › מידע › בקש שוב); עד אז הוא פועל במחשב זה, כל עוד MailCraft פתוח."
+msgid "It goes to the server once SigmaMail may change the server's rules (File › Info › Ask again); until then it runs on this computer, while SigmaMail is open."
+msgstr "הוא יועבר לשרת ברגע של־SigmaMail תהיה הרשאה לשנות את כללי השרת (קובץ › מידע › בקש שוב); עד אז הוא פועל במחשב זה, כל עוד SigmaMail פתוח."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -8831,14 +8813,14 @@ msgstr "ההודעה תישלח בפעולת השליחה והקבלה הבאה;
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "It is an identifier, not a secret. MailCraft keeps it in its settings (File › Options)."
-msgstr "זהו מזהה, לא סוד. MailCraft שומר אותו בהגדרות שלו (קובץ › אפשרויות)."
+msgid "It is an identifier, not a secret. SigmaMail keeps it in its settings (File › Options)."
+msgstr "זהו מזהה, לא סוד. SigmaMail שומר אותו בהגדרות שלו (קובץ › אפשרויות)."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It is compressed with bzip2, which MailCraft can't open yet."
-msgstr "ההודעה דחוסה ב־bzip2, ש־MailCraft עדיין לא יכול לפתוח."
+msgid "It is compressed with bzip2, which SigmaMail can't open yet."
+msgstr "ההודעה דחוסה ב־bzip2, ש־SigmaMail עדיין לא יכול לפתוח."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -8849,8 +8831,8 @@ msgstr "הסיסמה נשמרת בזיכרון לצורך ייבוא זה בלב
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
-msgstr "היא נשמרת בזיכרון עד לסגירת MailCraft, ולעולם לא נשמרת. שליחה חוזרת שולחת הודעה שממתינה לה; הודעה מוצפנת נפתחת שוב מיד."
+msgid "It is held in memory until SigmaMail closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
+msgstr "היא נשמרת בזיכרון עד לסגירת SigmaMail, ולעולם לא נשמרת. שליחה חוזרת שולחת הודעה שממתינה לה; הודעה מוצפנת נפתחת שוב מיד."
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8897,8 +8879,8 @@ msgstr "הפריט יוסר גם משרת הדואר, ולא ניתן לבטל �
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
-msgstr "הפעולה זהה בגרסה מותקנת ובגרסה ניידת. MailCraft ייסגר בסיומה."
+msgid "It is the same for an installed and a portable copy. SigmaMail quits afterwards."
+msgstr "הפעולה זהה בגרסה מותקנת ובגרסה ניידת. SigmaMail ייסגר בסיומה."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -8915,20 +8897,20 @@ msgstr "היא לא נפתחת עד לבחירה בה. יש לבחור בה או
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It runs on this computer, while MailCraft is open."
-msgstr "הוא פועל במחשב זה, כל עוד MailCraft פתוח."
+msgid "It runs on this computer, while SigmaMail is open."
+msgstr "הוא פועל במחשב זה, כל עוד SigmaMail פתוח."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It runs there whether MailCraft is open or not, and shows in Outlook on the web and on your phone."
-msgstr "הוא פועל שם בין ש־MailCraft פתוח ובין שלא, ומופיע גם ב־Outlook באינטרנט ובטלפון."
+msgid "It runs there whether SigmaMail is open or not, and shows in Outlook on the web and on your phone."
+msgstr "הוא פועל שם בין ש־SigmaMail פתוח ובין שלא, ומופיע גם ב־Outlook באינטרנט ובטלפון."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "It uses an algorithm MailCraft doesn't know."
-msgstr "הוא משתמש באלגוריתם ש־MailCraft אינו מכיר."
+msgid "It uses an algorithm SigmaMail doesn't know."
+msgstr "הוא משתמש באלגוריתם ש־SigmaMail אינו מכיר."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -8945,8 +8927,8 @@ msgstr "היא ממתינה במחשב זה עד שתינתן גישה ל־To Do
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "היא הורדה לפני ש-MailCraft שמר את הבתים שבהם הגיעה: בדיקה חוזרת מורידה אותם."
+msgid "It was downloaded before SigmaMail kept the bytes it came as: Check Again downloads them."
+msgstr "היא הורדה לפני ש-SigmaMail שמר את הבתים שבהם הגיעה: בדיקה חוזרת מורידה אותם."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -9166,17 +9148,17 @@ msgstr "שמור תמונות שהורדו במחשב זה"
 msgid "Keep Mail Within This Device's Limits"
 msgstr "שמירת דואר במגבלות המכשיר הזה"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "השארת MailCraft פועל עבור דואר ותזכורות גם בעת סגירת החלון. יש ללחוץ על הסמל שלו ליד השעון כדי להציג אותו שוב, או לבחור ״יציאה״ מתפריט הסמל. אם אין מגש מערכת זמין, סגירת החלון תביא ליציאה מ־MailCraft."
-
 #. command label
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "שמירת כלל בשרת"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keep SigmaMail running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits SigmaMail."
+msgstr "השארת SigmaMail פועל עבור דואר ותזכורות גם בעת סגירת החלון. יש ללחוץ על הסמל שלו ליד השעון כדי להציג אותו שוב, או לבחור ״יציאה״ מתפריט הסמל. אם אין מגש מערכת זמין, סגירת החלון תביא ליציאה מ־SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9253,14 +9235,14 @@ msgstr "שמירת איש קשר זה ב"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "שמירת כלל זה בשרת של חשבון (יש לבחור חשבון). הכלל יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
+msgid "Keep this rule on an account's server: choose which. It then runs there whether SigmaMail is open or not, for that account's mail"
+msgstr "שמירת כלל זה בשרת של חשבון (יש לבחור חשבון). הכלל יפעל שם בין ש־SigmaMail פתוח ובין שלא, עבור הדואר של אותו חשבון"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Keep this rule on the server of {address}: it then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "שמירת כלל זה בשרת של {address}: הוא יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
+msgid "Keep this rule on the server of {address}: it then runs there whether SigmaMail is open or not, for that account's mail"
+msgstr "שמירת כלל זה בשרת של {address}: הוא יפעל שם בין ש־SigmaMail פתוח ובין שלא, עבור הדואר של אותו חשבון"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -9277,8 +9259,8 @@ msgstr "מעכשיו לשמור בדפדפן הזה את תיבת הדואר ש�
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "Keep waiting, and the switch goes ahead by itself once MailCraft can reach the server. Or switch without them, if the server can't be reached any more (for example, your organisation has turned IMAP off):"
-msgstr "ניתן להמשיך להמתין, והמעבר יתבצע מעצמו ברגע ש־MailCraft יוכל להגיע לשרת. לחלופין, אפשר לעבור בלעדיהם, אם השרת כבר אינו זמין (לדוגמה, אם הארגון כיבה את IMAP):"
+msgid "Keep waiting, and the switch goes ahead by itself once SigmaMail can reach the server. Or switch without them, if the server can't be reached any more (for example, your organisation has turned IMAP off):"
+msgstr "ניתן להמשיך להמתין, והמעבר יתבצע מעצמו ברגע ש־SigmaMail יוכל להגיע לשרת. לחלופין, אפשר לעבור בלעדיהם, אם השרת כבר אינו זמין (לדוגמה, אם הארגון כיבה את IMAP):"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -9319,8 +9301,8 @@ msgstr "נשמר ב־"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "נשמר במאגר פרטי ההתחברות של המערכת, ולעולם לא בתיבת הדואר או בהגדרותיה. בלעדיו תידרש כניסה מחדש בכל פעם ש־MailCraft מופעל."
+msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time SigmaMail starts."
+msgstr "נשמר במאגר פרטי ההתחברות של המערכת, ולעולם לא בתיבת הדואר או בהגדרותיה. בלעדיו תידרש כניסה מחדש בכל פעם ש־SigmaMail מופעל."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9833,12 +9815,6 @@ msgid "Low on top"
 msgstr "חשיבות נמוכה בראש הרשימה"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "Made by UCS Labs"
-msgstr "נוצר על ידי UCS Labs"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Made by its contributors:"
@@ -9847,8 +9823,8 @@ msgstr "נוצר על ידי התורמים שלו:"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Made in another program or on the web, with parts MailCraft can't show"
-msgstr "נוצר בתוכנה אחרת או באינטרנט, וכולל חלקים ש־MailCraft אינו יכול להציג"
+msgid "Made in another program or on the web, with parts SigmaMail can't show"
+msgstr "נוצר בתוכנה אחרת או באינטרנט, וכולל חלקים ש־SigmaMail אינו יכול להציג"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
@@ -9865,8 +9841,8 @@ msgstr "דואר שנשמר במכשיר זה"
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
 #, fuzzy
-msgid "Mail and reminders will keep running. To bring the window back, click MailCraft's system tray icon and choose Show MailCraft. On Windows, the icon may be under the arrow for hidden icons beside the clock. On macOS, use the menu-bar icon or click MailCraft in the Dock. Choose Quit MailCraft from the icon's menu to exit."
-msgstr "הדואר והתזכורות ימשיכו לפעול. כדי להחזיר את החלון, יש ללחוץ על סמל מגש המערכת של MailCraft ולבחור ״הצגת MailCraft״. ב־Windows, ייתכן שהסמל נמצא מתחת לחץ של הסמלים המוסתרים ליד השעון. ב־macOS, יש להשתמש בסמל שבשורת התפריטים או ללחוץ על MailCraft ב־Dock, ולבחור ״יציאה מ־MailCraft״ מתפריט הסמל כדי לצאת."
+msgid "Mail and reminders will keep running. To bring the window back, click SigmaMail's system tray icon and choose Show SigmaMail. On Windows, the icon may be under the arrow for hidden icons beside the clock. On macOS, use the menu-bar icon or click SigmaMail in the Dock. Choose Quit SigmaMail from the icon's menu to exit."
+msgstr "הדואר והתזכורות ימשיכו לפעול. כדי להחזיר את החלון, יש ללחוץ על סמל מגש המערכת של SigmaMail ולבחור ״הצגת SigmaMail״. ב־Windows, ייתכן שהסמל נמצא מתחת לחץ של הסמלים המוסתרים ליד השעון. ב־macOS, יש להשתמש בסמל שבשורת התפריטים או ללחוץ על SigmaMail ב־Dock, ולבחור ״יציאה מ־SigmaMail״ מתפריט הסמל כדי לצאת."
 
 #. what a command says
 #: crates/engine/src/io.rs
@@ -10015,352 +9991,88 @@ msgstr "דואר, לוח שנה, אנשי קשר ומשימות, שנכתבו מ
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: דואר, לוח שנה, אנשי קשר או משימות."
-
-#. interface
-#: crates/ui-egui/src/graph_switch.rs
-#, fuzzy
-msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
-msgstr "כעת MailCraft יכול לסנכרן את {account} מול Microsoft באמצעות Microsoft Graph, בדומה ל־Outlook באינטרנט, במקום IMAP. התיקיות, הדגלים, הקטגוריות והטיוטות יתאימו למה שמוצג ב־Outlook, והדואר ימשיך להגיע גם אם הארגון כיבה את IMAP."
+msgid "Mail, or the module that was open when SigmaMail was closed: Mail, Calendar, People or Tasks."
+msgstr "דואר, או המודול שהיה פתוח כש-SigmaMail נסגר: דואר, לוח שנה, אנשי קשר או משימות."
 
 #. name
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft can't keep this account's rules on its server"
-msgstr "MailCraft אינו יכול לשמור את כללי החשבון הזה בשרת שלו"
-
-#. interface
-#: crates/ui-egui/src/attachment_open.rs
-#, fuzzy
-msgid "MailCraft can't open {name} because of its file type."
-msgstr "MailCraft אינו יכול לפתוח את {name} בגלל סוג הקובץ."
-
-#. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
-#, fuzzy
-msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
-msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשיטה זו (הוא דורש Kerberos). יש לבדוק מול מנהל המערכת אם השרת מקבל שם משתמש וסיסמה דרך חיבור מוצפן."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
-msgstr "MailCraft כולל את רכיבי התוכנה שלהלן. ספריות ה־Rust שבליבתו מפורטות עם גרסאותיהן במאגר קוד המקור."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
-msgstr "MailCraft לא הצליח לפתוח דפדפן עבור הדף של Microsoft."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page. Install or enable a browser, then try again."
-msgstr "MailCraft לא הצליח לפתוח דפדפן עבור הדף של Microsoft. יש להתקין או להפעיל דפדפן, ולאחר מכן לנסות שוב."
-
-#. interface
-#: crates/ui-egui/src/approval.rs
-#, fuzzy
-msgid "MailCraft couldn't open your browser for Microsoft's approval page. Copy the message instead: the link in it opens the same page."
-msgstr "MailCraft לא הצליח לפתוח את הדפדפן עבור דף האישור של Microsoft. יש להעתיק במקום זאת את ההודעה: הקישור שבה פותח את אותו הדף."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."
-msgstr "MailCraft עדיין לא הצליח לשמור את השינויים האחרונים. היישום ינסה שוב; אם ייסגר קודם לכן, השינויים עלולים ללכת לאיבוד."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
-msgstr "MailCraft לא הצליח להזיז הצידה את תיבת הדואר השמורה שלא ניתן היה לקרוא, ולכן השינויים אינם נשמרים הפעם. יש לפנות שטח אחסון ולהפעיל מחדש את היישום."
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "MailCraft doesn't delete a JMAP account's folders yet: the next Send/Receive would bring them back"
-msgstr "MailCraft עדיין אינו מוחק תיקיות של חשבון JMAP: פעולת השליחה והקבלה הבאה תחזיר אותן"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
-msgstr "ל-MailCraft עדיין אין את סיסמת הדואר של החשבון: שליחה/קבלה תבקש אותה. אפשר גם לסמן את התיבה שלמעלה ולהקליד אותה כאן."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
-msgstr "MailCraft אינו מכיר את ההגדרות עבור כתובת זו. השרתים שלהלן הם ניחוש בלבד לפי הדומיין שלה: יש לבדוק אותם מול הספק או מנהל המערכת לפני ההתחברות."
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "MailCraft doesn't rename or move a JMAP account's folders yet: its server wouldn't be told"
-msgstr "MailCraft עדיין אינו משנה שמות של תיקיות או מעביר אותן בחשבון JMAP: השרת שלו לא יעודכן בכך"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
-msgstr "MailCraft עדיין אינו תומך ב־POP. יש להשתמש במקום זאת בשרת ה־IMAP של הספק (לרוב imap.<דומיין>, יציאה 993)."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
-msgstr "MailCraft עוד לא קרא את הכלל הזה מהשרת: שנו אותו אחרי השליחה/קבלה הבאה"
-
-#. interface
-#: crates/ui-egui/src/dav_job.rs
-#, fuzzy
-msgid "MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."
-msgstr "MailCraft שומר משרת לוח השנה של {account} ככל שניתן: חלק מלוחות השנה או האירועים הושמטו."
-
-#. interface
-#: crates/ui-egui/src/software.rs
-#, fuzzy
-msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
-msgstr "MailCraft מבצע רינדור ללא כרטיס המסך, דבר הצורך זמן מעבד רב. התקנה או עדכון של מנהל ההתקן של כרטיס המסך פותרים זאת בדרך כלל."
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "MailCraft is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
-msgstr "MailCraft הוא קוד פתוח (MIT או Apache-2.0). כל לחצן כאן מפעיל פקודה שגם סקריפטים וסוכנים יכולים להפעיל: ראה ״חיפוש פקודות״."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "MailCraft is open source, under the MIT and Apache 2.0 licences."
-msgstr "MailCraft הוא קוד פתוח, תחת רישיונות MIT ו־Apache 2.0."
-
-#. interface
-#: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
-msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
-msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב אישור בעוד רגע."
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "MailCraft is still removing the old password for this server. Try Save again in a moment."
-msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב שמירה בעוד רגע."
-
-#. interface
-#: crates/ui-egui/src/credits.rs
-#, fuzzy
-msgid "MailCraft is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
-msgstr "MailCraft נבדק על דואר אמיתי, בידי אנשים שמשתמשים בו מדי יום ומדווחים לנו מה משתבש. תודה."
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft is up to date ({version})."
-msgstr "MailCraft מעודכן ({version})."
-
-#. interface
-#: crates/ui-egui/src/open_shared.rs crates/ui-egui/src/shared_permission.rs
-#, fuzzy
-msgid "MailCraft isn't allowed to read other people's calendars yet."
-msgstr "ל־MailCraft עדיין אין הרשאה לקרוא לוחות שנה של אנשים אחרים."
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft keeps at most {n} keys imported here, and has that many: remove one you don't use, then import this one."
-msgstr "MailCraft שומר כאן לכל היותר {n} מפתחות מיובאים, וכבר הגיע למספר זה: יש להסיר מפתח שאינו בשימוש, ולאחר מכן לייבא מפתח זה."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft keeps it in memory until you close the app. It is never written to disk."
-msgstr "MailCraft שומר זאת בזיכרון עד לסגירת היישום. המידע לעולם אינו נכתב לדיסק."
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft keeps the file, still protected by its passphrase, in the system's credential store. Only an ECDSA certificate (P-256 or P-384) is kept this way: an RSA one belongs on a smartcard or token (PKCS#11)."
-msgstr "MailCraft שומר את הקובץ, כשהוא עדיין מוגן בביטוי הסיסמה שלו, במאגר פרטי ההתחברות של המערכת. רק תעודת ECDSA (P-256 או P-384) נשמרת בדרך זו: תעודת RSA מיועדת לכרטיס חכם או אסימון (PKCS#11)."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "MailCraft keeps this account's rules on this computer: the rule runs while MailCraft is open."
-msgstr "MailCraft שומר את כללי החשבון הזה במחשב זה: הכלל פועל כל עוד MailCraft פתוח."
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs crates/model/src/mailbox_bulk.rs
-#, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
-msgstr "MailCraft מעביר דואר של חשבון JMAP רק בין התיקיות הקיימות בשרת שלו: פעולת השליחה והקבלה הבאה תחזיר אותו"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "MailCraft needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
-msgstr "נדרשת התחברות מחדש כדי לקרוא את התשובות האוטומטיות: הדף של Microsoft ייפתח בדפדפן. הדואר ולוח השנה ימשיכו לפעול כרגיל בינתיים."
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
-msgstr "כדי לשנות את התשובות האוטומטיות, MailCraft זקוק תחילה להרשאתך: קובץ › מידע › בקש שוב."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "MailCraft needs your system browser to sign in. You can also use a Google app password."
-msgstr "MailCraft זקוק לדפדפן המערכת כדי לבצע כניסה. אפשר גם להשתמש בסיסמת אפליקציה של Google."
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft now installs its updates itself. Turn this off in File › About."
-msgstr "MailCraft מתקין כעת את עדכוניו בעצמו. אפשר לכבות זאת תחת קובץ › אודות."
+msgstr ""
 
 #. name
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft reaches this account's rules on the server once it switches to Microsoft Graph"
-msgstr "MailCraft יגיע לכללים של חשבון זה בשרת לאחר שיעבור אל Microsoft Graph"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft reads the key without its passphrase and keeps the file, still protected by it, in the system's credential store. The key must have a passphrase and sign with Ed25519 or ECDSA; MailCraft asks for the passphrase when you sign."
-msgstr "MailCraft קורא את המפתח ללא ביטוי הסיסמה שלו ושומר את הקובץ, כשהוא עדיין מוגן בו, במאגר פרטי ההתחברות של המערכת. המפתח חייב להיות מוגן בביטוי סיסמה ולחתום באמצעות Ed25519 או ECDSA; MailCraft יבקש את ביטוי הסיסמה בעת החתימה."
-
-#. interface
-#: crates/ui-egui/src/reading/unsubscribe.rs
-#, fuzzy
-msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
-msgstr "MailCraft שולח אל {host} את הכתובת שרשימת תפוצה זו מסרה להסרה מהרשימה, העשויה לזהות את החשבון מולה, ודבר מלבד זאת: ללא קובצי Cookie וללא כניסה לחשבון. כמו כל חיבור, הבקשה חושפת גם את כתובת האינטרנט."
-
-#. interface
-#: crates/ui-egui/src/opening.rs
-#, fuzzy
-msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
-msgstr "MailCraft מתחיל עם תיבת דואר ריקה ומשאיר את הקובץ כפי שהוא."
-
-#. interface
-#: crates/ui-egui/src/opening.rs
-#, fuzzy
-msgid "MailCraft stopped reading it before it was done."
-msgstr "MailCraft הפסיק לקרוא אותו לפני הסיום."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
-#, fuzzy
 msgid "MailCraft stopped reading the .pst file before it was done: what came in is kept"
-msgstr "MailCraft הפסיק את קריאת קובץ ה־.pst לפני הסיום: מה שכבר יובא נשמר"
-
-#. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
-#, fuzzy
-msgid "MailCraft tries the usual places for your address."
-msgstr "MailCraft בודק את המיקומים המקובלים עבור הכתובת."
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
-msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
-msgstr[0] "MailCraft הופעל עם {n} פריט שאינו קישור דואר או קובץ שהוא פותח: לא נעשה בו דבר"
-msgstr[1] "MailCraft הופעל עם {n} פריטים שאינם קישורי דואר או קבצים שהוא פותח: לא נעשה בהם דבר"
-
-#. interface
-#: crates/ui-egui/src/server_sync.rs
-#, fuzzy
-msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
-msgstr "ל־MailCraft לא ניתנה הרשאה לסנכרן תיבת דואר זו עם Outlook: {error}"
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft will have no account afterwards: File › Add Account sets one up again."
-msgstr "לאחר מכן לא יהיה ל־MailCraft אף חשבון: ״קובץ › הוספת חשבון״ יגדיר חשבון מחדש."
-
-#. interface
-#: crates/ui-egui/src/close_to_tray.rs
-#, fuzzy
-msgid "MailCraft will keep running"
-msgstr "MailCraft ימשיך לפעול"
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft will make one appointment called \"MailCraft connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
-msgstr "MailCraft ייצור פגישה אחת בשם \"MailCraft connection check\" בלוח השנה של {account}, בעוד שנה מהיום. הוא יקרא אותה בחזרה, ישנה את שעתה פעמיים (בפעם השנייה באזור הזמן של מחשב זה), יקרא אותה בכל פעם, וימחק אותה שוב. שום דבר אחר בלוח השנה אינו נקרא או משתנה, איש אינו מוזמן ואינו מקבל הודעה, ולא מוגדרת תזכורת. לאחר מכן תוצג תשובת השרת בכל שלב, והאם מה שנשלח תואם למה ששמור בשרת."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will read and change the shared mailboxes you have access to. Microsoft's page opens in your browser to ask you."
-msgstr "MailCraft יקרא וישנה את תיבות הדואר המשותפות שיש אליהן גישה. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will read and change your Microsoft To Do lists and tasks. Microsoft's page opens in your browser to ask you. Until you say yes, your tasks stay on this phone."
-msgstr "MailCraft יקרא וישנה את רשימות ה־Microsoft To Do והמשימות. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור. עד למתן האישור, המשימות יישארו בטלפון זה."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will send mail from a shared mailbox, as it or on its behalf. Microsoft's page opens in your browser to ask you."
-msgstr "MailCraft ישלח דואר מתיבת דואר משותפת, כשולח עצמו או בשמו. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור."
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} didn't start."
-msgstr "MailCraft {version} לא הופעל."
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} is available"
-msgstr "MailCraft {version} זמין"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} is available and fixes a security problem"
-msgstr "MailCraft {version} זמין ומתקן בעיית אבטחה"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} wasn't installed: this version is still the one here."
-msgstr "MailCraft {version} לא הותקן: גרסה זו עדיין מותקנת כאן."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft's Google Desktop registration is not yet configured for this build."
-msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוגדר בגרסה זו."
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "MailCraft's data has been removed already"
-msgstr "הנתונים של MailCraft כבר הוסרו"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "MailCraft's data has been removed: nothing is sent or received"
-msgstr "הנתונים של MailCraft הוסרו: דבר אינו נשלח או מתקבל"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft's search for your keys stopped without an answer. Try again."
-msgstr "החיפוש של MailCraft אחר המפתחות נעצר ללא תשובה. יש לנסות שוב."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -10437,8 +10149,8 @@ msgstr "מנוהל על ידי חשבונות GNOME מקוונים · IMAP ו-SM
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Managed by MailCraft"
-msgstr "מנוהל על ידי MailCraft"
+msgid "Managed by SigmaMail"
+msgstr "מנוהל על ידי SigmaMail"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -10767,8 +10479,8 @@ msgstr "Microsoft 365"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
-msgstr "דואר של Microsoft 365 נוסף כחשבון Microsoft: ההתחברות מתבצעת בדף הרשמי של Microsoft בדפדפן, ו־MailCraft לעולם אינו רואה את הסיסמה."
+msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and SigmaMail never sees your password."
+msgstr "דואר של Microsoft 365 נוסף כחשבון Microsoft: ההתחברות מתבצעת בדף הרשמי של Microsoft בדפדפן, ו־SigmaMail לעולם אינו רואה את הסיסמה."
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -10893,8 +10605,8 @@ msgstr "Microsoft אינה מקבלת עוד את הכניסה. יש להיכנ�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
-msgstr "Microsoft מאפשרת רק ליישום רשום להציג את דף הכניסה שלה, ולגרסה זו של MailCraft עדיין אין רישום משלה."
+msgid "Microsoft only lets a registered application show its sign-in page, and this build of SigmaMail has no registration of its own yet."
+msgstr "Microsoft מאפשרת רק ליישום רשום להציג את דף הכניסה שלה, ולגרסה זו של SigmaMail עדיין אין רישום משלה."
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -11397,8 +11109,8 @@ msgstr "הכתובת שלי אינה בשדה ״אל״"
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "My organisation has to approve MailCraft first: what to do"
-msgstr "הארגון שלי צריך לאשר את MailCraft תחילה: מה לעשות"
+msgid "My organisation has to approve SigmaMail first: what to do"
+msgstr "הארגון שלי צריך לאשר את SigmaMail תחילה: מה לעשות"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -12603,14 +12315,14 @@ msgstr "עדיין אינה שמורה בשום מקום: יש להשתמש בפ
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser yet: checking whether another MailCraft tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export."
-msgstr "עדיין לא נשמר בדפדפן זה: נבדק אם כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה כאן. דבר לא נשמר עד שזה יתברר; אם הבדיקה מתארכת, מומלץ לשמור את העבודה כקובץ דרך פתיחה וייצוא."
+msgid "Not kept in this browser yet: checking whether another SigmaMail tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export."
+msgstr "עדיין לא נשמר בדפדפן זה: נבדק אם כרטיסיית SigmaMail אחרת מחזיקה את תיבת הדואר השמורה כאן. דבר לא נשמר עד שזה יתברר; אם הבדיקה מתארכת, מומלץ לשמור את העבודה כקובץ דרך פתיחה וייצוא."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser: another MailCraft tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export."
-msgstr "לא נשמר בדפדפן זה: כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה כאן. יש לסגור את הכרטיסייה ההיא כדי שכרטיסייה זו תשמור אותה (או תודיע אם השתנתה בינתיים). עד אז, יש לשמור את העבודה כקובץ דרך פתיחה וייצוא."
+msgid "Not kept in this browser: another SigmaMail tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export."
+msgstr "לא נשמר בדפדפן זה: כרטיסיית SigmaMail אחרת מחזיקה את תיבת הדואר השמורה כאן. יש לסגור את הכרטיסייה ההיא כדי שכרטיסייה זו תשמור אותה (או תודיע אם השתנתה בינתיים). עד אז, יש לשמור את העבודה כקובץ דרך פתיחה וייצוא."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -12621,8 +12333,8 @@ msgstr "לא נשמר בדפדפן זה: לא ניתן היה לקרוא את ת
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another MailCraft tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
-msgstr "לא נשמר בדפדפן זה: תיבת הדואר השמורה כאן אינה זו שבחלון זה (כרטיסיית MailCraft אחרת שמרה אותה, או שנפתחה כאן תיבת דואר אחרת). ניתן לטעון מחדש את הדף כדי לראות את השמורה, לשמור תיבה זו כקובץ דרך פתיחה וייצוא, או לבחור ב'החלפת תיבת הדואר השמורה' (קובץ › מידע)."
+msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another SigmaMail tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
+msgstr "לא נשמר בדפדפן זה: תיבת הדואר השמורה כאן אינה זו שבחלון זה (כרטיסיית SigmaMail אחרת שמרה אותה, או שנפתחה כאן תיבת דואר אחרת). ניתן לטעון מחדש את הדף כדי לראות את השמורה, לשמור תיבה זו כקובץ דרך פתיחה וייצוא, או לבחור ב'החלפת תיבת הדואר השמורה' (קובץ › מידע)."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -12651,8 +12363,8 @@ msgstr "לא כעת"
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Not now: it is installed when you quit MailCraft."
-msgstr "לא כעת: העדכון יותקן כשתצא מ־MailCraft."
+msgid "Not now: it is installed when you quit SigmaMail."
+msgstr "לא כעת: העדכון יותקן כשתצא מ־SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12771,14 +12483,14 @@ msgstr "כאן דבר אינו נשמר באחסון של הדפדפן הזה"
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Nothing is replaced while another MailCraft tab keeps the mailbox stored here. Close that tab first."
-msgstr "דבר לא יוחלף כל עוד כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה כאן. יש לסגור תחילה את הכרטיסייה ההיא."
+msgid "Nothing is replaced while another SigmaMail tab keeps the mailbox stored here. Close that tab first."
+msgstr "דבר לא יוחלף כל עוד כרטיסיית SigmaMail אחרת מחזיקה את תיבת הדואר השמורה כאן. יש לסגור תחילה את הכרטיסייה ההיא."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Nothing is replaced while the page checks whether another MailCraft tab keeps the mailbox stored here. Try again in a moment."
-msgstr "דבר לא יוחלף בזמן שהדף בודק אם כרטיסיית MailCraft אחרת מחזיקה את תיבת הדואר השמורה כאן. נא לנסות שוב בעוד רגע."
+msgid "Nothing is replaced while the page checks whether another SigmaMail tab keeps the mailbox stored here. Try again in a moment."
+msgstr "דבר לא יוחלף בזמן שהדף בודק אם כרטיסיית SigmaMail אחרת מחזיקה את תיבת הדואר השמורה כאן. נא לנסות שוב בעוד רגע."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -13035,8 +12747,8 @@ msgstr "מופעל"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעלת אפשרות זו. נדרשים שרת X11/XWayland זמין ומגש מערכת."
+msgid "On Wayland, restart SigmaMail after enabling this option. A reachable X11/XWayland server and a system tray are required."
+msgstr "ב־Wayland, יש להפעיל מחדש את SigmaMail לאחר הפעלת אפשרות זו. נדרשים שרת X11/XWayland זמין ומגש מערכת."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13149,8 +12861,8 @@ msgstr "לאחר שההתחברות תצליח, מאגר פרטי ההתחברו
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
-msgstr "לאחר שהשרת קיבל אותה, MailCraft שומר אותה במאגר האישורים של המערכת, כפי שקובץ › אפשרויות מתיר."
+msgid "Once the server has taken it, SigmaMail keeps it in your system's credential store, as File › Options lets it."
+msgstr "לאחר שהשרת קיבל אותה, SigmaMail שומר אותה במאגר האישורים של המערכת, כפי שקובץ › אפשרויות מתיר."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13373,8 +13085,8 @@ msgstr "רק לפי בקשתי"
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "רק כאשר MailCraft אינו החלון הפעיל בחזית, ורק עבור תיבות הדואר הנכנס של החשבונות המקומיים."
+msgid "Only while SigmaMail isn't the window in front, and only for the Inboxes of your own accounts."
+msgstr "רק כאשר SigmaMail אינו החלון הפעיל בחזית, ורק עבור תיבות הדואר הנכנס של החשבונות המקומיים."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -13452,12 +13164,6 @@ msgstr "פתיחת קובץ מצורף של טיוטה"
 msgid "Open Google's App passwords page"
 msgstr "פתיחת דף סיסמאות האפליקציות של Google"
 
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Open MailCraft's data folder"
-msgstr "פתיחת תיקיית הנתונים של MailCraft"
-
 #. command label
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13499,6 +13205,12 @@ msgstr "פתיחת לוח שנה משותף"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "פתיחת לוח שנה משותף…"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Open SigmaMail's data folder"
+msgstr "פתיחת תיקיית הנתונים של SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -13671,8 +13383,8 @@ msgstr "נפתחה באמצעות המפתח. תוכנה מוחזק בזיכרו
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
-msgstr "נפתח באמצעות ההתחברות של {owner}. נדרשת הרשאת גישה מלאה לתיבת הדואר, שאותה מעניק מנהל המערכת של הארגון. Microsoft תבקש פעם אחת לאפשר ל־MailCraft לקרוא ולשנות תיבות דואר משותפות. כל שינוי שייעשה בה יישמר בתיבה עצמה. דואר שייכתב מתוכה יישלח מכתובתה, ושליחה ממנה מחייבת הרשאת \"שלח בשם\" או \"שלח מטעם\": Microsoft תבקש אישור נוסף בשליחה הראשונה."
+msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let SigmaMail read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
+msgstr "נפתח באמצעות ההתחברות של {owner}. נדרשת הרשאת גישה מלאה לתיבת הדואר, שאותה מעניק מנהל המערכת של הארגון. Microsoft תבקש פעם אחת לאפשר ל־SigmaMail לקרוא ולשנות תיבות דואר משותפות. כל שינוי שייעשה בה יישמר בתיבה עצמה. דואר שייכתב מתוכה יישלח מכתובתה, ושליחה ממנה מחייבת הרשאת \"שלח בשם\" או \"שלח מטעם\": Microsoft תבקש אישור נוסף בשליחה הראשונה."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -13731,8 +13443,8 @@ msgstr "פותח בדפדפן את הדף של GitHub כשהוא כבר ממול
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; MailCraft carries on by itself."
-msgstr "פותח בדפדפן את דף האישור של Microsoft. יש להיכנס שם באמצעות חשבון מנהל מערכת ולאשר; MailCraft ימשיך מעצמו."
+msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; SigmaMail carries on by itself."
+msgstr "פותח בדפדפן את דף האישור של Microsoft. יש להיכנס שם באמצעות חשבון מנהל מערכת ולאשר; SigmaMail ימשיך מעצמו."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -13892,9 +13604,8 @@ msgstr "המועדפים של Outlook"
 
 #. interface
 #: crates/ui-egui/src
-#, fuzzy
 msgid "Outlook's Favorites are now read through Microsoft Graph. To show MailCraft's own instead, turn them off in File › Options."
-msgstr "המועדפים של Outlook נקראים כעת דרך Microsoft Graph. כדי להציג במקומם את המועדפים של MailCraft, יש לכבות אפשרות זו תחת קובץ › אפשרויות."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -13905,8 +13616,8 @@ msgstr "המועדפים של Outlook כבויים תחת קובץ › אפשר�
 #. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Outlook's Favorites can't be shown for this account, so the ones kept in MailCraft are. File › Options can ask again."
-msgstr "לא ניתן להציג את המועדפים של Outlook עבור חשבון זה, ולכן מוצגים אלה השמורים ב־MailCraft. ניתן לבקש שוב תחת קובץ › אפשרויות."
+msgid "Outlook's Favorites can't be shown for this account, so the ones kept in SigmaMail are. File › Options can ask again."
+msgstr "לא ניתן להציג את המועדפים של Outlook עבור חשבון זה, ולכן מוצגים אלה השמורים ב־SigmaMail. ניתן לבקש שוב תחת קובץ › אפשרויות."
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -13916,9 +13627,8 @@ msgstr "Outlook.com"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Outlook.com, Hotmail, and Microsoft 365 work or school accounts. You sign in on Microsoft's own page in your browser, so MailCraft never sees your password."
-msgstr "חשבונות Outlook.com, חשבונות Hotmail וחשבונות עבודה או בית ספר של Microsoft 365. הכניסה מתבצעת בדף של Microsoft בדפדפן, כך ש־MailCraft לעולם אינו רואה את הסיסמה."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -14739,8 +14449,8 @@ msgstr "גישה מהירה"
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
-msgid "Quit MailCraft"
-msgstr "יציאה מ־MailCraft"
+msgid "Quit SigmaMail"
+msgstr "יציאה מ־SigmaMail"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -14799,8 +14509,8 @@ msgstr "קריאה מחדש של המועדפים מ־Outlook כעת"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
-msgstr "נקרא באמצעות ההתחברות של {owner}, כל עוד הלוח פתוח: על האדם האחר לשתף את לוח השנה שלו. הלוח נשמר במחשב זה בלבד: הוא לא יופיע ב־Outlook או במכשירים אחרים. Microsoft תבקש פעם אחת לאפשר ל־MailCraft לקרוא לוחות שנה של אנשים אחרים."
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let SigmaMail read other people's calendars."
+msgstr "נקרא באמצעות ההתחברות של {owner}, כל עוד הלוח פתוח: על האדם האחר לשתף את לוח השנה שלו. הלוח נשמר במחשב זה בלבד: הוא לא יופיע ב־Outlook או במכשירים אחרים. Microsoft תבקש פעם אחת לאפשר ל־SigmaMail לקרוא לוחות שנה של אנשים אחרים."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
@@ -15164,24 +14874,6 @@ msgstr "הסרת כפילויות מיובאות"
 msgid "Remove Link"
 msgstr "הסרת קישור"
 
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Remove MailCraft's Data"
-msgstr "הסרת הנתונים של MailCraft"
-
-#. command label
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "Remove MailCraft's Data from This Computer"
-msgstr "הסרת הנתונים של MailCraft ממחשב זה"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Remove MailCraft's data from this computer…"
-msgstr "הסרת הנתונים של MailCraft ממחשב זה…"
-
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
@@ -15229,6 +14921,24 @@ msgstr "הסרת לוח שנה משותף"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "הסרת תיבת דואר משותפת"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Remove SigmaMail's Data"
+msgstr "הסרת הנתונים של SigmaMail"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Remove SigmaMail's Data from This Computer"
+msgstr "הסרת הנתונים של SigmaMail ממחשב זה"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Remove SigmaMail's data from this computer…"
+msgstr "הסרת הנתונים של SigmaMail ממחשב זה…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15363,8 +15073,8 @@ msgstr "הסרת חריגה זו"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
-msgstr "להסיר את מפתח ה־{format} עבור {who} ממחשב זה? הוא יימחק ממאגר פרטי ההתחברות של המערכת, ו־MailCraft לא יוכל עוד לחתום באמצעותו. יש לשמור עותק של הקובץ למקרה שיידרש שוב."
+msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and SigmaMail can't sign with it any more. Keep a copy of the file if you may need it again."
+msgstr "להסיר את מפתח ה־{format} עבור {who} ממחשב זה? הוא יימחק ממאגר פרטי ההתחברות של המערכת, ו־SigmaMail לא יוכל עוד לחתום באמצעותו. יש לשמור עותק של הקובץ למקרה שיידרש שוב."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -15381,8 +15091,8 @@ msgstr "מסיר את הדואר, לוחות השנה, אנשי הקשר והמ�
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Removing MailCraft's data isn't available here"
-msgstr "הסרת הנתונים של MailCraft אינה זמינה כאן"
+msgid "Removing SigmaMail's data isn't available here"
+msgstr "הסרת הנתונים של SigmaMail אינה זמינה כאן"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -15919,14 +15629,14 @@ msgstr "הפעלת כללים כעת"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Run by MailCraft as mail arrives, while it is open"
-msgstr "מופעל על ידי MailCraft בעת הגעת דואר, כל עוד היישום פתוח"
+msgid "Run by SigmaMail as mail arrives, while it is open"
+msgstr "מופעל על ידי SigmaMail בעת הגעת דואר, כל עוד היישום פתוח"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Run by the server as mail arrives, whether MailCraft is open or not"
-msgstr "מופעל על ידי השרת בעת הגעת דואר, בין אם MailCraft פתוח ובין אם לא"
+msgid "Run by the server as mail arrives, whether SigmaMail is open or not"
+msgstr "מופעל על ידי השרת בעת הגעת דואר, בין אם SigmaMail פתוח ובין אם לא"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16273,8 +15983,8 @@ msgstr "שמירת עותק של תיבת הדואר לפני המעבר…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את השרתים בעצמו."
+msgid "Saving sends nothing itself. SigmaMail then reads the servers on its own."
+msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן SigmaMail קורא את השרתים בעצמו."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16321,14 +16031,14 @@ msgstr "יש לציין מה לפתוח: `message` או `event` לפי המזה�
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Say what went wrong. MailCraft sends nothing by itself: you check the report and send it."
-msgstr "יש לציין מה השתבש. MailCraft אינו שולח דבר מעצמו: הדוח נבדק ונשלח על ידך."
+msgid "Say what went wrong. Nothing is sent until you press Send report, and then only what this window shows."
+msgstr "יש לציין מה השתבש. דבר אינו נשלח עד ללחיצה על ״שליחת דוח״, וגם אז נשלח רק מה שמוצג בחלון זה."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Say what went wrong. Nothing is sent until you press Send report, and then only what this window shows."
-msgstr "יש לציין מה השתבש. דבר אינו נשלח עד ללחיצה על ״שליחת דוח״, וגם אז נשלח רק מה שמוצג בחלון זה."
+msgid "Say what went wrong. SigmaMail sends nothing by itself: you check the report and send it."
+msgstr "יש לציין מה השתבש. SigmaMail אינו שולח דבר מעצמו: הדוח נבדק ונשלח על ידך."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16362,9 +16072,8 @@ msgstr "יש לאשר רק אם פעולה זו התבקשה מהסוכן. טק�
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
-#, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
-msgstr "מפרט את האפשרויות הזמינות למשתמש ולמנהל המערכת של הארגון, ומאפשר למנהל מערכת לאשר את MailCraft בדף של Microsoft מכאן."
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -17085,8 +16794,8 @@ msgstr "שליחה…"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Sends the report to the MailCraft team, as this window shows it."
-msgstr "שולח את הדוח לצוות MailCraft, כפי שהוא מוצג בחלון זה."
+msgid "Sends the report to the SigmaMail team, as this window shows it."
+msgstr "שולח את הדוח לצוות SigmaMail, כפי שהוא מוצג בחלון זה."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -17127,8 +16836,8 @@ msgstr "נשלח אל"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
-msgstr "נשלח לצוות MailCraft באופן פרטי. אם מדובר בתקלה ממשית, ייתכן שנפרסם את הדיווח באופן ציבורי ב־GitHub יחד עם מה שכתבת ונתוני האבחון, כדי שנוכל לעקוב אחר הטיפול בה. הימנע מלכלול פרטים פרטיים."
+msgid "Sent to the SigmaMail team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
+msgstr "נשלח לצוות SigmaMail באופן פרטי. אם מדובר בתקלה ממשית, ייתכן שנפרסם את הדיווח באופן ציבורי ב־GitHub יחד עם מה שכתבת ונתוני האבחון, כדי שנוכל לעקוב אחר הטיפול בה. הימנע מלכלול פרטים פרטיים."
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -17422,12 +17131,6 @@ msgstr "הצגת תורמים"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "הצגת קטגוריות Gmail תחת תיבת הדואר הנכנס"
 
-#. interface
-#: crates/ui-egui/src/menubar.rs
-#, fuzzy
-msgid "Show MailCraft"
-msgstr "הצגת MailCraft"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17481,6 +17184,12 @@ msgstr "הצגת התקדמות שליחה וקבלה"
 #, fuzzy
 msgid "Show Sender Images"
 msgstr "הצגת תמונות השולחים"
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "Show SigmaMail"
+msgstr "הצגת SigmaMail"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17759,8 +17468,8 @@ msgstr "מציג במנהל הקבצים את {path}, המכיל את תיבת �
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Shows {path}, which holds the mailbox open now, in your file manager. MailCraft's settings are in a folder of their own."
-msgstr "מציג במנהל הקבצים את {path}, המכיל את תיבת הדואר הפתוחה כעת. ההגדרות של MailCraft נשמרות בתיקייה נפרדת."
+msgid "Shows {path}, which holds the mailbox open now, in your file manager. SigmaMail's settings are in a folder of their own."
+msgstr "מציג במנהל הקבצים את {path}, המכיל את תיבת הדואר הפתוחה כעת. ההגדרות של SigmaMail נשמרות בתיקייה נפרדת."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -17777,6 +17486,254 @@ msgstr ""
 #, fuzzy
 msgid "Side-by-Side"
 msgstr "זה לצד זה"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "SigmaMail can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
+msgstr "כעת SigmaMail יכול לסנכרן את {account} מול Microsoft באמצעות Microsoft Graph, בדומה ל־Outlook באינטרנט, במקום IMAP. התיקיות, הדגלים, הקטגוריות והטיוטות יתאימו למה שמוצג ב־Outlook, והדואר ימשיך להגיע גם אם הארגון כיבה את IMAP."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "SigmaMail can't open {name} because of its file type."
+msgstr "SigmaMail אינו יכול לפתוח את {name} בגלל סוג הקובץ."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "SigmaMail can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
+msgstr "SigmaMail עדיין אינו יכול להיכנס לשרת זה בשיטה זו (הוא דורש Kerberos). יש לבדוק מול מנהל המערכת אם השרת מקבל שם משתמש וסיסמה דרך חיבור מוצפן."
+
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "SigmaMail couldn't open your browser for Microsoft's approval page. Copy the message instead: the link in it opens the same page."
+msgstr "SigmaMail לא הצליח לפתוח את הדפדפן עבור דף האישור של Microsoft. יש להעתיק במקום זאת את ההודעה: הקישור שבה פותח את אותו הדף."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "SigmaMail doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
+msgstr "ל-SigmaMail עדיין אין את סיסמת הדואר של החשבון: שליחה/קבלה תבקש אותה. אפשר גם לסמן את התיבה שלמעלה ולהקליד אותה כאן."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
+msgstr "SigmaMail אינו מכיר את ההגדרות עבור כתובת זו. השרתים שלהלן הם ניחוש בלבד לפי הדומיין שלה: יש לבדוק אותם מול הספק או מנהל המערכת לפני ההתחברות."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
+msgstr "SigmaMail עדיין אינו תומך ב־POP. יש להשתמש במקום זאת בשרת ה־IMAP של הספק (לרוב imap.<דומיין>, יציאה 993)."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "SigmaMail holds as much from the calendar server of {account} as it can: some calendars or events were left out."
+msgstr "SigmaMail שומר משרת לוח השנה של {account} ככל שניתן: חלק מלוחות השנה או האירועים הושמטו."
+
+#. interface
+#: crates/ui-egui/src/software.rs
+#, fuzzy
+msgid "SigmaMail is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
+msgstr "SigmaMail מבצע רינדור ללא כרטיס המסך, דבר הצורך זמן מעבד רב. התקנה או עדכון של מנהל ההתקן של כרטיס המסך פותרים זאת בדרך כלל."
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "SigmaMail is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
+msgstr "SigmaMail הוא קוד פתוח (MIT או Apache-2.0). כל לחצן כאן מפעיל פקודה שגם סקריפטים וסוכנים יכולים להפעיל: ראה ״חיפוש פקודות״."
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "SigmaMail is still removing the old password for this server. Try OK again in a moment."
+msgstr "SigmaMail עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב אישור בעוד רגע."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "SigmaMail is still removing the old password for this server. Try Save again in a moment."
+msgstr "SigmaMail עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב שמירה בעוד רגע."
+
+#. interface
+#: crates/ui-egui/src/credits.rs
+#, fuzzy
+msgid "SigmaMail is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
+msgstr "SigmaMail נבדק על דואר אמיתי, בידי אנשים שמשתמשים בו מדי יום ומדווחים לנו מה משתבש. תודה."
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail is up to date ({version})."
+msgstr "SigmaMail מעודכן ({version})."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs crates/ui-egui/src/shared_permission.rs
+#, fuzzy
+msgid "SigmaMail isn't allowed to read other people's calendars yet."
+msgstr "ל־SigmaMail עדיין אין הרשאה לקרוא לוחות שנה של אנשים אחרים."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail keeps at most {n} keys imported here, and has that many: remove one you don't use, then import this one."
+msgstr "SigmaMail שומר כאן לכל היותר {n} מפתחות מיובאים, וכבר הגיע למספר זה: יש להסיר מפתח שאינו בשימוש, ולאחר מכן לייבא מפתח זה."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail keeps it in memory until you close the app. It is never written to disk."
+msgstr "SigmaMail שומר זאת בזיכרון עד לסגירת היישום. המידע לעולם אינו נכתב לדיסק."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail keeps the file, still protected by its passphrase, in the system's credential store. Only an ECDSA certificate (P-256 or P-384) is kept this way: an RSA one belongs on a smartcard or token (PKCS#11)."
+msgstr "SigmaMail שומר את הקובץ, כשהוא עדיין מוגן בביטוי הסיסמה שלו, במאגר פרטי ההתחברות של המערכת. רק תעודת ECDSA (P-256 או P-384) נשמרת בדרך זו: תעודת RSA מיועדת לכרטיס חכם או אסימון (PKCS#11)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "SigmaMail keeps this account's rules on this computer: the rule runs while SigmaMail is open."
+msgstr "SigmaMail שומר את כללי החשבון הזה במחשב זה: הכלל פועל כל עוד SigmaMail פתוח."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "SigmaMail needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
+msgstr "נדרשת התחברות מחדש כדי לקרוא את התשובות האוטומטיות: הדף של Microsoft ייפתח בדפדפן. הדואר ולוח השנה ימשיכו לפעול כרגיל בינתיים."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "SigmaMail needs your permission to change your automatic replies first: File › Info › Ask again."
+msgstr "כדי לשנות את התשובות האוטומטיות, SigmaMail זקוק תחילה להרשאתך: קובץ › מידע › בקש שוב."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "SigmaMail needs your system browser to sign in. You can also use a Google app password."
+msgstr "SigmaMail זקוק לדפדפן המערכת כדי לבצע כניסה. אפשר גם להשתמש בסיסמת אפליקציה של Google."
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail now installs its updates itself. Turn this off in File › About."
+msgstr "SigmaMail מתקין כעת את עדכוניו בעצמו. אפשר לכבות זאת תחת קובץ › אודות."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail reads the key without its passphrase and keeps the file, still protected by it, in the system's credential store. The key must have a passphrase and sign with Ed25519 or ECDSA; SigmaMail asks for the passphrase when you sign."
+msgstr "SigmaMail קורא את המפתח ללא ביטוי הסיסמה שלו ושומר את הקובץ, כשהוא עדיין מוגן בו, במאגר פרטי ההתחברות של המערכת. המפתח חייב להיות מוגן בביטוי סיסמה ולחתום באמצעות Ed25519 או ECDSA; SigmaMail יבקש את ביטוי הסיסמה בעת החתימה."
+
+#. interface
+#: crates/ui-egui/src/reading/unsubscribe.rs
+#, fuzzy
+msgid "SigmaMail sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
+msgstr "SigmaMail שולח אל {host} את הכתובת שרשימת תפוצה זו מסרה להסרה מהרשימה, העשויה לזהות את החשבון מולה, ודבר מלבד זאת: ללא קובצי Cookie וללא כניסה לחשבון. כמו כל חיבור, הבקשה חושפת גם את כתובת האינטרנט."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "SigmaMail starts with an empty mailbox and leaves the file as it is."
+msgstr "SigmaMail מתחיל עם תיבת דואר ריקה ומשאיר את הקובץ כפי שהוא."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "SigmaMail stopped reading it before it was done."
+msgstr "SigmaMail הפסיק לקרוא אותו לפני הסיום."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "SigmaMail tries the usual places for your address."
+msgstr "SigmaMail בודק את המיקומים המקובלים עבור הכתובת."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "SigmaMail was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
+msgid_plural "SigmaMail was started with {n} things that aren't mail links or files it opens: they were left alone"
+msgstr[0] "SigmaMail הופעל עם {n} פריט שאינו קישור דואר או קובץ שהוא פותח: לא נעשה בו דבר"
+msgstr[1] "SigmaMail הופעל עם {n} פריטים שאינם קישורי דואר או קבצים שהוא פותח: לא נעשה בהם דבר"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "SigmaMail wasn't allowed to keep this mailbox in step with Outlook: {error}"
+msgstr "ל־SigmaMail לא ניתנה הרשאה לסנכרן תיבת דואר זו עם Outlook: {error}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail will have no account afterwards: File › Add Account sets one up again."
+msgstr "לאחר מכן לא יהיה ל־SigmaMail אף חשבון: ״קובץ › הוספת חשבון״ יגדיר חשבון מחדש."
+
+#. interface
+#: crates/ui-egui/src/close_to_tray.rs
+#, fuzzy
+msgid "SigmaMail will keep running"
+msgstr "SigmaMail ימשיך לפעול"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail will make one appointment called \"SigmaMail connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
+msgstr "SigmaMail ייצור פגישה אחת בשם \"SigmaMail connection check\" בלוח השנה של {account}, בעוד שנה מהיום. הוא יקרא אותה בחזרה, ישנה את שעתה פעמיים (בפעם השנייה באזור הזמן של מחשב זה), יקרא אותה בכל פעם, וימחק אותה שוב. שום דבר אחר בלוח השנה אינו נקרא או משתנה, איש אינו מוזמן ואינו מקבל הודעה, ולא מוגדרת תזכורת. לאחר מכן תוצג תשובת השרת בכל שלב, והאם מה שנשלח תואם למה ששמור בשרת."
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} didn't start."
+msgstr "SigmaMail {version} לא הופעל."
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} is available"
+msgstr "SigmaMail {version} זמין"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} is available and fixes a security problem"
+msgstr "SigmaMail {version} זמין ומתקן בעיית אבטחה"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} wasn't installed: this version is still the one here."
+msgstr "SigmaMail {version} לא הותקן: גרסה זו עדיין מותקנת כאן."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail's Google Desktop registration is not yet configured for this build."
+msgstr "רישום ה־Google Desktop של SigmaMail עדיין אינו מוגדר בגרסה זו."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "SigmaMail's data has been removed already"
+msgstr "הנתונים של SigmaMail כבר הוסרו"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "SigmaMail's data has been removed: nothing is sent or received"
+msgstr "הנתונים של SigmaMail הוסרו: דבר אינו נשלח או מתקבל"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail's search for your keys stopped without an answer. Try again."
+msgstr "החיפוש של SigmaMail אחר המפתחות נעצר ללא תשובה. יש לנסות שוב."
 
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
@@ -17829,8 +17786,8 @@ msgstr "יש להתחבר תחילה מחדש"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Sign in again to create a separate account in MailCraft."
-msgstr "היכנס שוב כדי ליצור חשבון נפרד ב-MailCraft."
+msgid "Sign in again to create a separate account in SigmaMail."
+msgstr "היכנס שוב כדי ליצור חשבון נפרד ב-SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -17859,32 +17816,32 @@ msgstr "יש להתחבר בדף שנפתח בדפדפן…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
-msgstr "יש להתחבר פעם נוספת כדי לאפשר ל־MailCraft לקרוא ולשנות את הדואר, לשלוח הודעות ולהציג את לוח השנה ואנשי הקשר דרך Microsoft."
+msgid "Sign in once more to let SigmaMail read and change your mail, send, and show your calendar and contacts through Microsoft."
+msgstr "יש להתחבר פעם נוספת כדי לאפשר ל־SigmaMail לקרוא ולשנות את הדואר, לשלוח הודעות ולהציג את לוח השנה ואנשי הקשר דרך Microsoft."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
-msgstr "יש להתחבר פעם נוספת כדי לאפשר ל־MailCraft לשלוח דרך Microsoft ולהציג את לוח השנה ואנשי הקשר. הדואר פועל גם בלי זה."
+msgid "Sign in once more to let SigmaMail send through Microsoft and show your calendar and contacts. Mail works without it."
+msgstr "יש להתחבר פעם נוספת כדי לאפשר ל־SigmaMail לשלוח דרך Microsoft ולהציג את לוח השנה ואנשי הקשר. הדואר פועל גם בלי זה."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Sign in once more, so that MailCraft may read the categories and the working hours your mailbox has. Your calendar works as it is."
-msgstr "יש להתחבר פעם נוספת כדי ש־MailCraft יוכל לקרוא את הקטגוריות ואת שעות העבודה של תיבת הדואר. לוח השנה פועל גם כך."
+msgid "Sign in once more, so that SigmaMail may read the categories and the working hours your mailbox has. Your calendar works as it is."
+msgstr "יש להתחבר פעם נוספת כדי ש־SigmaMail יוכל לקרוא את הקטגוריות ואת שעות העבודה של תיבת הדואר. לוח השנה פועל גם כך."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Sign in once more, so that MailCraft may show and change your calendar"
-msgstr "יש להתחבר מחדש כדי ש־MailCraft יוכל להציג ולשנות את לוח השנה"
+msgid "Sign in once more, so that SigmaMail may show and change your calendar"
+msgstr "יש להתחבר מחדש כדי ש־SigmaMail יוכל להציג ולשנות את לוח השנה"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."
-msgstr "התחברות מאובטחת באמצעות Google בדפדפן. סיסמת Google לעולם אינה מוזנת ב־MailCraft."
+msgid "Sign in securely with Google in your browser. Your Google password is never entered in SigmaMail."
+msgstr "התחברות מאובטחת באמצעות Google בדפדפן. סיסמת Google לעולם אינה מוזנת ב־SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -17931,8 +17888,8 @@ msgstr "כניסה באמצעות Microsoft"
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
-msgstr "יש להתחבר פעם נוספת אל Microsoft כדי לאפשר ל־MailCraft לקרוא את התיקיות השמורות תחת מועדפים ב־Outlook. הן נקראות בלבד, לעולם אינן משתנות, וכל השאר נשאר כפי שהוא."
+msgid "Sign in with Microsoft once more to let SigmaMail read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
+msgstr "יש להתחבר פעם נוספת אל Microsoft כדי לאפשר ל־SigmaMail לקרוא את התיקיות השמורות תחת מועדפים ב־Outlook. הן נקראות בלבד, לעולם אינן משתנות, וכל השאר נשאר כפי שהוא."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -18015,8 +17972,8 @@ msgstr "נחתם על ידי:"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
-msgstr "התחברת, אך Microsoft עדיין אינה מאפשרת ל־MailCraft לקרוא את הדואר של {account}. יש לנסות שוב מאוחר יותר באמצעות שלח/קבל."
+msgid "Signed in, but Microsoft still won't let SigmaMail read the mail of {account}. Try Send/Receive again later."
+msgstr "התחברת, אך Microsoft עדיין אינה מאפשרת ל־SigmaMail לקרוא את הדואר של {account}. יש לנסות שוב מאוחר יותר באמצעות שלח/קבל."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18207,8 +18164,8 @@ msgstr "לא ניתן היה לקרוא חלק מהתווים בהודעה זו:
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
-msgstr "חלק מהנתונים נותרו במחשב, כמפורט לעיל. MailCraft ייסגר כשתסגור חלון זה."
+msgid "Some of it is still there, as listed above. SigmaMail quits when you close this."
+msgstr "חלק מהנתונים נותרו במחשב, כמפורט לעיל. SigmaMail ייסגר כשתסגור חלון זה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -18813,8 +18770,8 @@ msgstr "ביטול האימות שסימנת"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
-msgstr "לפני סיום השימוש במחשב משותף או במחשב עבודה, או לפני מחיקת גרסה ניידת, יש להסיר מהמחשב את כל הנתונים ש־MailCraft שמר בו."
+msgid "Take everything SigmaMail keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
+msgstr "לפני סיום השימוש במחשב משותף או במחשב עבודה, או לפני מחיקת גרסה ניידת, יש להסיר מהמחשב את כל הנתונים ש־SigmaMail שמר בו."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -18933,8 +18890,8 @@ msgstr "פגישת Teams"
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
-msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
-msgstr "דווח למפתחי MailCraft על התקלה ב־GitHub או בדוא״ל. ניתן לעיין בדוח ולשלוח אותו בעצמך."
+msgid "Tell SigmaMail's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
+msgstr "דווח למפתחי SigmaMail על התקלה ב־GitHub או בדוא״ל. ניתן לעיין בדוח ולשלוח אותו בעצמך."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19017,8 +18974,8 @@ msgstr "טקסט לחיפוש"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Thank you. The MailCraft team has it under this reference."
-msgstr "תודה. הדוח התקבל בצוות MailCraft תחת מזהה זה."
+msgid "Thank you. The SigmaMail team has it under this reference."
+msgstr "תודה. הדוח התקבל בצוות SigmaMail תחת מזהה זה."
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -19281,20 +19238,14 @@ msgstr "חשבון GNOME השתנה. נסה שוב."
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
-msgid "The GNOME account connection changed. Remove it from MailCraft and link it again to keep mail from different servers separate."
-msgstr "החיבור לחשבון GNOME השתנה. הסר אותו מ-MailCraft וקשר אותו שוב כדי לשמור דואר משרתים שונים נפרדים."
+msgid "The GNOME account connection changed. Remove it from SigmaMail and link it again to keep mail from different servers separate."
+msgstr "החיבור לחשבון GNOME השתנה. הסר אותו מ-SigmaMail וקשר אותו שוב כדי לשמור דואר משרתים שונים נפרדים."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "חשבון GNOME אינו זמין."
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
-msgstr "השם והסמליל של UCS Labs הם סימנים מסחריים של UCS Care Group Limited; ראו TRADEMARKS.md."
 
 #. what a command says
 #: crates/mobile/src/sync_api.rs
@@ -19341,8 +19292,8 @@ msgstr "החשבון אינו קיים עוד"
 #. interface
 #: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
-msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
-msgstr "החשבון הוסר, אך לא ניתן היה לבטל את הכניסה שלו ב-Google. בחשבון Google שלכם, הסירו את MailCraft תחת חיבורים של צד שלישי."
+msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove SigmaMail under Third-party connections."
+msgstr "החשבון הוסר, אך לא ניתן היה לבטל את הכניסה שלו ב-Google. בחשבון Google שלכם, הסירו את SigmaMail תחת חיבורים של צד שלישי."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -19353,8 +19304,8 @@ msgstr "החשבון זקוק לתשומת לב. תקן את הכניסה שלו
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
-msgid "The account that signed in on Microsoft's page is not an administrator of your organisation, so it could not approve MailCraft. Copy the message for an administrator instead."
-msgstr "החשבון שהתחבר בדף של Microsoft אינו מנהל מערכת בארגון, ולכן לא יכול לאשר את MailCraft. יש להעתיק במקום זאת את ההודעה למנהל המערכת."
+msgid "The account that signed in on Microsoft's page is not an administrator of your organisation, so it could not approve SigmaMail. Copy the message for an administrator instead."
+msgstr "החשבון שהתחבר בדף של Microsoft אינו מנהל מערכת בארגון, ולכן לא יכול לאשר את SigmaMail. יש להעתיק במקום זאת את ההודעה למנהל המערכת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -19635,8 +19586,8 @@ msgstr "שרת לוח השנה צריך את הסיסמה שלו."
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."
-msgstr "שרת לוח השנה של {account} החזיר שגיאות, ולכן ייתכן שחלק מהאירועים אינם מעודכנים. MailCraft ינסה שוב מאוחר יותר."
+msgid "The calendar server of {account} answered with errors, so some events may be out of date. SigmaMail will try again later."
+msgstr "שרת לוח השנה של {account} החזיר שגיאות, ולכן ייתכן שחלק מהאירועים אינם מעודכנים. SigmaMail ינסה שוב מאוחר יותר."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -19647,8 +19598,8 @@ msgstr "לשרת לוח השנה של {account} יש תעודה שאינה מה�
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
-msgstr "ההתחברות אל שרת לוח השנה של {account} נכשלה. MailCraft ינסה שוב מאוחר יותר, או כאשר הסיסמה תשתנה."
+msgid "The calendar server of {account} wouldn't sign in. SigmaMail will try again later, or when the password changes."
+msgstr "ההתחברות אל שרת לוח השנה של {account} נכשלה. SigmaMail ינסה שוב מאוחר יותר, או כאשר הסיסמה תשתנה."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19891,8 +19842,8 @@ msgstr "נתוני האבחון לא נשמרו, ולכן דף ה־GitHub לא �
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The domain {domain} names a server for Exchange's automatic setup (Autodiscover), so this looks like an Exchange server account. Type your password and press Connect: MailCraft looks for the server and checks the account. Nothing is sent until then."
-msgstr "הדומיין {domain} מציין שרת להגדרה אוטומטית של Exchange (Autodiscover), כך שנראה שמדובר בחשבון שרת Exchange. יש להזין את הסיסמה וללחוץ על התחברות: MailCraft יאתר את השרת ויבדוק את החשבון. דבר אינו נשלח עד אז."
+msgid "The domain {domain} names a server for Exchange's automatic setup (Autodiscover), so this looks like an Exchange server account. Type your password and press Connect: SigmaMail looks for the server and checks the account. Nothing is sent until then."
+msgstr "הדומיין {domain} מציין שרת להגדרה אוטומטית של Exchange (Autodiscover), כך שנראה שמדובר בחשבון שרת Exchange. יש להזין את הסיסמה וללחוץ על התחברות: SigmaMail יאתר את השרת ויבדוק את החשבון. דבר אינו נשלח עד אז."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20144,9 +20095,8 @@ msgstr "רשימת השולחים מלאה: יש להסיר כמה פריטים 
 
 #. what a command says
 #: crates/mobile/src/core.rs
-#, fuzzy
 msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. The phone's own settings for MailCraft let you clear what it keeps."
-msgstr "רשימת הכניסות השמורה בטלפון זה נפגמה, כך שייתכן שחלק מהכניסות הישנות עדיין שמורות בו. הגדרות הטלפון עבור MailCraft מאפשרות לנקות את מה שנשמר."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -20313,14 +20263,14 @@ msgstr "ההודעה אינה קיימת עוד"
 #. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
-msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
-msgstr "ההודעה ממתינה בדואר היוצא, שם ניתן לשנות או לבטל אותה. MailCraft שולח אותה במועד זה; אם MailCraft אינו פועל אז, היא תישלח בהפעלה הבאה."
+msgid "The message waits in your Outbox, where you can change or cancel it. SigmaMail sends it at that time; if SigmaMail isn't running then, it goes the next time it runs."
+msgstr "ההודעה ממתינה בדואר היוצא, שם ניתן לשנות או לבטל אותה. SigmaMail שולח אותה במועד זה; אם SigmaMail אינו פועל אז, היא תישלח בהפעלה הבאה."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "ההודעה הורדה לפני ש־MailCraft שמר את הבתים המקוריים שבהם התקבלה. \"בדיקה חוזרת\" תוריד אותם."
+msgid "The message was downloaded before SigmaMail kept the bytes it came as. Check Again downloads them."
+msgstr "ההודעה הורדה לפני ש־SigmaMail שמר את הבתים המקוריים שבהם התקבלה. \"בדיקה חוזרת\" תוריד אותם."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -20552,9 +20502,8 @@ msgstr "המדפסת לא קיבלה את המשימה. ודאו שהיא פוע
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
-msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן MailCraft אינו שומר אותו: יש לייצא אותו מחדש כשהמפתח מוצפן (AES) ומוגן בביטוי סיסמה."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -20631,8 +20580,8 @@ msgstr "שירות הדיווחים אינו פועל כרגע. יש לנסות 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
-msgstr "תשובת שירות הדיווחים לא הובנה על ידי MailCraft, כך שייתכן שהדוח הגיע. יש לנסות שוב מאוחר יותר, או לפתוח אותו ב־GitHub."
+msgid "The report service's answer wasn't one SigmaMail understands, so the report may have arrived. Try again later, or open it on GitHub."
+msgstr "תשובת שירות הדיווחים לא הובנה על ידי SigmaMail, כך שייתכן שהדוח הגיע. יש לנסות שוב מאוחר יותר, או לפתוח אותו ב־GitHub."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -20667,8 +20616,8 @@ msgstr "אותו דף מבקש לשנות את אנשי הקשר, כך שאנש�
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
-msgstr "אותו הדף מבקש הרשאה לקרוא ולשלוח מתיבות הדואר המשותפות שיש אליהן גישה ולקרוא את לוחות השנה המשותפים, כדי ש־MailCraft לא יצטרך לשאול שוב."
+msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that SigmaMail doesn't have to ask again."
+msgstr "אותו הדף מבקש הרשאה לקרוא ולשלוח מתיבות הדואר המשותפות שיש אליהן גישה ולקרוא את לוחות השנה המשותפים, כדי ש־SigmaMail לא יצטרך לשאול שוב."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20775,8 +20724,8 @@ msgstr "הסדרה דורשת תאריך סיום"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The server answered some requests with errors. MailCraft asks again later."
-msgstr "השרת השיב לחלק מהבקשות בשגיאות. MailCraft ישאל שוב מאוחר יותר."
+msgid "The server answered some requests with errors. SigmaMail asks again later."
+msgstr "השרת השיב לחלק מהבקשות בשגיאות. SigmaMail ישאל שוב מאוחר יותר."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20793,8 +20742,8 @@ msgstr "השרת השיב, אך לא כשרת Exchange. יש לבדוק את כ�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The server couldn't be reached. MailCraft tries again later."
-msgstr "לא ניתן היה להגיע אל השרת. MailCraft ינסה שוב מאוחר יותר."
+msgid "The server couldn't be reached. SigmaMail tries again later."
+msgstr "לא ניתן היה להגיע אל השרת. SigmaMail ינסה שוב מאוחר יותר."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -20937,8 +20886,8 @@ msgstr "השרת לא שלח פנקס כתובות"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server sent the setup somewhere that isn't encrypted, which MailCraft never follows. Type the server's address in Server settings."
-msgstr "השרת הפנה את ההגדרה ליעד שאינו מוצפן, שאליו MailCraft לעולם אינו עובר. יש להקליד את כתובת השרת בהגדרות שרת."
+msgid "The server sent the setup somewhere that isn't encrypted, which SigmaMail never follows. Type the server's address in Server settings."
+msgstr "השרת הפנה את ההגדרה ליעד שאינו מוצפן, שאליו SigmaMail לעולם אינו עובר. יש להקליד את כתובת השרת בהגדרות שרת."
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -20961,8 +20910,8 @@ msgstr "השרת דחה את הכניסה עבור {name}: יש להיכנס ש�
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
-msgid "The server wants a way of signing in that MailCraft can't do yet."
-msgstr "השרת דורש שיטת התחברות ש-MailCraft עדיין לא יודע לבצע."
+msgid "The server wants a way of signing in that SigmaMail can't do yet."
+msgstr "השרת דורש שיטת התחברות ש-SigmaMail עדיין לא יודע לבצע."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -21009,14 +20958,14 @@ msgstr "תעודת האבטחה של השרת השתנתה"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate has expired, so MailCraft won't connect to it. Ask your administrator to renew it."
-msgstr "פג תוקפה של תעודת האבטחה של השרת, ולכן MailCraft לא יתחבר אליו. יש לבקש ממנהל המערכת לחדש אותה."
+msgid "The server's certificate has expired, so SigmaMail won't connect to it. Ask your administrator to renew it."
+msgstr "פג תוקפה של תעודת האבטחה של השרת, ולכן SigmaMail לא יתחבר אליו. יש לבקש ממנהל המערכת לחדש אותה."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate is for another server's name, so MailCraft won't connect to it. Check the address in Server settings."
-msgstr "תעודת האבטחה של השרת מיועדת לשם של שרת אחר, ולכן MailCraft לא יתחבר אליו. יש לבדוק את הכתובת בהגדרות שרת."
+msgid "The server's certificate is for another server's name, so SigmaMail won't connect to it. Check the address in Server settings."
+msgstr "תעודת האבטחה של השרת מיועדת לשם של שרת אחר, ולכן SigmaMail לא יתחבר אליו. יש לבדוק את הכתובת בהגדרות שרת."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -21027,8 +20976,8 @@ msgstr "האישור של השרת אינו מהימן, ולכן לא נשלח �
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate isn't valid yet, so MailCraft won't connect to it. Check this computer's date and time, or ask your administrator."
-msgstr "תעודת האבטחה של השרת עדיין אינה בתוקף, ולכן MailCraft לא יתחבר אליו. יש לבדוק את התאריך והשעה במחשב זה, או לפנות למנהל המערכת."
+msgid "The server's certificate isn't valid yet, so SigmaMail won't connect to it. Check this computer's date and time, or ask your administrator."
+msgstr "תעודת האבטחה של השרת עדיין אינה בתוקף, ולכן SigmaMail לא יתחבר אליו. יש לבדוק את התאריך והשעה במחשב זה, או לפנות למנהל המערכת."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21309,8 +21258,8 @@ msgstr "ההתחלה והסיום דורשים שעה"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "The switch of {account} to Microsoft Graph waits until MailCraft can reach the server."
-msgstr "המעבר של {account} אל Microsoft Graph ממתין עד ש־MailCraft יוכל להגיע לשרת."
+msgid "The switch of {account} to Microsoft Graph waits until SigmaMail can reach the server."
+msgstr "המעבר של {account} אל Microsoft Graph ממתין עד ש־SigmaMail יוכל להגיע לשרת."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -21345,8 +21294,8 @@ msgstr "לא ניתן היה לקרוא את המשימות."
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
-msgid "The test appointment (\"MailCraft connection check\", a year from today) could not be deleted: please delete it in the calendar. Nothing else was read or changed."
-msgstr "לא ניתן היה למחוק את פעילות הבדיקה (\"MailCraft connection check\", שנה מהיום): יש למחוק אותה בלוח השנה. דבר אחר לא נקרא ולא שונה."
+msgid "The test appointment (\"SigmaMail connection check\", a year from today) could not be deleted: please delete it in the calendar. Nothing else was read or changed."
+msgstr "לא ניתן היה למחוק את פעילות הבדיקה (\"SigmaMail connection check\", שנה מהיום): יש למחוק אותה בלוח השנה. דבר אחר לא נקרא ולא שונה."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -21497,8 +21446,8 @@ msgstr[1] "היו גם {n} קבצים שלא הוצפנו. הם לא מוצגי�
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "There's more in this Digital signature than MailCraft checks for one message."
-msgstr "בחתימה דיגיטלית זו יש יותר תוכן מכפי ש־MailCraft בודק עבור הודעה אחת."
+msgid "There's more in this Digital signature than SigmaMail checks for one message."
+msgstr "בחתימה דיגיטלית זו יש יותר תוכן מכפי ש־SigmaMail בודק עבור הודעה אחת."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -21640,9 +21589,8 @@ msgstr "חשבון זה אינו משתמש בכניסה באמצעות Google."
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
-#, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
-msgstr "חשבון זה אינו שולח דואר מתוך MailCraft, ולכן אינו יכול לבטל מנוי בדוא״ל."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -21665,14 +21613,13 @@ msgstr "לחשבון זה אין כניסה באמצעות Microsoft"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME."
-msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. שנה את החיבור שלו או תקן את הכניסה שלו שם. הסרתו מ-MailCraft משאירה אותו ב-GNOME."
+msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from SigmaMail leaves it in GNOME."
+msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. שנה את החיבור שלו או תקן את הכניסה שלו שם. הסרתו מ-SigmaMail משאירה אותו ב-GNOME."
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
-#, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Use a GOA-capable MailCraft desktop on Linux."
-msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. השתמש בשולחן העבודה MailCraft המתאים ל-GOA ב-Linux."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21713,8 +21660,8 @@ msgstr "חשבון זה רשאי רק לקרוא את לוח השנה \"{name}\"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "This account needs separate setup in this version of MailCraft."
-msgstr "חשבון זה זקוק להגדרה נפרדת בגרסה זו של MailCraft."
+msgid "This account needs separate setup in this version of SigmaMail."
+msgstr "חשבון זה זקוק להגדרה נפרדת בגרסה זו של SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21725,8 +21672,8 @@ msgstr "חשבון זה אינו משתמש עוד בסיסמה לאפליקצי
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "This account was added by a newer version of MailCraft. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
-msgstr "חשבון זה נוסף על ידי גרסה חדשה יותר של MailCraft. גרסה זו שומרת אותו כפי שהוא ואינה שולחת או מקבלת באמצעותו: יש להשתמש בגרסה החדשה יותר לשם כך, וכדי לשנות את הגדרותיו."
+msgid "This account was added by a newer version of SigmaMail. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
+msgstr "חשבון זה נוסף על ידי גרסה חדשה יותר של SigmaMail. גרסה זו שומרת אותו כפי שהוא ואינה שולחת או מקבלת באמצעותו: יש להשתמש בגרסה החדשה יותר לשם כך, וכדי לשנות את הגדרותיו."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21742,9 +21689,8 @@ msgstr "חשבון זה הוסר בזמן שהכניסה באמצעות Google �
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
-#, fuzzy
 msgid "This account's Favorites come from Outlook and are changed there (File › Options can show the ones kept in MailCraft instead)"
-msgstr "המועדפים של חשבון זה מגיעים מ־Outlook ומשתנים שם (תחת קובץ › אפשרויות ניתן להציג במקום זאת את אלה השמורים ב־MailCraft)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -21910,9 +21856,8 @@ msgstr "קטגוריה זו נמצאת על יותר אירועים בלוחות
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This certificate's key is of a kind MailCraft doesn't use: only ECDSA on P-256 or P-384 is imported here."
-msgstr "המפתח של תעודה דיגיטלית זו הוא מסוג ש־MailCraft אינו משתמש בו: ניתן לייבא לכאן רק ECDSA על P-256 או P-384."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -21959,14 +21904,14 @@ msgstr "תיקיית אנשי קשר זו ניתנת לקריאה בלבד, ול
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "This copy of MailCraft doesn't update itself."
-msgstr "עותק זה של MailCraft אינו מעדכן את עצמו."
+msgid "This copy of SigmaMail doesn't update itself."
+msgstr "עותק זה של SigmaMail אינו מעדכן את עצמו."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
-msgstr "עותק זה של MailCraft פועל בארגז חול של Flatpak, ושם אינו יכול לוודא שקובץ מסוג זה ייפתח בתוכנה הנכונה. יש לשמור אותו באמצעות ״שמירה בשם״ ולפתוח אותו ידנית."
+msgid "This copy of SigmaMail runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
+msgstr "עותק זה של SigmaMail פועל בארגז חול של Flatpak, ושם אינו יכול לוודא שקובץ מסוג זה ייפתח בתוכנה הנכונה. יש לשמור אותו באמצעות ״שמירה בשם״ ולפתוח אותו ידנית."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22134,15 +22079,13 @@ msgstr "מדובר במופע בתאריך {day} בלבד."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This is an RSA certificate, which MailCraft doesn't use by itself on this system: put it on a smartcard or token (PKCS#11), where MailCraft finds it."
-msgstr "זוהי תעודת RSA ש־MailCraft אינו משתמש בה בעצמו במערכת זו: יש להעביר אותה לכרטיס חכם או לטוקן (PKCS#11), שם MailCraft מוצא אותה."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
-msgstr "זהו מפתח RSA ש־MailCraft אינו משתמש בו בעצמו: יש לשמור אותו ב־GnuPG, שבאמצעות הסוכן שלו MailCraft חותם, ולא להוסיף אותו לכאן."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22200,15 +22143,13 @@ msgstr "מפתח זה אינו יכול ליצור חתימות דיגיטליו
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This key has no passphrase, so MailCraft doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
-msgstr "למפתח זה אין ביטוי סיסמה, ולכן MailCraft אינו שומר אותו. יש להוסיף ביטוי סיסמה ב־GnuPG (gpg --edit-key <key>, ולאחר מכן passwd) ולייבא אותו שוב."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This key signs with an algorithm MailCraft doesn't use: only Ed25519 and ECDSA keys are imported here."
-msgstr "מפתח זה חותם באמצעות אלגוריתם ש־MailCraft אינו משתמש בו: כאן מיובאים רק מפתחות Ed25519 ו־ECDSA."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/sync.rs
@@ -22393,10 +22334,10 @@ msgstr "להודעה זו יש אזהרה לגבי השולח שלה: יש לה�
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
-msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
-msgid_plural "This message has more recipients than MailCraft checks: only the first {n} were looked at."
-msgstr[0] "להודעה זו יש יותר נמענים ממה ש־MailCraft בודק: רק הנמען הראשון נבדק."
-msgstr[1] "להודעה זו יש יותר נמענים ממה ש־MailCraft בודק: רק {n} הנמענים הראשונים נבדקו."
+msgid "This message has more recipients than SigmaMail checks: only the first one was looked at."
+msgid_plural "This message has more recipients than SigmaMail checks: only the first {n} were looked at."
+msgstr[0] "להודעה זו יש יותר נמענים ממה ש־SigmaMail בודק: רק הנמען הראשון נבדק."
+msgstr[1] "להודעה זו יש יותר נמענים ממה ש־SigmaMail בודק: רק {n} הנמענים הראשונים נבדקו."
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -22431,8 +22372,8 @@ msgstr "מועד שליחתה של הודעה זו הגיע, והיא תישלח
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "This message is encrypted in a way MailCraft can't open yet."
-msgstr "הודעה זו מוצפנת באופן ש-MailCraft עדיין לא יכול לפתוח."
+msgid "This message is encrypted in a way SigmaMail can't open yet."
+msgstr "הודעה זו מוצפנת באופן ש-SigmaMail עדיין לא יכול לפתוח."
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -22461,8 +22402,8 @@ msgstr "הודעה זו עדיין אינה נמצאת במחשב זה. היא �
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
-msgid "This message lays itself out in more ways than MailCraft could check, so a link in one of them may go somewhere other than its text says."
-msgstr "בהודעה זו יש תצוגות נוספות שלא ניתן היה לבדוק ב־MailCraft. קישור באחת מהן עלול להוביל לכתובת אחרת מזו שמוצגת בטקסט."
+msgid "This message lays itself out in more ways than SigmaMail could check, so a link in one of them may go somewhere other than its text says."
+msgstr "בהודעה זו יש תצוגות נוספות שלא ניתן היה לבדוק ב־SigmaMail. קישור באחת מהן עלול להוביל לכתובת אחרת מזו שמוצגת בטקסט."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -22597,8 +22538,8 @@ msgstr "תמונה זו הורדה, אך אי אפשר להציג אותה."
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
-msgstr "פעולה זו מסירה את כל הנתונים ש־MailCraft שומר במחשב זה: הודעות הדוא״ל, הקבצים המצורפים, אנשי הקשר, לוחות השנה וההגדרות של כל החשבונות, פרטי ההתחברות השמורים במאגר של המערכת, תמונות שהורדו, קבצים מצורפים שנפתחו וקובצי יומן."
+msgid "This removes everything SigmaMail keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
+msgstr "פעולה זו מסירה את כל הנתונים ש־SigmaMail שומר במחשב זה: הודעות הדוא״ל, הקבצים המצורפים, אנשי הקשר, לוחות השנה וההגדרות של כל החשבונות, פרטי ההתחברות השמורים במאגר של המערכת, תמונות שהורדו, קבצים מצורפים שנפתחו וקובצי יומן."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -22609,8 +22550,8 @@ msgstr "דוח זה ארוך מדי לשליחה: יש לקצר את הטקסט,
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
-msgstr "אי אפשר לשמור כלל זה בשרת: {why}. הוא פועל במחשב זה בזמן ש־MailCraft פתוח."
+msgid "This rule can't be kept on the server: {why}. It runs on this computer, while SigmaMail is open."
+msgstr "אי אפשר לשמור כלל זה בשרת: {why}. הוא פועל במחשב זה בזמן ש־SigmaMail פתוח."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -22638,15 +22579,14 @@ msgstr "בחתימה זו יש תמונה או פריסה משלה. יש לשנ�
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft keeps some room for the phone to go on working. Sync anyway?"
-msgstr "סנכרון זה דורש כ־{needed}. בטלפון זה פנויים {free}, ו־MailCraft משאיר מקום פנוי כדי שהטלפון יוכל להמשיך לפעול. לסנכרן בכל זאת?"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
-msgstr "במערכת זו אין מיקום המוכר ל־MailCraft עבור תעודות S/MIME עם מפתח פרטי."
+msgid "This system has no place SigmaMail knows for S/MIME certificates with a private key."
+msgstr "במערכת זו אין מיקום המוכר ל־SigmaMail עבור תעודות S/MIME עם מפתח פרטי."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
@@ -22657,8 +22597,8 @@ msgstr "לא ניתן היה לקרוא משימה זו."
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
-msgid "This version of MailCraft can't search an address list"
-msgstr "גרסה זו של MailCraft אינה יכולה לחפש ברשימת כתובות"
+msgid "This version of SigmaMail can't search an address list"
+msgstr "גרסה זו של SigmaMail אינה יכולה לחפש ברשימת כתובות"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -22822,11 +22762,11 @@ msgstr "כדי להוסיף כתובת Google נוספת, חזור אחורה ו
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, your automatic replies aren't changed."
 msgstr ""
-"כדי לשמור על סנכרון התשובות האוטומטיות של {address} עם Outlook, נדרשת ל־MailCraft הרשאה לשנות את הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
+"כדי לשמור על סנכרון התשובות האוטומטיות של {address} עם Outlook, נדרשת ל־SigmaMail הרשאה לשנות את הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
 "\n"
 "עד למתן האישור, התשובות האוטומטיות אינן משתנות."
 
@@ -22834,11 +22774,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
 msgstr ""
-"כדי לשמור על סנכרון הכללים, התשובות האוטומטיות והקטגוריות של {address} עם Outlook, נדרשת ל־MailCraft הרשאה לשנות את הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
+"כדי לשמור על סנכרון הכללים, התשובות האוטומטיות והקטגוריות של {address} עם Outlook, נדרשת ל־SigmaMail הרשאה לשנות את הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
 "\n"
 "עד למתן האישור, הכללים נשארים במחשב זה ודבר מהם אינו נשלח ל־Microsoft, התשובות האוטומטיות אינן משתנות, ואי אפשר לשנות כאן את הקטגוריות של תיבת דואר זו."
 
@@ -22846,11 +22786,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks and automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks and automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks stay on this computer and nothing of them is sent to Microsoft, and your automatic replies aren't changed."
 msgstr ""
-"כדי לשמור על סנכרון המשימות והתשובות האוטומטיות של {address} עם Outlook, נדרשת ל־MailCraft הרשאה לשנות את רשימות ה־To Do ואת הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
+"כדי לשמור על סנכרון המשימות והתשובות האוטומטיות של {address} עם Outlook, נדרשת ל־SigmaMail הרשאה לשנות את רשימות ה־To Do ואת הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
 "\n"
 "עד למתן האישור, המשימות נשארות במחשב זה ודבר מהן אינו נשלח ל־Microsoft, והתשובות האוטומטיות אינן משתנות."
 
@@ -22858,11 +22798,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks of {address} in step with Microsoft To Do, MailCraft needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks of {address} in step with Microsoft To Do, SigmaMail needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks stay on this computer and nothing of them is sent to Microsoft."
 msgstr ""
-"כדי לשמור על סנכרון המשימות של {address} עם Microsoft To Do, נדרשת ל־MailCraft הרשאה לקרוא ולשנות את רשימות ה־To Do והמשימות. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
+"כדי לשמור על סנכרון המשימות של {address} עם Microsoft To Do, נדרשת ל־SigmaMail הרשאה לקרוא ולשנות את רשימות ה־To Do והמשימות. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
 "\n"
 "עד למתן האישור, המשימות נשארות במחשב זה ודבר מהן אינו נשלח ל־Microsoft."
 
@@ -22870,11 +22810,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks and rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
 msgstr ""
-"כדי לשמור על סנכרון המשימות, הכללים, התשובות האוטומטיות והקטגוריות של {address} עם Outlook, נדרשת ל־MailCraft הרשאה לשנות את רשימות ה־To Do ואת הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
+"כדי לשמור על סנכרון המשימות, הכללים, התשובות האוטומטיות והקטגוריות של {address} עם Outlook, נדרשת ל־SigmaMail הרשאה לשנות את רשימות ה־To Do ואת הגדרות תיבת הדואר. הדף של Microsoft ייפתח בדפדפן לבקשת האישור, פעם אחת.\n"
 "\n"
 "עד למתן האישור, המשימות והכללים נשארים במחשב זה ודבר מהם אינו נשלח ל־Microsoft, התשובות האוטומטיות אינן משתנות, ואי אפשר לשנות כאן את הקטגוריות של תיבת דואר זו."
 
@@ -22887,18 +22827,18 @@ msgstr "אליי"
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "To open an attachment, MailCraft first asks the desktop what kind of file it is, and neither gio (from GLib) nor kmimetypefinder (from KDE) is installed. Install one of them, or save the attachment with Save As."
-msgstr "כדי לפתוח קובץ מצורף, MailCraft שואל קודם את שולחן העבודה מאיזה סוג הקובץ, ולא gio (מ־GLib) ולא kmimetypefinder (מ־KDE) מותקנים. יש להתקין אחד מהם, או לשמור את הקובץ המצורף באמצעות ״שמירה בשם״."
+msgid "To open an attachment, SigmaMail first asks the desktop what kind of file it is, and neither gio (from GLib) nor kmimetypefinder (from KDE) is installed. Install one of them, or save the attachment with Save As."
+msgstr "כדי לפתוח קובץ מצורף, SigmaMail שואל קודם את שולחן העבודה מאיזה סוג הקובץ, ולא gio (מ־GLib) ולא kmimetypefinder (מ־KDE) מותקנים. יש להתקין אחד מהם, או לשמור את הקובץ המצורף באמצעות ״שמירה בשם״."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n"
+"To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, SigmaMail needs your permission. Microsoft's page opens in your browser to ask you, once, for everything SigmaMail uses that you haven't allowed yet.\n"
 "\n"
 "Until you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
 msgstr ""
-"כדי לקרוא ולשלוח מתיבות הדואר המשותפות הנפתחות באמצעות {address}, וכדי להציג את לוחות השנה המשותפים, נדרשת ל־MailCraft הרשאה. הדף של Microsoft ייפתח בדפדפן כדי לבקש פעם אחת אישור לכל מה ש־MailCraft משתמש בו ועדיין לא אושר.\n"
+"כדי לקרוא ולשלוח מתיבות הדואר המשותפות הנפתחות באמצעות {address}, וכדי להציג את לוחות השנה המשותפים, נדרשת ל־SigmaMail הרשאה. הדף של Microsoft ייפתח בדפדפן כדי לבקש פעם אחת אישור לכל מה ש־SigmaMail משתמש בו ועדיין לא אושר.\n"
 "\n"
 "עד למתן האישור, דבר מתיבות דואר ומלוחות שנה אלה אינו נקרא, הודעות ותשובות לפגישות מתיבת דואר משותפת ממתינות במחשב זה, ודבר אינו נשלח מהכתובת הראשית במקומן."
 
@@ -23145,14 +23085,14 @@ msgstr "יש להקליד מה ברצונך לעשות"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Type your address. MailCraft finds your mail servers and how you sign in."
-msgstr "יש להקליד את כתובת הדוא״ל. MailCraft יאתר את שרתי הדואר ואת אופן ההתחברות."
+msgid "Type your address. SigmaMail finds your mail servers and how you sign in."
+msgstr "יש להקליד את כתובת הדוא״ל. SigmaMail יאתר את שרתי הדואר ואת אופן ההתחברות."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
-msgstr "יש להקליד את כתובת הדוא״ל ו־MailCraft ימצא את השאר: Microsoft 365, Outlook.com, Google וספקים אחרים, או תיבת דואר במכשיר זה בלבד"
+msgid "Type your e-mail address and SigmaMail finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
+msgstr "יש להקליד את כתובת הדוא״ל ו־SigmaMail ימצא את השאר: Microsoft 365, Outlook.com, Google וספקים אחרים, או תיבת דואר במכשיר זה בלבד"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23493,8 +23433,8 @@ msgstr "שימוש בהגדרת המערכת"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "״שימוש בהגדרת המערכת״ פועל לפי ״אפקטי הנפשה״ בהגדרות של Windows. במקום שבו MailCraft עדיין אינו יכול לקרוא את הגדרת המערכת, ההנפשות פועלות עד לבחירה ב״לעולם לא להשמיע״."
+msgid "Use system setting follows Animation effects in Windows' settings. Where SigmaMail can't read the system's setting yet, animations play until you choose Never play."
+msgstr "״שימוש בהגדרת המערכת״ פועל לפי ״אפקטי הנפשה״ בהגדרות של Windows. במקום שבו SigmaMail עדיין אינו יכול לקרוא את הגדרת המערכת, ההנפשות פועלות עד לבחירה ב״לעולם לא להשמיע״."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -23655,8 +23595,8 @@ msgstr "ממתין"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Waiting for MailCraft's Google registration"
-msgstr "ממתין לרישום של MailCraft ב־Google"
+msgid "Waiting for SigmaMail's Google registration"
+msgstr "ממתין לרישום של SigmaMail ב־Google"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -23726,9 +23666,8 @@ msgstr "יום תחילת השבוע"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "What MailCraft sends, and to whom"
-msgstr "מה MailCraft שולח, ולמי"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23787,8 +23726,8 @@ msgstr "ממה הוא מורכב"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "What it opens to is larger than MailCraft keeps open at once."
-msgstr "מה שהיא נפתחת אליו גדול ממה ש-MailCraft שומר פתוח בבת אחת."
+msgid "What it opens to is larger than SigmaMail keeps open at once."
+msgstr "מה שהיא נפתחת אליו גדול ממה ש-SigmaMail שומר פתוח בבת אחת."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -23805,8 +23744,8 @@ msgstr "המארגן הוא שקובע מה מתבקש מהמוזמנים."
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "What to Do When Your Organisation Has to Approve MailCraft"
-msgstr "מה לעשות כשהארגון צריך לאשר את MailCraft"
+msgid "What to Do When Your Organisation Has to Approve SigmaMail"
+msgstr "מה לעשות כשהארגון צריך לאשר את SigmaMail"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/engine/src/sync_driver/favorites.rs crates/ui-egui/src/account_setup/help.rs
@@ -23911,8 +23850,8 @@ msgstr "מתי"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "When MailCraft starts, show"
-msgstr "בעת הפעלת MailCraft, הצגת"
+msgid "When SigmaMail starts, show"
+msgstr "בעת הפעלת SigmaMail, הצגת"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -23953,8 +23892,8 @@ msgstr "היכן נשמרים לוחות השנה ואנשי הקשר של {acco
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Where the card says the key is: MailCraft doesn't fetch it."
-msgstr "במקום שבו הכרטיס מציין שהמפתח נמצא: MailCraft אינו מאחזר אותו."
+msgid "Where the card says the key is: SigmaMail doesn't fetch it."
+msgstr "במקום שבו הכרטיס מציין שהמפתח נמצא: SigmaMail אינו מאחזר אותו."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23977,8 +23916,8 @@ msgstr "המארגן הוא שקובע אם היא תתקיים באופן מק�
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
-msgstr "המפתחות שבהם GnuPG נותן אמון מלא, נקראו לאחרונה: {when}. הרשימה תיקרא שוב כש־MailCraft יחזור לחזית, ובלחיצה על ״רענון״."
+msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when SigmaMail comes back to the front, and by Refresh."
+msgstr "המפתחות שבהם GnuPG נותן אמון מלא, נקראו לאחרונה: {when}. הרשימה תיקרא שוב כש־SigmaMail יחזור לחזית, ובלחיצה על ״רענון״."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24019,20 +23958,20 @@ msgstr "מאגר התעודות של Windows"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
-msgstr "מערכת Windows שומרת את התעודה ואת המפתח הפרטי שלה במאגר התעודות, ומבקשת אישור לפני ש־MailCraft משתמש בה."
+msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before SigmaMail uses it."
+msgstr "מערכת Windows שומרת את התעודה ואת המפתח הפרטי שלה במאגר התעודות, ומבקשת אישור לפני ש־SigmaMail משתמש בה."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "כשהאפשרות כבויה, שום דבר מתמונות מהאינטרנט לא נכתב לדיסק של מחשב זה. הן נשמרות בזיכרון בלבד כל עוד MailCraft פועל, ונזרקות כשהחלון מוסתר או כשמנקים תמונות. לאחר מכן תמונה יורדת שוב כשצריך אותה בפעם הבאה, ולכן השרת שלה עשוי לראות יותר פתיחות. תמונות שכבר נשמרו נשארות עד שתנקו אותן."
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while SigmaMail runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "כשהאפשרות כבויה, שום דבר מתמונות מהאינטרנט לא נכתב לדיסק של מחשב זה. הן נשמרות בזיכרון בלבד כל עוד SigmaMail פועל, ונזרקות כשהחלון מוסתר או כשמנקים תמונות. לאחר מכן תמונה יורדת שוב כשצריך אותה בפעם הבאה, ולכן השרת שלה עשוי לראות יותר פתיחות. תמונות שכבר נשמרו נשארות עד שתנקו אותן."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "בלי אפשרות זו, לוח השנה משתמש בשעות העבודה של תיבת הדואר ב־Microsoft 365, ברגע ש־MailCraft מורשה לקרוא אותן. עד אז נעשה שימוש בשעות שלמעלה."
+msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once SigmaMail may read them. The ones above are used until then."
+msgstr "בלי אפשרות זו, לוח השנה משתמש בשעות העבודה של תיבת הדואר ב־Microsoft 365, ברגע ש־SigmaMail מורשה לקרוא אותן. עד אז נעשה שימוש בשעות שלמעלה."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24325,8 +24264,8 @@ msgstr "סימנת מפתח זה כמאומת."
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "You may be asked to sign in with Microsoft again, to let MailCraft read and change your mail there."
-msgstr "ייתכן שתידרש התחברות מחדש באמצעות Microsoft, כדי לאפשר ל־MailCraft לקרוא ולשנות את הדואר שם."
+msgid "You may be asked to sign in with Microsoft again, to let SigmaMail read and change your mail there."
+msgstr "ייתכן שתידרש התחברות מחדש באמצעות Microsoft, כדי לאפשר ל־SigmaMail לקרוא ולשנות את הדואר שם."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24421,8 +24360,8 @@ msgstr "לא ניתן היה לשאול את ה־DNS של הדומיין. יש �
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Your domain's DNS names no server for automatic setup. MailCraft still tries the usual places for your address."
-msgstr "ה־DNS של הדומיין אינו מציין שרת להגדרה אוטומטית. MailCraft עדיין מנסה את המיקומים הרגילים עבור הכתובת."
+msgid "Your domain's DNS names no server for automatic setup. SigmaMail still tries the usual places for your address."
+msgstr "ה־DNS של הדומיין אינו מציין שרת להגדרה אוטומטית. SigmaMail עדיין מנסה את המיקומים הרגילים עבור הכתובת."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -24433,8 +24372,8 @@ msgstr "ה־DNS של הדומיין מפנה את שם ה־autodiscover אל {ho
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Your keychain keeps the certificate and its private key, and macOS asks you before MailCraft uses it."
-msgstr "צרור המפתחות שומר את התעודה ואת המפתח הפרטי שלה, ו־macOS מבקשת אישור לפני ש־MailCraft משתמש בה."
+msgid "Your keychain keeps the certificate and its private key, and macOS asks you before SigmaMail uses it."
+msgstr "צרור המפתחות שומר את התעודה ואת המפתח הפרטי שלה, ו־macOS מבקשת אישור לפני ש־SigmaMail משתמש בה."
 
 #. what a command says
 #: crates/mobile/src/sync.rs
@@ -24463,8 +24402,8 @@ msgstr "שרת הדוא״ל בדק את מקור ההודעה, אך הבדיקה
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
-msgid "Your mail server didn't confirm that this message came from {sender}, so MailCraft won't remember them: a sender's address can be faked."
-msgstr "שרת הדואר לא אימת שהודעה זו הגיעה מאת {sender}, ולכן MailCraft לא יזכור את השולח: אפשר לזייף כתובת שולח."
+msgid "Your mail server didn't confirm that this message came from {sender}, so SigmaMail won't remember them: a sender's address can be faked."
+msgstr "שרת הדואר לא אימת שהודעה זו הגיעה מאת {sender}, ולכן SigmaMail לא יזכור את השולח: אפשר לזייף כתובת שולח."
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -24517,56 +24456,55 @@ msgstr "הארגון אינו מאפשר Exchange Web Services עבור חשבו
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft change your automatic replies. Ask your administrator."
-msgstr "הארגון אינו מאפשר ל־MailCraft לשנות את התשובות האוטומטיות. יש לפנות למנהל המערכת."
+msgid "Your organisation doesn't let SigmaMail change your automatic replies. Ask your administrator."
+msgstr "הארגון אינו מאפשר ל־SigmaMail לשנות את התשובות האוטומטיות. יש לפנות למנהל המערכת."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft keep this mailbox in step with Outlook"
-msgstr "הארגון אינו מאפשר ל־MailCraft לסנכרן תיבת דואר זו עם Outlook"
+msgid "Your organisation doesn't let SigmaMail keep this mailbox in step with Outlook"
+msgstr "הארגון אינו מאפשר ל־SigmaMail לסנכרן תיבת דואר זו עם Outlook"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_permission.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft read shared mailboxes and the calendars shared with you"
-msgstr "הארגון אינו מאפשר ל־MailCraft לקרוא תיבות דואר משותפות ואת לוחות השנה המשותפים"
+msgid "Your organisation doesn't let SigmaMail read shared mailboxes and the calendars shared with you"
+msgstr "הארגון אינו מאפשר ל־SigmaMail לקרוא תיבות דואר משותפות ואת לוחות השנה המשותפים"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
-msgid "Your organisation has approved MailCraft"
-msgstr "הארגון אישר את MailCraft"
+msgid "Your organisation has approved SigmaMail"
+msgstr "הארגון אישר את SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation has approved MailCraft. Now sign in with your own account."
-msgstr "הארגון אישר את MailCraft. כעת יש להתחבר עם החשבון האישי."
+msgid "Your organisation has approved SigmaMail. Now sign in with your own account."
+msgstr "הארגון אישר את SigmaMail. כעת יש להתחבר עם החשבון האישי."
 
 #. what a command says
 #: crates/mobile/src/sync_api.rs
-#, fuzzy
 msgid "Your organisation has to approve MailCraft before you can sign in. Ask an administrator."
-msgstr "הארגון צריך לאשר את MailCraft לפני ההתחברות. יש לפנות למנהל מערכת."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation has to approve MailCraft first"
-msgstr "הארגון צריך לאשר תחילה את MailCraft"
+msgid "Your organisation has to approve SigmaMail first"
+msgstr "הארגון צריך לאשר תחילה את SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Your organisation keeps this permission for its administrators to give. Once one of them has approved it, choose it again here. Until then the Favorites kept in MailCraft are shown."
-msgstr "הארגון שומר הרשאה זו לאישור על ידי מנהלי המערכת שלו. ברגע שאחד מהם יאשר אותה, יש לבחור בה שוב כאן. עד אז מוצגים המועדפים השמורים ב־MailCraft."
+msgid "Your organisation keeps this permission for its administrators to give. Once one of them has approved it, choose it again here. Until then the Favorites kept in SigmaMail are shown."
+msgstr "הארגון שומר הרשאה זו לאישור על ידי מנהלי המערכת שלו. ברגע שאחד מהם יאשר אותה, יש לבחור בה שוב כאן. עד אז מוצגים המועדפים השמורים ב־SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation lets only an administrator approve a new program, and none has approved MailCraft yet. Nothing is wrong with your account or your password."
-msgstr "הארגון מתיר רק למנהל מערכת לאשר תוכנית חדשה, ואף מנהל עדיין לא אישר את MailCraft. אין שום בעיה בחשבון או בסיסמה."
+msgid "Your organisation lets only an administrator approve a new program, and none has approved SigmaMail yet. Nothing is wrong with your account or your password."
+msgstr "הארגון מתיר רק למנהל מערכת לאשר תוכנית חדשה, ואף מנהל עדיין לא אישר את SigmaMail. אין שום בעיה בחשבון או בסיסמה."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24582,9 +24520,8 @@ msgstr "הארגון מחייב אישור ממנהל מערכת תחילה. י�
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Your organisation needs to approve MailCraft"
-msgstr "הארגון צריך לאשר את MailCraft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24595,14 +24532,14 @@ msgstr "הארגון מתיר אז רק למנהל מערכת לאשר תוכנ�
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
-msgstr "מנהל המערכת של הארגון צריך לאשר פעם אחת ש־MailCraft יסנכרן תיבת דואר זו עם Outlook: קובץ › מידע"
+msgid "Your organisation's administrator has to approve SigmaMail keeping this mailbox in step with Outlook once: File › Info"
+msgstr "מנהל המערכת של הארגון צריך לאשר פעם אחת ש־SigmaMail יסנכרן תיבת דואר זו עם Outlook: קובץ › מידע"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
-msgstr "מנהל המערכת של הארגון צריך לאשר פעם אחת ש־MailCraft יקרא תיבות דואר משותפות ולוחות שנה: קובץ › מידע"
+msgid "Your organisation's administrator has to approve SigmaMail reading shared mailboxes and calendars once: File › Info"
+msgstr "מנהל המערכת של הארגון צריך לאשר פעם אחת ש־SigmaMail יקרא תיבות דואר משותפות ולוחות שנה: קובץ › מידע"
 
 #. interface
 #: crates/ui-egui/src
@@ -24612,21 +24549,19 @@ msgstr "מנהל המערכת של הארגון צריך לאשר זאת פעם 
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "Your organisation's rules (Conditional Access) don't allow MailCraft to sign you in on this phone. This is your organisation's policy, not a fault in MailCraft or in your phone. Ask the people who run your organisation's mail whether sign-in from this kind of app can be allowed."
-msgstr "כללי הארגון (Conditional Access) אינם מאפשרים ל־MailCraft להתחבר בטלפון זה. זו מדיניות הארגון, ולא תקלה ב־MailCraft או בטלפון. יש לברר מול האחראים על הדואר בארגון אם אפשר לאשר כניסה מאפליקציה מסוג זה."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
-msgstr "כללי הארגון אינם מאפשרים זאת עבור חשבון זה. זו מדיניות הארגון, ולא תקלה ב־MailCraft."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
-msgstr "התעודות והמפתחות המקומיים משמשים את תוכנית שולחן העבודה של MailCraft: כאן נבדקות חתימות דיגיטליות, ודבר אינו נחתם או מפוענח."
+msgid "Your own certificates and keys are used by SigmaMail's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
+msgstr "התעודות והמפתחות המקומיים משמשים את תוכנית שולחן העבודה של SigmaMail: כאן נבדקות חתימות דיגיטליות, ודבר אינו נחתם או מפוענח."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -24654,9 +24589,8 @@ msgstr "ת׳ בראש הרשימה"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
-msgstr "חשבונות Zimbra נמצאים בבדיקה: יש להפעיל את MailCraft עם MAILCRAFT_ZIMBRA=1 כדי לנסות אותם"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -24679,8 +24613,8 @@ msgstr "Zimbra {host} · עדיין לא מסונכרן: חלק זה עדיין 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"
-msgstr "Zimbra {host} · לא מסונכרן: חשבונות Zimbra כבויים (יש להפעיל את MailCraft עם MAILCRAFT_ZIMBRA=1 כדי לנסות אותם)"
+msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start SigmaMail with MAILCRAFT_ZIMBRA=1 to try them)"
+msgstr "Zimbra {host} · לא מסונכרן: חשבונות Zimbra כבויים (יש להפעיל את SigmaMail עם MAILCRAFT_ZIMBRA=1 כדי לנסות אותם)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24804,9 +24738,8 @@ msgstr "אי אפשר לשנות את השרת ואת הכתובת של חשבו
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
-#, fuzzy
 msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות רק כפי שהשרת שלו מתיר, ו־MailCraft עדיין אינו מבקש הרשאה לכך"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -25357,9 +25290,8 @@ msgstr "נאסף מהדואר"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
-#, fuzzy
 msgid "comes once Google has reviewed MailCraft"
-msgstr "יהיה זמין לאחר ש־Google תבדוק את MailCraft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25690,14 +25622,14 @@ msgstr "נמצא מחוץ לתיקייה שמנקים; לא שונה"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
-msgstr "שייך לתיבת דואר שנפתחה מחוץ לתיקייה של MailCraft; הוא נשאר ברשותך ולא שונה"
+msgid "is part of a mailbox you opened from outside SigmaMail's own folder: it is yours and was not touched"
+msgstr "שייך לתיבת דואר שנפתחה מחוץ לתיקייה של SigmaMail; הוא נשאר ברשותך ולא שונה"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "isn't a folder MailCraft keeps its data in: left alone"
-msgstr "אינו תיקייה שבה MailCraft שומר נתונים; לא שונה"
+msgid "isn't a folder SigmaMail keeps its data in: left alone"
+msgstr "אינו תיקייה שבה SigmaMail שומר נתונים; לא שונה"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -26773,9 +26705,8 @@ msgstr "תיבות דואר משותפות נפתחות תחת חשבון שמס
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "shared mailboxes require a separate Microsoft sign-in in MailCraft"
-msgstr "תיבות דואר משותפות דורשות כניסה נפרדת של Microsoft ב-MailCraft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26900,8 +26831,8 @@ msgstr "זו אינה הסיסמה של קובץ .pst זה: לא יובא דבר
 #. interface
 #: crates/ui-egui/src
 #, fuzzy
-msgid "that mailbox is open in another MailCraft window; close it there first"
-msgstr "תיבת דואר זו פתוחה בחלון MailCraft אחר; יש לסגור אותה שם תחילה"
+msgid "that mailbox is open in another SigmaMail window; close it there first"
+msgstr "תיבת דואר זו פתוחה בחלון SigmaMail אחר; יש לסגור אותה שם תחילה"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -27218,8 +27149,8 @@ msgstr "ההורדה הופסקה לפני שהסתיימה"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "the draft is kept Encrypted on this computer, and can't be reopened to edit until MailCraft can decrypt"
-msgstr "הטיוטה נשמרת מוצפנת במחשב זה, ולא ניתן לפתוח אותה מחדש לעריכה עד ש-MailCraft יוכל לפענח"
+msgid "the draft is kept Encrypted on this computer, and can't be reopened to edit until SigmaMail can decrypt"
+msgstr "הטיוטה נשמרת מוצפנת במחשב זה, ולא ניתן לפתוח אותה מחדש לעריכה עד ש-SigmaMail יוכל לפענח"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27229,9 +27160,8 @@ msgstr "הטיוטה נשמרת במחשב זה בלבד, כפי שכתבתם א
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
-#, fuzzy
 msgid "the encrypted connection was damaged on the way (this is usually antivirus or firewall software that scans mail connections: turn off its mail or SSL scanning for MailCraft, or ask the mail provider)"
-msgstr "החיבור המוצפן נפגע בדרך (בדרך כלל מדובר בתוכנת אנטי־וירוס או חומת אש הסורקת חיבורי דואר: יש לכבות את סריקת הדואר או ה־SSL שלה עבור MailCraft, או לפנות לספק הדואר)"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
@@ -27697,9 +27627,8 @@ msgstr "השרת קיבל סיסמה שלא נשלחה"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-#, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-msgstr "השרת ו־MailCraft לא מצאו שיטת הצפנה משותפת; לעיתים קרובות השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה, ומנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
@@ -27913,9 +27842,8 @@ msgstr "השרת אינו מציע דרך להתחבר עם אסימון גיש�
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-#, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-msgstr "השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה; מנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -27991,15 +27919,13 @@ msgstr "השרת שלח יותר מדי מידע בתשובה לפקודה אח�
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
-#, fuzzy
 msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailCraft accepts"
-msgstr "השרת שלח {claimed} בתים במקטע אחד, יותר מ־{mb} מ״ב ש־MailCraft מקבל"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
-#, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
-msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־MailCraft מקבל"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -28399,9 +28325,8 @@ msgstr "הכניסה של חשבון זה מנוהלת על ידי חשבונו�
 
 #. name
 #: crates/model/src/sync.rs
-#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr "כתובת זו שייכת לקבוצת Microsoft 365, ו-MailCraft עדיין לא יכול לפתוח תיבת דואר של קבוצה"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28537,9 +28462,8 @@ msgstr "הודעה זו לא הורדה: יש לפתוח אותה בעת חיב�
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
-#, fuzzy
 msgid "this message was Encrypted when it was sent, and can't be sent again from here until MailCraft can decrypt"
-msgstr "ההודעה הזו הייתה מוצפנת כשנשלחה, ולא ניתן לשלוח אותה שוב מכאן עד ש-MailCraft יוכל לפענח"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -28549,9 +28473,8 @@ msgstr "קריאה זו בוצעה תחת ההגדרות הקודמות של ש�
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "this rule has parts the server knows but MailCraft doesn't: it can be switched on or off, moved or deleted only"
-msgstr "לכלל זה יש חלקים שהשרת מכיר ו-MailCraft לא: ניתן רק להפעיל או לכבות אותו, להעביר או למחוק"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -28706,20 +28629,6 @@ msgstr "בזמן חיפוש כל קבוצה מוצגת במלואה"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "MailCraft needs your permission first (File › Info › Ask again)."
-msgstr "MailCraft זקוק תחילה להרשאתך (קובץ › מידע › שאל שוב)."
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgctxt "why automatic replies weren't changed"
-msgid "MailCraft wasn't allowed to change them."
-msgstr "ל־MailCraft לא ניתנה הרשאה לשנות אותן."
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgctxt "why automatic replies weren't changed"
 msgid "Microsoft no longer takes your sign-in."
 msgstr "Microsoft אינה מקבלת עוד את ההתחברות."
 
@@ -28727,8 +28636,22 @@ msgstr "Microsoft אינה מקבלת עוד את ההתחברות."
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "sign in again to let MailCraft read them (File › Info)."
-msgstr "יש להתחבר מחדש כדי לאפשר ל־MailCraft לקרוא אותן (קובץ › מידע)."
+msgid "SigmaMail needs your permission first (File › Info › Ask again)."
+msgstr "SigmaMail זקוק תחילה להרשאתך (קובץ › מידע › שאל שוב)."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgctxt "why automatic replies weren't changed"
+msgid "SigmaMail wasn't allowed to change them."
+msgstr "ל־SigmaMail לא ניתנה הרשאה לשנות אותן."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgctxt "why automatic replies weren't changed"
+msgid "sign in again to let SigmaMail read them (File › Info)."
+msgstr "יש להתחבר מחדש כדי לאפשר ל־SigmaMail לקרוא אותן (קובץ › מידע)."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28741,8 +28664,8 @@ msgstr "העבודה מתבצעת במצב לא מקוון."
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "your organisation doesn't let MailCraft change them."
-msgstr "הארגון אינו מאפשר ל־MailCraft לשנות אותן."
+msgid "your organisation doesn't let SigmaMail change them."
+msgstr "הארגון אינו מאפשר ל־SigmaMail לשנות אותן."
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
@@ -28755,15 +28678,15 @@ msgstr "אף שירות התראות אינו מגיב בשולחן עבודה �
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgctxt "why desktop alerts can't be shown"
-msgid "this copy doesn't run from the MailCraft app."
-msgstr "עותק זה אינו פועל מתוך אפליקציית MailCraft."
+msgid "this copy doesn't run from the SigmaMail app."
+msgstr "עותק זה אינו פועל מתוך אפליקציית SigmaMail."
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgctxt "why desktop alerts can't be shown"
-msgid "this copy of MailCraft wasn't installed with its installer (.msi), so Windows doesn't know it."
-msgstr "עותק זה של MailCraft לא הותקן באמצעות תוכנית ההתקנה שלו (.msi), ולכן Windows אינה מכירה אותו."
+msgid "this copy of SigmaMail wasn't installed with its installer (.msi), so Windows doesn't know it."
+msgstr "עותק זה של SigmaMail לא הותקן באמצעות תוכנית ההתקנה שלו (.msi), ולכן Windows אינה מכירה אותו."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -28804,8 +28727,8 @@ msgstr "{account} לא יכול היה לעבור אל Microsoft Graph: {why}"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "{account} is switching to Microsoft Graph, but MailCraft can't reach its IMAP server to send what is waiting there first."
-msgstr "{account} עובר אל Microsoft Graph, אך MailCraft אינו מצליח להגיע לשרת ה־IMAP שלו כדי לשלוח תחילה את מה שממתין שם."
+msgid "{account} is switching to Microsoft Graph, but SigmaMail can't reach its IMAP server to send what is waiting there first."
+msgstr "{account} עובר אל Microsoft Graph, אך SigmaMail אינו מצליח להגיע לשרת ה־IMAP שלו כדי לשלוח תחילה את מה שממתין שם."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -28872,14 +28795,14 @@ msgstr "לא ניתן לפתוח את {address}: {error}"
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr "{address} היא קבוצת Microsoft 365, לא תיבת דואר משותפת. MailCraft עדיין לא יכול לפתוח תיבת דואר של קבוצה."
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. SigmaMail can't open a group's mailbox yet."
+msgstr "{address} היא קבוצת Microsoft 365, לא תיבת דואר משותפת. SigmaMail עדיין לא יכול לפתוח תיבת דואר של קבוצה."
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "{address} היא קבוצת Microsoft 365. MailCraft עדיין לא יכול לפתוח לוח שנה של קבוצה."
+msgid "{address} is a Microsoft 365 group. SigmaMail can't open a group's calendar yet."
+msgstr "{address} היא קבוצת Microsoft 365. SigmaMail עדיין לא יכול לפתוח לוח שנה של קבוצה."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29130,8 +29053,8 @@ msgstr "{large} הודעות גדולות יורדות בעת פתיחתן"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "{line} · MailCraft may change them"
-msgstr "{line} · ל־MailCraft יש הרשאה לשנות אותן"
+msgid "{line} · SigmaMail may change them"
+msgstr "{line} · ל־SigmaMail יש הרשאה לשנות אותן"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29371,9 +29294,8 @@ msgstr "השם {name} שייך לאדם מוכר, אך ההודעה נשלחה �
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
-#, fuzzy
 msgid "{name} isn't a MailCraft mailbox"
-msgstr "{name} אינו תיבת דואר של MailCraft"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
@@ -29533,9 +29455,8 @@ msgstr "{name}: אינו קובץ הודעה"
 
 #. what a command says
 #: crates/engine/src/io.rs
-#, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
-msgstr "{name}: אינו קובץ הודעה, לוח שנה או איש קשר ש־MailCraft קורא"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -30516,10 +30437,10 @@ msgstr[1] "{n} תוצאות ב־{scope}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgstr[0] "{n} כלל שנמחק כאן עדיין קיים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
-msgstr[1] "{n} כללים שנמחקו כאן עדיין קיימים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
+msgid "{n} rule deleted here is still on the server until SigmaMail may change the server's rules (File › Info › Ask again)."
+msgid_plural "{n} rules deleted here are still on the server until SigmaMail may change the server's rules (File › Info › Ask again)."
+msgstr[0] "{n} כלל שנמחק כאן עדיין קיים בשרת עד ש־SigmaMail יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
+msgstr[1] "{n} כללים שנמחקו כאן עדיין קיימים בשרת עד ש־SigmaMail יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -30784,8 +30705,8 @@ msgstr "{said}; {left}{more}"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{saving} · MailCraft closes when it is done"
-msgstr "{saving} · MailCraft ייסגר בסיום"
+msgid "{saving} · SigmaMail closes when it is done"
+msgstr "{saving} · SigmaMail ייסגר בסיום"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -30889,9 +30810,8 @@ msgstr "{what} ({already})"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "{who} was added by a newer version of MailCraft, {then}"
-msgstr "{who} נוסף על ידי גרסה חדשה יותר של MailCraft, {then}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -30902,8 +30822,8 @@ msgstr "{why} מה שכבר יובא יישמר; יש לייבא שוב את ה�
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
-msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCraft ישאל שוב בכל הפעלה."
+msgid "{why}, so sign-ins aren't remembered: SigmaMail asks again each time it starts."
+msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: SigmaMail ישאל שוב בכל הפעלה."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -31004,6 +30924,268 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "2. When they have approved SigmaMail, come back here and sign in again."
+#~ msgstr "2. לאחר שמנהל המערכת יאשר את SigmaMail, חזרו לכאן והתחברו שוב."
+
+#, fuzzy
+#~ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which SigmaMail doesn't use by itself: keep the key in GnuPG, whose agent SigmaMail signs with, and leave it out of here."
+#~ msgstr "חלק ממפתח זה הוא מסוג RSA (ייתכן שתת-מפתח להצפנה), שבו SigmaMail אינו משתמש בעצמו: יש לשמור את המפתח ב-GnuPG, שבאמצעות הסוכן שלו SigmaMail חותם, ולהשאיר אותו מחוץ לכאן."
+
+#, fuzzy
+#~ msgid "A shared mailbox's automatic replies are set by whoever manages it; SigmaMail sets only your own account's"
+#~ msgstr "התשובות האוטומטיות של תיבת דואר משותפת נקבעות על ידי מי שמנהל אותה; SigmaMail קובע רק את התשובות של החשבון האישי"
+
+#, fuzzy
+#~ msgid "Android closed SigmaMail while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
+#~ msgstr "Android סגר את SigmaMail בזמן שהדף של Microsoft היה פתוח, ולכן לא ניתן היה להשלים את ההתחברות. דבר לא נוסף."
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and SigmaMail can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו SigmaMail יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
+
+#, fuzzy
+#~ msgid "Copies a short message with the address of Microsoft's page where an administrator of your organisation approves SigmaMail, once for everybody. Nothing is sent: paste it into mail or chat yourself."
+#~ msgstr "מעתיק הודעה קצרה עם כתובת הדף של Microsoft שבו מנהל המערכת של הארגון מאשר את SigmaMail, פעם אחת עבור כולם. דבר לא נשלח: יש להדביק אותה בדוא\"ל או בצ'אט ידנית."
+
+#, fuzzy
+#~ msgid "Finish on Microsoft's page in your browser. SigmaMail is waiting."
+#~ msgstr "יש להשלים את הפעולה בדף של Microsoft בדפדפן. SigmaMail ממתין."
+
+#, fuzzy
+#~ msgid "Finish signing in on Microsoft's page in your browser. SigmaMail is waiting."
+#~ msgstr "יש להשלים את הכניסה בדף של Microsoft בדפדפן. SigmaMail ממתין."
+
+#, fuzzy
+#~ msgid ""
+#~ "Hello,\n"
+#~ "\n"
+#~ "I would like to use SigmaMail with my work account. SigmaMail is an open-source mail and calendar program that runs on my own phone. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
+#~ "\n"
+#~ "{link}\n"
+#~ "\n"
+#~ "After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
+#~ "\n"
+#~ "Thank you"
+#~ msgstr ""
+#~ "שלום,\n"
+#~ "\n"
+#~ "ברצוני להשתמש ב־SigmaMail עם חשבון העבודה שלי. SigmaMail הוא יישום דואר ולוח שנה בקוד פתוח הפועל בטלפון שלי. הארגון שלנו מאפשר רק למנהל מערכת לאשר יישום חדש, ולכן נדרש אישור מנהל מערכת פעם אחת עבור הארגון כולו. דף האישור של Microsoft נמצא כאן:\n"
+#~ "\n"
+#~ "{link}\n"
+#~ "\n"
+#~ "לאחר האישור, ייתכן שהדפדפן יציג דף שלא ניתן להגיע אליו. זה צפוי: זו כתובת במחשב ששום שירות אינו מאזין בה, והאישור כבר ניתן בשלב זה.\n"
+#~ "\n"
+#~ "תודה"
+
+#, fuzzy
+#~ msgid "Made by UCS Labs"
+#~ msgstr "נוצר על ידי UCS Labs"
+
+#, fuzzy
+#~ msgid "SigmaMail can't keep this account's rules on its server"
+#~ msgstr "SigmaMail אינו יכול לשמור את כללי החשבון הזה בשרת שלו"
+
+#, fuzzy
+#~ msgid "SigmaMail carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
+#~ msgstr "SigmaMail כולל את רכיבי התוכנה שלהלן. ספריות ה־Rust שבליבתו מפורטות עם גרסאותיהן במאגר קוד המקור."
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't open a browser for Microsoft's page."
+#~ msgstr "SigmaMail לא הצליח לפתוח דפדפן עבור הדף של Microsoft."
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't open a browser for Microsoft's page. Install or enable a browser, then try again."
+#~ msgstr "SigmaMail לא הצליח לפתוח דפדפן עבור הדף של Microsoft. יש להתקין או להפעיל דפדפן, ולאחר מכן לנסות שוב."
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."
+#~ msgstr "SigmaMail עדיין לא הצליח לשמור את השינויים האחרונים. היישום ינסה שוב; אם ייסגר קודם לכן, השינויים עלולים ללכת לאיבוד."
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
+#~ msgstr "SigmaMail לא הצליח להזיז הצידה את תיבת הדואר השמורה שלא ניתן היה לקרוא, ולכן השינויים אינם נשמרים הפעם. יש לפנות שטח אחסון ולהפעיל מחדש את היישום."
+
+#, fuzzy
+#~ msgid "SigmaMail doesn't delete a JMAP account's folders yet: the next Send/Receive would bring them back"
+#~ msgstr "SigmaMail עדיין אינו מוחק תיקיות של חשבון JMAP: פעולת השליחה והקבלה הבאה תחזיר אותן"
+
+#, fuzzy
+#~ msgid "SigmaMail doesn't rename or move a JMAP account's folders yet: its server wouldn't be told"
+#~ msgstr "SigmaMail עדיין אינו משנה שמות של תיקיות או מעביר אותן בחשבון JMAP: השרת שלו לא יעודכן בכך"
+
+#, fuzzy
+#~ msgid "SigmaMail hasn't read this rule from the server yet: change it after the next Send/Receive"
+#~ msgstr "SigmaMail עוד לא קרא את הכלל הזה מהשרת: שנו אותו אחרי השליחה/קבלה הבאה"
+
+#, fuzzy
+#~ msgid "SigmaMail is open source, under the MIT and Apache 2.0 licences."
+#~ msgstr "SigmaMail הוא קוד פתוח, תחת רישיונות MIT ו־Apache 2.0."
+
+#, fuzzy
+#~ msgid "SigmaMail moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
+#~ msgstr "SigmaMail מעביר דואר של חשבון JMAP רק בין התיקיות הקיימות בשרת שלו: פעולת השליחה והקבלה הבאה תחזיר אותו"
+
+#, fuzzy
+#~ msgid "SigmaMail reaches this account's rules on the server once it switches to Microsoft Graph"
+#~ msgstr "SigmaMail יגיע לכללים של חשבון זה בשרת לאחר שיעבור אל Microsoft Graph"
+
+#, fuzzy
+#~ msgid "SigmaMail stopped reading the .pst file before it was done: what came in is kept"
+#~ msgstr "SigmaMail הפסיק את קריאת קובץ ה־.pst לפני הסיום: מה שכבר יובא נשמר"
+
+#, fuzzy
+#~ msgid "SigmaMail will read and change the shared mailboxes you have access to. Microsoft's page opens in your browser to ask you."
+#~ msgstr "SigmaMail יקרא וישנה את תיבות הדואר המשותפות שיש אליהן גישה. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור."
+
+#, fuzzy
+#~ msgid "SigmaMail will read and change your Microsoft To Do lists and tasks. Microsoft's page opens in your browser to ask you. Until you say yes, your tasks stay on this phone."
+#~ msgstr "SigmaMail יקרא וישנה את רשימות ה־Microsoft To Do והמשימות. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור. עד למתן האישור, המשימות יישארו בטלפון זה."
+
+#, fuzzy
+#~ msgid "SigmaMail will send mail from a shared mailbox, as it or on its behalf. Microsoft's page opens in your browser to ask you."
+#~ msgstr "SigmaMail ישלח דואר מתיבת דואר משותפת, כשולח עצמו או בשמו. הדף של Microsoft ייפתח בדפדפן כדי לבקש אישור."
+
+#, fuzzy
+#~ msgid "Outlook's Favorites are now read through Microsoft Graph. To show SigmaMail's own instead, turn them off in File › Options."
+#~ msgstr "המועדפים של Outlook נקראים כעת דרך Microsoft Graph. כדי להציג במקומם את המועדפים של SigmaMail, יש לכבות אפשרות זו תחת קובץ › אפשרויות."
+
+#, fuzzy
+#~ msgid "Outlook.com, Hotmail, and Microsoft 365 work or school accounts. You sign in on Microsoft's own page in your browser, so SigmaMail never sees your password."
+#~ msgstr "חשבונות Outlook.com, חשבונות Hotmail וחשבונות עבודה או בית ספר של Microsoft 365. הכניסה מתבצעת בדף של Microsoft בדפדפן, כך ש־SigmaMail לעולם אינו רואה את הסיסמה."
+
+#, fuzzy
+#~ msgid "Says what you and your organisation's administrator can do, and lets an administrator approve SigmaMail on Microsoft's page from here."
+#~ msgstr "מפרט את האפשרויות הזמינות למשתמש ולמנהל המערכת של הארגון, ומאפשר למנהל מערכת לאשר את SigmaMail בדף של Microsoft מכאן."
+
+#, fuzzy
+#~ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
+#~ msgstr "השם והסמליל של UCS Labs הם סימנים מסחריים של UCS Care Group Limited; ראו TRADEMARKS.md."
+
+#, fuzzy
+#~ msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. The phone's own settings for SigmaMail let you clear what it keeps."
+#~ msgstr "רשימת הכניסות השמורה בטלפון זה נפגמה, כך שייתכן שחלק מהכניסות הישנות עדיין שמורות בו. הגדרות הטלפון עבור SigmaMail מאפשרות לנקות את מה שנשמר."
+
+#, fuzzy
+#~ msgid "The private key in this file isn't encrypted, so SigmaMail doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
+#~ msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן SigmaMail אינו שומר אותו: יש לייצא אותו מחדש כשהמפתח מוצפן (AES) ומוגן בביטוי סיסמה."
+
+#, fuzzy
+#~ msgid "This account doesn't send mail from SigmaMail, so it can't unsubscribe by mail."
+#~ msgstr "חשבון זה אינו שולח דואר מתוך SigmaMail, ולכן אינו יכול לבטל מנוי בדוא״ל."
+
+#, fuzzy
+#~ msgid "This account is managed by GNOME Online Accounts. Use a GOA-capable SigmaMail desktop on Linux."
+#~ msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. השתמש בשולחן העבודה SigmaMail המתאים ל-GOA ב-Linux."
+
+#, fuzzy
+#~ msgid "This account's Favorites come from Outlook and are changed there (File › Options can show the ones kept in SigmaMail instead)"
+#~ msgstr "המועדפים של חשבון זה מגיעים מ־Outlook ומשתנים שם (תחת קובץ › אפשרויות ניתן להציג במקום זאת את אלה השמורים ב־SigmaMail)"
+
+#, fuzzy
+#~ msgid "This certificate's key is of a kind SigmaMail doesn't use: only ECDSA on P-256 or P-384 is imported here."
+#~ msgstr "המפתח של תעודה דיגיטלית זו הוא מסוג ש־SigmaMail אינו משתמש בו: ניתן לייבא לכאן רק ECDSA על P-256 או P-384."
+
+#, fuzzy
+#~ msgid "This is an RSA certificate, which SigmaMail doesn't use by itself on this system: put it on a smartcard or token (PKCS#11), where SigmaMail finds it."
+#~ msgstr "זוהי תעודת RSA ש־SigmaMail אינו משתמש בה בעצמו במערכת זו: יש להעביר אותה לכרטיס חכם או לטוקן (PKCS#11), שם SigmaMail מוצא אותה."
+
+#, fuzzy
+#~ msgid "This is an RSA key, which SigmaMail doesn't use by itself: keep it in GnuPG, whose agent SigmaMail signs with, and leave it out of here."
+#~ msgstr "זהו מפתח RSA ש־SigmaMail אינו משתמש בו בעצמו: יש לשמור אותו ב־GnuPG, שבאמצעות הסוכן שלו SigmaMail חותם, ולא להוסיף אותו לכאן."
+
+#, fuzzy
+#~ msgid "This key has no passphrase, so SigmaMail doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
+#~ msgstr "למפתח זה אין ביטוי סיסמה, ולכן SigmaMail אינו שומר אותו. יש להוסיף ביטוי סיסמה ב־GnuPG (gpg --edit-key <key>, ולאחר מכן passwd) ולייבא אותו שוב."
+
+#, fuzzy
+#~ msgid "This key signs with an algorithm SigmaMail doesn't use: only Ed25519 and ECDSA keys are imported here."
+#~ msgstr "מפתח זה חותם באמצעות אלגוריתם ש־SigmaMail אינו משתמש בו: כאן מיובאים רק מפתחות Ed25519 ו־ECDSA."
+
+#, fuzzy
+#~ msgid "This sync needs about {needed}. This phone has {free} free, and SigmaMail keeps some room for the phone to go on working. Sync anyway?"
+#~ msgstr "סנכרון זה דורש כ־{needed}. בטלפון זה פנויים {free}, ו־SigmaMail משאיר מקום פנוי כדי שהטלפון יוכל להמשיך לפעול. לסנכרן בכל זאת?"
+
+#, fuzzy
+#~ msgid "What SigmaMail sends, and to whom"
+#~ msgstr "מה SigmaMail שולח, ולמי"
+
+#, fuzzy
+#~ msgid "Your organisation has to approve SigmaMail before you can sign in. Ask an administrator."
+#~ msgstr "הארגון צריך לאשר את SigmaMail לפני ההתחברות. יש לפנות למנהל מערכת."
+
+#, fuzzy
+#~ msgid "Your organisation needs to approve SigmaMail"
+#~ msgstr "הארגון צריך לאשר את SigmaMail"
+
+#, fuzzy
+#~ msgid "Your organisation's rules (Conditional Access) don't allow SigmaMail to sign you in on this phone. This is your organisation's policy, not a fault in SigmaMail or in your phone. Ask the people who run your organisation's mail whether sign-in from this kind of app can be allowed."
+#~ msgstr "כללי הארגון (Conditional Access) אינם מאפשרים ל־SigmaMail להתחבר בטלפון זה. זו מדיניות הארגון, ולא תקלה ב־SigmaMail או בטלפון. יש לברר מול האחראים על הדואר בארגון אם אפשר לאשר כניסה מאפליקציה מסוג זה."
+
+#, fuzzy
+#~ msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in SigmaMail."
+#~ msgstr "כללי הארגון אינם מאפשרים זאת עבור חשבון זה. זו מדיניות הארגון, ולא תקלה ב־SigmaMail."
+
+#, fuzzy
+#~ msgid "Zimbra accounts are being tested: start SigmaMail with MAILCRAFT_ZIMBRA=1 to try them"
+#~ msgstr "חשבונות Zimbra נמצאים בבדיקה: יש להפעיל את SigmaMail עם MAILCRAFT_ZIMBRA=1 כדי לנסות אותם"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which SigmaMail doesn't ask for yet"
+#~ msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות רק כפי שהשרת שלו מתיר, ו־SigmaMail עדיין אינו מבקש הרשאה לכך"
+
+#, fuzzy
+#~ msgid "comes once Google has reviewed SigmaMail"
+#~ msgstr "יהיה זמין לאחר ש־Google תבדוק את SigmaMail"
+
+#, fuzzy
+#~ msgid "shared mailboxes require a separate Microsoft sign-in in SigmaMail"
+#~ msgstr "תיבות דואר משותפות דורשות כניסה נפרדת של Microsoft ב-SigmaMail"
+
+#, fuzzy
+#~ msgid "the encrypted connection was damaged on the way (this is usually antivirus or firewall software that scans mail connections: turn off its mail or SSL scanning for SigmaMail, or ask the mail provider)"
+#~ msgstr "החיבור המוצפן נפגע בדרך (בדרך כלל מדובר בתוכנת אנטי־וירוס או חומת אש הסורקת חיבורי דואר: יש לכבות את סריקת הדואר או ה־SSL שלה עבור SigmaMail, או לפנות לספק הדואר)"
+
+#, fuzzy
+#~ msgid "the server and SigmaMail found no encryption in common; often the server offers only older encryption (CBC suites) that SigmaMail doesn't use, and its administrator can turn on the AES-GCM suites"
+#~ msgstr "השרת ו־SigmaMail לא מצאו שיטת הצפנה משותפת; לעיתים קרובות השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־SigmaMail אינו משתמש בה, ומנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+
+#, fuzzy
+#~ msgid "the server offers only older encryption (CBC suites) that SigmaMail doesn't use; its administrator can turn on the AES-GCM suites"
+#~ msgstr "השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־SigmaMail אינו משתמש בה; מנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+
+#, fuzzy
+#~ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB SigmaMail accepts"
+#~ msgstr "השרת שלח {claimed} בתים במקטע אחד, יותר מ־{mb} מ״ב ש־SigmaMail מקבל"
+
+#, fuzzy
+#~ msgid "the server sent {n} bytes in one piece, more than SigmaMail accepts"
+#~ msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־SigmaMail מקבל"
+
+#, fuzzy
+#~ msgid "this address is a Microsoft 365 group's, and SigmaMail can't open a group's mailbox yet"
+#~ msgstr "כתובת זו שייכת לקבוצת Microsoft 365, ו-SigmaMail עדיין לא יכול לפתוח תיבת דואר של קבוצה"
+
+#, fuzzy
+#~ msgid "this message was Encrypted when it was sent, and can't be sent again from here until SigmaMail can decrypt"
+#~ msgstr "ההודעה הזו הייתה מוצפנת כשנשלחה, ולא ניתן לשלוח אותה שוב מכאן עד ש-SigmaMail יוכל לפענח"
+
+#, fuzzy
+#~ msgid "this rule has parts the server knows but SigmaMail doesn't: it can be switched on or off, moved or deleted only"
+#~ msgstr "לכלל זה יש חלקים שהשרת מכיר ו-SigmaMail לא: ניתן רק להפעיל או לכבות אותו, להעביר או למחוק"
+
+#, fuzzy
+#~ msgid "{name} isn't a SigmaMail mailbox"
+#~ msgstr "{name} אינו תיבת דואר של SigmaMail"
+
+#, fuzzy
+#~ msgid "{name}: not a message, calendar or contact file SigmaMail reads"
+#~ msgstr "{name}: אינו קובץ הודעה, לוח שנה או איש קשר ש־SigmaMail קורא"
+
+#, fuzzy
+#~ msgid "{who} was added by a newer version of SigmaMail, {then}"
+#~ msgstr "{who} נוסף על ידי גרסה חדשה יותר של SigmaMail, {then}"
+
+#, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
 #~ msgstr "כבוי: בכל פתיחה של הודעה התמונות שלה מורדות שוב, והשרת שלהן רואה כל פתיחה."
 
@@ -31027,8 +31209,8 @@ msgstr "−שורות"
 #~ msgstr "לא ניתן היה לשנות את ההגדרה."
 
 #, fuzzy
-#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
-#~ msgstr "הוא נשמר בזיכרון עד לסגירת MailCraft, ולעולם אינו נשמר בדיסק. 'שליחה חוזרת' שולחת את ההודעה שממתינה לו."
+#~ msgid "It is held in memory until SigmaMail closes, and never saved. Send Again sends the message that waits for it."
+#~ msgstr "הוא נשמר בזיכרון עד לסגירת SigmaMail, ולעולם אינו נשמר בדיסק. 'שליחה חוזרת' שולחת את ההודעה שממתינה לו."
 
 #, fuzzy
 #~ msgid "The smartcard {token} needs its PIN to add a Digital signature."

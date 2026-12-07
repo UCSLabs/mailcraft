@@ -801,7 +801,7 @@ fn at_the_bound_the_owners_double_click_on_a_draft_not_open_is_refused() {
 fn a_message_a_script_starts_stays_current_for_its_next_call_while_the_owner_is_elsewhere() {
     let mut h = window(app());
     // The owner wrote in a window of their own, then went to another program: the window keeps
-    // the keyboard as far as MailCraft knows.
+    // the keyboard as far as SigmaMail knows.
     let mine = new_window(&mut h);
     script(&mut h, "compose.set", json!({"compose": mine, "subject": "Half written"}));
     // A script starts a message, and goes on with it without naming it.

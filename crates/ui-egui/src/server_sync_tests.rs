@@ -256,7 +256,7 @@ fn to_dos_kept_in_step_already_are_left_out_of_the_question() {
     assert_eq!(app.session.driver.tasks.perm.get(&owner), Some(&Permission::Given));
 }
 
-/// An owner who let MailCraft change their mailbox settings already (their rules, automatic
+/// An owner who let SigmaMail change their mailbox settings already (their rules, automatic
 /// replies or categories were changed with it, as an older version asked it by itself) is asked
 /// only for their to-dos: neither the question, File › Info's tip nor the status bar says that
 /// the rest waits for it.

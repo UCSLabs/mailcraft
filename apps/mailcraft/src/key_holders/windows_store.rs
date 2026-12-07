@@ -7,7 +7,7 @@
 //! The private key stays with its key storage provider (the software provider, the TPM's, a
 //! smartcard's): `PersistedKeyProvider.OpenKeyPairFromCertificateAsync` opens it, and
 //! `CryptographicEngine.SignHashedData` / `Decrypt` use it. A PIN or a consent is asked for by
-//! Windows itself, in its own window; MailCraft never sees it. Each call waits for the system,
+//! Windows itself, in its own window; SigmaMail never sees it. Each call waits for the system,
 //! so it is made on a background thread, never the window's.
 //!
 //! Expired certificates are listed as on the other systems (the query is asked to include

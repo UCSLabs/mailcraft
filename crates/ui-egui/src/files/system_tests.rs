@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the system hands MailCraft (#505): the command line, a later start, the Finder. A
+//! What the system hands SigmaMail (#505): the command line, a later start, the Finder. A
 //! `mailto:` link starts a message with what it says and nothing else; a message file opens in a
 //! window of its own; a calendar or contact file is imported only once the owner says so, one
 //! question at a time.

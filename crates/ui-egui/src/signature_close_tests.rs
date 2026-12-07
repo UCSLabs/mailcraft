@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Closing MailCraft with a changed signature open in File › Signatures keeps the change, as
+//! Closing SigmaMail with a changed signature open in File › Signatures keeps the change, as
 //! leaving the page does (#1746); one that can't be kept holds the first close and says why.
 
 use serde_json::json;

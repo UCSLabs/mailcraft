@@ -15,7 +15,7 @@ use super::tests::{Window, app, key, key_with, plain, sel, signature_page, type_
 /// The screens the geometry is checked on: one pixel to the point, and 125%.
 const SCALES: [f32; 2] = [1.0, 1.25];
 
-/// A new message, with the keyboard in its body and nothing in it, drawn in MailCraft's own fonts
+/// A new message, with the keyboard in its body and nothing in it, drawn in SigmaMail's own fonts
 /// only, so that the geometry checked is the same on every system.
 fn writing() -> Window {
     writing_at(1.0)
@@ -229,7 +229,7 @@ fn a_picture_alone_in_a_centred_paragraph_is_drawn_centred_and_selected_where_it
 }
 
 /// A new message on a screen of `ppp` pixels to the point, with the keyboard in its body and
-/// `board` for its clipboard, drawn in MailCraft's own fonts only: they have no glyph for the
+/// `board` for its clipboard, drawn in SigmaMail's own fonts only: they have no glyph for the
 /// character a picture stands as, so it is drawn as the box that stands for a missing one, as wide
 /// as on a system whose font has one (Noto Sans, Arial).
 fn writing_with_at(board: &PictureBoard, ppp: f32) -> Window {

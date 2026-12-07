@@ -15,7 +15,7 @@ pub use accent::{
 };
 pub use blue::DarkStyle;
 
-/// MailCraft's own colour, the teal of its icon (and its darker ink for text on light
+/// SigmaMail's own colour, the teal of its icon (and its darker ink for text on light
 /// backgrounds). The interface itself is neutral greys with a blue accent: see [`Tokens`].
 pub const APP_COLOR: Color32 = Color32::from_rgb(0x0B, 0x7F, 0xAB);
 pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
@@ -634,7 +634,7 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// MailCraft's own look.
+    /// SigmaMail's own look.
     pub fn builtin() -> Palette {
         Palette { light: Tokens::light(), dark: Tokens::dark() }
     }
@@ -1088,7 +1088,7 @@ pub fn install_fonts_preferring(ctx: &egui::Context, japanese: bool) {
 }
 
 /// [`install_fonts`] with a system font of the caller's choosing ([`SystemFont::none`] draws the
-/// interface in MailCraft's own fonts).
+/// interface in SigmaMail's own fonts).
 pub fn install_fonts_with(ctx: &egui::Context, system: &SystemFont) {
     ctx.set_fonts(font_definitions_with(system));
 }

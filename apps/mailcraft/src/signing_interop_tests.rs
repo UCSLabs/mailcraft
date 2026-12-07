@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Digital signatures made at Send (#30 part 5), checked by verifiers that aren't MailCraft's,
+//! Digital signatures made at Send (#30 part 5), checked by verifiers that aren't SigmaMail's,
 //! on the bytes that go out: OpenPGP by rPGP's own verify, S/MIME by RustCrypto's CMS reader and
 //! ECDSA. The signed part is taken out of what was sent as RFC 1847 and RFC 2046 say (not by
-//! MailCraft's reader), both as it went and as Microsoft 365 writes it again on its way, which
+//! SigmaMail's reader), both as it went and as Microsoft 365 writes it again on its way, which
 //! gives a part of a `multipart/signed` that doesn't end with a line end one: a signed part that
 //! didn't was changed under its signature, and every PGP/MIME signature sent through it checked
 //! BAD in GnuPG. Two tests that are ignored check the same with GnuPG and OpenSSL themselves.
@@ -333,7 +333,7 @@ fn an_smime_signature_checks_in_rustcrypto_on_what_goes_and_what_arrives() {
     }
 }
 
-/// Base64 (RFC 4648 §4) read here, so that nothing of MailCraft's reads what is checked.
+/// Base64 (RFC 4648 §4) read here, so that nothing of SigmaMail's reads what is checked.
 fn base64_decoded(text: &str) -> Vec<u8> {
     let value = |c: u8| match c {
         b'A'..=b'Z' => c - b'A',

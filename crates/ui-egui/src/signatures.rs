@@ -691,7 +691,7 @@ fn picture(app: &mut MailApp, ui: &mut Ui) {
 
 /// Each account's signature for new messages, and for replies and forwards: a shared mailbox's
 /// under its owner's account, as the folder pane lists them (#70), each with its own (none until
-/// one is chosen for it); not of an account a newer MailCraft added, which keeps its own as that
+/// one is chosen for it); not of an account a newer SigmaMail added, which keeps its own as that
 /// version wrote them.
 fn defaults(app: &mut MailApp, ui: &mut Ui, names: &[String]) {
     let accounts: Vec<(u64, String, String, String)> = app

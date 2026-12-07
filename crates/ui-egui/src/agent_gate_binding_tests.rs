@@ -128,7 +128,7 @@ enum Setup {
     /// and moves that mail onto another account's server.
     Days,
     /// The account is a Microsoft account whose list of categories is kept in step with
-    /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
+    /// Outlook's, and SigmaMail may change it there; the first contact is the account's (#661).
     Synced,
 }
 

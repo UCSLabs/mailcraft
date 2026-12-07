@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An organisation that has to approve MailCraft first, the host's part of it: how a sign-in
+//! An organisation that has to approve SigmaMail first, the host's part of it: how a sign-in
 //! on Microsoft's page that brought no tokens is told to the window, how an administrator's
 //! approval is asked for and read, and the whole way for an account that exists (the window's
 //! commands, this host's jobs, `mailcraft-net` and its loopback port).
@@ -226,7 +226,7 @@ fn an_administrators_approval_is_asked_on_microsofts_page_and_its_answer_read() 
 /// What the organisation has done, and what the test saw the program ask.
 #[derive(Default)]
 struct Microsoft {
-    /// An administrator has approved MailCraft.
+    /// An administrator has approved SigmaMail.
     approved: bool,
     opened: Opened,
     /// The Send/Receive runs that started: the access token each brought.
@@ -333,7 +333,7 @@ fn an_account_refused_for_approval_is_told_what_to_do_and_signs_in_once_an_admin
     let sent = asked(link);
     assert_eq!((sent.len(), sent["client_id"].as_str(), sent["redirect_uri"].as_str()), (3, APPLICATION, "http://localhost"));
     assert!(sent["scope"].contains("IMAP.AccessAsUser.All") && sent["scope"].contains("MailboxConfigItem.Read") && !sent["scope"].contains("EWS"));
-    assert!(text.lines().any(|line| line == link) && text.contains("MailCraft is an open-source mail and calendar program"));
+    assert!(text.lines().any(|line| line == link) && text.contains("SigmaMail is an open-source mail and calendar program"));
     for never in ["avery", "Avery", "lumen", "@"] {
         assert!(!text.contains(never), "{never}: {text}");
     }

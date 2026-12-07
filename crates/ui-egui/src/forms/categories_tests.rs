@@ -31,7 +31,7 @@ fn rig() -> (MailApp, Id, Id) {
         let tag = |name: &str| Category { name: name.into(), color: RED };
         let download = CategoriesDownload { account, email: email.into(), categories: vec![tag("Red"), tag(extra)], complete: true };
         remote::apply_categories(&mut s, &download).unwrap();
-        // Its sign-in lets MailCraft change the list there (#661).
+        // Its sign-in lets SigmaMail change the list there (#661).
         s.run("sync.categoryWrites", &json!({"account": account, "allowed": true})).unwrap();
     }
     let mut app = MailApp::new(s, Services::default());

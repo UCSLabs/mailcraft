@@ -4,7 +4,7 @@
 //!
 //! The blocking `rfd::FileDialog` ran on the UI thread: on Linux the xdg-desktop-portal call
 //! blocked the event loop until the dialog closed, and with no parent window the dialog could open
-//! behind MailCraft, which then sat there frozen. Now the app's request ([`Services::file_dialog`])
+//! behind SigmaMail, which then sat there frozen. Now the app's request ([`Services::file_dialog`])
 //! is queued; the frame (which has the window) builds an `rfd::AsyncFileDialog` parented to the
 //! window, and a background thread waits for the answer, hands it to the app and wakes the UI.
 //!
@@ -94,7 +94,7 @@ const ALL: Filter = ("All files", &["*"]);
 fn filter_list(purpose: &str, macos: bool) -> Vec<Filter> {
     match purpose {
         "signatureFile" => vec![("Signature files", &["txt", "text", "htm", "html", "png", "jpg", "jpeg", "gif"])],
-        "mailbox" => vec![("MailCraft mailbox", &["mailcraft", "json"]), ALL],
+        "mailbox" => vec![("SigmaMail mailbox", &["mailcraft", "json"]), ALL],
         // An mbox file often has no extension (Thunderbird's `Inbox`, `Sent`), and Import reads a
         // file by what it holds, so All files comes first and is the one the dialog opens on
         // (#1768).

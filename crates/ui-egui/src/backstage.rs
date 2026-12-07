@@ -159,7 +159,7 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
         // A Zimbra account names its server, and says why it isn't kept in step.
         AccountKind::Zimbra => zimbra_line(app, a),
         // Kept as its file has it: this version neither sends nor receives with it.
-        AccountKind::Unknown => tl!("Added by a newer version of MailCraft: send and receive with it there").to_string(),
+        AccountKind::Unknown => tl!("Added by a newer version of SigmaMail: send and receive with it there").to_string(),
         AccountKind::Imap => {
             let servers = format!(
                 "{} · {}",
@@ -194,7 +194,7 @@ pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String
         crate::i18n::fmt(tl!("Zimbra {host} · not kept in step yet: this part is not built"), &[("host", host)])
     } else {
         crate::i18n::fmt(
-            tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"),
+            tl!("Zimbra {host} · not kept in step: Zimbra accounts are switched off (start SigmaMail with MAILCRAFT_ZIMBRA=1 to try them)"),
             &[("host", host)],
         )
     }
@@ -265,11 +265,11 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             // An account kept in step through Graph gets its mail that way too: without it, none.
             let link = if a.kind == AccountKind::Microsoft {
                 ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
+                    "Sign in once more to let SigmaMail read and change your mail, send, and show your calendar and contacts through Microsoft."
                 ))
             } else {
                 ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
+                    "Sign in once more to let SigmaMail send through Microsoft and show your calendar and contacts. Mail works without it."
                 ))
             };
             if link.clicked() {
@@ -366,7 +366,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             });
             ui.add_space(4.0);
         }
-        // Where the automatic replies stand, and whether MailCraft may change them, with a way
+        // Where the automatic replies stand, and whether SigmaMail may change them, with a way
         // to sign in again or to ask for that permission again.
         if let Some((line, again)) = app.auto_replies_line(a.id) {
             crate::rtl::line(ui, |ui| {
@@ -431,7 +431,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         "account",
         tl!("Add Account"),
         tl!(
-            "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
+            "Type your e-mail address and SigmaMail finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
         ),
         t,
     ) {
@@ -504,7 +504,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if tile(ui, "categorize", tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"), t) {
         let _ = app.run("ui.dialog", json!({"name": "categories"}));
     }
-    // Everything MailCraft keeps here, gone (#177).
+    // Everything SigmaMail keeps here, gone (#177).
     crate::data_removal::section(app, ui, t);
 }
 
@@ -962,16 +962,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         let mut on = app.ui.close_to_tray;
         let switch = ui.checkbox(&mut on, tl!("Close to system tray")).on_hover_text(tl!(
-            "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+            "Keep SigmaMail running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits SigmaMail."
         ));
         app.hit.add("optionCloseToTray", 0, switch.rect);
         if switch.changed() {
             let _ = app.run("ui.closeToTray", json!({"value": on}));
         }
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
+        ui.label(tl!("On Wayland, restart SigmaMail after enabling this option. A reachable X11/XWayland server and a system tray are required."));
     }
-    // Mail, or what was open when MailCraft was closed (#1400).
+    // Mail, or what was open when SigmaMail was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",
         hit: "optionStartView",
@@ -979,8 +979,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         all: &crate::start_view::StartView::ALL,
         cur: app.ui.start_view,
     };
-    let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
-    choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
+    let hover = tl!("Mail, or the module that was open when SigmaMail was closed: Mail, Calendar, People or Tasks.");
+    choice_row(app, ui, tl!("When SigmaMail starts, show"), hover, pick, |s| (s.label(), s.code()));
     row(ui, tl!("Clock"), |ui| {
         let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
         let now = (chosen == Some(true)).then_some(twelve);
@@ -1015,7 +1015,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let pick =
         Choice { id: "opt_animations", hit: "optionAnimations", command: "ui.animations", all: &crate::motion::Motion::ALL, cur: app.ui.animations };
     let hover = tl!(
-        "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+        "Use system setting follows Animation effects in Windows' settings. Where SigmaMail can't read the system's setting yet, animations play until you choose Never play."
     );
     choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
     let mut strong = app.ui.high_contrast;
@@ -1182,7 +1182,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui
         .checkbox(&mut remember, tl!("Remember passwords and sign-ins on this computer"))
         .on_hover_text(tl!(
-            "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
+            "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time SigmaMail starts."
         ))
         .changed()
     {
@@ -1206,7 +1206,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     row(ui, tl!("Google Desktop application ID"), |ui| {
         let mut id = app.ui.google_client_id.clone();
         let hint = if app.services.google_client_id.is_empty() {
-            tl!("Waiting for MailCraft's Google registration")
+            tl!("Waiting for SigmaMail's Google registration")
         } else {
             tl!("The one this build came with")
         };
@@ -1342,7 +1342,7 @@ fn time_zones(app: &mut MailApp, ui: &mut Ui, prefs: &mailcraft_engine::Prefs) {
     });
 }
 
-/// Everyone who has worked on MailCraft, on GitHub.
+/// Everyone who has worked on SigmaMail, on GitHub.
 pub(crate) const CONTRIBUTORS_LINK: &str = "https://github.com/UCSLabs/mailcraft/graphs/contributors";
 
 /// The line of About that credits the people who made the program: a link to the project's
@@ -1360,7 +1360,7 @@ pub(crate) fn contributors(ui: &mut Ui) {
 }
 
 fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    heading(ui, tl!("About MailCraft"), t);
+    heading(ui, tl!("About SigmaMail"), t);
     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Version {version}"), &[("version", env!("CARGO_PKG_VERSION"))])).color(t.text_dim));
     ui.label(tl!(
         "Mail, calendar, people and tasks, written from scratch in Rust. It runs natively on macOS, Windows, Linux and BSD, and in the browser."

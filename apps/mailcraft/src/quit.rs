@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Leaving MailCraft: the window's close button, Quit in the macOS app menu and ⌘Q, Quit from the
+//! Leaving SigmaMail: the window's close button, Quit in the macOS app menu and ⌘Q, Quit from the
 //! Dock (an Apple event), and the app's own quit once a question about unsaved work is answered.
 //!
-//! *Whether* MailCraft may go is decided here the same way on every platform ([`decide`]): a
+//! *Whether* SigmaMail may go is decided here the same way on every platform ([`decide`]): a
 //! message being written, or an appointment window with unsaved changes, asks first
 //! (`MailApp::close_requested`), and the close waits for the answer. *How* it goes is the
 //! platform's ([`on_frame`]): on macOS through `-[NSApplication terminate:]`, scheduled on the main
 //! queue (`quit_macos.rs`), because eframe closing the window there can crash AppKit (its Touch
 //! Bar); elsewhere eframe closes the window as it always has. Either way `eframe::App::on_exit`
-//! runs and saves. All of it is MailCraft's own, written from the public documentation of AppKit,
+//! runs and saves. All of it is SigmaMail's own, written from the public documentation of AppKit,
 //! Grand Central Dispatch and `muda`; the only platform-specific calls are in `quit_macos.rs`.
 
 use egui::{Context, ViewportCommand};

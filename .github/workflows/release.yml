@@ -1,7 +1,7 @@
 name: Release
 
 # A pushed version tag vX.Y.Z builds and signs every platform (package.yml) and makes ONE draft
-# GitHub release, "MailCraft vX.Y.Z" on that tag, holding all the files plus SHA256SUMS.txt
+# GitHub release, "SigmaMail vX.Y.Z" on that tag, holding all the files plus SHA256SUMS.txt
 # (`sha256sum` format) and SHA256SUMS.txt.sig (MailCraft's own ed25519 signature over it, which
 # a copy of MailCraft checks before it takes an update): the layout of the Craft apps' releases,
 # so ArtCraft Launcher and anything else that reads those releases finds MailCraft's files by
@@ -349,7 +349,7 @@ jobs:
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: cp -- "$BUNDLE" "artifacts/mailcraft-$VERSION.intoto.jsonl"
+        run: cp -- "$BUNDLE" "artifacts/sigmamail-$VERSION.intoto.jsonl"
       # Always a draft: a maintainer checks it and publishes it by hand. A re-run replaces the files
       # of the draft; a release that is already published is never changed here.
       - name: Create the draft release, or replace the files of the draft a re-run made
@@ -361,7 +361,7 @@ jobs:
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           tag="v$VERSION"
-          title="MailCraft v$VERSION"
+          title="SigmaMail v$VERSION"
           pre=()
           if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
           # The notes name the repository they are published in (a fork's point at the fork).

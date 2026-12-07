@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the window shows when MailCraft starts (#1400): Mail, or the module that was open when
+//! What the window shows when SigmaMail starts (#1400): Mail, or the module that was open when
 //! it was closed.
 
-/// File › Options › General › When MailCraft starts, show.
+/// File › Options › General › When SigmaMail starts, show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StartView {
     /// Mail, whatever was open before.
     #[default]
     Mail,
-    /// The module in view when MailCraft was closed: Mail, Calendar, People or Tasks.
+    /// The module in view when SigmaMail was closed: Mail, Calendar, People or Tasks.
     Last,
 }
 

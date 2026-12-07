@@ -1,17 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `cargo xtask icon`: write MailCraft's app icon in every size the platforms want.
+//! `cargo xtask icon`: write the SigmaMail app icon in every size the platforms want.
 //!
-//! The source is one vector drawing, `assets/app-icon/source/mailcraft.svg`: an envelope that is
-//! also a calendar page, with its two ring tabs, in front of two tilted sheets, on a rounded tile
-//! in blue. It was drawn by hand for MailCraft (design: Martin Ball); nothing is traced or copied
-//! from any other product's icon. It is rendered with `resvg`, a pure-Rust SVG renderer, here in
-//! xtask only: the program itself never reads the SVG, only the files written from it.
-//!
-//! The tile is fitted to the canvas, whatever margin the drawing has round it (the bounding box of
-//! what it draws, made square about its centre). The macOS renders sit on Apple's 824/1024 grid,
-//! with the margin macOS icons keep. The 16–48 px renders show the drawing a little closer inside
-//! the same tile, so the page and its envelope still read.
+//! The source is the OpenW4 vector in assets/app-icon/source/mailcraft.svg.
+//! resvg renders the artwork at each platform's required size.
 //!
 //! Output (all listed in ATTRIBUTION.md): `assets/app-icon/mailcraft-1024.png`,
 //! `mailcraft-macos-512.png` (with the margin macOS icons keep), `mailcraft.ico`, `mailcraft.icns`
@@ -22,7 +14,7 @@ use std::path::Path;
 /// The drawing, under `assets/app-icon`.
 const SOURCE: &str = "source/mailcraft.svg";
 /// The reverse-DNS name the Linux icon files carry.
-const APP_ID: &str = "io.github.billsecond.mailcraft";
+const APP_ID: &str = "io.github.openw4.sigmamail";
 /// macOS icons sit on Apple's grid: an 824 px body on a 1024 px canvas.
 const MAC_SCALE: f32 = 824.0 / 1024.0;
 

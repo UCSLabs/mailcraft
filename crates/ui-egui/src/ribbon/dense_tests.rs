@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The ribbon in a dense look (Classic Light, #1203): a shorter row of narrower buttons, fitted
-//! to the window by the same plan as MailCraft's own sizes, so that no less of it is in view.
+//! to the window by the same plan as SigmaMail's own sizes, so that no less of it is in view.
 
 use egui::vec2;
 use mailcraft_engine::Session;

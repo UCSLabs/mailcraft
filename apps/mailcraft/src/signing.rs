@@ -21,7 +21,7 @@
 //! - OpenPGP: gpg-agent holds the private key (on disk or on a smartcard); it is handed a digest
 //!   (`mailcraft-assuan`). The public key comes from `gpg --export`, run as a program and never
 //!   through a shell, and is matched to the agent's key by its key material.
-//! - An RSA private key is never used in this process; no key MailCraft holds itself signs
+//! - An RSA private key is never used in this process; no key SigmaMail holds itself signs
 //!   anything yet (an Ed25519 or ECDSA key imported in File › Options › Security may later,
 //!   [`imported`]; the import rules are `mailcraft_engine::private_keys`).
 //!
@@ -47,7 +47,7 @@ const MAX_EXPORT: usize = 32 * 1024 * 1024;
 /// How long `gpg --export` may take.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// What gpg-agent's pinentry says when it asks for a passphrase or a PIN to sign.
-pub(crate) const PINENTRY_TEXT: &str = "MailCraft is adding a Digital signature to a message you are sending.";
+pub(crate) const PINENTRY_TEXT: &str = "SigmaMail is adding a Digital signature to a message you are sending.";
 
 /// Why a message wasn't made as it is to go: it couldn't be Digitally signed, or it couldn't be
 /// Encrypted ([`crate::encrypting`]). Held in the Outbox with that said.
@@ -322,7 +322,7 @@ pub(crate) fn finish(m: &mut Message, entity: &[u8], kind: mailcraft_mime::Signa
     Ok(())
 }
 
-/// A key imported in File › Options › Security and kept by MailCraft in the credential store
+/// A key imported in File › Options › Security and kept by SigmaMail in the credential store
 /// (`own_keys`; an RSA one is never kept: `mailcraft_engine::private_keys`, decided 2026-11-11).
 /// Such a key doesn't sign yet: Digital Signatures doesn't offer it.
 fn imported(_key: &SigningKey) -> Result<(Vec<u8>, &'static str), String> {
@@ -467,7 +467,7 @@ fn smime(host: &Host, entity: &[u8], key: &SigningKey, now: i64) -> Result<(Vec<
     let signature = mailcraft_smime::sign(&request, |digest| sign_digest(host, found, scheme, algorithm, digest)).map_err(|e| match e {
         mailcraft_smime::SignError::Holder(KeyHolderError::PinNeeded(token)) => {
             let name = if token.label.is_empty() { token.serial } else { token.label };
-            format!("the smartcard {name} needs its PIN: type it when MailCraft asks, then Send Again")
+            format!("the smartcard {name} needs its PIN: type it when SigmaMail asks, then Send Again")
         }
         other => other.to_string(),
     })?;

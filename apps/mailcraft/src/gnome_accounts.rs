@@ -260,7 +260,7 @@ fn checked(bus: &zbus::blocking::Connection, account: &MailAccount, cancel: &Ato
         || current.outgoing != account.outgoing
     {
         return Err(said!(
-            "The GNOME account connection changed. Remove it from MailCraft and link it again to keep mail from different servers separate."
+            "The GNOME account connection changed. Remove it from SigmaMail and link it again to keep mail from different servers separate."
         ));
     }
     if cancel.load(Ordering::Relaxed) {

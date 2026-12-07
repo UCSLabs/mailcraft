@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Desktop Alerts (R7.1): a notification MailCraft asks the operating system to show while it
+//! Desktop Alerts (R7.1): a notification SigmaMail asks the operating system to show while it
 //! runs, for a reminder falling due and for new mail in an Inbox of the owner's own accounts.
 //!
 //! - A reminder's alert comes as it falls due, whether the window is in front or not, beside the
@@ -19,7 +19,7 @@
 //!   characters or characters that show nothing (bidirectional overrides, zero-width marks,
 //!   tags), cut to [`NAME_CHARS`] and [`SUBJECT_CHARS`].
 //! - The window asks the host to show them ([`AlertHost`], [`crate::Services::alert`]); there is
-//!   none in the browser, the command line or the tests, and then nothing is shown. MailCraft
+//!   none in the browser, the command line or the tests, and then nothing is shown. SigmaMail
 //!   plays no sound of its own: sound and Do Not Disturb are the system's.
 //! - A click on one, where the system says so, brings the window in front and opens the message
 //!   (a reminder's: the reminders window). The host hands back only the window's own number for
@@ -82,16 +82,16 @@ pub struct DesktopAlert {
     pub opens: Opens,
 }
 
-/// Why the system won't show MailCraft's alerts, as far as the host can tell
+/// Why the system won't show SigmaMail's alerts, as far as the host can tell
 /// ([`AlertHost::trouble`]). Said beside the switches in File › Options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlertTrouble {
     /// Windows: this copy wasn't installed by the `.msi`, so Windows doesn't know it as a program
     /// that may show notifications.
     NotInstalled,
-    /// macOS: this copy doesn't run from the MailCraft app.
+    /// macOS: this copy doesn't run from the SigmaMail app.
     OutsideApp,
-    /// The owner (or an organisation's policy) turned MailCraft's notifications off in the
+    /// The owner (or an organisation's policy) turned SigmaMail's notifications off in the
     /// system's settings.
     TurnedOff,
     /// Linux and the BSDs: no notification service answers on the desktop.
@@ -105,10 +105,10 @@ impl AlertTrouble {
         let reason = match self {
             AlertTrouble::NotInstalled => tlc!(
                 "why desktop alerts can't be shown",
-                "this copy of MailCraft wasn't installed with its installer (.msi), so Windows doesn't know it."
+                "this copy of SigmaMail wasn't installed with its installer (.msi), so Windows doesn't know it."
             ),
-            AlertTrouble::OutsideApp => tlc!("why desktop alerts can't be shown", "this copy doesn't run from the MailCraft app."),
-            AlertTrouble::TurnedOff => return tl!("Desktop alerts are turned off for MailCraft in System Settings.").to_string(),
+            AlertTrouble::OutsideApp => tlc!("why desktop alerts can't be shown", "this copy doesn't run from the SigmaMail app."),
+            AlertTrouble::TurnedOff => return tl!("Desktop alerts are turned off for SigmaMail in System Settings.").to_string(),
             AlertTrouble::NoService => tlc!("why desktop alerts can't be shown", "no notification service answers on this desktop."),
         };
         crate::i18n::with_reason(tl!("Desktop alerts can't be shown"), reason)
@@ -444,7 +444,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     let mut mail = app.ui.alert_new_mail;
     if ui
         .checkbox(&mut mail, tl!("Show a desktop alert when new mail arrives"))
-        .on_hover_text(tl!("Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."))
+        .on_hover_text(tl!("Only while SigmaMail isn't the window in front, and only for the Inboxes of your own accounts."))
         .changed()
     {
         let _ = app.run("ui.desktopAlerts", json!({"newMail": mail}));

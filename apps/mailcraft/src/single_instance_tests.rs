@@ -193,7 +193,7 @@ fn only_mail_links_and_readable_files_of_kinds_mailcraft_opens_pass() {
         "mailto:x@lumen.example\r\nBcc: y@evil.example".to_string(),
         "mailto:x@lumen.example\u{0}".to_string(),
         format!("mailto:{}", "a".repeat(MAX_ARG)),
-        // Not a kind MailCraft opens from outside: it would be attached to a message being written.
+        // Not a kind SigmaMail opens from outside: it would be attached to a message being written.
         pdf,
         // A mailbox only by its own extension.
         json_mailbox,
@@ -269,7 +269,7 @@ fn a_pipe_where_a_file_was_named_is_refused_at_once() {
 }
 
 /// #517: a window that opens another mailbox file takes its lock before it lets go of its own; one
-/// another MailCraft has open is refused, and the window keeps its own. Once it has moved, a start
+/// another SigmaMail has open is refused, and the window keeps its own. Once it has moved, a start
 /// on the new file reaches it and a start on the old one opens that.
 #[test]
 fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {

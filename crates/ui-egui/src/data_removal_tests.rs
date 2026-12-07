@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Remove MailCraft's data from this computer (#177): what the window does, with a fake host and
+//! Remove SigmaMail's data from this computer (#177): what the window does, with a fake host and
 //! a fake credential store.
 
 use std::collections::HashMap;
@@ -393,7 +393,7 @@ fn removing_an_account_takes_its_entry_names_off_the_settings() {
     assert_eq!(store.0.lock().unwrap().len(), 1);
 }
 
-/// A name whose entry the store couldn't remove stays, for Remove MailCraft's data to try again.
+/// A name whose entry the store couldn't remove stays, for Remove SigmaMail's data to try again.
 #[test]
 fn a_name_whose_entry_stays_stays_too() {
     let (host, store) = (Host::default(), Store::default());
@@ -431,7 +431,7 @@ fn a_store_that_cannot_be_used_keeps_every_name() {
     assert_eq!(a.status_msg.as_ref().map(|(text, _)| text.clone()), Some(crate::store_trouble_notice(crate::StoreTrouble::Locked)));
 }
 
-/// Open MailCraft's data folder (#460): a host that opens nothing and notes which folder it was
+/// Open SigmaMail's data folder (#460): a host that opens nothing and notes which folder it was
 /// asked to show, and fails when told to.
 fn folder_host(path: impl Into<PathBuf>, fails: bool) -> (DataFolder, Arc<Mutex<Vec<PathBuf>>>) {
     let asked: Arc<Mutex<Vec<PathBuf>>> = Default::default();
@@ -513,7 +513,7 @@ fn a_mailbox_kept_outside_the_settings_folder_has_its_own_folder_shown() {
     // A mailbox in a folder whose name only begins like the settings folder's is elsewhere.
     a.session.path = Some(at("home/ada/.config/mailcraft-old/mailbox.mailcraft"));
     assert_eq!(a.data_folder_shown(false), Some(Shown::Mailbox(at("home/ada/.config/mailcraft-old"))));
-    // `mailcraft --mailbox work.mailcraft` (or `sub/x.mailcraft`): relative to where MailCraft
+    // `mailcraft --mailbox work.mailcraft` (or `sub/x.mailcraft`): relative to where SigmaMail
     // was started, so that folder, made whole.
     let here = std::env::current_dir().unwrap();
     a.session.path = Some(PathBuf::from("work.mailcraft"));

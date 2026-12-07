@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The mixed owner/guest Delete question in the smallest window MailCraft opens (760 × 480), in
+//! The mixed owner/guest Delete question in the smallest window SigmaMail opens (760 × 480), in
 //! both palettes: every answer it draws — the primary, the one alternate and Cancel — is whole
 //! inside the window and inside the question's own available area, and Cancel changes nothing.
 //!

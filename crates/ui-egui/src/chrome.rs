@@ -30,7 +30,7 @@ fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -
 /// as Help › Copy Diagnostics.
 fn diagnostics_pill(ui: &mut Ui, app: &mut MailApp, h: f32) {
     let tip = tl!(
-        "Copy the version, the platform and the end of MailCraft's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
+        "Copy the version, the platform and the end of SigmaMail's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
     );
     pill(ui, app, h, "copy", tl!("Copy Diagnostics"), tip, "ui.copyDiagnostics");
 }
@@ -38,7 +38,7 @@ fn diagnostics_pill(ui: &mut Ui, app: &mut MailApp, h: f32) {
 /// "Report a Problem", beside Copy Diagnostics: the same command as Help › Report a Problem,
 /// which opens its window ([`crate::report_problem`]).
 fn report_pill(ui: &mut Ui, app: &mut MailApp, h: f32) {
-    let tip = tl!("Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself.");
+    let tip = tl!("Tell SigmaMail's makers what went wrong, on GitHub or by email. You check the report and send it yourself.");
     pill(ui, app, h, "report", tl!("Report a Problem"), tip, "ui.reportProblem");
 }
 
@@ -375,7 +375,7 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
             let mut right_start = full.max.x;
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                // MailCraft's mark, then the Quick Access Toolbar: Send/Receive, Undo, Redo.
+                // SigmaMail's mark, then the Quick Access Toolbar: Send/Receive, Undo, Redo.
                 let (mark, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                 if let Some(icon) = title_icon(ui.ctx()) {
                     ui.painter().image(icon.id(), mark, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
@@ -763,11 +763,11 @@ pub fn pane_title(ui: &mut Ui, title: &str, detail: &str) {
     }
 }
 
-/// The app icon itself, the same picture the system shows for MailCraft, for the title bar: made
+/// The app icon itself, the same picture the system shows for SigmaMail, for the title bar: made
 /// once and kept in the context. `None` when it can't be read (the title bar then shows no mark).
 fn title_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     /// The 64 px icon every build ships (`assets/app-icon`, attributed in `ATTRIBUTION.md`).
-    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/64x64/apps/io.github.billsecond.mailcraft.png");
+    const PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/64x64/apps/io.github.openw4.sigmamail.png");
     let id = egui::Id::unique("mailcraft-title-icon");
     if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(texture);

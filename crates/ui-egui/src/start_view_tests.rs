@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the window shows when MailCraft starts (#1400): Mail by default, or the module that was
+//! What the window shows when SigmaMail starts (#1400): Mail by default, or the module that was
 //! open when it was closed; the command, `ui.json`, and the choice in File › Options.
 
 use mailcraft_engine::{Module, Session};

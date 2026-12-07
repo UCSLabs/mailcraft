@@ -9,13 +9,13 @@
 # Wayland, xkbcommon and Vulkan at runtime; the freedesktop runtime has all of them, and the
 # GPU driver comes from its org.freedesktop.Platform.GL extension.
 #
-# io.github.billsecond.mailcraft.yml (same directory) is the from-source manifest for Flathub. Keep
+# io.github.openw4.sigmamail.yml (same directory) is the from-source manifest for Flathub. Keep
 # runtime, runtime-version, sdk and finish-args identical in both (packaging-lint checks this).
-id: io.github.billsecond.mailcraft
+id: io.github.openw4.sigmamail
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
-command: mailcraft
+command: sigmamail
 finish-args:
   # Display: Wayland first; X11 only when no Wayland compositor is running.
   - --socket=wayland
@@ -40,21 +40,21 @@ finish-args:
   # Optional import and mail credentials for accounts explicitly linked to GNOME.
   - --talk-name=org.gnome.OnlineAccounts
   # Deliberately not granted: network (the optional --control server listens on 127.0.0.1 in
-  # the sandbox; `flatpak override --user --share=network io.github.billsecond.mailcraft` exposes it to
+  # the sandbox; `flatpak override --user --share=network io.github.openw4.sigmamail` exposes it to
   # host agents) and home/host filesystem access.
 modules:
   - name: mailcraft
     buildsystem: simple
     build-commands:
-      - install -Dm755 bin/mailcraft /app/bin/mailcraft
-      - install -Dm755 bin/mailcraft-cli /app/bin/mailcraft-cli
-      - install -Dm644 share/applications/io.github.billsecond.mailcraft.desktop /app/share/applications/io.github.billsecond.mailcraft.desktop
-      - install -Dm644 share/mime/packages/io.github.billsecond.mailcraft.xml /app/share/mime/packages/io.github.billsecond.mailcraft.xml
+      - install -Dm755 bin/sigmamail /app/bin/sigmamail
+      - install -Dm755 bin/sigmamail-cli /app/bin/sigmamail-cli
+      - install -Dm644 share/applications/io.github.openw4.sigmamail.desktop /app/share/applications/io.github.openw4.sigmamail.desktop
+      - install -Dm644 share/mime/packages/io.github.openw4.sigmamail.xml /app/share/mime/packages/io.github.openw4.sigmamail.xml
       # Already has the release's version and date substituted by package.sh.
-      - install -Dm644 share/metainfo/io.github.billsecond.mailcraft.metainfo.xml /app/share/metainfo/io.github.billsecond.mailcraft.metainfo.xml
+      - install -Dm644 share/metainfo/io.github.openw4.sigmamail.metainfo.xml /app/share/metainfo/io.github.openw4.sigmamail.metainfo.xml
       # Docs include NOTICE, the dictionary copyright (LICENSE-en_US-dictionary.txt)
       # and the licences of the embedded craft-fonts (OFL-*.txt).
-      - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/mailcraft /app/share/doc/
+      - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/sigmamail /app/share/doc/
     sources:
       - type: dir
         path: stage

@@ -68,7 +68,7 @@ fn newer() -> Version {
 /// A newer release with this copy's file `file`, its list of checksums signed by `signer`.
 fn release(signer: &Ed25519KeyPair, file: &[u8]) -> (Release, String, Arc<Mutex<Vec<String>>>) {
     let version = newer();
-    let name = Install::AppImage.file_name(&version, std::env::consts::ARCH).unwrap_or_else(|| format!("mailcraft-{version}-linux-x86_64.AppImage"));
+    let name = Install::AppImage.file_name(&version, std::env::consts::ARCH).unwrap_or_else(|| format!("sigmamail-{version}-linux-x86_64.AppImage"));
     let digest: String = ring::digest::digest(&ring::digest::SHA256, file).as_ref().iter().map(|b| format!("{b:02x}")).collect();
     let sums = format!("{digest}  {name}\n").into_bytes();
     let signature = format!("{}\n", mailcraft_charset::base64::STANDARD.encode(signer.sign(&sums).as_ref())).into_bytes();
@@ -131,7 +131,7 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 fn a_signed_newer_release_is_downloaded_and_kept() {
     let pair = key();
-    let file = b"the next version of MailCraft".repeat(100);
+    let file = b"the next version of SigmaMail".repeat(100);
     let (found, name, asked) = release(&pair, &file);
     let dir = scratch("signed");
     let mut app = window(found, pair.public_key().as_ref().try_into().unwrap(), &dir);

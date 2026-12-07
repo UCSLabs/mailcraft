@@ -98,7 +98,7 @@ pub fn configure_backends(options: &mut NativeOptions, backends: Backends) {
 /// soon as the window fills the screen (maximized, the owner's usual way): it then takes a plane
 /// of the display of its own, as a full-screen game does. NVIDIA's overlay watches the first
 /// frames a program presents, and one presented that way makes it take the program for a game:
-/// it puts up its "Alt+Z" notice and offers to record and stream MailCraft. Its own log
+/// it puts up its "Alt+Z" notice and offers to record and stream SigmaMail. Its own log
 /// (`ShadowPlay\CaptureCore.log`) then says `game[1]` and `bIFlip = 1`; otherwise "Not a game".
 pub fn choose_presentation(presentation_override: Option<Dx12SwapchainKind>) -> Dx12SwapchainKind {
     presentation_override.unwrap_or(Dx12SwapchainKind::DxgiFromVisual)

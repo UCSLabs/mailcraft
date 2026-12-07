@@ -303,7 +303,7 @@ fn a_folder_removed_meanwhile_leaves_folder_size_open() {
     assert!(h.state().refused.is_none());
 }
 
-/// In the smallest window MailCraft opens (760 × 480), Folder Size with a column of the server's
+/// In the smallest window SigmaMail opens (760 × 480), Folder Size with a column of the server's
 /// counts keeps its title and Close in sight: the folder's name gives up room, the columns scroll
 /// sideways, and fewer rows show.
 #[test]

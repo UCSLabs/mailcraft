@@ -123,7 +123,7 @@ fn copy_is_refused_only_while_another_window_of_the_system_has_the_keyboard() {
     // (a) An unfocused appointment merely exists: the main window still copies.
     assert_eq!(frame(&ctx, &mut app, &root, &child).unwrap(), json!({ "items": 2, "cut": false }));
 
-    // (b) No MailCraft window has the keyboard (a terminal does); the last MailCraft context was
+    // (b) No SigmaMail window has the keyboard (a terminal does); the last SigmaMail context was
     // the main window: local control still copies.
     root.set(false);
     child.set(false);
@@ -318,7 +318,7 @@ mod reminder_viewport_regression {
         let _ = pass(&ctx, &mut app, false, Some((reminder_id, true)), false);
         // Fixture: the only child window is the Reminders one, the main window is the active
         // layer, and none of the command's existing guards is the one that could refuse.
-        assert_eq!(focused_of(&ctx, ViewportId::ROOT), Some(false), "no MailCraft main window has the keyboard");
+        assert_eq!(focused_of(&ctx, ViewportId::ROOT), Some(false), "no SigmaMail main window has the keyboard");
         assert_eq!(focused_of(&ctx, reminder_id), Some(true), "the backend reports the Reminders window focused");
         assert_eq!(crate::keys::active(&ctx), crate::keys::main_layer(), "fixture: the root Calendar is the active layer");
         assert!(app.dialog.is_none(), "fixture: no dialog");
@@ -353,7 +353,7 @@ mod reminder_viewport_regression {
             "the prior clipboard still points at the same source events"
         );
 
-        // (d) The same live window, unfocused: no MailCraft window has the keyboard (a terminal
+        // (d) The same live window, unfocused: no SigmaMail window has the keyboard (a terminal
         // does), and local control still copies.
         let allowed = pass(&ctx, &mut app, false, Some((reminder_id, false)), true).answer.expect("the pass asks for Copy");
         assert_eq!(allowed, Ok(json!({ "items": 2, "cut": false })), "an unfocused Reminders window does not veto Copy");
@@ -372,7 +372,7 @@ mod reminder_viewport_regression {
         assert!(!app.reminders.snoozed.is_empty(), "they are snoozed, as closing a reminder window does");
         let stale = pass(&ctx, &mut app, false, Some((reminder_id, true)), true);
         assert_eq!(focused_of(&ctx, reminder_id), Some(true), "fixture: the backend still reports the closed viewport focused");
-        assert_eq!(stale.deferred.len(), 0, "fixture: MailCraft has no such window open now");
+        assert_eq!(stale.deferred.len(), 0, "fixture: SigmaMail has no such window open now");
         assert_eq!(
             stale.answer.expect("the pass asks for Copy"),
             Ok(json!({ "items": 2, "cut": false })),

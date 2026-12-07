@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The desktop's icons of MailCraft in the owner's own data folder, kept as new as the program.
+//! The desktop's icons of SigmaMail in the owner's own data folder, kept as new as the program.
 //!
 //! A copy put in place by hand (an AppImage linked from `~/.local/bin`, say) often comes with a
 //! launcher and icons written into the owner's own data folder (`$XDG_DATA_HOME`, else
-//! `~/.local/share`): `applications/io.github.billsecond.mailcraft.desktop` and
-//! `icons/hicolor/<size>/apps/io.github.billsecond.mailcraft.png`, where the desktop's panel looks
+//! `~/.local/share`): `applications/io.github.openw4.sigmamail.desktop` and
+//! `icons/hicolor/<size>/apps/io.github.openw4.sigmamail.png`, where the desktop's panel looks
 //! for the icon of the app id. An update replaces the program and not those, so the panel went
 //! on showing the old icon. At every start ([`refresh`]), when the launcher is there and an icon
 //! there differs from the one this program carries, each icon file that is there is written anew
@@ -19,21 +19,21 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Component, Path, PathBuf};
 
-/// The application id the desktop knows MailCraft by.
-const APP_ID: &str = "io.github.billsecond.mailcraft";
+/// The application id the desktop knows SigmaMail by.
+const APP_ID: &str = "io.github.openw4.sigmamail";
 
 /// The icons this program carries: the folder under `icons/hicolor` each goes in, its extension
 /// and its bytes.
 pub(crate) const ICONS: [(&str, &str, &[u8]); 9] = [
-    ("16x16", "png", include_bytes!("../../../assets/app-icon/hicolor/16x16/apps/io.github.billsecond.mailcraft.png")),
-    ("24x24", "png", include_bytes!("../../../assets/app-icon/hicolor/24x24/apps/io.github.billsecond.mailcraft.png")),
-    ("32x32", "png", include_bytes!("../../../assets/app-icon/hicolor/32x32/apps/io.github.billsecond.mailcraft.png")),
-    ("48x48", "png", include_bytes!("../../../assets/app-icon/hicolor/48x48/apps/io.github.billsecond.mailcraft.png")),
-    ("64x64", "png", include_bytes!("../../../assets/app-icon/hicolor/64x64/apps/io.github.billsecond.mailcraft.png")),
-    ("128x128", "png", include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/io.github.billsecond.mailcraft.png")),
-    ("256x256", "png", include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.billsecond.mailcraft.png")),
-    ("512x512", "png", include_bytes!("../../../assets/app-icon/hicolor/512x512/apps/io.github.billsecond.mailcraft.png")),
-    ("scalable", "svg", include_bytes!("../../../assets/app-icon/hicolor/scalable/apps/io.github.billsecond.mailcraft.svg")),
+    ("16x16", "png", include_bytes!("../../../assets/app-icon/hicolor/16x16/apps/io.github.openw4.sigmamail.png")),
+    ("24x24", "png", include_bytes!("../../../assets/app-icon/hicolor/24x24/apps/io.github.openw4.sigmamail.png")),
+    ("32x32", "png", include_bytes!("../../../assets/app-icon/hicolor/32x32/apps/io.github.openw4.sigmamail.png")),
+    ("48x48", "png", include_bytes!("../../../assets/app-icon/hicolor/48x48/apps/io.github.openw4.sigmamail.png")),
+    ("64x64", "png", include_bytes!("../../../assets/app-icon/hicolor/64x64/apps/io.github.openw4.sigmamail.png")),
+    ("128x128", "png", include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/io.github.openw4.sigmamail.png")),
+    ("256x256", "png", include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/io.github.openw4.sigmamail.png")),
+    ("512x512", "png", include_bytes!("../../../assets/app-icon/hicolor/512x512/apps/io.github.openw4.sigmamail.png")),
+    ("scalable", "svg", include_bytes!("../../../assets/app-icon/hicolor/scalable/apps/io.github.openw4.sigmamail.svg")),
 ];
 
 /// The owner's own data folder: `$XDG_DATA_HOME` when it is an absolute path (as the XDG Base
@@ -142,7 +142,7 @@ fn nudge(data: &Path) {
     }
 }
 
-/// At start, on a thread of its own: the owner's own icons of MailCraft brought up to this
+/// At start, on a thread of its own: the owner's own icons of SigmaMail brought up to this
 /// program's ([`refresh_in`]). Not in a Flatpak, whose desktop files are its own.
 pub(crate) fn refresh() {
     if std::env::var_os("FLATPAK_ID").is_some() {
@@ -154,13 +154,13 @@ pub(crate) fn refresh() {
     let spawned = std::thread::Builder::new().name("desktop-icons".into()).spawn(move || match refresh_in(&data) {
         Ok(0) => {}
         Ok(n) => {
-            log::info!("brought {n} of the desktop's icons of MailCraft up to this version's");
+            log::info!("brought {n} of the desktop's icons of SigmaMail up to this version's");
             nudge(&data);
         }
-        Err(e) => log::warn!("the desktop's icons of MailCraft couldn't be brought up to date: {}", e.kind()),
+        Err(e) => log::warn!("the desktop's icons of SigmaMail couldn't be brought up to date: {}", e.kind()),
     });
     if let Err(e) = spawned {
-        log::warn!("the desktop's icons of MailCraft weren't looked at: {}", e.kind());
+        log::warn!("the desktop's icons of SigmaMail weren't looked at: {}", e.kind());
     }
 }
 

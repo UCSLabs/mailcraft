@@ -128,7 +128,7 @@ pub enum EwsSetupFailure {
     ServerRefused,
     /// The answer has no address for Exchange Web Services.
     NoExchangeAddress,
-    /// The server wants a way of signing in that MailCraft doesn't speak yet.
+    /// The server wants a way of signing in that SigmaMail doesn't speak yet.
     SignInNotSupported,
     /// The server's automatic setup takes only NTLM, which a typed server address is signed in to with.
     SignInNtlm,

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which kind of copy of MailCraft this is, and so whether it can update itself, and which file
+//! Which kind of copy of SigmaMail this is, and so whether it can update itself, and which file
 //! of a release it would be updated from.
 //!
 //! A copy installed from the Windows `.msi` or a Linux AppImage updates itself, and so does the
@@ -36,7 +36,7 @@ pub const MAC_SELF_INSTALL: bool = false;
 pub enum Install {
     /// From the Windows `.msi`: in the place the installer put it, which it registered.
     Msi,
-    /// A macOS `MailCraft.app`, run from where the owner keeps it (not from the disk image).
+    /// A macOS `SigmaMail.app`, run from where the owner keeps it (not from the disk image).
     MacApp,
     /// A Linux AppImage.
     AppImage,
@@ -46,7 +46,7 @@ pub enum Install {
 
 impl Install {
     /// The name of this kind's file in release `version`, as the release workflow names it
-    /// (`mailcraft-<version>-<os>-<arch>.<ext>`), for a program built for `arch`
+    /// (`sigmamail-<version>-<os>-<arch>.<ext>`), for a program built for `arch`
     /// (`std::env::consts::ARCH`). `None` where there is none to update from.
     pub fn file_name(self, version: &Version, arch: &str) -> Option<String> {
         let (os, arch, ext) = match (self, arch) {
@@ -59,7 +59,7 @@ impl Install {
             (Install::AppImage, "aarch64") => ("linux", "aarch64", "AppImage"),
             _ => return None,
         };
-        Some(format!("mailcraft-{version}-{os}-{arch}.{ext}"))
+        Some(format!("sigmamail-{version}-{os}-{arch}.{ext}"))
     }
 }
 
@@ -119,14 +119,14 @@ pub fn found() -> Install {
     }
 }
 
-/// Where the `.msi` says it put `mailcraft.exe` (its App Paths entry); the portable `.zip`
+/// Where the `.msi` says it put `sigmamail.exe` (its App Paths entry); the portable `.zip`
 /// registers nothing.
 #[cfg(target_os = "windows")]
 fn registered_path() -> Option<std::path::PathBuf> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
     let key = RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey_with_flags(r"Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe", KEY_READ)
+        .open_subkey_with_flags(r"Software\Microsoft\Windows\CurrentVersion\App Paths\sigmamail.exe", KEY_READ)
         .ok()?;
     let path: String = key.get_value("").ok()?;
     let path = path.trim().trim_matches('"');

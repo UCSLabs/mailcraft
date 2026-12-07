@@ -106,7 +106,7 @@ fn a_refusal_says_why_and_adds_nothing() {
     for (why, words) in [
         (OpenedWhy::NoRights, "don't have access"),
         (OpenedWhy::NoSuchPerson, "no mailbox at"),
-        (OpenedWhy::IsGroup, "is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+        (OpenedWhy::IsGroup, "is a Microsoft 365 group. SigmaMail can't open a group's calendar yet."),
     ] {
         let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
         answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![OpenedRefusal { address: CY.into(), why }]));

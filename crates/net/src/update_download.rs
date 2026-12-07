@@ -585,7 +585,7 @@ mod tests {
         for n in 0..r.server.asked() {
             let sent = r.server.request(n);
             let headers: Vec<&str> = sent.split("\r\n").skip(1).take_while(|l| !l.is_empty()).filter(|l| !l.starts_with("Host:")).collect();
-            assert_eq!(headers, ["User-Agent: MailCraft", "Accept: application/octet-stream", "Connection: close"], "{sent}");
+            assert_eq!(headers, ["User-Agent: SigmaMail", "Accept: application/octet-stream", "Connection: close"], "{sent}");
         }
         let _ = fs::remove_dir_all(&dir);
     }

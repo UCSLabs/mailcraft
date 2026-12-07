@@ -30,7 +30,7 @@
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 /// Where the mailbox lives in the browser's storage.
-pub const MAILBOX_KEY: &str = "mailcraft.mailbox.v1";
+pub const MAILBOX_KEY: &str = "sigmamail.mailbox.v1";
 
 /// The browser's storage, as the keeper uses it. An error is what to tell the owner.
 pub trait Store {

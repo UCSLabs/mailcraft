@@ -1,8 +1,8 @@
-# The English text of MailCraft's interface, gathered by `cargo xtask i18n` (never edit it by
+# The English text of SigmaMail's interface, gathered by `cargo xtask i18n` (never edit it by
 # hand). A language's catalogue is `<code>.po` beside it, kept up to date by the same command.
 msgid ""
 msgstr ""
-"Project-Id-Version: MailCraft\n"
+"Project-Id-Version: SigmaMail\n"
 "Language: zh_CN\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -414,14 +414,13 @@ msgstr "2 年"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
-msgstr "2. 打开 Google 的应用专用密码页面，登录你要添加的账号，输入一个名称（例如 MailCraft），然后点击创建。"
+msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as SigmaMail and press Create."
+msgstr "2. 打开 Google 的应用专用密码页面，登录你要添加的账号，输入一个名称（例如 SigmaMail），然后点击创建。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "2. When they have approved MailCraft, come back here and sign in again."
-msgstr "2. 管理员批准 MailCraft 后，请回到这里重新登录。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -624,8 +623,8 @@ msgstr "某个日期"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
-msgstr "当 MailCraft 不在最前面时，对此规则在邮件到达时处理的邮件显示桌面通知，即使“文件 › 选项”中已关闭新邮件通知"
+msgid "A desktop alert for the mail this rule acts on as it arrives, while SigmaMail isn't the window in front, even when the one for new mail is off in File › Options"
+msgstr "当 SigmaMail 不在最前面时，对此规则在邮件到达时处理的邮件显示桌面通知，即使“文件 › 选项”中已关闭新邮件通知"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -762,8 +761,8 @@ msgstr "发给没有公钥的人的邮件会原样发出，窗口会在发送前
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
-msgstr "新版本会在后台下载，只有通过 MailCraft 发布签名验证后才会保留；当您重启以更新或退出时安装。"
+msgid "A new version is downloaded in the background, kept only when SigmaMail's own release signature says it is ours, and installed when you restart to update or quit."
+msgstr "新版本会在后台下载，只有通过 SigmaMail 发布签名验证后才会保留；当您重启以更新或退出时安装。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -797,9 +796,8 @@ msgstr "A 在上方"
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailCraft doesn't use by itself: keep the key in GnuPG, whose agent MailCraft signs with, and leave it out of here."
-msgstr "此密钥的一部分是 RSA（可能是加密子密钥），MailCraft 不单独使用它：请将密钥保留在 GnuPG 中，让 MailCraft 通过其代理签名，不要将其导入此处。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -899,9 +897,8 @@ msgstr "某服务器要求输入密码，却没有说明它保存日历或联系
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-#, fuzzy
 msgid "A shared mailbox's automatic replies are set by whoever manages it; MailCraft sets only your own account's"
-msgstr "共享邮箱的自动回复由其管理员设置；MailCraft 只能设置您自己的账户。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -924,8 +921,8 @@ msgstr "共享邮箱，使用 {account} 的登录信息读取"
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
-msgstr "一段附有该页面链接的简短说明,可粘贴到邮件或聊天中。MailCraft 本身不会发送任何内容。"
+msgid "A short note with the link to that page, to paste into mail or chat. SigmaMail sends nothing itself."
+msgstr "一段附有该页面链接的简短说明,可粘贴到邮件或聊天中。SigmaMail 本身不会发送任何内容。"
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -968,16 +965,16 @@ msgstr "关于"
 #, fuzzy
 msgid ""
 "About\n"
-"MailCraft"
+"SigmaMail"
 msgstr ""
 "关于\n"
-"MailCraft"
+"SigmaMail"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
-msgid "About MailCraft"
-msgstr "关于 MailCraft"
+msgid "About SigmaMail"
+msgstr "关于 SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -1384,8 +1381,8 @@ msgstr "添加到日历"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Added by a newer version of MailCraft: send and receive with it there"
-msgstr "由较新版本的 MailCraft 添加：请使用该版本发送和接收邮件"
+msgid "Added by a newer version of SigmaMail: send and receive with it there"
+msgstr "由较新版本的 SigmaMail 添加：请使用该版本发送和接收邮件"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -1654,18 +1651,6 @@ msgid "Allow Keeping Tasks in Step with Microsoft To Do"
 msgstr "允许任务与 Microsoft To Do 保持同步"
 
 #. interface
-#: crates/ui-egui/src/server_sync.rs
-#, fuzzy
-msgid "Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…"
-msgstr "在浏览器打开的页面上，允许 MailCraft 将此邮箱与 Outlook 同步…"
-
-#. interface
-#: crates/ui-egui/src/shared_mailboxes.rs
-#, fuzzy
-msgid "Allow MailCraft to read shared mailboxes on the page that opened in your browser…"
-msgstr "在浏览器打开的页面上，允许 MailCraft 读取共享邮箱…"
-
-#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Allow New Time Proposals"
@@ -1682,6 +1667,18 @@ msgstr "允许读取他人的日历"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "允许从共享邮箱发送邮件"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Allow SigmaMail to keep this mailbox in step with Outlook on the page that opened in your browser…"
+msgstr "在浏览器打开的页面上，允许 SigmaMail 将此邮箱与 Outlook 同步…"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "Allow SigmaMail to read shared mailboxes on the page that opened in your browser…"
+msgstr "在浏览器打开的页面上，允许 SigmaMail 读取共享邮箱…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -1878,8 +1875,8 @@ msgstr "通往受信任证书颁发机构的证书链中，有颁发机构不允
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
-msgstr "一个 https:// 或 webcal:// 地址。在您点击“订阅”之前不会读取任何内容。该日历列在“其他日历”下，为只读，并每小时以及点击“发送/接收”时从网络更新；您可以在“文件 › 信息”中选择其他时间。其地址通过加密连接请求，不包含任何能表明您身份的信息。私有地址包含机密：它像密码一样保存——如果您允许 MailCraft 记住登录，则保存在系统的凭据存储中，否则保留到退出为止。"
+msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let SigmaMail remember sign-ins, and otherwise until you quit."
+msgstr "一个 https:// 或 webcal:// 地址。在您点击“订阅”之前不会读取任何内容。该日历列在“其他日历”下，为只读，并每小时以及点击“发送/接收”时从网络更新；您可以在“文件 › 信息”中选择其他时间。其地址通过加密连接请求，不包含任何能表明您身份的信息。私有地址包含机密：它像密码一样保存——如果您允许 SigmaMail 记住登录，则保存在系统的凭据存储中，否则保留到退出为止。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -1921,9 +1918,8 @@ msgstr[0] "以及另外 {n} 个类似链接。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
-msgstr "Microsoft 页面打开期间 Android 关闭了 MailCraft，因此无法完成登录。未添加任何账户。"
+msgstr ""
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -1934,8 +1930,8 @@ msgstr "动画"
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
-msgstr "另一个 MailCraft 标签页在保管此浏览器中保存的邮箱，或者尚不确定：另一个邮箱不会保存在这里。即使此标签页可以保存后，也只有“替换已保存的邮箱”会用它永久覆盖已保存的邮箱。"
+msgid "Another SigmaMail tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
+msgstr "另一个 SigmaMail 标签页在保管此浏览器中保存的邮箱，或者尚不确定：另一个邮箱不会保存在这里。即使此标签页可以保存后，也只有“替换已保存的邮箱”会用它永久覆盖已保存的邮箱。"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -1994,8 +1990,8 @@ msgstr "任何其他邮件服务器"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
-msgstr "等待发送到服务器的内容将先被处理：发件箱中的邮件，以及您离线时的标记和移动。如果 MailCraft 无法连接服务器，切换将等待连接恢复。"
+msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If SigmaMail can't reach the server, the switch waits until it can."
+msgstr "等待发送到服务器的内容将先被处理：发件箱中的邮件，以及您离线时的标记和移动。如果 SigmaMail 无法连接服务器，切换将等待连接恢复。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
@@ -2388,8 +2384,8 @@ msgstr "立即向账户服务器查询此会议附近的日历日程。"
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
-msgid "Ask the list to stop sending you its mail. MailCraft asks first and says how."
-msgstr "请邮件列表停止向你发送邮件。MailCraft 会先询问你，并说明方式。"
+msgid "Ask the list to stop sending you its mail. SigmaMail asks first and says how."
+msgstr "请邮件列表停止向你发送邮件。SigmaMail 会先询问你，并说明方式。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2668,9 +2664,8 @@ msgstr "正在发送 {address} 的自动回复"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "自动回复保存在邮件服务器上。目前 MailCraft 只能为通过 Microsoft 登录的账户设置自动回复：IMAP 没有标准设置方式（将来可能支持 Sieve 假期回复）。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2693,20 +2688,20 @@ msgstr "自动回复已设置为在您选择的时间范围内发送"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: MailCraft may change them"
-msgstr "自动回复：MailCraft 可以更改"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: MailCraft needs you to sign in again to read them"
-msgstr "自动回复：请重新登录以读取"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies: Microsoft no longer takes the sign-in"
 msgstr "自动回复：Microsoft 不再接受登录"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Automatic replies: SigmaMail may change them"
+msgstr "自动回复：SigmaMail 可以更改"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Automatic replies: SigmaMail needs you to sign in again to read them"
+msgstr "自动回复：请重新登录以读取"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2771,8 +2766,8 @@ msgstr "自动回复：正在读取…"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: your organisation doesn't let MailCraft change them"
-msgstr "自动回复：您的组织不允许 MailCraft 更改"
+msgid "Automatic replies: your organisation doesn't let SigmaMail change them"
+msgstr "自动回复：您的组织不允许 SigmaMail 更改"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -2783,8 +2778,8 @@ msgstr "自动设置 (Autodiscover)"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Automatic setup can't sign in to this server. Type its address in Server settings and MailCraft will sign in with NTLM."
-msgstr "自动设置无法登录此服务器。在服务器设置中键入其地址，MailCraft 将使用 NTLM 登录。"
+msgid "Automatic setup can't sign in to this server. Type its address in Server settings and SigmaMail will sign in with NTLM."
+msgstr "自动设置无法登录此服务器。在服务器设置中键入其地址，SigmaMail 将使用 NTLM 登录。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -2963,8 +2958,8 @@ msgstr "导入"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Bring mail from your GNOME accounts into MailCraft."
-msgstr "将邮件从 GNOME 帐户导入 MailCraft。"
+msgid "Bring mail from your GNOME accounts into SigmaMail."
+msgstr "将邮件从 GNOME 帐户导入 SigmaMail。"
 
 #. interface
 #: crates/ui-egui/src/recent_attachments.rs
@@ -3339,8 +3334,8 @@ msgstr "来自 {address} 服务器的类别。正在请求更改权限…"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories from {address}'s server. Checking whether MailCraft may change them…"
-msgstr "来自 {address} 服务器的类别。正在检查 MailCraft 是否可以更改…"
+msgid "Categories from {address}'s server. Checking whether SigmaMail may change them…"
+msgstr "来自 {address} 服务器的类别。正在检查 SigmaMail 是否可以更改…"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -3363,8 +3358,8 @@ msgstr "来自 {address} 服务器的类别。没有更改权限（{why}）"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories from {address}'s server. Read-only here until MailCraft can check whether it may change them"
-msgstr "来自 {address} 服务器的类别。在 MailCraft 能够检查是否可以更改之前，此处为只读"
+msgid "Categories from {address}'s server. Read-only here until SigmaMail can check whether it may change them"
+msgstr "来自 {address} 服务器的类别。在 SigmaMail 能够检查是否可以更改之前，此处为只读"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -3399,8 +3394,8 @@ msgstr "类别：与 Outlook 保持同步"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories: read-only here (MailCraft may not change them)"
-msgstr "类别：此处为只读（MailCraft 无权更改）"
+msgid "Categories: read-only here (SigmaMail may not change them)"
+msgstr "类别：此处为只读（SigmaMail 无权更改）"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -3411,8 +3406,8 @@ msgstr "类别：此处为只读（{why}）"
 #. interface
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
-msgid "Categories: read-only here until MailCraft can check whether it may change them"
-msgstr "类别：在 MailCraft 能够检查是否可以更改之前，此处为只读"
+msgid "Categories: read-only here until SigmaMail can check whether it may change them"
+msgstr "类别：在 SigmaMail 能够检查是否可以更改之前，此处为只读"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
@@ -3713,8 +3708,8 @@ msgstr "连接之前请先检查这两个服务器。"
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Check daily for new versions of MailCraft, and download and install them when you quit? Only GitHub is asked; nothing about you or your mail is sent."
-msgstr "每天检查 MailCraft 是否有新版本，并在您退出时下载和安装？只连接 GitHub，不会发送有关您或邮件的信息。"
+msgid "Check daily for new versions of SigmaMail, and download and install them when you quit? Only GitHub is asked; nothing about you or your mail is sent."
+msgstr "每天检查 SigmaMail 是否有新版本，并在您退出时下载和安装？只连接 GitHub，不会发送有关您或邮件的信息。"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -4076,12 +4071,6 @@ msgstr "关闭"
 msgid "Close Dialog"
 msgstr "关闭对话框"
 
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "Close MailCraft, install the new version and start it again. Otherwise it is installed when you quit."
-msgstr "关闭 MailCraft，安装新版本并再次启动。否则，它会在您退出时安装。"
-
 #. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -4093,6 +4082,12 @@ msgstr "关闭邮件"
 #, fuzzy
 msgid "Close Search"
 msgstr "关闭搜索"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "Close SigmaMail, install the new version and start it again. Otherwise it is installed when you quit."
+msgstr "关闭 SigmaMail，安装新版本并再次启动。否则，它会在您退出时安装。"
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -4418,9 +4413,8 @@ msgstr "份数"
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
-#, fuzzy
 msgid "Copies a short message with the address of Microsoft's page where an administrator of your organisation approves MailCraft, once for everybody. Nothing is sent: paste it into mail or chat yourself."
-msgstr "复制一条短消息，其中包含 Microsoft 授权页面的地址。贵组织管理员可在该页面为整个组织批准 MailCraft。程序不会发送消息，请自行粘贴到邮件或聊天中。"
+msgstr ""
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
@@ -4525,8 +4519,8 @@ msgstr "将所选项目复制到文件夹："
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
-msgid "Copy the version, the platform and the end of MailCraft's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
-msgstr "复制 MailCraft 的版本、平台及其日志末尾内容，以便粘贴到问题报告中。内容不包含邮件、地址、密码或令牌，也不会发送任何信息。"
+msgid "Copy the version, the platform and the end of SigmaMail's own record, to paste into a problem report. No message, address, password or token is in it, and nothing is sent."
+msgstr "复制 SigmaMail 的版本、平台及其日志末尾内容，以便粘贴到问题报告中。内容不包含邮件、地址、密码或令牌，也不会发送任何信息。"
 
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
@@ -5291,8 +5285,8 @@ msgstr "桌面通知"
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
-msgid "Desktop alerts are turned off for MailCraft in System Settings."
-msgstr "系统设置中已关闭 MailCraft 的桌面通知。"
+msgid "Desktop alerts are turned off for SigmaMail in System Settings."
+msgstr "系统设置中已关闭 SigmaMail 的桌面通知。"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
@@ -5753,8 +5747,8 @@ msgstr "自动下载"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
-msgstr "下载的图片和已打开的附件无法按账户区分：使用“文件 › 信息 › 从此计算机移除 MailCraft 数据”会将其清除。"
+msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove SigmaMail's data from this computer clears them."
+msgstr "下载的图片和已打开的附件无法按账户区分：使用“文件 › 信息 › 从此计算机移除 SigmaMail 数据”会将其清除。"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -6402,8 +6396,8 @@ msgstr "其中的其他所有内容都将照常打开。"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Everything else is gone. MailCraft quits when you close this."
-msgstr "其余内容均已删除。关闭此窗口时 MailCraft 将退出。"
+msgid "Everything else is gone. SigmaMail quits when you close this."
+msgstr "其余内容均已删除。关闭此窗口时 SigmaMail 将退出。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6767,9 +6761,8 @@ msgstr "指纹："
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
-#, fuzzy
 msgid "Finish on Microsoft's page in your browser. MailCraft is waiting."
-msgstr "请在浏览器中的 Microsoft 页面上完成操作。MailCraft 正在等待。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
@@ -6785,9 +6778,8 @@ msgstr "首先完成登录（您的浏览器正在等待）"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
-msgstr "请在浏览器中的 Microsoft 页面上完成登录。MailCraft 正在等待。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -7012,8 +7004,8 @@ msgstr "适用于 IMAP 账户。Microsoft 和 Exchange 服务器账户通过“�
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
-msgstr "适用于由组织自行运行的邮件服务器。MailCraft 会根据您的地址查找服务器，您也可以在服务器设置中输入地址。点击“连接”前不会发送任何内容。"
+msgid "For a mail server your organisation runs itself. SigmaMail looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
+msgstr "适用于由组织自行运行的邮件服务器。SigmaMail 会根据您的地址查找服务器，您也可以在服务器设置中输入地址。点击“连接”前不会发送任何内容。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7024,8 +7016,8 @@ msgstr "适用于无需密码即可接收邮件的中继服务器：绝不会向
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 MailCraft 中标记的收藏夹。"
+msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in SigmaMail are shown."
+msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 SigmaMail 中标记的收藏夹。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -7264,8 +7256,8 @@ msgstr "来自组织外部。"
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
-msgid "From the organisation's address book of {account}, held in memory while MailCraft runs and never saved: Add to Contacts keeps a copy on this computer."
-msgstr "来自 {account} 所在组织的通讯簿，仅在 MailCraft 运行期间保存在内存中，从不存储：“添加至联系人”会在这台计算机上保留一份副本。"
+msgid "From the organisation's address book of {account}, held in memory while SigmaMail runs and never saved: Add to Contacts keeps a copy on this computer."
+msgstr "来自 {account} 所在组织的通讯簿，仅在 SigmaMail 运行期间保存在内存中，从不存储：“添加至联系人”会在这台计算机上保留一份副本。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -7448,14 +7440,14 @@ msgstr "GitHub 页面已通过链接填入能携带的内容；请将其余内�
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "GitHub's page is open: attach the diagnostics file there, then submit. MailCraft sent nothing."
-msgstr "GitHub 页面已打开：请在该页面附加诊断文件，然后提交。MailCraft 没有发送任何内容。"
+msgid "GitHub's page is open: attach the diagnostics file there, then submit. SigmaMail sent nothing."
+msgstr "GitHub 页面已打开：请在该页面附加诊断文件，然后提交。SigmaMail 没有发送任何内容。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "GitHub's page is open: check it, then submit. MailCraft sent nothing."
-msgstr "GitHub 页面已打开：请检查后再提交。MailCraft 没有发送任何内容。"
+msgid "GitHub's page is open: check it, then submit. SigmaMail sent nothing."
+msgstr "GitHub 页面已打开：请检查后再提交。SigmaMail 没有发送任何内容。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7616,8 +7608,8 @@ msgstr "将不加密发出：{names} 没有唯一的公钥"
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Going back to MailCraft {version} didn't happen: this version is still the one here."
-msgstr "未能退回 MailCraft {version}：当前仍使用此版本。"
+msgid "Going back to SigmaMail {version} didn't happen: this version is still the one here."
+msgstr "未能退回 SigmaMail {version}：当前仍使用此版本。"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -7652,14 +7644,14 @@ msgstr "Google OAuth 访问令牌只能发送到 Google 的 Gmail IMAP 和 SMTP 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google blocked access to MailCraft"
-msgstr "Google 阻止了 MailCraft 的访问"
+msgid "Google blocked access to SigmaMail"
+msgstr "Google 阻止了 SigmaMail 的访问"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not authorize MailCraft. Your mailbox was not changed. You can retry or choose an app password."
-msgstr "Google 并未授权 MailCraft。您的邮箱没有更改。您可以重试或选择应用程序密码。"
+msgid "Google did not authorize SigmaMail. Your mailbox was not changed. You can retry or choose an app password."
+msgstr "Google 并未授权 SigmaMail。您的邮箱没有更改。您可以重试或选择应用程序密码。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7676,8 +7668,8 @@ msgstr "Google 未确认此未更改的账户；原有登录信息和邮件已�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
-msgstr "Google 未返回 MailCraft。如果看到错误 403 或因应用处于测试阶段而显示访问被阻止，请联系开发者将您添加为测试用户。如果是组织阻止了访问，请联系 Google Workspace 管理员。否则请重试。邮件和设置未更改。"
+msgid "Google did not return to SigmaMail. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
+msgstr "Google 未返回 SigmaMail。如果看到错误 403 或因应用处于测试阶段而显示访问被阻止，请联系开发者将您添加为测试用户。如果是组织阻止了访问，请联系 Google Workspace 管理员。否则请重试。邮件和设置未更改。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7718,8 +7710,8 @@ msgstr "此版本未配置 Google 登录。请改用应用密码。"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "在 Google 审核 MailCraft 期间，Google 登录仅对受邀测试人员开放。"
+msgid "Google sign-in is open only to invited testers while Google reviews SigmaMail."
+msgstr "在 Google 审核 SigmaMail 期间，Google 登录仅对受邀测试人员开放。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7847,33 +7839,8 @@ msgstr "高度"
 msgid "Held:"
 msgstr "保留："
 
-#. interface
-#: crates/ui-egui/src/approval.rs
-#, fuzzy
-msgid ""
-"Hello,\n"
-"\n"
-"I would like to use MailCraft with my work account. MailCraft is an open-source mail and calendar program that runs on my own computer. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
-"\n"
-"{link}\n"
-"\n"
-"After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
-"\n"
-"Thank you"
-msgstr ""
-"您好，\n"
-"\n"
-"我希望使用工作账户登录 MailCraft。MailCraft 是运行在我自己电脑上的开源邮件和日历程序。我们组织只允许管理员批准新程序，因此需要您为整个组织批准一次。Microsoft 授权页面如下：\n"
-"\n"
-"{link}\n"
-"\n"
-"批准后，浏览器可能显示无法访问的页面。这是预期现象：该地址位于您自己的电脑上，没有程序监听；此时授权已经完成。\n"
-"\n"
-"谢谢"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid ""
 "Hello,\n"
 "\n"
@@ -7885,13 +7852,28 @@ msgid ""
 "\n"
 "Thank you"
 msgstr ""
-"您好，\n"
+
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid ""
+"Hello,\n"
 "\n"
-"我想在我的工作账户中使用 MailCraft。MailCraft 是一款开源的邮件和日历程序，运行在我自己的手机上。我们组织只允许管理员批准新程序，因此需要您为整个组织批准一次。Microsoft 的相关页面在这里：\n"
+"I would like to use SigmaMail with my work account. SigmaMail is an open-source mail and calendar program that runs on my own computer. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
 "\n"
 "{link}\n"
 "\n"
-"您批准之后，浏览器可能会显示一个无法访问的页面。这是正常的：那是您自己电脑上的地址，没有任何程序在监听，而此时批准已经完成。\n"
+"After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
+"\n"
+"Thank you"
+msgstr ""
+"您好，\n"
+"\n"
+"我希望使用工作账户登录 SigmaMail。SigmaMail 是运行在我自己电脑上的开源邮件和日历程序。我们组织只允许管理员批准新程序，因此需要您为整个组织批准一次。Microsoft 授权页面如下：\n"
+"\n"
+"{link}\n"
+"\n"
+"批准后，浏览器可能显示无法访问的页面。这是预期现象：该地址位于您自己的电脑上，没有程序监听；此时授权已经完成。\n"
 "\n"
 "谢谢"
 
@@ -7925,17 +7907,17 @@ msgstr "隐藏抄送和密件抄送"
 msgid "Hide Details"
 msgstr "隐藏详细信息"
 
-#. interface
-#: crates/ui-egui/src/menubar.rs
-#, fuzzy
-msgid "Hide MailCraft"
-msgstr "隐藏 MailCraft"
-
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Hide Online Archive"
 msgstr "隐藏在线存档"
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "Hide SigmaMail"
+msgstr "隐藏 SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -8096,8 +8078,8 @@ msgstr "我已有副本：替换"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "I'm an Administrator: Approve MailCraft for My Organisation"
-msgstr "我是管理员：为我的组织批准 MailCraft"
+msgid "I'm an Administrator: Approve SigmaMail for My Organisation"
+msgstr "我是管理员：为我的组织批准 SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8114,8 +8096,8 @@ msgstr "图标"
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 MailCraft，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
+msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks SigmaMail, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 SigmaMail，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8126,8 +8108,8 @@ msgstr "如果 Google 页面提示该设置不可用，则要么两步验证已�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "如果 MailCraft 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
+msgid "If SigmaMail is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+msgstr "如果 SigmaMail 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8445,8 +8427,8 @@ msgstr "已导入 {what}；在 {count} 后停止：文件中的内容超过单�
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Imported: MailCraft keeps it in the system's credential store, still protected by its passphrase."
-msgstr "已导入：MailCraft 将其保存在系统凭据存储中，并继续以密码短语保护。"
+msgid "Imported: SigmaMail keeps it in the system's credential store, still protected by its passphrase."
+msgstr "已导入：SigmaMail 将其保存在系统凭据存储中，并继续以密码短语保护。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -8799,8 +8781,8 @@ msgstr "下次发送/接收时，此项目会作为 iCalendar 文件附在发件
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
-msgstr "获得更改服务器规则的权限后，规则将发送到服务器（文件 › 信息 › 再次询问）；在此之前，只在 MailCraft 打开时于此计算机运行。"
+msgid "It goes to the server once SigmaMail may change the server's rules (File › Info › Ask again); until then it runs on this computer, while SigmaMail is open."
+msgstr "获得更改服务器规则的权限后，规则将发送到服务器（文件 › 信息 › 再次询问）；在此之前，只在 SigmaMail 打开时于此计算机运行。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -8811,14 +8793,14 @@ msgstr "它会在下次发送/接收时发出，之后邮件列表会将你移�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "It is an identifier, not a secret. MailCraft keeps it in its settings (File › Options)."
-msgstr "这是标识符，不是秘密。MailCraft 将其保存在设置中（文件 › 选项）。"
+msgid "It is an identifier, not a secret. SigmaMail keeps it in its settings (File › Options)."
+msgstr "这是标识符，不是秘密。SigmaMail 将其保存在设置中（文件 › 选项）。"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It is compressed with bzip2, which MailCraft can't open yet."
-msgstr "它使用 bzip2 压缩，MailCraft 暂时还无法打开。"
+msgid "It is compressed with bzip2, which SigmaMail can't open yet."
+msgstr "它使用 bzip2 压缩，SigmaMail 暂时还无法打开。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -8829,8 +8811,8 @@ msgstr "它仅在本次导入期间保留在内存中，绝不会写入磁盘。
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
-msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
-msgstr "它会保留在内存中，直到 MailCraft 关闭，且绝不会保存。再次发送会发送一封等待它的邮件；加密邮件会立即再次打开。"
+msgid "It is held in memory until SigmaMail closes, and never saved. Send Again sends a message that waits for it; an Encrypted message is opened again at once."
+msgstr "它会保留在内存中，直到 SigmaMail 关闭，且绝不会保存。再次发送会发送一封等待它的邮件；加密邮件会立即再次打开。"
 
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
@@ -8877,8 +8859,8 @@ msgstr "它也会从邮件服务器中删除，此操作无法撤销。"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "It is the same for an installed and a portable copy. MailCraft quits afterwards."
-msgstr "安装版和便携版均是如此。随后 MailCraft 将退出。"
+msgid "It is the same for an installed and a portable copy. SigmaMail quits afterwards."
+msgstr "安装版和便携版均是如此。随后 SigmaMail 将退出。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -8895,20 +8877,20 @@ msgstr "在您选择它之前不会打开。请选中它，或按“打开”。
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It runs on this computer, while MailCraft is open."
-msgstr "当 MailCraft 打开时，它在此计算机上运行。"
+msgid "It runs on this computer, while SigmaMail is open."
+msgstr "当 SigmaMail 打开时，它在此计算机上运行。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It runs there whether MailCraft is open or not, and shows in Outlook on the web and on your phone."
-msgstr "无论 MailCraft 是否打开，它都会在服务器上运行，并显示在 Outlook 网页版和手机上。"
+msgid "It runs there whether SigmaMail is open or not, and shows in Outlook on the web and on your phone."
+msgstr "无论 SigmaMail 是否打开，它都会在服务器上运行，并显示在 Outlook 网页版和手机上。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "It uses an algorithm MailCraft doesn't know."
-msgstr "它使用 MailCraft 不支持的算法。"
+msgid "It uses an algorithm SigmaMail doesn't know."
+msgstr "它使用 SigmaMail 不支持的算法。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -8925,8 +8907,8 @@ msgstr "任务会保留在此计算机上，直到此账户获准使用 To Do"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再次检查会下载这些字节。"
+msgid "It was downloaded before SigmaMail kept the bytes it came as: Check Again downloads them."
+msgstr "它是在 SigmaMail 保留送达时的原始字节之前下载的：再次检查会下载这些字节。"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -9145,17 +9127,17 @@ msgstr "在此计算机上保留已下载的图片"
 msgid "Keep Mail Within This Device's Limits"
 msgstr "将邮件保持在此设备的限额内"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "关闭窗口后，MailCraft 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 MailCraft。"
-
 #. command label
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "在服务器上保留规则"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Keep SigmaMail running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits SigmaMail."
+msgstr "关闭窗口后，SigmaMail 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 SigmaMail。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9232,14 +9214,14 @@ msgstr "将此联系人保存在"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "选择账户，将此规则保留在其服务器上。无论 MailCraft 是否打开，规则都会在服务器上处理该账户的邮件"
+msgid "Keep this rule on an account's server: choose which. It then runs there whether SigmaMail is open or not, for that account's mail"
+msgstr "选择账户，将此规则保留在其服务器上。无论 SigmaMail 是否打开，规则都会在服务器上处理该账户的邮件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Keep this rule on the server of {address}: it then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "将此规则保留在 {address} 的服务器上：无论 MailCraft 是否打开，规则都会在服务器上处理该账户的邮件"
+msgid "Keep this rule on the server of {address}: it then runs there whether SigmaMail is open or not, for that account's mail"
+msgstr "将此规则保留在 {address} 的服务器上：无论 SigmaMail 是否打开，规则都会在服务器上处理该账户的邮件"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -9256,8 +9238,8 @@ msgstr "从现在起在此浏览器中改为保存此窗口的邮箱"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "Keep waiting, and the switch goes ahead by itself once MailCraft can reach the server. Or switch without them, if the server can't be reached any more (for example, your organisation has turned IMAP off):"
-msgstr "继续等待：一旦 MailCraft 能连接服务器，切换会自动继续。如果服务器已无法连接（例如组织关闭了 IMAP），也可不带这些待处理内容切换："
+msgid "Keep waiting, and the switch goes ahead by itself once SigmaMail can reach the server. Or switch without them, if the server can't be reached any more (for example, your organisation has turned IMAP off):"
+msgstr "继续等待：一旦 SigmaMail 能连接服务器，切换会自动继续。如果服务器已无法连接（例如组织关闭了 IMAP），也可不带这些待处理内容切换："
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -9298,8 +9280,8 @@ msgstr "保存在"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "保存在系统凭据存储中，绝不会保存在邮箱或其设置中。没有它时，每次启动 MailCraft 都需要重新登录。"
+msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time SigmaMail starts."
+msgstr "保存在系统凭据存储中，绝不会保存在邮箱或其设置中。没有它时，每次启动 SigmaMail 都需要重新登录。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9812,12 +9794,6 @@ msgid "Low on top"
 msgstr "低重要性在上"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "Made by UCS Labs"
-msgstr "由 UCS Labs 制作"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Made by its contributors:"
@@ -9826,8 +9802,8 @@ msgstr "由其贡献者制作："
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Made in another program or on the web, with parts MailCraft can't show"
-msgstr "在其他程序或网页中创建，其中部分内容 MailCraft 无法显示"
+msgid "Made in another program or on the web, with parts SigmaMail can't show"
+msgstr "在其他程序或网页中创建，其中部分内容 SigmaMail 无法显示"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
@@ -9844,8 +9820,8 @@ msgstr "保留在此设备上的邮件"
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
 #, fuzzy
-msgid "Mail and reminders will keep running. To bring the window back, click MailCraft's system tray icon and choose Show MailCraft. On Windows, the icon may be under the arrow for hidden icons beside the clock. On macOS, use the menu-bar icon or click MailCraft in the Dock. Choose Quit MailCraft from the icon's menu to exit."
-msgstr "邮件和提醒将继续运行。要恢复窗口，请点击 MailCraft 的系统托盘图标并选择“显示 MailCraft”。在 Windows 上，图标可能位于时钟旁边的隐藏图标箭头下。在 macOS 上，请使用菜单栏图标或点击 Dock 中的 MailCraft。从图标菜单中选择“退出 MailCraft”即可退出。"
+msgid "Mail and reminders will keep running. To bring the window back, click SigmaMail's system tray icon and choose Show SigmaMail. On Windows, the icon may be under the arrow for hidden icons beside the clock. On macOS, use the menu-bar icon or click SigmaMail in the Dock. Choose Quit SigmaMail from the icon's menu to exit."
+msgstr "邮件和提醒将继续运行。要恢复窗口，请点击 SigmaMail 的系统托盘图标并选择“显示 SigmaMail”。在 Windows 上，图标可能位于时钟旁边的隐藏图标箭头下。在 macOS 上，请使用菜单栏图标或点击 Dock 中的 SigmaMail。从图标菜单中选择“退出 SigmaMail”即可退出。"
 
 #. what a command says
 #: crates/engine/src/io.rs
@@ -9994,351 +9970,88 @@ msgstr "邮件、日历、联系人和任务程序，完全使用 Rust 编写。
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "邮件，或 MailCraft 关闭时打开的模块：邮件、日历、联系人 或 任务。"
-
-#. interface
-#: crates/ui-egui/src/graph_switch.rs
-#, fuzzy
-msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
-msgstr "MailCraft 现在可以像 Outlook 网页版一样，通过 Microsoft Graph 而非 IMAP 将 {account} 与 Microsoft 同步。您的文件夹、标记、类别和草稿将与 Outlook 中看到的一致，即使组织关闭了 IMAP，您仍能收到邮件。"
+msgid "Mail, or the module that was open when SigmaMail was closed: Mail, Calendar, People or Tasks."
+msgstr "邮件，或 SigmaMail 关闭时打开的模块：邮件、日历、联系人 或 任务。"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft can't keep this account's rules on its server"
-msgstr "MailCraft 无法在服务器上保存此账户的规则"
-
-#. interface
-#: crates/ui-egui/src/attachment_open.rs
-#, fuzzy
-msgid "MailCraft can't open {name} because of its file type."
-msgstr "由于文件类型的原因，MailCraft 无法打开 {name}。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
-#, fuzzy
-msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
-msgstr "MailCraft 暂时无法以此方式登录该服务器（服务器要求使用 Kerberos）。请询问管理员是否可以通过加密连接使用用户名和密码。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
-msgstr "MailCraft 包含下列软件。其核心的 Rust 库及版本列在源代码仓库中。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
-msgstr "MailCraft 无法打开浏览器来显示 Microsoft 页面。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page. Install or enable a browser, then try again."
-msgstr "MailCraft 无法打开浏览器来显示 Microsoft 页面。请安装或启用浏览器，然后重试。"
-
-#. interface
-#: crates/ui-egui/src/approval.rs
-#, fuzzy
-msgid "MailCraft couldn't open your browser for Microsoft's approval page. Copy the message instead: the link in it opens the same page."
-msgstr "MailCraft 无法打开您的浏览器访问 Microsoft 的批准页面。请复制该消息：其中的链接会打开同一页面。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."
-msgstr "MailCraft 暂时无法保存您最近的更改。它会重试；如果应用先关闭，这些更改可能会丢失。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
-msgstr "MailCraft 无法将读取失败的已保存邮箱另行存放，因此这次不会保存更改。请释放存储空间并重启应用。"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "MailCraft doesn't delete a JMAP account's folders yet: the next Send/Receive would bring them back"
-msgstr "MailCraft 暂不删除 JMAP 账户的文件夹：下次发送/接收时它们会重新出现"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
-msgstr "MailCraft 还没有该账户的邮件密码：“发送/接收”会要求输入。或者勾选上方的复选框，在此输入。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
-msgstr "MailCraft 不知道此地址的服务器设置。下面的服务器地址仅根据其域名推测，请在连接前向服务提供商或管理员确认。"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "MailCraft doesn't rename or move a JMAP account's folders yet: its server wouldn't be told"
-msgstr "MailCraft 暂不支持重命名或移动 JMAP 账户的文件夹：这些更改不会通知服务器"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
-msgstr "MailCraft 尚不支持 POP。请改用服务提供商的 IMAP 服务器（通常为 imap.<your domain>，端口 993）。"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
-msgstr "MailCraft 尚未从服务器读取此规则：请在下次发送/接收后再更改"
-
-#. interface
-#: crates/ui-egui/src/dav_job.rs
-#, fuzzy
-msgid "MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."
-msgstr "MailCraft 已尽可能保存 {account} 的日历服务器中的内容：部分日历或事件未被保存。"
-
-#. interface
-#: crates/ui-egui/src/software.rs
-#, fuzzy
-msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
-msgstr "MailCraft 没有使用显卡绘制界面，这会占用大量处理器时间。安装或更新显卡驱动程序通常可以解决此问题。"
-
-#. interface
-#: crates/ui-egui/src/ribbon.rs
-#, fuzzy
-msgid "MailCraft is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
-msgstr "MailCraft 是开源软件（MIT 或 Apache-2.0）。此处每个按钮执行的命令也可由脚本和智能体运行；请参阅“搜索命令”。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "MailCraft is open source, under the MIT and Apache 2.0 licences."
-msgstr "MailCraft 是开源软件，采用 MIT 和 Apache 2.0 许可证。"
-
-#. interface
-#: crates/ui-egui/src/dav_password_ask.rs
-#, fuzzy
-msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
-msgstr "MailCraft 仍在删除此服务器的旧密码。请稍后再次点击“确定”。"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "MailCraft is still removing the old password for this server. Try Save again in a moment."
-msgstr "MailCraft 仍在删除此服务器的旧密码。请稍后再次点击“保存”。"
-
-#. interface
-#: crates/ui-egui/src/credits.rs
-#, fuzzy
-msgid "MailCraft is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
-msgstr "MailCraft 由每天使用它的人用真实邮件进行测试，并向我们反馈问题。谢谢。"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft is up to date ({version})."
-msgstr "MailCraft 已是最新版本（{version}）。"
-
-#. interface
-#: crates/ui-egui/src/open_shared.rs crates/ui-egui/src/shared_permission.rs
-#, fuzzy
-msgid "MailCraft isn't allowed to read other people's calendars yet."
-msgstr "MailCraft 尚未获得读取其他人日历的权限。"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft keeps at most {n} keys imported here, and has that many: remove one you don't use, then import this one."
-msgstr "MailCraft 在此最多可保存 {n} 个导入的密钥，目前已达上限。请先移除一个不使用的密钥，再导入此密钥。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft keeps it in memory until you close the app. It is never written to disk."
-msgstr "MailCraft 仅将其保存在内存中，直到您关闭应用；它绝不会写入磁盘。"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft keeps the file, still protected by its passphrase, in the system's credential store. Only an ECDSA certificate (P-256 or P-384) is kept this way: an RSA one belongs on a smartcard or token (PKCS#11)."
-msgstr "MailCraft 将文件保存在系统凭据存储中，文件仍受密码短语保护。只有 ECDSA 证书（P-256 或 P-384）以这种方式保存；RSA 证书应保存在智能卡或令牌（PKCS#11）上。"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "MailCraft keeps this account's rules on this computer: the rule runs while MailCraft is open."
-msgstr "MailCraft 将此账户的规则保存在这台计算机上，规则仅在 MailCraft 打开时运行。"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs crates/model/src/mailbox_bulk.rs
-#, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
-msgstr "MailCraft 只在 JMAP 账户服务器已有的文件夹之间移动邮件：下次发送/接收时邮件会移回原处"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "MailCraft needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
-msgstr "MailCraft 需要您重新登录才能读取自动回复；Microsoft 登录页面将在浏览器中打开。在此期间，邮件和日历仍可照常使用。"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
-msgstr "MailCraft 需要先获得您的许可才能更改自动回复：文件 › 信息 › 再次询问。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "MailCraft needs your system browser to sign in. You can also use a Google app password."
-msgstr "MailCraft 需要使用系统浏览器登录。您也可以使用 Google 应用密码。"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft now installs its updates itself. Turn this off in File › About."
-msgstr "MailCraft 现在会自行安装更新。可在“文件 › 关于”中关闭此功能。"
+msgstr ""
 
 #. name
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "MailCraft reaches this account's rules on the server once it switches to Microsoft Graph"
-msgstr "账户切换到 Microsoft Graph 后，MailCraft 即可访问服务器上该账户的规则"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft reads the key without its passphrase and keeps the file, still protected by it, in the system's credential store. The key must have a passphrase and sign with Ed25519 or ECDSA; MailCraft asks for the passphrase when you sign."
-msgstr "MailCraft 读取密钥时无需输入密码短语，并将仍受密码短语保护的文件保存在系统凭据存储中。密钥必须设置密码短语，并使用 Ed25519 或 ECDSA 签名；签名时 MailCraft 会要求输入密码短语。"
-
-#. interface
-#: crates/ui-egui/src/reading/unsubscribe.rs
-#, fuzzy
-msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
-msgstr "MailCraft 只会把此列表提供的退订地址发送给 {host}，该地址可能让对方识别出你，此外不发送任何内容：没有 Cookie，也不登录。与任何连接一样，它也会显示你的 IP 地址。"
-
-#. interface
-#: crates/ui-egui/src/opening.rs
-#, fuzzy
-msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
-msgstr "MailCraft 将以空邮箱启动，文件保持原样。"
-
-#. interface
-#: crates/ui-egui/src/opening.rs
-#, fuzzy
-msgid "MailCraft stopped reading it before it was done."
-msgstr "MailCraft 尚未读取完成便停止了。"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
-#, fuzzy
 msgid "MailCraft stopped reading the .pst file before it was done: what came in is kept"
-msgstr "MailCraft 未能读完整个 .pst 文件；已导入的内容会保留"
-
-#. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
-#, fuzzy
-msgid "MailCraft tries the usual places for your address."
-msgstr "MailCraft 会尝试您的地址常用的位置。"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
-msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
-msgstr[0] "启动 MailCraft 时提供的 {n} 个项目既不是邮件链接，也不是支持打开的文件，已保持原样"
-
-#. interface
-#: crates/ui-egui/src/server_sync.rs
-#, fuzzy
-msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
-msgstr "MailCraft 未获准将此邮箱与 Outlook 同步：{error}"
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft will have no account afterwards: File › Add Account sets one up again."
-msgstr "之后 MailCraft 将没有账户；可通过“文件 › 添加账户”重新设置。"
-
-#. interface
-#: crates/ui-egui/src/close_to_tray.rs
-#, fuzzy
-msgid "MailCraft will keep running"
-msgstr "MailCraft 将保持运行"
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "MailCraft will make one appointment called \"MailCraft connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
-msgstr "MailCraft 将在 {account} 的日历中创建一个名为“MailCraft connection check”的约会，时间为今天起一年后。程序会读取该约会，两次更改其时间（第二次使用本机时区），每次更改后重新读取，最后删除该约会。不会读取或更改日历中的其他内容，不会邀请任何人或向任何人发送消息，也不会设置提醒。完成后会显示服务器在每一步的响应，以及服务器保存的内容是否与发送的一致。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will read and change the shared mailboxes you have access to. Microsoft's page opens in your browser to ask you."
-msgstr "MailCraft 将读取并更改您有权访问的共享邮箱。Microsoft 页面将在浏览器中打开以征求您的同意。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will read and change your Microsoft To Do lists and tasks. Microsoft's page opens in your browser to ask you. Until you say yes, your tasks stay on this phone."
-msgstr "MailCraft 将读取并更改您的 Microsoft To Do 列表和任务。Microsoft 页面将在浏览器中打开以征求您的同意。在您同意之前，您的任务保留在这部手机上。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "MailCraft will send mail from a shared mailbox, as it or on its behalf. Microsoft's page opens in your browser to ask you."
-msgstr "MailCraft 将以共享邮箱本人或代表它的名义从共享邮箱发送邮件。Microsoft 页面将在浏览器中打开以征求您的同意。"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} didn't start."
-msgstr "MailCraft {version} 未启动。"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} is available"
-msgstr "MailCraft {version} 已可用"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} is available and fixes a security problem"
-msgstr "MailCraft {version} 已可用，该版本修复了一项安全问题"
-
-#. interface
-#: crates/ui-egui/src/updates.rs
-#, fuzzy
-msgid "MailCraft {version} wasn't installed: this version is still the one here."
-msgstr "MailCraft {version} 未安装；当前仍使用原版本。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "MailCraft's Google Desktop registration is not yet configured for this build."
-msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "MailCraft's data has been removed already"
-msgstr "MailCraft 的数据已被删除"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "MailCraft's data has been removed: nothing is sent or received"
-msgstr "MailCraft 的数据已被移除：无法发送或接收邮件"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "MailCraft's search for your keys stopped without an answer. Try again."
-msgstr "MailCraft 搜索密钥时未得到结果便停止了。请重试。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -10415,8 +10128,8 @@ msgstr "由 GNOME 在线帐户管理 · IMAP 和 SMTP"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Managed by MailCraft"
-msgstr "由 MailCraft 管理"
+msgid "Managed by SigmaMail"
+msgstr "由 SigmaMail 管理"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -10744,8 +10457,8 @@ msgstr "Microsoft 365"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
-msgstr "Microsoft 365 邮箱会作为 Microsoft 账户添加：您在浏览器中登录 Microsoft 官方页面，MailCraft 不会看到您的密码。"
+msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and SigmaMail never sees your password."
+msgstr "Microsoft 365 邮箱会作为 Microsoft 账户添加：您在浏览器中登录 Microsoft 官方页面，SigmaMail 不会看到您的密码。"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -10870,8 +10583,8 @@ msgstr "Microsoft 不再接受您的登录凭据。请重新登录以查看和�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
-msgstr "Microsoft 只允许已注册的应用显示其登录页面，此版本的 MailCraft 尚未完成应用注册。"
+msgid "Microsoft only lets a registered application show its sign-in page, and this build of SigmaMail has no registration of its own yet."
+msgstr "Microsoft 只允许已注册的应用显示其登录页面，此版本的 SigmaMail 尚未完成应用注册。"
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -11373,8 +11086,8 @@ msgstr "我的地址不在“收件人”中"
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "My organisation has to approve MailCraft first: what to do"
-msgstr "我的组织必须先批准 MailCraft：该怎么办"
+msgid "My organisation has to approve SigmaMail first: what to do"
+msgstr "我的组织必须先批准 SigmaMail：该怎么办"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -12577,14 +12290,14 @@ msgstr "尚未保存到任何位置：请使用“打开和导出 › 邮箱另�
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser yet: checking whether another MailCraft tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export."
-msgstr "尚未保存在此浏览器中：正在检查是否有另一个 MailCraft 标签页在保管这里的邮箱。确定之前不会保存任何内容；如果耗时较长，请通过“打开和导出”将工作保存为文件。"
+msgid "Not kept in this browser yet: checking whether another SigmaMail tab keeps the mailbox stored here. Nothing is saved until that is known; if it takes long, keep your work as a file with Open & Export."
+msgstr "尚未保存在此浏览器中：正在检查是否有另一个 SigmaMail 标签页在保管这里的邮箱。确定之前不会保存任何内容；如果耗时较长，请通过“打开和导出”将工作保存为文件。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser: another MailCraft tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export."
-msgstr "未保存在此浏览器中：另一个 MailCraft 标签页在保管这里的邮箱。关闭那个标签页后，此标签页会接手保管（如果期间有变化会告诉你）。在此之前，请通过“打开和导出”将工作保存为文件。"
+msgid "Not kept in this browser: another SigmaMail tab keeps the mailbox stored here. Close that tab: this one then keeps it (or says if it changed meanwhile). Until then, keep your work as a file with Open & Export."
+msgstr "未保存在此浏览器中：另一个 SigmaMail 标签页在保管这里的邮箱。关闭那个标签页后，此标签页会接手保管（如果期间有变化会告诉你）。在此之前，请通过“打开和导出”将工作保存为文件。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -12595,8 +12308,8 @@ msgstr "未保存在此浏览器中：这里保存的邮箱无法读取，在你
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another MailCraft tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
-msgstr "未保存在此浏览器中：这里保存的邮箱不是此窗口中的邮箱（另一个 MailCraft 标签页保存了它，或在这里打开了另一个邮箱）。重新加载此页面可查看已保存的邮箱；也可通过“打开和导出”将此邮箱保存为文件，或选择“替换已保存的邮箱”（文件 › 信息）。"
+msgid "Not kept in this browser: the mailbox stored here isn't the one in this window (another SigmaMail tab saved it, or another mailbox was opened here). Reload this page to see the stored one, keep this one as a file with Open & Export, or choose Replace the Stored Mailbox (File › Info)."
+msgstr "未保存在此浏览器中：这里保存的邮箱不是此窗口中的邮箱（另一个 SigmaMail 标签页保存了它，或在这里打开了另一个邮箱）。重新加载此页面可查看已保存的邮箱；也可通过“打开和导出”将此邮箱保存为文件，或选择“替换已保存的邮箱”（文件 › 信息）。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -12625,8 +12338,8 @@ msgstr "暂不"
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "Not now: it is installed when you quit MailCraft."
-msgstr "暂不：退出 MailCraft 时将安装它。"
+msgid "Not now: it is installed when you quit SigmaMail."
+msgstr "暂不：退出 SigmaMail 时将安装它。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12745,14 +12458,14 @@ msgstr "这里不会在此浏览器的存储中保存任何内容"
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Nothing is replaced while another MailCraft tab keeps the mailbox stored here. Close that tab first."
-msgstr "在另一个 MailCraft 标签页保管这里的邮箱期间，不会替换任何内容。请先关闭那个标签页。"
+msgid "Nothing is replaced while another SigmaMail tab keeps the mailbox stored here. Close that tab first."
+msgstr "在另一个 SigmaMail 标签页保管这里的邮箱期间，不会替换任何内容。请先关闭那个标签页。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
-msgid "Nothing is replaced while the page checks whether another MailCraft tab keeps the mailbox stored here. Try again in a moment."
-msgstr "在页面检查是否有另一个 MailCraft 标签页保管这里的邮箱期间，不会替换任何内容。请稍后再试。"
+msgid "Nothing is replaced while the page checks whether another SigmaMail tab keeps the mailbox stored here. Try again in a moment."
+msgstr "在页面检查是否有另一个 SigmaMail 标签页保管这里的邮箱期间，不会替换任何内容。请稍后再试。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -13009,8 +12722,8 @@ msgstr "开"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用的 X11/XWayland 服务器和系统托盘。"
+msgid "On Wayland, restart SigmaMail after enabling this option. A reachable X11/XWayland server and a system tray are required."
+msgstr "在 Wayland 上，启用此选项后请重启 SigmaMail。需要可用的 X11/XWayland 服务器和系统托盘。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13123,8 +12836,8 @@ msgstr "成功后，系统凭据存储会保存它以供下次使用；它不会
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
-msgstr "服务器接受后，MailCraft 会按“文件 › 选项”的设置，将其保存在系统的凭据存储中。"
+msgid "Once the server has taken it, SigmaMail keeps it in your system's credential store, as File › Options lets it."
+msgstr "服务器接受后，SigmaMail 会按“文件 › 选项”的设置，将其保存在系统的凭据存储中。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13346,8 +13059,8 @@ msgstr "仅在我要求时"
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
+msgid "Only while SigmaMail isn't the window in front, and only for the Inboxes of your own accounts."
+msgstr "仅在 SigmaMail 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -13425,12 +13138,6 @@ msgstr "打开草稿附件"
 msgid "Open Google's App passwords page"
 msgstr "打开 Google 的应用专用密码页面"
 
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Open MailCraft's data folder"
-msgstr "打开 MailCraft 的数据文件夹"
-
 #. command label
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13472,6 +13179,12 @@ msgstr "打开共享日历"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "打开共享日历…"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Open SigmaMail's data folder"
+msgstr "打开 SigmaMail 的数据文件夹"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -13644,8 +13357,8 @@ msgstr "已用您的密钥打开。其内容仅保留在内存中，绝不会保
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
-msgstr "使用 {owner} 的登录信息打开。此操作需要组织管理员授予您对该邮箱的完全访问权限。Microsoft 会询问您是否允许 MailCraft 读取和更改共享邮箱；您在其中所做的更改会同步到该邮箱。您在此撰写的邮件使用共享邮箱地址发送；发送需要“以该用户身份发送”或“代表该用户发送”权限，Microsoft 会在首次发送时再次询问您。"
+msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let SigmaMail read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
+msgstr "使用 {owner} 的登录信息打开。此操作需要组织管理员授予您对该邮箱的完全访问权限。Microsoft 会询问您是否允许 SigmaMail 读取和更改共享邮箱；您在其中所做的更改会同步到该邮箱。您在此撰写的邮件使用共享邮箱地址发送；发送需要“以该用户身份发送”或“代表该用户发送”权限，Microsoft 会在首次发送时再次询问您。"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -13704,8 +13417,8 @@ msgstr "在浏览器中打开已填好内容的 GitHub 页面，供您检查并�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; MailCraft carries on by itself."
-msgstr "在浏览器中打开 Microsoft 的审批页面。请在那里用管理员账户登录并接受;MailCraft 会自行继续。"
+msgid "Opens Microsoft's approval page in your browser. Sign in there with an administrator account and accept; SigmaMail carries on by itself."
+msgstr "在浏览器中打开 Microsoft 的审批页面。请在那里用管理员账户登录并接受;SigmaMail 会自行继续。"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -13865,9 +13578,8 @@ msgstr "Outlook 的收藏夹"
 
 #. interface
 #: crates/ui-egui/src
-#, fuzzy
 msgid "Outlook's Favorites are now read through Microsoft Graph. To show MailCraft's own instead, turn them off in File › Options."
-msgstr "Outlook 收藏夹现通过 Microsoft Graph 读取。如需显示 MailCraft 自己的收藏夹，请在“文件 › 选项”中关闭此功能。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -13878,8 +13590,8 @@ msgstr "Outlook 收藏夹已在“文件 › 选项”中关闭"
 #. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Outlook's Favorites can't be shown for this account, so the ones kept in MailCraft are. File › Options can ask again."
-msgstr "无法显示此账户的 Outlook 收藏夹，因此显示保存在 MailCraft 中的收藏夹。可在“文件 › 选项”中重新请求授权。"
+msgid "Outlook's Favorites can't be shown for this account, so the ones kept in SigmaMail are. File › Options can ask again."
+msgstr "无法显示此账户的 Outlook 收藏夹，因此显示保存在 SigmaMail 中的收藏夹。可在“文件 › 选项”中重新请求授权。"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -13889,9 +13601,8 @@ msgstr "Outlook.com"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Outlook.com, Hotmail, and Microsoft 365 work or school accounts. You sign in on Microsoft's own page in your browser, so MailCraft never sees your password."
-msgstr "Outlook.com、Hotmail 以及 Microsoft 365 工作或学校账户。您在浏览器中的 Microsoft 页面上登录，因此 MailCraft 永远不会看到您的密码。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -14708,8 +14419,8 @@ msgstr "快速访问"
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
-msgid "Quit MailCraft"
-msgstr "退出 MailCraft"
+msgid "Quit SigmaMail"
+msgstr "退出 SigmaMail"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -14768,8 +14479,8 @@ msgstr "立即从 Outlook 重新读取收藏夹"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
-msgstr "使用 {owner} 的登录信息读取，直到您移除该日历：对方须先与您共享日历。此日历仅保存在本机，不会出现在 Outlook 或其他设备上。Microsoft 会询问您是否允许 MailCraft 读取他人的日历。"
+msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let SigmaMail read other people's calendars."
+msgstr "使用 {owner} 的登录信息读取，直到您移除该日历：对方须先与您共享日历。此日历仅保存在本机，不会出现在 Outlook 或其他设备上。Microsoft 会询问您是否允许 SigmaMail 读取他人的日历。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
@@ -15133,24 +14844,6 @@ msgstr "删除导入的重复项"
 msgid "Remove Link"
 msgstr "移除链接"
 
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Remove MailCraft's Data"
-msgstr "删除 MailCraft 的数据"
-
-#. command label
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "Remove MailCraft's Data from This Computer"
-msgstr "从此计算机中删除 MailCraft 的数据"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "Remove MailCraft's data from this computer…"
-msgstr "从此计算机中删除 MailCraft 的数据…"
-
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
@@ -15198,6 +14891,24 @@ msgstr "移除共享日历"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "移除共享邮箱"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Remove SigmaMail's Data"
+msgstr "删除 SigmaMail 的数据"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Remove SigmaMail's Data from This Computer"
+msgstr "从此计算机中删除 SigmaMail 的数据"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Remove SigmaMail's data from this computer…"
+msgstr "从此计算机中删除 SigmaMail 的数据…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15332,8 +15043,8 @@ msgstr "移除此例外"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
-msgstr "从这台计算机移除 {who} 的 {format} 密钥吗？密钥将从系统凭据存储中删除，MailCraft 将无法再使用它签名。如果以后可能需要此文件，请保留一份副本。"
+msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and SigmaMail can't sign with it any more. Keep a copy of the file if you may need it again."
+msgstr "从这台计算机移除 {who} 的 {format} 密钥吗？密钥将从系统凭据存储中删除，SigmaMail 将无法再使用它签名。如果以后可能需要此文件，请保留一份副本。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -15350,8 +15061,8 @@ msgstr "移除此手机上保存的邮件、日历、联系人和任务，以及
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Removing MailCraft's data isn't available here"
-msgstr "此处无法删除 MailCraft 的数据"
+msgid "Removing SigmaMail's data isn't available here"
+msgstr "此处无法删除 SigmaMail 的数据"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -15888,14 +15599,14 @@ msgstr "立即运行规则"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Run by MailCraft as mail arrives, while it is open"
-msgstr "MailCraft 打开时，由 MailCraft 在邮件到达时运行"
+msgid "Run by SigmaMail as mail arrives, while it is open"
+msgstr "SigmaMail 打开时，由 SigmaMail 在邮件到达时运行"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Run by the server as mail arrives, whether MailCraft is open or not"
-msgstr "无论 MailCraft 是否打开，均由服务器在邮件到达时运行"
+msgid "Run by the server as mail arrives, whether SigmaMail is open or not"
+msgstr "无论 SigmaMail 是否打开，均由服务器在邮件到达时运行"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16239,8 +15950,8 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+msgid "Saving sends nothing itself. SigmaMail then reads the servers on its own."
+msgstr "保存本身不会发送任何内容。之后 SigmaMail 会自行读取服务器。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16287,14 +15998,14 @@ msgstr "说明要打开什么：按 ID 指定 `message` 或 `event`，按 ID 指
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Say what went wrong. MailCraft sends nothing by itself: you check the report and send it."
-msgstr "请描述遇到的问题。MailCraft 不会自动发送报告；请检查后自行发送。"
+msgid "Say what went wrong. Nothing is sent until you press Send report, and then only what this window shows."
+msgstr "请描述遇到的问题。在您点击“发送报告”前不会发送任何内容；发送时只会发送此窗口显示的内容。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Say what went wrong. Nothing is sent until you press Send report, and then only what this window shows."
-msgstr "请描述遇到的问题。在您点击“发送报告”前不会发送任何内容；发送时只会发送此窗口显示的内容。"
+msgid "Say what went wrong. SigmaMail sends nothing by itself: you check the report and send it."
+msgstr "请描述遇到的问题。SigmaMail 不会自动发送报告；请检查后自行发送。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -16328,9 +16039,8 @@ msgstr "只有在您确实要求智能体执行此操作时才选择“是”。
 
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
-#, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
-msgstr "说明您和您组织的管理员可以执行的操作，并让管理员从此处在 Microsoft 页面上批准 MailCraft。"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -17049,8 +16759,8 @@ msgstr "正在发送…"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Sends the report to the MailCraft team, as this window shows it."
-msgstr "按此窗口显示的内容向 MailCraft 团队发送报告。"
+msgid "Sends the report to the SigmaMail team, as this window shows it."
+msgstr "按此窗口显示的内容向 SigmaMail 团队发送报告。"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -17091,8 +16801,8 @@ msgstr "发送至"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
-msgstr "报告将私下发送给 MailCraft 团队。如果确属问题，我们可能会在 GitHub 公开您填写的内容和诊断信息，以便跟踪。请勿填写任何隐私信息。"
+msgid "Sent to the SigmaMail team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
+msgstr "报告将私下发送给 SigmaMail 团队。如果确属问题，我们可能会在 GitHub 公开您填写的内容和诊断信息，以便跟踪。请勿填写任何隐私信息。"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -17384,12 +17094,6 @@ msgstr "显示贡献者"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "在收件箱下显示 Gmail 的类别"
 
-#. interface
-#: crates/ui-egui/src/menubar.rs
-#, fuzzy
-msgid "Show MailCraft"
-msgstr "显示 MailCraft"
-
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17443,6 +17147,12 @@ msgstr "显示发送/接收进度"
 #, fuzzy
 msgid "Show Sender Images"
 msgstr "显示发件人图像"
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "Show SigmaMail"
+msgstr "显示 SigmaMail"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17721,8 +17431,8 @@ msgstr "在文件管理器中显示 {path}，其中包含邮箱和设置。"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Shows {path}, which holds the mailbox open now, in your file manager. MailCraft's settings are in a folder of their own."
-msgstr "在文件管理器中显示当前打开的邮箱所在位置 {path}。MailCraft 设置保存在单独的文件夹中。"
+msgid "Shows {path}, which holds the mailbox open now, in your file manager. SigmaMail's settings are in a folder of their own."
+msgstr "在文件管理器中显示当前打开的邮箱所在位置 {path}。SigmaMail 设置保存在单独的文件夹中。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -17737,6 +17447,253 @@ msgstr "并排"
 #, fuzzy
 msgid "Side-by-Side"
 msgstr "并排"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "SigmaMail can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
+msgstr "SigmaMail 现在可以像 Outlook 网页版一样，通过 Microsoft Graph 而非 IMAP 将 {account} 与 Microsoft 同步。您的文件夹、标记、类别和草稿将与 Outlook 中看到的一致，即使组织关闭了 IMAP，您仍能收到邮件。"
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "SigmaMail can't open {name} because of its file type."
+msgstr "由于文件类型的原因，SigmaMail 无法打开 {name}。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "SigmaMail can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
+msgstr "SigmaMail 暂时无法以此方式登录该服务器（服务器要求使用 Kerberos）。请询问管理员是否可以通过加密连接使用用户名和密码。"
+
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "SigmaMail couldn't open your browser for Microsoft's approval page. Copy the message instead: the link in it opens the same page."
+msgstr "SigmaMail 无法打开您的浏览器访问 Microsoft 的批准页面。请复制该消息：其中的链接会打开同一页面。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "SigmaMail doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
+msgstr "SigmaMail 还没有该账户的邮件密码：“发送/接收”会要求输入。或者勾选上方的复选框，在此输入。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
+msgstr "SigmaMail 不知道此地址的服务器设置。下面的服务器地址仅根据其域名推测，请在连接前向服务提供商或管理员确认。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
+msgstr "SigmaMail 尚不支持 POP。请改用服务提供商的 IMAP 服务器（通常为 imap.<your domain>，端口 993）。"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "SigmaMail holds as much from the calendar server of {account} as it can: some calendars or events were left out."
+msgstr "SigmaMail 已尽可能保存 {account} 的日历服务器中的内容：部分日历或事件未被保存。"
+
+#. interface
+#: crates/ui-egui/src/software.rs
+#, fuzzy
+msgid "SigmaMail is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
+msgstr "SigmaMail 没有使用显卡绘制界面，这会占用大量处理器时间。安装或更新显卡驱动程序通常可以解决此问题。"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "SigmaMail is open source (MIT or Apache-2.0). Every button here runs a command that scripts and agents can run too: see Search Commands."
+msgstr "SigmaMail 是开源软件（MIT 或 Apache-2.0）。此处每个按钮执行的命令也可由脚本和智能体运行；请参阅“搜索命令”。"
+
+#. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "SigmaMail is still removing the old password for this server. Try OK again in a moment."
+msgstr "SigmaMail 仍在删除此服务器的旧密码。请稍后再次点击“确定”。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "SigmaMail is still removing the old password for this server. Try Save again in a moment."
+msgstr "SigmaMail 仍在删除此服务器的旧密码。请稍后再次点击“保存”。"
+
+#. interface
+#: crates/ui-egui/src/credits.rs
+#, fuzzy
+msgid "SigmaMail is tested on real mail, by people who use it every day and tell us what goes wrong. Thank you."
+msgstr "SigmaMail 由每天使用它的人用真实邮件进行测试，并向我们反馈问题。谢谢。"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail is up to date ({version})."
+msgstr "SigmaMail 已是最新版本（{version}）。"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs crates/ui-egui/src/shared_permission.rs
+#, fuzzy
+msgid "SigmaMail isn't allowed to read other people's calendars yet."
+msgstr "SigmaMail 尚未获得读取其他人日历的权限。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail keeps at most {n} keys imported here, and has that many: remove one you don't use, then import this one."
+msgstr "SigmaMail 在此最多可保存 {n} 个导入的密钥，目前已达上限。请先移除一个不使用的密钥，再导入此密钥。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail keeps it in memory until you close the app. It is never written to disk."
+msgstr "SigmaMail 仅将其保存在内存中，直到您关闭应用；它绝不会写入磁盘。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail keeps the file, still protected by its passphrase, in the system's credential store. Only an ECDSA certificate (P-256 or P-384) is kept this way: an RSA one belongs on a smartcard or token (PKCS#11)."
+msgstr "SigmaMail 将文件保存在系统凭据存储中，文件仍受密码短语保护。只有 ECDSA 证书（P-256 或 P-384）以这种方式保存；RSA 证书应保存在智能卡或令牌（PKCS#11）上。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "SigmaMail keeps this account's rules on this computer: the rule runs while SigmaMail is open."
+msgstr "SigmaMail 将此账户的规则保存在这台计算机上，规则仅在 SigmaMail 打开时运行。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "SigmaMail needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
+msgstr "SigmaMail 需要您重新登录才能读取自动回复；Microsoft 登录页面将在浏览器中打开。在此期间，邮件和日历仍可照常使用。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "SigmaMail needs your permission to change your automatic replies first: File › Info › Ask again."
+msgstr "SigmaMail 需要先获得您的许可才能更改自动回复：文件 › 信息 › 再次询问。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "SigmaMail needs your system browser to sign in. You can also use a Google app password."
+msgstr "SigmaMail 需要使用系统浏览器登录。您也可以使用 Google 应用密码。"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail now installs its updates itself. Turn this off in File › About."
+msgstr "SigmaMail 现在会自行安装更新。可在“文件 › 关于”中关闭此功能。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail reads the key without its passphrase and keeps the file, still protected by it, in the system's credential store. The key must have a passphrase and sign with Ed25519 or ECDSA; SigmaMail asks for the passphrase when you sign."
+msgstr "SigmaMail 读取密钥时无需输入密码短语，并将仍受密码短语保护的文件保存在系统凭据存储中。密钥必须设置密码短语，并使用 Ed25519 或 ECDSA 签名；签名时 SigmaMail 会要求输入密码短语。"
+
+#. interface
+#: crates/ui-egui/src/reading/unsubscribe.rs
+#, fuzzy
+msgid "SigmaMail sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
+msgstr "SigmaMail 只会把此列表提供的退订地址发送给 {host}，该地址可能让对方识别出你，此外不发送任何内容：没有 Cookie，也不登录。与任何连接一样，它也会显示你的 IP 地址。"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "SigmaMail starts with an empty mailbox and leaves the file as it is."
+msgstr "SigmaMail 将以空邮箱启动，文件保持原样。"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "SigmaMail stopped reading it before it was done."
+msgstr "SigmaMail 尚未读取完成便停止了。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "SigmaMail tries the usual places for your address."
+msgstr "SigmaMail 会尝试您的地址常用的位置。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "SigmaMail was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
+msgid_plural "SigmaMail was started with {n} things that aren't mail links or files it opens: they were left alone"
+msgstr[0] "启动 SigmaMail 时提供的 {n} 个项目既不是邮件链接，也不是支持打开的文件，已保持原样"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "SigmaMail wasn't allowed to keep this mailbox in step with Outlook: {error}"
+msgstr "SigmaMail 未获准将此邮箱与 Outlook 同步：{error}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail will have no account afterwards: File › Add Account sets one up again."
+msgstr "之后 SigmaMail 将没有账户；可通过“文件 › 添加账户”重新设置。"
+
+#. interface
+#: crates/ui-egui/src/close_to_tray.rs
+#, fuzzy
+msgid "SigmaMail will keep running"
+msgstr "SigmaMail 将保持运行"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "SigmaMail will make one appointment called \"SigmaMail connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
+msgstr "SigmaMail 将在 {account} 的日历中创建一个名为“SigmaMail connection check”的约会，时间为今天起一年后。程序会读取该约会，两次更改其时间（第二次使用本机时区），每次更改后重新读取，最后删除该约会。不会读取或更改日历中的其他内容，不会邀请任何人或向任何人发送消息，也不会设置提醒。完成后会显示服务器在每一步的响应，以及服务器保存的内容是否与发送的一致。"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} didn't start."
+msgstr "SigmaMail {version} 未启动。"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} is available"
+msgstr "SigmaMail {version} 已可用"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} is available and fixes a security problem"
+msgstr "SigmaMail {version} 已可用，该版本修复了一项安全问题"
+
+#. interface
+#: crates/ui-egui/src/updates.rs
+#, fuzzy
+msgid "SigmaMail {version} wasn't installed: this version is still the one here."
+msgstr "SigmaMail {version} 未安装；当前仍使用原版本。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "SigmaMail's Google Desktop registration is not yet configured for this build."
+msgstr "此构建版本尚未配置 SigmaMail 的 Google 桌面应用注册。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "SigmaMail's data has been removed already"
+msgstr "SigmaMail 的数据已被删除"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "SigmaMail's data has been removed: nothing is sent or received"
+msgstr "SigmaMail 的数据已被移除：无法发送或接收邮件"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "SigmaMail's search for your keys stopped without an answer. Try again."
+msgstr "SigmaMail 搜索密钥时未得到结果便停止了。请重试。"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
@@ -17789,8 +17746,8 @@ msgstr "请先重新登录"
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "Sign in again to create a separate account in MailCraft."
-msgstr "再次登录以在 MailCraft 中创建单独的帐户。"
+msgid "Sign in again to create a separate account in SigmaMail."
+msgstr "再次登录以在 SigmaMail 中创建单独的帐户。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -17819,32 +17776,32 @@ msgstr "请在浏览器打开的页面中登录…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
-msgstr "请再次登录，允许 MailCraft 通过 Microsoft 读取、更改和发送邮件，并显示您的日历和联系人。"
+msgid "Sign in once more to let SigmaMail read and change your mail, send, and show your calendar and contacts through Microsoft."
+msgstr "请再次登录，允许 SigmaMail 通过 Microsoft 读取、更改和发送邮件，并显示您的日历和联系人。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
-msgstr "请再次登录，允许 MailCraft 通过 Microsoft 发送邮件并显示您的日历和联系人。即使不这样做，邮件仍可使用。"
+msgid "Sign in once more to let SigmaMail send through Microsoft and show your calendar and contacts. Mail works without it."
+msgstr "请再次登录，允许 SigmaMail 通过 Microsoft 发送邮件并显示您的日历和联系人。即使不这样做，邮件仍可使用。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Sign in once more, so that MailCraft may read the categories and the working hours your mailbox has. Your calendar works as it is."
-msgstr "请再次登录，允许 MailCraft 读取邮箱的类别和工作时间。日历仍可照常使用。"
+msgid "Sign in once more, so that SigmaMail may read the categories and the working hours your mailbox has. Your calendar works as it is."
+msgstr "请再次登录，允许 SigmaMail 读取邮箱的类别和工作时间。日历仍可照常使用。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Sign in once more, so that MailCraft may show and change your calendar"
-msgstr "请再次登录，允许 MailCraft 查看和更改您的日历"
+msgid "Sign in once more, so that SigmaMail may show and change your calendar"
+msgstr "请再次登录，允许 SigmaMail 查看和更改您的日历"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."
-msgstr "在浏览器中安全地使用 Google 登录。无需在 MailCraft 中输入 Google 密码。"
+msgid "Sign in securely with Google in your browser. Your Google password is never entered in SigmaMail."
+msgstr "在浏览器中安全地使用 Google 登录。无需在 SigmaMail 中输入 Google 密码。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -17891,8 +17848,8 @@ msgstr "使用 Microsoft 登录"
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
-msgstr "请再次登录 Microsoft，允许 MailCraft 读取 Outlook 收藏夹下的文件夹。程序只读取这些文件夹，不会更改它们，也不会更改其他内容。"
+msgid "Sign in with Microsoft once more to let SigmaMail read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
+msgstr "请再次登录 Microsoft，允许 SigmaMail 读取 Outlook 收藏夹下的文件夹。程序只读取这些文件夹，不会更改它们，也不会更改其他内容。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17975,8 +17932,8 @@ msgstr "签署人："
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
-msgstr "已登录，但 Microsoft 仍不允许 MailCraft 读取 {account} 的邮件。请稍后重试“发送/接收”。"
+msgid "Signed in, but Microsoft still won't let SigmaMail read the mail of {account}. Try Send/Receive again later."
+msgstr "已登录，但 Microsoft 仍不允许 SigmaMail 读取 {account} 的邮件。请稍后重试“发送/接收”。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18167,8 +18124,8 @@ msgstr "此邮件中的部分字符无法读取：发件人的程序未正确说
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
-msgstr "如上所列，部分内容仍然保留。关闭此窗口时，MailCraft 将退出。"
+msgid "Some of it is still there, as listed above. SigmaMail quits when you close this."
+msgstr "如上所列，部分内容仍然保留。关闭此窗口时，SigmaMail 将退出。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -18773,8 +18730,8 @@ msgstr "取消已验证标记"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
-msgstr "操作完成后，可带走 MailCraft 在此保存的所有内容，例如在使用共享电脑或工作电脑之后，或删除便携版之前。"
+msgid "Take everything SigmaMail keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
+msgstr "操作完成后，可带走 SigmaMail 在此保存的所有内容，例如在使用共享电脑或工作电脑之后，或删除便携版之前。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -18893,8 +18850,8 @@ msgstr "Teams 会议"
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
-msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
-msgstr "通过 GitHub 或电子邮件向 MailCraft 开发者反馈问题。由您检查并亲自发送报告。"
+msgid "Tell SigmaMail's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
+msgstr "通过 GitHub 或电子邮件向 SigmaMail 开发者反馈问题。由您检查并亲自发送报告。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18977,8 +18934,8 @@ msgstr "要查找的文字"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "Thank you. The MailCraft team has it under this reference."
-msgstr "谢谢。MailCraft 团队已收到报告，并使用此编号跟踪。"
+msgid "Thank you. The SigmaMail team has it under this reference."
+msgstr "谢谢。SigmaMail 团队已收到报告，并使用此编号跟踪。"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -19241,20 +19198,14 @@ msgstr "GNOME 帐户已更改。再试一次。"
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
-msgid "The GNOME account connection changed. Remove it from MailCraft and link it again to keep mail from different servers separate."
-msgstr "GNOME 帐户连接已更改。将其从 MailCraft 中删除并再次链接，以将来自不同服务器的邮件分开。"
+msgid "The GNOME account connection changed. Remove it from SigmaMail and link it again to keep mail from different servers separate."
+msgstr "GNOME 帐户连接已更改。将其从 SigmaMail 中删除并再次链接，以将来自不同服务器的邮件分开。"
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "GNOME 帐户不可用。"
-
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
-msgstr "UCS Labs 的名称和标志是 UCS Care Group Limited 的商标；请参阅 TRADEMARKS.md。"
 
 #. what a command says
 #: crates/mobile/src/sync_api.rs
@@ -19301,8 +19252,8 @@ msgstr "该账户已不存在"
 #. interface
 #: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
-msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
-msgstr "账户已删除，但无法在 Google 撤销其登录。请在您的 Google 账户的“第三方连接”下移除 MailCraft。"
+msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove SigmaMail under Third-party connections."
+msgstr "账户已删除，但无法在 Google 撤销其登录。请在您的 Google 账户的“第三方连接”下移除 SigmaMail。"
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -19313,8 +19264,8 @@ msgstr "该帐户需要关注。修复 GNOME 在线帐户中的登录并重试�
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
-msgid "The account that signed in on Microsoft's page is not an administrator of your organisation, so it could not approve MailCraft. Copy the message for an administrator instead."
-msgstr "在 Microsoft 页面登录的账户不是您组织的管理员，因此无法批准 MailCraft。请复制该消息并交给管理员。"
+msgid "The account that signed in on Microsoft's page is not an administrator of your organisation, so it could not approve SigmaMail. Copy the message for an administrator instead."
+msgstr "在 Microsoft 页面登录的账户不是您组织的管理员，因此无法批准 SigmaMail。请复制该消息并交给管理员。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -19595,8 +19546,8 @@ msgstr "日历服务器需要其密码。"
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."
-msgstr "{account} 的日历服务器返回了错误，因此部分事件可能不是最新的。MailCraft 稍后会重试。"
+msgid "The calendar server of {account} answered with errors, so some events may be out of date. SigmaMail will try again later."
+msgstr "{account} 的日历服务器返回了错误，因此部分事件可能不是最新的。SigmaMail 稍后会重试。"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -19607,8 +19558,8 @@ msgstr "{account} 的日历服务器的证书不受信任，因此未向其发�
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
-msgstr "{account} 的日历服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
+msgid "The calendar server of {account} wouldn't sign in. SigmaMail will try again later, or when the password changes."
+msgstr "{account} 的日历服务器未接受登录。SigmaMail 稍后会重试，或在密码更改后重试。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -19849,8 +19800,8 @@ msgstr "诊断信息未保存，因此未打开 GitHub 页面。请重试，或�
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The domain {domain} names a server for Exchange's automatic setup (Autodiscover), so this looks like an Exchange server account. Type your password and press Connect: MailCraft looks for the server and checks the account. Nothing is sent until then."
-msgstr "域名 {domain} 指定了 Exchange 自动设置 (Autodiscover) 所用的服务器，因此这看起来是一个 Exchange 服务器账户。请输入密码并点击“连接”：MailCraft 将查找服务器并检查账户。在此之前不会发送任何内容。"
+msgid "The domain {domain} names a server for Exchange's automatic setup (Autodiscover), so this looks like an Exchange server account. Type your password and press Connect: SigmaMail looks for the server and checks the account. Nothing is sent until then."
+msgstr "域名 {domain} 指定了 Exchange 自动设置 (Autodiscover) 所用的服务器，因此这看起来是一个 Exchange 服务器账户。请输入密码并点击“连接”：SigmaMail 将查找服务器并检查账户。在此之前不会发送任何内容。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20101,9 +20052,8 @@ msgstr "发件人列表已满：在“文件” › “选项”中删除一些�
 
 #. what a command says
 #: crates/mobile/src/core.rs
-#, fuzzy
 msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. The phone's own settings for MailCraft let you clear what it keeps."
-msgstr "此手机上保存的登录信息列表已损坏，因此可能仍保留一些较早的登录信息。您可以在手机系统设置中的 MailCraft 应用设置里清除其保存的内容。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -20270,14 +20220,14 @@ msgstr "邮件已不存在"
 #. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
-msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
-msgstr "邮件在发件箱中等待，您可以更改或取消。MailCraft 会在该时间发送；若届时 MailCraft 未运行，则在下次运行时发出。"
+msgid "The message waits in your Outbox, where you can change or cancel it. SigmaMail sends it at that time; if SigmaMail isn't running then, it goes the next time it runs."
+msgstr "邮件在发件箱中等待，您可以更改或取消。SigmaMail 会在该时间发送；若届时 SigmaMail 未运行，则在下次运行时发出。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "下载此邮件时，MailCraft 尚未保存邮件的原始字节。使用“再次检查”可重新下载。"
+msgid "The message was downloaded before SigmaMail kept the bytes it came as. Check Again downloads them."
+msgstr "下载此邮件时，SigmaMail 尚未保存邮件的原始字节。使用“再次检查”可重新下载。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -20509,9 +20459,8 @@ msgstr "打印机未接受该作业。请检查它是否已开启并连接，或
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
-msgstr "此文件中的私钥未加密，因此 MailCraft 不会保存它。请重新导出文件，使用 AES 加密私钥并设置密码短语。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -20588,8 +20537,8 @@ msgstr "报告服务暂时不可用。请稍后重试，或在 GitHub 上提交�
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
-msgstr "MailCraft 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
+msgid "The report service's answer wasn't one SigmaMail understands, so the report may have arrived. Try again later, or open it on GitHub."
+msgstr "SigmaMail 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -20624,8 +20573,8 @@ msgstr "同一页面还会请求更改您的联系人，这样您在此创建、
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
-msgstr "同一页面还会请求读取您有权访问的共享邮箱并从中发送邮件，以及读取与您共享的日历，这样 MailCraft 就不必再次询问。"
+msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that SigmaMail doesn't have to ask again."
+msgstr "同一页面还会请求读取您有权访问的共享邮箱并从中发送邮件，以及读取与您共享的日历，这样 SigmaMail 就不必再次询问。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20732,8 +20681,8 @@ msgstr "系列需要一个结束日期"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The server answered some requests with errors. MailCraft asks again later."
-msgstr "服务器对部分请求返回了错误。MailCraft 稍后会再次请求。"
+msgid "The server answered some requests with errors. SigmaMail asks again later."
+msgstr "服务器对部分请求返回了错误。SigmaMail 稍后会再次请求。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20750,8 +20699,8 @@ msgstr "服务器已响应，但响应与 Exchange 服务器不符。请在服�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The server couldn't be reached. MailCraft tries again later."
-msgstr "无法连接到服务器。MailCraft 稍后会重试。"
+msgid "The server couldn't be reached. SigmaMail tries again later."
+msgstr "无法连接到服务器。SigmaMail 稍后会重试。"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -20891,8 +20840,8 @@ msgstr "服务器未发送通讯簿"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server sent the setup somewhere that isn't encrypted, which MailCraft never follows. Type the server's address in Server settings."
-msgstr "服务器将自动设置重定向到未加密的地址，MailCraft 不会跟随该重定向。请在服务器设置中输入服务器地址。"
+msgid "The server sent the setup somewhere that isn't encrypted, which SigmaMail never follows. Type the server's address in Server settings."
+msgstr "服务器将自动设置重定向到未加密的地址，SigmaMail 不会跟随该重定向。请在服务器设置中输入服务器地址。"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -20915,8 +20864,8 @@ msgstr "服务器拒绝了 {name} 的登录请求：请重新登录"
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
-msgid "The server wants a way of signing in that MailCraft can't do yet."
-msgstr "服务器需要 MailCraft 目前还不支持的登录方式。"
+msgid "The server wants a way of signing in that SigmaMail can't do yet."
+msgstr "服务器需要 SigmaMail 目前还不支持的登录方式。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20963,14 +20912,14 @@ msgstr "服务器的证书已更改"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate has expired, so MailCraft won't connect to it. Ask your administrator to renew it."
-msgstr "服务器证书已过期，MailCraft 无法连接。请联系管理员续订证书。"
+msgid "The server's certificate has expired, so SigmaMail won't connect to it. Ask your administrator to renew it."
+msgstr "服务器证书已过期，SigmaMail 无法连接。请联系管理员续订证书。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate is for another server's name, so MailCraft won't connect to it. Check the address in Server settings."
-msgstr "服务器证书上的名称与服务器不匹配，MailCraft 无法连接。请检查服务器设置中的地址。"
+msgid "The server's certificate is for another server's name, so SigmaMail won't connect to it. Check the address in Server settings."
+msgstr "服务器证书上的名称与服务器不匹配，SigmaMail 无法连接。请检查服务器设置中的地址。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20981,8 +20930,8 @@ msgstr "服务器的证书不受信任，因此未向其发送任何内容。"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "The server's certificate isn't valid yet, so MailCraft won't connect to it. Check this computer's date and time, or ask your administrator."
-msgstr "服务器证书尚未生效，MailCraft 无法连接。请检查此计算机的日期和时间，或联系管理员。"
+msgid "The server's certificate isn't valid yet, so SigmaMail won't connect to it. Check this computer's date and time, or ask your administrator."
+msgstr "服务器证书尚未生效，SigmaMail 无法连接。请检查此计算机的日期和时间，或联系管理员。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21260,8 +21209,8 @@ msgstr "开始和结束都需要时间"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "The switch of {account} to Microsoft Graph waits until MailCraft can reach the server."
-msgstr "待 MailCraft 能连接服务器后，才会将 {account} 切换到 Microsoft Graph。"
+msgid "The switch of {account} to Microsoft Graph waits until SigmaMail can reach the server."
+msgstr "待 SigmaMail 能连接服务器后，才会将 {account} 切换到 Microsoft Graph。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -21296,8 +21245,8 @@ msgstr "无法读取任务。"
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
-msgid "The test appointment (\"MailCraft connection check\", a year from today) could not be deleted: please delete it in the calendar. Nothing else was read or changed."
-msgstr "无法删除测试约会（“MailCraft 连接检查”，日期为一年后的今天）：请在日历中自行删除。未读取或更改其他内容。"
+msgid "The test appointment (\"SigmaMail connection check\", a year from today) could not be deleted: please delete it in the calendar. Nothing else was read or changed."
+msgstr "无法删除测试约会（“SigmaMail 连接检查”，日期为一年后的今天）：请在日历中自行删除。未读取或更改其他内容。"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -21447,8 +21396,8 @@ msgstr[0] "其中还有 {n} 个未加密的文件。此处不显示。"
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
-msgid "There's more in this Digital signature than MailCraft checks for one message."
-msgstr "此数字签名包含的内容超出了 MailCraft 对单封邮件所能检查的范围。"
+msgid "There's more in this Digital signature than SigmaMail checks for one message."
+msgstr "此数字签名包含的内容超出了 SigmaMail 对单封邮件所能检查的范围。"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -21590,9 +21539,8 @@ msgstr "此账户不使用 Google 登录。"
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
-#, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
-msgstr "此账户不从 MailCraft 发送邮件，因此无法通过邮件退订。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -21615,14 +21563,13 @@ msgstr "此账户未使用 Microsoft 登录"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME."
-msgstr "该帐户由 GNOME 在线帐户管理。更改其连接或修复其登录。从 MailCraft 中删除它会将其保留在 GNOME 中。"
+msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from SigmaMail leaves it in GNOME."
+msgstr "该帐户由 GNOME 在线帐户管理。更改其连接或修复其登录。从 SigmaMail 中删除它会将其保留在 GNOME 中。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
-#, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Use a GOA-capable MailCraft desktop on Linux."
-msgstr "该帐户由 GNOME 在线帐户管理。在 Linux 上使用支持 GOA 的 MailCraft 桌面。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21663,8 +21610,8 @@ msgstr "此账户只能查看共享邮箱的日历“{name}”：邮箱所有者
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
-msgid "This account needs separate setup in this version of MailCraft."
-msgstr "此帐户需要在此版本的 MailCraft 中单独设置。"
+msgid "This account needs separate setup in this version of SigmaMail."
+msgstr "此帐户需要在此版本的 SigmaMail 中单独设置。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21675,8 +21622,8 @@ msgstr "此账户不再使用应用密码"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "This account was added by a newer version of MailCraft. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
-msgstr "此账户由较新版本的 MailCraft 添加。此版本会原样保留该账户，但不会用它收发邮件；请使用较新版本收发邮件或更改其设置。"
+msgid "This account was added by a newer version of SigmaMail. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
+msgstr "此账户由较新版本的 SigmaMail 添加。此版本会原样保留该账户，但不会用它收发邮件；请使用较新版本收发邮件或更改其设置。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21692,9 +21639,8 @@ msgstr "Google 登录页面打开期间，此账户已被移除"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
-#, fuzzy
 msgid "This account's Favorites come from Outlook and are changed there (File › Options can show the ones kept in MailCraft instead)"
-msgstr "此账户的收藏夹来自 Outlook，并在 Outlook 中更改（也可以在文件 › 选项中选择显示保存在 MailCraft 中的收藏夹）"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -21860,9 +21806,8 @@ msgstr "服务器上保存的日历中带有此类别的日程过多，无法同
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This certificate's key is of a kind MailCraft doesn't use: only ECDSA on P-256 or P-384 is imported here."
-msgstr "MailCraft 不支持此证书的密钥类型；此处仅导入 P-256 或 P-384 曲线上的 ECDSA 密钥。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -21909,14 +21854,14 @@ msgstr "此联系人文件夹为只读，因此无法在此编辑或删除此联
 #. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
-msgid "This copy of MailCraft doesn't update itself."
-msgstr "此 MailCraft 版本不会自行更新。"
+msgid "This copy of SigmaMail doesn't update itself."
+msgstr "此 SigmaMail 版本不会自行更新。"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
-msgstr "此 MailCraft 副本运行在 Flatpak 沙盒中，无法确保此类文件会用正确的程序打开。请用“另存为”保存后自行打开。"
+msgid "This copy of SigmaMail runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
+msgstr "此 SigmaMail 副本运行在 Flatpak 沙盒中，无法确保此类文件会用正确的程序打开。请用“另存为”保存后自行打开。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22077,15 +22022,13 @@ msgstr "这仅涉及 {day} 的那一次。"
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This is an RSA certificate, which MailCraft doesn't use by itself on this system: put it on a smartcard or token (PKCS#11), where MailCraft finds it."
-msgstr "这是 RSA 证书，MailCraft 无法在此系统上直接使用它。请将它放在智能卡或令牌（PKCS#11）上，MailCraft 可从那里读取。"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
-msgstr "这是 RSA 密钥，MailCraft 不直接使用它。请将它保存在 GnuPG 中，MailCraft 通过 GnuPG 代理签名；不必将它导入此处。"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -22143,15 +22086,13 @@ msgstr "此密钥无法进行数字签名：其中没有可用于签名的密钥
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This key has no passphrase, so MailCraft doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
-msgstr "此密钥没有密码短语，因此 MailCraft 不会保存它。请在 GnuPG 中设置密码短语（先执行 gpg --edit-key <key>，再执行 passwd），然后重新导入。"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
-#, fuzzy
 msgid "This key signs with an algorithm MailCraft doesn't use: only Ed25519 and ECDSA keys are imported here."
-msgstr "此密钥使用 MailCraft 不支持的签名算法；此处仅导入 Ed25519 和 ECDSA 密钥。"
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/sync.rs
@@ -22336,9 +22277,9 @@ msgstr "此邮件有关于其发件人的警告：请将其移到垃圾邮件，
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
-msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
-msgid_plural "This message has more recipients than MailCraft checks: only the first {n} were looked at."
-msgstr[0] "此邮件的收件人多于 MailCraft 检查的数量：只检查了第一位。"
+msgid "This message has more recipients than SigmaMail checks: only the first one was looked at."
+msgid_plural "This message has more recipients than SigmaMail checks: only the first {n} were looked at."
+msgstr[0] "此邮件的收件人多于 SigmaMail 检查的数量：只检查了第一位。"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -22373,8 +22314,8 @@ msgstr "此邮件已到时间，将随下一次发送/接收发出。"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "This message is encrypted in a way MailCraft can't open yet."
-msgstr "此邮件的加密方式 MailCraft 暂时还无法打开。"
+msgid "This message is encrypted in a way SigmaMail can't open yet."
+msgstr "此邮件的加密方式 SigmaMail 暂时还无法打开。"
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -22403,8 +22344,8 @@ msgstr "此邮件尚未下载到本机。联网后将自动下载。"
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
-msgid "This message lays itself out in more ways than MailCraft could check, so a link in one of them may go somewhere other than its text says."
-msgstr "此邮件包含的布局方式超出了 MailCraft 能检查的范围，因此其中某种布局的链接目标可能与显示文字不符。"
+msgid "This message lays itself out in more ways than SigmaMail could check, so a link in one of them may go somewhere other than its text says."
+msgstr "此邮件包含的布局方式超出了 SigmaMail 能检查的范围，因此其中某种布局的链接目标可能与显示文字不符。"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -22537,8 +22478,8 @@ msgstr "图片已下载，但无法显示。"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
-msgstr "这将删除 MailCraft 在此计算机上保存的所有内容：所有账户的邮件、附件、联系人、日历和设置，系统凭据存储中记住的登录信息，以及已下载的图片、已打开的附件和日志。"
+msgid "This removes everything SigmaMail keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
+msgstr "这将删除 SigmaMail 在此计算机上保存的所有内容：所有账户的邮件、附件、联系人、日历和设置，系统凭据存储中记住的登录信息，以及已下载的图片、已打开的附件和日志。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -22549,8 +22490,8 @@ msgstr "报告太长，无法发送。请缩短内容，或取消勾选“包含
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
-msgstr "此规则无法保存在服务器上：{why}。它只会在 MailCraft 打开时在本机运行。"
+msgid "This rule can't be kept on the server: {why}. It runs on this computer, while SigmaMail is open."
+msgstr "此规则无法保存在服务器上：{why}。它只会在 SigmaMail 打开时在本机运行。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -22578,15 +22519,14 @@ msgstr "此签名含有图片或自定义版式。请在电脑上修改。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft keeps some room for the phone to go on working. Sync anyway?"
-msgstr "此次同步大约需要 {needed}。此手机有 {free} 可用空间，MailCraft 还会留出一些空间让手机正常运行。仍然同步吗？"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
-msgstr "MailCraft 在此系统上找不到可存放带私钥的 S/MIME 证书的位置。"
+msgid "This system has no place SigmaMail knows for S/MIME certificates with a private key."
+msgstr "SigmaMail 在此系统上找不到可存放带私钥的 S/MIME 证书的位置。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
@@ -22597,8 +22537,8 @@ msgstr "无法读取此任务。"
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
-msgid "This version of MailCraft can't search an address list"
-msgstr "此版本的 MailCraft 无法搜索地址列表"
+msgid "This version of SigmaMail can't search an address list"
+msgstr "此版本的 SigmaMail 无法搜索地址列表"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -22762,11 +22702,11 @@ msgstr "要添加另一个 Google 地址，请返回并开始设置新账户。"
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, your automatic replies aren't changed."
 msgstr ""
-"要让 {address} 的自动回复与 Outlook 同步，MailCraft 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+"要让 {address} 的自动回复与 Outlook 同步，SigmaMail 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 "\n"
 "在您授权之前，不会更改自动回复。"
 
@@ -22774,11 +22714,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
 msgstr ""
-"要让 {address} 的规则、自动回复和类别与 Outlook 同步，MailCraft 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+"要让 {address} 的规则、自动回复和类别与 Outlook 同步，SigmaMail 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 "\n"
 "在您授权之前，规则只保存在此计算机上，不会向 Microsoft 发送任何规则内容，不会更改自动回复，也无法在此更改此邮箱的类别。"
 
@@ -22786,11 +22726,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks and automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks and automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks stay on this computer and nothing of them is sent to Microsoft, and your automatic replies aren't changed."
 msgstr ""
-"要让 {address} 的任务和自动回复与 Outlook 同步，MailCraft 需要您授权更改 To Do 列表和邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+"要让 {address} 的任务和自动回复与 Outlook 同步，SigmaMail 需要您授权更改 To Do 列表和邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 "\n"
 "在您授权之前，任务只保存在此计算机上，不会向 Microsoft 发送任何任务内容，也不会更改自动回复。"
 
@@ -22798,11 +22738,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks of {address} in step with Microsoft To Do, MailCraft needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks of {address} in step with Microsoft To Do, SigmaMail needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks stay on this computer and nothing of them is sent to Microsoft."
 msgstr ""
-"要将 {address} 的任务与 Microsoft To Do 同步，MailCraft 需要您授权读取和更改 To Do 列表及任务。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+"要将 {address} 的任务与 Microsoft To Do 同步，SigmaMail 需要您授权读取和更改 To Do 列表及任务。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 "\n"
 "在您授权之前，任务只保存在此计算机上，不会向 Microsoft 发送任何任务内容。"
 
@@ -22810,11 +22750,11 @@ msgstr ""
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+"To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 "\n"
 "Until you allow it, tasks and rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
 msgstr ""
-"要让 {address} 的任务、规则、自动回复和类别与 Outlook 同步，MailCraft 需要您授权更改 To Do 列表和邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+"要让 {address} 的任务、规则、自动回复和类别与 Outlook 同步，SigmaMail 需要您授权更改 To Do 列表和邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 "\n"
 "在您授权之前，任务和规则只保存在此计算机上，不会向 Microsoft 发送其任何内容，不会更改自动回复，也无法在此更改此邮箱的类别。"
 
@@ -22827,18 +22767,18 @@ msgstr "发给我"
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
-msgid "To open an attachment, MailCraft first asks the desktop what kind of file it is, and neither gio (from GLib) nor kmimetypefinder (from KDE) is installed. Install one of them, or save the attachment with Save As."
-msgstr "打开附件前，MailCraft 会先询问桌面环境这是哪种文件，但 gio（来自 GLib）和 kmimetypefinder（来自 KDE）都没有安装。请安装其中之一，或用“另存为”保存附件。"
+msgid "To open an attachment, SigmaMail first asks the desktop what kind of file it is, and neither gio (from GLib) nor kmimetypefinder (from KDE) is installed. Install one of them, or save the attachment with Save As."
+msgstr "打开附件前，SigmaMail 会先询问桌面环境这是哪种文件，但 gio（来自 GLib）和 kmimetypefinder（来自 KDE）都没有安装。请安装其中之一，或用“另存为”保存附件。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid ""
-"To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n"
+"To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, SigmaMail needs your permission. Microsoft's page opens in your browser to ask you, once, for everything SigmaMail uses that you haven't allowed yet.\n"
 "\n"
 "Until you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
 msgstr ""
-"要读取你通过 {address} 打开的共享邮箱并从中发送邮件，以及显示与你共享的日历，MailCraft 需要你的许可。Microsoft 的页面将在浏览器中打开，一次性询问 MailCraft 使用但你尚未允许的所有权限。\n"
+"要读取你通过 {address} 打开的共享邮箱并从中发送邮件，以及显示与你共享的日历，SigmaMail 需要你的许可。Microsoft 的页面将在浏览器中打开，一次性询问 SigmaMail 使用但你尚未允许的所有权限。\n"
 "\n"
 "在你允许之前，不会读取这些邮箱和日历的任何内容，来自共享邮箱的邮件和会议答复会在这台电脑上等待，也不会改用你自己的地址发送任何内容。"
 
@@ -23085,14 +23025,14 @@ msgstr "输入您想要执行的操作"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Type your address. MailCraft finds your mail servers and how you sign in."
-msgstr "输入您的地址，MailCraft 会查找您的邮件服务器和登录方式。"
+msgid "Type your address. SigmaMail finds your mail servers and how you sign in."
+msgstr "输入您的地址，SigmaMail 会查找您的邮件服务器和登录方式。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
-msgstr "输入电子邮件地址，MailCraft 会查找其余设置：Microsoft 365、Outlook.com、Google 及其他服务商；也可以使用仅保存在此设备上的邮箱。"
+msgid "Type your e-mail address and SigmaMail finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
+msgstr "输入电子邮件地址，SigmaMail 会查找其余设置：Microsoft 365、Outlook.com、Google 及其他服务商；也可以使用仅保存在此设备上的邮箱。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23429,8 +23369,8 @@ msgstr "使用系统设置"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "“使用系统设置”遵循 Windows 设置中的“动画效果”。如果 MailCraft 暂时无法读取系统设置，动画会照常播放，直到您选择“从不播放”。"
+msgid "Use system setting follows Animation effects in Windows' settings. Where SigmaMail can't read the system's setting yet, animations play until you choose Never play."
+msgstr "“使用系统设置”遵循 Windows 设置中的“动画效果”。如果 SigmaMail 暂时无法读取系统设置，动画会照常播放，直到您选择“从不播放”。"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -23591,8 +23531,8 @@ msgstr "等待"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Waiting for MailCraft's Google registration"
-msgstr "等待 MailCraft 的 Google 注册"
+msgid "Waiting for SigmaMail's Google registration"
+msgstr "等待 SigmaMail 的 Google 注册"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -23662,9 +23602,8 @@ msgstr "一周的第一天"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
-#, fuzzy
 msgid "What MailCraft sends, and to whom"
-msgstr "MailCraft 发送什么内容，发送给谁"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -23723,8 +23662,8 @@ msgstr "组成部分"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "What it opens to is larger than MailCraft keeps open at once."
-msgstr "打开后的内容超出了 MailCraft 一次可保持打开的大小。"
+msgid "What it opens to is larger than SigmaMail keeps open at once."
+msgstr "打开后的内容超出了 SigmaMail 一次可保持打开的大小。"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -23741,8 +23680,8 @@ msgstr "要求受邀人做什么由组织者决定。"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "What to Do When Your Organisation Has to Approve MailCraft"
-msgstr "当组织需要批准 MailCraft 时该怎么做"
+msgid "What to Do When Your Organisation Has to Approve SigmaMail"
+msgstr "当组织需要批准 SigmaMail 时该怎么做"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/engine/src/sync_driver/favorites.rs crates/ui-egui/src/account_setup/help.rs
@@ -23847,8 +23786,8 @@ msgstr "时间"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "When MailCraft starts, show"
-msgstr "MailCraft 启动时显示"
+msgid "When SigmaMail starts, show"
+msgstr "SigmaMail 启动时显示"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -23889,8 +23828,8 @@ msgstr "{account} 的日历和联系人保存的位置"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Where the card says the key is: MailCraft doesn't fetch it."
-msgstr "密钥的位置由名片给出；MailCraft 不会获取该密钥。"
+msgid "Where the card says the key is: SigmaMail doesn't fetch it."
+msgstr "密钥的位置由名片给出；SigmaMail 不会获取该密钥。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23913,8 +23852,8 @@ msgstr "是否在线举行由组织者决定。"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
-msgstr "GnuPG 完全信任的密钥，上次读取时间：{when}。MailCraft 重新回到前台时以及点击“刷新”时会重新读取。"
+msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when SigmaMail comes back to the front, and by Refresh."
+msgstr "GnuPG 完全信任的密钥，上次读取时间：{when}。SigmaMail 重新回到前台时以及点击“刷新”时会重新读取。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -23955,20 +23894,20 @@ msgstr "Windows 证书存储"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
-msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 MailCraft 使用前征求您的同意。"
+msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before SigmaMail uses it."
+msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 SigmaMail 使用前征求您的同意。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 MailCraft 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while SigmaMail runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 SigmaMail 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "未启用此选项时，一旦 MailCraft 获准读取，日历便会使用 Microsoft 365 邮箱中设置的工作时间。在此之前，将使用上方的时间。"
+msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once SigmaMail may read them. The ones above are used until then."
+msgstr "未启用此选项时，一旦 SigmaMail 获准读取，日历便会使用 Microsoft 365 邮箱中设置的工作时间。在此之前，将使用上方的时间。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24261,8 +24200,8 @@ msgstr "您已将此密钥标记为已验证。"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "You may be asked to sign in with Microsoft again, to let MailCraft read and change your mail there."
-msgstr "系统可能要求您再次登录 Microsoft，允许 MailCraft 读取和更改其中的邮件。"
+msgid "You may be asked to sign in with Microsoft again, to let SigmaMail read and change your mail there."
+msgstr "系统可能要求您再次登录 Microsoft，允许 SigmaMail 读取和更改其中的邮件。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24357,8 +24296,8 @@ msgstr "无法查询您域名的 DNS。请检查网络连接后重新搜索。"
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
-msgid "Your domain's DNS names no server for automatic setup. MailCraft still tries the usual places for your address."
-msgstr "您域名的 DNS 没有指定自动设置所用的服务器。MailCraft 仍会尝试您的地址常用的位置。"
+msgid "Your domain's DNS names no server for automatic setup. SigmaMail still tries the usual places for your address."
+msgstr "您域名的 DNS 没有指定自动设置所用的服务器。SigmaMail 仍会尝试您的地址常用的位置。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -24369,8 +24308,8 @@ msgstr "您域名的 DNS 将其 autodiscover 名称指向 {host}，但在 Exchan
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Your keychain keeps the certificate and its private key, and macOS asks you before MailCraft uses it."
-msgstr "您的钥匙串保存证书及其私钥，MailCraft 使用前 macOS 会征求您的同意。"
+msgid "Your keychain keeps the certificate and its private key, and macOS asks you before SigmaMail uses it."
+msgstr "您的钥匙串保存证书及其私钥，SigmaMail 使用前 macOS 会征求您的同意。"
 
 #. what a command says
 #: crates/mobile/src/sync.rs
@@ -24399,8 +24338,8 @@ msgstr "邮件服务器检查了此邮件的来源，但检查未通过：发件
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
-msgid "Your mail server didn't confirm that this message came from {sender}, so MailCraft won't remember them: a sender's address can be faked."
-msgstr "您的邮件服务器没有确认此邮件来自 {sender}，因此 MailCraft 不会记住该发件人：发件人地址可能被伪造。"
+msgid "Your mail server didn't confirm that this message came from {sender}, so SigmaMail won't remember them: a sender's address can be faked."
+msgstr "您的邮件服务器没有确认此邮件来自 {sender}，因此 SigmaMail 不会记住该发件人：发件人地址可能被伪造。"
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
@@ -24453,56 +24392,55 @@ msgstr "您的组织不允许此账户使用 Exchange Web 服务。请联系管�
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft change your automatic replies. Ask your administrator."
-msgstr "您的组织不允许 MailCraft 更改您的自动回复。请联系管理员。"
+msgid "Your organisation doesn't let SigmaMail change your automatic replies. Ask your administrator."
+msgstr "您的组织不允许 SigmaMail 更改您的自动回复。请联系管理员。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft keep this mailbox in step with Outlook"
-msgstr "您的组织不允许 MailCraft 将此邮箱与 Outlook 同步"
+msgid "Your organisation doesn't let SigmaMail keep this mailbox in step with Outlook"
+msgstr "您的组织不允许 SigmaMail 将此邮箱与 Outlook 同步"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_permission.rs
 #, fuzzy
-msgid "Your organisation doesn't let MailCraft read shared mailboxes and the calendars shared with you"
-msgstr "您的组织不允许 MailCraft 读取共享邮箱和与您共享的日历"
+msgid "Your organisation doesn't let SigmaMail read shared mailboxes and the calendars shared with you"
+msgstr "您的组织不允许 SigmaMail 读取共享邮箱和与您共享的日历"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
-msgid "Your organisation has approved MailCraft"
-msgstr "您的组织已批准 MailCraft"
+msgid "Your organisation has approved SigmaMail"
+msgstr "您的组织已批准 SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation has approved MailCraft. Now sign in with your own account."
-msgstr "您的组织已批准 MailCraft。现在请使用您自己的账户登录。"
+msgid "Your organisation has approved SigmaMail. Now sign in with your own account."
+msgstr "您的组织已批准 SigmaMail。现在请使用您自己的账户登录。"
 
 #. what a command says
 #: crates/mobile/src/sync_api.rs
-#, fuzzy
 msgid "Your organisation has to approve MailCraft before you can sign in. Ask an administrator."
-msgstr "您所在的组织必须先批准 MailCraft，您才能登录。请联系管理员。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation has to approve MailCraft first"
-msgstr "您的组织必须首先批准 MailCraft"
+msgid "Your organisation has to approve SigmaMail first"
+msgstr "您的组织必须首先批准 SigmaMail"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
-msgid "Your organisation keeps this permission for its administrators to give. Once one of them has approved it, choose it again here. Until then the Favorites kept in MailCraft are shown."
-msgstr "您的组织只允许管理员授予此权限。管理员批准后，请在此重新选择。在此之前，将显示保存在 MailCraft 中的收藏夹。"
+msgid "Your organisation keeps this permission for its administrators to give. Once one of them has approved it, choose it again here. Until then the Favorites kept in SigmaMail are shown."
+msgstr "您的组织只允许管理员授予此权限。管理员批准后，请在此重新选择。在此之前，将显示保存在 SigmaMail 中的收藏夹。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Your organisation lets only an administrator approve a new program, and none has approved MailCraft yet. Nothing is wrong with your account or your password."
-msgstr "您的组织只允许管理员批准新程序，目前尚未批准 MailCraft。您的账户和密码没有问题。"
+msgid "Your organisation lets only an administrator approve a new program, and none has approved SigmaMail yet. Nothing is wrong with your account or your password."
+msgstr "您的组织只允许管理员批准新程序，目前尚未批准 SigmaMail。您的账户和密码没有问题。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24518,9 +24456,8 @@ msgstr "您所在的组织需要管理员先批准此操作。请联系管理员
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
 msgid "Your organisation needs to approve MailCraft"
-msgstr "您所在的组织需要批准 MailCraft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -24531,14 +24468,14 @@ msgstr "此时您的组织只允许管理员批准新程序。您的账户或密
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
-msgstr "组织管理员需要批准一次 MailCraft 将此邮箱与 Outlook 同步的权限：文件 › 信息"
+msgid "Your organisation's administrator has to approve SigmaMail keeping this mailbox in step with Outlook once: File › Info"
+msgstr "组织管理员需要批准一次 SigmaMail 将此邮箱与 Outlook 同步的权限：文件 › 信息"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
-msgstr "您的组织管理员需要批准一次 MailCraft 读取共享邮箱和日历：文件 › 信息"
+msgid "Your organisation's administrator has to approve SigmaMail reading shared mailboxes and calendars once: File › Info"
+msgstr "您的组织管理员需要批准一次 SigmaMail 读取共享邮箱和日历：文件 › 信息"
 
 #. interface
 #: crates/ui-egui/src
@@ -24548,21 +24485,19 @@ msgstr "组织管理员需要批准一次此操作"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "Your organisation's rules (Conditional Access) don't allow MailCraft to sign you in on this phone. This is your organisation's policy, not a fault in MailCraft or in your phone. Ask the people who run your organisation's mail whether sign-in from this kind of app can be allowed."
-msgstr "您所在组织的规则（条件访问）不允许 MailCraft 在这部手机上为您登录。这是您组织的策略，不是 MailCraft 或您手机的故障。请询问负责组织邮件的人员，能否允许这类应用登录。"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
-#, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
-msgstr "您所在组织的规则不允许您的账户执行此操作。这是您组织的策略，不是 MailCraft 的故障。"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
-msgstr "MailCraft 桌面程序使用您自己的证书和密钥；此处只检查数字签名，不会进行签名或解密。"
+msgid "Your own certificates and keys are used by SigmaMail's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
+msgstr "SigmaMail 桌面程序使用您自己的证书和密钥；此处只检查数字签名，不会进行签名或解密。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -24590,9 +24525,8 @@ msgstr "Z 位于顶部"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
-msgstr "Zimbra 账户正在测试中：使用 MAILCRAFT_ZIMBRA=1 启动 MailCraft 即可试用"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -24615,8 +24549,8 @@ msgstr "Zimbra {host} · 尚未同步：该部分尚未构建"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start MailCraft with MAILCRAFT_ZIMBRA=1 to try them)"
-msgstr "Zimbra {host} · 未同步：Zimbra 账户已关闭（使用 MAILCRAFT_ZIMBRA=1 启动 MailCraft 即可试用）"
+msgid "Zimbra {host} · not kept in step: Zimbra accounts are switched off (start SigmaMail with MAILCRAFT_ZIMBRA=1 to try them)"
+msgstr "Zimbra {host} · 未同步：Zimbra 账户已关闭（使用 MAILCRAFT_ZIMBRA=1 启动 SigmaMail 即可试用）"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24740,9 +24674,8 @@ msgstr "JMAP 账户的邮件下载到此处后，服务器和地址便无法更�
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
-#, fuzzy
 msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "Microsoft 或 Exchange 账户只能按其服务器允许的范围使用其他地址发送，MailCraft 暂不查询该信息"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -25290,9 +25223,8 @@ msgstr "从邮件收集"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
-#, fuzzy
 msgid "comes once Google has reviewed MailCraft"
-msgstr "Google 审查 MailCraft 后就会出现"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25623,14 +25555,14 @@ msgstr "位于待清理的文件夹之外：未作处理"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
-msgstr "它属于您从 MailCraft 数据文件夹之外打开的邮箱，已保留原样"
+msgid "is part of a mailbox you opened from outside SigmaMail's own folder: it is yours and was not touched"
+msgstr "它属于您从 SigmaMail 数据文件夹之外打开的邮箱，已保留原样"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "isn't a folder MailCraft keeps its data in: left alone"
-msgstr "不是 MailCraft 用于保存数据的文件夹：未作处理"
+msgid "isn't a folder SigmaMail keeps its data in: left alone"
+msgstr "不是 SigmaMail 用于保存数据的文件夹：未作处理"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -26706,9 +26638,8 @@ msgstr "共享邮箱在通过 Microsoft Graph 同步的账户下打开"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
 msgid "shared mailboxes require a separate Microsoft sign-in in MailCraft"
-msgstr "共享邮箱需要在 MailCraft 中单独登录 Microsoft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26833,8 +26764,8 @@ msgstr "这不是该 .pst 文件的密码：未导入任何内容"
 #. interface
 #: crates/ui-egui/src
 #, fuzzy
-msgid "that mailbox is open in another MailCraft window; close it there first"
-msgstr "此邮箱已在另一个 MailCraft 窗口中打开；请先在该窗口中关闭"
+msgid "that mailbox is open in another SigmaMail window; close it there first"
+msgstr "此邮箱已在另一个 SigmaMail 窗口中打开；请先在该窗口中关闭"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -27151,8 +27082,8 @@ msgstr "下载尚未完成就已停止"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "the draft is kept Encrypted on this computer, and can't be reopened to edit until MailCraft can decrypt"
-msgstr "草稿已加密保存在此电脑上，在 MailCraft 能够解密之前无法重新打开编辑"
+msgid "the draft is kept Encrypted on this computer, and can't be reopened to edit until SigmaMail can decrypt"
+msgstr "草稿已加密保存在此电脑上，在 SigmaMail 能够解密之前无法重新打开编辑"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27162,9 +27093,8 @@ msgstr "草稿仅保存在此电脑上，保持你写的样子，未加密"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
-#, fuzzy
 msgid "the encrypted connection was damaged on the way (this is usually antivirus or firewall software that scans mail connections: turn off its mail or SSL scanning for MailCraft, or ask the mail provider)"
-msgstr "加密连接在传输途中被破坏（通常是扫描邮件连接的杀毒或防火墙软件所致：请为 MailCraft 关闭其邮件或 SSL 扫描，或咨询邮件服务商）"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
@@ -27630,9 +27560,8 @@ msgstr "服务器接受了未发送的密码"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-#, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-msgstr "服务器与 MailCraft 没有共同支持的加密方式；服务器可能只提供 MailCraft 不使用的旧加密方式（CBC 套件），其管理员可以启用 AES-GCM 套件"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
@@ -27846,9 +27775,8 @@ msgstr "服务器不支持使用访问令牌登录"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
-#, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-msgstr "服务器只提供 MailCraft 不使用的旧加密方式（CBC 套件）；其管理员可以启用 AES-GCM 套件"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -27924,15 +27852,13 @@ msgstr "服务器响应一个命令发送了太多信息"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
-#, fuzzy
 msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailCraft accepts"
-msgstr "服务器一次发送了 {claimed} 字节，超过 MailCraft 允许的 {mb} MB"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/proto/src/line.rs
-#, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
-msgstr "服务器一次发送了 {n} 字节，超过 MailCraft 允许的大小"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -28332,9 +28258,8 @@ msgstr "此帐户的登录由 GNOME 在线帐户管理"
 
 #. name
 #: crates/model/src/sync.rs
-#, fuzzy
 msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
-msgstr "此地址属于 Microsoft 365 组，MailCraft 暂时无法打开组的邮箱"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -28470,9 +28395,8 @@ msgstr "此邮件尚未下载：请联网后打开，再重新发送"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
-#, fuzzy
 msgid "this message was Encrypted when it was sent, and can't be sent again from here until MailCraft can decrypt"
-msgstr "此邮件发送时已加密，在 MailCraft 能够解密之前无法从此处再次发送"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
@@ -28482,9 +28406,8 @@ msgstr "此次读取是在日历服务器之前的设置下进行的"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
-#, fuzzy
 msgid "this rule has parts the server knows but MailCraft doesn't: it can be switched on or off, moved or deleted only"
-msgstr "此规则包含服务器认识但 MailCraft 不认识的部分：只能开启或关闭、移动或删除"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -28637,20 +28560,6 @@ msgstr "搜索时，每个组都完整显示"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "MailCraft needs your permission first (File › Info › Ask again)."
-msgstr "MailCraft 首先需要您的许可（文件 › 信息 › 再次询问）。"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgctxt "why automatic replies weren't changed"
-msgid "MailCraft wasn't allowed to change them."
-msgstr "MailCraft 未获准更改自动回复。"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgctxt "why automatic replies weren't changed"
 msgid "Microsoft no longer takes your sign-in."
 msgstr "Microsoft 不再接受您的登录凭据。"
 
@@ -28658,8 +28567,22 @@ msgstr "Microsoft 不再接受您的登录凭据。"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "sign in again to let MailCraft read them (File › Info)."
-msgstr "请重新登录，以便 MailCraft 读取自动回复（文件 › 信息）。"
+msgid "SigmaMail needs your permission first (File › Info › Ask again)."
+msgstr "SigmaMail 首先需要您的许可（文件 › 信息 › 再次询问）。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgctxt "why automatic replies weren't changed"
+msgid "SigmaMail wasn't allowed to change them."
+msgstr "SigmaMail 未获准更改自动回复。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgctxt "why automatic replies weren't changed"
+msgid "sign in again to let SigmaMail read them (File › Info)."
+msgstr "请重新登录，以便 SigmaMail 读取自动回复（文件 › 信息）。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28672,8 +28595,8 @@ msgstr "您正在离线工作。"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "your organisation doesn't let MailCraft change them."
-msgstr "您的组织不允许 MailCraft 更改自动回复。"
+msgid "your organisation doesn't let SigmaMail change them."
+msgstr "您的组织不允许 SigmaMail 更改自动回复。"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
@@ -28686,15 +28609,15 @@ msgstr "此桌面上没有通知服务响应。"
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgctxt "why desktop alerts can't be shown"
-msgid "this copy doesn't run from the MailCraft app."
-msgstr "此副本并非从 MailCraft 应用中运行。"
+msgid "this copy doesn't run from the SigmaMail app."
+msgstr "此副本并非从 SigmaMail 应用中运行。"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgctxt "why desktop alerts can't be shown"
-msgid "this copy of MailCraft wasn't installed with its installer (.msi), so Windows doesn't know it."
-msgstr "此 MailCraft 副本并非通过安装程序（.msi）安装，因此 Windows 无法识别。"
+msgid "this copy of SigmaMail wasn't installed with its installer (.msi), so Windows doesn't know it."
+msgstr "此 SigmaMail 副本并非通过安装程序（.msi）安装，因此 Windows 无法识别。"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -28735,8 +28658,8 @@ msgstr "{account} 无法切换到 Microsoft Graph：{why}"
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
-msgid "{account} is switching to Microsoft Graph, but MailCraft can't reach its IMAP server to send what is waiting there first."
-msgstr "{account} 正在切换到 Microsoft Graph，但 MailCraft 无法连接其 IMAP 服务器，以便先发送待处理的内容。"
+msgid "{account} is switching to Microsoft Graph, but SigmaMail can't reach its IMAP server to send what is waiting there first."
+msgstr "{account} 正在切换到 Microsoft Graph，但 SigmaMail 无法连接其 IMAP 服务器，以便先发送待处理的内容。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -28802,14 +28725,14 @@ msgstr "{address} 无法打开：{error}"
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
-msgstr "{address} 是 Microsoft 365 组，不是共享邮箱。MailCraft 暂时无法打开组的邮箱。"
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. SigmaMail can't open a group's mailbox yet."
+msgstr "{address} 是 Microsoft 365 组，不是共享邮箱。SigmaMail 暂时无法打开组的邮箱。"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "{address} 是 Microsoft 365 组。MailCraft 暂时无法打开组的日历。"
+msgid "{address} is a Microsoft 365 group. SigmaMail can't open a group's calendar yet."
+msgstr "{address} 是 Microsoft 365 组。SigmaMail 暂时无法打开组的日历。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29060,8 +28983,8 @@ msgstr "打开时下载 {large} 封大邮件"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "{line} · MailCraft may change them"
-msgstr "{line} · MailCraft 可能会更改它们"
+msgid "{line} · SigmaMail may change them"
+msgstr "{line} · SigmaMail 可能会更改它们"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29300,9 +29223,8 @@ msgstr "{name} 是您认识的人的姓名，但此邮件来自 {real}，该地�
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
-#, fuzzy
 msgid "{name} isn't a MailCraft mailbox"
-msgstr "{name} 不是 MailCraft 邮箱"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
@@ -29462,9 +29384,8 @@ msgstr "{name}：不是邮件文件"
 
 #. what a command says
 #: crates/engine/src/io.rs
-#, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
-msgstr "{name}：不是 MailCraft 可读取的邮件、日历或联系人文件"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -30329,9 +30250,9 @@ msgstr[0] "在 {scope} 中找到 {n} 个结果"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgstr[0] "此处删除的 {n} 条规则仍保留在服务器上，直到 MailCraft 获准更改服务器规则（文件 › 信息 › 再次询问）。"
+msgid "{n} rule deleted here is still on the server until SigmaMail may change the server's rules (File › Info › Ask again)."
+msgid_plural "{n} rules deleted here are still on the server until SigmaMail may change the server's rules (File › Info › Ask again)."
+msgstr[0] "此处删除的 {n} 条规则仍保留在服务器上，直到 SigmaMail 获准更改服务器规则（文件 › 信息 › 再次询问）。"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -30577,8 +30498,8 @@ msgstr "{said}；{left}{more}"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{saving} · MailCraft closes when it is done"
-msgstr "{saving} · MailCraft 完成后关闭"
+msgid "{saving} · SigmaMail closes when it is done"
+msgstr "{saving} · SigmaMail 完成后关闭"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -30680,9 +30601,8 @@ msgstr "{what}（{already}）"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "{who} was added by a newer version of MailCraft, {then}"
-msgstr "{who} 由较新版本的 MailCraft 添加，{then}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -30693,8 +30613,8 @@ msgstr "{why} 此前导入的内容会保留；请重新导入文件以导入剩
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
-msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会再次询问。"
+msgid "{why}, so sign-ins aren't remembered: SigmaMail asks again each time it starts."
+msgstr "{why}，因此无法保存登录信息：SigmaMail 每次启动时都会再次询问。"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -30794,6 +30714,268 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "2. When they have approved SigmaMail, come back here and sign in again."
+#~ msgstr "2. 管理员批准 SigmaMail 后，请回到这里重新登录。"
+
+#, fuzzy
+#~ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which SigmaMail doesn't use by itself: keep the key in GnuPG, whose agent SigmaMail signs with, and leave it out of here."
+#~ msgstr "此密钥的一部分是 RSA（可能是加密子密钥），SigmaMail 不单独使用它：请将密钥保留在 GnuPG 中，让 SigmaMail 通过其代理签名，不要将其导入此处。"
+
+#, fuzzy
+#~ msgid "A shared mailbox's automatic replies are set by whoever manages it; SigmaMail sets only your own account's"
+#~ msgstr "共享邮箱的自动回复由其管理员设置；SigmaMail 只能设置您自己的账户。"
+
+#, fuzzy
+#~ msgid "Android closed SigmaMail while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
+#~ msgstr "Microsoft 页面打开期间 Android 关闭了 SigmaMail，因此无法完成登录。未添加任何账户。"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and SigmaMail can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "自动回复保存在邮件服务器上。目前 SigmaMail 只能为通过 Microsoft 登录的账户设置自动回复：IMAP 没有标准设置方式（将来可能支持 Sieve 假期回复）。"
+
+#, fuzzy
+#~ msgid "Copies a short message with the address of Microsoft's page where an administrator of your organisation approves SigmaMail, once for everybody. Nothing is sent: paste it into mail or chat yourself."
+#~ msgstr "复制一条短消息，其中包含 Microsoft 授权页面的地址。贵组织管理员可在该页面为整个组织批准 SigmaMail。程序不会发送消息，请自行粘贴到邮件或聊天中。"
+
+#, fuzzy
+#~ msgid "Finish on Microsoft's page in your browser. SigmaMail is waiting."
+#~ msgstr "请在浏览器中的 Microsoft 页面上完成操作。SigmaMail 正在等待。"
+
+#, fuzzy
+#~ msgid "Finish signing in on Microsoft's page in your browser. SigmaMail is waiting."
+#~ msgstr "请在浏览器中的 Microsoft 页面上完成登录。SigmaMail 正在等待。"
+
+#, fuzzy
+#~ msgid ""
+#~ "Hello,\n"
+#~ "\n"
+#~ "I would like to use SigmaMail with my work account. SigmaMail is an open-source mail and calendar program that runs on my own phone. Our organisation lets only an administrator approve a new program, so it needs your approval once, for the whole organisation. Microsoft's page for that is here:\n"
+#~ "\n"
+#~ "{link}\n"
+#~ "\n"
+#~ "After you approve, your browser may show a page that can't be reached. That is expected: it is an address on your own computer, where nothing is listening, and the approval has been given by then.\n"
+#~ "\n"
+#~ "Thank you"
+#~ msgstr ""
+#~ "您好，\n"
+#~ "\n"
+#~ "我想在我的工作账户中使用 SigmaMail。SigmaMail 是一款开源的邮件和日历程序，运行在我自己的手机上。我们组织只允许管理员批准新程序，因此需要您为整个组织批准一次。Microsoft 的相关页面在这里：\n"
+#~ "\n"
+#~ "{link}\n"
+#~ "\n"
+#~ "您批准之后，浏览器可能会显示一个无法访问的页面。这是正常的：那是您自己电脑上的地址，没有任何程序在监听，而此时批准已经完成。\n"
+#~ "\n"
+#~ "谢谢"
+
+#, fuzzy
+#~ msgid "Made by UCS Labs"
+#~ msgstr "由 UCS Labs 制作"
+
+#, fuzzy
+#~ msgid "SigmaMail can't keep this account's rules on its server"
+#~ msgstr "SigmaMail 无法在服务器上保存此账户的规则"
+
+#, fuzzy
+#~ msgid "SigmaMail carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
+#~ msgstr "SigmaMail 包含下列软件。其核心的 Rust 库及版本列在源代码仓库中。"
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't open a browser for Microsoft's page."
+#~ msgstr "SigmaMail 无法打开浏览器来显示 Microsoft 页面。"
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't open a browser for Microsoft's page. Install or enable a browser, then try again."
+#~ msgstr "SigmaMail 无法打开浏览器来显示 Microsoft 页面。请安装或启用浏览器，然后重试。"
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."
+#~ msgstr "SigmaMail 暂时无法保存您最近的更改。它会重试；如果应用先关闭，这些更改可能会丢失。"
+
+#, fuzzy
+#~ msgid "SigmaMail couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
+#~ msgstr "SigmaMail 无法将读取失败的已保存邮箱另行存放，因此这次不会保存更改。请释放存储空间并重启应用。"
+
+#, fuzzy
+#~ msgid "SigmaMail doesn't delete a JMAP account's folders yet: the next Send/Receive would bring them back"
+#~ msgstr "SigmaMail 暂不删除 JMAP 账户的文件夹：下次发送/接收时它们会重新出现"
+
+#, fuzzy
+#~ msgid "SigmaMail doesn't rename or move a JMAP account's folders yet: its server wouldn't be told"
+#~ msgstr "SigmaMail 暂不支持重命名或移动 JMAP 账户的文件夹：这些更改不会通知服务器"
+
+#, fuzzy
+#~ msgid "SigmaMail hasn't read this rule from the server yet: change it after the next Send/Receive"
+#~ msgstr "SigmaMail 尚未从服务器读取此规则：请在下次发送/接收后再更改"
+
+#, fuzzy
+#~ msgid "SigmaMail is open source, under the MIT and Apache 2.0 licences."
+#~ msgstr "SigmaMail 是开源软件，采用 MIT 和 Apache 2.0 许可证。"
+
+#, fuzzy
+#~ msgid "SigmaMail moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
+#~ msgstr "SigmaMail 只在 JMAP 账户服务器已有的文件夹之间移动邮件：下次发送/接收时邮件会移回原处"
+
+#, fuzzy
+#~ msgid "SigmaMail reaches this account's rules on the server once it switches to Microsoft Graph"
+#~ msgstr "账户切换到 Microsoft Graph 后，SigmaMail 即可访问服务器上该账户的规则"
+
+#, fuzzy
+#~ msgid "SigmaMail stopped reading the .pst file before it was done: what came in is kept"
+#~ msgstr "SigmaMail 未能读完整个 .pst 文件；已导入的内容会保留"
+
+#, fuzzy
+#~ msgid "SigmaMail will read and change the shared mailboxes you have access to. Microsoft's page opens in your browser to ask you."
+#~ msgstr "SigmaMail 将读取并更改您有权访问的共享邮箱。Microsoft 页面将在浏览器中打开以征求您的同意。"
+
+#, fuzzy
+#~ msgid "SigmaMail will read and change your Microsoft To Do lists and tasks. Microsoft's page opens in your browser to ask you. Until you say yes, your tasks stay on this phone."
+#~ msgstr "SigmaMail 将读取并更改您的 Microsoft To Do 列表和任务。Microsoft 页面将在浏览器中打开以征求您的同意。在您同意之前，您的任务保留在这部手机上。"
+
+#, fuzzy
+#~ msgid "SigmaMail will send mail from a shared mailbox, as it or on its behalf. Microsoft's page opens in your browser to ask you."
+#~ msgstr "SigmaMail 将以共享邮箱本人或代表它的名义从共享邮箱发送邮件。Microsoft 页面将在浏览器中打开以征求您的同意。"
+
+#, fuzzy
+#~ msgid "Outlook's Favorites are now read through Microsoft Graph. To show SigmaMail's own instead, turn them off in File › Options."
+#~ msgstr "Outlook 收藏夹现通过 Microsoft Graph 读取。如需显示 SigmaMail 自己的收藏夹，请在“文件 › 选项”中关闭此功能。"
+
+#, fuzzy
+#~ msgid "Outlook.com, Hotmail, and Microsoft 365 work or school accounts. You sign in on Microsoft's own page in your browser, so SigmaMail never sees your password."
+#~ msgstr "Outlook.com、Hotmail 以及 Microsoft 365 工作或学校账户。您在浏览器中的 Microsoft 页面上登录，因此 SigmaMail 永远不会看到您的密码。"
+
+#, fuzzy
+#~ msgid "Says what you and your organisation's administrator can do, and lets an administrator approve SigmaMail on Microsoft's page from here."
+#~ msgstr "说明您和您组织的管理员可以执行的操作，并让管理员从此处在 Microsoft 页面上批准 SigmaMail。"
+
+#, fuzzy
+#~ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
+#~ msgstr "UCS Labs 的名称和标志是 UCS Care Group Limited 的商标；请参阅 TRADEMARKS.md。"
+
+#, fuzzy
+#~ msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. The phone's own settings for SigmaMail let you clear what it keeps."
+#~ msgstr "此手机上保存的登录信息列表已损坏，因此可能仍保留一些较早的登录信息。您可以在手机系统设置中的 SigmaMail 应用设置里清除其保存的内容。"
+
+#, fuzzy
+#~ msgid "The private key in this file isn't encrypted, so SigmaMail doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
+#~ msgstr "此文件中的私钥未加密，因此 SigmaMail 不会保存它。请重新导出文件，使用 AES 加密私钥并设置密码短语。"
+
+#, fuzzy
+#~ msgid "This account doesn't send mail from SigmaMail, so it can't unsubscribe by mail."
+#~ msgstr "此账户不从 SigmaMail 发送邮件，因此无法通过邮件退订。"
+
+#, fuzzy
+#~ msgid "This account is managed by GNOME Online Accounts. Use a GOA-capable SigmaMail desktop on Linux."
+#~ msgstr "该帐户由 GNOME 在线帐户管理。在 Linux 上使用支持 GOA 的 SigmaMail 桌面。"
+
+#, fuzzy
+#~ msgid "This account's Favorites come from Outlook and are changed there (File › Options can show the ones kept in SigmaMail instead)"
+#~ msgstr "此账户的收藏夹来自 Outlook，并在 Outlook 中更改（也可以在文件 › 选项中选择显示保存在 SigmaMail 中的收藏夹）"
+
+#, fuzzy
+#~ msgid "This certificate's key is of a kind SigmaMail doesn't use: only ECDSA on P-256 or P-384 is imported here."
+#~ msgstr "SigmaMail 不支持此证书的密钥类型；此处仅导入 P-256 或 P-384 曲线上的 ECDSA 密钥。"
+
+#, fuzzy
+#~ msgid "This is an RSA certificate, which SigmaMail doesn't use by itself on this system: put it on a smartcard or token (PKCS#11), where SigmaMail finds it."
+#~ msgstr "这是 RSA 证书，SigmaMail 无法在此系统上直接使用它。请将它放在智能卡或令牌（PKCS#11）上，SigmaMail 可从那里读取。"
+
+#, fuzzy
+#~ msgid "This is an RSA key, which SigmaMail doesn't use by itself: keep it in GnuPG, whose agent SigmaMail signs with, and leave it out of here."
+#~ msgstr "这是 RSA 密钥，SigmaMail 不直接使用它。请将它保存在 GnuPG 中，SigmaMail 通过 GnuPG 代理签名；不必将它导入此处。"
+
+#, fuzzy
+#~ msgid "This key has no passphrase, so SigmaMail doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
+#~ msgstr "此密钥没有密码短语，因此 SigmaMail 不会保存它。请在 GnuPG 中设置密码短语（先执行 gpg --edit-key <key>，再执行 passwd），然后重新导入。"
+
+#, fuzzy
+#~ msgid "This key signs with an algorithm SigmaMail doesn't use: only Ed25519 and ECDSA keys are imported here."
+#~ msgstr "此密钥使用 SigmaMail 不支持的签名算法；此处仅导入 Ed25519 和 ECDSA 密钥。"
+
+#, fuzzy
+#~ msgid "This sync needs about {needed}. This phone has {free} free, and SigmaMail keeps some room for the phone to go on working. Sync anyway?"
+#~ msgstr "此次同步大约需要 {needed}。此手机有 {free} 可用空间，SigmaMail 还会留出一些空间让手机正常运行。仍然同步吗？"
+
+#, fuzzy
+#~ msgid "What SigmaMail sends, and to whom"
+#~ msgstr "SigmaMail 发送什么内容，发送给谁"
+
+#, fuzzy
+#~ msgid "Your organisation has to approve SigmaMail before you can sign in. Ask an administrator."
+#~ msgstr "您所在的组织必须先批准 SigmaMail，您才能登录。请联系管理员。"
+
+#, fuzzy
+#~ msgid "Your organisation needs to approve SigmaMail"
+#~ msgstr "您所在的组织需要批准 SigmaMail"
+
+#, fuzzy
+#~ msgid "Your organisation's rules (Conditional Access) don't allow SigmaMail to sign you in on this phone. This is your organisation's policy, not a fault in SigmaMail or in your phone. Ask the people who run your organisation's mail whether sign-in from this kind of app can be allowed."
+#~ msgstr "您所在组织的规则（条件访问）不允许 SigmaMail 在这部手机上为您登录。这是您组织的策略，不是 SigmaMail 或您手机的故障。请询问负责组织邮件的人员，能否允许这类应用登录。"
+
+#, fuzzy
+#~ msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in SigmaMail."
+#~ msgstr "您所在组织的规则不允许您的账户执行此操作。这是您组织的策略，不是 SigmaMail 的故障。"
+
+#, fuzzy
+#~ msgid "Zimbra accounts are being tested: start SigmaMail with MAILCRAFT_ZIMBRA=1 to try them"
+#~ msgstr "Zimbra 账户正在测试中：使用 MAILCRAFT_ZIMBRA=1 启动 SigmaMail 即可试用"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which SigmaMail doesn't ask for yet"
+#~ msgstr "Microsoft 或 Exchange 账户只能按其服务器允许的范围使用其他地址发送，SigmaMail 暂不查询该信息"
+
+#, fuzzy
+#~ msgid "comes once Google has reviewed SigmaMail"
+#~ msgstr "Google 审查 SigmaMail 后就会出现"
+
+#, fuzzy
+#~ msgid "shared mailboxes require a separate Microsoft sign-in in SigmaMail"
+#~ msgstr "共享邮箱需要在 SigmaMail 中单独登录 Microsoft"
+
+#, fuzzy
+#~ msgid "the encrypted connection was damaged on the way (this is usually antivirus or firewall software that scans mail connections: turn off its mail or SSL scanning for SigmaMail, or ask the mail provider)"
+#~ msgstr "加密连接在传输途中被破坏（通常是扫描邮件连接的杀毒或防火墙软件所致：请为 SigmaMail 关闭其邮件或 SSL 扫描，或咨询邮件服务商）"
+
+#, fuzzy
+#~ msgid "the server and SigmaMail found no encryption in common; often the server offers only older encryption (CBC suites) that SigmaMail doesn't use, and its administrator can turn on the AES-GCM suites"
+#~ msgstr "服务器与 SigmaMail 没有共同支持的加密方式；服务器可能只提供 SigmaMail 不使用的旧加密方式（CBC 套件），其管理员可以启用 AES-GCM 套件"
+
+#, fuzzy
+#~ msgid "the server offers only older encryption (CBC suites) that SigmaMail doesn't use; its administrator can turn on the AES-GCM suites"
+#~ msgstr "服务器只提供 SigmaMail 不使用的旧加密方式（CBC 套件）；其管理员可以启用 AES-GCM 套件"
+
+#, fuzzy
+#~ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB SigmaMail accepts"
+#~ msgstr "服务器一次发送了 {claimed} 字节，超过 SigmaMail 允许的 {mb} MB"
+
+#, fuzzy
+#~ msgid "the server sent {n} bytes in one piece, more than SigmaMail accepts"
+#~ msgstr "服务器一次发送了 {n} 字节，超过 SigmaMail 允许的大小"
+
+#, fuzzy
+#~ msgid "this address is a Microsoft 365 group's, and SigmaMail can't open a group's mailbox yet"
+#~ msgstr "此地址属于 Microsoft 365 组，SigmaMail 暂时无法打开组的邮箱"
+
+#, fuzzy
+#~ msgid "this message was Encrypted when it was sent, and can't be sent again from here until SigmaMail can decrypt"
+#~ msgstr "此邮件发送时已加密，在 SigmaMail 能够解密之前无法从此处再次发送"
+
+#, fuzzy
+#~ msgid "this rule has parts the server knows but SigmaMail doesn't: it can be switched on or off, moved or deleted only"
+#~ msgstr "此规则包含服务器认识但 SigmaMail 不认识的部分：只能开启或关闭、移动或删除"
+
+#, fuzzy
+#~ msgid "{name} isn't a SigmaMail mailbox"
+#~ msgstr "{name} 不是 SigmaMail 邮箱"
+
+#, fuzzy
+#~ msgid "{name}: not a message, calendar or contact file SigmaMail reads"
+#~ msgstr "{name}：不是 SigmaMail 可读取的邮件、日历或联系人文件"
+
+#, fuzzy
+#~ msgid "{who} was added by a newer version of SigmaMail, {then}"
+#~ msgstr "{who} 由较新版本的 SigmaMail 添加，{then}"
+
+#, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
 #~ msgstr "关闭：每次打开邮件时都会重新下载其图片，其服务器会看到每一次打开。"
 
@@ -30817,8 +30999,8 @@ msgstr "−行"
 #~ msgstr "无法更改该设置。"
 
 #, fuzzy
-#~ msgid "It is held in memory until MailCraft closes, and never saved. Send Again sends the message that waits for it."
-#~ msgstr "它保存在内存中，直到 MailCraft 关闭，且不会被保存。“再次发送”会发出等待它的邮件。"
+#~ msgid "It is held in memory until SigmaMail closes, and never saved. Send Again sends the message that waits for it."
+#~ msgstr "它保存在内存中，直到 SigmaMail 关闭，且不会被保存。“再次发送”会发出等待它的邮件。"
 
 #, fuzzy
 #~ msgid "The smartcard {token} needs its PIN to add a Digital signature."
@@ -30872,16 +31054,16 @@ msgstr "−行"
 #~ msgstr "收件人看到的效果"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to read other people's calendars on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 读取他人的日历…"
+#~ msgid "Allow SigmaMail to read other people's calendars on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 读取他人的日历…"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to read shared mailboxes' calendars on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 读取共享邮箱的日历…"
+#~ msgid "Allow SigmaMail to read shared mailboxes' calendars on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 读取共享邮箱的日历…"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to send from shared mailboxes on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 从共享邮箱发送邮件…"
+#~ msgid "Allow SigmaMail to send from shared mailboxes on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 从共享邮箱发送邮件…"
 
 #, fuzzy
 #~ msgid "Ask for permission to read the calendars of shared mailboxes: Microsoft's page opens in your browser. Without it, nothing of this mailbox's calendars is read."
@@ -30921,47 +31103,47 @@ msgstr "−行"
 
 #, fuzzy
 #~ msgid ""
-#~ "To answer or send meetings from {address}, MailCraft needs your permission to send from shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To answer or send meetings from {address}, SigmaMail needs your permission to send from shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
 #~ "Whether the answer goes as {address} or on its behalf is your organisation's choice. Until you allow it, the answer waits on this computer, and nothing is sent from your own address."
 #~ msgstr ""
-#~ "要从 {address} 回复或发送会议邀请，MailCraft 需要您授权从共享邮箱发送。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要从 {address} 回复或发送会议邀请，SigmaMail 需要您授权从共享邮箱发送。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
 #~ "回复以 {address} 的身份发送，还是代表该地址发送，由您的组织决定。在您授权之前，回复会留在此计算机上等待，不会从您自己的地址发送。"
 
 #, fuzzy
 #~ msgid ""
-#~ "To open other people's calendars, MailCraft needs your permission to read the calendars people share with you. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To open other people's calendars, SigmaMail needs your permission to read the calendars people share with you. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
 #~ "What you open is kept on this computer only: it doesn't appear in Outlook or on your other devices."
 #~ msgstr ""
-#~ "要打开其他人的日历，MailCraft 需要您授权读取他人与您共享的日历。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要打开其他人的日历，SigmaMail 需要您授权读取他人与您共享的日历。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
 #~ "打开的日历只保存在此计算机上，不会出现在 Outlook 或您的其他设备上。"
 
 #, fuzzy
 #~ msgid ""
-#~ "To send from {address}, MailCraft needs your permission to send from shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To send from {address}, SigmaMail needs your permission to send from shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
 #~ "Whether your mail goes as {address} or on its behalf is your organisation's choice. Until you allow it, the mail waits in its Outbox, and nothing is sent from your own address."
 #~ msgstr ""
-#~ "要从 {address} 发送邮件，MailCraft 需要您授权从共享邮箱发送。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要从 {address} 发送邮件，SigmaMail 需要您授权从共享邮箱发送。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
 #~ "邮件以 {address} 的身份发送，还是代表该地址发送，由您的组织决定。在您授权之前，邮件会在共享邮箱的发件箱中等待，不会从您自己的地址发送。"
 
 #, fuzzy
 #~ msgid ""
-#~ "To show the calendars of {address}, MailCraft needs your permission to read the calendars of shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To show the calendars of {address}, SigmaMail needs your permission to read the calendars of shared mailboxes. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
 #~ "What you may see of a calendar is for its owner and your organisation to decide: this changes nothing about that. Until you allow it, nothing of {address}'s calendars is read."
 #~ msgstr ""
-#~ "要显示 {address} 的日历，MailCraft 需要您授权读取共享邮箱的日历。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要显示 {address} 的日历，SigmaMail 需要您授权读取共享邮箱的日历。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
 #~ "您可以查看哪些日历内容由其所有者和您的组织决定，此授权不会改变这些权限。在您授权之前，不会读取 {address} 的任何日历。"
 
 #, fuzzy
-#~ msgid "Your organisation doesn't allow MailCraft to read shared mailboxes' calendars"
-#~ msgstr "您的组织不允许 MailCraft 读取共享邮箱的日历"
+#~ msgid "Your organisation doesn't allow SigmaMail to read shared mailboxes' calendars"
+#~ msgstr "您的组织不允许 SigmaMail 读取共享邮箱的日历"
 
 #, fuzzy
 #~ msgid "Your organisation's administrator has to approve reading other people's calendars once: File › Info"
@@ -30979,16 +31161,16 @@ msgstr "−行"
 #~ msgstr "颜色是在 Outlook 中设置的"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to change your automatic replies on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 更改您的自动回复…"
+#~ msgid "Allow SigmaMail to change your automatic replies on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 更改您的自动回复…"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to keep your rules on the server on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 将您的规则保存在服务器上…"
+#~ msgid "Allow SigmaMail to keep your rules on the server on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 将您的规则保存在服务器上…"
 
 #, fuzzy
-#~ msgid "Allow MailCraft to keep your tasks in step with Microsoft To Do on the page that opened in your browser…"
-#~ msgstr "在浏览器打开的页面上，允许 MailCraft 将您的任务与 Microsoft To Do 同步…"
+#~ msgid "Allow SigmaMail to keep your tasks in step with Microsoft To Do on the page that opened in your browser…"
+#~ msgstr "在浏览器打开的页面上，允许 SigmaMail 将您的任务与 Microsoft To Do 同步…"
 
 #, fuzzy
 #~ msgid "Ask for permission to change the rules on the server: Microsoft's page opens in your browser. Without it, new rules stay on this computer and nothing of them is sent."
@@ -31024,39 +31206,39 @@ msgstr "−行"
 
 #, fuzzy
 #~ msgid ""
-#~ "To change the automatic replies of {address}, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To change the automatic replies of {address}, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
-#~ "MailCraft changes only your automatic replies and the rules of your Inbox with it, never your categories or working hours. Reading your automatic replies doesn't need it."
+#~ "SigmaMail changes only your automatic replies and the rules of your Inbox with it, never your categories or working hours. Reading your automatic replies doesn't need it."
 #~ msgstr ""
-#~ "要更改 {address} 的自动回复，MailCraft 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要更改 {address} 的自动回复，SigmaMail 需要您授权更改邮箱设置。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
-#~ "有了此权限，MailCraft 只会更改您的自动回复和收件箱规则，不会更改类别或工作时间。读取自动回复不需要此权限。"
+#~ "有了此权限，SigmaMail 只会更改您的自动回复和收件箱规则，不会更改类别或工作时间。读取自动回复不需要此权限。"
 
 #, fuzzy
 #~ msgid ""
-#~ "To keep the rules of {address} on its server, where they run even while MailCraft is closed and show in Outlook on the web and on your phone, MailCraft needs your permission to change your mailbox settings, where Microsoft keeps the rules. Microsoft's page opens in your browser to ask you, once.\n"
+#~ "To keep the rules of {address} on its server, where they run even while SigmaMail is closed and show in Outlook on the web and on your phone, SigmaMail needs your permission to change your mailbox settings, where Microsoft keeps the rules. Microsoft's page opens in your browser to ask you, once.\n"
 #~ "\n"
 #~ "Until you allow it, your rules stay on this computer and nothing of them is sent to Microsoft."
 #~ msgstr ""
-#~ "要将 {address} 的规则保存在服务器上，MailCraft 需要您授权更改邮箱设置，因为 Microsoft 将规则保存在其中。这样即使 MailCraft 已关闭，规则也会运行，并显示在 Outlook 网页版和手机上。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
+#~ "要将 {address} 的规则保存在服务器上，SigmaMail 需要您授权更改邮箱设置，因为 Microsoft 将规则保存在其中。这样即使 SigmaMail 已关闭，规则也会运行，并显示在 Outlook 网页版和手机上。系统会在浏览器中打开 Microsoft 页面，向您请求一次授权。\n"
 #~ "\n"
 #~ "在您授权之前，规则只保存在此计算机上，不会向 Microsoft 发送任何规则内容。"
 
 #, fuzzy
-#~ msgid "Your organisation doesn't allow MailCraft to keep rules on the server"
-#~ msgstr "您的组织不允许 MailCraft 在服务器上保留规则"
+#~ msgid "Your organisation doesn't allow SigmaMail to keep rules on the server"
+#~ msgstr "您的组织不允许 SigmaMail 在服务器上保留规则"
 
 #, fuzzy
-#~ msgid "Your organisation doesn't allow MailCraft to keep tasks in step with Microsoft To Do"
-#~ msgstr "您的组织不允许 MailCraft 使任务与 Microsoft To Do 保持同步"
+#~ msgid "Your organisation doesn't allow SigmaMail to keep tasks in step with Microsoft To Do"
+#~ msgstr "您的组织不允许 SigmaMail 使任务与 Microsoft To Do 保持同步"
 
 #, fuzzy
-#~ msgid "Your organisation doesn't let MailCraft change automatic replies"
-#~ msgstr "您的组织不允许 MailCraft 更改自动回复"
+#~ msgid "Your organisation doesn't let SigmaMail change automatic replies"
+#~ msgstr "您的组织不允许 SigmaMail 更改自动回复"
 
 #, fuzzy
-#~ msgid "Your organisation's administrator has to approve MailCraft changing automatic replies once: File › Info"
-#~ msgstr "组织管理员需要批准一次 MailCraft 更改自动回复的权限：文件 › 信息"
+#~ msgid "Your organisation's administrator has to approve SigmaMail changing automatic replies once: File › Info"
+#~ msgstr "组织管理员需要批准一次 SigmaMail 更改自动回复的权限：文件 › 信息"
 
 #, fuzzy
 #~ msgid "Your organisation's administrator has to approve keeping rules on the server once: File › Info"
@@ -31071,8 +31253,8 @@ msgstr "−行"
 #~ msgstr "日历提醒到期时显示通知。关闭后不显示通知；提醒仍保留在日历中。"
 
 #, fuzzy
-#~ msgid "A calendar server wouldn't sign in. MailCraft will try again later, or when the password changes."
-#~ msgstr "日历服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
+#~ msgid "A calendar server wouldn't sign in. SigmaMail will try again later, or when the password changes."
+#~ msgstr "日历服务器未接受登录。SigmaMail 稍后会重试，或在密码更改后重试。"
 
 #, fuzzy
 #~ msgid "A calendar server's certificate isn't trusted, so nothing was sent to it."
@@ -31091,8 +31273,8 @@ msgstr "−行"
 #~ msgstr "附件太大，无法在手机上打开。"
 
 #, fuzzy
-#~ msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. Clearing MailCraft's storage in Android's Settings removes them."
-#~ msgstr "这部手机上保存的登录列表已损坏，因此一些较早的登录信息可能仍保留在手机上。在 Android 的“设置”中清除 MailCraft 的存储空间即可将其删除。"
+#~ msgid "The list of sign-ins kept on this phone was damaged, so some older sign-ins may still be kept on it. Clearing SigmaMail's storage in Android's Settings removes them."
+#~ msgstr "这部手机上保存的登录列表已损坏，因此一些较早的登录信息可能仍保留在手机上。在 Android 的“设置”中清除 SigmaMail 的存储空间即可将其删除。"
 
 #, fuzzy
 #~ msgid "New mail only, Primary or Focused only"
@@ -31127,12 +31309,12 @@ msgstr "−行"
 #~ msgstr "{not_sending_yet}：请使用其他账户发送此邮件，或将其保存为草稿"
 
 #, fuzzy
-#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft. To join, email systems@ucscaregroup.co.uk."
-#~ msgstr "当 Google 审核 MailCraft 时，Google 登录仅向受邀测试人员开放。如需加入，请发送电子邮件至 systems@ucscaregroup.co.uk。"
+#~ msgid "Google sign-in is open only to invited testers while Google reviews SigmaMail. To join, email systems@ucscaregroup.co.uk."
+#~ msgstr "当 Google 审核 SigmaMail 时，Google 登录仅向受邀测试人员开放。如需加入，请发送电子邮件至 systems@ucscaregroup.co.uk。"
 
 #, fuzzy
-#~ msgid "MailCraft doesn't move or delete a JMAP account's mail yet: the next Send/Receive would bring it back"
-#~ msgstr "MailCraft 暂不支持移动或删除 JMAP 账户的邮件：下一次发送/接收会将其重新取回"
+#~ msgid "SigmaMail doesn't move or delete a JMAP account's mail yet: the next Send/Receive would bring it back"
+#~ msgstr "SigmaMail 暂不支持移动或删除 JMAP 账户的邮件：下一次发送/接收会将其重新取回"
 
 #, fuzzy
 #~ msgid "The draft stays in Drafts. {why}"

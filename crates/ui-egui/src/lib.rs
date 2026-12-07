@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! MailCraft's egui front end: an Outlook-style window (title bar with Quick Access Toolbar and
+//! SigmaMail's egui front end: an Outlook-style window (title bar with Quick Access Toolbar and
 //! search, ribbon, module bar, folder pane, message list, reading pane, calendar, people, tasks,
 //! status bar, Backstage, dialogs) over `mailcraft-engine`.
 //!
@@ -449,8 +449,8 @@ pub struct Services {
     pub inbox: Option<Inbox>,
     /// Desktop: open an attachment the owner asked to open with the
     /// system's own program for its kind: the host writes it, under the name given (already
-    /// made safe, and made safe again there), into a folder of MailCraft's own that only this
-    /// user can read and that is emptied when MailCraft quits, and asks the system to open it.
+    /// made safe, and made safe again there), into a folder of SigmaMail's own that only this
+    /// user can read and that is emptied when SigmaMail quits, and asks the system to open it.
     /// Only ever called for the owner's own double-click or Open, after the window has refused
     /// programs and scripts and asked about macros. An error means nothing was opened. Absent in
     /// the browser (the file is downloaded instead) and the tests.
@@ -590,7 +590,7 @@ pub struct Services {
     /// The application (client) id this build presents to Microsoft when neither the account nor
     /// the settings name one; empty when the build has none.
     pub microsoft_client_id: String,
-    /// MailCraft's own Google Desktop OAuth registration, not an account credential.
+    /// SigmaMail's own Google Desktop OAuth registration, not an account credential.
     pub google_client_id: String,
     /// Desktop registration supplied by the host's build or process environment. Kept in
     /// memory, never in UI preferences; not an owner access or refresh token.
@@ -601,7 +601,7 @@ pub struct Services {
     pub google_testers_only: bool,
     /// Desktop: whether the system plays animations (Windows' Animation effects), for
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
-    /// nothing MailCraft reads: animations then play unless the owner turns them off.
+    /// nothing SigmaMail reads: animations then play unless the owner turns them off.
     pub animations_enabled: Option<Box<dyn Fn() -> bool>>,
     /// Keep the mailbox where the host stores it (the browser's storage); called a moment after
     /// each change. Desktop saves to the mailbox file instead (see `saver`).
@@ -653,7 +653,7 @@ pub struct Services {
     pub read_ahead: Option<Box<dyn Fn(std::path::PathBuf, std::sync::Arc<mailcraft_engine::io::OpenProgress>) -> Receiver<Result<(), String>>>>,
     /// Desktop: take the lock of another mailbox file for this window (#517), before the window
     /// opens it or saves to it, keeping the lock of the one open until that one is let go of (the
-    /// host then lets go of whichever the window no longer has open). `false`: another MailCraft
+    /// host then lets go of whichever the window no longer has open). `false`: another SigmaMail
     /// has that file open, and the window leaves it alone ([`opening::OPEN_ELSEWHERE`]). Absent in
     /// the browser and the tests, where nothing is locked.
     pub claim_mailbox: Option<Box<dyn Fn(&std::path::Path) -> bool>>,
@@ -705,12 +705,12 @@ pub struct Services {
     /// Info › Calendars and Contacts. It asks before the password may go to a host that isn't the
     /// owner's ([`dav_find::DavFindEvent::Question`]). Absent in the browser and the tests.
     pub dav_find: Option<Box<dyn Fn(dav_find::DavFindJob) -> Receiver<dav_find::DavFindEvent>>>,
-    /// Desktop: remove everything MailCraft keeps on this computer, in the folders the host
-    /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
+    /// Desktop: remove everything SigmaMail keeps on this computer, in the folders the host
+    /// itself works in ([`data_removal::DataWipe`], File › Info › Remove SigmaMail's data from
     /// this computer, #177). Absent in the browser and the tests.
     pub data_wipe: Option<Box<dyn data_removal::DataWipe>>,
     /// Desktop: the settings folder, and the host's way of showing a folder in the system's file
-    /// manager ([`data_removal::DataFolder`], File › Info › Open MailCraft's data folder, #460):
+    /// manager ([`data_removal::DataFolder`], File › Info › Open SigmaMail's data folder, #460):
     /// the window shows the open mailbox's own folder instead when it is kept elsewhere. Absent in
     /// the browser, the tests and a run that keeps nothing.
     pub data_folder: Option<data_removal::DataFolder>,
@@ -760,7 +760,7 @@ pub struct Services {
     /// and the host wakes the UI. Absent in the browser, the tests and a fork's build: the window
     /// then offers Open on GitHub alone.
     pub report_send: Option<Box<dyn Fn(mailcraft_model::report::ProblemReport) -> Receiver<Result<u64, mailcraft_model::report::NotSent>>>>,
-    /// Desktop: ask, on a background thread, which is the newest release of MailCraft
+    /// Desktop: ask, on a background thread, which is the newest release of SigmaMail
     /// ([`updates`]): GitHub alone is asked, about this build's repository, and is told nothing of
     /// the owner (`mailcraft_net::update::latest`). The argument says whether a pre-release will
     /// do (the running build is one). The release, or why there is none in words that name no
@@ -778,7 +778,7 @@ pub struct Services {
     /// other copy, in the browser and in the tests: the owner is told of new versions, and that
     /// is all.
     pub update_download: Option<Box<dyn Fn(mailcraft_model::update::Release) -> Receiver<Result<std::path::PathBuf, String>>>>,
-    /// The organisation has turned updating MailCraft by itself off for every user of the
+    /// The organisation has turned updating SigmaMail by itself off for every user of the
     /// computer (a policy in the registry on Windows, a file on macOS and Linux): Install
     /// updates automatically is off and can't be turned on, and only the notice remains.
     pub updates_turned_off_by_organisation: bool,
@@ -939,7 +939,7 @@ pub fn store_trouble_notice(trouble: StoreTrouble) -> String {
         StoreTrouble::Unavailable => tl!("No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"),
         StoreTrouble::Locked => tl!("The system's credential store is locked, or unlocking it was refused"),
     };
-    i18n::fmt(tl!("{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."), &[("why", why)])
+    i18n::fmt(tl!("{why}, so sign-ins aren't remembered: SigmaMail asks again each time it starts."), &[("why", why)])
 }
 
 /// The pictures from the web that the host keeps on disk between runs
@@ -1078,7 +1078,7 @@ pub struct UiState {
     pub custom_accent: Option<egui::Color32>,
     /// The greys of the dark theme: neutral (the default) or tinted blue (#1384).
     pub dark_style: theme::DarkStyle,
-    /// What the window shows when MailCraft starts: Mail (the default), or the module that was
+    /// What the window shows when SigmaMail starts: Mail (the default), or the module that was
     /// open when it was closed (#1400).
     pub start_view: start_view::StartView,
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
@@ -1152,14 +1152,14 @@ pub struct UiState {
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
     /// in on Microsoft's page and name none of their own. An identifier, not a secret.
     pub microsoft_client_id: String,
-    /// Override MailCraft's Google Desktop client ID from File > Options; empty uses build's.
+    /// Override SigmaMail's Google Desktop client ID from File > Options; empty uses build's.
     pub google_client_id: String,
     /// Keep passwords and sign-ins in the operating system's credential store between runs.
     pub remember_sign_in: bool,
     /// Passwords and sign-ins kept by the system are filed under the servers they go to; the
     /// ones kept before that were moved (once, for the mailbox opened at start).
     pub sign_ins_bound: bool,
-    /// The names (never the secrets) of every entry MailCraft has put in the credential store,
+    /// The names (never the secrets) of every entry SigmaMail has put in the credential store,
     /// so that removing the data, or turning remembering off, finds the ones of mailboxes that
     /// are no longer open.
     pub remembered_keys: Vec<String>,
@@ -1192,7 +1192,7 @@ pub struct UiState {
     pub attachment_preview_without_warning: std::collections::BTreeSet<attachment_preview::Format>,
     /// The groups of the calendar list that are folded away under their headings.
     pub collapsed_calendar_groups: Vec<String>,
-    /// Whether MailCraft looks for new versions once a day ([`updates`]): off until the owner says.
+    /// Whether SigmaMail looks for new versions once a day ([`updates`]): off until the owner says.
     pub update_check: updates::UpdateCheck,
     /// How many starts the owner was asked about it at, without an answer.
     pub update_asked: u8,
@@ -1206,7 +1206,7 @@ pub struct UiState {
     /// A version that isn't installed by itself: the one the owner went back from because it
     /// didn't start ([`updates`]). Newer ones are.
     pub update_skip: String,
-    /// The owner has been told, once, that MailCraft now installs its updates itself.
+    /// The owner has been told, once, that SigmaMail now installs its updates itself.
     pub update_install_told: bool,
     /// The owner has been told, once, that the window is drawn without the graphics card
     /// ([`software`]).
@@ -1362,7 +1362,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dialog",
         "Open Dialog",
         "Window",
-        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"gnomeAccounts"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve MailCraft first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender) — the first two write to other people only from their own Propose and Send buttons)"#,
+        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"gnomeAccounts"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve SigmaMail first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender) — the first two write to other people only from their own Propose and Send buttons)"#,
     ),
     ("ui.closeDialog", "Close Dialog", "Window", "{}"),
     (
@@ -1387,7 +1387,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dictionary.ignore",
         "Ignore All",
         "Message",
-        r#"{"word": string} — ignore the word until MailCraft quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
+        r#"{"word": string} — ignore the word until SigmaMail quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
     ),
     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
     ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
@@ -1409,7 +1409,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.startView",
         "Start In",
         "File › Options",
-        r#"{"value": "mail"|"last"} — what the window shows when MailCraft starts: Mail, or the module that was open when it was closed (Mail, Calendar, People or Tasks)"#,
+        r#"{"value": "mail"|"last"} — what the window shows when SigmaMail starts: Mail, or the module that was open when it was closed (Mail, Calendar, People or Tasks)"#,
     ),
     (
         "ui.lightMessages",
@@ -1453,15 +1453,15 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "ui.removeAllData",
-        "Remove MailCraft's Data from This Computer",
+        "Remove SigmaMail's Data from This Computer",
         "File › Info",
-        "{} — removes everything MailCraft keeps on this computer, for an installed or a portable copy alike: every account's mail and the settings (the mailbox file and its content, the settings, the logs), the sign-ins remembered in the system's credential store, the downloaded pictures and the opened attachments; then quits. Mail on the servers is not touched. By hand it asks first; never for an agent",
+        "{} — removes everything SigmaMail keeps on this computer, for an installed or a portable copy alike: every account's mail and the settings (the mailbox file and its content, the settings, the logs), the sign-ins remembered in the system's credential store, the downloaded pictures and the opened attachments; then quits. Mail on the servers is not touched. By hand it asks first; never for an agent",
     ),
     (
         "ui.openDataFolder",
         "Open Data Folder",
         "File › Info",
-        "{} — shows, in the system's file manager, the folder of the mailbox open now when it is kept outside MailCraft's settings folder, else the settings folder (which holds the mailbox and the settings). Answers {\"opened\": \"mailbox\"|\"settings\"}. Not in the browser; never for an agent",
+        "{} — shows, in the system's file manager, the folder of the mailbox open now when it is kept outside SigmaMail's settings folder, else the settings folder (which holds the mailbox and the settings). Answers {\"opened\": \"mailbox\"|\"settings\"}. Not in the browser; never for an agent",
     ),
     (
         "ui.confirmServers",
@@ -1473,7 +1473,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.sync",
         "Send/Receive All Folders",
         "Send / Receive",
-        r#"{"account"?: number, "password"?: string, "quiet"?: bool (nobody asked: no page of a provider's is put in front of the owner, and no dialog)} — an account without a password asks for it (the "password" dialog); one that signs in with Microsoft and is told there that an administrator of its organisation has to approve MailCraft first gets the page that says what to do next (the account dialog's "approval" page, as `ui.approvalHelp` opens it), unless "quiet""#,
+        r#"{"account"?: number, "password"?: string, "quiet"?: bool (nobody asked: no page of a provider's is put in front of the owner, and no dialog)} — an account without a password asks for it (the "password" dialog); one that signs in with Microsoft and is told there that an administrator of its organisation has to approve SigmaMail first gets the page that says what to do next (the account dialog's "approval" page, as `ui.approvalHelp` opens it), unless "quiet""#,
     ),
     (
         "ui.cancelSignIn",
@@ -1582,7 +1582,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.checkCalendar",
         "Check Calendar Connection",
         "File › Info",
-        r#"{"account"?: number, "confirmed": true} — on the account's real server: makes one appointment called "MailCraft connection check" a year from today in its main calendar, reads it back, changes its time (once as an instant, once said in this computer's time zone), reads it back each time, and deletes it; nothing else is read or changed and nobody is written to. Every step is reported with the server's status and words, in a report dialog ("calendarCheck") and in the log. It asks first; a script says "confirmed": true. Answers {"pending": "calendarCheck", "account"}"#,
+        r#"{"account"?: number, "confirmed": true} — on the account's real server: makes one appointment called "SigmaMail connection check" a year from today in its main calendar, reads it back, changes its time (once as an instant, once said in this computer's time zone), reads it back each time, and deletes it; nothing else is read or changed and nobody is written to. Every step is reported with the server's status and words, in a report dialog ("calendarCheck") and in the log. It asks first; a script says "confirmed": true. Answers {"pending": "calendarCheck", "account"}"#,
     ),
     (
         "ui.connectFavorites",
@@ -1604,7 +1604,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "ui.approvalHelp",
-        "What to Do When Your Organisation Has to Approve MailCraft",
+        "What to Do When Your Organisation Has to Approve SigmaMail",
         "File › Info",
         r#"{"account"?: number} — opens the page that says what to do when an organisation lets only an administrator approve a new program: in Add Account, while it is at its sign-in with Microsoft, its own page for it (the sign-in that is waiting goes on waiting); for an account that exists (the one named, else the first that signs in with Microsoft), a dialog with the same page. Nothing is asked of anybody. Answers {"dialog": "account", "page": "approval", "account": number (0: the one being set up)}"#,
     ),
@@ -1612,11 +1612,11 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.copyAdminMessage",
         "Copy a Message for My Administrator",
         "File › Info",
-        r#"{"account"?: number} — puts on the clipboard a short, plain message for an administrator of the organisation: what MailCraft is, that it needs their approval once for the organisation, the address of Microsoft's page for that (the one `ui.copyAdminConsentLink` copies), and that their browser may show a page that can't be reached afterwards. Nothing of the owner is in it, nothing is opened and nothing is sent; the status bar says it was copied. For the account named; else the one Add Account is signing in; else the first that signs in with Microsoft. Answers {"account", "url", "text"}"#,
+        r#"{"account"?: number} — puts on the clipboard a short, plain message for an administrator of the organisation: what SigmaMail is, that it needs their approval once for the organisation, the address of Microsoft's page for that (the one `ui.copyAdminConsentLink` copies), and that their browser may show a page that can't be reached afterwards. Nothing of the owner is in it, nothing is opened and nothing is sent; the status bar says it was copied. For the account named; else the one Add Account is signing in; else the first that signs in with Microsoft. Answers {"account", "url", "text"}"#,
     ),
     (
         "ui.adminConsent",
-        "I'm an Administrator: Approve MailCraft for My Organisation",
+        "I'm an Administrator: Approve SigmaMail for My Organisation",
         "File › Info",
         r#"{"account"?: number} — opens Microsoft's admin-consent page in the system's browser, for this application and everything it asks an owner for, for the organisation's directory when it is known, and waits for the page to come back to this computer with a yes or a no. Approved: Add Account says so and goes on to the sign-in by itself; an account that exists signs in again (`ui.signInAgain`). Refused: what Microsoft answered is said. A sign-in that Add Account was waiting for gives way to it. Answers {"pending": "adminConsent", "account": number (0: the one being set up)}; `ui.cancelSignIn` gives it up"#,
     ),
@@ -1791,20 +1791,20 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.reportProblem",
         "Report a Problem",
         "Help",
-        r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. MailCraft posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
+        r#"{"what": string, "title"?: string, "expected"?: string, "via"?: "github" (the default) | "send", "username"?: string (send), "diagnostics"?: bool, "path"?: string (github: where the diagnostics file is saved), "open"?: bool (default true)} — by hand without `what`: the Report a Problem window. send: the window, filled in with the title, what was typed and the GitHub username, for the owner to read and send with Send report; nothing is sent (only the owner's own click sends a report, never a script or an agent). Answers {"via": "send", "draft": true, "sent": false}. github: opens the repository's new-issue page in the system's browser, filled in with the title, what was typed, the version and the platform, and nothing else (never the diagnostics, never more than 8,000 characters: text that doesn't fit is refused); with `diagnostics`, the same text as `ui.copyDiagnostics` is saved to `path` (without one it is answered as `name` and `data`), to attach on the page. `open: false` only answers what would be opened. SigmaMail posts nothing itself. Answers {"via", "url", "length", "saved"?, "name"?, "data"?}"#,
     ),
     ("ui.copyLinkAddress", "Copy Link Address", "Message", r#"{"url": string} — a link's address (http, https, mailto or tel) to the clipboard"#),
     (
         "ui.checkForUpdates",
         "Check for Updates",
         "File › About",
-        r#"{} — asks GitHub once which is the newest release of MailCraft (nothing about the owner or their mail is sent; nothing is downloaded or installed). A script or an agent may ask only while the owner has the daily check on (`ui.updateCheck`); otherwise refused: "The owner hasn't allowed update checks." Answers {"pending": "updateCheck", "version"}; a newer version is then said in the status bar and in File › About"#,
+        r#"{} — asks GitHub once which is the newest release of SigmaMail (nothing about the owner or their mail is sent; nothing is downloaded or installed). A script or an agent may ask only while the owner has the daily check on (`ui.updateCheck`); otherwise refused: "The owner hasn't allowed update checks." Answers {"pending": "updateCheck", "version"}; a newer version is then said in the status bar and in File › About"#,
     ),
     (
         "ui.updateCheck",
         "Check for New Versions",
         "File › About",
-        r#"{"value"?: bool (default: toggle)} — whether MailCraft asks GitHub once a day which is the newest release (off until the owner turns it on). Answers {"value", "setting": "notAsked"|"on"|"off", "asked": number, "version", "newer": {"version", "security", "page"}|null, "checking": bool, "install": {"value": bool, "setting": "on"|"off"|"needsCheck"|"organisation"|"notThisCopy", "downloading": bool, "downloaded": version|null}}"#,
+        r#"{"value"?: bool (default: toggle)} — whether SigmaMail asks GitHub once a day which is the newest release (off until the owner turns it on). Answers {"value", "setting": "notAsked"|"on"|"off", "asked": number, "version", "newer": {"version", "security", "page"}|null, "checking": bool, "install": {"value": bool, "setting": "on"|"off"|"needsCheck"|"organisation"|"notThisCopy", "downloading": bool, "downloaded": version|null}}"#,
     ),
     (
         "ui.updateInstall",
@@ -1816,7 +1816,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.restartToUpdate",
         "Restart to Update",
         "Status bar · File › About",
-        r#"{} — once a newer version has been downloaded and checked by its release signature: closes the window as quitting does (what is being written is asked about, Send/Receive stops, the mailbox is saved), installs the new version and starts it. The owner's click only: refused for agents and the control channel ("Restart to update is the owner's click."). Not pressed, the new version is installed when MailCraft is quit. MailCraft never restarts by itself"#,
+        r#"{} — once a newer version has been downloaded and checked by its release signature: closes the window as quitting does (what is being written is asked about, Send/Receive stops, the mailbox is saved), installs the new version and starts it. The owner's click only: refused for agents and the control channel ("Restart to update is the owner's click."). Not pressed, the new version is installed when SigmaMail is quit. SigmaMail never restarts by itself"#,
     ),
     (
         "ui.goBackVersion",
@@ -1828,7 +1828,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dismissSettingsNotice",
         "Dismiss Settings Notice",
         "Above the status bar",
-        r#"{} — puts away the line that says the settings file couldn't be read at start, so MailCraft started with its own settings (for this run). Answers {"dismissed": bool}"#,
+        r#"{} — puts away the line that says the settings file couldn't be read at start, so SigmaMail started with its own settings (for this run). Answers {"dismissed": bool}"#,
     ),
     (
         "ui.dismissSoftwareNotice",
@@ -1840,7 +1840,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dismissUpdateNotice",
         "Dismiss Update Notice",
         "Above the status bar",
-        r#"{"notice": "installsItself" | "didntStart"} — puts away the line that says MailCraft now installs its updates itself (said once), or the offer to go back to the previous version (kept for this run)"#,
+        r#"{"notice": "installsItself" | "didntStart"} — puts away the line that says SigmaMail now installs its updates itself (said once), or the offer to go back to the previous version (kept for this run)"#,
     ),
     (
         "ui.dropOnModule",
@@ -2190,7 +2190,7 @@ pub struct MailApp {
     /// The host hid the main window (put away in the tray, say): it is out of sight as a
     /// minimised one is ([`out_of_sight::window_out_of_sight`]).
     pub window_hidden: bool,
-    /// MailCraft's data was removed from this computer ([`data_removal`]): nothing is written
+    /// SigmaMail's data was removed from this computer ([`data_removal`]): nothing is written
     /// or remembered from here on, and the window goes when its report is read.
     pub data_removed: bool,
     /// Save the mailbox by itself a moment after each change (on by default).
@@ -2285,7 +2285,7 @@ pub struct MailApp {
     pub(crate) ctx: Option<egui::Context>,
     /// The file dialog the host is showing, and what its answer is for ([`files`]).
     pub(crate) file_dialog: Option<files::PendingDialog>,
-    /// Calendar and contact files the system asked MailCraft to open, each waiting to be asked
+    /// Calendar and contact files the system asked SigmaMail to open, each waiting to be asked
     /// about ([`files::ask_next`]).
     pub(crate) opened_waiting: std::collections::VecDeque<String>,
     /// The time zone the calendar was shown in when the window was last laid out: what the
@@ -2652,7 +2652,7 @@ impl MailApp {
             self.ui.signature_files.retain(|key, _| keys.binary_search(key).is_ok());
         }
         self.ui.collapsed_calendar_groups.truncate(200);
-        // What a settings file holds of collapsed groups is cut to what this MailCraft keeps (#929).
+        // What a settings file holds of collapsed groups is cut to what this SigmaMail keeps (#929).
         self.ui.options.cap_collapsed();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
@@ -2660,7 +2660,7 @@ impl MailApp {
         // Layout choices carry over; the folder, the day and the search start fresh.
         let saved = self.ui.view.clone();
         let v = &mut self.session.view;
-        // The module that was open when MailCraft was closed, when the owner chose it (#1400);
+        // The module that was open when SigmaMail was closed, when the owner chose it (#1400);
         // otherwise the run starts on Mail, as a new session does.
         if self.ui.start_view == start_view::StartView::Last {
             v.module = saved.module;
@@ -4086,7 +4086,7 @@ impl MailApp {
         }
     }
 
-    /// Delete every entry MailCraft put in the credential store: those noted in `remembered_keys`
+    /// Delete every entry SigmaMail put in the credential store: those noted in `remembered_keys`
     /// (whichever mailbox they were for), those of this mailbox's accounts, and the old names.
     /// Gives the names of the ones that are still there afterwards.
     pub(crate) fn forget_every_secret(&mut self) -> Vec<String> {
@@ -4362,7 +4362,7 @@ impl MailApp {
             return self.ask_to_confirm_servers();
         }
         if self.data_removed {
-            return Err(tl!("MailCraft's data has been removed: nothing is sent or received").to_string());
+            return Err(tl!("SigmaMail's data has been removed: nothing is sent or received").to_string());
         }
         // Work Offline: nothing goes to a server; what is sent waits in the Outbox.
         if self.offline() {
@@ -5193,7 +5193,7 @@ impl MailApp {
         if after_sign_in {
             log::warn!("graph mail, account {account}: {why} straight after signing in; not asking again");
             self.status(i18n::fmt(
-                tl!("Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."),
+                tl!("Signed in, but Microsoft still won't let SigmaMail read the mail of {account}. Try Send/Receive again later."),
                 &[("account", &owner.email)],
             ));
             return;
@@ -5369,7 +5369,7 @@ impl MailApp {
 
     /// A sign-in of an account that exists (to its mail, or for its calendar and contacts)
     /// brought no tokens: `error` says why, in the status bar. When it is that an administrator
-    /// of the organisation has to approve MailCraft first, and the owner had asked for the
+    /// of the organisation has to approve SigmaMail first, and the owner had asked for the
     /// sign-in, the page that says what to do next comes up as well ([`approval`]): the owner
     /// has just come back from a page of Microsoft's that said no, and is not left with a line
     /// at the foot of the window. Never for a sign-in nobody asked for, and never over another
@@ -5543,7 +5543,7 @@ impl MailApp {
 
     /// The server let `account`'s run in flight in: the password it went with is worth
     /// remembering (when the owner lets it be), at once, so that a run that has a problem later
-    /// or is cut short by closing MailCraft keeps it all the same (#802). The system is asked
+    /// or is cut short by closing SigmaMail keeps it all the same (#802). The system is asked
     /// once a run at most (a store that can't keep it is asked again by the next run, as it was
     /// by the end of one), not when it holds that password already (a round by itself comes
     /// every few minutes), and never after a piece of the run said a sign-in was refused: the
@@ -5737,7 +5737,7 @@ impl MailApp {
         files::let_go(self, path, writing);
     }
 
-    /// Open what the system handed MailCraft (the command line, a later start, the Finder): a
+    /// Open what the system handed SigmaMail (the command line, a later start, the Finder): a
     /// `mailto:` link starts a new message, a message file opens read-only in a window of its own
     /// (filed nowhere until the owner says so: Move to Folder, #515), a calendar or contact file is imported only
     /// once the owner says so, and a mailbox or a folder of mail as [`open_path`](Self::open_path).
@@ -5749,14 +5749,14 @@ impl MailApp {
         files::from_system(self, what);
     }
 
-    /// `n` things the system handed over were no mail link and no file MailCraft opens, and were
+    /// `n` things the system handed over were no mail link and no file SigmaMail opens, and were
     /// left alone: the status bar says so.
     pub fn note_left_alone(&mut self, n: usize) {
         if n > 0 {
             self.status(tln!(
                 n,
-                "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone",
-                "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
+                "SigmaMail was started with {n} thing that isn't a mail link or a file it opens: it was left alone",
+                "SigmaMail was started with {n} things that aren't mail links or files it opens: they were left alone"
             ));
         }
     }
@@ -5995,7 +5995,7 @@ impl MailApp {
         self.poll_address_book(ctx);
         self.poll_sync();
         // (Before any other run can start: a shared mailbox being added goes first.)
-        // Once MailCraft's data is removed nothing starts by itself any more: no Send/Receive,
+        // Once SigmaMail's data is removed nothing starts by itself any more: no Send/Receive,
         // no calendar run, no check for a new version (#177).
         if !self.data_removed {
             self.shared_check_tick();
@@ -6331,7 +6331,7 @@ impl MailApp {
             // The window closes once the save it waits for is done: closing wins, and nothing
             // else opens on the way out (#134).
             "file.new" | "file.open" if !self.running_after_save && (self.closing_after_save.is_some() || self.close_ready) => {
-                Some(Err(format!("{id} wasn't run: MailCraft closes once the mailbox is saved")))
+                Some(Err(format!("{id} wasn't run: SigmaMail closes once the mailbox is saved")))
             }
             "file.new" | "file.open" if !self.running_after_save => {
                 if rev != self.saved_rev {
@@ -6410,7 +6410,7 @@ impl MailApp {
             _ => tl!("Saving the mailbox…").to_string(),
         };
         Some(if self.closing_after_save.is_some() {
-            i18n::fmt(tl!("{saving} · MailCraft closes when it is done"), &[("saving", &text)])
+            i18n::fmt(tl!("{saving} · SigmaMail closes when it is done"), &[("saving", &text)])
         } else if self.after_save.is_some() {
             i18n::fmt(tl!("{saving} · the other mailbox opens when it is done"), &[("saving", &text)])
         } else {
@@ -6569,7 +6569,7 @@ impl MailApp {
         self.by_hand = false;
         self.refusal();
         self.google_not_revoked_box();
-        let title = format!("{} - MailCraft", self.title_stem());
+        let title = format!("{} - SigmaMail", self.title_stem());
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;
@@ -6581,7 +6581,7 @@ impl MailApp {
         text_menu::finish(&ctx, menus);
     }
 
-    /// The window's close button. MailCraft saves by itself, so closing only waits for a message
+    /// The window's close button. SigmaMail saves by itself, so closing only waits for a message
     /// being written: `false` keeps the window open and asks about it.
     pub fn close_requested(&mut self) -> bool {
         // What closing waited for being written lets this one close request through, and no
@@ -6672,7 +6672,7 @@ impl MailApp {
             let failed = self.collect_saves();
             if unsaved && self.saved_rev < rev {
                 return Err(failed
-                    .unwrap_or_else(|| "it was still being written when MailCraft stopped waiting; the file is as the last save left it".into()));
+                    .unwrap_or_else(|| "it was still being written when SigmaMail stopped waiting; the file is as the last save left it".into()));
             }
             return Ok(());
         }
@@ -6847,7 +6847,7 @@ fn owner_input(ctx: &egui::Context) -> bool {
 /// available (`not available: …`), was given what it can't take, or had nothing to do is no
 /// refusal: those stay in the status bar.
 /// A problem of a Send/Receive as it is shown: in the interface's language, where it is
-/// MailCraft's own words, and not too long.
+/// SigmaMail's own words, and not too long.
 fn problem_line(said: &mailcraft_i18n::Text) -> String {
     said.in_lang(i18n::current()).chars().take(MAX_PROBLEM).collect()
 }

@@ -68,7 +68,7 @@ fn configured(backends: Backends, presentation: Dx12SwapchainKind) -> (Dx12Swapc
 #[test]
 fn dx12_presents_through_directcomposition_with_premultiplied_alpha_by_default() {
     // A swap chain made from the window is promoted to independent flip once the window is
-    // maximized, and NVIDIA's overlay then takes MailCraft for a full-screen game; so is one made
+    // maximized, and NVIDIA's overlay then takes SigmaMail for a full-screen game; so is one made
     // through DirectComposition without alpha, some of the time.
     let presentation = choose_presentation(None);
     assert_eq!(presentation, Dx12SwapchainKind::DxgiFromVisual);

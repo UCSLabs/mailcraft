@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! gpg-agent on this computer, for OpenPGP keys that stay in GnuPG (on disk or on a smartcard):
-//! MailCraft asks the agent to sign or decrypt, and the agent asks the owner for a PIN or
-//! passphrase in its own pinentry. MailCraft never sees one (#30).
+//! SigmaMail asks the agent to sign or decrypt, and the agent asks the owner for a PIN or
+//! passphrase in its own pinentry. SigmaMail never sees one (#30).
 //!
 //! [`connect`] finds `gpgconf` (GnuPG, Gpg4win, GPG Suite: [`gpgconf_candidates`]), asks it
 //! `--list-dirs agent-socket`, run as a program with its arguments and never through a shell,

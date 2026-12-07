@@ -227,7 +227,7 @@ fn configured_google_oauth_still_allows_an_explicit_successful_app_password_acco
     assert!(!h.state().tokens.contains_key(&account.id));
 }
 
-/// An owner must choose Google explicitly. Without MailCraft's desktop registration the
+/// An owner must choose Google explicitly. Without SigmaMail's desktop registration the
 /// existing app-password page remains usable, and no provider page is opened.
 #[test]
 fn google_desktop_requires_registration_and_keeps_password_as_default() {

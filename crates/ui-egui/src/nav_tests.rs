@@ -653,7 +653,7 @@ fn a_folder_is_dragged_and_moved_with_its_menu() {
     assert!(harness.query_by_label("Move Up").is_none());
 }
 
-/// #1514: the Favorites kept in MailCraft move with their menu too.
+/// #1514: the Favorites kept in SigmaMail move with their menu too.
 #[test]
 fn a_favorite_is_moved_with_its_menu() {
     let mut harness = window();

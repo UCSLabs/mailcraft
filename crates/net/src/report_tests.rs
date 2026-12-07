@@ -39,7 +39,7 @@ fn an_accepted_report_answers_its_reference_and_sends_the_report_alone() {
     for never in ["cookie:", "authorization:", "referer:", "x-forwarded"] {
         assert!(!head.to_ascii_lowercase().contains(never), "{never} in {head}");
     }
-    assert!(head.contains("User-Agent: MailCraft\r\n"), "{head}");
+    assert!(head.contains("User-Agent: SigmaMail\r\n"), "{head}");
     let json: Value = serde_json::from_str(body).unwrap();
     assert_eq!(json["title"], "Search stops");
     assert_eq!(json["text"], "I searched and it stopped");

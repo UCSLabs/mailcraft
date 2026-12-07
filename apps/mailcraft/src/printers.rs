@@ -3,8 +3,8 @@
 //! Printing on the system's printers (File › Print, #32) through CUPS, which macOS, Linux and
 //! FreeBSD print with: `lpstat` lists the printers, `lp` sends the PDF the engine laid out. Both
 //! are started as programs, never through a shell, with every value its own argument. The PDF is
-//! written into MailCraft's own folder of opened files first (`opened_files`), which only this
-//! user can read and which is emptied when MailCraft quits. Windows prints through the system's
+//! written into SigmaMail's own folder of opened files first (`opened_files`), which only this
+//! user can read and which is emptied when SigmaMail quits. Windows prints through the system's
 //! PDF viewer for now: there is no host here, and the window opens the PDF instead.
 
 // The parsing is CUPS's: on Windows only its tests use it.

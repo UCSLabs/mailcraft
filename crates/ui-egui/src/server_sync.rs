@@ -94,7 +94,7 @@ impl MailApp {
         self.session.driver.tasks.perm.get(&account) == Some(&crate::task_sync::Permission::Given)
     }
 
-    /// Whether `account`'s sign-in lets MailCraft change its mailbox settings already (its rules,
+    /// Whether `account`'s sign-in lets SigmaMail change its mailbox settings already (its rules,
     /// automatic replies or categories were changed with it, as an older version asked it by
     /// itself) while its to-dos wait: the question and its texts then say only the to-dos.
     fn sync_only_tasks(&self, account: Id) -> bool {
@@ -150,22 +150,22 @@ impl MailApp {
         let Some(address) = self.session.mailbox.account(account).map(|a| a.email.trim().to_string()) else { return false };
         let text = match (self.sync_covers_lists(account), self.sync_tasks_kept(account)) {
             _ if self.sync_only_shared(account) => tl!(
-                "To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n\nUntil you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
+                "To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, SigmaMail needs your permission. Microsoft's page opens in your browser to ask you, once, for everything SigmaMail uses that you haven't allowed yet.\n\nUntil you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
             ),
             _ if self.sync_only_tasks(account) => tl!(
-                "To keep the tasks of {address} in step with Microsoft To Do, MailCraft needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks stay on this computer and nothing of them is sent to Microsoft."
+                "To keep the tasks of {address} in step with Microsoft To Do, SigmaMail needs your permission to read and change your To Do lists and tasks. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks stay on this computer and nothing of them is sent to Microsoft."
             ),
             (true, false) => tl!(
-                "To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks and rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
+                "To keep the tasks, rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks and rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
             ),
             (true, true) => tl!(
-                "To keep the rules, automatic replies and categories of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
+                "To keep the rules, automatic replies and categories of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, rules stay on this computer and nothing of them is sent to Microsoft, your automatic replies aren't changed, and the categories of this mailbox can't be changed here."
             ),
             (false, false) => tl!(
-                "To keep the tasks and automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks stay on this computer and nothing of them is sent to Microsoft, and your automatic replies aren't changed."
+                "To keep the tasks and automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your To Do lists and your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, tasks stay on this computer and nothing of them is sent to Microsoft, and your automatic replies aren't changed."
             ),
             (false, true) => tl!(
-                "To keep the automatic replies of {address} in step with Outlook, MailCraft needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, your automatic replies aren't changed."
+                "To keep the automatic replies of {address} in step with Outlook, SigmaMail needs your permission to change your mailbox settings. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, your automatic replies aren't changed."
             ),
         };
         let mut text = crate::i18n::fmt(text, &[("address", &address)]);
@@ -174,7 +174,7 @@ impl MailApp {
         if !self.sync_only_shared(account) && self.shared_on_page(account) {
             text.push_str("\n\n");
             text.push_str(tl!(
-                "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
+                "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that SigmaMail doesn't have to ask again."
             ));
         }
         // (And changing the contacts, for an account whose contacts Outlook keeps: #1917.)
@@ -251,7 +251,7 @@ impl MailApp {
         self.sync_declined.remove(&account);
         self.sync_mark_asking(account);
         self.session.sync_status =
-            tl!("Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…").to_string();
+            tl!("Allow SigmaMail to keep this mailbox in step with Outlook on the page that opened in your browser…").to_string();
         Ok(json!({"pending": "signIn", "account": owner.id}))
     }
 
@@ -293,7 +293,7 @@ impl MailApp {
                     // (Its page was asked again for the shared mailboxes' permissions alone: the
                     // organisation has no To Do lists or settings for this account to give, and
                     // that is not put again by itself.)
-                    let said = tl!("Your organisation doesn't let MailCraft keep this mailbox in step with Outlook");
+                    let said = tl!("Your organisation doesn't let SigmaMail keep this mailbox in step with Outlook");
                     self.sync_declined.insert(account);
                     self.tasks_sync_refused(account, said);
                     self.rules_sync_refused(account, said);
@@ -323,18 +323,18 @@ impl MailApp {
             }
             Err(e) if e == NEEDS_APPROVAL => {
                 let said = if only_shared {
-                    tl!("Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info")
+                    tl!("Your organisation's administrator has to approve SigmaMail reading shared mailboxes and calendars once: File › Info")
                 } else {
-                    tl!("Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info")
+                    tl!("Your organisation's administrator has to approve SigmaMail keeping this mailbox in step with Outlook once: File › Info")
                 };
                 let _ = self.run("ui.approvalHelp", json!({"account": account}));
                 Some((said.to_string(), "approval"))
             }
             Err(e) if e == REFUSED_BY_ORGANISATION || e == REFUSED_FOR_ACCOUNT => {
                 let said = if only_shared {
-                    tl!("Your organisation doesn't let MailCraft read shared mailboxes and the calendars shared with you")
+                    tl!("Your organisation doesn't let SigmaMail read shared mailboxes and the calendars shared with you")
                 } else {
-                    tl!("Your organisation doesn't let MailCraft keep this mailbox in step with Outlook")
+                    tl!("Your organisation doesn't let SigmaMail keep this mailbox in step with Outlook")
                 };
                 Some((said.to_string(), "organisation"))
             }
@@ -361,7 +361,7 @@ impl MailApp {
                 Some((crate::i18n::fmt(tl!("Shared mailboxes and calendars weren't allowed: {error}"), &[("error", &e)]), "declined"))
             }
             Err(e) => Some((
-                crate::i18n::fmt(tl!("MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"), &[("error", &e)]),
+                crate::i18n::fmt(tl!("SigmaMail wasn't allowed to keep this mailbox in step with Outlook: {error}"), &[("error", &e)]),
                 "declined",
             )),
         };

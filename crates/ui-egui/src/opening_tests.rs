@@ -310,7 +310,7 @@ fn a_reading_thread_that_ends_without_a_word_is_a_mailbox_that_couldnt_be_read()
     let (app, tx, _progress, built, _control) = waiting();
     drop(tx);
     let mut h = harness(app);
-    assert!(h.query_by_label("MailCraft stopped reading it before it was done.").is_some());
+    assert!(h.query_by_label("SigmaMail stopped reading it before it was done.").is_some());
     h.get_by_label("Continue").click();
     h.run_steps(3);
     assert_eq!(*built.borrow(), Some((0, None, false)));
@@ -754,7 +754,7 @@ fn locking_host(give: bool) -> (Services, Arc<Mutex<Vec<PathBuf>>>) {
     (services, asked)
 }
 
-/// #517: a mailbox file another MailCraft window has open is neither opened nor written over, by
+/// #517: a mailbox file another SigmaMail window has open is neither opened nor written over, by
 /// the owner or an agent; the mailbox open stays as it was.
 #[test]
 fn a_mailbox_another_window_has_open_is_refused_and_the_one_open_stays() {

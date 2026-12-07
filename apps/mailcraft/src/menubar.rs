@@ -132,8 +132,8 @@ fn build(app: &MailApp) -> Result<Built, Box<dyn std::error::Error + Send + Sync
     let mut items: Vec<(MenuItem, Action, bool)> = Vec::new();
     let menu = Menu::new();
 
-    // MailCraft: About, Settings, the system's, and Quit (which asks first).
-    let app_menu = Submenu::new("MailCraft", true);
+    // SigmaMail: About, Settings, the system's, and Quit (which asks first).
+    let app_menu = Submenu::new("SigmaMail", true);
     app_menu.append(&PredefinedMenuItem::about(Some(&words.about), None))?;
     app_menu.append(&PredefinedMenuItem::separator())?;
     for it in menubar::app_items() {

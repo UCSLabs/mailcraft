@@ -35,8 +35,8 @@ use crate::platform::Platform;
 use crate::queue::{Queue, Shed, Weight};
 use crate::{CoreError, NotificationRecord, NotificationTopic, NotifiedMessage};
 
-/// The application id the build was made with (`MAILCRAFT_MS_CLIENT_ID`): an identifier, not a secret.
-pub(crate) const MS_CLIENT_ID: &str = match option_env!("MAILCRAFT_MS_CLIENT_ID") {
+/// The application id the build was made with (`SIGMAMAIL_MS_CLIENT_ID`): an identifier, not a secret.
+pub(crate) const MS_CLIENT_ID: &str = match option_env!("SIGMAMAIL_MS_CLIENT_ID") {
     Some(id) => id,
     None => "",
 };
