@@ -359,3 +359,5 @@ mod goa_tests;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod imap_password_retry_tests;
+
+// Measurement only (a change in mailcraft-net for timing CI with the own-build cache); never merged.
