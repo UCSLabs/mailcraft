@@ -1607,8 +1607,14 @@ fn attach(s: &mut Session, v: &Value) -> CmdResult {
     if bytes.len() > MAX_ATTACHMENT {
         return Err(failed!("{name} is larger than {mb} MB", name, mb = MAX_ATTACHMENT >> 20));
     }
-    // Only the file's own name travels, never the folders it was in.
-    let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim().to_string();
+    // Only the file's own name travels, never the folders it was in. A file of this computer's
+    // is named by this computer's rules (outside Windows a `\` is part of a name, #807); a name
+    // given is cut at either kind of separator, whoever wrote it.
+    let own = match (p::str(v, "data"), p::str(v, "name"), p::str(v, "path")) {
+        (None, None, Some(path)) => std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()),
+        _ => None,
+    };
+    let name = own.unwrap_or_else(|| name.rsplit(['/', '\\']).next().unwrap_or("").to_string()).trim().to_string();
     let name = if name.is_empty() { "attachment".to_string() } else { name };
     let mime = p::str(v, "mime").map(str::to_string).unwrap_or_else(|| mailcraft_mime::media_type_for(&name).to_string());
     let c = compose_mut(s)?;

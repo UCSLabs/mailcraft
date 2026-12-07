@@ -377,6 +377,25 @@ fn posix_paths_and_file_uris_keep_backslashes_in_the_name() {
     assert_eq!(super::named_by(r"notes\draft.txt", &files, Os::Other), None);
 }
 
+/// Outside Windows a `\` is part of a file's name: a pasted file is attached, and one that
+/// can't be read is told, by its whole name, not by what follows the `\`.
+#[test]
+#[cfg(unix)]
+fn a_pasted_file_with_a_backslash_in_its_name_keeps_all_of_it() {
+    let folder = Folder::new("backslash");
+    let board = Files::default();
+    let mut h = writing(&board);
+    let ok = folder.file(r"notes\draft.txt", b"ok");
+    let gone = folder.0.join(r"old\gone.pdf");
+    *board.0.borrow_mut() = vec![ok.clone(), gone.clone()];
+    h.event(Event::Paste(format!("{}\n{}", ok.display(), gone.display())));
+    h.run_steps(2);
+    confirm(&mut h);
+    assert_eq!(attached(&h), vec![(r"notes\draft.txt".to_string(), b"ok".to_vec())]);
+    let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
+    assert!(said.contains(r"old\gone.pdf") && said.contains(r"(notes\draft.txt)"), "{said}");
+}
+
 #[test]
 fn macos_matches_the_exact_whitespace_in_a_bare_filename() {
     let spaced = "/Users/Ada/ report.pdf ".to_string();

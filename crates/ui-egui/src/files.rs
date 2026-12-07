@@ -395,7 +395,9 @@ pub(crate) fn attach_all(app: &mut MailApp, paths: &[String], asking: Option<u64
     let mut plan = reads_of_pick(&known).into_iter();
     let mut batch = Batch::default();
     for (i, path) in paths.iter().enumerate() {
-        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        // (By this computer's rules, as `compose.attach` names it: outside Windows a `\` is
+        // part of a name.)
+        let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path);
         match sizes.get(i) {
             None => batch.unread(name, &crate::Unread::PastMost),
             Some(Err(why)) => batch.unread(name, &crate::Unread::Failed(why.clone())),
