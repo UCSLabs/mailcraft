@@ -165,6 +165,23 @@ fn counts_are_unread_or_a_total_in_brackets() {
     }
 }
 
+/// A folder's name is bold while it holds unread mail, selected or not, and regular again once
+/// all of it is read; a total in brackets alone doesn't make it bold; the selected one always is (#2199).
+#[test]
+fn a_folder_with_unread_mail_has_its_name_in_bold() {
+    let (strong, plain) = (bold(NAME_SIZE), regular(NAME_SIZE));
+    assert_ne!(strong, plain);
+    assert_eq!(name_font(Count::of(FolderKind::Custom, 9, 3), false), strong);
+    assert_eq!(name_font(Count::of(FolderKind::Inbox, 9, 1), false), strong);
+    assert_eq!(name_font(Count::of(FolderKind::Inbox, 9, 0), false), plain);
+    assert_eq!(name_font(Count::of(FolderKind::Drafts, 4, 0), false), plain);
+    assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), false), plain);
+    assert_eq!(name_font(Count::of(FolderKind::Sent, 5, 5), false), plain);
+    assert_eq!(name_font(Count::Unread(0), false), plain);
+    assert_eq!(name_font(Count::Nothing, true), strong);
+    assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), true), strong);
+}
+
 pub(crate) fn window() -> egui_kittest::Harness<'static, MailApp> {
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     app.autosave = false;

@@ -24,6 +24,8 @@ pub enum FolderMode {
 }
 
 pub enum Dialog {
+    /// File › Print (#32): the printer and how to print, then the messages go to it.
+    Print(Box<crate::printing::PrintDialog>),
     /// Search every command by name and run one.
     Commands {
         query: String,
@@ -32,6 +34,13 @@ pub enum Dialog {
     Folder {
         mode: FolderMode,
         name: String,
+        error: String,
+    },
+    /// A name for the search Advanced Search is showing, then `search.favorite`.
+    SearchFavorite {
+        name: String,
+        query: String,
+        scope: String,
         error: String,
     },
     GoToDate {
@@ -47,6 +56,10 @@ pub enum Dialog {
     /// Delay Delivery, Send Later and Change Send Time (#950): a date and a time; runs
     /// `compose.delay`, `compose.sendLater` or `mail.setSendTime`.
     SendLater(crate::send_later::Ask),
+    /// The password of an account's calendar servers (#209).
+    DavPassword(Box<crate::dav_password_ask::DavPasswordAsk>),
+    /// Where an account's calendars and contacts are kept (#209).
+    DavSettings(Box<crate::dav_settings::DavSettings>),
     /// Direct Replies To: where replies to the message being written go; runs `compose.replyTo`.
     ReplyTo {
         text: String,
@@ -169,6 +182,8 @@ pub enum Dialog {
     DigitalSignatures(Box<crate::digital_signatures::DigitalSignatures>),
     /// A smartcard's PIN, asked when a signature wanted it (#30).
     SigningPin(Box<crate::digital_signatures::SigningPin>),
+    /// Send with Encrypt on, and recipients with no Public key: Send unencrypted, Remove, Cancel (#30).
+    EncryptStop(Box<crate::encryption::Stop>),
     /// Move to Contacts Folder… (#1144, [`crate::move_contacts`]): it only chooses the folder
     /// (and asks about somebody there already), then runs `people.moveToFolder`.
     MoveContacts(Box<crate::move_contacts::MoveContacts>),
@@ -238,6 +253,9 @@ pub struct Question {
     pub cancel: Option<String>,
     /// A box under the text, such as Don't ask again.
     pub tick: Option<Box<Tick>>,
+    /// Whether the action gets the keyboard when it is first drawn. Kept with the question, so
+    /// later frames don't take the keyboard back after the owner moves on.
+    pub(crate) focus_action: bool,
     /// A batch of calendar items, or the one event a legacy Move, Edit or Delete names: what the
     /// question showed, kept with the question itself and never in its parameters, so that the
     /// owner's yes reaches exactly that set or event ([`crate::dialogs::bind_calendar`], U-2). A
@@ -275,10 +293,17 @@ impl Question {
             note: None,
             cancel: None,
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,
         }
+    }
+
+    /// The action gets the keyboard when it is first drawn.
+    fn focus_action(mut self) -> Question {
+        self.focus_action = true;
+        self
     }
 
     /// With a box under the text, not ticked, whose `then` runs first when the owner goes ahead
@@ -316,11 +341,14 @@ impl Dialog {
         match self {
             Dialog::Commands { .. } => "commands",
             Dialog::Folder { .. } => "folder",
+            Dialog::SearchFavorite { .. } => "searchFavorite",
             Dialog::GoToDate { .. } => "goToDate",
             Dialog::MoveItems(d) => d.name(),
             Dialog::AddReminder(d) => d.name(),
             Dialog::ReplyTo { .. } => "replyTo",
             Dialog::SendLater(d) => d.name(),
+            Dialog::DavPassword(d) => d.name(),
+            Dialog::DavSettings(d) => d.name(),
             Dialog::SharedMailbox { .. } => "sharedMailbox",
             Dialog::OpenCalendar { .. } => "openCalendar",
             Dialog::Subscribe { .. } => "subscribe",
@@ -346,6 +374,7 @@ impl Dialog {
             Dialog::MergeContacts(_) => "mergeContacts",
             Dialog::DigitalSignatures(_) => "digitalSignatures",
             Dialog::SigningPin(_) => "signingPin",
+            Dialog::EncryptStop(_) => "encryptStop",
             Dialog::MoveContacts(_) => "moveContacts",
             Dialog::Pick(p) => match p.kind {
                 crate::pick_item::PickKind::Message => "attachItem",
@@ -355,6 +384,7 @@ impl Dialog {
             Dialog::ViewSource(_) => "viewSource",
             Dialog::Security(d) => d.name(),
             Dialog::Symbol(_) => "symbol",
+            Dialog::Print(_) => "print",
             Dialog::FindReplace(d) => {
                 if d.replace {
                     "replace"
@@ -382,6 +412,12 @@ impl Dialog {
         let id = |k: &str| params.get(k).and_then(Value::as_u64).filter(|i| *i != 0);
         Some(match name {
             "commands" => Dialog::Commands { query: params.get("query").and_then(Value::as_str).unwrap_or("").to_string(), selected: 0 },
+            "searchFavorite" => Dialog::SearchFavorite {
+                name: String::new(),
+                query: params.get("query").and_then(Value::as_str).unwrap_or("").to_string(),
+                scope: params.get("scope").and_then(Value::as_str).unwrap_or("folder").to_string(),
+                error: String::new(),
+            },
             "folder" => {
                 let rename = params.get("mode").and_then(Value::as_str) == Some("rename");
                 if rename {
@@ -404,9 +440,18 @@ impl Dialog {
             "sendLater" => Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Send)?),
             "sendTime" => {
                 let queued = id("id")
-                    .or(app.session.sel.focus())
+                    .or(app.session.reading())
                     .filter(|id| app.session.mailbox.message(*id).is_some_and(|m| crate::send_later::waits(app, m)))?;
                 Dialog::SendLater(crate::send_later::Ask::open(app, crate::send_later::Mode::Change(queued))?)
+            }
+            "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
+            "davSettings" => {
+                // For the account named, else the first that can have them.
+                let account = match id("id") {
+                    Some(id) => id,
+                    None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
+                };
+                Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
             }
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {
@@ -498,6 +543,9 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
         let named = params.get("id").map_or_else(|| json!({}), |id| json!({"id": id}));
         let answer = app.session.run("mail.viewSource", &named).ok()?;
         return crate::view_source::Source::from_answer(&answer).map(|s| Dialog::ViewSource(Box::new(s)));
+    }
+    if name == "print" {
+        return crate::printing::PrintDialog::open(app, params).map(|d| Dialog::Print(Box::new(d)));
     }
     if name == "symbol" {
         app.session.doc()?;
@@ -599,11 +647,8 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
-            // shows (#503).
-            let selected = || match app.session.view.conversations {
-                true => app.session.acting_on_in(&list_rows(&app.session)),
-                false => app.session.sel.messages.to_vec(),
-            };
+            // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.
+            let selected = || app.session.acting_on_in(&list_rows(&app.session));
             // The messages named, read as the command reads them (`{"id": 12.0}` is message 12).
             // Named wrongly, the command refuses it without a question, and the selection is never
             // taken for it (#503).
@@ -646,7 +691,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             };
             // It goes ahead with what it counted, not with what the selection stands for when the
             // owner says yes: a message that came into the conversation meanwhile wasn't counted (#503).
-            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")))
+            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")).focus_action())
         }
         // A contact has no Deleted Items to go to: deleting one is for good (#186). One the
         // account may only read can't be deleted here, and the command says so without asking.
@@ -1066,8 +1111,9 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         }
         // The message the question was about, not whatever is selected when the owner says yes
         // (#1207); `null` reads as the selection there too.
-        "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => sel.focus().map(|m| ("message", json!(m))),
-        "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(sel.messages))),
+        // (Never a collapsed group's row, which stands for no message, #929.)
+        "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };
     if let (Some((key, value)), Some(map)) = (pin, params.as_object_mut()) {
@@ -2154,6 +2200,8 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "tasks.new" if !has("title") => Some("task"),
         "tasks.edit" if empty => Some("editTask"),
         "view.goToDate" if !has("date") => Some("goToDate"),
+        // The printer and how to print are asked first; with a path it writes the PDF.
+        "file.print" if !has("path") => Some("print"),
         // Move to Folder and Copy to Folder without a folder (their keys, the menu bar) ask which
         // (#1176).
         // The dialog moves the selection, so a call that names messages (`id`, `ids`, even as
@@ -2259,6 +2307,8 @@ pub(crate) fn all_commands(app: &MailApp) -> Vec<(String, String, String, String
                     | "calendar.select"
                     | "people.select"
                     | "tasks.select"
+                    // Without data it only reads; View › Message Preview › Columns turns them on.
+                    | "view.columns"
             ) && !c.id.ends_with(".get")
                 && !c.id.ends_with(".list")
                 // Not even greyed while it waits for Google's review (#911).
@@ -2353,7 +2403,23 @@ pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnO
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
 pub(crate) fn button_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), egui::Layout::right_to_left(egui::Align::Center), add);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), crate::rtl::trailing_layout(egui::Align::Center), add);
+}
+
+/// The name line New Folder, Rename Folder and Save as a favorite share: the field, a refusal
+/// under it, and OK and Cancel. Returns `(ok, cancel)`.
+fn name_box(ui: &mut Ui, name: &mut String, error: &str, hint: &str, ok_label: &str, enter: bool) -> (bool, bool) {
+    let t = Tokens::get(ui.ctx());
+    let resp = ui.add(egui::TextEdit::singleline(name).hint_text(hint).desired_width(f32::INFINITY));
+    let resp = crate::text_menu::field(resp);
+    if error.is_empty() {
+        crate::text_menu::hold(&resp);
+    } else {
+        ui.label(egui::RichText::new(error).color(t.red));
+    }
+    let ready = !name.trim().is_empty();
+    let (ok, cancel) = buttons(ui, ok_label, ready);
+    (ok || (enter && ready), cancel)
 }
 
 /// OK and Cancel, right-aligned. Returns `(ok, cancel)`.
@@ -2494,16 +2560,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(|| tl!("the top level").to_string());
                     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("In {place}"), &[("place", &place)])).color(t.text_dim));
                 }
-                let resp = ui.add(egui::TextEdit::singleline(name).hint_text(tl!("Folder name")).desired_width(f32::INFINITY));
-                let resp = crate::text_menu::field(resp);
-                if error.is_empty() {
-                    crate::text_menu::hold(&resp);
-                }
-                if !error.is_empty() {
-                    ui.label(egui::RichText::new(error.as_str()).color(t.red));
-                }
-                let (ok, cancel) = buttons(ui, tl!("OK"), !name.trim().is_empty());
-                submit = ok || (enter && !name.trim().is_empty());
+                let (ok, cancel) = name_box(ui, name, error, tl!("Folder name"), tl!("OK"), enter);
+                submit = ok;
                 close |= cancel;
             });
             close |= !open;
@@ -2515,6 +2573,35 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 match r {
                     Ok(_) => close = true,
                     Err(e) => *error = e,
+                }
+            }
+        }
+        Dialog::SearchFavorite { name, query, scope, error } => {
+            let mut submit = false;
+            let open = window(ctx, tl!("Save as a favorite"), 380.0, |ui| {
+                let (ok, cancel) = name_box(ui, name, error, tl!("Name"), tl!("Save"), enter);
+                submit = ok;
+                close |= cancel;
+            });
+            close |= !open;
+            if submit {
+                match app.execute("search.favorite", json!({"name": name, "query": query, "scope": scope})) {
+                    Ok(saved) => {
+                        close = true;
+                        // The filters were held to come back if the name was cancelled. A save
+                        // drops them and runs the search, so the list shows what was kept.
+                        // The command may have shortened the query; run that, not a longer copy.
+                        app.advanced_search_held = None;
+                        let kept = saved.get("query").and_then(|v| v.as_str()).filter(|q| !q.is_empty()).unwrap_or(query.as_str());
+                        app.search_text = kept.to_string();
+                        if let Err(e) = app.run("view.search", json!({"query": kept, "scope": scope})) {
+                            app.say_refused("view.search", &e);
+                        }
+                        if let Some(ctx) = app.ctx.as_ref() {
+                            crate::chrome::caret_at_end(ctx, &app.search_text);
+                        }
+                    }
+                    Err(e) => *error = app.refusal_said(&e),
                 }
             }
         }
@@ -2554,6 +2641,16 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::SendLater(d) => {
             if matches!(crate::send_later::show(ctx, d, app, &t, enter), crate::send_later::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::DavPassword(d) => {
+            if matches!(crate::dav_password_ask::show(ctx, d, app, &t, enter), crate::dav_password_ask::Outcome::Close) {
+                close = true;
+            }
+        }
+        Dialog::DavSettings(d) => {
+            if matches!(crate::dav_settings::show(ctx, d, app, &t, enter), crate::dav_settings::Outcome::Close) {
                 close = true;
             }
         }
@@ -2965,7 +3062,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     app.hit.add("questionTick", 0, r.rect);
                 }
                 ui.add_space(6.0);
-                // Cancel is the one Enter and Escape reach: going ahead takes a deliberate click.
+                // Escape cancels. Delete Permanently focuses Delete once so Enter confirms it;
+                // every other question keeps going ahead as a deliberate click.
                 if answers_one_under_the_other(ui, &ask.action, &ask.more, ask.cancel.as_deref()) {
                     // Several ways of going ahead: one under the other, each saying what it does.
                     // (So is one the question's own width can't hold in a row: a row too wide for
@@ -2976,6 +3074,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         let answer = ui.add(egui::Button::new(label.as_str()).min_size(vec2(ui.available_width(), 28.0)));
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
+                            if std::mem::take(&mut ask.focus_action) {
+                                answer.request_focus();
+                            }
                         }
                         if answer.clicked() {
                             picked = Some(with.clone());
@@ -3002,6 +3103,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         }
                         let action = ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)));
                         app.hit.add("questionAction", 0, action.rect);
+                        if std::mem::take(&mut ask.focus_action) {
+                            action.request_focus();
+                        }
+                        // Cancel is drawn first, but Tab from Delete goes to it rather than to the
+                        // window's close button.
+                        if command.as_str() == "mail.deletePermanently" {
+                            ui.memory_mut(|memory| {
+                                memory.interested_in_focus(action.id, ui.layer_id());
+                                memory.interested_in_focus(cancel.id, ui.layer_id());
+                            });
+                        }
                         if action.clicked() {
                             picked = Some(ask.with.clone());
                         }
@@ -3189,11 +3301,18 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::SigningPin(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Smartcard PIN"), crate::digital_signatures::WIDTH, |ui| done = dialog.show(app, ui, enter));
-            // Escape or the window's X: closed without a PIN, which the host is told (Cancel
-            // told it already).
+            // The owner's own Escape or the window's X: closed without a PIN, which the host is
+            // told (Cancel told it already). Injected ones leave the question open (#2422).
+            let open = open || app.driven;
+            close &= !app.driven;
             if (close || !open) && !done {
                 dialog.close(app);
             }
+            close |= !open || done;
+        }
+        Dialog::EncryptStop(dialog) => {
+            let mut done = false;
+            let open = window(ctx, tl!("Can't encrypt for everybody"), crate::encryption::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
         }
         Dialog::NameChoice(dialog) => {
@@ -3205,6 +3324,13 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut done = false;
             let open = window(ctx, tl!("Merge Duplicate Contacts"), crate::merge_contacts::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
+        }
+        Dialog::Print(dialog) => {
+            let mut done = false;
+            let open = window(ctx, tl!("Print"), crate::printing::WIDTH, |ui| done = dialog.show(app, ui, enter));
+            // Escape and the window's close do nothing while a job is on its way (it reports back
+            // to the dialog); `done` is only true once it has.
+            close = (close || !open || done) && !dialog.sending(app);
         }
         Dialog::MoveContacts(dialog) => {
             let mut done = false;

@@ -91,6 +91,19 @@ fn a_refusal_says_why() {
 }
 
 #[test]
+fn a_microsoft_365_groups_address_is_said_to_be_a_group_whatever_the_status() {
+    let server = StandIn::start().unwrap();
+    server.state().add_person("team@example.org", "Team", Access::Read);
+    for status in [400, 404, 403] {
+        server.state().fail_next.push(("GET".into(), status, "ErrorGroupIsUsedInNonGroupURI".into()));
+        assert_eq!(opened(&server, "team@example.org"), Opened::Refused(OpenedWhy::IsGroup), "{status}");
+    }
+    // Nothing else was asked: not the schedule, as a 403 that is a person's would be.
+    assert_eq!(server.state().requests.len(), 3);
+    assert!(on_me(&server).is_empty());
+}
+
+#[test]
 fn an_address_that_isnt_one_asks_nothing() {
     let server = StandIn::start().unwrap();
     let before = server.state().requests.len();

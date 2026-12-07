@@ -154,7 +154,7 @@ fn an_attachment_is_never_read_from_another_mailbox_than_the_one_it_was_asked_in
         matches!(crate::fetch_api::in_opening(&s, opening, |s| crate::attachments::read_in(s, m1, 0, usize::MAX, None)), Err(e) if !matches!(e, CoreError::Cancelled))
     );
     // Another mailbox is opened (File › Open) while the call waited.
-    s.replace_mailbox(Mailbox::with_local_account("", ""));
+    s.replace_mailbox(Mailbox::with_local_account("", ""), None);
     assert!(matches!(
         crate::fetch_api::in_opening(&s, opening, |s| crate::attachments::read_in(s, m1, 0, usize::MAX, None)),
         Err(CoreError::Cancelled)

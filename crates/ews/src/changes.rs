@@ -14,11 +14,67 @@
 use mailcraft_model::sync::FlagUp;
 use mailcraft_model::{Address, FlagStatus, Importance};
 
-use crate::error::Error;
+use crate::error::{Error, ResponseCode};
 use crate::folder::{Store, valid_id};
-use crate::reply::Reply;
+use crate::reply::{Message, Reply};
 use crate::soap::{Element, MESSAGES, TYPES};
 use crate::xml::Node;
+
+/// One refusal that answers a request made for several items (the target folder is gone, say): it
+/// is each item's, as it would have been had they gone one by one. A busy server is the whole
+/// request's. Only a code that is the folder's, the mailbox's or the request's is spread so: one
+/// that can be a single item's (`ErrorItemNotFound` above all, which would have every item taken
+/// as gone from the server, #2417) isn't. Nothing else is told by this: an answer with a message
+/// short of one for each, that isn't such a refusal, is a truncated one.
+fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<ResponseCode, Error>> {
+    let [message] = messages else { return None };
+    if items < 2 {
+        return None;
+    }
+    match message.ok() {
+        Ok(_) => None,
+        Err(Error::Server(
+            code @ (ResponseCode::AccessDenied
+            | ResponseCode::FolderNotFound
+            | ResponseCode::NonExistentMailbox
+            | ResponseCode::MailboxUnavailable
+            | ResponseCode::InvalidRequest
+            | ResponseCode::SchemaValidation
+            | ResponseCode::InvalidServerVersion
+            | ResponseCode::InternalServerError
+            | ResponseCode::TimeoutExpired),
+        )) => Some(Ok(code)),
+        Err(Error::Server(ResponseCode::Other(name))) if name == "ErrorToFolderNotFound" => Some(Ok(ResponseCode::Other(name))),
+        Err(Error::Server(_)) => None,
+        Err(other) => Some(Err(other)),
+    }
+}
+
+/// What each message of a batch's answer came to, item by item: done, or the code the server
+/// refused it with. A busy message is the whole request's ([`Error::Busy`]: asked again after the
+/// wait) when nothing was done beside it. When something was, it is that item's alone
+/// ([`ResponseCode::ServerBusy`]), so that what was done is not asked for again: an item moved
+/// is no longer where the request names it, and would come back as gone. Any other error is the
+/// whole request's.
+fn each_answer<T>(messages: impl Iterator<Item = Result<T, Error>>) -> Result<Vec<Result<T, ResponseCode>>, Error> {
+    let mut items = Vec::new();
+    let mut busy = None;
+    for message in messages {
+        match message {
+            Ok(done) => items.push(Ok(done)),
+            Err(Error::Server(code)) => items.push(Err(code)),
+            Err(error @ Error::Busy { .. }) => {
+                busy.get_or_insert(error);
+                items.push(Err(ResponseCode::ServerBusy));
+            }
+            Err(other) => return Err(other),
+        }
+    }
+    match busy {
+        Some(error) if items.iter().all(Result::is_err) => Err(error),
+        _ => Ok(items),
+    }
+}
 
 /// What a delete does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,7 +347,7 @@ impl UpdateItem {
 /// `MoveItem` of one message into a folder.
 #[derive(Clone, PartialEq, Eq)]
 pub struct MoveItem {
-    id: String,
+    ids: Vec<String>,
     to: String,
     copy: bool,
 }
@@ -305,19 +361,25 @@ impl std::fmt::Debug for MoveItem {
 impl MoveItem {
     /// Moves item `id` into the folder `to` (a server id).
     pub fn new(id: &str, to: &str) -> Self {
-        Self { id: id.to_owned(), to: to.to_owned(), copy: false }
+        Self { ids: vec![id.to_owned()], to: to.to_owned(), copy: false }
+    }
+
+    /// Moves all of `ids` into the folder `to` in one request: a server answers once for each.
+    pub fn many(ids: &[&str], to: &str) -> Self {
+        Self { ids: ids.iter().map(|id| (*id).to_owned()).collect(), to: to.to_owned(), copy: false }
     }
 
     /// Copies item `id` into the folder `to` instead (`CopyItem`: the same shape and answer).
     pub fn copy(id: &str, to: &str) -> Self {
-        Self { id: id.to_owned(), to: to.to_owned(), copy: true }
+        Self { ids: vec![id.to_owned()], to: to.to_owned(), copy: true }
     }
 
     /// The operation: `ToFolderId`, `ItemIds`, `ReturnNewItemIds`.
     pub fn element(&self) -> Element {
+        let ids = self.ids.iter().fold(Element::new("m:ItemIds"), |list, id| list.child(id_element("t:ItemId", id, None)));
         Element::new(if self.copy { "m:CopyItem" } else { "m:MoveItem" })
             .child(Element::new("m:ToFolderId").child(id_element("t:FolderId", &self.to, None)))
-            .child(Element::new("m:ItemIds").child(id_element("t:ItemId", &self.id, None)))
+            .child(ids)
             .child(Element::new("m:ReturnNewItemIds").text("true"))
     }
 
@@ -327,14 +389,34 @@ impl MoveItem {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         // (A server that doesn't say the new id leaves the old one: it is found again by the next read.)
         let node = message.ok()?;
-        Ok(first_item(node).unwrap_or_else(|| Saved { id: self.id.clone(), change_key: String::new() }))
+        Ok(first_item(node).unwrap_or_else(|| Saved { id: self.ids.first().cloned().unwrap_or_default(), change_key: String::new() }))
+    }
+
+    /// What became of each item asked for, in the order asked: where it went, or the code the
+    /// server refused it with. A busy server, or an answer that isn't one for each, is the whole
+    /// request's; but a busy item beside items that were done is its own
+    /// ([`ResponseCode::ServerBusy`]): the others must not be asked for again.
+    pub fn answers(&self, reply: &Reply) -> Result<Vec<Result<Saved, ResponseCode>>, Error> {
+        let messages = reply.messages(if self.copy { "CopyItem" } else { "MoveItem" })?;
+        if let Some(refusal) = refusal_for_all(&messages, self.ids.len()) {
+            let code = refusal?;
+            return Ok(self.ids.iter().map(|_| Err(code.clone())).collect());
+        }
+        if messages.len() != self.ids.len() {
+            return Err(Error::Unexpected);
+        }
+        each_answer(
+            messages.iter().zip(&self.ids).map(|(message, id)| {
+                message.ok().map(|node| first_item(node).unwrap_or_else(|| Saved { id: id.clone(), change_key: String::new() }))
+            }),
+        )
     }
 }
 
 /// `DeleteItem` of one message.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DeleteItem {
-    id: String,
+    ids: Vec<String>,
     mode: DeleteMode,
 }
 
@@ -347,14 +429,34 @@ impl std::fmt::Debug for DeleteItem {
 impl DeleteItem {
     /// Deletes item `id` the way `mode` says.
     pub fn new(id: &str, mode: DeleteMode) -> Self {
-        Self { id: id.to_owned(), mode }
+        Self { ids: vec![id.to_owned()], mode }
+    }
+
+    /// Deletes all of `ids` in one request: a server answers once for each.
+    pub fn many(ids: &[&str], mode: DeleteMode) -> Self {
+        Self { ids: ids.iter().map(|id| (*id).to_owned()).collect(), mode }
     }
 
     /// The operation: `DeleteType` and `ItemIds`.
     pub fn element(&self) -> Element {
-        Element::new("m:DeleteItem")
-            .attr("DeleteType", self.mode.name())
-            .child(Element::new("m:ItemIds").child(id_element("t:ItemId", &self.id, None)))
+        let ids = self.ids.iter().fold(Element::new("m:ItemIds"), |list, id| list.child(id_element("t:ItemId", id, None)));
+        Element::new("m:DeleteItem").attr("DeleteType", self.mode.name()).child(ids)
+    }
+
+    /// What became of each item asked for, in the order asked: done, or the code the server
+    /// refused it with. A busy server, or an answer that isn't one for each, is the whole
+    /// request's; but a busy item beside items that were done is its own
+    /// ([`ResponseCode::ServerBusy`]): the others must not be asked for again.
+    pub fn answers(&self, reply: &Reply) -> Result<Vec<Result<(), ResponseCode>>, Error> {
+        let messages = reply.messages("DeleteItem")?;
+        if let Some(refusal) = refusal_for_all(&messages, self.ids.len()) {
+            let code = refusal?;
+            return Ok(self.ids.iter().map(|_| Err(code.clone())).collect());
+        }
+        if messages.len() != self.ids.len() {
+            return Err(Error::Unexpected);
+        }
+        each_answer(messages.iter().map(|message| message.ok().map(|_| ())))
     }
 
     /// Whether it was done.

@@ -17,6 +17,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
+/// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1" };
+
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
 }
@@ -1322,7 +1325,7 @@ fn no_secret_shows_in_an_error() {
 fn how_long_a_token_lasts() {
     let lasting = |expires_in: &str| {
         let body = format!(r#"{{"access_token":"acc-ess"{expires_in}}}"#);
-        tokens_from(&Answer { status: 200, body: body.into_bytes() }, "kept", 1_000, &[]).unwrap()
+        tokens_from(&Answer { status: 200, body: body.into_bytes() }, "kept", MS, 1_000, &[]).unwrap()
     };
     assert_eq!(
         lasting(r#","expires_in":3599"#),
@@ -1343,7 +1346,7 @@ fn how_long_a_token_lasts() {
     }
     // A clock at the end of time doesn't wrap around.
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","expires_in":3600}"#.to_vec() };
-    assert_eq!(tokens_from(&answer, "", i64::MAX, &[]).unwrap().expires_at, i64::MAX);
+    assert_eq!(tokens_from(&answer, "", MS, i64::MAX, &[]).unwrap().expires_at, i64::MAX);
 }
 
 /// An identity token with these claims: a header, the claims and a signature, each in base64.
@@ -1355,7 +1358,7 @@ fn id_token(claims: &str) -> String {
 fn who(id_token: &str) -> (String, String) {
     let tokens = identity(id_token);
     // Nothing else is touched.
-    assert_eq!(Tokens { name: String::new(), email: String::new(), ..tokens.clone() }, Tokens::default());
+    assert_eq!(Tokens { name: String::new(), email: String::new(), tenant: String::new(), ..tokens.clone() }, Tokens::default());
     (tokens.name, tokens.email)
 }
 
@@ -1366,7 +1369,7 @@ fn named(name: &str, email: &str) -> (String, String) {
 #[test]
 fn who_signed_in_is_read_from_the_identity_token() {
     let ada = id_token(
-        r#"{"aud":"client-1","iss":"https://login.example.org/v2.0","name":"Ada Lovelace","email":"ada@example.org","preferred_username":"a.lovelace@example.org","sub":"123"}"#,
+        r#"{"aud":"client-1","iss":"https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0","tid":"9188040d-6c67-4c5b-b112-36a304b66dad","iat":1000,"exp":4102444800,"name":"Ada Lovelace","email":"ada@example.org","preferred_username":"a.lovelace@example.org","sub":"123"}"#,
     );
     assert_eq!(who(&ada), named("Ada Lovelace", "ada@example.org"));
     // Without `email`, the name the owner signs in with, when that is an address.
@@ -1428,12 +1431,20 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
         let claims = serde_json::json!({ "email": not_an_address, "preferred_username": not_an_address }).to_string();
         assert_eq!(who(&id_token(&claims)), named("", ""), "{not_an_address:?}");
     }
-    // A bad identity token doesn't cost the sign-in its tokens.
+    // A bad identity token costs the sign-in its tokens (#2223; it used to be passed over).
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","id_token":"a.b.c"}"#.to_vec() };
-    let tokens = tokens_from(&answer, "kept", 1_000, &[]).unwrap();
-    assert_eq!((tokens.access.as_str(), tokens.refresh.as_str(), tokens.name.as_str(), tokens.email.as_str()), ("acc-ess", "kept", "", ""));
+    assert!(tokens_from(&answer, "kept", MS, 1_000, &[]).is_err());
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","id_token":42}"#.to_vec() };
-    assert!(tokens_from(&answer, "", 1_000, &[]).is_ok());
+    assert!(tokens_from(&answer, "", MS, 1_000, &[]).is_err());
+}
+
+#[test]
+fn a_refusal_that_repeats_two_overlapping_secrets_keeps_no_part_of_either() {
+    // #2426: blanked one after the other, "abc" would leave the "d" of "bcd" behind.
+    let answer = Answer { status: 400, body: br#"{"error":"invalid_grant","error_description":"code abcdx was used"}"#.to_vec() };
+    let Err(refused) = tokens_from(&answer, "", MS, 1_000, &["abc", "bcd"]) else { panic!("a refusal") };
+    let said = refused.error.to_string();
+    assert!(said.contains("code ***x was used"), "{said}");
 }
 
 #[test]
@@ -1561,7 +1572,7 @@ proptest! {
 
     #[test]
     fn arbitrary_token_answers_never_panic(status in 0u16..700, body in proptest::collection::vec(any::<u8>(), 0..300)) {
-        let _ = tokens_from(&Answer { status, body }, "kept", 1_000, &["kept"]);
+        let _ = tokens_from(&Answer { status, body }, "kept", MS, 1_000, &["kept"]);
     }
 
     #[test]
@@ -1584,7 +1595,7 @@ proptest! {
     ) {
         let members: Vec<String> = members.iter().map(|(name, value)| format!("\"{name}\":{value}")).collect();
         let answer = Answer { status, body: format!("{{{}}}", members.join(",")).into_bytes() };
-        match tokens_from(&answer, "kept", 1_000, &[]) {
+        match tokens_from(&answer, "kept", MS, 1_000, &[]) {
             Ok(tokens) => {
                 prop_assert_eq!(status, 200);
                 prop_assert!(!tokens.access.is_empty() && usable(&tokens.access) && usable(&tokens.refresh));

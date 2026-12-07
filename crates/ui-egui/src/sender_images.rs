@@ -117,6 +117,7 @@ fn tick(app: &mut MailApp, ctx: &egui::Context) {
         return;
     }
     state.ticked = Some(frame);
+    crate::reading::remote::tell_host_keeping(&app.services, &app.ui);
     let now = crate::now_ms();
     let mut flying = 0;
     for (look, _) in state.looks.values_mut() {

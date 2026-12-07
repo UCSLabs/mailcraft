@@ -77,7 +77,7 @@ fn a_message_that_couldnt_be_signed_is_held_with_why() {
     key(&mut s, a, true);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     let m = s.mailbox.message(id).unwrap();
@@ -120,7 +120,7 @@ fn a_message_held_unsigned_is_among_the_runs_problems() {
     key(&mut s, a, true);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     let answer = s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     let errors = answer["errors"].as_array().unwrap();
@@ -155,7 +155,7 @@ fn a_message_to_be_signed_without_a_usable_key_is_never_handed_out_unsigned() {
         assert!(mailcraft_mime_model::signature_missing(&m), "{signing:?}: every sending path refuses it");
     }
     // The host says it couldn't sign it: held with a notice.
-    let unsigned = vec![Unsigned { message: id, why: crate::cmd::signing::NO_USABLE_KEY.into() }];
+    let unsigned = vec![Unsigned { message: id, why: crate::cmd::signing::NO_USABLE_KEY.into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email: email.clone(), unsigned: unsigned.clone(), ..Default::default() }}))
         .unwrap();
@@ -176,7 +176,7 @@ fn a_message_held_already_that_couldnt_be_signed_is_still_said() {
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     s.mailbox.message_mut(id).unwrap().held = "held before".into();
-    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "the smartcard needs its PIN".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     let answer = s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     assert_eq!(s.mailbox.message(id).unwrap().held, "held before");
@@ -192,7 +192,7 @@ fn send_again_signs_with_the_key_chosen_since() {
     key(&mut s, a, true);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let unsigned = vec![Unsigned { message: id, why: "the smartcard isn't there".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "the smartcard isn't there".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     let other = "cd".repeat(32);
@@ -240,7 +240,7 @@ fn a_message_held_unsigned_stays_to_be_signed_after_the_account_stops_signing() 
     key(&mut s, a, true);
     // The run signs it (Always) and can't.
     assert!(sync_request(&s, a).unwrap().outbox.iter().any(|m| m.id == id && m.sign_with.is_some()));
-    let unsigned = vec![Unsigned { message: id, why: "the smartcard isn't there".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "the smartcard isn't there".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     assert_eq!(s.mailbox.message(id).unwrap().sign_with.as_ref().map(|k| k.fingerprint.clone()), Some(FP.to_ascii_uppercase()));
@@ -256,7 +256,7 @@ fn a_message_held_unsigned_stays_to_be_signed_after_the_account_stops_signing() 
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Plain", "account": a})).unwrap();
     s.run("compose.sign", &json!({"value": false})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let unsigned = vec![Unsigned { message: id, why: "stray".into() }];
+    let unsigned = vec![Unsigned { message: id, why: "stray".into(), encrypting: false }];
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     assert!(s.mailbox.message(id).unwrap().sign_with.is_none());

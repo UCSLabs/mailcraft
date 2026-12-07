@@ -158,6 +158,11 @@ fn set_time(s: &mut Session, v: &Value) -> CmdResult {
 /// there: without its time, and never sent unless Send is pressed again. Public for Open Draft.
 pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
     let m = queued(s, id)?;
+    // Some Bcc recipients have their copy already (a run that stopped half way): written again and
+    // sent, it would go to them a second time. It stays to go to the rest (CodeRabbit on #1116).
+    if !m.blind_sent.is_empty() {
+        return Err(failed!("some Bcc recipients have their copy of this message already, so it can't be written again"));
+    }
     let drafts = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;
     s.mailbox.move_message(id, drafts)?;
     let now = s.now();
@@ -166,8 +171,17 @@ pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
     m.draft = true;
     // Written again it is an ordinary message, whose text is the emoji (#1544).
     m.reaction = false;
+    // One to go Encrypted is a draft of this computer's alone: its clear text never goes up as a
+    // draft (R20, review of #1116).
+    if m.encrypt == Some(true) || m.encrypt_with.is_some() {
+        m.local_only = true;
+    }
     m.held.clear();
     (m.send_at, m.date, m.received) = (None, now, now);
+    // A draft again: should it go Encrypted again, a clear copy is looked for afresh.
+    if let Some(sd) = m.server_draft.as_mut() {
+        sd.clear_looked = false;
+    }
     if s.undo_send == Some(id) {
         s.undo_send = None;
     }

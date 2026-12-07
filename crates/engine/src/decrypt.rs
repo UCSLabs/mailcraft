@@ -37,7 +37,7 @@ pub const MAX_KEPT: usize = 16;
 /// How many bytes of plaintext are kept in all (a message larger than this is not opened).
 pub const MAX_KEPT_BYTES: usize = 256 << 20;
 /// The most messages whose kind is remembered.
-const MAX_KINDS: usize = 8_192;
+pub(crate) const MAX_KINDS: usize = 8_192;
 
 /// Why an Encrypted message wasn't opened. Texts for the owner are the window's; none of these
 /// says anything about what was wrong with the message beyond what is the same for every one
@@ -256,6 +256,17 @@ impl Decryptions {
         }
     }
 
+    /// Note how far message `id` got, short of opened (asked of the host, or failed): bounded as
+    /// `kinds` is (past the bound, what waits or failed is forgotten, and asked again when looked at).
+    fn note(&mut self, id: Id, entry: Entry) {
+        // (Replacing what waited or failed for `id` adds nothing, and keeps the other jobs waiting.)
+        let replaces = self.entries.get(&id).is_some_and(|e| !matches!(e, Entry::Opened(_)));
+        if !replaces && self.entries.len().saturating_sub(self.order.len()) >= MAX_KINDS {
+            self.entries.retain(|_, e| matches!(e, Entry::Opened(_)));
+        }
+        self.entries.insert(id, entry);
+    }
+
     fn drop_entry(&mut self, id: Id) {
         if let Some(Entry::Opened(d)) = self.entries.remove(&id) {
             self.bytes = self.bytes.saturating_sub(d.bytes);
@@ -316,6 +327,25 @@ impl Session {
             return None;
         }
         self.classify(id).ok().flatten()
+    }
+
+    /// Whether `m` is an Encrypted message as it is stored, without remembering anything: by the
+    /// bytes it came as, else (they can't be read, or there are none) by its parts. A draft never.
+    pub fn stored_encrypted(&self, m: &Message) -> bool {
+        if m.draft {
+            return false;
+        }
+        if !m.has_original() {
+            return looks_encrypted(m);
+        }
+        let basis = self.decryptions.basis_of(m);
+        if basis.1.is_some()
+            && let Some((kept, kind)) = self.decryptions.kinds.get(&m.id)
+            && *kept == basis
+        {
+            return kind.is_some();
+        }
+        self.content(m.id, Part::Original).map_or_else(|_| looks_encrypted(m), |bytes| kind_of(&bytes).is_some())
     }
 
     /// [`Session::encryption_of`], and `Err` when the bytes it came as couldn't be read (asked
@@ -410,7 +440,7 @@ impl Session {
         self.decryptions.drop_entry(id);
         self.decryptions.tokens = self.decryptions.tokens.wrapping_add(1);
         let token = self.decryptions.tokens;
-        self.decryptions.entries.insert(id, Entry::Pending(format, basis, token));
+        self.decryptions.note(id, Entry::Pending(format, basis, token));
         Some(DecryptJob { id, format, original, token })
     }
 
@@ -442,7 +472,7 @@ impl Session {
                 None => Entry::Failed(format, Failure::Failed, basis),
             },
         };
-        self.decryptions.entries.insert(id, entry);
+        self.decryptions.note(id, entry);
     }
 
     /// Message `id` is to be opened again (the owner asked, or the PIN it waited for was given).
@@ -578,7 +608,9 @@ impl Session {
         // (Certificates and keys other checks found are kept first, so that this check rests on
         // them, a revoked key among them included.)
         self.keep_found_certificates();
-        let signature = self.signature_inside(stored, format, entity, plain, !outside.text);
+        // (The whole message is what was signed only when nothing is beside it: text or files in
+        // the clear, which the view lists too, are outside the signature, CodeRabbit on #1116.)
+        let signature = self.signature_inside(stored, format, entity, plain, !outside.any());
         // The signature file isn't one of the files, as in a message that was not encrypted.
         let mut attachments = read.attachments;
         attachments.retain(|a| {
@@ -624,18 +656,27 @@ impl Session {
         plain: &Plain,
         whole: bool,
     ) -> Option<Arc<DigitalSignature>> {
-        match format {
-            SignatureFormat::Smime => self.check_signed_bytes(stored, entity).result,
-            SignatureFormat::OpenPgp => {
-                let outer = self.content(stored.id, Part::Original).ok()?;
-                if !plain.signatures.is_empty() {
-                    self.check_openpgp(stored, &outer, None, Some((&plain.data, &plain.signatures, whole))).result
-                } else {
-                    self.check_signed_bytes(stored, entity).result
-                }
+        // The signature is for the sender the stored message names, as one outside an encryption
+        // is: what is inside usually names nobody, and one that names someone else is nobody's
+        // word for them (#2420).
+        let outer = self.content(stored.id, Part::Original).ok();
+        let sender = outer.as_deref().and_then(|o| crate::digital_signature::sender_inside(o, entity)).unwrap_or_default();
+        let found = match format {
+            SignatureFormat::OpenPgp if !plain.signatures.is_empty() => {
+                let outer = outer?;
+                self.check_openpgp(stored, &outer, &sender, None, Some((&plain.data, &plain.signatures, whole))).result
             }
-        }
+            _ => self.check_signed_inside(stored, entity, &sender).result,
+        };
+        // Text or files in the clear beside what was encrypted: whatever was signed inside is
+        // only part of what the message shows, in every format (CodeRabbit and review of #1116).
+        found.map(|d| if whole { d } else { Arc::new(partly(&d)) })
     }
+}
+
+/// `d` for a signature that covers only part of what the message shows.
+pub(crate) fn partly(d: &DigitalSignature) -> DigitalSignature {
+    d.clone().covering(mailcraft_model::digital_signature::Coverage::Part)
 }
 
 /// What `stored` had beside what was encrypted. Inline: any text but white space outside the
