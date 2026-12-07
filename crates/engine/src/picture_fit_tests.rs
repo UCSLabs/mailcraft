@@ -93,4 +93,3 @@ fn a_picture_whose_pixels_take_more_than_the_budget_is_never_decoded_whatever_it
     let roomy = Caps { alloc: 4_000_000, ..caps };
     assert!(fit_to(png, &roomy).1.is_some());
 }
-
