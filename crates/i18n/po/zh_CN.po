@@ -21703,6 +21703,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "暂时无法读取此账户的日历：“发送/接收”会先登录该账户。"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "此账户的登录凭据绝不会发送到这些服务器：它们需要自己的密码。"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -30725,6 +30731,12 @@ msgstr "“{subject}”来自其服务器，但无法保留在这台计算机上
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "“{subject}”来自其服务器，但无法保留在这台计算机上，因此无法打印"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "“{subject}”已加密：其内容仅保留在内存中，因此不会打印或另存为 PDF"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

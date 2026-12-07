@@ -1783,3 +1783,53 @@ fn a_marker_is_kept_only_for_a_message_the_run_encrypts_signing_first() {
     assert!(!crate::cmd::graph_drafts::keep_marker(&mut s.mailbox, a, id, NOW));
     assert!(s.mailbox.clear_markers.is_empty());
 }
+
+/// #2425: under "Encrypt when every recipient has a key", what a Microsoft account's saved draft is
+/// sent as decides what Sent Items keeps here. A recipient without a key: it goes clear as the
+/// server's draft, and is kept as the sent message (never a [Draft] that looks unsent, #1160).
+/// Every recipient keyed: it goes as its own Encrypted bytes, and nothing of it is kept here.
+#[test]
+fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
+    for keyed in [false, true] {
+        let mut s = Session::empty();
+        s.clock.now = Some(NOW);
+        let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+        import(&mut s, SMIME_OWNER);
+        if keyed {
+            import(&mut s, SMIME_MAYA);
+        }
+        s.mailbox.account_mut(a).unwrap().encryption.when_possible = true;
+        let (outbox, sent) = (s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap(), s.mailbox.folder_of_kind(a, FolderKind::Sent).unwrap());
+        let m = Message {
+            folder: outbox,
+            account: a,
+            subject: "Rota".into(),
+            to: vec![mailcraft_model::Address::new("Maya", "maya@lumen.example")],
+            server: Some(mailcraft_model::sync::ServerMessage { id: "AAkD1".into(), folder: "FD".into(), ..Default::default() }),
+            server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "mc-1".into(), ..Default::default() }),
+            ..Default::default()
+        };
+        let id = s.mailbox.add_message(m).unwrap();
+        let sends = crate::cmd::graph_send::sends(&s, a);
+        let up = sends.iter().find(|u| u.message == id).unwrap();
+        // What the run sends: the server's draft (clear), or its own Encrypted bytes.
+        assert_eq!(up.draft.is_some(), !keyed, "keyed: {keyed}");
+        assert_eq!(up.mime.as_ref().is_some_and(|m| m.encrypt_with.is_some()), keyed, "keyed: {keyed}");
+        // The run answers as net does: the draft it sent named, only when it sent one.
+        let done = mailcraft_model::sync::SendDone {
+            message: id,
+            outcome: mailcraft_model::sync::SendOutcome::Sent,
+            draft: up.draft.as_ref().map(|d| mailcraft_model::sync::DraftDone { id: d.id.clone(), ..Default::default() }),
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+        };
+        crate::cmd::graph_send::send_done(&mut s.mailbox, a, &done, Default::default(), &mut Vec::new());
+        if keyed {
+            assert_eq!(s.mailbox.messages_in(sent).count(), 0, "the clear text of an Encrypted message is never kept");
+            assert!(s.mailbox.message(id).is_none());
+        } else {
+            let m = s.mailbox.message(id).unwrap();
+            assert_eq!((m.folder, m.draft, m.sent_here), (sent, false, true), "kept as the sent copy");
+        }
+    }
+}

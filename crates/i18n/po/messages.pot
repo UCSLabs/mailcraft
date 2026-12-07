@@ -18033,6 +18033,11 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "This attachment could not be previewed."
 msgstr ""
@@ -25718,6 +25723,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/print.rs
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/print.rs
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
 msgstr ""
 
 #. what a command says

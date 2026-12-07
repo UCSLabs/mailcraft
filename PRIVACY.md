@@ -59,6 +59,9 @@ send ([Problem reports](#problem-reports)).
   when the window is hidden or you clear pictures; a picture is downloaded again when it is next
   needed after that, so its server may see more openings.
   Pictures already kept stay until you clear them.
+  Pictures in an Encrypted message you have opened are never written to disk, whatever this
+  switch says: they are held in memory only, as above, so the pictures kept on this computer say
+  nothing about what an encrypted message holds.
 - **Recent files for attachments** on Windows are read from Windows Recent Items when the menu
   opens. The list stays on the computer. Files behind reparse points, including OneDrive
   Files On-Demand entries, are omitted.

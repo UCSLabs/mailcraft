@@ -492,3 +492,55 @@ fn web_pictures_past_the_most_looked_up_are_left_out_too() {
     assert!(mailcraft_html::images(&docs[0].blocks).is_empty(), "every picture from the web is left out");
     assert!(format!("{:?}", docs[0].blocks).contains("weren't printed"));
 }
+
+/// An S/MIME Encrypted message as it came (#2423).
+fn encrypted(s: &mut Session) -> u64 {
+    let bytes = b"From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\nMIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=smime.p7m\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n";
+    let mut m = mailcraft_mime_model::parse_fetched(bytes);
+    m.folder = s.mailbox.inbox().unwrap();
+    s.mailbox.add_message(m).unwrap()
+}
+
+/// #2423: an Encrypted message, opened or not, is never printed as its stored envelope with
+/// nothing said, and what it opened to is never printed or written out: the print is refused,
+/// saying why, by the command and the window alike.
+#[test]
+fn an_encrypted_message_is_refused_not_printed_as_its_envelope() {
+    let mut s = sample();
+    s.clock.now = Some(1_794_182_400);
+    let id = encrypted(&mut s);
+    let other = titled(&s, "Lunch next week?");
+    let refused = |s: &mut Session| {
+        for cmd in ["file.saveAsPdf", "file.print"] {
+            for params in [json!({"id": id}), json!({"ids": [other, id]})] {
+                let e = s.run(cmd, &params).unwrap_err().to_string();
+                assert!(e.contains("Vault") && e.contains("Encrypted"), "{cmd}: {e}");
+            }
+        }
+        let window = Request { ids: vec![id], ..Default::default() };
+        assert!(s.print_prepare(&window).is_err());
+    };
+    refused(&mut s);
+    let job = s.begin_decrypt(id).expect("a job");
+    let plain = crate::decrypt::Plain {
+        data: zeroize::Zeroizing::new(b"Content-Type: text/plain\r\n\r\nthe vault code is 4417\r\n".to_vec()),
+        inline: false,
+        signatures: Vec::new(),
+        authenticated: true,
+    };
+    s.finish_decrypt(id, job.token, Ok(plain));
+    assert!(s.decrypted_message(id).is_some());
+    refused(&mut s);
+    // One without the bytes it came as, which looks Encrypted, too.
+    let bare = mailcraft_model::Message {
+        folder: s.mailbox.inbox().unwrap(),
+        subject: "Vault".into(),
+        attachments: vec![mailcraft_model::Attachment { name: "smime.p7m".into(), mime: "application/pkcs7-mime".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let bare = s.mailbox.add_message(bare).unwrap();
+    let e = s.run("file.saveAsPdf", &json!({"id": bare})).unwrap_err().to_string();
+    assert!(e.contains("Encrypted"), "{e}");
+    // Any other message prints as before.
+    assert!(s.run("file.saveAsPdf", &json!({"id": other})).is_ok());
+}

@@ -740,7 +740,13 @@ fn body_text(node: &Node) -> String {
 pub fn not_kept_whole(node: &Node, notes: bool, people: bool) -> Option<&'static str> {
     if notes && let Some(body) = node.child_in(TYPES, "Body") {
         let html = body.attribute("BodyType").is_some_and(|kind| kind.eq_ignore_ascii_case("HTML"));
-        if body.text_cut || body.text.chars().count() > MAX_TEXT || (html && !body.text.trim().is_empty()) {
+        // (A body the server says it cut is not whole either, though nothing here asks it to cut.)
+        // `xs:boolean`: "true" or "1".
+        let truncated = body.attribute("IsTruncated").is_some_and(|said| {
+            let said = said.trim();
+            said.eq_ignore_ascii_case("true") || said == "1"
+        });
+        if truncated || body.text_cut || body.text.chars().count() > MAX_TEXT || (html && !body.text.trim().is_empty()) {
             return Some("its notes on the server are longer than are kept here");
         }
     }
@@ -1760,9 +1766,18 @@ pub fn read_uid(reply: &Reply) -> Result<(String, String), Error> {
 /// `GetItem` of an item's notes and people, as plain text: whether they can be written back
 /// ([`not_kept_whole`]).
 pub fn get_kept(id: &str) -> Element {
-    let fields = ["item:Body", "calendar:RequiredAttendees", "calendar:OptionalAttendees"]
-        .iter()
-        .fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri)));
+    get_plain(id, &["item:Body", "calendar:RequiredAttendees", "calendar:OptionalAttendees"])
+}
+
+/// `GetItem` of a contact's notes, as plain text: whether they can be written back
+/// ([`read_kept`] with notes only).
+pub fn get_notes(id: &str) -> Element {
+    get_plain(id, &["item:Body"])
+}
+
+/// `GetItem` of an item's `fields`, its body as plain text.
+fn get_plain(id: &str, fields: &[&str]) -> Element {
+    let fields = fields.iter().fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri)));
     Element::new("m:GetItem")
         .child(
             Element::new("m:ItemShape")

@@ -67,7 +67,7 @@ fn app_with(count: usize) -> (MailApp, Vec<Id>, Arc<Stand>) {
     s.run("folder.select", &json!({"id": inbox})).unwrap();
     let host = Arc::new(Stand::default());
     // (Pictures can be downloaded in this build: the answer is never asked for.)
-    let services = Services { decrypting: Some(host.clone()), pictures: Some(Box::new(|_| channel().1)), ..Services::default() };
+    let services = Services { decrypting: Some(host.clone()), pictures: Some(Box::new(|_, _| channel().1)), ..Services::default() };
     let mut app = MailApp::new(s, services);
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
@@ -532,4 +532,107 @@ fn what_the_owner_chose_goes_when_another_mailbox_takes_the_place_of_this_one() 
     app.clear_jobs_on_replace();
     assert!(app.decryption_needs_owner(ids[0]), "a choice made in the old mailbox outlived it");
     assert!(app.decrypt_dwell.is_empty() && app.decrypting.is_empty());
+}
+
+/// The pictures of an opened Encrypted message that the owner downloads are asked of the host
+/// to be held in memory only, never kept on disk (#2413), whatever the switch for keeping says.
+#[test]
+fn the_pictures_of_an_opened_message_are_never_asked_to_be_kept() {
+    let (mut app, ids, host) = app_with(1);
+    let id = ids[0];
+    let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let sink = asked.clone();
+    // Each download fails, as one whose server can't be reached does.
+    app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+        sink.lock().unwrap().push((url, keep));
+        let (tx, rx) = channel();
+        tx.send(Err("its server couldn't be reached".to_string())).unwrap();
+        rx
+    }));
+    let forgotten: Arc<Mutex<Vec<String>>> = Arc::default();
+    app.services.picture_cache = Some(Box::new(Cache(forgotten.clone())));
+    assert!(app.ui.keep_pictures, "keeping pictures is on by default");
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    let waiting: Vec<_> = host.answers.lock().unwrap().drain(..).collect();
+    assert_eq!(waiting.len(), 1, "the message was not asked for");
+    for (_, tx) in waiting {
+        tx.send(Ok(plain(true))).unwrap();
+    }
+    harness.run_steps(6);
+    let at = harness.state().hit.rect("downloadPictures", id).expect("no way to ask for the pictures").center();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        harness.step();
+    }
+    harness.run_steps(6);
+    let wanted = ("https://tracker.example/p.png".to_string(), false);
+    assert_eq!(asked.lock().unwrap().clone(), vec![wanted.clone()]);
+    // Nor is the host's cache touched for it when it fails, here or on Try again.
+    harness.state_mut().run("ui.retryPictures", json!({"message": id})).unwrap();
+    harness.run_steps(6);
+    assert_eq!(asked.lock().unwrap().clone(), vec![wanted.clone(), wanted], "Try again asked nothing");
+    assert!(forgotten.lock().unwrap().is_empty(), "the host's cache was touched for an opened message's picture");
+}
+
+/// A stand-in for the host's picture cache: it notes what it is told to forget.
+struct Cache(Arc<Mutex<Vec<String>>>);
+
+impl crate::PictureCache for Cache {
+    fn usage(&self) -> (usize, u64) {
+        (0, 0)
+    }
+
+    fn forget(&self, url: &str) {
+        self.0.lock().unwrap().push(url.to_string());
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A picture an opened message was waiting for is not downloaded once the message has been let
+/// go of before its turn came: its address came from what the message opened to, and the stored
+/// message is judged by the switches, which never stood for it (#2413).
+#[test]
+fn a_picture_waiting_when_its_opened_message_is_let_go_of_is_not_downloaded() {
+    let (mut app, ids, host) = app_with(1);
+    let id = ids[0];
+    let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let sink = asked.clone();
+    app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+        sink.lock().unwrap().push((url, keep));
+        channel().1
+    }));
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    for (_, tx) in host.answers.lock().unwrap().drain(..) {
+        tx.send(Ok(plain(true))).unwrap();
+    }
+    harness.run_steps(6);
+    let at = harness.state().hit.rect("downloadPictures", id).expect("no way to ask for the pictures").center();
+    harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    harness.step();
+    harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    // Frame by frame, until the picture waits for its turn.
+    for _ in 0..10 {
+        harness.step();
+        if harness.state().remote_pictures.waiting_len() > 0 {
+            break;
+        }
+    }
+    assert_eq!(harness.state().remote_pictures.waiting_len(), 1, "the picture never waited");
+    assert!(asked.lock().unwrap().is_empty());
+    // Let go of before its turn, with every switch on.
+    harness.state_mut().session.forget_decryption(id);
+    harness.state_mut().ui.download_pictures = true;
+    harness.run_steps(6);
+    assert_eq!(asked.lock().unwrap().clone(), Vec::<(String, bool)>::new(), "a picture of the let-go message was downloaded");
 }

@@ -335,7 +335,7 @@ fn the_web_pictures_a_message_shows_are_handed_to_the_print_and_none_is_fetched(
     let asked: Arc<Mutex<Vec<String>>> = Default::default();
     let app = h.state_mut();
     let sink = asked.clone();
-    app.services.pictures = Some(Box::new(move |url: String| {
+    app.services.pictures = Some(Box::new(move |url: String, _keep: bool| {
         sink.lock().unwrap().push(url);
         std::sync::mpsc::channel().1
     }));

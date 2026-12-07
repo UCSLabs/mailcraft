@@ -318,27 +318,26 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
 /// under an id of its own, which comes down), and for an Exchange server account's (sent as MIME,
 /// the draft taken away).
 ///
-/// Nor for one that went signed or Encrypted (#30): that went as its own bytes, the draft taken
-/// away, and what is kept here is the message as written, which never stands in for the copy the
-/// server files (an Encrypted one's would be the clear text, kept as sent). Whatever may have
-/// made it so counts (the message's own choices, or its account's), so that in doubt the server's
-/// copy is the one kept.
+/// Only when the run says it was sent as that draft (`done.draft`, the draft's server id): that is
+/// what was sent, and it went clear, as Microsoft builds it from the draft. A message to be signed
+/// or Encrypted never goes that way ([`sends`] sends it as its own bytes with no draft, and net
+/// refuses to send the server's draft of a message that carries either), so the clear copy kept
+/// here is never one of a message that went Encrypted. The account's settings are not asked (#2425): they say what a
+/// message may become, not what was sent, and one that went clear under "Encrypt when every
+/// recipient has a key" (a recipient had none) let go of here comes back from the delta as a
+/// [Draft] that looks unsent (#1160).
 ///
-/// And only when the run says it was sent as that draft (`done.draft`, the draft's server id): one
-/// sent as its own bytes (the draft taken away after) is never kept as the copy the server files,
-/// whatever its account's setting has become since it went.
+/// Nor, in doubt, for one whose own choices send it as its own bytes (Sign or Encrypt on, or a
+/// key to sign or encrypt with, as a run that encrypted it under its account's setting records,
+/// [`hold_kept_encrypted`]): a run can't have sent it as the draft, and the server's copy is the
+/// one kept.
 fn sent_as_draft(mb: &Mailbox, account: Id, done: &SendDone) -> Option<Id> {
     if !done.draft.as_ref().is_some_and(|d| !d.id.is_empty()) {
         return None;
     }
     let m = mb.message(done.message).filter(|m| m.account == account)?;
     let a = mb.account(account)?;
-    let protected = m.sign_with.is_some()
-        || m.encrypt_with.is_some()
-        || m.encrypt == Some(true)
-        || (m.encrypt != Some(false) && a.encryption.when_possible)
-        || a.signing.signs(m.sign);
-    if protected {
+    if m.sign_with.is_some() || m.encrypt_with.is_some() || m.encrypt == Some(true) || m.sign == Some(true) {
         return None;
     }
     let microsoft = a.kind == mailcraft_model::AccountKind::Microsoft;

@@ -21753,6 +21753,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "עדיין לא ניתן לתשאל את לוח השנה של חשבון זה: שלח/קבל מחבר אותו תחילה."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "פרטי הכניסה של חשבון זה לעולם אינם נשלחים לשרתים אלה: הם צריכים סיסמה משלהם."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -30934,6 +30940,12 @@ msgstr "\"{subject}\" הגיעה מהשרת שלה אך לא ניתן היה ל�
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "“{subject}” הגיע מהשרת, אך לא ניתן היה לשמור אותו במחשב הזה, ולכן אי אפשר להדפיס אותו"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "“{subject}” מוצפן: תוכנו מוחזק בזיכרון בלבד, ולכן אינו מודפס ואינו נשמר כ-PDF"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

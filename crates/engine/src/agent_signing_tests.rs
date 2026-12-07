@@ -85,3 +85,29 @@ fn an_agent_never_chooses_the_signing_key() {
         assert!(!matches!(check(&s, "account.setSigning", &params, &Class::ALL), Verdict::Run | Verdict::Ask(..)), "{params}");
     }
 }
+
+/// #2410: a message that would go Digitally signed by its account's Always stays to be signed
+/// when it is moved to another account that doesn't sign by default: never sent unsigned by a
+/// change of From alone. With no key there, Send refuses it until the owner turns Sign off.
+#[test]
+fn moving_a_signed_message_to_another_account_keeps_sign_on() {
+    let mut s = writing(true);
+    let b = s.run("account.add", &json!({"email": "bo@lumen.example", "incoming": {"host": "imap.lumen.example"}})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().sign, None, "Sign never touched");
+    assert_eq!(check(&s, "compose.set", &json!({"account": b}), &[Class::Send]), Verdict::Run);
+    s.run("compose.set", &json!({"account": b})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().sign, Some(true));
+    let d = describe(&s, "compose.send", &json!({}));
+    assert!(!d.contains("without a Digital signature") && d.contains("can't be yet"), "{d}");
+    // Back to an account that signs by its own Always: nothing more to pin, nothing lost.
+    let mut s = writing(true);
+    let c = s.run("account.add", &json!({"email": "cy@lumen.example", "incoming": {"host": "imap.lumen.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setSigning", &json!({"account": c, "key": {"format": "smime", "fingerprint": FP, "label": "Cy"}, "always": true})).unwrap();
+    s.run("compose.set", &json!({"account": c})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().sign, None, "its own Always governs it");
+    // A message that wasn't to be signed stays as it was.
+    let mut s = writing(false);
+    let b = s.run("account.add", &json!({"email": "bo@lumen.example", "incoming": {"host": "imap.lumen.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.run("compose.set", &json!({"account": b})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().sign, None);
+}

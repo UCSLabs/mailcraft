@@ -951,3 +951,23 @@ fn nothing_is_searched_in_a_mailbox_whose_servers_are_unconfirmed() {
     a.unconfirmed = false;
     assert!(d.find(&a));
 }
+
+/// A JMAP account that signs in with a bearer token has no mail password to lend: Find never
+/// sends the token held for it to a calendar server, and the box can't be cleared (#2408).
+#[test]
+fn a_jmap_bearer_token_never_goes_to_a_calendar_server_from_find() {
+    let (mut a, id, shared) = finding();
+    let account = a.session.mailbox.account_mut(id).unwrap();
+    account.kind = mailcraft_model::AccountKind::Jmap;
+    account.jmap = Some(mailcraft_model::JmapServer { session: "https://jmap.example.org/session".into(), bearer: true });
+    account.dav = None;
+    a.passwords.insert(id, "token".into());
+    assert_eq!(a.mail_password_at_hand(id), None);
+    let mut d = DavSettings::open(&a, id).unwrap();
+    assert!(d.forced && d.own_password());
+    d.separate = false;
+    assert!(d.own_password());
+    assert_eq!(d.find_password(&a), None);
+    assert!(!d.find(&a));
+    assert!(shared.lock().unwrap().jobs.is_empty());
+}

@@ -318,6 +318,25 @@ impl Session {
         self.classify(id).ok().flatten()
     }
 
+    /// Whether `m` is an Encrypted message as it is stored, without remembering anything: by the
+    /// bytes it came as, else (they can't be read, or there are none) by its parts. A draft never.
+    pub(crate) fn stored_encrypted(&self, m: &Message) -> bool {
+        if m.draft {
+            return false;
+        }
+        if !m.has_original() {
+            return looks_encrypted(m);
+        }
+        let basis = self.decryptions.basis_of(m);
+        if basis.1.is_some()
+            && let Some((kept, kind)) = self.decryptions.kinds.get(&m.id)
+            && *kept == basis
+        {
+            return kind.is_some();
+        }
+        self.content(m.id, Part::Original).map_or_else(|_| looks_encrypted(m), |bytes| kind_of(&bytes).is_some())
+    }
+
     /// [`Session::encryption_of`], and `Err` when the bytes it came as couldn't be read (asked
     /// for again, and nothing remembered: a later read may find them).
     fn classify(&mut self, id: Id) -> Result<Option<SignatureFormat>, ()> {
@@ -626,16 +645,17 @@ impl Session {
         plain: &Plain,
         whole: bool,
     ) -> Option<Arc<DigitalSignature>> {
+        // The signature is for the sender the stored message names, as one outside an encryption
+        // is: what is inside usually names nobody, and one that names someone else is nobody's
+        // word for them (#2420).
+        let outer = self.content(stored.id, Part::Original).ok();
+        let sender = outer.as_deref().and_then(|o| crate::digital_signature::sender_inside(o, entity)).unwrap_or_default();
         let found = match format {
-            SignatureFormat::Smime => self.check_signed_bytes(stored, entity).result,
-            SignatureFormat::OpenPgp => {
-                let outer = self.content(stored.id, Part::Original).ok()?;
-                if !plain.signatures.is_empty() {
-                    self.check_openpgp(stored, &outer, None, Some((&plain.data, &plain.signatures, whole))).result
-                } else {
-                    self.check_signed_bytes(stored, entity).result
-                }
+            SignatureFormat::OpenPgp if !plain.signatures.is_empty() => {
+                let outer = outer?;
+                self.check_openpgp(stored, &outer, &sender, None, Some((&plain.data, &plain.signatures, whole))).result
             }
+            _ => self.check_signed_inside(stored, entity, &sender).result,
         };
         // Text or files in the clear beside what was encrypted: whatever was signed inside is
         // only part of what the message shows, in every format (CodeRabbit and review of #1116).

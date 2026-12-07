@@ -21792,6 +21792,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho nejprve přihlásí."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílají: potřebují vlastní heslo."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -31132,6 +31138,12 @@ msgstr "„{subject}“ přišla ze serveru, ale nešlo ji uchovat v tomto poč�
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "Zpráva „{subject}“ přišla ze serveru, ale nepodařilo se ji uložit do tohoto počítače, proto ji nelze vytisknout"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "Zpráva „{subject}“ je šifrovaná: co říká, je uchováno jen v paměti, proto se netiskne ani neukládá jako PDF"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

@@ -40,8 +40,8 @@ pub struct DavSettings {
     pub(crate) username: String,
     /// The servers want a password of their own (not the account's mail password).
     pub(crate) separate: bool,
-    /// They always do, whatever the box says: an Exchange server account's mail password never
-    /// goes to them ([`mailcraft_model::Account::dav_own_password`]).
+    /// They always do, whatever the box says: the account's mail secret never goes to them
+    /// ([`mailcraft_model::Account::mail_secret_never_to_dav`]).
     pub(crate) forced: bool,
     /// The password for [`DavSettings::password_origin`], when the servers have their own.
     pub(crate) password: String,
@@ -123,7 +123,7 @@ impl DavSettings {
             contact_homes: server.map(|s| s.contact_homes.clone()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
             separate: a.dav_own_password(),
-            forced: a.kind == AccountKind::Exchange,
+            forced: a.mail_secret_never_to_dav(),
             password: String::new(),
             typed_for: None,
             shown: false,
@@ -153,8 +153,8 @@ impl DavSettings {
         }
     }
 
-    /// Whether the servers sign in with a password of their own (the box, or an Exchange server
-    /// account, whose servers always do).
+    /// Whether the servers sign in with a password of their own (the box, or an account whose
+    /// mail secret never goes to them, whose servers always do).
     pub(crate) fn own_password(&self) -> bool {
         self.separate || self.forced
     }
@@ -448,7 +448,13 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         }
         ui.add_enabled(!d.forced, egui::Checkbox::new(&mut d.separate, tl!("These servers have a password of their own")));
         if d.forced {
-            hint(ui, t, tl!("An Exchange server account's password never goes to these servers: they need their own."));
+            let exchange = app.session.mailbox.account(d.account).is_some_and(|a| a.kind == AccountKind::Exchange);
+            let why = if exchange {
+                tl!("An Exchange server account's password never goes to these servers: they need their own.")
+            } else {
+                tl!("This account's sign-in never goes to these servers: they need a password of their own.")
+            };
+            hint(ui, t, why);
         }
         if d.own_password() {
             // (Before an address is typed or found, the field is for the server Find will find.)

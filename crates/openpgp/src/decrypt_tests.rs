@@ -591,23 +591,38 @@ fn a_compressed_stream_of_a_million_signatures_is_refused_quickly() {
 
 #[test]
 fn signatures_in_front_of_the_data_are_counted_from_their_headers() {
-    use crate::decrypt::few_signatures;
+    use crate::decrypt::few_packets_in_front;
     let sig = packet(2, &[4, 0, 22, 8]);
     let literal = packet(11, b"b\0\0\0\0\0Hello.");
     let many = |n: usize| -> Vec<u8> { std::iter::repeat_n(sig.clone(), n).flatten().chain(literal.clone()).collect() };
-    assert!(few_signatures(&many(16)).is_some());
-    assert!(few_signatures(&many(17)).is_none());
+    assert!(few_packets_in_front(&many(16)).is_some());
+    assert!(few_packets_in_front(&many(17)).is_none());
     // Padding (21) and marker (10) packets are skipped, not counted; old-format headers read too.
     let mut mixed = packet(21, &[0; 300]);
     mixed.extend_from_slice(&[0xA8, 3, b'P', b'G', b'P']);
     mixed.extend_from_slice(&[0x88, 4, 4, 0, 22, 8]); // an old-format signature packet
     mixed.extend_from_slice(&literal);
-    assert!(few_signatures(&mixed).is_some());
+    assert!(few_packets_in_front(&mixed).is_some());
     // A signature of a partial length, or cut short: refused.
-    assert!(few_signatures(&[0xC2, 0xE1, 0, 0]).is_none());
-    assert!(few_signatures(&[0xC2, 10, 4]).is_none());
+    assert!(few_packets_in_front(&[0xC2, 0xE1, 0, 0]).is_none());
+    assert!(few_packets_in_front(&[0xC2, 10, 4]).is_none());
     // Not a packet header.
-    assert!(few_signatures(&[0x02, 0]).is_none());
+    assert!(few_packets_in_front(&[0x02, 0]).is_none());
+}
+
+#[test]
+fn a_packet_of_another_kind_does_not_end_the_count() {
+    use crate::decrypt::{MAX_FRONT_PACKETS, few_packets_in_front};
+    // A trust packet (12), or any tag that is not data, in front of more session keys than
+    // allowed: counted like the rest, never the end of the count.
+    let pkesk = packet(1, &[3, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let seipd = packet(18, &[1, 0]);
+    for first in [12u8, 13, 5] {
+        let mut message = packet(first, &[0]);
+        message.extend(std::iter::repeat_n(pkesk.clone(), MAX_FRONT_PACKETS + 1).flatten());
+        message.extend_from_slice(&seipd);
+        assert!(few_packets_in_front(&message).is_none(), "tag {first}");
+    }
 }
 
 /// A raw DEFLATE stream of stored blocks (RFC 1951 §3.2.4): `data` as it is.
@@ -666,6 +681,59 @@ fn bzip2_compressed_data_says_so() {
     let mut signed = packet(4, &[3, 0, 8, 22, 1, 2, 3, 4, 5, 6, 7, 8, 1]);
     signed.extend_from_slice(&bzip2);
     assert_eq!(read_plaintext(Zeroizing::new(zip_packet(&bzip2)), 1 << 20).err(), Some(DecryptError::Bzip2));
-    assert_eq!(crate::decrypt::few_signatures(&signed), Some(Some(3)));
+    assert_eq!(crate::decrypt::few_packets_in_front(&signed), Some(Some(3)));
     assert!(crate::read_opened(&bzip2).is_none());
+}
+
+#[test]
+fn a_million_session_key_packets_are_refused_quickly() {
+    // 3-octet key packets (tag 1, an unknown version) in front of real data: rPGP would keep
+    // every one in memory before the recipient cap applies (#2409).
+    let real = encrypt_binary(&CV25519, TEXT, Build::default());
+    let data = &real[pkesk_packets(&real).len()..];
+    let mut flood = Vec::with_capacity(3_000_000 + data.len());
+    for _ in 0..1_000_000 {
+        flood.extend_from_slice(&[0xC1, 1, 0xFF]);
+    }
+    flood.extend_from_slice(data);
+    let started = std::time::Instant::now();
+    assert!(read(flood, false).is_none());
+    assert!(started.elapsed() < std::time::Duration::from_secs(1), "{:?}", started.elapsed());
+}
+
+#[test]
+fn session_key_packets_in_front_of_the_data_are_counted_from_their_headers() {
+    use crate::decrypt::MAX_FRONT_PACKETS;
+    let real = encrypt_binary(&CV25519, TEXT, Build::default());
+    let key = pkesk_packets(&real);
+    let data = &real[key.len()..];
+    let with = |front: &[u8], n: usize| -> Vec<u8> { std::iter::repeat_n(front.to_vec(), n).flatten().chain(data.iter().copied()).collect() };
+    // As many as the cap: read, the recipients capped and the owner's key among them.
+    let most = read(with(&key, MAX_FRONT_PACKETS), false).unwrap();
+    assert_eq!(most.recipients().len(), crate::decrypt::MAX_RECIPIENTS);
+    assert!(open_with(&most, &CV25519, false).is_ok());
+    assert!(read(with(&key, MAX_FRONT_PACKETS + 1), false).is_none());
+    // Password packets (tag 3) and skipped ones (marker 10, padding 21) count too.
+    let password = packet(3, &[4, 7, 0, 8]);
+    assert!(read(with(&password, MAX_FRONT_PACKETS + 1), false).is_none());
+    assert!(read(with(&[0xCA, 3, b'P', b'G', b'P'], MAX_FRONT_PACKETS + 1), false).is_none());
+    assert!(read(with(&packet(21, &[0; 4]), MAX_FRONT_PACKETS + 1), false).is_none());
+    // A key packet of a partial length (only data packets may have one, RFC 9580 §4.2.1.4).
+    let mut partial = vec![0xC1, 0xE1, 0, 0];
+    partial.extend_from_slice(data);
+    assert!(read(partial, false).is_none());
+    // Signatures in front of the key packets: no more than in front of decrypted data.
+    let sig = packet(2, &[4, 0, 22, 8]);
+    let mut signed: Vec<u8> = std::iter::repeat_n(sig, 17).flatten().collect();
+    signed.extend_from_slice(&key);
+    signed.extend_from_slice(data);
+    assert!(read(signed, false).is_none());
+}
+
+#[test]
+fn session_key_packets_inside_decrypted_data_are_counted_too() {
+    use crate::decrypt::few_packets_in_front;
+    let flood: Vec<u8> = std::iter::repeat_n([0xC1u8, 1, 0xFF], 100_000).flatten().chain(packet(18, &[1, 0])).collect();
+    assert!(few_packets_in_front(&flood).is_none());
+    assert!(crate::read_opened(&flood).is_none());
 }

@@ -665,3 +665,129 @@ fn contact_changes_go_up_and_a_change_without_a_version_never_reaches_the_server
     assert_eq!(outcomes[2].remote, "", "a deleted contact has no id left");
     assert!(exchange.updates.lock().unwrap().is_empty(), "a change without a version never reaches the server");
 }
+
+/// What one run may hold of events is bounded across its calendars (#2411): once the notes of
+/// what it read spend the run's budget, the rest is not read, and nothing that wasn't read whole
+/// is taken as whole — a budget-cut run removes nothing here, neither events nor calendars.
+#[test]
+fn a_run_reads_no_more_calendar_notes_than_one_run_may_hold_and_deletes_nothing() {
+    const CALENDARS: [&str; 3] = ["calendar", "cal-2", "cal-3"];
+    const LISTED: usize = 512;
+    struct BigCalendars(crate::standin::StandIn);
+    impl crate::http::HttpExchange for BigCalendars {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body());
+            let reply =
+                |operation: &str, message: &str| Ok(crate::http::HttpResponse::new(200, crate::standin::response(operation, message).into_bytes()));
+            let item = |id: &str, more: &str| {
+                format!(
+                    r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-10T10:00:00Z</t:Start><t:End>2026-10-10T11:00:00Z</t:End>{more}</t:CalendarItem>"#
+                )
+            };
+            if body.contains("<m:FindFolder") {
+                let text = String::from_utf8_lossy(self.0.exchange(request).await?.body()).replace("<t:Folders/>", "<t:Folders></t:Folders>");
+                let extra: String = CALENDARS[1..]
+                    .iter()
+                    .map(|id| format!(r#"<t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName><t:FolderClass>IPF.Appointment</t:FolderClass></t:CalendarFolder>"#))
+                    .collect();
+                let text = text.replacen("</t:Folders>", &format!("{extra}</t:Folders>"), 1);
+                return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
+            }
+            if body.contains("<m:GetItem") {
+                let notes = format!(r#"<t:Body BodyType="Text">{}</t:Body>"#, "x".repeat(100_000));
+                let messages: String = CALENDARS
+                    .iter()
+                    .flat_map(|calendar| (1..=LISTED).map(move |n| format!("{calendar}-{n}")))
+                    .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                    .map(|id| format!(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#, item(&id, &notes)))
+                    .collect();
+                return reply("GetItem", &messages);
+            }
+            if body.contains("<m:FindItem") {
+                // The series listing has none; the view lists the whole calendar in one page.
+                // (The main calendar is asked for by the stand-in's own id: whatever isn't another.)
+                let calendar = CALENDARS[1..].iter().find(|id| body.contains(&format!(r#"Id="{id}""#))).unwrap_or(&CALENDARS[0]);
+                let items: String = if body.contains("<m:CalendarView") {
+                    (1..=LISTED).map(|n| item(&format!("{calendar}-{n}"), "")).collect()
+                } else {
+                    String::new()
+                };
+                return reply(
+                    "FindItem",
+                    &format!(
+                        r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+                    ),
+                );
+            }
+            self.0.exchange(request).await
+        }
+    }
+    let exchange = BigCalendars(crate::standin::StandIn::new());
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: true,
+        from: 1_791_000_000,
+        to: 1_793_000_000,
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &exchange, &request, &cancel, &mut |_| true)).unwrap();
+    let list = result.calendars.as_ref().expect("the calendars were listed");
+    assert_eq!(list.calendars.len(), CALENDARS.len(), "listed is listed, read or not: {:?}", list.calendars);
+    assert!(!list.complete, "a budget-cut run takes no calendar for gone");
+    let kept: usize = result.events.iter().map(|d| d.events.len()).sum();
+    assert!(kept >= LISTED, "whole batches were read before the budget spent: {kept}");
+    assert!(kept < CALENDARS.len() * LISTED, "the run stopped at its budget, not at the server's list: {kept}");
+    // Nothing missing from a download is taken for deleted unless the download is whole.
+    assert!(
+        result.events.iter().all(|d| d.events.len() == LISTED || !d.complete),
+        "a cut read is never whole: {:?}",
+        result.events.iter().map(|d| (&d.calendar, d.events.len(), d.complete)).collect::<Vec<_>>()
+    );
+    assert!(result.events.iter().any(|d| !d.complete), "the read was cut");
+    assert!(result.events.iter().all(|d| d.gone.is_empty()), "no series is said gone");
+    // Every event it kept is whole of itself: the budget stops reads, it doesn't cut them.
+    assert!(result.events.iter().flat_map(|d| &d.events).all(|e| e.description.len() == 100_000), "kept events are complete");
+}
+
+/// The run's event budget counts events as well as bytes, and everything kept of an event —
+/// attendees too, not its notes alone.
+#[test]
+fn the_event_budget_counts_events_and_everything_kept_of_them() {
+    let mut room = EventsRoom::new();
+    let small = RemoteEvent::default();
+    assert!((0..MAX_EVENTS_RUN).all(|_| room.spend(&small)), "a run holds as many small events as it may");
+    assert!(room.spent() && !room.spend(&small), "and not one more");
+    let invited = |n: usize| RemoteEvent {
+        attendees: (0..n)
+            .map(|k| mailcraft_model::Attendee {
+                address: mailcraft_model::Address::new("n".repeat(200), format!("p{k}@example.org")),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    assert!(event_bytes(&invited(500)) > event_bytes(&invited(0)) + 500 * 200, "attendees spend the budget");
+    // One that doesn't fit spends the room whole: nothing more is read in the run.
+    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small) };
+    assert!(!room.spend(&invited(1)) && room.spent() && !room.spend(&small));
+    // Room left for no event at all is spent: no more is asked for (CodeRabbit on #2450).
+    assert!(EventsRoom { events: 10, bytes: 0 }.spent());
+    assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1 }.spent());
+    assert!(!EventsRoom { events: 10, bytes: event_bytes(&small) }.spent());
+}
+
+/// A calendar's download cut to what a download is taken with is not whole: what was cut is
+/// never taken for deleted (CodeRabbit on #2411).
+#[test]
+fn a_download_cut_to_size_is_not_whole() {
+    let full = |n: usize| EventsDownload { complete: true, events: vec![RemoteEvent::default(); n], ..Default::default() };
+    let mut at_cap = full(mailcraft_model::remote::MAX_EVENTS);
+    cap_download(&mut at_cap);
+    assert!(at_cap.complete && at_cap.events.len() == mailcraft_model::remote::MAX_EVENTS, "a download at its size is left whole");
+    let mut over = full(mailcraft_model::remote::MAX_EVENTS + 1);
+    cap_download(&mut over);
+    assert!(!over.complete && over.events.len() == mailcraft_model::remote::MAX_EVENTS);
+}

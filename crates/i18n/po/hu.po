@@ -21721,6 +21721,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "A fiók naptára még nem érhető el. Előbb jelentkezzen be a Küldés/fogadás paranccsal."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókhoz: saját jelszó kell nekik."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -30894,6 +30900,12 @@ msgstr "a(z) „{subject}” üzenet megérkezett a kiszolgálóról, de helyben
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "a(z) „{subject}” üzenet megérkezett a kiszolgálóról, de helyben nem sikerült menteni, ezért nem nyomtatható"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "a(z) „{subject}” üzenet titkosított: a tartalma csak a memóriában marad, ezért nem nyomtatható és nem menthető PDF-ként"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

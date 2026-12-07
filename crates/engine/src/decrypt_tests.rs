@@ -705,3 +705,66 @@ fn an_openpgp_signature_inside_with_a_clear_file_beside_is_only_partly_signed() 
     assert_eq!(check(false).0, Verdict::Verified);
     assert_eq!(check(true), (Verdict::NotVerified, Some(mailcraft_model::digital_signature::Why::PartlySigned)));
 }
+
+/// `bytes` with the header fields `drop` names left out and `add` put first: what an entity
+/// inside an encryption has as its header, as other mail programs make it.
+fn reheaded(bytes: &[u8], drop: &[&str], add: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    let (head, body) = text.split_once("\n\n").unwrap();
+    let mut kept: Vec<&str> = Vec::new();
+    let mut dropping = false;
+    for line in head.split('\n') {
+        if line.starts_with([' ', '\t']) {
+            if !dropping {
+                kept.push(line);
+            }
+            continue;
+        }
+        dropping = drop.iter().any(|d| line.split(':').next().is_some_and(|n| n.eq_ignore_ascii_case(d)));
+        if !dropping {
+            kept.push(line);
+        }
+    }
+    format!("{add}{}\n\n{body}", kept.join("\n")).replace('\n', "\r\n").into_bytes()
+}
+
+/// #2420: an S/MIME message signed, then encrypted, by another mail program: the signed entity
+/// inside has no From of its own, and the signature is for the sender the message names. One
+/// inside that names another sender, or several, is nobody's word for it.
+#[test]
+fn an_smime_signature_inside_is_for_the_messages_own_sender() {
+    let check = |inner: Vec<u8>| {
+        let (mut s, ids) = session_with(&[&smime("alice@smime.example", "Signed minutes")]);
+        s.set_trust_anchors([CA]);
+        open(&mut s, ids[0], Plain { data: Zeroizing::new(inner), inline: false, signatures: Vec::new(), authenticated: true });
+        s.digital_signature(ids[0]).expect("the signature inside").verdict
+    };
+    assert_eq!(check(reheaded(DETACHED, &["From", "To", "Subject"], "")), Verdict::Verified);
+    assert_eq!(check(reheaded(DETACHED, &["From"], "From: mallory@example.org\n")), Verdict::NotVerified);
+    assert_eq!(check(reheaded(DETACHED, &[], "From: mallory@example.org\n")), Verdict::NotVerified);
+    // And of an outer message from several people, whatever is inside.
+    let (mut s, ids) = session_with(&[&smime("alice@smime.example, carol@example.org", "Signed minutes")]);
+    s.set_trust_anchors([CA]);
+    let inner = reheaded(DETACHED, &["From", "To", "Subject"], "");
+    open(&mut s, ids[0], Plain { data: Zeroizing::new(inner), inline: false, signatures: Vec::new(), authenticated: true });
+    assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, Verdict::NotVerified);
+}
+
+/// #2420: the same for a PGP/MIME signed entity inside an OpenPGP message.
+#[test]
+fn an_openpgp_signature_inside_is_for_the_messages_own_sender() {
+    use crate::openpgp_signature_tests::{ALICE_ASC, ALICE_FPR, SIGNED};
+    let check = |outer_from: &str, inner: Vec<u8>| {
+        let (mut s, ids) = session_with(&[&pgp_mime(outer_from)]);
+        s.clock.now = Some(1_794_400_000);
+        s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
+        s.set_key_verified("alice@example.org", ALICE_FPR, true).unwrap();
+        open(&mut s, ids[0], Plain { data: Zeroizing::new(inner), inline: false, signatures: Vec::new(), authenticated: true });
+        s.digital_signature(ids[0]).expect("the signature inside").verdict
+    };
+    let alice = "Alice <alice@example.org>";
+    assert_eq!(check(alice, reheaded(SIGNED.as_bytes(), &["From", "To", "Subject"], "")), Verdict::Verified);
+    assert_eq!(check(alice, reheaded(SIGNED.as_bytes(), &["From"], "From: mallory@example.org\n")), Verdict::NotVerified);
+    // (Mallory has no key here: Alice's signature for Mallory's message is never Verified.)
+    assert_ne!(check("mallory@example.org", reheaded(SIGNED.as_bytes(), &["From", "To", "Subject"], "")), Verdict::Verified);
+}

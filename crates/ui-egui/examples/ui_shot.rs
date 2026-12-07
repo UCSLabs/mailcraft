@@ -935,7 +935,7 @@ fn main() {
             }
             // Pictures on the web can be downloaded: each is a drawn stand-in (nothing is fetched).
             if said.get("pictures").is_some() {
-                harness.state_mut().services.pictures = Some(Box::new(|address: String| {
+                harness.state_mut().services.pictures = Some(Box::new(|address: String, _keep: bool| {
                     let (tx, rx) = channel();
                     let _ = tx.send(Ok(stand_in_picture(&address)));
                     rx

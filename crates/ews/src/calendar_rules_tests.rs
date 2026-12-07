@@ -16,7 +16,7 @@ use crate::directory_run::sync_directory;
 use crate::standin::response;
 
 /// A server that answers each request with the next of its answers, and writes the requests down.
-struct Script {
+pub(super) struct Script {
     answers: Mutex<VecDeque<String>>,
     asked: Mutex<Vec<String>>,
     /// Whether each request may be sent again after a lost connection.
@@ -24,11 +24,11 @@ struct Script {
 }
 
 impl Script {
-    fn new(answers: &[String]) -> Self {
+    pub(super) fn new(answers: &[String]) -> Self {
         Self { answers: Mutex::new(answers.iter().cloned().collect()), asked: Mutex::new(Vec::new()), repeatable: Mutex::new(Vec::new()) }
     }
 
-    fn asked(&self) -> Vec<String> {
+    pub(super) fn asked(&self) -> Vec<String> {
         self.asked.lock().unwrap().clone()
     }
 }
@@ -42,7 +42,7 @@ impl crate::http::HttpExchange for Script {
     }
 }
 
-fn ok(operation: &str, items: &str) -> String {
+pub(super) fn ok(operation: &str, items: &str) -> String {
     response(
         operation,
         &format!(
@@ -326,7 +326,11 @@ fn a_calendar_is_listed_then_read_whole_and_an_item_that_fails_fails_alone() {
     let server = Script::new(&[view(""), view(&listed), whole(&[Some(single("a-1")), None])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert_eq!(read.events.iter().map(|e| (e.id.as_str(), e.description.as_str())).collect::<Vec<_>>(), [("a-1", "Notes")]);
     assert!(!read.complete);
     let asked = server.asked();
@@ -546,7 +550,15 @@ fn a_series_deleted_on_the_server_goes_here() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let known = ["s-gone".to_owned(), "s-unsure".to_owned()];
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &known)) else {
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &mut crate::directory_run::EventsRoom::new(),
+    )) else {
         panic!("not read")
     };
     assert_eq!(read.gone, ["s-gone"]);
@@ -613,7 +625,11 @@ fn a_listed_item_that_cant_be_read_leaves_the_read_not_whole() {
     let server = Script::new(&[view(""), view(odd)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert!(!read.complete);
 }
 
@@ -650,7 +666,11 @@ fn a_batch_that_cant_be_read_is_read_an_item_at_a_time() {
     let server = Script::new(&[view(""), view(&listed), "<not xml".to_owned(), whole(&[Some(single_with("a-1", ""))]), "<not xml".to_owned()]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a-1"]);
     assert!(!read.complete);
 }
@@ -663,7 +683,11 @@ fn an_item_read_whole_for_the_series_is_not_read_again_for_the_stretch() {
     let server = Script::new(&[view(bare), whole(&[Some(single_with("a-1", ""))]), view(bare)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a-1"]);
     assert!(read.complete);
     assert_eq!(server.asked().iter().filter(|sent| sent.contains("<m:GetItem")).count(), 1);
@@ -680,7 +704,11 @@ fn a_server_that_reads_no_item_alone_is_not_asked_item_by_item_again() {
     let server = Script::new(&answers);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert!(read.events.is_empty() && !read.complete && read.gone.is_empty());
     assert_eq!(server.asked().iter().filter(|sent| sent.contains("<m:GetItem")).count(), 27);
 }
@@ -698,7 +726,40 @@ fn a_batch_read_whole_an_item_at_a_time_is_whole() {
     ]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[])) else { panic!("not read") };
+    let Some(Ok(read)) =
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
+    else {
+        panic!("not read")
+    };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a-1", "a-2"]);
     assert!(read.complete);
+}
+
+/// The series id each occurrence is given is spent from the run's budget too: a run never holds
+/// more than its budget, however long the series id a server gives (CodeRabbit on #2450).
+#[test]
+fn the_series_id_an_occurrence_is_given_spends_the_budget() {
+    let id = format!("s-{}", "x".repeat(400));
+    let rule = r#"<t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence>"#;
+    let series = format!(
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:UID>uid-1</t:UID><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>{rule}</t:CalendarItem>"#
+    );
+    let day = occurrence("o-1", "k-1", "uid-1", "2026-10-14T09:00:00Z");
+    let read_as = |item: &str, id: &str| {
+        let reply = crate::reply::Reply::parse(whole(&[Some(item.to_owned())]).as_bytes()).unwrap();
+        let got = crate::directory::GetCalendarItems::new(&[id.to_owned()]).answer(&reply).unwrap();
+        got.into_iter().next().and_then(crate::directory::Got::event).unwrap()
+    };
+    // Room for the series and its day as the server gives them, and not a byte more.
+    let budget = crate::directory_run::event_bytes(&read_as(&series, &id)) + crate::directory_run::event_bytes(&read_as(&day, "o-1"));
+    let server = Script::new(&[view(&series), whole(&[Some(series.clone())]), view(&day), whole(&[Some(day.clone())])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)) else {
+        panic!("not read")
+    };
+    let held: usize = read.events.iter().map(crate::directory_run::event_bytes).sum();
+    assert!(held <= budget, "{held} held in {budget}: {:?}", read.events.iter().map(|e| (&e.id, &e.series)).collect::<Vec<_>>());
+    assert!(!read.complete, "what the budget left out is not whole");
 }

@@ -175,10 +175,18 @@ impl Session {
     /// from its server is refused (its preview is all that is here, and printing that would leave
     /// the rest out unsaid). One with no server record has nothing to fetch, and prints what is
     /// here.
+    ///
+    /// An Encrypted message is refused, opened or not (#2423): what is stored is only its
+    /// envelope, and what it opens to is held in memory only (`crate::decrypt`), never written
+    /// out, which a print or a PDF would do.
     pub fn print_ids(&self, ids: &[Id]) -> Result<Vec<Id>, CmdError> {
         let ids = self.print_targets(ids)?;
         if ids.iter().filter_map(|id| self.mailbox.message(*id)).any(|m| m.unfetched && m.server.is_some()) {
             return Err(fail(NOT_HERE));
+        }
+        if let Some(m) = ids.iter().filter_map(|id| self.mailbox.message(*id)).find(|m| self.stored_encrypted(m)) {
+            let subject = m.subject.clone();
+            return Err(failed!("“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF", subject));
         }
         Ok(ids)
     }

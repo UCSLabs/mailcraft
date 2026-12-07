@@ -21752,6 +21752,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "O calendário desta conta ainda não pode ser consultado: Enviar/Receber entra primeiro."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "O login desta conta nunca vai para esses servidores: eles precisam de uma senha própria."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -30931,6 +30937,12 @@ msgstr "“{subject}” veio do servidor, mas não pôde ser guardada neste comp
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "“{subject}” veio do servidor, mas não pôde ser salvo neste computador, por isso não é possível imprimir"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "“{subject}” está criptografada: o que ela diz fica apenas na memória, por isso não é impressa nem salva como PDF"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

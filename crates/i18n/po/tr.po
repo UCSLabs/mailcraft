@@ -21756,6 +21756,12 @@ msgid "This account's calendar can't be asked yet: Send/Receive signs it in firs
 msgstr "Bu hesabın takvimi henüz sorgulanamıyor: Gönder/Al önce oturum açar."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Bu hesabın oturum açma bilgileri bu sunuculara asla gönderilmez: kendi parolaları gerekir."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -30934,6 +30940,12 @@ msgstr "“{subject}” sunucusundan alındı ancak bu bilgisayarda saklanamadı
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
 msgstr "“{subject}” sunucusundan geldi ama bu bilgisayarda tutulamadı, bu yüzden yazdırılamıyor"
+
+#. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "“{subject}” şifreli: söyledikleri yalnızca bellekte tutulur, bu yüzden yazdırılmaz ve PDF olarak kaydedilmez"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
