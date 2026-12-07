@@ -171,6 +171,9 @@ impl MailApp {
         // Nothing writes any more: no Send/Receive, no mailbox file, nothing remembered.
         self.data_removed = true;
         self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        // (And the runs beside the first and a calendar read, which have flags of their own, #2418.)
+        self.call_off_ews_extras();
+        self.ews_calendar_stop();
         self.session.driver.round.queue.clear();
         let mailbox = self.session.path.take();
         self.autosave = false;

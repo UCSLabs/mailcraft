@@ -107,6 +107,26 @@ fn the_first_request_reads_everything_from_the_start() {
     assert!(!format!("{request:?}").contains("exchange.example.org"));
 }
 
+/// The run that goes up beside a long read of another account's mail only takes up what was done
+/// here: no folder is listed or read, and nothing of the read's state is asked for.
+#[test]
+fn a_push_only_request_reads_nothing_and_waits_for_the_folders_to_be_the_servers() {
+    let (mut s, account) = session();
+    // Until the folders are the server's, a run lists them: it is a whole one.
+    let ask = json!({"account": account, "pushOnly": true});
+    assert!(s.run("sync.ewsRequest", &ask).is_err());
+    assert!(ews_push_request(&s, account).is_none());
+    list(&mut s, account);
+    read(&mut s, account, page("F1", vec![mail("M1", "Hello", 1_700_000_000)], true, true), "S1");
+    end(&mut s, account, true);
+    let request: EwsMailRequest = serde_json::from_value(s.run("sync.ewsRequest", &ask).unwrap()).unwrap();
+    assert!(request.push_only);
+    assert!(!request.list_folders && request.states.is_empty() && request.threads.is_empty() && request.hierarchy.is_empty());
+    // A run that reads is never one that only goes up.
+    let reading = ews_mail_request(&s, account, true).unwrap();
+    assert!(!reading.push_only && !reading.states.is_empty());
+}
+
 #[test]
 fn the_folders_and_the_first_pages_come_in_with_the_states_that_go_on_from_them() {
     let (mut s, account) = session();
@@ -767,6 +787,15 @@ fn an_archive_the_server_says_is_there_is_added_once_and_read_with_the_owners_se
 }
 
 #[test]
+fn an_online_archives_run_asks_for_no_signature() {
+    let (mut s, account) = session();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    let archive = s.mailbox.archive_of(account).map(|a| a.id).expect("added");
+    assert!(ews_mail_request(&s, account, false).unwrap().signature, "the mailbox's own run asks (#484)");
+    assert!(!ews_mail_request(&s, archive, false).unwrap().signature, "an archive has no options of its own");
+}
+
+#[test]
 fn one_absent_answer_keeps_the_archive_and_two_take_it_away() {
     let (mut s, account) = session();
     apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
@@ -1365,4 +1394,30 @@ fn mail_moved_back_from_the_archive_is_no_new_mail() {
     assert_eq!(copy.flag, FlagStatus::None, "no rule acted on it");
     assert!(crate::arrivals::arrivals(&s.mailbox, &mark).is_empty(), "no new mail to tell of");
     assert!(s.mailbox.moved_across.is_empty());
+}
+
+/// An online archive's run reads no calendar (its calendars are the mailbox's): only the
+/// mailbox's own full run does (CodeRabbit on #962).
+#[test]
+fn only_the_mailbox_s_own_full_run_reads_its_calendars() {
+    let (mut s, account) = session();
+    assert!(ews_mail_request(&s, account, false).unwrap().directory.is_some());
+    assert!(ews_mail_request(&s, account, true).unwrap().directory.is_none());
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    let archive = s.mailbox.archive_of(account).map(|a| a.id).unwrap();
+    assert!(ews_mail_request(&s, archive, false).unwrap().directory.is_none());
+}
+
+/// The run that only goes up never asks for the archive's place, even when it is due (#2417).
+#[test]
+fn a_push_only_request_never_probes_the_archive() {
+    let (mut s, account) = session();
+    list(&mut s, account);
+    read(&mut s, account, page("F1", vec![mail("M1", "Hello", 1_700_000_000)], true, true), "S1");
+    end(&mut s, account, true);
+    if let Some(ews) = s.mailbox.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
+        ews.archive_recheck = true;
+    }
+    assert!(ews_mail_request(&s, account, true).unwrap().probe_archive, "a run that reads asks");
+    assert!(!ews_push_request(&s, account).unwrap().probe_archive);
 }

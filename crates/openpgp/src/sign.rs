@@ -25,7 +25,7 @@ use crate::MAX_MESSAGE;
 use crate::keys::{self, Budget, Fingerprint, KeyId, PublicKey};
 
 /// The most bytes [`signing_keys`] reads: a large keyring's export.
-const MAX_INPUT: usize = 32 << 20;
+pub(crate) const MAX_INPUT: usize = 32 << 20;
 /// How many certificates (transferable public keys) one call looks at.
 const MAX_CERTIFICATES: usize = 1_024;
 /// How many signing keys one call gives back.
@@ -99,6 +99,21 @@ pub enum SignatureValue {
 pub enum AgentKey<'a> {
     Rsa { n: &'a [u8], e: &'a [u8] },
     Ecc { curve: &'a str, q: &'a [u8] },
+}
+
+impl AgentKey<'_> {
+    /// The hash this key signs with: as large as its curve, by every name [`sign_detached`] knows
+    /// the curve by (#2422); SHA-256 for the rest.
+    pub fn hash(&self) -> HashAlgorithm {
+        match self {
+            AgentKey::Ecc { curve, .. } => match Curve::from_name(curve) {
+                Some(Curve::P384) => HashAlgorithm::Sha384,
+                Some(Curve::P521) => HashAlgorithm::Sha512,
+                _ => HashAlgorithm::Sha256,
+            },
+            AgentKey::Rsa { .. } => HashAlgorithm::Sha256,
+        }
+    }
 }
 
 /// The elliptic curves signed with.

@@ -63,6 +63,9 @@ pub struct DigitalSignatures {
     waiting: Option<Receiver<Result<Vec<SigningChoice>, String>>>,
     chosen: Option<SigningKey>,
     always: bool,
+    /// Encrypt when every recipient has a Public key (#30 R16): the account's own setting, changed
+    /// here by the owner's hand only.
+    encrypt_when_possible: bool,
     error: String,
     /// The mailbox it was opened in ([`mailcraft_engine::Session::openings`]): in another, the
     /// account's id may be somebody else's account, and the dialog closes.
@@ -84,6 +87,7 @@ impl DigitalSignatures {
             waiting,
             chosen: a.signing.key.clone(),
             always: a.signing.always,
+            encrypt_when_possible: a.encryption.when_possible,
             error: String::new(),
             opening: app.session.openings(),
         })
@@ -119,6 +123,15 @@ impl DigitalSignatures {
         let mut always = self.always;
         if ui.checkbox(&mut always, tl!("Always add a Digital signature to messages from this account")).changed() && !app.driven {
             self.always = always;
+        }
+        let mut encrypt = self.encrypt_when_possible;
+        if ui
+            .checkbox(&mut encrypt, tl!("Encrypt messages from this account when every recipient has a Public key"))
+            .on_hover_text(tl!("A message to somebody who has no Public key goes as it is, and the window says so before Send."))
+            .changed()
+            && !app.driven
+        {
+            self.encrypt_when_possible = encrypt;
         }
         ui.label(egui::RichText::new(tl!("Sign with")).strong());
         match &self.keys {
@@ -195,9 +208,11 @@ impl DigitalSignatures {
                 }
             }
         }
-        if let Some(chosen) =
-            self.chosen.as_ref().filter(|k| !self.keys.as_ref().is_some_and(|r| r.as_ref().is_ok_and(|ks| ks.iter().any(|c| c.key == **k))))
-        {
+        if let Some(chosen) = self.chosen.as_ref().filter(|k| {
+            !self.keys.as_ref().is_some_and(|r| {
+                r.as_ref().is_ok_and(|ks| ks.iter().take(MAX_SHOWN).any(|c| c.key.format == k.format && c.key.fingerprint == k.fingerprint))
+            })
+        }) {
             let name = chosen.shown();
             ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Chosen now: {key}"), &[("key", &name)])).color(t.text_dim).size(11.0));
         }
@@ -222,12 +237,31 @@ impl DigitalSignatures {
             }
             let key = self.chosen.as_ref().map(|k| json!({"format": k.format.as_str(), "fingerprint": k.fingerprint, "label": k.label}));
             match app.execute("account.setSigning", json!({"account": self.account, "key": key, "always": self.always})) {
-                Ok(_) => return true,
+                Ok(_) => {
+                    // How an account encrypts is the owner's to change, by their own hand (the
+                    // one guard above keeps the control channel's input out of both).
+                    if apply_encryption(app, self.account, self.encrypt_when_possible) {
+                        return true;
+                    }
+                    // (The signing choice is saved by now: said, so that the owner knows what
+                    // Cancel leaves, CodeRabbit on #1116.)
+                    self.error = tl!("How this account signs was saved, but whether it encrypts couldn't be changed.").to_string();
+                }
                 Err(e) => self.error = e,
             }
         }
         cancel
     }
+}
+
+/// Set whether `account` encrypts when every recipient has a Public key, as the owner's own hand:
+/// input the control channel injected leaves it as it was. Whether it was set.
+pub(crate) fn apply_encryption(app: &mut MailApp, account: Id, when_possible: bool) -> bool {
+    if app.driven {
+        return false;
+    }
+    let was = app.session.mailbox.account(account).is_some_and(|a| a.encryption.when_possible);
+    was == when_possible || app.execute("account.setEncryption", json!({"account": account, "whenPossible": when_possible})).is_ok()
 }
 
 /// The question for a smartcard's PIN.
@@ -274,6 +308,8 @@ impl SigningPin {
             app.session.retry_decryptions_waiting_for_pin();
             return true;
         }
+        // Put aside by the owner's own Cancel only, as OK is given (#2422).
+        let cancel = cancel && !app.driven;
         if cancel {
             self.close(app);
         }

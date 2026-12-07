@@ -14,7 +14,7 @@ mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
-pub(crate) use invitation::{same_organizer, tidy_imported};
+pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
 mod selection;
 pub mod share;
@@ -56,7 +56,7 @@ fn own_specs() -> Vec<CommandSpec> {
         CommandSpec::new("calendar.get", "Get Event", "Calendar", get).pure().params(r#"{"id"?: number}"#),
         CommandSpec::new("calendar.list", "List Events", "Calendar", list)
             .pure()
-            .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (default: the range in view)"#),
+            .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
         CommandSpec::new("calendar.respond", "Respond", "Meeting › Respond", respond)
             .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}"#)
             .selection(needs_event),
@@ -996,6 +996,24 @@ pub fn occurrences(s: &Session, from: Date, to: Date) -> Vec<mailcraft_model::Oc
     out
 }
 
+/// Most calendars one `calendar.list` may name.
+const MAX_LISTED: usize = 64;
+
+/// `calendars`, read strictly (#1092): `None` when left out; otherwise 1 to 64 ids of calendars the
+/// mailbox has. Anything else, `null` included, is refused, never taken for the calendars shown.
+fn named_calendars(s: &Session, v: &Value) -> Result<Option<Vec<Id>>, CmdError> {
+    let Some(x) = v.get("calendars") else { return Ok(None) };
+    let wrong = || bad(format!("`calendars` is a list of 1 to {MAX_LISTED} calendar ids (from calendar.calendars): whole numbers above 0"));
+    let list = x.as_array().filter(|a| !a.is_empty() && a.len() <= MAX_LISTED).ok_or_else(wrong)?;
+    let mut ids: Vec<Id> = list.iter().map(|x| x.as_u64().filter(|i| *i != 0).ok_or_else(wrong)).collect::<Result<_, _>>()?;
+    if let Some(id) = ids.iter().find(|id| s.mailbox.calendar(**id).is_none()) {
+        return Err(bad(format!("there is no calendar {id}")));
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(Some(ids))
+}
+
 fn list(s: &mut Session, v: &Value) -> CmdResult {
     let (view_from, view_to) = super::view::calendar_range(s);
     let from = p::date(v, "from")?.unwrap_or(view_from);
@@ -1003,11 +1021,25 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     if from.days_until(to) > 3700 {
         return Err(bad("the range is longer than ten years"));
     }
-    let items: Vec<Value> = occurrences(s, from, to)
+    let named = named_calendars(s, v)?;
+    let mine: Vec<String> = s.mailbox.accounts.iter().map(|a| a.email.to_lowercase()).collect();
+    let found = match &named {
+        None => occurrences(s, from, to),
+        Some(ids) => {
+            let here = remote::offset_of(s);
+            let mut out: Vec<mailcraft_model::Occurrence> =
+                s.mailbox.events.values().filter(|e| ids.contains(&e.calendar)).flat_map(|e| e.occurrences_in(from, to, &here)).collect();
+            out.sort_by_key(|o| (o.start, o.end, o.event));
+            out
+        }
+    };
+    let items: Vec<Value> = found
         .into_iter()
         .filter_map(|o| {
             let e = s.mailbox.event(o.event)?;
-            Some(json!({"id": e.id, "title": e.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": e.all_day, "location": e.location, "repeats": e.recurrence.is_some(), "showAs": e.show_as, "categories": e.categories}))
+            let response = e.attendees.iter().find(|a| mine.contains(&a.address.email.to_lowercase())).map(|a| a.response);
+            Some(json!({"id": e.id, "title": e.title, "start": o.start.iso(), "end": o.end.iso(), "allDay": e.all_day, "location": e.location, "repeats": e.recurrence.is_some(), "showAs": e.show_as, "categories": e.categories,
+                "calendar": e.calendar, "uid": e.uid, "private": e.private, "cancelled": e.cancelled, "response": response}))
         })
         .collect();
     Ok(json!({"from": from.iso(), "to": to.iso(), "events": items}))
@@ -1160,7 +1192,7 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn from_message(s: &mut Session, v: &Value) -> CmdResult {
-    let mid = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let mid = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     if s.mailbox.message(mid).is_none() {
         return Err(failed!("no message with id {id}", id = mid));
     }

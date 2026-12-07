@@ -169,8 +169,9 @@ impl MailApp {
         self.session.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
     }
 
-    /// The server of `account` turned its password down: the next Send/Receive asks for it again,
-    /// and no round by itself goes back until then. What the system remembered is no good either.
+    /// The server turned the password of `account` down: the next Send/Receive asks for it again,
+    /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
+    /// then. What the system remembered is no good either.
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
         let account = self.ews_credential_account(account);
         self.passwords.remove(&account);
@@ -194,6 +195,10 @@ impl MailApp {
     /// A Send/Receive of the Exchange server account `account`; `p` may carry the password the owner
     /// has just typed, and `inboxPass` asks for the Inbox alone. Asks for the password the first time.
     pub(crate) fn start_ews_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
+        // What was done to it is going up beside another run: never two runs for one account at once.
+        if self.ews_extra_for(account) {
+            return Err(tl!("Send/Receive is already running").to_string());
+        }
         // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
         let holder = self.ews_credential_account(account);
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
@@ -229,6 +234,9 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        // A read of the calendar alone may have been asked for before what this run sends: it is
+        // called off, and the run reads the calendar itself (#1274).
+        self.ews_calendar_stop();
         let sent = Some(secret.clone());
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let pieces = self.hand_ews(account, EwsJob { request, secret, cancel: self.services.sync_cancel.clone() })?;
@@ -241,6 +249,25 @@ impl MailApp {
         self.session.sync_progress.phase(account, if inbox_pass { SyncPhase::Inbox } else { SyncPhase::Folders });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "ews": true}))
+    }
+
+    /// What the engine said of a piece of a run of `account` that it took in: at the end of a run
+    /// that read, the folders it could not read (File › Info names them until the next run), and the
+    /// problems it had, each said once. (Also for a run beside the first, [`crate::ews_push_lane`].)
+    pub(crate) fn note_ews_answer(&mut self, account: Id, said: &Value, run_ended: bool) {
+        let lines = |key: &str| -> Vec<String> {
+            said[key].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
+        };
+        if run_ended {
+            self.tell_cloud_archive(account);
+            let folders = lines("unreadableFolders");
+            if folders.is_empty() {
+                self.ews_unreadable.remove(&account);
+            } else {
+                self.ews_unreadable.insert(account, folders);
+            }
+        }
+        self.note_sync_problems(account, &lines("errors"), false);
     }
 
     /// Take in what the Exchange run under way has brought so far, a few pieces a frame (each one
@@ -299,28 +326,18 @@ impl MailApp {
                 // and the archive signs in with the owner's trust, #1834 review.)
                 self.ews_certificate.insert(self.ews_credential_account(account), piece.untrusted.clone());
             }
+            // The stretch of the calendar it read counts as read (#1274), once it was taken in.
+            let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
             match apply_ews_mail(&mut self.session, piece) {
                 Ok(said) => {
+                    self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
-                    // The folders the run could not read: File › Info names them until the next run.
-                    if last {
-                        self.tell_cloud_archive(account);
-                        let folders: Vec<String> = said["unreadableFolders"]
-                            .as_array()
-                            .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
-                            .unwrap_or_default();
-                        if folders.is_empty() {
-                            self.ews_unreadable.remove(&account);
-                        } else {
-                            self.ews_unreadable.insert(account, folders);
-                        }
-                    }
-                    let errors = said["errors"].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
+                    self.note_ews_answer(account, &said, last);
                     // (A read is judged as the engine judges it: a change the server refused is
-                    // said, but doesn't make the read a failed one, #1834 review.)
+                    // said, but doesn't make the read a failed one, #1834 review. These are the
+                    // first run's own: a run beside it keeps its own, `crate::ews_push_lane`.)
                     self.ews_run_trouble |= said["readFailed"].as_bool().unwrap_or(true);
-                    self.ews_run_said |= errors.as_ref().is_some_and(|e| !e.is_empty());
-                    self.note_sync_problems(account, &errors.unwrap_or_default(), false);
+                    self.ews_run_said |= said["errors"].as_array().is_some_and(|errors| !errors.is_empty());
                 }
                 Err(e) => {
                     self.ews_run_trouble = true;
