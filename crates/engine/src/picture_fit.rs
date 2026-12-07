@@ -55,7 +55,11 @@ pub fn fit_signature(bytes: Vec<u8>) -> (Vec<u8>, Option<&'static str>) {
 }
 
 fn fit_to(bytes: Vec<u8>, caps: &Caps) -> (Vec<u8>, Option<&'static str>) {
-    match shrink(&bytes, caps) {
+    // A decoder is somebody else's code reading bytes that may be hostile (a picture written into
+    // HTML copied from mail): should it panic, the picture is left as it is, as the reading pane
+    // takes it for a damaged one.
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| shrink(&bytes, caps))).ok().flatten();
+    match done {
         Some(done) => (done.0, Some(done.1)),
         None => (bytes, None),
     }
@@ -66,17 +70,20 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
     if bytes.len() > MAX_SOURCE_BYTES {
         return None;
     }
-    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     let format = reader.format()?;
     if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP) {
         return None;
     }
-    let mut decoder = reader.into_decoder().ok()?;
+    // The limits go on the reader, before a decoder is made, as the reading pane sets them: making
+    // one reads what comes before the pixels. (Not all of that is held to them: a PNG's colour
+    // profile is unpacked whatever they say, as it is for the pane.)
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(caps.alloc);
-    decoder.set_limits(limits).ok()?;
+    reader.limits(limits);
+    let decoder = reader.into_decoder().ok()?;
     let (w, h) = decoder.dimensions();
     // A picture of no size, or whose pixels would take more than the budget, is never decoded: it
     // is left as it is, for the caps to refuse. The decoder says how many bytes its pixels take (a
