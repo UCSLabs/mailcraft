@@ -36,17 +36,22 @@ struct Caps {
     scale_wide: bool,
     /// A WebP one is saved again as PNG or JPEG, however few its bytes.
     no_webp: bool,
+    /// Most memory decoding it may take.
+    alloc: u64,
 }
 
 /// `bytes` as they go in the message, and the extension that names them (`None`: unchanged).
 pub fn fit(bytes: Vec<u8>) -> (Vec<u8>, Option<&'static str>) {
-    fit_to(bytes, &Caps { bytes: MAX_PICTURE_BYTES, width: u32::from(MAX_SHOWN_WIDTH), scale_wide: true, no_webp: false })
+    fit_to(bytes, &Caps { bytes: MAX_PICTURE_BYTES, width: u32::from(MAX_SHOWN_WIDTH), scale_wide: true, no_webp: false, alloc: MAX_ALLOC })
 }
 
 /// `bytes` as they go in a signature, and the extension that names them (`None`: unchanged): one
 /// over its cap on a picture's bytes saved again smaller, no wider than a signature shows it.
 pub fn fit_signature(bytes: Vec<u8>) -> (Vec<u8>, Option<&'static str>) {
-    fit_to(bytes, &Caps { bytes: signature::MAX_PICTURE_BYTES, width: u32::from(signature::MAX_WIDTH), scale_wide: false, no_webp: true })
+    fit_to(
+        bytes,
+        &Caps { bytes: signature::MAX_PICTURE_BYTES, width: u32::from(signature::MAX_WIDTH), scale_wide: false, no_webp: true, alloc: MAX_ALLOC },
+    )
 }
 
 fn fit_to(bytes: Vec<u8>, caps: &Caps) -> (Vec<u8>, Option<&'static str>) {
@@ -70,13 +75,15 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(MAX_ALLOC);
+    limits.max_alloc = Some(caps.alloc);
     decoder.set_limits(limits).ok()?;
     let (w, h) = decoder.dimensions();
-    // A picture whose canvas would take more than the budget is never decoded, nor looked through
-    // for frames (a GIF's frames are drawn on a canvas of its whole size, which the decoder that
-    // counts them would make without limits): it is left as it is, for the caps to refuse.
-    if u64::from(w).saturating_mul(u64::from(h)).saturating_mul(4) > MAX_ALLOC {
+    // A picture of no size, or whose pixels would take more than the budget, is never decoded: it
+    // is left as it is, for the caps to refuse. The decoder says how many bytes its pixels take (a
+    // 16-bit PNG twice an 8-bit one's), which not every decoder holds to its limits; a GIF's frames
+    // are drawn on a canvas of its whole size.
+    let canvas = u64::from(w).saturating_mul(u64::from(h)).saturating_mul(4);
+    if w == 0 || h == 0 || decoder.total_bytes() > caps.alloc || canvas > caps.alloc {
         return None;
     }
     let wide = caps.scale_wide && w > caps.width;
@@ -88,6 +95,11 @@ fn shrink(bytes: &[u8], caps: &Caps) -> Option<(Vec<u8>, &'static str)> {
         return None;
     }
     let img = image::DynamicImage::from_decoder(decoder).ok()?;
+    // (As decoded, which is what is saved again.)
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return None;
+    }
     let opaque = !img.color().has_alpha();
     let mut width = w.min(caps.width);
     // (A picture saved again only for its kind, a small WebP, is tried at its own width.)

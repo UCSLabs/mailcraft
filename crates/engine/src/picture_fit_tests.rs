@@ -66,3 +66,30 @@ fn a_picture_whose_canvas_is_over_the_budget_is_left_as_it_is_without_being_deco
     let (made, ext) = fit_signature(small.clone());
     assert!(ext.is_some() && made.len() <= signature::MAX_PICTURE_BYTES, "{ext:?} {}", made.len());
 }
+
+#[test]
+fn a_gif_of_no_height_is_left_as_it_is() {
+    // The canvas's height, bytes 8 and 9, nothing: saving it again would fail on its pixels.
+    let mut flat = gif(600, 1, 1, 300 * 1024);
+    flat[8] = 0;
+    flat[9] = 0;
+    assert_eq!(fit_signature(flat.clone()), (flat.clone(), None));
+    assert_eq!(fit(flat.clone()), (flat, None));
+}
+
+#[test]
+fn a_picture_whose_pixels_take_more_than_the_budget_is_never_decoded_whatever_its_depth() {
+    use image::ImageEncoder as _;
+    // A 16-bit PNG takes twice the memory of an 8-bit one of the same size: 400 x 400 x 8 bytes,
+    // over a budget its canvas at 4 bytes a pixel is under.
+    let (w, h) = (400u32, 400u32);
+    let pixels: Vec<u8> = (0..w * h * 8).map(|n| (n % 251) as u8).collect();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png).write_image(&pixels, w, h, image::ExtendedColorType::Rgba16).unwrap();
+    let caps = Caps { bytes: 1024, width: 600, scale_wide: false, no_webp: false, alloc: 1_000_000 };
+    assert!(u64::from(w * h * 4) < caps.alloc && u64::from(w * h * 8) > caps.alloc);
+    assert_eq!(fit_to(png.clone(), &caps), (png.clone(), None));
+    // With the budget for it, it is made to fit.
+    let roomy = Caps { alloc: 4_000_000, ..caps };
+    assert!(fit_to(png, &roomy).1.is_some());
+}
