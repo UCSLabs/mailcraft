@@ -67,10 +67,21 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
         // One kept as Encrypted bytes (a draft kept Encrypted, or a message sent Encrypted, moved
         // into the Outbox) holds a note where its text was: never sent, as what it says can't be
         // read here until decrypting is built (#30 part 7, review of #1116). Send Again refuses it.
-        // (Left out before the limit, so that such messages never keep the rest from going.)
+        // (Left out before the limit, so that such messages never keep the rest from going. The
+        // chain is lazy: what is read from the store stops once the limit is reached.)
         .filter(|m| !super::encrypting::kept_encrypted(m))
         .take(MAX_SENDS)
-        .map(|m| super::signing::decided(mb, m.as_ref().clone(), s.now()))
+        .filter_map(|m| {
+            let decided = super::signing::decided(mb, m.as_ref().clone(), now);
+            // One its account's setting Encrypts that wasn't recorded as to be Encrypted (it fell
+            // due after the run's start, `hold_kept_encrypted`) waits for the next run, which
+            // records it first: Sent Items never keeps it in the clear (#2425).
+            if m.encrypt.is_none() && decided.encrypt_with.is_some() {
+                log::info!("message {} goes with the next run, once it is recorded as to be Encrypted", m.id);
+                return None;
+            }
+            Some(decided)
+        })
         .map(|m| match m.server_draft.as_ref().and(super::graph_drafts::draft_up_whole(&m)) {
             // A Digitally signed message goes as its own bytes (#30 R19): sending the draft the
             // server has would have Microsoft build the message again, and the signature break.
@@ -129,7 +140,11 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
     let mut changed = false;
     let now = s.now();
     for id in open {
-        if s.loaded_message(id).is_ok_and(|m| super::encrypting::kept_encrypted(&m))
+        // (Only one with bytes of its own, or kept so, can be kept Encrypted: no other is read
+        // from the store, #2425.)
+        let may_be_kept = s.mailbox.message(id).is_some_and(|m| m.sealed_draft || m.original.is_some());
+        if may_be_kept
+            && s.loaded_message(id).is_ok_and(|m| super::encrypting::kept_encrypted(&m))
             && let Ok(m) = s.mailbox.message_mut(id)
         {
             m.held = KEPT_ENCRYPTED_HELD.to_string();
@@ -286,7 +301,8 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
             } else if *lost {
                 format!("It may have been sent: the answer from {server} was lost. Look in Sent Items before you send it again.")
             } else {
-                format!("It wasn't sent: {why}. Change it, or send it again.")
+                let had = mb.message(done.message).is_some_and(|m| !m.blind_sent.is_empty()) || !done.blind_sent.is_empty();
+                refused_held(why, had)
             };
             said.push(if *lost && jmap {
                 mailcraft_i18n::fmt(
@@ -513,10 +529,22 @@ pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> 
         changed = true;
         if m.held.is_empty() {
             let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
-            m.held = format!("It wasn't sent: {why}. Change it, or send it again.");
+            m.held = refused_held(&why, !m.blind_sent.is_empty());
         }
     }
     changed
+}
+
+/// What a message refused for `why` is held with; `had`: some of its Bcc recipients had a message
+/// of their own before it was refused (#30 part 7), which "it wasn't sent" alone would deny (#2425).
+fn refused_held(why: &str, had: bool) -> String {
+    if had {
+        format!(
+            "It wasn't sent: {why}. Some of its Bcc recipients had their own copy already, and aren't sent it again. Change it, or send it again."
+        )
+    } else {
+        format!("It wasn't sent: {why}. Change it, or send it again.")
+    }
 }
 
 /// Why a shared mailbox's mail wasn't let go at the first send (#70), in plain words.

@@ -473,3 +473,39 @@ fn a_listed_message_that_doesnt_say_draft_or_not_leaves_the_look_unfinished() {
     let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
     assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
 }
+
+/// #2425: a copy's age is judged by the server's clock when this computer's is ahead of it: a copy
+/// another computer made five minutes ago by the server is not taken for one left behind.
+#[test]
+fn a_fast_clock_here_never_takes_a_fresh_copy_for_one_left_behind() {
+    // 2020-01-01 00:00:00 UTC: this computer's clock is years ahead.
+    const MADE: i64 = 1_577_836_800;
+    let server = StandIn::start().unwrap();
+    let fresh = bcc_draft(&server, "<rota.1-b2@example.org>", true);
+    server.state().mailbox.update(&fresh, |m| m.received = MADE);
+    server.state().date = Some("Wed, 01 Jan 2020 00:05:00 GMT".into());
+    sweep(&server, Vec::new());
+    assert!(server.state().mailbox.messages.contains_key(&fresh));
+    // A quarter of an hour later by the server's clock, it is one left behind.
+    server.state().date = Some("Wed, 01 Jan 2020 00:20:00 GMT".into());
+    sweep(&server, Vec::new());
+    assert!(!server.state().mailbox.messages.contains_key(&fresh));
+}
+
+/// #2425: a message whose Bcc recipients all had theirs in an earlier run that lost its answer has
+/// nothing left to send, and the draft it was saved as is still taken away.
+#[test]
+fn nothing_left_to_send_still_takes_the_saved_draft_away() {
+    let server = StandIn::start().unwrap();
+    let drafts = server.state().well_known("drafts");
+    let draft = server.state().mailbox.add(&drafts, "Rota", NOW);
+    server.state().mailbox.update(&draft, |d| d.draft = true);
+    let message = encrypted(&[], &["erin@example.org"], &["erin@example.org"]);
+    let all = run(
+        &server,
+        GraphMailRequest { sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: draft.clone() }], ..Default::default() },
+    );
+    assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.draft_left.is_empty()), "{:?} {:?}", all.sent, all.errors);
+    assert!(server.state().sent.is_empty(), "nothing sent again");
+    assert!(!server.state().mailbox.messages.contains_key(&draft), "the saved draft is gone");
+}

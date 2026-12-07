@@ -69,10 +69,12 @@ impl ContactsRoom {
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
     }
 
-    /// Take one contact's room: false when the run has read enough.
+    /// Take one contact's room: false when the run has read enough, and then the room is spent
+    /// whole, so that nothing more is read in this run.
     fn spend(&mut self, contact: &RemoteContact) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 || bytes > self.bytes {
+            self.contacts = 0;
             return false;
         }
         self.contacts = self.contacts.saturating_sub(1);
@@ -80,9 +82,10 @@ impl ContactsRoom {
         true
     }
 
-    /// Whether no contact at all fits any more.
+    /// Whether no contact at all fits any more: none may be taken, or no room is left for the
+    /// smallest one.
     fn spent(&self) -> bool {
-        self.contacts == 0
+        self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
     }
 }
 /// The bytes a contact holds: every string kept of it, each with what a string itself takes.

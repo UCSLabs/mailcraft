@@ -27712,6 +27712,12 @@ msgid "the result is for another account"
 msgstr "wynik dotyczy innego konta"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "wynik nie wskazuje żadnego serwera Zimbra"
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"

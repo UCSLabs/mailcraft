@@ -65,6 +65,27 @@ fn a_folder_listing_keeps_its_class_and_rights() {
     assert_eq!(page.folders[0].rights, mailcraft_model::Rights::Read);
 }
 
+/// Rights the server says, that grant nothing at all, are not taken for the right to change the
+/// folder: it is shown, never changed (#2416). Rights it doesn't say are the owner's own.
+#[test]
+fn rights_that_grant_nothing_are_no_right_to_change() {
+    let rights = |said: &str| {
+        let reply = answer(
+            "FindFolder",
+            &format!(
+                "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Folders><t:CalendarFolder><t:FolderId Id=\"cal-2\"/><t:DisplayName>Team</t:DisplayName>\
+                 <t:FolderClass>IPF.Appointment</t:FolderClass>{said}</t:CalendarFolder></t:Folders></m:RootFolder>"
+            ),
+        );
+        crate::folder::FindFolder::new(crate::folder::DistinguishedFolder::MessageRoot, true, 0, 100).answer(&reply).unwrap().folders[0].rights
+    };
+    let none = "<t:EffectiveRights><t:Read>false</t:Read><t:Modify>false</t:Modify><t:CreateContents>false</t:CreateContents><t:Delete>false</t:Delete></t:EffectiveRights>";
+    assert_eq!(rights(none), mailcraft_model::Rights::Read);
+    assert_eq!(rights("<t:EffectiveRights/>"), mailcraft_model::Rights::Read);
+    assert_eq!(rights("<t:EffectiveRights><t:Modify>true</t:Modify></t:EffectiveRights>"), mailcraft_model::Rights::Edit);
+    assert_eq!(rights(""), mailcraft_model::Rights::Edit);
+}
+
 #[test]
 fn an_empty_answer_has_no_items() {
     let page = find_items("");

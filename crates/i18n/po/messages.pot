@@ -22936,6 +22936,11 @@ msgid "the result is for another account"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+msgid "the result names no Zimbra server"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 msgid "the result would make this account keep more sync state than is taken in"
 msgstr ""

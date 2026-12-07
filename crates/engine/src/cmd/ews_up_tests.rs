@@ -441,6 +441,7 @@ fn a_send_answer_that_cant_be_taken_in_keeps_its_bcc_receipts() {
 fn a_kept_encrypted_drafts_clear_copy_is_looked_for_on_an_exchange_server() {
     let (mut s, account, _, _) = setup();
     let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    s.mailbox.draft_tag = "ab".into();
     let sd = mailcraft_model::sync::ServerDraft { marker: "mailcraft-draft-ab-7-9".into(), ..Default::default() };
     let m = mailcraft_model::Message {
         folder: drafts,

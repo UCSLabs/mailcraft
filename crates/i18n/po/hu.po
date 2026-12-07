@@ -27612,6 +27612,12 @@ msgid "the result is for another account"
 msgstr "az eredmény egy másik fiókhoz tartozik"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "az eredmény nem nevez meg Zimbra-kiszolgálót"
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"

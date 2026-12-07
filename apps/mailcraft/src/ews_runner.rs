@@ -430,6 +430,7 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
         piece.whole = false;
         if !piece.errors.iter().any(|line| line == auth.words()) {
             piece.errors.insert(0, auth.words().to_owned());
+            piece.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
         }
         return piece;
     }
@@ -440,6 +441,7 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
         piece.untrusted = problem.info().fingerprint.clone();
     } else {
         piece.errors.insert(0, format!("{problem}"));
+        piece.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     }
     piece
 }
@@ -468,6 +470,9 @@ pub(crate) fn settled_directory(
         result.auth_refused = false;
         if !result.errors.iter().any(|line| line == auth.words()) {
             result.errors.insert(0, auth.words().to_owned());
+            // (The run's own lines are cut to what is taken in already: one more would have the
+            // whole result refused, #2416.)
+            result.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
         }
         return result;
     }
@@ -477,6 +482,7 @@ pub(crate) fn settled_directory(
         result.untrusted = problem.info().fingerprint.clone();
     } else {
         result.errors.insert(0, format!("{problem}"));
+        result.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     }
     result
 }

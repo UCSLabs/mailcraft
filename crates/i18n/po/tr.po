@@ -27653,6 +27653,12 @@ msgid "the result is for another account"
 msgstr "sonuç başka bir hesaba ait"
 
 #. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "sonuç hiçbir Zimbra sunucusu belirtmiyor"
+
+#. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the result would make this account keep more sync state than is taken in"

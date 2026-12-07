@@ -489,8 +489,9 @@ fn a_message_that_arrives_in_the_outbox_otherwise_is_still_encrypted_or_held_bac
         };
         s.mailbox.add_message(m).unwrap()
     };
-    // Account default, all keys: encrypted.
+    // Account default, all keys: encrypted (recorded so at the run's start, #2425).
     let one = queued(&mut s, "maya@lumen.example", None);
+    crate::cmd::graph_send::hold_kept_encrypted(&mut s, a);
     assert!(outbox_message(&s, a, one).encrypt_with.is_some());
     // Account default, a key missing: as it is.
     let two = queued(&mut s, "kit@lumen.example", None);
@@ -1110,7 +1111,8 @@ fn every_marker_gets_its_turn() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    let markers: Vec<String> = (0..11).map(|n| crate::cmd::graph_drafts::marker("ab12cd34", n, 9)).collect();
+    s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
+    let markers: Vec<String> = (0..11).map(|n| crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", n, 9)).collect();
     for marker in &markers {
         let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
         let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
@@ -1367,7 +1369,8 @@ fn a_clear_copy_whose_answer_was_lost_is_looked_for_by_its_marker_and_said() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    let marker = crate::cmd::graph_drafts::marker("ab12cd34", 7, 9);
+    s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
+    let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
     let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd.clone()), ..Default::default() };
     let id = s.mailbox.add_message(m).unwrap();
@@ -1458,7 +1461,8 @@ fn a_clear_copy_the_server_keeps_is_said() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    let marker = crate::cmd::graph_drafts::marker("ab12cd34", 7, 9);
+    s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
+    let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
     let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
     let id = s.mailbox.add_message(m).unwrap();
@@ -1486,7 +1490,8 @@ fn a_late_save_is_looked_for_until_it_can_no_longer_arrive() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    let marker = crate::cmd::graph_drafts::marker("ab12cd34", 7, 9);
+    s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
+    let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
     let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
     let id = s.mailbox.add_message(m).unwrap();
@@ -1810,6 +1815,8 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             ..Default::default()
         };
         let id = s.mailbox.add_message(m).unwrap();
+        // (The run's start records what its account's setting Encrypts, #2425.)
+        crate::cmd::graph_send::hold_kept_encrypted(&mut s, a);
         let sends = crate::cmd::graph_send::sends(&s, a);
         let up = sends.iter().find(|u| u.message == id).unwrap();
         // What the run sends: the server's draft (clear), or its own Encrypted bytes.
@@ -1843,7 +1850,8 @@ fn a_draft_whose_marker_is_looked_for_is_never_sent_as_its_server_copy() {
     s.clock.now = Some(NOW);
     let a = microsoft_draft(&mut s, "Plan");
     let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
-    let marker = crate::cmd::graph_drafts::marker("ab12cd34", 7, 9);
+    s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
+    let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     {
         let m = s.mailbox.message_mut(id).unwrap();
         m.server = Some(mailcraft_model::sync::ServerMessage { id: "AAMkAD-draft".into(), folder: "drafts".into(), ..Default::default() });
@@ -1880,4 +1888,83 @@ fn a_message_to_be_signed_with_no_key_is_planned_as_the_window_planned_it() {
     );
     assert!(queued.sign_with.is_some_and(|k| k.checked().is_none()), "still to be signed, and held for it");
     assert!(queued.encrypt_with.is_none(), "not Encrypted in a form the window didn't say");
+}
+
+/// #2425: a message that falls due between the run's start (which records what its account's
+/// setting Encrypts) and the request it goes with is never sent Encrypted unrecorded: it waits for
+/// the next run, which records it first, on every path.
+#[test]
+fn a_message_due_after_the_runs_start_waits_until_it_is_recorded_as_encrypted() {
+    for kind in ["microsoft", "imap"] {
+        let mut s = Session::empty();
+        s.clock.now = Some(NOW);
+        let mut add = json!({"email": "ada@mail.example", "kind": kind});
+        if kind == "imap" {
+            add = json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}});
+        }
+        let a = s.run("account.add", &add).unwrap()["id"].as_u64().unwrap();
+        s.run("account.setEncryption", &json!({"account": a, "whenPossible": true})).unwrap();
+        import(&mut s, SMIME_MAYA);
+        import(&mut s, SMIME_OWNER);
+        let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("", "maya@lumen.example")];
+        let m = Message { folder: outbox, account: a, to, subject: "Rota".into(), date: NOW, send_at: Some(NOW + 1), ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        crate::cmd::graph_send::hold_kept_encrypted(&mut s, a);
+        assert_eq!(s.mailbox.message(id).unwrap().encrypt, None, "{kind}: not due at the run's start");
+        s.clock.now = Some(NOW + 1);
+        let goes = if kind == "imap" {
+            sync_request(&s, a).unwrap().outbox.iter().any(|m| m.id == id)
+        } else {
+            crate::cmd::graph_send::sends(&s, a).iter().any(|up| up.message == id)
+        };
+        assert!(!goes, "{kind}: not sent Encrypted without the record");
+        crate::cmd::graph_send::hold_kept_encrypted(&mut s, a);
+        assert_eq!(s.mailbox.message(id).unwrap().encrypt, Some(true), "{kind}");
+        if kind == "imap" {
+            assert!(sync_request(&s, a).unwrap().outbox.iter().any(|m| m.id == id && m.encrypt_with.is_some()), "{kind}");
+        } else {
+            assert!(crate::cmd::graph_send::sends(&s, a).iter().any(|up| up.message == id), "{kind}");
+        }
+    }
+}
+
+/// #2425: a message the outgoing server refused after some of its Bcc recipients had theirs says
+/// so where it is held, never only "it wasn't sent".
+#[test]
+fn a_refused_message_whose_bcc_recipients_had_theirs_says_so() {
+    let (mut s, a) = imap();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    let bcc = vec![mailcraft_model::Address::new("", "erin@lumen.example")];
+    let to = vec![mailcraft_model::Address::new("", "maya@lumen.example")];
+    let id = s.mailbox.add_message(Message { folder: outbox, account: a, to, bcc, subject: "Rota".into(), date: NOW, ..Default::default() }).unwrap();
+    let email = s.mailbox.account(a).unwrap().email.clone();
+    let result = SyncResult {
+        account: a,
+        email,
+        refused: vec![(id, "550 mailbox unavailable".into())],
+        blind_sent: vec![(id, vec!["erin@lumen.example".into()])],
+        ..Default::default()
+    };
+    s.run("sync.apply", &json!({"result": result})).unwrap();
+    let held = &s.mailbox.message(id).unwrap().held;
+    assert!(held.contains("Bcc recipients had their own copy"), "{held}");
+}
+
+/// #2425: only markers of this mailbox's own tag are looked for: one from before the tag existed
+/// may be another install's, whose draft the look would take away.
+#[test]
+fn a_marker_without_this_mailboxs_tag_is_not_looked_for() {
+    let mut s = Session::empty();
+    s.clock.now = Some(NOW);
+    let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let tag = s.mailbox.draft_tag();
+    let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+    for marker in ["mailcraft-draft-7-2".to_string(), crate::cmd::graph_drafts::marker(&tag, 8, 2)] {
+        let sd = mailcraft_model::sync::ServerDraft { marker, ..Default::default() };
+        let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
+        s.mailbox.add_message(m).unwrap();
+    }
+    let looked = crate::cmd::graph_drafts::clear_copies(&s.mailbox, a, NOW);
+    assert_eq!(looked, [crate::cmd::graph_drafts::marker(&tag, 8, 2)]);
 }
