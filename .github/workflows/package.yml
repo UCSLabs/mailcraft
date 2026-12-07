@@ -291,23 +291,32 @@ jobs:
           if (-not $cli) { throw 'no mailcraft-cli.exe in the portable zip' }
           & $cli --version
           if ($LASTEXITCODE -ne 0) { throw "mailcraft-cli --version failed ($LASTEXITCODE)" }
-      - name: Install, check and uninstall the MSI
+      - name: Install, check and uninstall the MSI in both scopes
         if: matrix.arch == 'x64'
         shell: pwsh
         run: |
           $msi = (Get-Item dist/release/*.msi).FullName
-          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "$env:RUNNER_TEMP\install.log") -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "install failed ($($p.ExitCode))" }
-          $dir = Join-Path $env:ProgramFiles 'MailCraft'
-          foreach ($f in 'mailcraft.exe', 'mailcraft-cli.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" } }
-          & (Join-Path $dir 'mailcraft-cli.exe') --version
-          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'MailCraft' }
-          if (-not $entry) { throw 'no installed-programs entry named MailCraft' }
-          $entry | Format-List DisplayName, DisplayVersion, Publisher, PSChildName
-          if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications').MailCraft) { throw 'MailCraft is not offered as a mail program' }
-          $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry.PSChildName, '/qn', '/norestart') -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
-          if (Test-Path (Join-Path $dir 'mailcraft.exe')) { throw 'uninstall left mailcraft.exe behind' }
+          foreach ($scope in @('user', 'machine')) {
+            $user = $scope -eq 'user'
+            $context = if ($user) { @('CRAFT_SCOPE=user', 'ALLUSERS=2', 'MSIINSTALLPERUSER=1') } else { @('CRAFT_SCOPE=machine', 'ALLUSERS=1', 'MSIINSTALLPERUSER=""') }
+            $hive = if ($user) { 'HKCU:' } else { 'HKLM:' }
+            $otherHive = if ($user) { 'HKLM:' } else { 'HKCU:' }
+            $dir = if ($user) { Join-Path $env:LOCALAPPDATA 'Programs\ArtCraft\MailCraft' } else { Join-Path $env:ProgramFiles 'ArtCraft\MailCraft' }
+            $log = Join-Path $env:RUNNER_TEMP "install-$scope.log"
+            $p = Start-Process msiexec.exe -ArgumentList (@('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$log`"") + $context) -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "$scope install failed ($($p.ExitCode))" }
+            foreach ($f in 'mailcraft.exe', 'mailcraft-cli.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" } }
+            & (Join-Path $dir 'mailcraft-cli.exe') --version
+            if ($LASTEXITCODE -ne 0) { throw 'Installed CLI failed.' }
+            $entry = @(Get-ItemProperty "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'MailCraft' })
+            if ($entry.Count -ne 1) { throw "Expected one MailCraft installed-programs entry in $hive" }
+            $entry | Format-List DisplayName, DisplayVersion, Publisher, PSChildName
+            if (-not (Get-ItemProperty "$hive\SOFTWARE\RegisteredApplications" -ErrorAction SilentlyContinue).MailCraft) { throw 'MailCraft is not offered as a mail program in the selected scope' }
+            if ((Get-ItemProperty "$otherHive\SOFTWARE\RegisteredApplications" -ErrorAction SilentlyContinue).MailCraft) { throw 'MailCraft registered in the opposite scope' }
+            $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry[0].PSChildName, '/qn', '/norestart') -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "$scope uninstall failed ($($p.ExitCode))" }
+            if (Test-Path (Join-Path $dir 'mailcraft.exe')) { throw 'uninstall left mailcraft.exe behind' }
+          }
 
   # Compiles the two macOS programs for both architectures. No signing secret, no environment.
   macos-build:

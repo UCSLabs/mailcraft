@@ -31,3 +31,5 @@ jobs:
     with:
       app-name: mailcraft
       app-dir: MailCraft
+      install-relative-path: Programs/ArtCraft/MailCraft
+      install-scope: perUser
