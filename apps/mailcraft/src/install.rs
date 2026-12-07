@@ -101,7 +101,7 @@ pub fn found() -> Install {
     let Ok(exe) = std::env::current_exe() else { return Install::NoticeOnly };
     #[cfg(target_os = "windows")]
     {
-        windows(&exe, registered_path().as_deref())
+        if msi_scope(&exe).is_some() { Install::Msi } else { Install::NoticeOnly }
     }
     #[cfg(target_os = "macos")]
     {
@@ -119,27 +119,45 @@ pub fn found() -> Install {
     }
 }
 
-/// Where the `.msi` says it put `mailcraft.exe` (its App Paths entry); the portable `.zip`
-/// registers nothing.
-#[cfg(target_os = "windows")]
-fn registered_path() -> Option<std::path::PathBuf> {
-    use winreg::RegKey;
-    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
-    let key = RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey_with_flags(r"Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe", KEY_READ)
-        .ok()?;
-    let path: String = key.get_value("").ok()?;
-    let path = path.trim().trim_matches('"');
-    (!path.is_empty()).then(|| std::path::PathBuf::from(path))
+/// The registration context of an MSI-installed copy; updates must keep that same context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MsiScope {
+    User,
+    Machine,
 }
 
-/// An `.msi` copy is the one the installer registered: the program is the file it names.
+/// Find the registered copy by its actual executable path, not the name or the presence of
+/// another installation. Ambiguous registration is not safe for self-updating.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn windows(exe: &Path, registered: Option<&Path>) -> Install {
-    let same = |a: &Path, b: &Path| a.as_os_str().to_string_lossy().eq_ignore_ascii_case(&b.as_os_str().to_string_lossy());
-    match registered {
-        Some(registered) if same(exe, registered) => Install::Msi,
-        _ => Install::NoticeOnly,
+pub fn windows_scope(exe: &Path, user: Option<&Path>, machine: Option<&Path>) -> Option<MsiScope> {
+    let same = |registered: Option<&Path>| {
+        registered.is_some_and(|p| exe.as_os_str().to_string_lossy().eq_ignore_ascii_case(&p.as_os_str().to_string_lossy()))
+    };
+    match (same(user), same(machine)) {
+        (true, false) => Some(MsiScope::User),
+        (false, true) => Some(MsiScope::Machine),
+        _ => None,
+    }
+}
+
+/// The App Paths entry for each scope. A portable zip registers neither.
+pub fn msi_scope(exe: &Path) -> Option<MsiScope> {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::RegKey;
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
+        let registered = |root: RegKey| {
+            let key = root.open_subkey_with_flags(r"Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe", KEY_READ).ok()?;
+            let path: String = key.get_value("").ok()?;
+            let path = path.trim().trim_matches('"');
+            (!path.is_empty()).then(|| std::path::PathBuf::from(path))
+        };
+        windows_scope(exe, registered(RegKey::predef(HKEY_CURRENT_USER)).as_deref(), registered(RegKey::predef(HKEY_LOCAL_MACHINE)).as_deref())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = exe;
+        None
     }
 }
 

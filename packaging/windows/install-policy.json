@@ -1,0 +1,209 @@
+{
+  "id": "mailcraft",
+  "name": "MailCraft",
+  "upgradeCode": "647FB3CC-7876-4DC8-84D9-CE2DD295D1C7",
+  "sources": [
+    "mailcraft.wxs"
+  ],
+  "icon": "assets/app-icon/mailcraft.ico",
+  "localization": [],
+  "extensions": [
+    "UI",
+    "Util"
+  ],
+  "payloads": [
+    "mailcraft.exe",
+    "mailcraft-cli.exe",
+    "NOTICE",
+    "LICENSE-en_US-dictionary.txt"
+  ],
+  "registry": [
+    [
+      "-1",
+      "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\mailcraft.exe",
+      "",
+      "[#MailcraftExe]"
+    ],
+    [
+      "-1",
+      "Software\\MailCraft",
+      "InstallDir",
+      "[INSTALLFOLDER]"
+    ],
+    [
+      "-1",
+      "Software\\RegisteredApplications",
+      "MailCraft",
+      "Software\\MailCraft\\Capabilities"
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities",
+      "ApplicationName",
+      "MailCraft"
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities",
+      "ApplicationDescription",
+      "Mail, calendar, contacts and tasks; opens messages, calendar files and contact cards."
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities",
+      "ApplicationIcon",
+      "\"[#MailcraftExe]\",0"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe",
+      "FriendlyAppName",
+      "MailCraft"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Message\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.eml\\OpenWithProgids",
+      "MailCraft.Message",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\SupportedTypes",
+      ".eml",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities\\FileAssociations",
+      ".eml",
+      "MailCraft.Message"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Calendar\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.ics\\OpenWithProgids",
+      "MailCraft.Calendar",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\SupportedTypes",
+      ".ics",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities\\FileAssociations",
+      ".ics",
+      "MailCraft.Calendar"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Contact\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.vcf\\OpenWithProgids",
+      "MailCraft.Contact",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\SupportedTypes",
+      ".vcf",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities\\FileAssociations",
+      ".vcf",
+      "MailCraft.Contact"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.MailFolder\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.mbox\\OpenWithProgids",
+      "MailCraft.MailFolder",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\SupportedTypes",
+      ".mbox",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Mailbox\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.mailcraft\\OpenWithProgids",
+      "MailCraft.Mailbox",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\mailcraft.exe\\SupportedTypes",
+      ".mailcraft",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities\\FileAssociations",
+      ".mailcraft",
+      "MailCraft.Mailbox"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.mailcraft",
+      "",
+      "MailCraft.Mailbox"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Url.mailto",
+      "URL Protocol",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\MailCraft.Url.mailto\\shell\\open\\command",
+      "",
+      "\"[#MailcraftExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\MailCraft\\Capabilities\\URLAssociations",
+      "mailto",
+      "MailCraft.Url.mailto"
+    ]
+  ],
+  "mode": "dualScope"
+}

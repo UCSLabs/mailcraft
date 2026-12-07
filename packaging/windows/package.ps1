@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Produces, in $env:DIST (default: dist/release):
-    mailcraft-<version>-windows-<arch>.msi            per-machine installer (WiX v5)
+    mailcraft-<version>-windows-<arch>.msi            dual-scope installer (WiX v5)
     mailcraft-<version>-windows-<arch>-portable.zip   mailcraft.exe + mailcraft-cli.exe
 
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the portable
@@ -145,6 +145,7 @@ Invoke-Native 'wix build' {
 }
 # wix writes its debug symbols (.wixpdb) next to the MSI; keep them out of the release assets.
 Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
+& (Join-Path $PSScriptRoot 'check-install-policy.ps1') -MsiPath $Msi
 & (Join-Path $PSScriptRoot 'sign.ps1') $Msi
 
 # ---- portable zip ------------------------------------------------------------------------------

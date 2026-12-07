@@ -38,13 +38,15 @@ fn the_file_for_each_copy() {
 
 #[test]
 fn an_msi_copy_is_the_one_the_installer_registered() {
-    let exe = Path::new(r"C:\Program Files\MailCraft\mailcraft.exe");
-    assert_eq!(windows(exe, Some(Path::new(r"C:\Program Files\MailCraft\mailcraft.exe"))), Install::Msi);
-    assert_eq!(windows(exe, Some(Path::new(r"c:\program files\mailcraft\MAILCRAFT.EXE"))), Install::Msi);
-    // The portable zip, anywhere, while an installed copy is registered elsewhere; or none.
+    let machine = Path::new(r"C:\Program Files\MailCraft\mailcraft.exe");
+    let user = Path::new(r"C:\Users\a\AppData\Local\Programs\ArtCraft\MailCraft\mailcraft.exe");
+    assert_eq!(windows_scope(machine, Some(user), Some(machine)), Some(MsiScope::Machine));
+    assert_eq!(windows_scope(machine, None, Some(Path::new(r"c:\program files\mailcraft\MAILCRAFT.EXE"))), Some(MsiScope::Machine));
+    assert_eq!(windows_scope(user, Some(user), Some(machine)), Some(MsiScope::User));
     let portable = Path::new(r"C:\Users\a\Downloads\mailcraft\mailcraft.exe");
-    assert_eq!(windows(portable, Some(exe)), Install::NoticeOnly);
-    assert_eq!(windows(exe, None), Install::NoticeOnly);
+    assert_eq!(windows_scope(portable, Some(user), Some(machine)), None);
+    assert_eq!(windows_scope(machine, None, None), None);
+    assert_eq!(windows_scope(machine, Some(machine), Some(machine)), None);
 }
 
 // Paths of macOS and Linux, which are absolute only there.

@@ -17,7 +17,11 @@ fn sum(bytes: &[u8]) -> [u8; 32] {
 
 #[test]
 fn the_installer_is_run_with_fixed_arguments() {
-    let run = msiexec(Path::new(r"C:\Users\a\AppData\Roaming\MailCraft\updates\mailcraft-0.5.0-windows-x64.msi"), Path::new(r"C:\x\install.log"));
+    let run = msiexec(
+        Path::new(r"C:\Users\a\AppData\Roaming\MailCraft\updates\mailcraft-0.5.0-windows-x64.msi"),
+        Path::new(r"C:\x\install.log"),
+        MsiScope::Machine,
+    );
     assert!(run.program.ends_with("msiexec.exe"));
     assert!(run.program.to_string_lossy().contains("System32"));
     let args: Vec<String> = run.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -29,9 +33,14 @@ fn the_installer_is_run_with_fixed_arguments() {
             "/passive",
             "/norestart",
             "/log",
-            r"C:\x\install.log"
+            r"C:\x\install.log",
+            "CRAFT_SCOPE=machine",
+            "ALLUSERS=1",
+            "MSIINSTALLPERUSER="
         ]
     );
+    let user = msiexec(Path::new("app.msi"), Path::new("install.log"), MsiScope::User);
+    assert_eq!(&user.args[6..], ["CRAFT_SCOPE=user", "ALLUSERS=2", "MSIINSTALLPERUSER=1"]);
     let attach = hdiutil_attach(Path::new("/d/m.dmg"), Path::new("/d/mount"));
     assert_eq!(attach.program, Path::new("/usr/bin/hdiutil"));
     assert_eq!(attach.args, ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", "/d/mount", "/d/m.dmg"]);
@@ -50,11 +59,17 @@ fn the_helpers_job_goes_through_its_arguments_and_nothing_else_does() {
         from: "0.4.3".into(),
         to: "0.5.0".into(),
         back: false,
+        scope: MsiScope::Machine,
         start: Some(Path::new(base).join("mailcraft.exe")),
     };
     assert_eq!(Job::parse(&job.args()), Some(job.clone()));
     let back = Job { back: true, start: None, ..job.clone() };
     assert_eq!(Job::parse(&back.args()), Some(back));
+    let user = Job { scope: MsiScope::User, ..job.clone() };
+    assert_eq!(Job::parse(&user.args()), Some(user));
+    let mut bad = job.args();
+    bad[6] = "invalid-scope".into();
+    assert_eq!(Job::parse(&bad), None);
     let mut bad = job.args();
     bad[2] = "zz".into();
     assert_eq!(Job::parse(&bad), None);
@@ -134,7 +149,15 @@ fn the_installed_msi_is_kept_one_back() {
         fs::write(&path, name.as_bytes()).unwrap();
         path
     };
-    let job = |msi: PathBuf, from: &str, to: &str, back: bool| Job { sha256: sum(b"x"), msi, from: from.into(), to: to.into(), back, start: None };
+    let job = |msi: PathBuf, from: &str, to: &str, back: bool| Job {
+        sha256: sum(b"x"),
+        msi,
+        from: from.into(),
+        to: to.into(),
+        back,
+        scope: MsiScope::Machine,
+        start: None,
+    };
     // The first update: there was no `.msi` of the version it replaced.
     keep_installed_msi(&folders, &job(download("m-0.5.0.msi"), "0.4.3", "0.5.0", false)).unwrap();
     assert_eq!(read_kept(&folders.this_version()).unwrap().version, "0.5.0");
@@ -167,7 +190,15 @@ fn the_installer_is_handed_a_checked_copy_and_never_the_download() {
     let msi = folders.updates().join("mailcraft-0.5.0-windows-x64.msi");
     fs::create_dir_all(folders.updates()).unwrap();
     fs::write(&msi, b"the checked installer").unwrap();
-    let job = Job { msi: msi.clone(), sha256: sum(b"the checked installer"), from: "0.4.3".into(), to: "0.5.0".into(), back: false, start: None };
+    let job = Job {
+        msi: msi.clone(),
+        sha256: sum(b"the checked installer"),
+        from: "0.4.3".into(),
+        to: "0.5.0".into(),
+        back: false,
+        scope: MsiScope::User,
+        start: None,
+    };
     let mut handed = Vec::new();
     let installed = install_msi(&job, &folders, &mut |run| {
         let given = PathBuf::from(&run.args[1]);
@@ -217,7 +248,15 @@ fn the_signed_digest_is_trusted_even_when_the_download_changes_afterwards() {
     assert_eq!(verified.sha256, sum(b"the signed installer"));
     assert_eq!(verified.version, release.version);
     // So what is installed later is checked against what the release signed, and refused.
-    let job = Job { msi: verified.path, sha256: verified.sha256, from: "0.4.3".into(), to: "9.9.9".into(), back: false, start: None };
+    let job = Job {
+        msi: verified.path,
+        sha256: verified.sha256,
+        from: "0.4.3".into(),
+        to: "9.9.9".into(),
+        back: false,
+        scope: MsiScope::User,
+        start: None,
+    };
     assert!(!install_msi(&job, &folders, &mut |_| panic!("the installer was run on a file that wasn't signed")));
     let _ = fs::remove_dir_all(&dir);
 }
