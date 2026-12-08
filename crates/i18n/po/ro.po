@@ -325,7 +325,10 @@ msgstr ", oprit la o limită"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} trimise"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} trimis"
+msgstr[1] ", {n} trimise"
+msgstr[2] ", {n} trimise"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5017,8 +5020,8 @@ msgstr "Dată și oră"
 msgid "Date received"
 msgstr "Data primirii"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "Zi"
@@ -5646,7 +5649,10 @@ msgstr "Gata: la zi"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Gata: {n} noi"
+msgid_plural "Done: {n} new"
+msgstr[0] "Gata: {n} nou"
+msgstr[1] "Gata: {n} noi"
+msgstr[2] "Gata: {n} noi"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5882,8 +5888,8 @@ msgstr "Se descarcă {done} din {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "Se descarcă {done} din {all} · {large} mesaje mari se descarcă la deschidere"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Se descarcă {done} din {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6430,19 +6436,13 @@ msgstr[1] "La fiecare {n} ore"
 msgstr[2] "La fiecare {n} de ore"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "În fiecare minut"
 msgstr[1] "La fiecare {n} minute"
 msgstr[2] "La fiecare {n} de minute"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "La fiecare {n} minute"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13134,8 +13134,8 @@ msgstr "E-mailuri mai vechi după lună și an"
 msgid "Oldest on top"
 msgstr "Cele mai vechi deasupra"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Pe"
@@ -16419,14 +16419,20 @@ msgstr "Se salvează cutia poștală…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Se salvează cutia poștală… se scriu {done} din {total} corpuri și atașamente"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Se salvează cutia poștală… se scriu {done} din {n} corp și atașament"
+msgstr[1] "Se salvează cutia poștală… se scriu {done} din {n} corpuri și atașamente"
+msgstr[2] "Se salvează cutia poștală… se scriu {done} din {n} de corpuri și atașamente"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Se salvează cutia poștală… {done} din {total} mesaje"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Se salvează cutia poștală… {done} din {n} mesaj"
+msgstr[1] "Se salvează cutia poștală… {done} din {n} mesaje"
+msgstr[2] "Se salvează cutia poștală… {done} din {n} de mesaje"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21616,8 +21622,11 @@ msgstr "Fereastra nu este încă deschisă."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Cele {n} cutii poștale partajate deschise prin el sunt eliminate și de pe acest dispozitiv."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "{n} cutie poștală partajată deschisă prin el este eliminată și de pe acest dispozitiv."
+msgstr[1] "Cele {n} cutii poștale partajate deschise prin el sunt eliminate și de pe acest dispozitiv."
+msgstr[2] "Cele {n} de cutii poștale partajate deschise prin el sunt eliminate și de pe acest dispozitiv."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22749,6 +22758,12 @@ msgstr "Acest mesaj va fi șters definitiv."
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "Semnătura digitală a acestui mesaj nu poate fi verificată."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Aceasta mută programarea la {when}, în {to}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23989,8 +24004,11 @@ msgstr "Ce s-a întâmplat"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ce s-a întâmplat și ce vă așteptați însumează {n} caractere: un raport acceptă {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ce s-a întâmplat și ce vă așteptați însumează {n} caracter: un raport acceptă {max}."
+msgstr[1] "Ce s-a întâmplat și ce vă așteptați însumează {n} caractere: un raport acceptă {max}."
+msgstr[2] "Ce s-a întâmplat și ce vă așteptați însumează {n} de caractere: un raport acceptă {max}."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25660,12 +25678,6 @@ msgstr "nu s-a putut stabili o conexiune securizată cu {host}: {reason}"
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} nu a putut fi contactat: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "zi"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25852,12 +25864,6 @@ msgstr "antetul conține {words}"
 #, fuzzy
 msgid "high"
 msgstr "mare"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "ore"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26183,23 +26189,95 @@ msgstr "marchează ca citit"
 msgid "message {id} keeps no original"
 msgstr "mesajul {id} nu păstrează un original"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minute"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "necorespondență"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "lună"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "aprilie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "august"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "decembrie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "februarie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "ianuarie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "iulie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "iunie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "martie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "mai"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "noiembrie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "octombrie"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "septembrie"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26717,6 +26795,258 @@ msgstr "la fiecare"
 msgid "on"
 msgstr "pe"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "în a cincea vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "în a cincea luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "în a cincea sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "în a cincea duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "în a cincea joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "în a cincea marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "în a cincea miercuri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "în prima vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "în prima luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "în prima sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "în prima duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "în prima joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "în prima marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "în prima miercuri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "în a patra vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "în a patra luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "în a patra sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "în a patra duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "în a patra joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "în a patra marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "în a patra miercuri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "în ultima vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "în ultima luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "în ultima sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "în ultima duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "în ultima joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "în ultima marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "în ultima miercuri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "în a doua vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "în a doua luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "în a doua sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "în a doua duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "în a doua joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "în a doua marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "în a doua miercuri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "în a treia vineri"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "în a treia luni"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "în a treia sâmbătă"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "în a treia duminică"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "în a treia joi"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "în a treia marți"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "în a treia miercuri"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26884,6 +27214,294 @@ msgstr "destinatarul conține {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa destinatarului conține {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "Ziua"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "Data"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "zi"
+msgstr[1] "zile"
+msgstr[2] "de zile"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "lună"
+msgstr[1] "luni"
+msgstr[2] "de luni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "săptămână"
+msgstr[1] "săptămâni"
+msgstr[2] "de săptămâni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "an"
+msgstr[1] "ani"
+msgstr[2] "de ani"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", până la {date}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n} dată"
+msgstr[1] ", de {n} ori"
+msgstr[2] ", de {n} de ori"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "În fiecare zi"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "În fiecare zi, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "În fiecare lună, pe {day}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "În fiecare lună, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "În fiecare săptămână, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "În fiecare an, pe {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "În fiecare an, {on_nth} din {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "La fiecare {n} zi"
+msgstr[1] "La fiecare {n} zile"
+msgstr[2] "La fiecare {n} de zile"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "La fiecare {n} zi, {days}"
+msgstr[1] "La fiecare {n} zile, {days}"
+msgstr[2] "La fiecare {n} de zile, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "La fiecare {n} lună, pe {day}"
+msgstr[1] "La fiecare {n} luni, pe {day}"
+msgstr[2] "La fiecare {n} de luni, pe {day}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "La fiecare {n} lună, {on_nth}"
+msgstr[1] "La fiecare {n} luni, {on_nth}"
+msgstr[2] "La fiecare {n} de luni, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "La fiecare {n} săptămână, {days}"
+msgstr[1] "La fiecare {n} săptămâni, {days}"
+msgstr[2] "La fiecare {n} de săptămâni, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "La fiecare {n} an, pe {day} {month}"
+msgstr[1] "La fiecare {n} ani, pe {day} {month}"
+msgstr[2] "La fiecare {n} de ani, pe {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "La fiecare {n} an, {on_nth} din {month}"
+msgstr[1] "La fiecare {n} ani, {on_nth} din {month}"
+msgstr[2] "La fiecare {n} de ani, {on_nth} din {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "în {nth} {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "vinerea"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "lunea"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "sâmbăta"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "duminica"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "joia"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "marțea"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "miercurea"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "a cincea"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "prima"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "a patra"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "ultima"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "a doua"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "a treia"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28940,11 +29558,54 @@ msgstr "se așteaptă permisiunea dvs. de a modifica regulile de pe server"
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "a fost păstrat pentru că fișierul cutiei poștale de lângă el nu a putut fi eliminat: eliminați-le împreună"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "săptămână"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "V"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "L"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "S"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "D"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "J"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "M"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "M"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -29063,12 +29724,6 @@ msgstr "această copie a MailCraft nu a fost instalată cu programul de instalar
 #, fuzzy
 msgid "working offline"
 msgstr "offline"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "an"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29253,12 +29908,6 @@ msgstr "{answer}: alte moduri de a răspunde"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Acest calendar poate fi doar citit"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} comenzi; {percent}% din catalogul de funcții are una."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29282,12 +29931,6 @@ msgstr "{counted} · Întrerupt până la următoarea Trimitere/primire"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} contacte sunt încă în curs de trimitere către serverele lor, printre care {names}: încercați din nou în curând."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "{count} mesaje nu au fost căutate integral: aici este doar începutul lor până se descarcă."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29420,12 +30063,6 @@ msgstr "{h} h {m} min"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (previzualizare)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} mesaje mari se descarcă la deschidere"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30043,6 +30680,15 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "{n} modificări ale calendarului „{name}” sunt reținute aici, netrimise: acest cont nu mai are voie să-l modifice. Se trimit dacă primește din nou voie."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} comandă; {percent}% din catalogul de funcții are una."
+msgstr[1] "{n} comenzi; {percent}% din catalogul de funcții are una."
+msgstr[2] "{n} de comenzi; {percent}% din catalogul de funcții are una."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30385,6 +31031,15 @@ msgstr[1] "{n} păstrate deoarece diferă"
 msgstr[2] "{n} de păstrate deoarece diferă"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} mesaj mare se descarcă la deschidere"
+msgstr[1] "{n} mesaje mari se descarcă la deschidere"
+msgstr[2] "{n} de mesaje mari se descarcă la deschidere"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30608,6 +31263,15 @@ msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} mesaj a fost omis deoarece descărcarea a eșuat."
 msgstr[1] "{n} mesaje au fost omise deoarece descărcarea a eșuat."
 msgstr[2] "{n} de mesaje au fost omise deoarece descărcarea a eșuat."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} mesaj nu a fost căutat integral: aici este doar începutul lui până se descarcă."
+msgstr[1] "{n} mesaje nu au fost căutate integral: aici este doar începutul lor până se descarcă."
+msgstr[2] "{n} de mesaje nu au fost căutate integral: aici este doar începutul lor până se descarcă."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30879,6 +31543,15 @@ msgstr[0] "{n} persoană fără adresă"
 msgstr[1] "{n} persoane fără adresă"
 msgstr[2] "{n} de persoane fără adresă"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} imagine nu a putut fi descărcată."
+msgstr[1] "{n} imagini nu au putut fi descărcate."
+msgstr[2] "{n} de imagini nu au putut fi descărcate."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30896,12 +31569,6 @@ msgid_plural "{n} pictures of the original couldn't be put in your text (from th
 msgstr[0] "{n} imagine din original nu a putut fi pusă în textul tău (de pe web sau prea mare)."
 msgstr[1] "{n} imagini din original nu au putut fi puse în textul tău (de pe web sau prea mari)."
 msgstr[2] "{n} de imagini din original nu au putut fi puse în textul tău (de pe web sau prea mari)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} imagini nu au putut fi descărcate."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31365,8 +32032,11 @@ msgstr "{why}, deci conectările nu sunt memorate: MailCraft întreabă din nou 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. {n} modificări făcute în el aici așteaptă pe acest computer."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. {n} modificare făcută în el aici așteaptă pe acest computer."
+msgstr[1] "{why}. {n} modificări făcute în el aici așteaptă pe acest computer."
+msgstr[2] "{why}. {n} de modificări făcute în el aici așteaptă pe acest computer."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31466,6 +32136,74 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "Se descarcă {done} din {all} · {large} mesaje mari se descarcă la deschidere"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "La fiecare {n} minute"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Se salvează cutia poștală… se scriu {done} din {total} corpuri și atașamente"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Se salvează cutia poștală… {done} din {total} mesaje"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Cele {n} cutii poștale partajate deschise prin el sunt eliminate și de pe acest dispozitiv."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ce s-a întâmplat și ce vă așteptați însumează {n} caractere: un raport acceptă {max}."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "zi"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "ore"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "minute"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "lună"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "săptămână"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "an"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} comenzi; {percent}% din catalogul de funcții are una."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "{count} mesaje nu au fost căutate integral: aici este doar începutul lor până se descarcă."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} mesaje mari se descarcă la deschidere"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} imagini nu au putut fi descărcate."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. {n} modificări făcute în el aici așteaptă pe acest computer."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

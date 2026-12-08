@@ -323,7 +323,9 @@ msgstr ", შეჩერდა ზღვარზე"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", გაიგზავნა: {n}"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} გაიგზავნა"
+msgstr[1] ", {n} გაიგზავნა"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5014,8 +5016,8 @@ msgstr "თარიღი და დრო"
 msgid "Date received"
 msgstr "მიღების თარიღი"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "დღე"
@@ -5642,7 +5644,9 @@ msgstr "მზადაა: განახლებულია"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "მზადაა: ახალი {n}"
+msgid_plural "Done: {n} new"
+msgstr[0] "მზადაა: {n} ახალი"
+msgstr[1] "მზადაა: {n} ახალი"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5877,8 +5881,8 @@ msgstr "ჩამოტვირთვა: {done} / {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "ჩამოტვირთვა: {done} / {all} · დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "ჩამოტვირთვა: {done} / {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6421,18 +6425,12 @@ msgstr[0] "ყოველ {n} საათში"
 msgstr[1] "ყოველ {n} საათში"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "ყოველ {n} წუთში"
 msgstr[1] "ყოველ {n} წუთში"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "ყოველ {n} წუთში"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13114,8 +13112,8 @@ msgstr "ძველი ფოსტა თვისა და წლის მ�
 msgid "Oldest on top"
 msgstr "ჯერ უძველესი"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "თარიღი"
@@ -16394,14 +16392,18 @@ msgstr "საფოსტო ყუთის შენახვა…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "საფოსტო ყუთის შენახვა… იწერება ტექსტები და დანართები: {done} / {total}"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "საფოსტო ყუთის შენახვა… იწერება ტექსტები და დანართები: {done} / {n}"
+msgstr[1] "საფოსტო ყუთის შენახვა… იწერება ტექსტები და დანართები: {done} / {n}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "საფოსტო ყუთის შენახვა… წერილი: {done} / {total}"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "საფოსტო ყუთის შენახვა… წერილი: {done} / {n}"
+msgstr[1] "საფოსტო ყუთის შენახვა… წერილი: {done} / {n}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21579,8 +21581,10 @@ msgstr "ფანჯარა ჯერ არ გახსნილა."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "მისი გავლით გახსნილი საერთო საფოსტო ყუთებიც ({n}) ამ მოწყობილობიდან წაიშლება."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "მისი გავლით გახსნილი {n} საერთო საფოსტო ყუთიც ამ მოწყობილობიდან წაიშლება."
+msgstr[1] "მისი გავლით გახსნილი {n} საერთო საფოსტო ყუთიც ამ მოწყობილობიდან წაიშლება."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22703,6 +22707,12 @@ msgstr "ეს წერილი სამუდამოდ წაიშლე
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "ამ წერილის ციფრული ხელმოწერის შემოწმება შეუძლებელია."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "ეს ჩანაწერს გადაიტანს: {when}, {to}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23937,8 +23947,10 @@ msgstr "რა მოხდა"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+msgstr[1] "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25607,12 +25619,6 @@ msgstr "სერვერთან {host} უსაფრთხო კავშ
 msgid "couldn't reach {host}: {reason}"
 msgstr "სერვერთან {host} დაკავშირება ვერ მოხერხდა: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "დღე"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25800,12 +25806,6 @@ msgstr "თავსართი შეიცავს {words}"
 #, fuzzy
 msgid "high"
 msgstr "მაღალი"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "საათი"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26131,23 +26131,95 @@ msgstr "წაკითხულად მონიშვნა"
 msgid "message {id} keeps no original"
 msgstr "წერილს {id} ორიგინალი არ აქვს შენახული"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "წუთი"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "შეუსაბამობა"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "თვე"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "აპრილი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "აგვისტო"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "დეკემბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "თებერვალი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "იანვარი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "ივლისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "ივნისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "მარტი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "მაისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "ნოემბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "ოქტომბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "სექტემბერი"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26665,6 +26737,258 @@ msgstr "ყოველი"
 msgid "on"
 msgstr "დღეები:"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "მეხუთე პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "მეხუთე ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "მეხუთე შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "მეხუთე კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "მეხუთე ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "მეხუთე სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "მეხუთე ოთხშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "პირველ პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "პირველ ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "პირველ შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "პირველ კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "პირველ ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "პირველ სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "პირველ ოთხშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "მეოთხე პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "მეოთხე ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "მეოთხე შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "მეოთხე კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "მეოთხე ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "მეოთხე სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "მეოთხე ოთხშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "ბოლო პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "ბოლო ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "ბოლო შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "ბოლო კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "ბოლო ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "ბოლო სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "ბოლო ოთხშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "მეორე პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "მეორე ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "მეორე შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "მეორე კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "მეორე ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "მეორე სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "მეორე ოთხშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "მესამე პარასკევს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "მესამე ორშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "მესამე შაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "მესამე კვირას"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "მესამე ხუთშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "მესამე სამშაბათს"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "მესამე ოთხშაბათს"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26832,6 +27156,282 @@ msgstr "მიმღები შეიცავს {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "მიმღების მისამართი შეიცავს {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "რიცხვი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "თარიღი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "დღეში"
+msgstr[1] "დღეში"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "თვეში"
+msgstr[1] "თვეში"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "კვირაში"
+msgstr[1] "კვირაში"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "წელიწადში"
+msgstr[1] "წელიწადში"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", {date}-მდე"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n}-ჯერ"
+msgstr[1] ", {n}-ჯერ"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "ყოველდღე"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "ყოველდღე, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "ყოველთვე, თვის {day} რიცხვში"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "ყოველთვე, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "ყოველკვირა, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "ყოველწლიურად, {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "ყოველწლიურად, {month}: {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "ყოველ {n} დღეში"
+msgstr[1] "ყოველ {n} დღეში"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "ყოველ {n} დღეში, {days}"
+msgstr[1] "ყოველ {n} დღეში, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "ყოველ {n} თვეში, თვის {day} რიცხვში"
+msgstr[1] "ყოველ {n} თვეში, თვის {day} რიცხვში"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "ყოველ {n} თვეში, {on_nth}"
+msgstr[1] "ყოველ {n} თვეში, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "ყოველ {n} კვირაში, {days}"
+msgstr[1] "ყოველ {n} კვირაში, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "ყოველ {n} წელიწადში, {day} {month}"
+msgstr[1] "ყოველ {n} წელიწადში, {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "ყოველ {n} წელიწადში, {month}: {on_nth}"
+msgstr[1] "ყოველ {n} წელიწადში, {month}: {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "თვის {nth}: {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "პარასკევობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "ორშაბათობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "შაბათობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "კვირაობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "ხუთშაბათობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "სამშაბათობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "ოთხშაბათობით"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "მეხუთე"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "პირველი"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "მეოთხე"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "ბოლო"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "მეორე"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "მესამე"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28887,11 +29487,54 @@ msgstr "სერვერზე წესების შესაცვლე�
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "დარჩა, რადგან მის გვერდით მდებარე საფოსტო ყუთის ფაილის წაშლა ვერ მოხერხდა: წაშალეთ ისინი ერთად"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "კვირა"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "პა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "ორ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "შა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "კვ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "ხუ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "სა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "ოთ"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -29010,12 +29653,6 @@ msgstr "MailCraft-ის ეს ასლი მისი ინსტალე�
 #, fuzzy
 msgid "working offline"
 msgstr "ოფლაინ რეჟიმში მუშაობა"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "წელი"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29199,12 +29836,6 @@ msgstr "{answer}: პასუხის სხვა გზები"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · ეს კალენდარი მხოლოდ წასაკითხია"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "ბრძანება: {commands}; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29228,12 +29859,6 @@ msgstr "{counted} · შეჩერებულია მომდევნო 
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} კონტაქტი ჯერ კიდევ იგზავნება მათ სერვერებზე, მათ შორის {names}: სცადეთ ცოტა ხანში."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "წერილები ({count}) ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29366,12 +29991,6 @@ msgstr "{h} სთ {m} წთ"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (საცდელი)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -29968,6 +30587,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "კალენდრის „{name}“ ცვლილებები ({n}) აქ შეჩერებულია და არ იგზავნება: ამ ანგარიშს მისი შეცვლის უფლება შეიძლება აღარ ჰქონდეს. ისინი გაიგზავნება, თუ უფლება დაუბრუნდება."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} ბრძანება; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+msgstr[1] "{n} ბრძანება; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30272,6 +30899,14 @@ msgstr[0] "{n} დარჩა, რადგან განსხვავდ�
 msgstr[1] "{n} დარჩა, რადგან განსხვავდება"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} დიდი წერილი გახსნისას ჩამოიტვირთება"
+msgstr[1] "{n} დიდი წერილი გახსნისას ჩამოიტვირთება"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30470,6 +31105,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} წერილი გამოტოვებულია, რადგან ვერ ჩამოიტვირთა."
 msgstr[1] "{n} წერილი გამოტოვებულია, რადგან ვერ ჩამოიტვირთა."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} წერილი ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მისი დასაწყისია."
+msgstr[1] "{n} წერილი ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30713,6 +31356,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "ადამიანი მისამართის გარეშე: {n}"
 msgstr[1] "ადამიანი მისამართის გარეშე: {n}"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} სურათი ვერ ჩამოიტვირთა."
+msgstr[1] "{n} სურათი ვერ ჩამოიტვირთა."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30728,12 +31379,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "ორიგინალის {n} სურათი ვერ ჩაისვა თქვენს ტექსტში (ვებიდან არის ან ზედმეტად დიდია)."
 msgstr[1] "ორიგინალის {n} სურათი ვერ ჩაისვა თქვენს ტექსტში (ვებიდან არის ან ზედმეტად დიდია)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "ვერ ჩამოიტვირთა სურათი: {n}."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31170,8 +31815,10 @@ msgstr "{why}, ამიტომ შესვლები არ ინახ�
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. მასში აქ შეტანილი ცვლილებები ({n}) ამ კომპიუტერზე ელოდება."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. მასში აქ შეტანილი {n} ცვლილება ამ კომპიუტერზე ელოდება."
+msgstr[1] "{why}. მასში აქ შეტანილი {n} ცვლილება ამ კომპიუტერზე ელოდება."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31270,6 +31917,74 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "ჩამოტვირთვა: {done} / {all} · დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "ყოველ {n} წუთში"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "საფოსტო ყუთის შენახვა… იწერება ტექსტები და დანართები: {done} / {total}"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "საფოსტო ყუთის შენახვა… წერილი: {done} / {total}"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "მისი გავლით გახსნილი საერთო საფოსტო ყუთებიც ({n}) ამ მოწყობილობიდან წაიშლება."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "დღე"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "საათი"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "წუთი"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "თვე"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "კვირა"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "წელი"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "ბრძანება: {commands}; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "წერილები ({count}) ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "ვერ ჩამოიტვირთა სურათი: {n}."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. მასში აქ შეტანილი ცვლილებები ({n}) ამ კომპიუტერზე ელოდება."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

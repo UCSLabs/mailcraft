@@ -574,7 +574,7 @@ fn ribbon(toks: &[Tok], file: &str, texts: &mut Texts) {
     }
 }
 
-/// `tl!("…")`, `tlc!("context", "…")`, `tln!(n, "…", "…")`, `tl_later!("…")`, and a literal where
+/// `tl!("…")`, `tlc!("context", "…")`, `tln!(n, "…", "…")`, `tlnc!("context", n, "…", "…")`, `tl_later!("…")`, and a literal where
 /// a function translates that parameter.
 fn literals(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>>, consts: &BTreeMap<String, String>, texts: &mut Texts) {
     for i in 0..toks.len() {
@@ -595,6 +595,12 @@ fn literals(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>
                 && let (Some(context), Some(s)) = (lit(context), lit(s))
             {
                 add_in(texts, Some(context), s, None, file, "interface");
+            }
+        } else if is(toks, i, &["tlnc", "!", "("]) {
+            if let [context, _, one, other] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(one), Some(other)) = (lit(context), lit(one), lit(other))
+            {
+                add_in(texts, Some(context), one, Some(other), file, "interface");
             }
         } else if is(toks, i, &["tln", "!", "("]) {
             let a = args(toks, i + 2);
@@ -827,9 +833,9 @@ fn constants(toks: &[Tok], out: &mut BTreeMap<String, String>) {
 /// with a backtick in it names a parameter: it is for an agent, and stays English.
 fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>>, consts: &BTreeMap<String, String>, texts: &mut Texts) {
     const KIND: &str = "what a command says";
-    let mut say = |s: &str, plural: Option<&str>| {
+    let mut say_in = |context: Option<&str>, s: &str, plural: Option<&str>| {
         if !s.contains('`') {
-            add(texts, s, plural, file, KIND);
+            add_in(texts, context, s, plural, file, KIND);
         }
     };
     // A literal or a constant, as it is or `.into()`, `.to_string()`.
@@ -852,17 +858,30 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
         };
         if let Some(open) = open {
             if let Some(s) = args(toks, open).first().and_then(|a| text(a)) {
-                say(&s, None);
+                say_in(None, &s, None);
             }
         } else if is(toks, i, &[".", "t", "("]) {
             if let Some(s) = args(toks, i + 2).first().and_then(|a| text(a)) {
-                say(&s, None);
+                say_in(None, &s, None);
+            }
+        } else if is(toks, i, &[".", "tc", "("]) {
+            // `lang.tc(CONTEXT, "…")`: a text in a context, the context a literal or a constant.
+            if let [context, s] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(s)) = (text(context), text(s))
+            {
+                say_in(Some(&context), &s, None);
+            }
+        } else if is(toks, i, &[".", "tcn", "("]) {
+            if let [context, _, one, other] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(one), Some(other)) = (text(context), lit(one), lit(other))
+            {
+                say_in(Some(&context), one, Some(other));
             }
         } else if is(toks, i, &[".", "tn", "("]) {
             if let [_, one, other] = args(toks, i + 2).as_slice()
                 && let (Some(one), Some(other)) = (lit(one), lit(other))
             {
-                say(one, Some(other));
+                say_in(None, one, Some(other));
             }
         } else if let Some(Tok::Ident(name)) = toks.get(i)
             && toks.get(i + 1) == Some(&Tok::Punct('('))
@@ -874,7 +893,7 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
                 if at.contains(&if method { k + 1 } else { k })
                     && let Some(s) = lit(a)
                 {
-                    say(s, None);
+                    say_in(None, s, None);
                 }
             }
         }
@@ -888,10 +907,10 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
                 let body = end + 6;
                 for t in toks.get(body..close(toks, body)).unwrap_or_default() {
                     match t {
-                        Tok::Str(s) => say(s, None),
+                        Tok::Str(s) => say_in(None, s, None),
                         Tok::Ident(n) => {
                             if let Some(s) = consts.get(n) {
-                                say(s, None);
+                                say_in(None, s, None);
                             }
                         }
                         Tok::Punct(_) => {}
@@ -905,16 +924,38 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
 /// The literals of every `const` of the dates' file: names, patterns, and the plurals as
 /// `("{n} day", "{n} days")`.
 fn dates(toks: &[Tok], file: &str, texts: &mut Texts) {
+    let strings = |value: &[Tok]| value.iter().filter_map(|t| if let Tok::Str(s) = t { Some(s.clone()) } else { None }).collect::<Vec<_>>();
+    let mut consts = Vec::new();
     for i in 0..toks.len() {
         if !is(toks, i, &["const"]) {
             continue;
         }
         let Some(eq) = (i..toks.len()).find(|k| toks.get(*k) == Some(&Tok::Punct('='))) else { continue };
         let end = (eq..toks.len()).find(|k| toks.get(*k) == Some(&Tok::Punct(';'))).unwrap_or(toks.len());
-        let value = toks.get(eq + 1..end).unwrap_or_default();
+        consts.push((toks.get(i + 1), toks.get(eq + 1..end).unwrap_or_default()));
+    }
+    let weekdays = consts.iter().find(|(name, _)| *name == Some(&Tok::Ident("WEEKDAYS".into()))).map(|(_, v)| strings(v)).unwrap_or_default();
+    for (name, value) in consts {
+        // The ordinals of `on the second Tuesday`: each with each weekday is a text of its own.
+        if name == Some(&Tok::Ident("ON_NTH".into())) {
+            for ordinal in strings(value) {
+                for day in &weekdays {
+                    add(texts, &format!("on the {ordinal} {day}"), None, file, "date and time");
+                }
+            }
+            continue;
+        }
         match value {
             [Tok::Punct('('), Tok::Str(one), Tok::Punct(','), Tok::Str(many), Tok::Punct(')')] => {
                 add(texts, one, Some(many), file, "date and time");
+            }
+            // A list of words in a context: `[("month, standing alone", "January"), …]`.
+            [Tok::Punct('['), Tok::Punct('('), ..] => {
+                for w in value.windows(5) {
+                    if let [Tok::Punct('('), Tok::Str(context), Tok::Punct(','), Tok::Str(s), Tok::Punct(')')] = w {
+                        add_in(texts, Some(context), s, None, file, "date and time");
+                    }
+                }
             }
             _ => {
                 for t in value {
@@ -1035,6 +1076,7 @@ mod tests {
                 let a = tl!("Reply"); // tl!("not this")
                 let b = tln!(n, "{n} message", "{n} messages");
                 let f = tlc!("folder", "Archive");
+                let u = tlnc!("after a number", n, "day", "days");
                 mi(ui, "New Message", "mail.new");
                 let c = tl!(r#"Say "hi""#);
                 let g = tl!(NOTE);
@@ -1055,8 +1097,23 @@ mod tests {
         literals(&toks, "a.rs", &through, &consts, &mut texts);
         names(&toks, "a.rs", &mut texts);
         let ids: Vec<&str> = texts.keys().map(String::as_str).collect();
-        assert_eq!(ids, ["A named note", "Line two", "New Message", "Reply", "Say \"hi\"", "Today", "Upcoming", "folder\u{4}Archive", "{n} message"]);
+        assert_eq!(
+            ids,
+            [
+                "A named note",
+                "Line two",
+                "New Message",
+                "Reply",
+                "Say \"hi\"",
+                "Today",
+                "Upcoming",
+                "after a number\u{4}day",
+                "folder\u{4}Archive",
+                "{n} message"
+            ]
+        );
         assert_eq!(texts.get("{n} message").and_then(|f| f.plural.as_deref()), Some("{n} messages"));
+        assert_eq!(texts.get("after a number\u{4}day").and_then(|f| f.plural.as_deref()), Some("days"));
     }
 
     #[test]
@@ -1108,6 +1165,9 @@ mod tests {
             const MONTHS: [&str; 2] = ["January", "May"];
             const MEDIUM: &str = "{month} {day}, {year}";
             const DAYS: (&str, &str) = ("{n} day", "{n} days");
+            const ALONE: [(&str, &str); 2] = [("month, standing alone", "January"), ("month, standing alone", "May")];
+            const WEEKDAYS: [&str; 1] = ["Monday"];
+            const ON_NTH: [&str; 2] = ["first", "last"];
         "#;
         let toks = lex(src);
         let mut texts = Texts::new();
@@ -1115,7 +1175,25 @@ mod tests {
         reasons(&toks, "e.rs", &mut texts);
         dates(&toks, "crates/i18n/src/date.rs", &mut texts);
         let ids: Vec<&str> = texts.keys().map(String::as_str).collect();
-        assert_eq!(ids, ["Home", "January", "May", "Reply", "Respond", "nothing to undo", "select a message", "{month} {day}, {year}", "{n} day"]);
+        assert_eq!(
+            ids,
+            [
+                "Home",
+                "January",
+                "May",
+                "Monday",
+                "Reply",
+                "Respond",
+                "month, standing alone\u{4}January",
+                "month, standing alone\u{4}May",
+                "nothing to undo",
+                "on the first Monday",
+                "on the last Monday",
+                "select a message",
+                "{month} {day}, {year}",
+                "{n} day"
+            ]
+        );
         assert_eq!(texts.get("{n} day").and_then(|f| f.plural.as_deref()), Some("{n} days"));
     }
 
@@ -1159,7 +1237,10 @@ mod tests {
                 let s = lang.tn(n, "{n} message", "{n} messages");
                 let u = lang.t("Up to date");
                 let o = lang.t(ORIGINAL);
+                let w = lang.tc(RULE, "Every day");
+                let p = lang.tcn("repeat rule", n, "Every {n} day", "Every {n} days");
             }
+            const RULE: &str = "repeat rule";
         "#;
         let toks = lex(src);
         let (mut says, mut consts) = (BTreeMap::new(), BTreeMap::new());
@@ -1176,12 +1257,15 @@ mod tests {
                 "no message selected",
                 "no such paragraph",
                 "not yet",
+                "repeat rule\u{4}Every day",
+                "repeat rule\u{4}Every {n} day",
                 "the mailbox is busy",
                 "which keeps its settings",
                 "{n} message",
                 "{who} was added later, {then}"
             ]
         );
+        assert_eq!(texts.get("repeat rule\u{4}Every {n} day").and_then(|f| f.plural.as_deref()), Some("Every {n} days"));
     }
 
     #[test]

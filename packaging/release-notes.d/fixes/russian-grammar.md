@@ -1,0 +1,1 @@
+- In Russian, Polish, Czech and the other preview languages, a calendar's month, the mini-calendar's days, counts such as "5 minutes" and how an event repeats now read as the language writes them.

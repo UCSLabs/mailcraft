@@ -36,6 +36,7 @@ fn lang() -> &'static Lang {
         Lang::PortugueseBrazil => &Lang::PortugueseBrazil,
         Lang::PortuguesePortugal => &Lang::PortuguesePortugal,
         Lang::Turkish => &Lang::Turkish,
+        Lang::Russian => &Lang::Russian,
         Lang::Pseudo => &Lang::Pseudo,
     }
 }
@@ -95,6 +96,11 @@ pub fn month_name(month: u8) -> &'static str {
     date::month_name(lang(), month)
 }
 
+/// `October` on its own, without a day (a heading of the list, a calendar's title).
+pub fn month_alone(month: u8) -> &'static str {
+    date::month_alone(lang(), month)
+}
+
 /// `Oct`.
 pub fn month_short(month: u8) -> &'static str {
     date::month_short(lang(), month)
@@ -108,6 +114,11 @@ pub fn weekday_name(d: Weekday) -> &'static str {
 /// `Wed`.
 pub fn weekday_short(d: Weekday) -> &'static str {
     date::weekday_short(lang(), d.index())
+}
+
+/// `M`: a weekday as a narrow column of a month heads it.
+pub fn weekday_narrow(d: Weekday) -> String {
+    date::weekday_narrow(lang(), d.index())
 }
 
 /// `9:30 AM`, or `09:30` on a 24-hour clock.

@@ -1,0 +1,1 @@
+- The window comes in Russian too, as a preview (File › Options › Language).

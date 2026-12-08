@@ -3,7 +3,7 @@
 > **Last reviewed:** 2026-10-29 · **Last updated:** 2026-11-28 · **Change:** minor
 
 MailCraft's interface comes in English and, as preview languages, French, German, Spanish,
-Italian, Dutch, Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese, European Portuguese and Turkish. Preview translations may be marked for further review; the initial Simplified Chinese catalogue was reviewed by its contributor.
+Italian, Dutch, Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese, European Portuguese, Turkish and Russian. Preview translations may be marked for further review; the initial Simplified Chinese catalogue was reviewed by its contributor.
 Simplified Chinese, Japanese and Hebrew are offered on desktop only until the browser build has a CJK or Hebrew font.
 File › Options names each preview in its own words ("Français (aperçu)", "Deutsch (Vorschau)", "Português do Brasil (pré-visualização)", "Português europeu (pré-visualização)"). Reviewing
 one, or adding another, needs no Rust.
@@ -12,7 +12,7 @@ one, or adding another, needs no Rust.
 
 - `crates/i18n/po/messages.pot`: the template, every text the window and the engine show. It is
   generated; never edit it by hand.
-- `crates/i18n/po/<code>.po`: one catalogue per language (`fr.po`, `de.po`, `es.po`, `it.po`, `nl.po`, `ro.po`, `hu.po`, `pl.po`, `sl.po`, `cs.po`, `zh_CN.po`, `ka.po`, `ja.po`, `he.po`, `pt_BR.po`, `pt_PT.po`, `tr.po`), in
+- `crates/i18n/po/<code>.po`: one catalogue per language (`fr.po`, `de.po`, `es.po`, `it.po`, `nl.po`, `ro.po`, `hu.po`, `pl.po`, `sl.po`, `cs.po`, `zh_CN.po`, `ka.po`, `ja.po`, `he.po`, `pt_BR.po`, `pt_PT.po`, `tr.po`, `ru.po`), in
   the gettext format any `.po` editor opens. The catalogues are compiled into the program.
 
 `cargo xtask i18n` gathers the texts from the code, rewrites the template, merges it into every
@@ -54,7 +54,16 @@ has reviewed a whole language, its entry in `crates/i18n/src/lib.rs` stops being
   Gmail, Graph, IMAP, SMTP.
 - Use the language's own punctuation and the usual words of mail programs in it. Dates have their
   own entries (month and day names, patterns such as `{weekday} {day} {month}`), reordered as the
-  language writes them.
+  language writes them. A month on its own, as a calendar's title names it, has its own entry
+  (`msgctxt "month, standing alone"`): give the form a language uses without a day (Russian
+  `Октябрь 2026`, not `октября`), or the same word as the plain month. A narrow column of days
+  heads each day with `msgctxt "weekday, one or two letters"` (Russian `Пн`, `Вт`).
+- How an event repeats is whole sentences (`msgctxt "repeat rule"`): `Every {n} week on {days}`
+  and its plural, with `{days}` from entries such as `on Mondays` (`msgctxt "repeat rule: on
+  these weekdays"`) and the day of the month from entries such as `on the second Tuesday`. Write
+  each as one sentence in the language's own order.
+- A number with a unit after it (`repeat interval, after its number`) is a plural in a context:
+  give the unit in the form that follows each number.
 - What goes to recipients (the lines above a quoted original, a meeting answer) should be what
   people writing in that language expect to read.
 - Translate from the English yourself; don't copy another program's translation files.

@@ -145,6 +145,11 @@ pub fn tn(n: u64, one: &str, other: &str) -> String {
     fmt(current().tn(n, one, other), &[("n", &n.to_string())])
 }
 
+/// [`tn`] in `context` (`msgctxt`), with `{n}` filled in.
+pub fn tcn(context: &str, n: u64, one: &str, other: &str) -> String {
+    fmt(current().tcn(context, n, one, other), &[("n", &n.to_string())])
+}
+
 /// A number of things, for [`tn`]: any integer (a negative one counts as none).
 pub trait Count {
     fn count(self) -> u64;

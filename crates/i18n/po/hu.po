@@ -326,7 +326,9 @@ msgstr ", megállt egy határon"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} küldött"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} elküldve"
+msgstr[1] ", {n} elküldve"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5007,8 +5009,8 @@ msgstr "Dátum és idő"
 msgid "Date received"
 msgstr "Beérkezés dátuma"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "Nap"
@@ -5633,7 +5635,9 @@ msgstr "Kész: naprakész"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Kész: {n} új"
+msgid_plural "Done: {n} new"
+msgstr[0] "Kész: {n} új"
+msgstr[1] "Kész: {n} új"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5868,8 +5872,8 @@ msgstr "{done} letöltése {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "{done} letöltése {all} · {large} nagy üzenetek letöltése megnyitva"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Letöltés: {done} / {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6410,18 +6414,12 @@ msgstr[0] "Óránként"
 msgstr[1] "{n} óránként"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Percenként"
 msgstr[1] "{n} percenként"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Minden {n} percben"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13091,8 +13089,8 @@ msgstr "Régebbi levelek hónap és év szerint"
 msgid "Oldest on top"
 msgstr "A legrégebbi a tetején"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Be"
@@ -16365,14 +16363,18 @@ msgstr "Postafiók mentése…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "A postafiókát mentve… {done}-t írva {total} testekről és mellékletokról"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "A postafiók mentése… {done}/{n} üzenettörzs és melléklet írása"
+msgstr[1] "A postafiók mentése… {done}/{n} üzenettörzs és melléklet írása"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "A postafiókát megmentve… a {total} {done} üzenetei"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "A postafiók mentése… {done}/{n} üzenet"
+msgstr[1] "A postafiók mentése… {done}/{n} üzenet"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21547,8 +21549,10 @@ msgstr "Az ablak még nincs felhúzva."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "A {n} megosztott postafiókák is ki vannak zárva ebből az eszközből."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "Az általa megnyitott {n} megosztott postafiók is törlődik erről az eszközről."
+msgstr[1] "Az általa megnyitott {n} megosztott postafiók is törlődik erről az eszközről."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22671,6 +22675,12 @@ msgstr "Ezt az üzenetet véglegesen törölni kell."
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "Ez az üzenet digitális aláírása nem ellenőrizhető."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Ez áthelyezi a találkozót ide: {when}, ebbe: {to}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23903,8 +23913,10 @@ msgstr "Mi történt?"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ami történt és amit vártál, hogy együtt jöhetnek {n} karakterek: egy jelentés elviszi {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ami történt és amit várt, együtt {n} karakter: egy jelentés legfeljebb {max} karaktert fogad."
+msgstr[1] "Ami történt és amit várt, együtt {n} karakter: egy jelentés legfeljebb {max} karaktert fogad."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25567,12 +25579,6 @@ msgstr "nem sikerült biztonságos kapcsolatot létesíteni ezzel a kiszolgáló
 msgid "couldn't reach {host}: {reason}"
 msgstr "nem érhető el ez a kiszolgáló: {host}. Ok: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "nap"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25760,12 +25766,6 @@ msgstr "a fejléc tartalmazza: {words}"
 #, fuzzy
 msgid "high"
 msgstr "magas"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "óra"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26091,23 +26091,95 @@ msgstr "olvasottnak jelölés"
 msgid "message {id} keeps no original"
 msgstr "üzenet {id} nem eredeti"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "perc"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "nem megfelelő"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "hónap"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "április"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "augusztus"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "december"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "február"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "január"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "július"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "június"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "március"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "május"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "november"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "október"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "szeptember"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26625,6 +26697,258 @@ msgstr "minden"
 msgid "on"
 msgstr "A következő rész tartalmából:"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "az ötödik pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "az ötödik hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "az ötödik szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "az ötödik vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "az ötödik csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "az ötödik kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "az ötödik szerdán"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "az első pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "az első hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "az első szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "az első vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "az első csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "az első kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "az első szerdán"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "a negyedik pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "a negyedik hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "a negyedik szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "a negyedik vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "a negyedik csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "a negyedik kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "a negyedik szerdán"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "az utolsó pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "az utolsó hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "az utolsó szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "az utolsó vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "az utolsó csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "az utolsó kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "az utolsó szerdán"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "a második pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "a második hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "a második szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "a második vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "a második csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "a második kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "a második szerdán"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "a harmadik pénteken"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "a harmadik hétfőn"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "a harmadik szombaton"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "a harmadik vasárnap"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "a harmadik csütörtökön"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "a harmadik kedden"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "a harmadik szerdán"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26792,6 +27116,282 @@ msgstr "a címzett tartalmazza: {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "a címzett címe tartalmazza: {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "Nap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "Dátum"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "nap"
+msgstr[1] "nap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "hónap"
+msgstr[1] "hónap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "hét"
+msgstr[1] "hét"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "év"
+msgstr[1] "év"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", eddig: {date}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n} alkalommal"
+msgstr[1] ", {n} alkalommal"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "Minden nap"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "Minden nap, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "Minden hónap {day}. napján"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "Minden hónapban {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "Minden héten {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "Minden évben {month} {day}."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "Minden évben, {month} hónapban, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "{n} naponta"
+msgstr[1] "{n} naponta"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "{n} naponta, {days}"
+msgstr[1] "{n} naponta, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "{n} havonta, a hónap {day}. napján"
+msgstr[1] "{n} havonta, a hónap {day}. napján"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "{n} havonta, {on_nth}"
+msgstr[1] "{n} havonta, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "{n} hetente {days}"
+msgstr[1] "{n} hetente {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "{n} évente, {month} {day}."
+msgstr[1] "{n} évente, {month} {day}."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "{n} évente, {month} hónapban, {on_nth}"
+msgstr[1] "{n} évente, {month} hónapban, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "a hónap {nth} ilyen napján: {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "pénteken"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "hétfőn"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "szombaton"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "vasárnap"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "csütörtökön"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "kedden"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "szerdán"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "ötödik"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "első"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "negyedik"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "utolsó"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "második"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "harmadik"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28847,11 +29447,54 @@ msgstr "a szerver szabályainak megváltoztatására vonatkozó engedélyre vár
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "azért tartották meg, mert a postafiók fájlt nem lehetett eltávolítani: együtt távolítsuk el őket"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "hét"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "P"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "H"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "Sz"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "V"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "Cs"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "K"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "Sz"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -28970,12 +29613,6 @@ msgstr "Ez a példány a MailCraft nem telepítette a telepítő (.msi), így Wi
 #, fuzzy
 msgid "working offline"
 msgstr "kapcsolat nélkül"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "év"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29159,12 +29796,6 @@ msgstr "{answer}: több módja van a válaszadásnak"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Ez a naptár csak olvasható"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} parancsok; {percent}% a funkció katalógus van egy."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29188,12 +29819,6 @@ msgstr "{counted} · Felfüggesztve a következő Küldés/visszafogadásig"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} névjegy küldése a kiszolgálóikra még folyamatban van, köztük {names}: próbálja újra hamarosan."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "A {count} üzenetet nem kutatták át teljesen: csak a kezdetük van itt, amíg le nem töltik."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29326,12 +29951,6 @@ msgstr "{h} óra {m} perc"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (előzetes)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} nagy üzenetek letöltése a megnyitáskor"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -29928,6 +30547,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "A(z) „{name}” naptár {n} módosítása helyben marad, mert a fiók már nem szerkesztheti a naptárt. A módosítások elküldéséhez újra szerkesztési engedély szükséges."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} parancs; a funkciókatalógus {percent}%-ához tartozik parancs."
+msgstr[1] "{n} parancs; a funkciókatalógus {percent}%-ához tartozik parancs."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30232,6 +30859,14 @@ msgstr[0] "{n} megmarad, mert eltér"
 msgstr[1] "{n} megmarad, mert eltér"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} nagy üzenet a megnyitáskor töltődik le"
+msgstr[1] "{n} nagy üzenet a megnyitáskor töltődik le"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30430,6 +31065,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} üzenet ki lett hagyva, mert a letöltése nem sikerült."
 msgstr[1] "{n} üzenet ki lett hagyva, mert a letöltésük nem sikerült."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} üzenetben nem történt teljes keresés: amíg le nem töltődik, csak az eleje van itt."
+msgstr[1] "{n} üzenetben nem történt teljes keresés: amíg le nem töltődik, csak az eleje van itt."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30673,6 +31316,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "{n} személy cím nélkül"
 msgstr[1] "{n} személy cím nélkül"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} képet nem sikerült letölteni."
+msgstr[1] "{n} képet nem sikerült letölteni."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30688,12 +31339,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
 msgstr[1] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} képeket nem lehet letölteni."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31130,8 +31775,10 @@ msgstr "{why}, tehát a beiratkozás nem jut eszembe: MailCraft minden egyes alk
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}, a {n} változtatásai itt várnak a gépen."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. Az itt benne végzett {n} módosítás ezen a számítógépen várakozik."
+msgstr[1] "{why}. Az itt benne végzett {n} módosítás ezen a számítógépen várakozik."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31230,6 +31877,74 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "{done} letöltése {all} · {large} nagy üzenetek letöltése megnyitva"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "Minden {n} percben"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "A postafiókát mentve… {done}-t írva {total} testekről és mellékletokról"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "A postafiókát megmentve… a {total} {done} üzenetei"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "A {n} megosztott postafiókák is ki vannak zárva ebből az eszközből."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ami történt és amit vártál, hogy együtt jöhetnek {n} karakterek: egy jelentés elviszi {max}."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "nap"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "óra"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "perc"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "hónap"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "hét"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "év"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} parancsok; {percent}% a funkció katalógus van egy."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "A {count} üzenetet nem kutatták át teljesen: csak a kezdetük van itt, amíg le nem töltik."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} nagy üzenetek letöltése a megnyitáskor"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} képeket nem lehet letölteni."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}, a {n} változtatásai itt várnak a gépen."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

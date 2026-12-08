@@ -261,6 +261,10 @@ fn group_name(group: &str, category: bool) -> &str {
         tl!("Pinned")
     } else if group == mailcraft_engine::list::NO_CATEGORY {
         tl!("No category")
+    } else if let Some(month) = (1..=12).find(|m| mailcraft_time::month_name(*m) == group) {
+        // (A month heads the list on its own, as a calendar's title does: `Октябрь`, not the
+        // `октября` of a date.)
+        crate::dates::month_alone(month)
     } else {
         tl!(group)
     }
@@ -628,9 +632,10 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
         // (Counted as the list was built, not at every frame.)
         let partly = app.session.unfetched_in_view();
         if partly > 0 {
-            let said = crate::i18n::fmt(
-                tl!("{count} messages weren't searched in full: only their beginning is here until they download."),
-                &[("count", &partly.to_string())],
+            let said = tln!(
+                partly,
+                "{n} message wasn't searched in full: only its beginning is here until it downloads.",
+                "{n} messages weren't searched in full: only their beginning is here until they download."
             );
             egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 4 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());

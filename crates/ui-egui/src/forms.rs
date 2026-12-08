@@ -1392,17 +1392,13 @@ mod event {
         }
     }
 
-    /// `day` or `days` after "every N".
-    fn unit(freq: Freq, interval: u32) -> &'static str {
-        match (freq, interval == 1) {
-            (Freq::Daily, true) => "day",
-            (Freq::Daily, false) => "days",
-            (Freq::Weekly, true) => "week",
-            (Freq::Weekly, false) => "weeks",
-            (Freq::Monthly, true) => "month",
-            (Freq::Monthly, false) => "months",
-            (Freq::Yearly, true) => "year",
-            (Freq::Yearly, false) => "years",
+    /// `day` or `days` after "every N", in the form the count takes.
+    fn unit(freq: Freq, interval: u32) -> String {
+        match freq {
+            Freq::Daily => tlnc!("repeat interval, after its number", interval, "day", "days"),
+            Freq::Weekly => tlnc!("repeat interval, after its number", interval, "week", "weeks"),
+            Freq::Monthly => tlnc!("repeat interval, after its number", interval, "month", "months"),
+            Freq::Yearly => tlnc!("repeat interval, after its number", interval, "year", "years"),
         }
     }
 
@@ -1876,7 +1872,7 @@ mod event {
                     if let Some((from, first)) = from.and_then(|from| Some((from, self.first_day(from)?)))
                         && let Some(rule) = self.as_repeat().rule(first)
                     {
-                        let words = rule.describe(first);
+                        let words = rule.describe_in(crate::i18n::current(), first);
                         let words = if first == from {
                             words
                         } else {
@@ -1924,7 +1920,7 @@ mod event {
             let freq = self.freq();
             let every = |ui: &mut Ui, interval: &mut u32| {
                 crate::text_menu::field(ui.add(egui::DragValue::new(interval).range(1..=999).speed(0.05)));
-                ui.label(tl!(unit(freq, *interval)));
+                ui.label(unit(freq, *interval));
             };
             let pick_nth = |ui: &mut Ui, salt: &str, nth: &mut i8| {
                 egui::ComboBox::from_id_salt(kit::field_id(("recurrence_nth", salt))).width(84.0).selected_text(tl!(ordinal(*nth))).show_ui(
@@ -1999,7 +1995,7 @@ mod event {
                 }
                 Freq::Monthly => tall_row(ui, "", |ui| {
                     ui.horizontal(|ui| {
-                        if ui.radio(self.repeat.nth.is_none(), tl!("Day")).clicked() {
+                        if ui.radio(self.repeat.nth.is_none(), tlc!("repeat editor: day N of the month", "Day")).clicked() {
                             self.repeat.nth = None;
                         }
                         if crate::text_menu::field(ui.add(egui::DragValue::new(&mut self.day).range(1..=31).speed(0.05))).changed() {
@@ -2020,7 +2016,7 @@ mod event {
                             self.repeat.nth = Some(nth);
                         }
                         ui.label(tl!("of every"));
-                        ui.label(format!("{} {}", self.repeat.interval, tl!(unit(freq, self.repeat.interval))));
+                        ui.label(format!("{} {}", self.repeat.interval, unit(freq, self.repeat.interval)));
                     });
                 }),
                 Freq::Yearly => {
@@ -2030,7 +2026,7 @@ mod event {
                     });
                     tall_row(ui, "", |ui| {
                         ui.horizontal(|ui| {
-                            if ui.radio(self.repeat.nth.is_none(), tl!("On")).clicked() {
+                            if ui.radio(self.repeat.nth.is_none(), tlc!("repeat editor: on a date of the year", "On")).clicked() {
                                 self.repeat.nth = None;
                             }
                             pick_month(ui, "by_date", &mut self.month);
@@ -2856,7 +2852,10 @@ mod event {
         fn recurrence_line(&self, twelve: bool) -> Option<String> {
             let start = self.series_start();
             let rule = self.repeat.rule(start)?;
-            let words = crate::i18n::fmt(tl!("{rule}, from {day}"), &[("rule", &rule.describe(start)), ("day", &crate::dates::medium(start))]);
+            let words = crate::i18n::fmt(
+                tl!("{rule}, from {day}"),
+                &[("rule", &rule.describe_in(crate::i18n::current(), start)), ("day", &crate::dates::medium(start))],
+            );
             match (self.all_day, parse_clock(&self.start_time), parse_clock(&self.end_time)) {
                 (false, Some((h, m)), Some((eh, em))) => {
                     Some(format!("{words}, {} – {}", crate::dates::time(h, m, twelve), crate::dates::time(eh, em, twelve)))

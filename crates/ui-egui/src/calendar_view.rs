@@ -1297,7 +1297,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
         let (r, _) = ui.allocate_exact_size(vec2(width, MINI_HEAD_H), Sense::hover());
         for i in 0..7u8 {
             let weekday = Weekday::from_index(i64::from(week_start.index()) + i64::from(i));
-            let initial: String = tl!(weekday.short()).chars().take(1).collect();
+            let initial = crate::dates::weekday_narrow(weekday);
             ui.painter().text(pos2(x0 + (f32::from(i) + 0.5) * cell_w, r.center().y), Align2::CENTER_CENTER, initial, regular(10.5), t.text_dim);
         }
 
@@ -2509,7 +2509,7 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         };
     }
     if let Some(rule) = &ev.recurrence {
-        line(ui, &rule.describe(ev.start.date));
+        line(ui, &rule.describe_in(crate::i18n::current(), ev.start.date));
     }
     if !ev.categories.is_empty() {
         let names: Vec<&str> = ev.categories.iter().take(6).map(|c| clip_text(c, 60)).collect();

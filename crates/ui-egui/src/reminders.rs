@@ -645,9 +645,9 @@ pub(crate) fn open(app: &mut MailApp, event: u64, start: mailcraft_time::DateTim
 
 fn snooze_label(minutes: u64) -> String {
     match minutes {
-        m if m < 60 => format!("{m} {}", tl!("minutes")),
+        m if m < 60 => tln!(m, "{n} minute", "{n} minutes"),
         60 => tl!("1 hour").to_string(),
-        m if m < 1440 => format!("{} {}", m / 60, tl!("hours")),
+        m if m < 1440 => tln!(m / 60, "{n} hour", "{n} hours"),
         _ => tl!("1 day").to_string(),
     }
 }

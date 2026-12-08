@@ -424,7 +424,7 @@ impl ForwardMeeting {
         };
         let mut when = when_text(starts, ends, event.all_day, s.prefs.twelve_hour);
         if let (Some(rule), None) = (&event.recurrence, day) {
-            when = format!("{when} ({})", kit::shown(&rule.describe(event.start.date), 120));
+            when = format!("{when} ({})", kit::shown(&rule.describe_in(crate::i18n::current(), event.start.date), 120));
         }
         Some(ForwardMeeting {
             event: event.id,

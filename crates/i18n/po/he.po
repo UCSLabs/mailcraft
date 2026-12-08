@@ -322,7 +322,9 @@ msgstr ", נעצר במגבלה"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", נשלחו: {n}"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} נשלחה"
+msgstr[1] ", {n} נשלחו"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5013,8 +5015,8 @@ msgstr "תאריך ושעה"
 msgid "Date received"
 msgstr "תאריך קבלה"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "יום"
@@ -5641,7 +5643,9 @@ msgstr "הושלם: הכול מעודכן"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "הושלם · פריטים חדשים: {n}"
+msgid_plural "Done: {n} new"
+msgstr[0] "הושלם · {n} חדש"
+msgstr[1] "הושלם · {n} חדשים"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5876,8 +5880,8 @@ msgstr "מתבצעת הורדה של {done} מתוך {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "מוריד {done} מתוך {all} · {large} הודעות גדולות יירדו בעת פתיחתן"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "מוריד {done} מתוך {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6420,18 +6424,12 @@ msgstr[0] "כל {n} שעה"
 msgstr[1] "כל {n} שעות"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "כל {n} דקה"
 msgstr[1] "כל {n} דקות"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "כל {n} דקות"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13113,8 +13111,8 @@ msgstr "דואר ישן יותר לפי חודש ושנה"
 msgid "Oldest on top"
 msgstr "ההודעות הישנות ביותר בראש הרשימה"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "מופעל"
@@ -16393,14 +16391,18 @@ msgstr "שמירת תיבת הדואר…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "שומר את תיבת הדואר… כותב {done} מתוך {total} גופי הודעות וקבצים מצורפים"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "שומר את תיבת הדואר… כותב {done} מתוך {n} גוף הודעה וקובץ מצורף"
+msgstr[1] "שומר את תיבת הדואר… כותב {done} מתוך {n} גופי הודעות וקבצים מצורפים"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "שומר את תיבת הדואר… {done} מתוך {total} הודעות"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "שומר את תיבת הדואר… {done} מתוך {n} הודעה"
+msgstr[1] "שומר את תיבת הדואר… {done} מתוך {n} הודעות"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21579,8 +21581,10 @@ msgstr "החלון טרם נפתח."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "{n} תיבות הדואר המשותפות שנפתחו דרכו מוסרות גם הן ממכשיר זה."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "{n} תיבת דואר משותפת שנפתחה דרכו מוסרת גם היא ממכשיר זה."
+msgstr[1] "{n} תיבות הדואר המשותפות שנפתחו דרכו מוסרות גם הן ממכשיר זה."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22703,6 +22707,12 @@ msgstr "הודעה זו תימחק לצמיתות."
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "לא ניתן לאמת את החתימה הדיגיטלית של הודעה זו."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "פעולה זו מעבירה את הפעילות אל {when}, ב־{to}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23937,8 +23947,10 @@ msgstr "מה קרה"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "התיאור של מה שקרה ושל מה שציפית שיקרה מסתכם יחד ב־{n} תווים: דוח יכול להכיל עד {max} תווים."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "התיאור של מה שקרה ושל מה שציפית שיקרה מסתכם יחד ב־{n} תו: דוח יכול להכיל עד {max} תווים."
+msgstr[1] "התיאור של מה שקרה ושל מה שציפית שיקרה מסתכם יחד ב־{n} תווים: דוח יכול להכיל עד {max} תווים."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25607,12 +25619,6 @@ msgstr "לא ניתן היה ליצור חיבור מאובטח אל {host}: {re
 msgid "couldn't reach {host}: {reason}"
 msgstr "לא ניתן היה להגיע אל {host}: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "יום"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25800,12 +25806,6 @@ msgstr "הכותרת מכילה {words}"
 #, fuzzy
 msgid "high"
 msgstr "גבוהה"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "שעות"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26131,23 +26131,95 @@ msgstr "סימון כנקראה"
 msgid "message {id} keeps no original"
 msgstr "להודעה {id} אין מקור שמור"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "דקות"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "אי־התאמה"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "חודש"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "אפריל"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "אוגוסט"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "דצמבר"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "פברואר"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "ינואר"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "יולי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "יוני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "מרץ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "מאי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "נובמבר"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "אוקטובר"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "ספטמבר"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26665,6 +26737,258 @@ msgstr "בכל"
 msgid "on"
 msgstr "בתאריך"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "ביום שישי החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "ביום שני החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "בשבת החמישית"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "ביום ראשון החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "ביום חמישי החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "ביום שלישי החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "ביום רביעי החמישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "ביום שישי הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "ביום שני הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "בשבת הראשונה"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "ביום ראשון הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "ביום חמישי הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "ביום שלישי הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "ביום רביעי הראשון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "ביום שישי הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "ביום שני הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "בשבת הרביעית"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "ביום ראשון הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "ביום חמישי הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "ביום שלישי הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "ביום רביעי הרביעי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "ביום שישי האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "ביום שני האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "בשבת האחרונה"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "ביום ראשון האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "ביום חמישי האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "ביום שלישי האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "ביום רביעי האחרון"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "ביום שישי השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "ביום שני השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "בשבת השנייה"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "ביום ראשון השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "ביום חמישי השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "ביום שלישי השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "ביום רביעי השני"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "ביום שישי השלישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "ביום שני השלישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "בשבת השלישית"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "ביום ראשון השלישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "ביום חמישי השלישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "ביום שלישי השלישי"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "ביום רביעי השלישי"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26832,6 +27156,282 @@ msgstr "הנמען מכיל {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "כתובת הנמען מכילה {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "ביום"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "תאריך"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "יום"
+msgstr[1] "ימים"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "חודש"
+msgstr[1] "חודשים"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "שבוע"
+msgstr[1] "שבועות"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "שנה"
+msgstr[1] "שנים"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", עד {date}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n} פעם"
+msgstr[1] ", {n} פעמים"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "כל יום"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "כל יום, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "כל חודש ב-{day} בחודש"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "כל חודש {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "כל שבוע {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "כל שנה ב-{day} ב{month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "כל שנה {on_nth} בחודש {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "כל {n} יום"
+msgstr[1] "כל {n} ימים"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "כל {n} יום, {days}"
+msgstr[1] "כל {n} ימים, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "כל {n} חודש ב-{day} בחודש"
+msgstr[1] "כל {n} חודשים ב-{day} בחודש"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "כל {n} חודש {on_nth}"
+msgstr[1] "כל {n} חודשים {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "כל {n} שבוע {days}"
+msgstr[1] "כל {n} שבועות {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "כל {n} שנה ב-{day} ב{month}"
+msgstr[1] "כל {n} שנים ב-{day} ב{month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "כל {n} שנה {on_nth} בחודש {month}"
+msgstr[1] "כל {n} שנים {on_nth} בחודש {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "ב{days}, {nth} בחודש"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "ביום שישי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "ביום שני"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "בשבת"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "ביום ראשון"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "ביום חמישי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "ביום שלישי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "ביום רביעי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "החמישי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "הראשון"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "הרביעי"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "האחרון"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "השני"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "השלישי"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28887,11 +29487,54 @@ msgstr "ממתין להרשאתך לשנות את הכללים בשרת"
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "נשמר מפני שלא ניתן היה להסיר את קובץ תיבת הדואר שלצדו; יש להסיר את שניהם יחד"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "שבוע"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "ו"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "ב"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "ש"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "א"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "ה"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "ג"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "ד"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -29010,12 +29653,6 @@ msgstr "עותק זה של MailCraft לא הותקן באמצעות תוכנית
 #, fuzzy
 msgid "working offline"
 msgstr "עבודה במצב לא מקוון"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "שנה"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29199,12 +29836,6 @@ msgstr "{answer}: אפשרויות מענה נוספות"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · לוח שנה זה לקריאה בלבד"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} פקודות; ל־{percent}% מקטלוג התכונות יש פקודה."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29228,12 +29859,6 @@ msgstr "{counted} · מושהה עד השליחה והקבלה הבאות"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} אנשי קשר עדיין נשלחים אל השרתים שלהם, וביניהם {names}: יש לנסות שוב בעוד זמן קצר."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "לא נערך חיפוש מלא ב־{count} הודעות: עד להורדתן זמינה רק תחילתן."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29366,12 +29991,6 @@ msgstr "{h} שע׳ {m} דק׳"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (תצוגה מקדימה)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} הודעות גדולות יורדות בעת פתיחתן"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -29968,6 +30587,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "{n} שינויים בלוח השנה \"{name}\" נשמרים כאן ואינם נשלחים: חשבון זה אינו רשאי עוד לשנותו. הם יישלחו אם ההרשאה תחזור."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} פקודה; ל־{percent}% מקטלוג התכונות יש פקודה."
+msgstr[1] "{n} פקודות; ל־{percent}% מקטלוג התכונות יש פקודה."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30272,6 +30899,14 @@ msgstr[0] "{n} נשמר כי הוא שונה"
 msgstr[1] "{n} נשמרו כי הם שונים"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} הודעה גדולה יורדת בעת פתיחתה"
+msgstr[1] "{n} הודעות גדולות יורדות בעת פתיחתן"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30470,6 +31105,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} הודעה הושמטה משום שהורדתה נכשלה."
 msgstr[1] "{n} הודעות הושמטו משום שהורדתן נכשלה."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "לא נערך חיפוש מלא ב־{n} הודעה: עד להורדתה זמינה רק תחילתה."
+msgstr[1] "לא נערך חיפוש מלא ב־{n} הודעות: עד להורדתן זמינה רק תחילתן."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30713,6 +31356,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "{n} אדם ללא כתובת"
 msgstr[1] "{n} אנשים ללא כתובת"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "לא ניתן היה להוריד {n} תמונה."
+msgstr[1] "לא ניתן היה להוריד {n} תמונות."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30728,12 +31379,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "לא ניתן היה להוסיף תמונה {n} מהמקור לטקסט שלך (מהאינטרנט או גדולה מדי)."
 msgstr[1] "לא ניתן היה להוסיף {n} תמונות מהמקור לטקסט שלך (מהאינטרנט או גדולות מדי)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "לא ניתן היה להוריד {n} תמונות."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31170,8 +31815,10 @@ msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCra
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים במחשב הזה."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. {n} שינוי שבוצע בתיבה זו ממתין במחשב הזה."
+msgstr[1] "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים במחשב הזה."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31270,6 +31917,74 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "מוריד {done} מתוך {all} · {large} הודעות גדולות יירדו בעת פתיחתן"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "כל {n} דקות"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "שומר את תיבת הדואר… כותב {done} מתוך {total} גופי הודעות וקבצים מצורפים"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "שומר את תיבת הדואר… {done} מתוך {total} הודעות"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "{n} תיבות הדואר המשותפות שנפתחו דרכו מוסרות גם הן ממכשיר זה."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "התיאור של מה שקרה ושל מה שציפית שיקרה מסתכם יחד ב־{n} תווים: דוח יכול להכיל עד {max} תווים."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "יום"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "שעות"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "דקות"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "חודש"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "שבוע"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "שנה"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} פקודות; ל־{percent}% מקטלוג התכונות יש פקודה."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "לא נערך חיפוש מלא ב־{count} הודעות: עד להורדתן זמינה רק תחילתן."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} הודעות גדולות יורדות בעת פתיחתן"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "לא ניתן היה להוריד {n} תמונות."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים במחשב הזה."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

@@ -672,7 +672,7 @@ fn a_shared_mailbox_microsoft_wont_open_shows_no_access_and_keeps_its_mail() {
     app.poll_graph();
     assert!(app.session.mailbox.account(shared).is_some() && app.session.mailbox.message(id).is_some(), "never removed by itself");
     assert!(app.shared_refused.contains_key(&shared));
-    assert!(app.sync_problem_lines().iter().any(|l| l.contains("wait on this computer")), "{:?}", app.sync_problem_lines());
+    assert!(app.sync_problem_lines().iter().any(|l| l.contains("1 change made in it here waits on this computer")), "{:?}", app.sync_problem_lines());
     // The folder pane says No access on its heading, in both themes.
     let mut h =
         egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(

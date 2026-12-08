@@ -325,7 +325,9 @@ msgstr ", bir sınırda durduruldu"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} gönderildi"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} gönderildi"
+msgstr[1] ", {n} gönderildi"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5016,8 +5018,8 @@ msgstr "Tarih ve Saat"
 msgid "Date received"
 msgstr "Alınma tarihi"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "Gün"
@@ -5644,7 +5646,9 @@ msgstr "Tamamlandı: güncel"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Tamamlandı: {n} yeni"
+msgid_plural "Done: {n} new"
+msgstr[0] "Tamamlandı: {n} yeni"
+msgstr[1] "Tamamlandı: {n} yeni"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5879,8 +5883,8 @@ msgstr "{done} / {all} indiriliyor"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "{done} / {all} indiriliyor · {large} büyük ileti açıldığında indirilir"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "{done} / {all} indiriliyor · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6423,18 +6427,12 @@ msgstr[0] "Her {n} saatte bir"
 msgstr[1] "Her {n} saatte bir"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Her {n} dakikada bir"
 msgstr[1] "Her {n} dakikada bir"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Her {n} dakikada bir"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13116,8 +13114,8 @@ msgstr "Daha Eski Postalar Aya ve Yıla Göre"
 msgid "Oldest on top"
 msgstr "En eski en üstte"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Açık"
@@ -16396,14 +16394,18 @@ msgstr "Posta kutusu kaydediliyor…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Posta kutusu kaydediliyor… {done} / {total} gövde ve ek yazılıyor"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Posta kutusu kaydediliyor… {done} / {n} gövde ve ek yazılıyor"
+msgstr[1] "Posta kutusu kaydediliyor… {done} / {n} gövde ve ek yazılıyor"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Posta kutusu kaydediliyor… {done} / {n} ileti"
+msgstr[1] "Posta kutusu kaydediliyor… {done} / {n} ileti"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21582,8 +21584,10 @@ msgstr "Pencere henüz açık değil."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+msgstr[1] "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22706,6 +22710,12 @@ msgstr "Bu ileti kalıcı olarak silinecek."
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "Bu iletinin dijital imzası denetlenemiyor."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Bu işlem randevuyu {to} içinde {when} zamanına taşır."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23940,8 +23950,10 @@ msgstr "Ne oldu"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+msgstr[1] "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25608,12 +25620,6 @@ msgstr "{host} ile güvenli bağlantı kurulamadı: {reason}"
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} adresine ulaşılamadı: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "gün"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25801,12 +25807,6 @@ msgstr "üstbilgi {words} içerir"
 #, fuzzy
 msgid "high"
 msgstr "yüksek"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "saat"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26132,23 +26132,95 @@ msgstr "okundu olarak işaretle"
 msgid "message {id} keeps no original"
 msgstr "{id} iletisinin özgün kopyası saklanmıyor"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "dakika"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "uyuşmazlık"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "ay"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "Nisan"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "Ağustos"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "Aralık"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "Şubat"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "Ocak"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "Temmuz"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "Haziran"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "Mart"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "Mayıs"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "Kasım"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "Ekim"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "Eylül"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26666,6 +26738,258 @@ msgstr "her"
 msgid "on"
 msgstr "açık"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "beşinci Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "beşinci Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "beşinci Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "beşinci Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "beşinci Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "beşinci Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "beşinci Çarşamba günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "ilk Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "ilk Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "ilk Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "ilk Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "ilk Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "ilk Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "ilk Çarşamba günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "dördüncü Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "dördüncü Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "dördüncü Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "dördüncü Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "dördüncü Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "dördüncü Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "dördüncü Çarşamba günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "son Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "son Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "son Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "son Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "son Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "son Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "son Çarşamba günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "ikinci Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "ikinci Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "ikinci Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "ikinci Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "ikinci Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "ikinci Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "ikinci Çarşamba günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "üçüncü Cuma günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "üçüncü Pazartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "üçüncü Cumartesi günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "üçüncü Pazar günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "üçüncü Perşembe günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "üçüncü Salı günü"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "üçüncü Çarşamba günü"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26833,6 +27157,282 @@ msgstr "alıcı {words} içerir"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "alıcının adresi {words} içerir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "Gün"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "Tarih"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "günde bir"
+msgstr[1] "günde bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "ayda bir"
+msgstr[1] "ayda bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "haftada bir"
+msgstr[1] "haftada bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "yılda bir"
+msgstr[1] "yılda bir"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", {date} tarihine kadar"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n} kez"
+msgstr[1] ", {n} kez"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "Her gün"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "Her gün, {days} günleri"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "Her ayın {day}. günü"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "Her ay {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "Her hafta {days} günleri"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "Her yıl {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "Her yıl {month} ayının {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "Her {n} günde bir"
+msgstr[1] "Her {n} günde bir"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "Her {n} günde bir, {days} günleri"
+msgstr[1] "Her {n} günde bir, {days} günleri"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "Her {n} ayda bir, ayın {day}. günü"
+msgstr[1] "Her {n} ayda bir, ayın {day}. günü"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "Her {n} ayda bir, {on_nth}"
+msgstr[1] "Her {n} ayda bir, {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "Her {n} haftada bir, {days} günleri"
+msgstr[1] "Her {n} haftada bir, {days} günleri"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "Her {n} yılda bir, {day} {month}"
+msgstr[1] "Her {n} yılda bir, {day} {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "Her {n} yılda bir, {month} ayının {on_nth}"
+msgstr[1] "Her {n} yılda bir, {month} ayının {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "{nth} {days} günü"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "Cuma"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "Pazartesi"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "Cumartesi"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "Pazar"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "Perşembe"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "Salı"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "Çarşamba"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "beşinci"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "birinci"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "dördüncü"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "son"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "ikinci"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "üçüncü"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28888,11 +29488,54 @@ msgstr "sunucudaki kuralları değiştirmek için izniniz bekleniyor"
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "yanındaki posta kutusu dosyası kaldırılamadığı için korundu: ikisini birlikte kaldırın"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "hafta"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "Cu"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "Pt"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "Ct"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "Pz"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "Pe"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "Sa"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "Ça"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -29011,12 +29654,6 @@ msgstr "MailCraft'ın bu kopyası kendi yükleyicisiyle (.msi) kurulmadığı i�
 #, fuzzy
 msgid "working offline"
 msgstr "çevrimdışı çalışılıyor"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "yıl"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29200,12 +29837,6 @@ msgstr "{answer}: daha fazla yanıt seçeneği"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Bu takvim yalnızca okunabilir"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} komut; özellik kataloğunun %{percent} kadarında bir komut var."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29229,12 +29860,6 @@ msgstr "{counted} · Bir sonraki Gönder/Al işlemine kadar duraklatıldı"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} kişi hâlâ sunucularına gönderiliyor (aralarında {names} de var): birazdan yeniden deneyin."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "{count} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29367,12 +29992,6 @@ msgstr "{h} sa {m} dk"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (önizleme)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} büyük ileti açıldığında indirilir"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -29969,6 +30588,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "\"{name}\" takviminde yapılan {n} değişiklik gönderilmeden burada tutuluyor: bu hesap artık takvimi değiştiremiyor. Yeniden değiştirebilirse gönderilir."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+msgstr[1] "{n} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30273,6 +30900,14 @@ msgstr[0] "{n} öğe farklı olduğu için korundu"
 msgstr[1] "{n} öğe farklı oldukları için korundu"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} büyük ileti açıldığında indirilir"
+msgstr[1] "{n} büyük ileti açıldığında indirilir"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30470,6 +31105,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} ileti indirilemediği için hariç tutuldu."
 msgstr[1] "{n} ileti indirilemediği için hariç tutuldu."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısmı burada."
+msgstr[1] "{n} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30713,6 +31356,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "adresi olmayan {n} kişi"
 msgstr[1] "adresi olmayan {n} kişi"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} resim indirilemedi."
+msgstr[1] "{n} resim indirilemedi."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30728,12 +31379,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
 msgstr[1] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} resim indirilemedi."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31170,8 +31815,10 @@ msgstr "{why}; bu nedenle oturum açma bilgileri hatırlanmaz: MailCraft her ba�
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
+msgstr[1] "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31270,6 +31917,74 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "{done} / {all} indiriliyor · {large} büyük ileti açıldığında indirilir"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "Her {n} dakikada bir"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Posta kutusu kaydediliyor… {done} / {total} gövde ve ek yazılıyor"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "gün"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "saat"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "dakika"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "ay"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "hafta"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "yıl"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "{count} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} büyük ileti açıldığında indirilir"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} resim indirilemedi."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

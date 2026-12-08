@@ -342,11 +342,15 @@ impl MailApp {
                 let (done, all, large) = (progress.done, progress.all, progress.large);
                 self.fetching.progress = match (progress.background(), large) {
                     (0, 0) => String::new(),
-                    (0, large) => crate::i18n::fmt(tl!("{large} large messages download when opened"), &[("large", &large.to_string())]),
+                    (0, large) => tln!(large, "{n} large message downloads when opened", "{n} large messages download when opened"),
                     (_, 0) => crate::i18n::fmt(tl!("Downloading {done} of {all}"), &[("done", &done.to_string()), ("all", &all.to_string())]),
                     (_, large) => crate::i18n::fmt(
-                        tl!("Downloading {done} of {all} · {large} large messages download when opened"),
-                        &[("done", &done.to_string()), ("all", &all.to_string()), ("large", &large.to_string())],
+                        tl!("Downloading {done} of {all} · {large}"),
+                        &[
+                            ("done", &done.to_string()),
+                            ("all", &all.to_string()),
+                            ("large", &tln!(large, "{n} large message downloads when opened", "{n} large messages download when opened")),
+                        ],
                     ),
                 };
             }

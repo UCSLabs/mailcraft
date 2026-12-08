@@ -17,12 +17,45 @@ use crate::{Catalogue, Lang, fmt};
 
 /// The months, January first.
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/// The months on their own, without a day (`October 2026`, a calendar's title): languages that
+/// name a month differently in a date (Russian `11 октября`, Polish `11 października`) say it
+/// here as it stands alone. A language without these entries keeps [`MONTHS`].
+const MONTHS_ALONE: [(&str, &str); 12] = [
+    ("month, standing alone", "January"),
+    ("month, standing alone", "February"),
+    ("month, standing alone", "March"),
+    ("month, standing alone", "April"),
+    ("month, standing alone", "May"),
+    ("month, standing alone", "June"),
+    ("month, standing alone", "July"),
+    ("month, standing alone", "August"),
+    ("month, standing alone", "September"),
+    ("month, standing alone", "October"),
+    ("month, standing alone", "November"),
+    ("month, standing alone", "December"),
+];
 /// The months, short (`Oct 3`).
 const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /// The days of the week, Monday first.
 const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /// The days of the week, short (`Wed 3:05 PM`).
 const WEEKDAYS_SHORT: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/// The days of the week as a narrow column heads them (a month's grid): a language whose first
+/// letters repeat (Russian `П В С Ч П С В`) says them in one or two letters here. A language
+/// without these entries takes the first letter of [`WEEKDAYS_SHORT`], as English does.
+const WEEKDAYS_NARROW: [(&str, &str); 7] = [
+    ("weekday, one or two letters", "Mon"),
+    ("weekday, one or two letters", "Tue"),
+    ("weekday, one or two letters", "Wed"),
+    ("weekday, one or two letters", "Thu"),
+    ("weekday, one or two letters", "Fri"),
+    ("weekday, one or two letters", "Sat"),
+    ("weekday, one or two letters", "Sun"),
+];
+/// The ordinals of a weekday in its month, the last one last. Each with each of [`WEEKDAYS`] is a
+/// whole text, `on the second Tuesday`, so that a language can make them agree (Russian
+/// `во второй вторник`, `во вторую среду`).
+const ON_NTH: [&str; 6] = ["first", "second", "third", "fourth", "fifth", "last"];
 
 /// `Sunday, October 11, 2026`: full names.
 const LONG: &str = "{weekday}, {month} {day}, {year}";
@@ -107,7 +140,9 @@ impl Lang {
                 Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
             }
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
-            Lang::Polish | Lang::Slovenian | Lang::Czech => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
+            Lang::Polish | Lang::Slovenian | Lang::Czech | Lang::Russian => {
+                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
+            }
             // Brazil: day/month/year, 24-hour clock, weeks from Sunday (CLDR pt-BR).
             Lang::PortugueseBrazil => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             // Portugal: day/month/year, 24-hour clock, weeks from Monday (CLDR pt-PT).
@@ -137,6 +172,11 @@ pub trait Words {
     fn t<'a>(&'a self, s: &'a str) -> &'a str;
     /// The form of `one` / `other` a count of `n` takes, placeholders unfilled.
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str;
+    /// `s` in `context`, when the catalogue has that entry: nothing otherwise (English included),
+    /// for the caller to fall back to [`Words::t`].
+    fn tc<'a>(&'a self, _context: &str, _s: &'a str) -> Option<&'a str> {
+        None
+    }
     fn conventions(&self) -> Conventions;
 }
 
@@ -146,6 +186,12 @@ impl Words for Lang {
     }
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str {
         Lang::tn(*self, n, one, other)
+    }
+    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        match self {
+            Lang::English | Lang::Pseudo => None,
+            lang => crate::catalogue(*lang).and_then(|c| c.get(&crate::po::key(Some(context), s))),
+        }
     }
     fn conventions(&self) -> Conventions {
         Lang::conventions(*self)
@@ -186,6 +232,9 @@ impl Words for Dated {
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str {
         self.lang.tn(n, one, other)
     }
+    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        Words::tc(&self.lang, context, s)
+    }
     fn conventions(&self) -> Conventions {
         self.conventions
     }
@@ -199,6 +248,9 @@ impl Words for (&Catalogue, Conventions) {
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str {
         let english = if n == 1 { one } else { other };
         self.0.get_plural(one, n).unwrap_or(english)
+    }
+    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        self.0.get(&crate::po::key(Some(context), s))
     }
     fn conventions(&self) -> Conventions {
         self.1
@@ -221,6 +273,15 @@ pub fn month_name<W: Words + ?Sized>(w: &W, month: u8) -> &str {
     name(w, &MONTHS, usize::from(month).wrapping_sub(1))
 }
 
+/// The name of `month` (1–12) on its own, without a day (`October 2026`); empty for any other
+/// number.
+pub fn month_alone<W: Words + ?Sized>(w: &W, month: u8) -> &str {
+    match MONTHS_ALONE.get(usize::from(month).wrapping_sub(1)) {
+        Some((context, name)) => w.tc(context, name).unwrap_or_else(|| w.t(name)),
+        None => "",
+    }
+}
+
 /// `Oct`.
 pub fn month_short<W: Words + ?Sized>(w: &W, month: u8) -> &str {
     name(w, &MONTHS_SHORT, usize::from(month).wrapping_sub(1))
@@ -234,6 +295,26 @@ pub fn weekday_name<W: Words + ?Sized>(w: &W, weekday: u8) -> &str {
 /// `Wed`.
 pub fn weekday_short<W: Words + ?Sized>(w: &W, weekday: u8) -> &str {
     name(w, &WEEKDAYS_SHORT, usize::from(weekday))
+}
+
+/// `on the second Tuesday`: the `n`th weekday (0 Monday … 6 Sunday) of a month, any `n` but 1 to
+/// 5 the last one, as one text; empty for any other weekday.
+pub fn on_nth<W: Words + ?Sized>(w: &W, n: i8, weekday: u8) -> String {
+    let Some(day) = WEEKDAYS.get(usize::from(weekday)) else { return String::new() };
+    let row = usize::try_from(n).ok().filter(|n| (1..=5).contains(n)).map_or(5, |n| n - 1);
+    let english = format!("on the {} {day}", ON_NTH.get(row).copied().unwrap_or("last"));
+    w.t(&english).to_string()
+}
+
+/// `M`: a weekday (0 Monday … 6 Sunday) as a narrow column heads it; empty for any other number.
+pub fn weekday_narrow<W: Words + ?Sized>(w: &W, weekday: u8) -> String {
+    match WEEKDAYS_NARROW.get(usize::from(weekday)) {
+        Some((context, short)) => match w.tc(context, short) {
+            Some(narrow) => narrow.to_string(),
+            None => w.t(short).chars().take(1).collect(),
+        },
+        None => String::new(),
+    }
 }
 
 fn name<'a, W: Words + ?Sized>(w: &'a W, names: &'static [&'static str], i: usize) -> &'a str {
@@ -262,7 +343,7 @@ pub fn numeric<W: Words + ?Sized>(w: &W, d: Day) -> String {
 
 /// `October 2026`.
 pub fn month_year<W: Words + ?Sized>(w: &W, year: i32, month: u8) -> String {
-    fmt(w.t(MONTH_YEAR), &[("month", month_name(w, month)), ("year", &year.to_string())])
+    fmt(w.t(MONTH_YEAR), &[("month", month_alone(w, month)), ("year", &year.to_string())])
 }
 
 /// `Wed, Oct 14, 2026`.
@@ -522,5 +603,6 @@ mod tests {
         assert_eq!(said(Lang::Georgian), ("კვირა, 11 ოქტომბერი, 2026".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Japanese), ("2026年10月11日 (日曜日)".into(), "2025/10/03".into(), "21:05".into()));
         assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));
+        assert_eq!(said(Lang::Russian), ("воскресенье, 11 октября 2026 г.".into(), "03.10.2025".into(), "21:05".into()));
     }
 }

@@ -785,7 +785,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 1 => format!("{text} {}", tl!("The shared mailbox opened through it is removed from this device too.")),
                 n => format!(
                     "{text} {}",
-                    crate::i18n::fmt(tl!("The {n} shared mailboxes opened through it are removed from this device too."), &[("n", &n.to_string())])
+                    tln!(
+                        n,
+                        "The {n} shared mailbox opened through it is removed from this device too.",
+                        "The {n} shared mailboxes opened through it are removed from this device too."
+                    )
                 ),
             };
             // Its rules go with it, as an account's rules are its own (#566); its server keeps its.
@@ -1532,7 +1536,11 @@ fn batch_question(app: &MailApp, id: &str, params: &Value, items: &[mailcraft_en
         let events = || items.iter().filter_map(|item| mb.event(item.id));
         let (timed, whole) = (events().any(|event| !event.all_day), events().any(|event| event.all_day));
         let when = if timed { when } else { crate::dates::long(start.date) };
-        let moves = if timed && whole {
+        // (One appointment is named without a count: in some languages the form for one also
+        // serves 21, 31…, where the earliest and the others have to be said.)
+        let moves = if n == 1 {
+            tl!("This moves the appointment to {when}, in {to}.").to_string()
+        } else if timed && whole {
             tln!(
                 n,
                 "This moves {n} appointment, the earliest with a time of day to {when} and the others by as much, in {to}.",
@@ -3254,8 +3262,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 let parity = mailcraft_engine::catalog::parity(&app.session.registry);
                 ui.label(
                     egui::RichText::new(crate::i18n::fmt(
-                        tl!("{commands} commands; {percent}% of the feature catalog has one."),
-                        &[("commands", &parity["commands"].to_string()), ("percent", &parity["percent"].to_string())],
+                        &tln!(
+                            parity["commands"].as_u64().unwrap_or(0),
+                            "{n} command; {percent}% of the feature catalog has one.",
+                            "{n} commands; {percent}% of the feature catalog has one."
+                        ),
+                        &[("percent", &parity["percent"].to_string())],
                     ))
                     .color(t.text_dim),
                 );

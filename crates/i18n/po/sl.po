@@ -327,7 +327,11 @@ msgstr ", ustavljeno pri omejitvi"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", poslano: {n}"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} poslano"
+msgstr[1] ", {n} poslani"
+msgstr[2] ", {n} poslana"
+msgstr[3] ", {n} poslanih"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5024,8 +5028,8 @@ msgstr "Datum in čas"
 msgid "Date received"
 msgstr "Datum prejema"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "Dan"
@@ -5654,7 +5658,11 @@ msgstr "Končano: posodobljeno"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Končano: {n} novih"
+msgid_plural "Done: {n} new"
+msgstr[0] "Končano: {n} novo"
+msgstr[1] "Končano: {n} novi"
+msgstr[2] "Končano: {n} nova"
+msgstr[3] "Končano: {n} novih"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5891,8 +5899,8 @@ msgstr "Prenašanje {done} od {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "Prenašanje {done} od {all} · {large} velikih sporočil se prenese ob odprtju"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Prenašanje {done} od {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6443,7 +6451,7 @@ msgstr[2] "Vsake {n} ure"
 msgstr[3] "Vsakih {n} ur"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
@@ -6451,12 +6459,6 @@ msgstr[0] "Vsako {n} minuto"
 msgstr[1] "Vsaki {n} minuti"
 msgstr[2] "Vsake {n} minute"
 msgstr[3] "Vsakih {n} minut"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Vsakih {n} minut"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -13162,8 +13164,8 @@ msgstr "Starejša pošta po mesecih in letih"
 msgid "Oldest on top"
 msgstr "Najstarejše na vrhu"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Vklopljeno"
@@ -16452,14 +16454,22 @@ msgstr "Shranjevanje nabiralnika…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Shranjevanje nabiralnika… zapisovanje {done} od {total} teles in prilog"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Shranjevanje nabiralnika… zapisovanje {done} od {n} telesa in priloge"
+msgstr[1] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
+msgstr[2] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
+msgstr[3] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Shranjevanje nabiralnika… {done} od {n} sporočila"
+msgstr[1] "Shranjevanje nabiralnika… {done} od {n} sporočil"
+msgstr[2] "Shranjevanje nabiralnika… {done} od {n} sporočil"
+msgstr[3] "Shranjevanje nabiralnika… {done} od {n} sporočil"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21660,8 +21670,12 @@ msgstr "Okno še ni pripravljeno."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo s te naprave."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "{n} skupni poštni predal, odprt prek njega, se prav tako odstrani s te naprave."
+msgstr[1] "{n} skupna poštna predala, odprta prek njega, se prav tako odstranita s te naprave."
+msgstr[2] "{n} skupni poštni predali, odprti prek njega, se prav tako odstranijo s te naprave."
+msgstr[3] "{n} skupnih poštnih predalov, odprtih prek njega, se prav tako odstrani s te naprave."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22802,6 +22816,12 @@ msgstr "To sporočilo bo trajno izbrisano."
 #, fuzzy
 msgid "This message's Digital signature can't be checked."
 msgstr "Digitalnega podpisa tega sporočila ni mogoče preveriti."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "To premakne sestanek na {when}, v {to}."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24048,8 +24068,12 @@ msgstr "Kaj se je zgodilo"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znak: poročilo sprejme {max}."
+msgstr[1] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znaka: poročilo sprejme {max}."
+msgstr[2] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znake: poročilo sprejme {max}."
+msgstr[3] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25724,12 +25748,6 @@ msgstr "varne povezave z {host} ni bilo mogoče vzpostaviti: {reason}"
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} ni bilo mogoče doseči: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "dan"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25917,12 +25935,6 @@ msgstr "glava vsebuje {words}"
 #, fuzzy
 msgid "high"
 msgstr "visoka"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "ure"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26248,23 +26260,95 @@ msgstr "označi jo kot prebrano"
 msgid "message {id} keeps no original"
 msgstr "sporočilo {id} ne hrani izvirnika"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minut"
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "mismatch"
 msgstr "neujemanje"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "month"
-msgstr "mesec"
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "april"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "avgust"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "december"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "februar"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "januar"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "julij"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "junij"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "marec"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "maj"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "november"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "oktober"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "september"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -26782,6 +26866,258 @@ msgstr "vsakega"
 msgid "on"
 msgstr "ob"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "peti petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "peti ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "peto soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "peto nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "peti četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "peti torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "peto sredo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "prvi petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "prvi ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "prvo soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "prvo nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "prvi četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "prvi torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "prvo sredo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "četrti petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "četrti ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "četrto soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "četrto nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "četrti četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "četrti torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "četrto sredo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "zadnji petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "zadnji ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "zadnjo soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "zadnjo nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "zadnji četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "zadnji torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "zadnjo sredo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "drugi petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "drugi ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "drugo soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "drugo nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "drugi četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "drugi torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "drugo sredo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "tretji petek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "tretji ponedeljek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "tretjo soboto"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "tretjo nedeljo"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "tretji četrtek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "tretji torek"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "tretjo sredo"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -26949,6 +27285,306 @@ msgstr "prejemnik vsebuje {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "naslov prejemnika vsebuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "Dan"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "Datum"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "dan"
+msgstr[1] "dneva"
+msgstr[2] "dni"
+msgstr[3] "dni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "mesec"
+msgstr[1] "meseca"
+msgstr[2] "mesece"
+msgstr[3] "mesecev"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "teden"
+msgstr[1] "tedna"
+msgstr[2] "tedne"
+msgstr[3] "tednov"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "leto"
+msgstr[1] "leti"
+msgstr[2] "leta"
+msgstr[3] "let"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", do {date}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n}-krat"
+msgstr[1] ", {n}-krat"
+msgstr[2] ", {n}-krat"
+msgstr[3] ", {n}-krat"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "Vsak dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "Vsak dan, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "Vsak mesec, {day}. dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "Vsak mesec {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "Vsak teden {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "Vsako leto, {day}. {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "Vsako leto {on_nth} v mesecu {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "Vsak {n} dan"
+msgstr[1] "Vsaka {n} dneva"
+msgstr[2] "Vsake {n} dni"
+msgstr[3] "Vsakih {n} dni"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "Vsak {n} dan, {days}"
+msgstr[1] "Vsaka {n} dneva, {days}"
+msgstr[2] "Vsake {n} dni, {days}"
+msgstr[3] "Vsakih {n} dni, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "Vsak {n} mesec, {day}. dan"
+msgstr[1] "Vsaka {n} meseca, {day}. dan"
+msgstr[2] "Vsake {n} mesece, {day}. dan"
+msgstr[3] "Vsakih {n} mesecev, {day}. dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "Vsak {n} mesec {on_nth}"
+msgstr[1] "Vsaka {n} meseca {on_nth}"
+msgstr[2] "Vsake {n} mesece {on_nth}"
+msgstr[3] "Vsakih {n} mesecev {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "Vsak {n} teden {days}"
+msgstr[1] "Vsaka {n} tedna {days}"
+msgstr[2] "Vsake {n} tedne {days}"
+msgstr[3] "Vsakih {n} tednov {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "Vsako {n} leto, {day}. {month}"
+msgstr[1] "Vsaki {n} leti, {day}. {month}"
+msgstr[2] "Vsaka {n} leta, {day}. {month}"
+msgstr[3] "Vsakih {n} let, {day}. {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "Vsako {n} leto {on_nth} v mesecu {month}"
+msgstr[1] "Vsaki {n} leti {on_nth} v mesecu {month}"
+msgstr[2] "Vsaka {n} leta {on_nth} v mesecu {month}"
+msgstr[3] "Vsakih {n} let {on_nth} v mesecu {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "{nth} {days} v mesecu"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "ob petkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "ob ponedeljkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "ob sobotah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "ob nedeljah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "ob četrtkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "ob torkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "ob sredah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "5."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "1."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "4."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "zadnji"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "2."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "3."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29008,11 +29644,54 @@ msgstr "čaka na vaše dovoljenje za spremembo pravil na strežniku"
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "obdržano, ker datoteke poštnega predala poleg njega ni bilo mogoče odstraniti: odstranite ju skupaj"
 
-#. name
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
-msgid "week"
-msgstr "teden"
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "pe"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "po"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "so"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "ne"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "če"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "to"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "sr"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs
@@ -29131,12 +29810,6 @@ msgstr "ta kopija MailCraft ni bila nameščena z namestitvenim programom (.msi)
 #, fuzzy
 msgid "working offline"
 msgstr "delo brez povezave"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "leto"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -29322,12 +29995,6 @@ msgstr "{answer}: več načinov odgovora"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Ta koledar je samo za branje"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} ukazov; {percent}% kataloga funkcij ima ukaz."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29351,12 +30018,6 @@ msgstr "{counted} · Zaustavljeno do naslednjega Pošlji/prejmi"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} stikov se še vedno pošilja na njihove strežnike, med njimi {names}: poskusite znova čez trenutek."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "V celoti ni preiskanih sporočil: {count}. Dokler se ne prenesejo, je tukaj le njihov začetek."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29489,12 +30150,6 @@ msgstr "{h} h {m} min"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (predogled)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "Velika sporočila ({large}) se prenesejo ob odprtju"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30133,6 +30788,16 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "{n} sprememb koledarja „{name}“ je zadržanih tukaj in ni poslanih: ta račun ga morda ne sme več spreminjati. Poslane bodo, če bo znova smel."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} ukaz; {percent}% kataloga funkcij ima ukaz."
+msgstr[1] "{n} ukaza; {percent}% kataloga funkcij ima ukaz."
+msgstr[2] "{n} ukazi; {percent}% kataloga funkcij ima ukaz."
+msgstr[3] "{n} ukazov; {percent}% kataloga funkcij ima ukaz."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30513,6 +31178,16 @@ msgstr[2] "{n} ohranjene, ker se razlikujejo"
 msgstr[3] "{n} ohranjenih, ker se razlikujejo"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} veliko sporočilo se prenese ob odprtju"
+msgstr[1] "{n} veliki sporočili se preneseta ob odprtju"
+msgstr[2] "{n} velika sporočila se prenesejo ob odprtju"
+msgstr[3] "{n} velikih sporočil se prenese ob odprtju"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30761,6 +31436,16 @@ msgstr[0] "{n} sporočilo je bilo izpuščeno, ker ga ni bilo mogoče prenesti."
 msgstr[1] "{n} sporočili sta bili izpuščeni, ker ju ni bilo mogoče prenesti."
 msgstr[2] "{n} sporočila so bila izpuščena, ker jih ni bilo mogoče prenesti."
 msgstr[3] "{n} sporočil je bilo izpuščenih, ker jih ni bilo mogoče prenesti."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} sporočilo ni bilo v celoti preiskano: dokler se ne prenese, je tukaj le njegov začetek."
+msgstr[1] "{n} sporočili nista bili v celoti preiskani: dokler se ne preneseta, je tukaj le njun začetek."
+msgstr[2] "{n} sporočila niso bila v celoti preiskana: dokler se ne prenesejo, je tukaj le njihov začetek."
+msgstr[3] "{n} sporočil ni bilo v celoti preiskanih: dokler se ne prenesejo, je tukaj le njihov začetek."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31060,6 +31745,16 @@ msgstr[1] "{n} osebi brez naslova"
 msgstr[2] "{n} osebe brez naslova"
 msgstr[3] "{n} oseb brez naslova"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} slike ni bilo mogoče prenesti."
+msgstr[1] "{n} slik ni bilo mogoče prenesti."
+msgstr[2] "{n} slik ni bilo mogoče prenesti."
+msgstr[3] "{n} slik ni bilo mogoče prenesti."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31079,12 +31774,6 @@ msgstr[0] "{n} slike izvirnika ni bilo mogoče vstaviti v vaše besedilo (s sple
 msgstr[1] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali preveliki)."
 msgstr[2] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
 msgstr[3] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} slik ni bilo mogoče prenesti."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31575,8 +32264,12 @@ msgstr "{why}, zato se prijave ne zapomnijo: MailCraft vpraša znova ob vsakem z
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. {n} sprememba, narejena tukaj v njem, čaka na tem računalniku."
+msgstr[1] "{why}. {n} spremembi, narejeni tukaj v njem, čakata na tem računalniku."
+msgstr[2] "{why}. {n} spremembe, narejene tukaj v njem, čakajo na tem računalniku."
+msgstr[3] "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31677,6 +32370,74 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "Prenašanje {done} od {all} · {large} velikih sporočil se prenese ob odprtju"
+
+#, fuzzy
+#~ msgid "Every {n} minutes"
+#~ msgstr "Vsakih {n} minut"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Shranjevanje nabiralnika… zapisovanje {done} od {total} teles in prilog"
+
+#, fuzzy
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo s te naprave."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
+
+#, fuzzy
+#~ msgid "day"
+#~ msgstr "dan"
+
+#, fuzzy
+#~ msgid "hours"
+#~ msgstr "ure"
+
+#, fuzzy
+#~ msgid "minutes"
+#~ msgstr "minut"
+
+#, fuzzy
+#~ msgid "month"
+#~ msgstr "mesec"
+
+#, fuzzy
+#~ msgid "week"
+#~ msgstr "teden"
+
+#, fuzzy
+#~ msgid "year"
+#~ msgstr "leto"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} ukazov; {percent}% kataloga funkcij ima ukaz."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "V celoti ni preiskanih sporočil: {count}. Dokler se ne prenesejo, je tukaj le njihov začetek."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "Velika sporočila ({large}) se prenesejo ob odprtju"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} slik ni bilo mogoče prenesti."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

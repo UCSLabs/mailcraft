@@ -12,7 +12,8 @@
 
 use std::collections::HashSet;
 
-use mailcraft_time::{Date, DateTime, Weekday, month_name};
+use mailcraft_i18n::Lang;
+use mailcraft_time::{Date, DateTime, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::{Address, Id, Importance, Origin, Rgb};
@@ -487,15 +488,6 @@ impl Freq {
             Freq::Yearly => "yearly",
         }
     }
-
-    fn unit(self) -> &'static str {
-        match self {
-            Freq::Daily => "day",
-            Freq::Weekly => "week",
-            Freq::Monthly => "month",
-            Freq::Yearly => "year",
-        }
-    }
 }
 
 /// How an event repeats (the common subset of iCalendar's RRULE).
@@ -666,46 +658,127 @@ impl Recurrence {
         out
     }
 
-    /// The rule in words: `Every 2 weeks on Monday, Wednesday, until Dec 31, 2026`.
+    /// The rule in words: `Every 2 weeks on Monday, Wednesday, until Dec 31, 2026`. English, for
+    /// commands, the CLI and agents; the window says it with [`Recurrence::describe_in`].
     pub fn describe(&self, start: Date) -> String {
-        let mut s = match self.step() {
-            1 => format!("Every {}", self.freq.unit()),
-            n => format!("Every {n} {}s", self.freq.unit()),
-        };
-        let days = |list: &[Weekday]| {
-            let mut d = list.to_vec();
-            d.sort();
-            d.dedup();
-            d.iter().map(|d| d.name()).collect::<Vec<_>>().join(", ")
-        };
+        self.describe_in(Lang::English, start)
+    }
+
+    /// The rule in words in `lang`: each shape of rule is one sentence of the catalogue, with
+    /// the day of the month, the weekdays and the month put in, so a translator can make them
+    /// agree (`Каждую неделю по понедельникам`, `Каждый месяц во второй вторник`).
+    pub fn describe_in(&self, lang: Lang, start: Date) -> String {
+        const REPEAT_RULE: &str = "repeat rule";
+        let step = u64::try_from(self.step()).unwrap_or(1);
         let own_day = [start.weekday()];
         let by_day = if self.by_day.is_empty() { &own_day[..] } else { &self.by_day[..] };
-        match (self.freq, self.nth) {
-            (Freq::Daily, _) if !self.by_day.is_empty() => s.push_str(&format!(" on {}", days(by_day))),
-            (Freq::Daily, _) => {}
-            (Freq::Weekly, _) => s.push_str(&format!(" on {}", days(by_day))),
-            (Freq::Monthly, Some(n)) if n != 0 => s.push_str(&format!(" on the {} {}", ordinal(n), days(by_day))),
-            (Freq::Monthly, _) => s.push_str(&format!(" on day {}", start.day)),
-            (Freq::Yearly, Some(n)) if n != 0 => s.push_str(&format!(" on the {} {} of {}", ordinal(n), days(by_day), month_name(start.month))),
-            (Freq::Yearly, _) => s.push_str(&format!(" on {} {}", month_name(start.month), start.day)),
-        }
+        let mut list = by_day.to_vec();
+        list.sort();
+        list.dedup();
+        let days = list.iter().map(|d| on_weekdays(lang, *d)).collect::<Vec<_>>().join(", ");
+        let nth = |n: i8| match list.as_slice() {
+            [one] => mailcraft_i18n::date::on_nth(&lang, n, one.index()),
+            several => mailcraft_i18n::fmt(
+                lang.tc("repeat rule: on the nth of several weekdays", "on the {nth} {days}"),
+                &[("nth", ordinal(lang, n)), ("days", &several.iter().map(|d| lang.t(d.name())).collect::<Vec<_>>().join(", "))],
+            ),
+        };
+        let month = mailcraft_i18n::date::month_name(&lang, start.month);
+        // (Every one of them, once: the form for one also serves 21, 31… in some languages, so
+        // a rule that repeats each time has a sentence without a number.)
+        let once = step == 1;
+        let template = match (self.freq, self.nth) {
+            (Freq::Daily, _) if !self.by_day.is_empty() => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every day on {days}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} day on {days}", "Every {n} days on {days}")
+                }
+            }
+            (Freq::Daily, _) => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every day")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} day", "Every {n} days")
+                }
+            }
+            (Freq::Weekly, _) => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every week on {days}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} week on {days}", "Every {n} weeks on {days}")
+                }
+            }
+            (Freq::Monthly, Some(n)) if n != 0 => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every month {on_nth}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} month {on_nth}", "Every {n} months {on_nth}")
+                }
+            }
+            (Freq::Monthly, _) => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every month on day {day}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} month on day {day}", "Every {n} months on day {day}")
+                }
+            }
+            (Freq::Yearly, Some(n)) if n != 0 => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every year {on_nth} of {month}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} year {on_nth} of {month}", "Every {n} years {on_nth} of {month}")
+                }
+            }
+            (Freq::Yearly, _) => {
+                if once {
+                    lang.tc(REPEAT_RULE, "Every year on {month} {day}")
+                } else {
+                    lang.tcn(REPEAT_RULE, step, "Every {n} year on {month} {day}", "Every {n} years on {month} {day}")
+                }
+            }
+        };
+        let on_nth = self.nth.filter(|n| *n != 0).map(nth).unwrap_or_default();
+        let mut s = mailcraft_i18n::fmt(
+            template,
+            &[("n", &step.to_string()), ("days", &days), ("on_nth", &on_nth), ("day", &start.day.to_string()), ("month", month)],
+        );
         if let Some(c) = self.count {
-            s.push_str(&format!(", {c} time{}", if c == 1 { "" } else { "s" }));
+            let times = lang.tcn(REPEAT_RULE, u64::from(c), ", {n} time", ", {n} times");
+            s.push_str(&mailcraft_i18n::fmt(times, &[("n", &c.to_string())]));
         } else if let Some(u) = self.until {
-            s.push_str(&format!(", until {}", u.medium()));
+            let day = mailcraft_i18n::date::Day { year: u.year, month: u.month, day: u.day, weekday: u.weekday().index() };
+            s.push_str(&mailcraft_i18n::fmt(lang.tc(REPEAT_RULE, ", until {date}"), &[("date", &mailcraft_i18n::date::medium(&lang, day))]));
         }
         s
     }
 }
 
-fn ordinal(n: i8) -> &'static str {
+/// `second` (of a month's Tuesdays), for a rule on more than one weekday.
+fn ordinal(lang: Lang, n: i8) -> &'static str {
+    const REPEAT_ORDINAL: &str = "repeat rule: ordinal";
     match n {
-        1 => "first",
-        2 => "second",
-        3 => "third",
-        4 => "fourth",
-        5 => "fifth",
-        _ => "last",
+        1 => lang.tc(REPEAT_ORDINAL, "first"),
+        2 => lang.tc(REPEAT_ORDINAL, "second"),
+        3 => lang.tc(REPEAT_ORDINAL, "third"),
+        4 => lang.tc(REPEAT_ORDINAL, "fourth"),
+        5 => lang.tc(REPEAT_ORDINAL, "fifth"),
+        _ => lang.tc(REPEAT_ORDINAL, "last"),
+    }
+}
+
+/// A weekday in a list of the days a rule repeats on (`on Monday, Wednesday`; Russian
+/// `по понедельникам`).
+fn on_weekdays(lang: Lang, day: Weekday) -> &'static str {
+    const REPEAT_WEEKDAYS: &str = "repeat rule: on these weekdays";
+    match day {
+        Weekday::Mon => lang.tc(REPEAT_WEEKDAYS, "Monday"),
+        Weekday::Tue => lang.tc(REPEAT_WEEKDAYS, "Tuesday"),
+        Weekday::Wed => lang.tc(REPEAT_WEEKDAYS, "Wednesday"),
+        Weekday::Thu => lang.tc(REPEAT_WEEKDAYS, "Thursday"),
+        Weekday::Fri => lang.tc(REPEAT_WEEKDAYS, "Friday"),
+        Weekday::Sat => lang.tc(REPEAT_WEEKDAYS, "Saturday"),
+        Weekday::Sun => lang.tc(REPEAT_WEEKDAYS, "Sunday"),
     }
 }
 
@@ -846,6 +919,10 @@ impl Event {
         if self.all_day { "All day".into() } else { format!("{} – {}", self.start.time_short(twelve_hour), self.end.time_short(twelve_hour)) }
     }
 }
+
+#[cfg(test)]
+#[path = "calendar_words_tests.rs"]
+mod calendar_words_tests;
 
 #[cfg(test)]
 mod tests {

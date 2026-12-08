@@ -47,6 +47,8 @@ mod portuguese_tests;
 #[cfg(test)]
 mod rtl_tests;
 #[cfg(test)]
+mod russian_tests;
+#[cfg(test)]
 mod said_tests;
 #[cfg(test)]
 mod slovenian_tests;
@@ -92,6 +94,7 @@ pub enum Lang {
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
     Turkish,
+    Russian,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -99,7 +102,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 19] = [
+    pub const ALL: [Lang; 20] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -118,6 +121,7 @@ impl Lang {
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
         Lang::Turkish,
+        Lang::Russian,
         Lang::Pseudo,
     ];
 
@@ -147,6 +151,7 @@ impl Lang {
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Turkish => "tr",
+            Lang::Russian => "ru",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -199,6 +204,7 @@ impl Lang {
                 Lang::PortugueseBrazil
             }),
             "tr" => Some(Lang::Turkish),
+            "ru" => Some(Lang::Russian),
             _ => None,
         }
     }
@@ -224,6 +230,7 @@ impl Lang {
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Turkish => "Türkçe",
+            Lang::Russian => "Русский",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -249,6 +256,7 @@ impl Lang {
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
                 | Lang::Turkish
+                | Lang::Russian
         )
     }
 
@@ -336,6 +344,17 @@ impl Lang {
             Lang::English => english,
             Lang::Pseudo => pseudo(english),
             lang => catalogue(lang).and_then(|c| c.get_plural(one, n)).unwrap_or(english),
+        }
+    }
+
+    /// [`Lang::tn`] in `context` (`msgctxt`): a count whose English is also used, apart, as
+    /// another text ("day" after a number field against "day" on its own).
+    pub fn tcn<'a>(self, context: &str, n: u64, one: &'a str, other: &'a str) -> &'a str {
+        let english = if Rule::NotOne.index(n) == 0 { one } else { other };
+        match self {
+            Lang::English => english,
+            Lang::Pseudo => pseudo(english),
+            lang => catalogue(lang).and_then(|c| c.get_plural(&po::key(Some(context), one), n)).unwrap_or(english),
         }
     }
 }
@@ -558,6 +577,7 @@ mod tests {
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
         expected.push("Türkçe (önizleme)");
+        expected.push("Русский (предварительная версия)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);

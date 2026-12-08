@@ -1247,7 +1247,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let label = |n: u32| match n {
             0 => tl!("Only when I ask").to_string(),
             1 => tl!("Every minute").to_string(),
-            n => crate::i18n::fmt(tl!("Every {n} minutes"), &[("n", &n.to_string())]),
+            n => tln!(n, "Every {n} minute", "Every {n} minutes"),
         };
         egui::ComboBox::from_id_salt("opt_sync_minutes").selected_text(label(prefs.sync_minutes)).show_ui(ui, |ui| {
             for n in [1u32, 5, 15, 30, 60, 0] {
