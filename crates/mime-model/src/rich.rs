@@ -362,12 +362,12 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
 /// [`to_html`] writes them (`<div><br></div>`): a reader shows nothing there, but the owner put
 /// them there.
 pub fn from_html(html: &str) -> RichText {
-    read(html, Vec::new(), false, false, false)
+    read(html, Claimed::new(), false, false, false)
 }
 
 /// Paste into a message body, keeping the cells of a table as an editor object.
 pub fn from_html_for_compose(html: &str) -> RichText {
-    read(html, Vec::new(), true, false, false)
+    read(html, Claimed::new(), true, false, false)
 }
 
 /// An `<img src="cid:…">` of an HTML draft this program wrote.
@@ -396,15 +396,19 @@ pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Opt
 }
 
 /// `html` with each picture `claim` takes written as `OBJECT id OBJECT` in its place, and no
-/// other literal `OBJECT`; and the ids written, one for each picture taken. The HTML can still
+/// other literal `OBJECT`; and the ids written, with how many times each was. The HTML can still
 /// write an `OBJECT` as a character reference (`&#65532;`), which reading decodes: only a mark
-/// whose id is one of these, each taken once, becomes a picture ([`Reader::paragraph`]).
-fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Vec<u32>) {
+/// whose id is one of these, each taken as often as it was written, becomes a picture
+/// ([`Reader::paragraph`]). No more pictures are taken than a text can hold
+/// ([`mailcraft_model::rich::MAX_CHARS`], one each); a picture past them is left out, as one
+/// `claim` does not take.
+fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Claimed) {
     // No more than the reading after this looks at.
     let html = cut(html, mailcraft_html::MAX_INPUT_WITH_PICTURES).replace(OBJECT, "");
     let lower = html.to_ascii_lowercase();
     let (mut out, mut at) = (String::with_capacity(html.len()), 0usize);
-    let mut claimed = Vec::new();
+    let mut claimed = Claimed::new();
+    let mut taken = 0usize;
     while let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel) {
         let after = start + 4;
         let boundary = html.as_bytes().get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'));
@@ -425,10 +429,11 @@ fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (
         };
         out.push_str(html.get(at..start).unwrap_or(""));
         let tag = html.get(after..end).unwrap_or("");
-        match img_ref(tag).and_then(|img| claim(&img)) {
+        match img_ref(tag).filter(|_| taken < mailcraft_model::rich::MAX_CHARS).and_then(|img| claim(&img)) {
             Some(id) => {
                 out.push_str(&format!("{OBJECT}{id}{OBJECT}"));
-                claimed.push(id);
+                give(&mut claimed, id);
+                taken += 1;
             }
             None => out.push_str(html.get(start..end).unwrap_or("")),
         }
@@ -607,7 +612,7 @@ pub fn from_html_with_pasted_pictures(html: &str, tables: bool, claim: &mut dyn 
 /// `own_links` (the owner's own HTML), else only what a reader follows. A `<br>` inside a block
 /// stays a manual line break when `keep_breaks` (a draft of this program's); otherwise it starts
 /// a paragraph.
-fn read(html: &str, claimed: Vec<u32>, tables: bool, own_links: bool, keep_breaks: bool) -> RichText {
+fn read(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_breaks: bool) -> RichText {
     // The look and the text only: pictures written into the HTML are not decoded for this.
     let blocks = if tables { mailcraft_html::parse_text_with_tables(html, own_links.then_some(safe_link)) } else { mailcraft_html::parse_text(html) };
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
@@ -657,11 +662,30 @@ const COPY_FLOOR: usize = 64 * 1024;
 #[cfg(test)]
 mod table_tests;
 
+/// The ids of pictures, with how many times each may still be taken.
+type Claimed = std::collections::HashMap<u32, usize>;
+
+/// One more `id` to take.
+fn give(claimed: &mut Claimed, id: u32) {
+    let n = claimed.entry(id).or_insert(0);
+    *n = n.saturating_add(1);
+}
+
+/// `id` taken once, when it may still be.
+fn take(claimed: &mut Claimed, id: u32) -> Option<u32> {
+    let n = claimed.get_mut(&id)?;
+    *n = n.saturating_sub(1);
+    if *n == 0 {
+        claimed.remove(&id);
+    }
+    Some(id)
+}
+
 struct Reader {
     out: Vec<Paragraph>,
     /// The ids of the pictures written as `OBJECT id OBJECT` ([`mark_pictures`]) not yet read:
     /// a mark becomes a picture only by taking one of these.
-    claimed: Vec<u32>,
+    claimed: Claimed,
     /// What the runs still to be made may repeat of links ([`COPY_ALLOWANCE`]).
     copies: usize,
     tables: bool,
@@ -734,12 +758,21 @@ impl Reader {
         for row in &source.rows {
             let mut cells = Vec::with_capacity(row.cells.len());
             for cell in &row.cells {
-                // (A picture in a cell leaves the table out, and the cells are read again as text.)
-                let mut reader = Reader { out: Vec::new(), claimed: self.claimed.clone(), copies, tables: false, keep_breaks: false, lines: 0 };
+                // (A picture in a cell leaves the table out, and the cells are read again as text:
+                // the cell lends the pictures still to take, not a copy of them for each cell, and
+                // gives back any it took (#2414).)
+                let mut reader =
+                    Reader { out: Vec::new(), claimed: std::mem::take(&mut self.claimed), copies, tables: false, keep_breaks: false, lines: 0 };
                 reader.blocks(&cell.blocks);
+                self.claimed = std::mem::take(&mut reader.claimed);
+                let mut pictures = reader.out.iter().flat_map(|p| &p.runs).filter_map(|run| run.picture).peekable();
+                if pictures.peek().is_some() {
+                    pictures.for_each(|id| give(&mut self.claimed, id));
+                    return None;
+                }
                 copies = reader.copies;
                 spans += reader.out.iter().map(|p| p.runs.len()).sum::<usize>();
-                if spans > MAX_PASTED_SPANS || reader.out.iter().flat_map(|p| &p.runs).any(|run| run.picture.is_some()) {
+                if spans > MAX_PASTED_SPANS {
                     return None;
                 }
                 let lines =
@@ -846,10 +879,7 @@ impl Reader {
             let parts: Vec<&str> = line.split(OBJECT).collect();
             let mut n = 0;
             while let Some(part) = parts.get(n) {
-                let taken = (n > 0 && n + 1 < parts.len())
-                    .then(|| part.parse::<u32>().ok())
-                    .flatten()
-                    .and_then(|id| self.claimed.iter().position(|c| *c == id).map(|at| self.claimed.swap_remove(at)));
+                let taken = (n > 0 && n + 1 < parts.len()).then(|| part.parse::<u32>().ok()).flatten().and_then(|id| take(&mut self.claimed, id));
                 if let Some(id) = taken {
                     cur.push(Run::picture(id, self.charged(style)));
                 } else if !part.is_empty() {

@@ -41,7 +41,9 @@ const MAX_OPS: usize = 10_000;
 const MAX_LEVELS: usize = 32;
 /// Most messages with a placed message's `Message-ID` that are looked at to find its copy; and in
 /// [`Push::holds_mail_of`], most places and moved messages looked for, and most messages a search
-/// for a moved one's `Message-ID` finds that are read, each.
+/// for a moved one's `Message-ID` finds that are read, each. Not the mailboxes the moved ones
+/// left: up to as many as the push moves from ([`MAX_OPS`]) are opened to see which are still
+/// there, until this many moved ones have been searched for.
 const MAX_LOOKED_AT: usize = 3;
 /// Longest marker a copy carries (the engine's are far shorter).
 const MAX_MARKER: usize = 200;

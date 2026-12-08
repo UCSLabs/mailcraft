@@ -915,10 +915,15 @@ impl Pick {
     /// The parameters of `mail.savePicture`: a picture's address when the stored message holds
     /// that part, else the bytes the window showed. A part of an encrypted message the window
     /// opened is never in the stored message (no command reads what a message opened to, #30),
-    /// whether or not the opened view is still kept when Save is chosen.
-    fn params(&self, session: &mailcraft_engine::Session) -> Value {
-        let stored =
-            |src: &str| session.mailbox.message(self.message).is_some_and(|m| mailcraft_model::shown::part_for(&m.attachments, src).is_some());
+    /// whether or not the opened view is still kept when Save is chosen; and a part of the stored
+    /// one with the same address lies outside what was encrypted, not the picture shown (#2423).
+    pub(super) fn params(&self, session: &mailcraft_engine::Session) -> Value {
+        let stored = |src: &str| {
+            session
+                .mailbox
+                .message(self.message)
+                .is_some_and(|m| !session.stored_encrypted(m) && mailcraft_model::shown::part_for(&m.attachments, src).is_some())
+        };
         match &self.cid {
             Some(src) if stored(src) => json!({"id": self.message, "src": &**src}),
             _ => json!({"data": mailcraft_engine::cmd::base64_encode(&self.data)}),

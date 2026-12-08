@@ -19,10 +19,11 @@
 //! putting its address in every folder request (`t:Mailbox`, [MS-OXWSFOLD]), never by an
 //! administrator's right: the server answers only what the owner was given access to.
 
+use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{
-    ContactChangeKind, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME, RemoteContactFolder,
+    ContactChangeKind, ContactField, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME, RemoteContactFolder,
 };
 use mailcraft_model::remote::{
     CalendarsDownload, ContactsDownload, EventChangeKind, EventOp, EventOutcome, EventResult, EventsDownload, EventsUploaded, RemoteCalendar,
@@ -32,7 +33,7 @@ use mailcraft_model::remote::{
 use crate::client::Client;
 use crate::directory::{self, Answer};
 use crate::error::ResponseCode;
-use crate::folder::{DistinguishedFolder, FindFolder, FolderInfo, GetFolder};
+use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo, GetFolder};
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, Stop};
 use crate::soap::Element;
@@ -68,10 +69,12 @@ impl ContactsRoom {
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
     }
 
-    /// Take one contact's room: false when the run has read enough.
+    /// Take one contact's room: false when the run has read enough, and then the room is spent
+    /// whole, so that nothing more is read in this run.
     fn spend(&mut self, contact: &RemoteContact) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 || bytes > self.bytes {
+            self.contacts = 0;
             return false;
         }
         self.contacts = self.contacts.saturating_sub(1);
@@ -79,9 +82,10 @@ impl ContactsRoom {
         true
     }
 
-    /// Whether no contact at all fits any more.
+    /// Whether no contact at all fits any more: none may be taken, or no room is left for the
+    /// smallest one.
     fn spent(&self) -> bool {
-        self.contacts == 0
+        self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
     }
 }
 /// The bytes a contact holds: every string kept of it, each with what a string itself takes.
@@ -91,6 +95,71 @@ fn kept_bytes(c: &RemoteContact) -> usize {
     let addresses = c.addresses.iter().flat_map(|a| [&a.label, &a.street, &a.city, &a.region, &a.postal_code, &a.country]);
     let lists = c.websites.iter().chain(c.categories.iter().flatten());
     names.into_iter().chain(labeled).chain(addresses).chain(lists).fold(0, |sum, s| sum.saturating_add(s.len()).saturating_add(size_of::<String>()))
+}
+/// What one run may hold of the events it reads: their number across all its calendars, and the
+/// bytes of everything kept of them together. Each calendar is bounded on its own
+/// ([`mailcraft_model::remote::MAX_EVENTS`], and each event's text and lists by the reader), but
+/// a broken or hostile server listing many full calendars would make one run hold them all at
+/// once. A person's own calendars stay far below this. Once the budget is spent, what is left is
+/// not read, and neither the calendar list nor any download cut short is taken as whole.
+const MAX_EVENTS_RUN: usize = 50_000;
+const MAX_EVENT_BYTES_RUN: usize = 64 * 1024 * 1024;
+
+/// What a run still has room for, spent as events come in.
+#[derive(Clone, Copy)]
+pub(crate) struct EventsRoom {
+    events: usize,
+    bytes: usize,
+}
+
+impl EventsRoom {
+    pub(crate) fn new() -> EventsRoom {
+        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN }
+    }
+
+    /// Take one event's room: false when the run has read enough, and then the room is spent
+    /// whole, so that nothing more is read in this run.
+    fn spend(&mut self, event: &RemoteEvent) -> bool {
+        if self.events == 0 || !self.spend_bytes(event_bytes(event)) {
+            self.events = 0;
+            return false;
+        }
+        self.events = self.events.saturating_sub(1);
+        true
+    }
+
+    /// Take `bytes` more of what is kept of events already taken: false when they don't fit,
+    /// and then the room is spent whole.
+    fn spend_bytes(&mut self, bytes: usize) -> bool {
+        if bytes > self.bytes {
+            self.events = 0;
+            return false;
+        }
+        self.bytes = self.bytes.saturating_sub(bytes);
+        true
+    }
+
+    /// Whether no event at all fits any more: none may be taken, or no room is left for the
+    /// smallest one.
+    pub(crate) fn spent(&self) -> bool {
+        self.events == 0 || self.bytes < event_bytes(&RemoteEvent::default())
+    }
+}
+
+/// The bytes an event holds: the event itself, and every string and list kept of it.
+fn event_bytes(e: &RemoteEvent) -> usize {
+    let text = |s: &String| s.len().saturating_add(size_of::<String>());
+    let address = |a: &mailcraft_model::Address| text(&a.name).saturating_add(text(&a.email));
+    let strings = [&e.id, &e.change_key, &e.uid, &e.title, &e.location, &e.description, &e.start_zone, &e.end_zone, &e.series, &e.token];
+    let own = strings
+        .into_iter()
+        .chain(&e.categories)
+        .chain(e.online.iter().map(|o| &o.join_url))
+        .fold(size_of::<RemoteEvent>(), |sum, s| sum.saturating_add(text(s)));
+    let people = e.attendees.iter().map(|a| address(&a.address).saturating_add(size_of::<mailcraft_model::Attendee>()));
+    let proposals = e.proposals.iter().map(|p| address(&p.from).saturating_add(size_of::<mailcraft_model::remote::RemoteProposal>()));
+    let rule = e.recurrence.iter().map(|r| r.by_day.len().saturating_mul(size_of::<mailcraft_time::Weekday>()));
+    people.chain(proposals).chain(rule).chain(e.organizer.iter().map(address)).fold(own, usize::saturating_add)
 }
 /// Most changes one run carries of each kind.
 const MAX_CHANGES: usize = 5_000;
@@ -235,7 +304,10 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// The folders of one class: the default one (`well_known`) first, then every other folder of
-    /// `class` below the top of the mailbox, and whether that list is whole.
+    /// `class` below the top of the mailbox, and whether that list is whole. One in Deleted Items
+    /// (a calendar the owner deleted elsewhere goes there, and stays until it is emptied) is not
+    /// live, and is left out; when which those are can't be told, the list isn't whole, so nothing
+    /// here goes for not being in it.
     async fn folders_of(
         &mut self,
         well_known: DistinguishedFolder,
@@ -260,9 +332,10 @@ impl<E: HttpExchange> Run<'_, E> {
             Err(Asked::Code(ResponseCode::FolderNotFound | ResponseCode::NonExistentMailbox)) => None,
             Err(other) => return Err(other),
         };
+        let (deleted, deleted_told) = self.deleted_of(class, mailbox).await?;
         let mut all: Vec<FolderInfo> = Vec::new();
         let mut complete = false;
-        let mut whole_so_far = true;
+        let mut whole_so_far = deleted_told;
         let mut offset = 0u32;
         for _ in 0..MAX_PAGES {
             let mut find = FindFolder::new(DistinguishedFolder::MessageRoot, true, offset, 512);
@@ -284,7 +357,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let before = page.listed;
             // (One the server listed that couldn't be read: the list isn't whole.)
             let unread = page.folders.len() < page.listed;
-            all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)));
+            all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class) && !deleted.contains(&folder.id)));
             if all.len() > MAX_FOLDERS_LISTED {
                 // (A mailbox with more calendars than are kept: what was listed is not the whole.)
                 all.truncate(MAX_FOLDERS_LISTED);
@@ -306,6 +379,42 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((default, all, complete))
     }
 
+    /// The folders of `class` anywhere in Deleted Items, and whether that is all of them.
+    async fn deleted_of(&mut self, class: &str, mailbox: Option<&str>) -> Result<(HashSet<FolderId>, bool), Asked> {
+        let mut deleted = HashSet::new();
+        let mut offset = 0u32;
+        for _ in 0..MAX_PAGES {
+            let mut find = FindFolder::new(DistinguishedFolder::DeletedItems, true, offset, 512);
+            if let Some(address) = mailbox {
+                find = find.in_mailbox(address);
+            }
+            let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
+                Ok(page) => page,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => {
+                    log::info!("ews: the folders in Deleted Items couldn't be listed; the folder list is not taken as whole");
+                    return Ok((deleted, false));
+                }
+            };
+            // (One listed that couldn't be read may be one of them.)
+            let whole = page.folders.len() >= page.listed;
+            for folder in page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)) {
+                if deleted.len() >= MAX_FOLDERS_LISTED {
+                    return Ok((deleted, false));
+                }
+                deleted.insert(folder.id);
+            }
+            if !whole {
+                return Ok((deleted, false));
+            }
+            if page.last || page.listed == 0 {
+                return Ok((deleted, page.last));
+            }
+            offset = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+        }
+        Ok((deleted, false))
+    }
+
     /// The account's calendars and their events in `request.from..request.to`, into `out`. A
     /// calendar whose events can't be read is said and left as it is here; the others are read.
     async fn read_calendars(
@@ -323,6 +432,7 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
+        let mut room = EventsRoom::new();
         for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
@@ -336,8 +446,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 main,
                 ..Default::default()
             });
+            if room.spent() {
+                // (The run holds as many events as one run may: this calendar is left unread, and
+                // no list is taken as whole, so nothing here is removed for not being read.)
+                list.complete = false;
+                continue;
+            }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known).await {
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut room).await {
                 Ok(mut download) => {
                     download.account = request.account;
                     download.email = request.email.clone();
@@ -353,6 +469,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     out.errors.push("Couldn't read a calendar from the server".to_owned());
                 }
             }
+        }
+        if room.spent() {
+            list.complete = false;
         }
         out.calendars = Some(list);
         Ok(())
@@ -566,6 +685,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
     /// changed or left out of them), then a `CalendarView` of the stretch. `known`: the series
     /// the mailbox expects in it, which are asked about by name when the read doesn't bring them.
+    /// `room`: what the run may still hold; a read it cuts short is not whole.
     pub(crate) async fn read_events(
         &mut self,
         folder: &FolderInfo,
@@ -574,6 +694,7 @@ impl<E: HttpExchange> Run<'_, E> {
         to: i64,
         plain: bool,
         known: &[String],
+        room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
         // and their occurrences are the `CalendarView` below. A list says only which they are;
@@ -613,7 +734,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let unlisted: Vec<String> = known.iter().filter(|id| !series_ids.contains(id)).take(MAX_SERIES).cloned().collect();
         let asked_by_name = unlisted.len();
         series_ids.extend(unlisted);
-        let (read, all_read, gone) = self.read_whole(&series_ids).await?;
+        let (read, all_read, gone) = self.read_whole(&series_ids, room).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -635,10 +756,19 @@ impl<E: HttpExchange> Run<'_, E> {
         // left for the next read.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
-        download.events.extend(masters.into_iter().filter(|event| event.recurrence.is_some()));
+        // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
+        // here, and its occurrences are events of their own. Left out, a series known here would
+        // keep its old rule, and its old days, CodeRabbit on #2471.)
+        download.events.extend(masters);
+        if room.spent() {
+            // (The run holds as many events as one run may: the stretch is not listed, and what
+            // is here is not whole.)
+            download.complete = false;
+            return Ok(download);
+        }
         // What the stretch may hold besides the series, so that all of it is within what a
         // download is taken with.
-        let room = mailcraft_model::remote::MAX_EVENTS.saturating_sub(download.events.len());
+        let left = mailcraft_model::remote::MAX_EVENTS.saturating_sub(download.events.len());
         // CalendarView has no offset. A long appointment can overlap both halves of a
         // truncated view, so cover both time ranges and keep each returned item only once.
         let mut windows = vec![(from, to)];
@@ -666,7 +796,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 if !seen.insert(item.id.clone()) {
                     continue;
                 }
-                if listed.len() >= room {
+                if listed.len().saturating_add(reused.len()) >= left {
                     // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
                     download.complete = false;
                     break 'pages;
@@ -679,7 +809,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         download.complete &= windows.is_empty();
-        let (mut events, all_read, _) = self.read_whole(&listed).await?;
+        let (mut events, all_read, _) = self.read_whole(&listed, room).await?;
         events.append(&mut reused);
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -687,6 +817,12 @@ impl<E: HttpExchange> Run<'_, E> {
         for mut event in events {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
                 if let Some(master) = by_uid.get(&event.uid) {
+                    // (The series id it is given is kept too: spent from the run's room. When it
+                    // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
+                    if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
+                        download.complete = false;
+                        break;
+                    }
                     event.series.clone_from(master);
                 } else {
                     // (A series master that could not be read: what is here is an event of
@@ -699,7 +835,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 download.events.push(event);
             }
         }
-        download.events.truncate(mailcraft_model::remote::MAX_EVENTS);
+        cap_download(&mut download);
         Ok(download)
     }
 
@@ -707,20 +843,25 @@ impl<E: HttpExchange> Run<'_, E> {
     /// [`MAX_GET_BATCHES`] requests; whether every one was; and those the server says it has no
     /// such item for. An item the server answers with an error for, or a request it refuses,
     /// leaves those items out and the read not whole: never the end of the read (only what ends
-    /// the run does).
-    async fn read_whole(&mut self, ids: &[String]) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
+    /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
+    /// the read is not whole.
+    async fn read_whole(&mut self, ids: &[String], room: &mut EventsRoom) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut whole = true;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
+            if room.spent() {
+                whole = false;
+                break;
+            }
             let get = directory::GetCalendarItems::new(batch);
             whole &= get.ids().len() == batch.len();
             if get.ids().is_empty() {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, room),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -730,6 +871,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     log::info!("ews calendar: a batch of items couldn't be read whole; read one at a time");
                     let mut any = false;
                     for id in get.ids() {
+                        if room.spent() {
+                            whole = false;
+                            break;
+                        }
                         // (Past what is asked so in a run: the rest isn't read, nor whole.)
                         let Some(left) = self.one_at_a_time.checked_sub(1) else {
                             whole = false;
@@ -740,7 +885,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, room);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -786,6 +931,15 @@ impl<E: HttpExchange> Run<'_, E> {
     /// the version of the series it changed, when it changed one.
     async fn push_one(&mut self, op: &EventOp, pushing: &mut Pushing<'_>) -> Result<(String, String, String), Asked> {
         let zone = op.fields.zones.as_ref().map(|zones| zones.start.as_str()).filter(|zone| !zone.trim().is_empty()).unwrap_or(pushing.zone);
+        // A rule the server can't keep as it is is refused before anything is asked: sent, it
+        // would become another series there, with the people invited told of its other days.
+        if matches!(op.kind, EventChangeKind::Create | EventChangeKind::Update)
+            && let Some(repeat) = &op.fields.repeat
+            && let Some(rule) = &repeat.rule
+            && !directory::repeat_kept(rule, Some(repeat.first))
+        {
+            return Err(Asked::Code(ResponseCode::Other(directory::UNKEPT_REPEAT.to_owned())));
+        }
         // Which item it is about, and the version of it the change was made to: one occurrence
         // of a series is found by its time first, once the series is the version it was made to.
         let (target, key) = if op.kind == EventChangeKind::Create {
@@ -871,6 +1025,9 @@ impl<E: HttpExchange> Run<'_, E> {
     async fn create(&mut self, op: &EventOp, zone: &str, pushing: &Pushing<'_>) -> Result<(String, String), Asked> {
         if !op.token.is_empty() {
             let find = directory::FindItems::new(&op.calendar, 0, 2).in_mailbox(pushing.mailbox).marked(&op.token);
+            // (Plain in another mailbox's calendar, for the same reason as `find_occurrence`: an
+            // empty page there would have the event made twice. The id is all that is needed.)
+            let find = if pushing.mailbox.is_empty() { find } else { find.plain() };
             match self.ask(&find.element(), &|reply| find.answer(reply)).await {
                 Ok(page) => {
                     if let Some(made) = page.items.into_iter().next() {
@@ -888,12 +1045,15 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let event = event_from_fields(op);
         let sender = pushing.owner;
-        let element = directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, Some(sender)), op.send);
+        let unkept = || Asked::Code(ResponseCode::Other(directory::UNKEPT_REPEAT.to_owned()));
+        let element =
+            directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, Some(sender)).ok_or_else(unkept)?, op.send);
         let made = match self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await {
             // A server that doesn't take those properties still takes the appointment.
             Err(Asked::Code(ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation)) => {
                 log::info!("ews calendar: the server refused an appointment's sender properties; it is made without them");
-                let element = directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, None), op.send);
+                let element =
+                    directory::create_item(&op.calendar, pushing.mailbox, directory::calendar_item(&event, zone, None).ok_or_else(unkept)?, op.send);
                 self.ask_once(&element, &|reply| directory::saved(reply, "CreateItem")).await
             }
             other => other,
@@ -969,12 +1129,22 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let (from, to) = (op.occurrence.saturating_sub(mailcraft_time::DAY), op.occurrence.saturating_add(mailcraft_time::DAY));
         let find = directory::FindItems::new(&op.calendar, 0, directory::MAX_PAGE).in_mailbox(pushing.mailbox).view(from, to);
+        // (In another mailbox's calendar, plain, as its read is: a server may answer a view
+        // there that asks for more with an empty page, which would be taken for "no such day".
+        // The items are read whole below either way.)
+        let find = if pushing.mailbox.is_empty() { find } else { find.plain() };
         let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
         let listed_whole = page.last && page.items.len() >= page.listed;
         // The occurrences of the series there, read whole: one that was moved is known by its
         // original time, which only `GetItem` gives.
         let ids: Vec<String> = page.items.into_iter().filter(|item| item.uid == uid || item.uid.is_empty()).map(|item| item.id).collect();
-        let (items, read_whole, _) = self.read_whole(&ids).await?;
+        // (One day of one series, from one page, within a room of its own. A lookup the room cut
+        // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
+        let mut room = EventsRoom::new();
+        let (items, read_whole, _) = self.read_whole(&ids, &mut room).await?;
+        if room.spent() {
+            return Err(Asked::Bad);
+        }
         match nearest_occurrence(&items, &uid, op.occurrence) {
             Some(found) => Ok(Some(found)),
             None if listed_whole && read_whole => Ok(None),
@@ -1018,6 +1188,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 if op.remote.trim().is_empty() {
                     return Err(Asked::Code(ResponseCode::Other(NOT_KNOWN_CONTACT.to_owned())));
                 }
+                // Notes kept here only in part (cut, or too long to read) are never written back
+                // over what the server has whole; one that can't be asked about isn't either.
+                if op.fields.contains(&ContactField::Notes) {
+                    let get = directory::get_notes(&op.remote);
+                    if let Some(why) = self.ask(&get, &|reply| directory::read_kept(reply, true, false)).await? {
+                        return Err(Asked::Code(ResponseCode::Other(why.to_owned())));
+                    }
+                }
                 let element = directory::update_contact(&op.fields, &op.values, &op.remote, &op.values.change_key)
                     .ok_or(Asked::Code(ResponseCode::ChangeKeyRequired))?;
                 self.ask_once(&element, &|reply| directory::saved(reply, "UpdateItem")).await
@@ -1046,12 +1224,19 @@ struct Pushing<'a> {
     after: std::collections::HashMap<String, String>,
 }
 
-/// Take in what one `GetItem` answer brought for `ids`: whether every one of them was read.
-fn took(ids: &[String], items: Vec<directory::Got>, out: &mut Vec<RemoteEvent>, gone: &mut Vec<String>) -> bool {
+/// Take in what one `GetItem` answer brought for `ids`, as far as `room` lets: whether every one
+/// of them was read and kept.
+fn took(ids: &[String], items: Vec<directory::Got>, out: &mut Vec<RemoteEvent>, gone: &mut Vec<String>, room: &mut EventsRoom) -> bool {
     let mut whole = true;
     for (id, item) in ids.iter().zip(items) {
         match item {
-            directory::Got::Item(event) => out.push(*event),
+            directory::Got::Item(event) => {
+                if !room.spend(&event) {
+                    // (The run has read enough: this and the rest are not kept.)
+                    return false;
+                }
+                out.push(*event);
+            }
             directory::Got::Gone => {
                 whole = false;
                 gone.push(id.clone());
@@ -1060,6 +1245,15 @@ fn took(ids: &[String], items: Vec<directory::Got>, out: &mut Vec<RemoteEvent>, 
         }
     }
     whole
+}
+
+/// Cut `download` to what a download is taken with: one cut is not whole, so nothing cut is
+/// taken for gone.
+fn cap_download(download: &mut EventsDownload) {
+    if download.events.len() > mailcraft_model::remote::MAX_EVENTS {
+        download.complete = false;
+        download.events.truncate(mailcraft_model::remote::MAX_EVENTS);
+    }
 }
 
 /// Whether a change done leaves a series that is still there another version: a change or an
@@ -1083,8 +1277,9 @@ const NEAR: i64 = 90;
 const NEAR_DAY: i64 = 12 * 3_600 - 1;
 
 /// The reasons this program gives itself for not making a change ([`refusal`], [`refusal_contact`]).
-const OWN_REASONS: [&str; 6] = [
+const OWN_REASONS: [&str; 7] = [
     NOT_KNOWN,
+    directory::UNKEPT_REPEAT,
     NOT_KNOWN_CONTACT,
     CANT_LOOK,
     "its notes on the server are longer than are kept here",
@@ -1264,3 +1459,7 @@ mod tests;
 #[cfg(test)]
 #[path = "calendar_rules_tests.rs"]
 mod rules_tests;
+
+#[cfg(test)]
+#[path = "contact_notes_tests.rs"]
+mod contact_notes_tests;

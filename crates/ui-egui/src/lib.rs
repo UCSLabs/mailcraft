@@ -663,7 +663,9 @@ pub struct Services {
     /// only so much and waits only so long (`mailcraft_net::pictures::fetch`). The bytes, or why
     /// there are none, arrive through the channel and the host wakes the UI. Absent in the
     /// browser and the tests: pictures on the web then stay placeholders, and nothing is offered.
-    pub pictures: Option<Box<dyn Fn(String) -> Receiver<Result<Vec<u8>, String>>>>,
+    /// The flag says whether the host may look in and keep it in `picture_cache`: never for a
+    /// picture of an opened Encrypted message, which is held in memory only (#2413).
+    pub pictures: Option<Box<dyn Fn(String, bool) -> Receiver<Result<Vec<u8>, String>>>>,
     /// Desktop: the pictures the host keeps on disk between runs, so that a picture the owner
     /// asked for once is not asked of its server again at every start ([`PictureCache`]). The
     /// host looks there before it downloads, and what it finds comes through `pictures` like
@@ -4686,7 +4688,8 @@ impl MailApp {
             self.secrets_opening = opening;
             // A question about the mailbox that was open goes with it: it names messages and
             // accounts by ids, which the other mailbox may have too (#503). So does a calendar
-            // server's password being typed: it would be held for the other mailbox's account.
+            // server's password being typed: it would be held for the other mailbox's account, and
+            // the window that sets up its servers would save them for it (#2412).
             // (And the stop before an Encrypted send, which names its message the same way:
             // CodeRabbit on #1116.)
             if matches!(
@@ -4695,6 +4698,7 @@ impl MailApp {
                     dialogs::Dialog::Confirm { .. }
                         | dialogs::Dialog::SearchFavorite { .. }
                         | dialogs::Dialog::DavPassword(..)
+                        | dialogs::Dialog::DavSettings(..)
                         | dialogs::Dialog::EncryptStop(_)
                 )
             ) {

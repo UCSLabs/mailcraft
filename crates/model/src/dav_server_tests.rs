@@ -388,3 +388,23 @@ fn a_jmap_accounts_bearer_token_never_goes_to_its_calendar_servers() {
     assert!(!jmap(true).dav_may_use_mail_password(origin));
     assert!(jmap(true).dav_own_password(), "a bearer token is no password for other servers");
 }
+
+/// #2408: an account whose mail secret is a token (an OAuth sign-in, one GNOME Online Accounts
+/// holds), like an Exchange server account's password, never lends it to its calendar servers.
+#[test]
+fn a_token_sign_in_never_goes_to_its_calendar_servers() {
+    let origin = "https://dav.example.org";
+    let imap = || Account {
+        id: 6,
+        email: "ada@example.org".into(),
+        kind: AccountKind::Imap,
+        dav: Some(DavServer { separate_password: false, ..server() }),
+        ..Default::default()
+    };
+    assert!(!imap().mail_secret_never_to_dav() && imap().dav_may_use_mail_password(origin));
+    let oauth = Account { oauth: Some(crate::OAuth::default()), ..imap() };
+    let goa = Account { goa: Some(crate::GoaAccount { id: "x".into(), provider: "imap_smtp".into() }), ..imap() };
+    for a in [oauth, goa] {
+        assert!(a.mail_secret_never_to_dav() && a.dav_own_password() && !a.dav_may_use_mail_password(origin));
+    }
+}

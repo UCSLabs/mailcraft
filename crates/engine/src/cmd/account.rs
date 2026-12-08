@@ -916,10 +916,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
     *s.mailbox.account_mut(id)? = a;
     if let Some(collections) = dav_dropped {
-        // (A read asked for before this is not taken in.)
-        let generation = s.dav_generation.entry(id).or_default();
-        *generation = generation.wrapping_add(1);
-        s.dav_listed.remove(&id);
+        super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
     // Its online archive goes by its address, name and colour (#1834 review).
@@ -1109,13 +1106,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     for account in accounts {
         super::remote::forget(s, account)?;
         // And what its calendar server gave, kept beside the mailbox.
-        s.dav_listed.remove(&account);
-        s.dav_asked.remove(&account);
-        s.dav_seen.remove(&account);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(file) = s.path.clone() {
-            crate::dav_raw::drop_all(&file, account);
-        }
+        super::dav_sync::forget_server(s, account);
     }
     // (Their mailbox's working hours go once the removal has gone through: `Session::run`.)
     s.mailbox.remove_account(id)?;
@@ -1254,7 +1245,14 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         .loaded_outbox(outbox)
         .into_iter()
         .filter(|m| !super::encrypting::kept_encrypted(m))
-        .map(|m| super::signing::decided(&s.mailbox, m, s.now()))
+        .filter_map(|m| {
+            // (One the run's start would record, `hold_kept_encrypted`.)
+            let unrecorded = m.encrypt.is_none() && !super::graph_send::from_server(&m);
+            let decided = super::signing::decided(&s.mailbox, m, clock);
+            // (Encrypted by its account's setting without being recorded so: it fell due after the
+            // run's start. It goes with the next run, which records it first, #2425.)
+            (!unrecorded || decided.encrypt_with.is_none()).then_some(decided)
+        })
         .collect();
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest { account: a.clone(), folders, outbox, max_per_folder: s.prefs.sync_limit, ops, places, gmail_moves, ..Default::default() })
@@ -1830,17 +1828,17 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let had = s.run_had.remove(&account);
     let mb = &mut s.mailbox;
     let sent = file_sent(mb, account, result, clock.now, s.interface_language);
+    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
+    // try sends only the rest, and so that what it is held with says so (#2425).
+    for (id, addresses) in &result.blind_sent {
+        super::graph_send::note_blind_sent(mb, account, *id, addresses);
+    }
     // Handed to the outgoing server, and the answer lost: it may have gone (AU3-26). (The run
     // said already that it couldn't send it.)
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
     // Refused for good (5xx): it waits for the owner, never tried again by itself (#2347).
     super::graph_send::hold_refused(mb, account, &result.refused);
-    // A message cut off after some of its Bcc recipients had theirs (#30 part 7): told, so that the next
-    // try sends only the rest.
-    for (id, addresses) in &result.blind_sent {
-        super::graph_send::note_blind_sent(mb, account, *id, addresses);
-    }
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();

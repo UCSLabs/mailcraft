@@ -298,6 +298,24 @@ msgid "+{n} more"
 msgstr "încă +{n}"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} cheie în plus"
+msgstr[1] "+{n} chei în plus"
+msgstr[2] "+{n} de chei în plus"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} destinatar în plus"
+msgstr[1] "+{n} destinatari în plus"
+msgstr[2] "+{n} de destinatari în plus"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid ", stopped at a limit"
@@ -14612,15 +14630,6 @@ msgstr[1] "Se imprimă {n} pagini pe {printer}"
 msgstr[2] "Se imprimă {n} de pagini pe {printer}"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Se imprimă {n} pagină pe {printer}. Se tipărește doar prima pagină: restul este omis"
-msgstr[1] "Se imprimă {n} pagini pe {printer}. Se tipăresc doar primele {n} pagini: restul este omis"
-msgstr[2] "Se imprimă {n} de pagini pe {printer}. Se tipăresc doar primele {n} de pagini: restul este omis"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -16207,6 +16216,12 @@ msgstr "Salvează ca favorit"
 #, fuzzy
 msgid "Save as iCalendar…"
 msgstr "Salvare ca iCalendar…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Salvarea nu păstrează ce s-a găsit pe {hosts}: MailCraft nu v-a întrebat despre asta. Tastați adresa pentru a-l folosi."
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -20074,6 +20089,12 @@ msgstr "Fișierul este mai mare decât poate fi o cheie OpenPGP."
 #. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Fișierul de tipărit nu a putut fi scris."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
 msgid "The file to print couldn't be written: {error}"
 msgstr "Fișierul de imprimat nu a putut fi scris: {error}"
 
@@ -20885,6 +20906,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Serverul a răspuns, dar nu ca un server Exchange. Verificați-i adresa în Setări server."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Serverul nu poate păstra această modificare: {why}. Debifați caseta pentru a scoate regula de pe server și a o rula pe acest computer, cât timp MailCraft este deschis."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -21577,8 +21604,8 @@ msgstr "Nu există nimic de înlocuit: modificările acestei ferestre sunt păst
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Mai erau și text și fișiere care nu erau criptate și pe care nu le-a semnat nimeni. Nu sunt afișate aici."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Au mai fost și text și fișiere necriptate, pe care nu le-a semnat nimeni. Textul nu este afișat aici; fișierele sunt listate primele, marcate ca necriptate."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21589,11 +21616,11 @@ msgstr "Mai era și text care nu era criptat și pe care nu l-a semnat nimeni. N
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Mai era și {n} fișier care nu era criptat. Nu este afișat aici."
-msgstr[1] "Mai erau și {n} fișiere care nu erau criptate. Nu sunt afișate aici."
-msgstr[2] "Mai erau și {n} de fișiere care nu erau criptate. Nu sunt afișate aici."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "A mai fost {n} fișier necriptat. Este listat primul, marcat ca necriptat."
+msgstr[1] "Au mai fost {n} fișiere necriptate. Sunt listate primele, marcate ca necriptate."
+msgstr[2] "Au mai fost {n} de fișiere necriptate. Sunt listate primele, marcate ca necriptate."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21852,6 +21879,12 @@ msgstr "Favoritele acestui cont vin din Outlook și se modifică acolo (Fișier 
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Calendarul acestui cont nu poate fi interogat încă: Trimitere/primire îl conectează întâi."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Datele de conectare ale acestui cont nu ajung niciodată la aceste servere: au nevoie de o parolă proprie."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -27355,7 +27388,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "conexiunea criptată a fost deteriorată pe drum (de obicei vinovat este un antivirus sau un firewall care scanează conexiunile de e-mail: dezactivați scanarea e-mailului sau SSL pentru MailCraft ori întrebați furnizorul de e-mail)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "sfârșitul este înainte de început"
@@ -27742,6 +27775,12 @@ msgstr "rezultatul este pentru alt server Zimbra"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "rezultatul este pentru alt cont"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "rezultatul nu indică niciun server Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28562,6 +28601,12 @@ msgstr "această descărcare era pentru alt cont, nu pentru {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "această ciornă este păstrată criptată cu propria dumneavoastră cheie, iar deschiderea pentru editare a unei ciorne păstrate criptate nu este încă posibilă în această versiune de MailCraft: ce ați scris este în siguranță aici, iar ciorna poate fi încă ștearsă"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "această ciornă nu este încă descărcată: deschideți-o când sunteți online, apoi editați-o"
 
@@ -28684,6 +28729,12 @@ msgstr "această serie are prea multe zile anulate"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "această serie are prea multe zile modificate"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "această semnătură nu mai poate primi o imagine: creați-o din nou pentru a adăuga una"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31198,6 +31249,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "„{subject}” a venit de pe server, dar nu a putut fi păstrat pe acest computer, deci nu poate fi imprimat"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "„{subject}” este criptat: ce spune este păstrat doar în memorie, deci nu este imprimat și nici salvat ca PDF"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -31269,6 +31326,23 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 #~ msgstr "Calendarul \"{name}\" este pe un server de calendar: această versiune îl citește, dar nu îi poate trimite încă modificări."
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Se imprimă {n} pagină pe {printer}. Se tipărește doar prima pagină: restul este omis"
+#~ msgstr[1] "Se imprimă {n} pagini pe {printer}. Se tipăresc doar primele {n} pagini: restul este omis"
+#~ msgstr[2] "Se imprimă {n} de pagini pe {printer}. Se tipăresc doar primele {n} de pagini: restul este omis"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Mai erau și text și fișiere care nu erau criptate și pe care nu le-a semnat nimeni. Nu sunt afișate aici."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Mai era și {n} fișier care nu era criptat. Nu este afișat aici."
+#~ msgstr[1] "Mai erau și {n} fișiere care nu erau criptate. Nu sunt afișate aici."
+#~ msgstr[2] "Mai erau și {n} de fișiere care nu erau criptate. Nu sunt afișate aici."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

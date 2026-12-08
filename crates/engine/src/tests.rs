@@ -3454,6 +3454,9 @@ fn hostile_params_never_panic() {
         json!({"id": 1, "name": "", "title": "", "category": "", "query": "\"\"\"", "by": "nothing", "value": "nothing", "response": "maybe"}),
         json!({"name": "\u{0}\r\n/\\..", "title": "x".repeat(100_000), "category": "\u{202e}", "to": "a@b,;;<<>>\"", "subject": "\r\nBcc: x@example.org", "body": "\u{0}"}),
         json!({"start": "9999-12-31T23:59", "end": "0001-01-01", "date": "9999-12-31", "due": "0000-00-00", "from": "9999-01-01", "to": "0001-01-01", "occurrence": "x", "minutes": 1e300, "reminder": -1}),
+        // A print of the calendar's last days (#2431): no day past 9999-12-31 to step to.
+        json!({"what": "calendar", "from": "9999-12-01", "to": "9999-12-31", "style": "agenda", "start": "9999-11-15", "weeks": 6}),
+        json!({"what": "calendar", "from": "9999-11-15", "to": "9999-12-31", "style": "month"}),
         json!({"title": "t", "start": "2026-10-14T10:00", "recurrence": {"freq": "daily", "interval": 4294967295u32, "count": 4294967295u32, "byDay": ["xx", 5], "nth": 99, "until": "0001-01-01"}}),
         json!({"data": "!!!!", "name": "../../etc/passwd", "path": "\u{0}", "mime": "\r\n"}),
         // A folder named as a kind or a path (#1200): the branch that reads the text, walks the

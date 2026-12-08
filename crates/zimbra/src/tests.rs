@@ -1090,3 +1090,47 @@ fn a_listed_message_says_whether_it_has_attachments() {
     };
     assert_eq!((listed("a"), listed("us")), (Some(true), Some(false)));
 }
+
+#[test]
+fn resumed_folders_stop_at_the_first_that_reaches_the_cap_again() {
+    // #2428: the run's cap holds for resumed folders too: once one stops again, the rest are
+    // handed on as they were, not each read up to the cap in the same run.
+    let server = StandIn::new();
+    let projects = server.add_folder(2, "Projects");
+    for n in 0..1_100 {
+        server.deliver(2, &format!("Inbox {n}"), "");
+        server.deliver(projects, &format!("Projects {n}"), "");
+    }
+    let token = whole(&run(&server, &request(""), PASSWORD)).token;
+    let mut req = request(&token);
+    req.resume = vec![
+        mailcraft_model::sync::ZimbraResume { folder: "2".into(), ..Default::default() },
+        mailcraft_model::sync::ZimbraResume { folder: projects.to_string(), ..Default::default() },
+    ];
+    let all = whole(&run(&server, &req, PASSWORD));
+    assert_eq!(all.errors, Vec::<String>::new());
+    assert!(!all.whole);
+    assert!(!all.pages.iter().any(|p| p.folder == projects.to_string()));
+    let resume = all.resume.unwrap();
+    assert_eq!(resume.iter().map(|e| e.folder.as_str()).collect::<Vec<_>>(), ["2", projects.to_string().as_str()]);
+    assert!(!resume[0].cursor.is_empty() && resume[1].cursor.is_empty());
+}
+
+/// #2428: a delta's messages go out in pieces each within the bytes one holds, in order, and none
+/// is left out; a page with none is one piece still.
+#[test]
+fn a_deltas_messages_are_split_by_bytes_in_order() {
+    use mailcraft_model::sync::{GraphMessage, MAX_ZIMBRA_PIECE_BYTES, zimbra_message_bytes};
+    let message = |n: usize| {
+        let mut m = GraphMessage::default();
+        m.server.id = n.to_string();
+        m.to = vec![mailcraft_model::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+        m
+    };
+    let parts = crate::run::by_bytes((0..10).map(message).collect());
+    assert!(parts.len() > 1, "{}", parts.len());
+    assert!(parts.iter().all(|part| part.iter().map(zimbra_message_bytes).sum::<usize>() <= MAX_ZIMBRA_PIECE_BYTES));
+    let ids: Vec<String> = parts.iter().flatten().map(|m| m.server.id.clone()).collect();
+    assert_eq!(ids, (0..10).map(|n| n.to_string()).collect::<Vec<_>>());
+    assert_eq!(crate::run::by_bytes(Vec::new()).len(), 1);
+}
