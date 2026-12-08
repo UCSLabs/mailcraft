@@ -1069,8 +1069,8 @@ fn account_check_refusal(
     let outgoing = server == Some(MailServer::Outgoing);
     let host = if outgoing { account.outgoing.as_ref() } else { account.incoming.as_ref() }.map(|s| s.host.trim().to_string());
     match (error, host) {
-        // Never for an account that signs in on its provider's page, nor for Google's or
-        // Microsoft's own servers: those present a certificate the system trusts, so one it doesn't
+        // Never for an account that signs in on its provider's page, nor for any preset
+        // provider's own servers (Google, Microsoft, Yahoo, iCloud, Fastmail and the rest): those present a certificate the system trusts, so one it doesn't
         // is somebody in between, and trusting it would hand over the password (#1413).
         (NetError::Certificate(problem), Some(host))
             if server.is_some() && account.oauth.is_none() && !mailcraft_model::is_major_provider_host(&host) && problem.can_be_trusted() =>

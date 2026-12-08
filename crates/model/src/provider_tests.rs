@@ -210,6 +210,30 @@ fn every_preset_server_is_a_major_providers() {
     ] {
         presets.push(by_mx(mx).unwrap_or_else(|| panic!("{mx} has a preset")));
     }
+    // And every name written in the lookups themselves, read from their source, so a new arm in
+    // `by_domain`, `by_name` or `by_mx` is walked without being listed above.
+    let source = include_str!("provider.rs");
+    let body = |start: &str| -> Vec<&str> {
+        let from = source.find(start).unwrap_or_else(|| panic!("{start} is in provider.rs"));
+        let rest = &source[from..];
+        let body = &rest[..rest.find("\n}\n").unwrap_or(rest.len())];
+        body.split('"').skip(1).step_by(2).collect()
+    };
+    let mut walked = 0;
+    for literal in body("pub fn by_domain") {
+        presets.extend(by_domain(literal));
+        walked += usize::from(by_domain(literal).is_some());
+    }
+    for literal in body("pub fn by_name") {
+        presets.extend(by_name(literal));
+        walked += usize::from(by_name(literal).is_some());
+    }
+    for literal in body("pub fn by_mx") {
+        let host = format!("mx.{literal}");
+        presets.extend(by_mx(&host));
+        walked += usize::from(by_mx(&host).is_some());
+    }
+    assert!(walked > 40, "the lookups' names were found in the source ({walked})");
     for preset in presets {
         for host in [&preset.incoming.host, &preset.outgoing.host] {
             assert!(crate::is_major_provider_host(host), "{} {host}: a certificate could be trusted for it", preset.service);

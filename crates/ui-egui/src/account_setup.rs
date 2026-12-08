@@ -1297,21 +1297,20 @@ impl AccountSetup {
             }
             (Page::Password, Action::Back) => {
                 self.forget_password();
+                self.forget_new_pins();
                 self.go(self.origin());
             }
             (Page::Checking, Action::Back) => {
                 self.check = None;
+                // Cancel trusts nothing either: a certificate trusted for the check just given up.
+                self.forget_new_pins();
                 self.go(Page::Password);
             }
             (Page::ServerCertificate, Action::Go) => self.trust_server_certificate(app),
             (Page::ServerCertificate, Action::Back) => {
                 self.server_certificate = None;
-                // Back trusts nothing: a certificate trusted for the other server a step ago goes
-                // too (only a new account gets here: none of its pins is the account's yet).
-                if self.edit.is_none() {
-                    self.incoming.trusted.clear();
-                    self.outgoing.trusted.clear();
-                }
+                // Back trusts nothing: a certificate trusted for the other server a step ago goes too.
+                self.forget_new_pins();
                 self.go(Page::Password);
             }
             (Page::Done, Action::Go) | (Page::Settings, Action::Back) => return true,
@@ -2072,6 +2071,15 @@ impl AccountSetup {
     // ---- leaving ----
 
     /// Blank the password, in the form and in what its field kept between frames.
+    /// A new account trusts no certificate it was not yet added with (fail-closed): both pins go.
+    /// An edited account's pins are its own and stay.
+    fn forget_new_pins(&mut self) {
+        if self.edit.is_none() {
+            self.incoming.trusted.clear();
+            self.outgoing.trusted.clear();
+        }
+    }
+
     fn forget_password(&mut self) {
         self.password.wipe();
         self.reveal = false;

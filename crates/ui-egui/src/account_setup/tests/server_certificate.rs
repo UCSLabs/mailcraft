@@ -165,6 +165,43 @@ fn back_from_the_second_certificate_forgets_the_first() {
     assert!(added(&h).is_none());
 }
 
+/// Cancel on the check that follows the first certificate, and Back on the password page, trust
+/// nothing either: the next Connect asks again (fail-closed).
+#[test]
+fn cancel_while_checking_and_back_from_the_password_forget_the_pins() {
+    let mut a = app(false);
+    // The second check is never answered (its sender is kept open): the page stays on Checking.
+    let asked: Log<(Account, String)> = Default::default();
+    let (log, open_senders) = (asked.clone(), Arc::new(Mutex::new(Vec::new())));
+    a.services.test_account = Some(Box::new(move |account, secret| {
+        let mut log = log.lock().unwrap();
+        log.push((account, secret));
+        let (tx, rx) = mpsc::channel();
+        if log.len() == 1 {
+            tx.send(Err(certificate(false))).unwrap();
+        } else {
+            open_senders.lock().unwrap().push(tx);
+        }
+        rx
+    }));
+    let mut h = connect_to_bridge(a);
+    h.get_by_role_and_label(Role::CheckBox, TICK).click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    h.run_steps(5);
+    assert_eq!((page(&h), asked.lock().unwrap().len()), (Some(Page::Checking), 2));
+    click(&mut h, "Cancel");
+    assert_eq!(page(&h), Some(Page::Password));
+    let w = wizard(&h).unwrap();
+    assert!(w.incoming.server().unwrap().trusted.is_empty() && w.outgoing.server().unwrap().trusted.is_empty());
+
+    let w = wizard_mut(&mut h);
+    (w.incoming.trusted, w.outgoing.trusted) = ("ab".repeat(32), "cd".repeat(32));
+    click(&mut h, "Back");
+    let w = wizard(&h).unwrap();
+    assert!(w.incoming.trusted.is_empty() && w.outgoing.trusted.is_empty());
+}
+
 /// A certificate is trusted for one server: once the host, port or security is changed, it is
 /// not sent with the other one (#1413).
 #[test]
