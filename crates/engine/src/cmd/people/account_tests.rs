@@ -335,3 +335,47 @@ fn the_accounts_with_contacts_go_in_the_folder_panes_order() {
     run(&mut s, "account.move", json!({"id": home, "before": work}));
     assert_eq!(contact_accounts(&s.mailbox), [home, work]);
 }
+
+/// With no account chosen and no contacts folder used before, a new contact goes to the first
+/// account down the folder pane that keeps contacts (#775): it went to the one added first.
+#[test]
+fn a_new_contact_with_nothing_to_go_by_goes_to_the_first_account_down_the_folder_pane() {
+    let (mut s, work, home, ..) = session();
+    run(&mut s, "account.move", json!({"id": home, "before": work}));
+    assert_eq!((shown_account(&s), s.mailbox.contact_place), (AccountChoice::All, None));
+    let made = run(&mut s, "people.new", json!({"first": "Noor"}))["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.contact(made).unwrap().origin.account, home);
+}
+
+/// On this computer stays chosen beside a JMAP account once its server has listed an address
+/// book: its contacts are read from its server too.
+#[test]
+fn this_computer_stays_chosen_beside_a_jmap_account_with_an_address_book() {
+    let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let jmap = json!({"email": "jo@example.org", "kind": "jmap", "jmap": {"session": "https://jmap.example.org/jmap/session", "bearer": true}});
+    let jo = run(&mut s, "account.add", jmap)["id"].as_u64().unwrap();
+    from_server(&mut s, jo, "j1", "Jo Jmap");
+    run(&mut s, "view.peopleAccount", json!({"value": "here"}));
+    assert_eq!(shown_account(&s), AccountChoice::Here);
+}
+
+/// Whether On this computer can stay chosen is asked of every contact the list counts, so it
+/// takes one pass over the accounts, however many a mailbox file holds (up to
+/// `mailcraft_model::MAX_ACCOUNTS`; the window adds 50): here the one that keeps contacts comes last.
+#[test]
+fn on_this_computer_is_asked_in_one_pass_over_the_accounts() {
+    let mut s = Session::empty();
+    let ms = add(&mut s, "ms@example.org");
+    let kept = s.mailbox.account(ms).unwrap().clone();
+    s.mailbox.accounts.retain(|a| a.id != ms);
+    for i in 0..900 {
+        s.mailbox.add_account(Account { email: format!("u{i}@example.org"), kind: AccountKind::Imap, ..Default::default() });
+    }
+    s.mailbox.add_account(Account { email: "ms@example.org".into(), ..kept });
+    run(&mut s, "view.peopleAccount", json!({"value": "here"}));
+    let started = std::time::Instant::now();
+    for _ in 0..20_000 {
+        assert_eq!(shown_account(&s), AccountChoice::Here);
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+}
