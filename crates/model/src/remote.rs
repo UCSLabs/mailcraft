@@ -295,7 +295,7 @@ fn tidy_rule(mut rule: Recurrence) -> Recurrence {
 /// Category names from outside: one line each, none empty, none twice, a few at most.
 pub(crate) fn names(list: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for name in list.iter().map(|name| line(name, MAX_NAME)).filter(|name| !name.is_empty()) {
+    for name in list.iter().filter_map(|name| category_name(name)) {
         if out.len() < MAX_ENTRIES && !out.iter().any(|have| crate::sync::same_category(have, &name)) {
             out.push(name);
         }
@@ -1287,8 +1287,9 @@ impl CalendarsDownload {
                 continue;
             }
             seen.push(calendar.id.clone());
-            calendar.name = line(&calendar.name, MAX_NAME);
-            calendar.group = line(&calendar.group, MAX_NAME);
+            // (A server knows a calendar by its id: its names are kept as names are, #454.)
+            calendar.name = crate::clean_name(&calendar.name).unwrap_or_default();
+            calendar.group = crate::clean_name(&calendar.group).unwrap_or_default();
             calendar.owner = calendar.owner.as_ref().and_then(|owner| owner.cleaned());
             // (A group's id only on a calendar opened by address, and only one that is an id.)
             calendar.group_id = match opened_address(&calendar.id) {
@@ -1332,8 +1333,8 @@ impl CategoriesDownload {
     pub fn tidy(&mut self) {
         let mut kept: Vec<Category> = Vec::new();
         for category in std::mem::take(&mut self.categories) {
-            let name = category_name(&category.name);
-            if name.is_empty() || kept.iter().any(|have| crate::sync::same_category(&have.name, &name)) {
+            let Some(name) = category_name(&category.name) else { continue };
+            if kept.iter().any(|have| crate::sync::same_category(&have.name, &name)) {
                 continue;
             }
             if kept.len() >= MAX_REMOTE_CATEGORIES {
@@ -1663,7 +1664,8 @@ impl FavoritesDownload {
         }
         for mut folder in listed {
             let deep = folder.path.len() > MAX_FAVORITE_DEPTH;
-            folder.path = folder.path.iter().map(|name| line(name, MAX_NAME)).collect();
+            // (Each name as the folder's own is kept, so that the folder is found by it, #454.)
+            folder.path = folder.path.iter().map(|name| crate::listed_folder_name(name).unwrap_or_default()).collect();
             // The special folders are found by what they are; any other by where it is.
             let nowhere = folder.path.is_empty() || folder.path.iter().any(String::is_empty) || deep;
             if nowhere && folder.kind == FolderKind::Custom {
@@ -1786,14 +1788,24 @@ pub(crate) fn key(text: &str) -> String {
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }
 
-/// One line of text from outside: line breaks and control characters read as spaces, and it is
-/// at most `max` characters long.
-/// A category's name as a server lists it, as it is kept here: one line, cut to size. A change
-/// sent there finds the category by this too (#661).
-pub fn category_name(name: &str) -> String {
-    line(name, MAX_NAME)
+/// A category's name as it is kept here, typed or as a server lists it: one line (a control
+/// character becomes a space), trimmed, at most [`MAX_NAME`] characters; `None` when nothing is
+/// left. A server finds a category by its name, so nothing else of it is changed: two spaces,
+/// or a character that shows nothing, stay as the server has them, which a name of a folder
+/// loses ([`crate::clean_name`]). A change sent there finds the category by this too (#661).
+pub fn category_name(name: &str) -> Option<String> {
+    let name = line(name, MAX_NAME);
+    (!name.is_empty()).then_some(name)
 }
 
+/// Whether [`category_name`] cuts `name`: as one line, trimmed, it is longer than [`MAX_NAME`]
+/// characters.
+pub fn is_category_name_cut(name: &str) -> bool {
+    line(name, usize::MAX).chars().nth(MAX_NAME).is_some()
+}
+
+/// One line of text from outside: line breaks and control characters read as spaces, and it is
+/// at most `max` characters long.
 pub(crate) fn line(text: &str, max: usize) -> String {
     let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let short: String = flat.trim().chars().take(max).collect();
@@ -1833,10 +1845,10 @@ pub fn forward_recipients(list: Vec<Address>) -> Vec<Address> {
     recipients(list)
 }
 
-/// Somebody an event names: with a name of one line and an address that is one. `None` when
-/// neither is left.
+/// Somebody an event names: with a name as names are kept ([`mailcraft_names::incoming`], #454)
+/// and an address that is one. `None` when neither is left.
 fn person(address: Address) -> Option<Address> {
-    let person = Address { name: line(&address.name, MAX_LINE), email: mailbox(&address.email) };
+    let person = Address { name: mailcraft_names::incoming(&address.name, MAX_LINE).unwrap_or_default(), email: mailbox(&address.email) };
     (!person.name.is_empty() || !person.email.is_empty()).then_some(person)
 }
 

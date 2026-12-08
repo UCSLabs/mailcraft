@@ -151,7 +151,8 @@ pub struct Folder {
     /// to Microsoft Graph (R3.7): it is the server's folder of its kind, or of its name in the
     /// same place, in Graph's first complete listing, and takes that folder's server id there
     /// (so what is kept of it here, its favourite mark and the rules that file into it, stays).
-    /// It is never made on the server: one that complete listing doesn't have goes.
+    /// It is never made on the server: one that complete listing doesn't have goes, as does one
+    /// whose name is more than one folder's in its place, there or here (#454).
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub awaiting_listing: bool,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
@@ -243,9 +244,9 @@ fn refused_line(line: &str, back: bool, why: &str) -> String {
 }
 
 /// A category's name as [`same_category`] compares it: two names are the same category's when
-/// their keys are equal.
+/// their keys are equal (one with a control character in it as the list keeps it, #454).
 pub fn category_key(name: &str) -> String {
-    name.chars().flat_map(char::to_lowercase).collect()
+    crate::sync::compared_spelling(name).chars().flat_map(char::to_lowercase).collect()
 }
 
 /// Note in `found` each name of `wanted` (as [`category_key`]s) that an item carries `there`, on
@@ -4590,7 +4591,7 @@ impl Mailbox {
     /// ([`crate::outlook_colors::nearest_outlook_color`]), and a list that is read-only here
     /// refuses any change.
     pub fn set_category(&mut self, account: Id, name: &str, color: Rgb) -> Result<(), ModelError> {
-        let name = clean_name(name).ok_or_else(|| invalid("a category needs a name"))?;
+        let name = crate::remote::category_name(name).ok_or_else(|| invalid("a category needs a name"))?;
         let color = if self.synced_list_owner(account).is_some() { crate::outlook_colors::nearest_outlook_color(color) } else { color };
         // (Nothing to change is no change, read-only or not.)
         if self.category_of(account, &name).is_some_and(|c| c.color == color) {
@@ -4614,7 +4615,7 @@ impl Mailbox {
     /// while another list has a category of its own by the new name, and while a rule naming it
     /// waits for its server's answer.
     pub fn rename_category(&mut self, account: Id, from: &str, to: &str) -> Result<(), ModelError> {
-        let to = clean_name(to).ok_or_else(|| invalid("a category needs a name"))?;
+        let to = crate::remote::category_name(to).ok_or_else(|| invalid("a category needs a name"))?;
         let from = from.trim();
         // Taken by another category in any script's case, as the rules tell names apart: else a rule
         // that follows the rename would take that category's mail too (#566).
@@ -5333,6 +5334,11 @@ impl Mailbox {
             let by_key: HashMap<String, &String> = respelled.iter().map(|n| (category_key(n), n)).collect();
             self.each_category_list(owner, |list| {
                 for c in list.iter_mut() {
+                    // (One an item has with a control character in it is the server's spelling of
+                    // it, which the server knows it by; it stays, #454.)
+                    if c.chars().any(char::is_control) {
+                        continue;
+                    }
                     if let Some(name) = by_key.get(&category_key(c)) {
                         c.clone_from(name);
                     }
@@ -5419,7 +5425,7 @@ impl Mailbox {
             .chain(events)
             .chain(tasks)
             .flatten()
-            .filter_map(|name| clean_name(name))
+            .filter_map(|name| crate::remote::category_name(name))
             .filter(|name| seen.insert(category_key(name)))
             .take(crate::remote::MAX_REMOTE_CATEGORIES)
             .collect()
@@ -5506,6 +5512,58 @@ impl Mailbox {
             told = told.saturating_add(usize::from(std::mem::take(&mut account.retired_favorites_choice)));
         }
         told
+    }
+
+    /// Of the folders at `cleaned` (their places in [`Mailbox::folders`]: not on their server
+    /// yet, named by an earlier version that kept two spaces in a row or a character that shows
+    /// nothing), each that now has the name of a folder beside it (`Team  Projects` beside
+    /// `Team Projects`) is `Team Projects (2)`, as an import names one: made on the server by
+    /// that name, it would meet the other there and be taken for it, and what was moved into it
+    /// would go there (#454). How many were renamed.
+    fn name_apart(&mut self, cleaned: &[usize]) -> usize {
+        if cleaned.is_empty() {
+            return 0;
+        }
+        // The names in each place, as `name_taken` compares them, with how many folders there
+        // have each: read once, for a file may hold thousands of one name side by side.
+        let mut places: HashMap<(Id, Option<Id>), HashMap<String, usize>> = HashMap::new();
+        for f in &self.folders {
+            let count = places.entry((f.account, f.parent)).or_default().entry(f.name.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+        }
+        // The number to try next for a name taken in a place, so that each is tried once.
+        let mut next: HashMap<(Id, Option<Id>, String), usize> = HashMap::new();
+        let mut renamed = 0usize;
+        for &at in cleaned {
+            let Some((place, name)) = self.folders.get(at).map(|f| ((f.account, f.parent), f.name.clone())) else { continue };
+            let lowered = name.to_lowercase();
+            let Some(names) = places.get_mut(&place) else { continue };
+            if names.get(&lowered).copied().unwrap_or(0) < 2 {
+                continue;
+            }
+            let n = next.entry((place.0, place.1, lowered.clone())).or_insert(1);
+            // (A place has fewer names than numbers: one is free before the end.)
+            let named = loop {
+                *n = n.saturating_add(1);
+                // Cut to leave room for the number: kept whole, it would be cut off again.
+                let number = format!(" ({n})");
+                let cut: String = name.chars().take(crate::MAX_NAME.saturating_sub(number.chars().count())).collect();
+                let named = format!("{}{number}", cut.trim_end());
+                if !names.contains_key(&named.to_lowercase()) || *n == usize::MAX {
+                    break named;
+                }
+            };
+            if let Some(count) = names.get_mut(&lowered) {
+                *count = count.saturating_sub(1);
+            }
+            let count = names.entry(named.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+            if let Some(f) = self.folders.get_mut(at) {
+                f.name = named;
+                renamed += 1;
+            }
+        }
+        renamed
     }
 
     /// Drop saved searches a file shouldn't hold: too many, no name, a repeated or impossible
@@ -5822,7 +5880,7 @@ impl Mailbox {
         }
         for c in self.categories.iter_mut().chain(self.account_categories.values_mut().flatten()).chain(self.synced_categories.values_mut().flatten())
         {
-            if let Some(clean) = clean_name(&c.name)
+            if let Some(clean) = crate::remote::category_name(&c.name)
                 && clean != c.name
             {
                 c.name = clean;
@@ -5830,7 +5888,7 @@ impl Mailbox {
         }
         // (The names kept on this computer only are the lists' names, cleaned the same way, #661.)
         for name in self.local_categories.values_mut().flatten() {
-            if let Some(clean) = clean_name(name)
+            if let Some(clean) = crate::remote::category_name(name)
                 && clean != *name
             {
                 *name = clean;
@@ -5946,17 +6004,33 @@ impl Mailbox {
         if self.repair_clear_markers(&known_accounts) {
             fixed.push("markers of clear copies still looked for tidied".to_string());
         }
-        for f in &mut self.folders {
+        // Folders not on their server yet whose names the cleaning changed, by their places in
+        // the list (none is taken away before they are named apart).
+        let mut cleaned: Vec<usize> = Vec::new();
+        for (at, f) in self.folders.iter_mut().enumerate() {
             if f.id == 0 || !sane(&f.id) || !seen.insert(f.id) {
                 f.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 seen.insert(f.id);
                 fixed.push("a folder id corrected".into());
             }
-            match clean_name(&f.name) {
-                Some(clean) => f.name = clean,
-                None => f.name = f.kind.default_name().into(),
+            // (The name the server last said is cleaned with it when the folder has it still, so
+            // that the cleaning never goes up as a rename, #454.)
+            let servers = f.server.as_ref().is_some_and(|server| server.name == f.name);
+            let name = clean_name(&f.name).unwrap_or_else(|| f.kind.default_name().into());
+            // (One waiting for its first listing since the account was switched to Microsoft is on
+            // the server already, and is found there by its name, when that is one folder's; a
+            // special folder by what it is, #454.)
+            if name != f.name && f.server.is_none() && f.remote.is_empty() && !f.awaiting_listing && f.kind == FolderKind::Custom {
+                cleaned.push(at);
             }
+            f.name = name;
+            if servers && let Some(server) = f.server.as_mut() {
+                server.name.clone_from(&f.name);
+            }
+        }
+        if self.name_apart(&cleaned) > 0 {
+            fixed.push("a folder not on its server yet named apart from the one beside it".into());
         }
         // Again, now that folders of unknown accounts are gone and folder ids are corrected:
         // a favorite that named one of those is the current folder (`0`), as `delete_folder` does.

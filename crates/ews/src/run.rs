@@ -50,7 +50,7 @@ use mailcraft_model::sync::{
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
-use crate::hierarchy::{MAX_NAME, SyncFolderHierarchy};
+use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::{HttpExchange, RESPONSE_LIMIT, TransportError};
 use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
@@ -358,10 +358,12 @@ fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<St
         }
         return Some(id.to_owned());
     }
-    let name: String = outbox.display_name.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-    if !name.is_empty() && !deltas.changed.iter().any(|f| f.id == id) {
+    if let Some(name) = mailcraft_model::listed_folder_name(&outbox.display_name)
+        && !deltas.changed.iter().any(|f| f.id == id)
+    {
         deltas.changed.push(GraphFolder {
             id: id.to_owned(),
+            name_cleaned: name != outbox.display_name,
             name,
             kind: FolderKind::Custom,
             total: outbox.total_count.unwrap_or(0),
@@ -1199,3 +1201,7 @@ impl<E: HttpExchange> Run<'_, E> {
         probe
     }
 }
+
+#[cfg(test)]
+#[path = "outbox_name_tests.rs"]
+mod outbox_name_tests;

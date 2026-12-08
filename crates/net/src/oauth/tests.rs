@@ -1426,7 +1426,9 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
     let long = who(&id_token(&format!(r#"{{"name":"{}","email":"{}@example.org"}}"#, "é".repeat(1_000), "a".repeat(300))));
     assert_eq!((long.0.chars().count(), long.1.as_str()), (MAX_IDENTITY, ""));
     let odd = id_token(r#"{"name":"  Ada\r\n\tLovelace\u0000\u001b[31m \u202egro.elpmaxe  ","email":"ada@example.org\r\nBcc: eve@example.org"}"#);
-    assert_eq!(who(&odd), named("Ada Lovelace [31m gro.elpmaxe", ""));
+    // (A name as every name coming in is, #454: a line break or a tab parts words with one space,
+    // and what shows nothing goes.)
+    assert_eq!(who(&odd), named("Ada Lovelace[31m gro.elpmaxe", ""));
     for not_an_address in ["ada", "@example.org", "ada@", "a@b@c", "ada lovelace@example.org", "ada@exam\u{202e}ple.org", "ada@example.org\u{0}"] {
         let claims = serde_json::json!({ "email": not_an_address, "preferred_username": not_an_address }).to_string();
         assert_eq!(who(&id_token(&claims)), named("", ""), "{not_an_address:?}");
@@ -1731,6 +1733,17 @@ fn the_identity_token_says_which_directory_signed_in() {
         ["", "common", "consumers", "organizations", "lumen.example"].map(Directory::of_tenant),
         [Directory::Unknown, Directory::Unknown, Directory::Personal, Directory::Organisation, Directory::Organisation]
     );
+}
+
+#[test]
+fn the_name_of_a_sign_in_is_kept_as_names_are() {
+    // A line break or a tab parts words, and what shows nothing goes (#454): not only the marks
+    // that turn the text around.
+    let name = |said: &str| who(&id_token(&serde_json::json!({ "name": said, "email": "ada@example.org" }).to_string())).0;
+    assert_eq!(name("Ada\n\tLovelace"), "Ada Lovelace");
+    assert_eq!(name("Ada\u{200b} Love\u{feff}lace\u{202e}"), "Ada Lovelace");
+    assert_eq!(name("\u{200b}\u{3164}"), "");
+    assert_eq!(name(&"\u{200b}".repeat(1_000)), "");
 }
 
 // ---- an administrator's approval ----

@@ -26393,6 +26393,12 @@ msgstr "jeho účet"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "jeho adresa je na tomto počítači nebo v soukromé síti"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "jeho název není takový, vůči kterému lze certifikát ověřit"
 

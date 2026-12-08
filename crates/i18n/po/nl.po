@@ -25678,6 +25678,12 @@ msgstr "het eigen account"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "het adres ervan ligt op deze computer of in een privénetwerk"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "de naam is er geen waartegen een certificaat kan worden gecontroleerd"
 

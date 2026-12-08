@@ -1158,7 +1158,7 @@ fn makes_in_outlook(s: &Session, id: &str, params: &Value) -> Option<MadeInOutlo
         "category.set" => {
             let color = p::str(params, "color").and_then(mailcraft_model::Rgb::parse)?;
             let account = cmd::category::list_account(s, params).ok()?;
-            let name = p::str(params, "name").and_then(mailcraft_model::clean_name)?;
+            let name = p::str(params, "name").and_then(mailcraft_model::remote::category_name)?;
             let owner = writable(account)?;
             mailcraft_model::outlook_colors::outlook_preset(color)?;
             return match mb.category_of(account, &name) {
@@ -1424,7 +1424,7 @@ fn beside_makes_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String
             // same): all it gives that mail, and all the rules after it give, counts.
             // So does a rule that looks for the new name, which the mail renamed and the mail
             // given it carry then.
-            let Some(to) = mailcraft_model::clean_name(to) else { return out };
+            let Some(to) = mailcraft_model::remote::category_name(to) else { return out };
             if !mailcraft_model::sync::same_category(from.trim(), &to) {
                 for (was, now) in mb.rules.iter().zip(&after.rules) {
                     let reads = was.conditions != now.conditions || was.exceptions != now.exceptions || now.names_category(&to, false);
@@ -1489,7 +1489,7 @@ fn rule_makes_in_outlook(mb: &Mailbox, r: &mailcraft_model::Rule, from: Option<I
     let given = own.into_iter().chain(others).flat_map(|x| x.actions.iter());
     for action in given {
         let mailcraft_model::Action::Categorize(name) = action else { continue };
-        let Some(name) = mailcraft_model::clean_name(name) else { continue };
+        let Some(name) = mailcraft_model::remote::category_name(name) else { continue };
         for account in &accounts {
             let Some(owner) = writable_list(mb, *account) else { continue };
             let known = out.iter().any(|(n, o)| *o == owner && mailcraft_model::sync::same_category(n, &name));
@@ -3280,7 +3280,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let whose = owner.filter(|_| outlook).and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
             // (Other letters alone: the mail and events that aren't kept here keep the old spelling.)
             // (Compared as the rename itself compares them: the new name cleaned and cut to size.)
-            let letters = mailcraft_model::clean_name(st("to")).is_some_and(|to| mailcraft_model::sync::same_category(st("from").trim(), &to));
+            let letters =
+                mailcraft_model::remote::category_name(st("to")).is_some_and(|to| mailcraft_model::sync::same_category(st("from").trim(), &to));
             let there = if outlook && letters {
                 " in Outlook too: the new spelling is made there, and the old one is deleted there"
             } else if outlook {

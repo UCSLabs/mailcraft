@@ -579,3 +579,22 @@ fn a_signature_in_the_fixed_width_font_is_kept_in_it() {
     let first = back.signature("Standard").unwrap().body().paragraphs().first().unwrap().runs.first().unwrap().style.font.clone();
     assert_eq!(first.as_ref().map(|f| f.label()), Some("Courier New"));
 }
+
+#[test]
+fn a_signature_an_earlier_version_named_is_found_by_that_name() {
+    // An earlier version kept a name with two spaces (#454): set by it, it is that one, changed.
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Old name", "text": "Before"}));
+    let at = s.mailbox.signatures.iter().position(|x| x.name == "Old name").unwrap();
+    s.mailbox.signatures[at].name = "Old  name".into();
+    let count = s.mailbox.signatures.len();
+    run(&mut s, "signature.set", json!({"name": "Old  name", "text": "After"}));
+    assert_eq!(s.mailbox.signatures.len(), count);
+    let kept = s.mailbox.signature("Old  name").unwrap();
+    assert_eq!((kept.name.as_str(), kept.plain().as_str()), ("Old  name", "After"));
+    // And one it kept under a name of nothing that shows, which a new one can't take.
+    s.mailbox.signatures[at].name = "\u{200b}".into();
+    run(&mut s, "signature.set", json!({"name": "\u{200b}", "text": "Again"}));
+    assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
+    assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
+}

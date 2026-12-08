@@ -26336,6 +26336,12 @@ msgstr "მისი ანგარიში"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
 
