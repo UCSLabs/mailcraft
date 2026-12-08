@@ -97,6 +97,36 @@ replacing downloaded mail. Save or discard unsaved account-settings edits before
 When Google rejects a refresh grant as expired or revoked, MailCraft asks for a new sign-in;
 it does not silently switch to an app password or clear another account's credential.
 
+## Removing an account
+
+Removing a Google account (**File → Info → Remove Account**) revokes its sign-in at Google
+before the credential is forgotten: MailCraft sends the account's refresh token (and nothing
+else: no client secret, no cookies) to Google's revocation endpoint
+(`https://oauth2.googleapis.com/revoke`, RFC 7009) over TLS, on a background thread, with a
+capped wait and a capped answer. A grant Google already reports as invalid counts as revoked.
+
+The local removal never waits for Google and is never undone by it: the account, its
+messages, its remembered sign-in and everything held in memory go at once. If you are offline,
+or Google refuses or doesn't answer, a message box (and the status bar) says the sign-in could
+not be revoked and to remove MailCraft under **Third-party connections** in your Google
+Account; the token is not kept for another try. The same message comes when a sign-in
+remembered under the old name for the address (from before sign-ins were bound to servers)
+could belong to another account (it is never sent), or when the credential store is locked
+or not answering, so that a sign-in it holds could not be read. The request is made in the background: if
+MailCraft is closed within a few seconds of the removal, it may not reach Google, so check
+there. A sign-in that was still under way when the account was removed (adding it, switching it to
+Google sign-in or reconnecting it) is revoked when it comes back, never used, unless an account in the mailbox signs in as the Google user it
+brings (one added again by then, or another picked on Google's page). The token never appears in a log, an error or the status text.
+
+Nothing is sent to Google for accounts that sign in another way, shared mailboxes and online
+archives (which use their owner's sign-in), a mailbox from a file whose servers you haven't
+confirmed (only a sign-in made in this window is revoked then, not a remembered one), or when
+another account in the mailbox signs in as the same Google user: revoking would sign that one
+out too. Google ends MailCraft's whole access to that Google account, not one computer's: other
+computers and other mailbox files signed in to the same Google account with MailCraft will ask
+you to sign in again. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
+locally only.
+
 ## Remembering sign-ins
 
 **File → Options → Accounts → Remember passwords and sign-ins on this computer** controls
@@ -160,11 +190,6 @@ mail with `mail.setGmailCategory` (`{"ids": [...], "category": "social"}`), nami
 as for a move to a folder: those messages move, with any other copy here of the same Gmail message
 (Gmail keeps one category for a message), and never other messages of their conversations.
 
-**This is switched off in this version**, and comes once Google has reviewed MailCraft's use of
-Gmail's API for it: until then the item isn't in the menu or in command search, the folders and
-tabs take no messages, and nothing is sent to Gmail's API. A move left waiting by a build that had
-it switched on gives way to Gmail's category at the next Send/Receive.
-
 Gmail's IMAP extensions can read the categories but not change them, so a move goes through
 Gmail's API (`gmail.googleapis.com`, one request for each category moved to): the messages' Gmail
 ids (`X-GM-MSGID`) and the category's label (Primary is `CATEGORY_PERSONAL`; the other four are
@@ -178,10 +203,9 @@ message stays where Gmail has it, and MailCraft says so ("Gmail wouldn't move 1 
 move of yours starts the count again. A message Gmail no longer has is set right at the next reading of the
 Inbox.
 
-Once moving is switched on, an account that signs in with an **app password** will still only show
-the categories: Gmail's API takes no app password, so its Move to Category will be greyed, with a
-note that it needs Google sign-in, and switching the account to Google sign-in will let it move.
-The browser build won't move them either.
+An account that signs in with an **app password** only shows the categories: Gmail's API takes no
+app password, so its Move to Category is greyed, with a note that it needs Google sign-in, and
+switching the account to Google sign-in lets it move. The browser build doesn't move them either.
 
 ## Gmail's labels
 
@@ -351,6 +375,7 @@ sign-in is not public-app approval. See [release readiness](releasing.md#google-
 |---|---|---|
 | 2026-11-14 | minor | #1153: Gmail's labels: what shows on a message and what doesn't, how they are read and searched, and that they change only by moving or copying |
 | 2026-11-13 | patch | Testers-only note no longer asks people to email for access |
+| 2026-11-11 | minor | #1061: the steps for making an app password, as the password page shows them |
 | 2026-11-11 | patch | #566: Desktop alerts only for mail in Primary: a rule's own desktop alert still comes, in any category |
 | 2026-11-09 | patch | #911: how a refused request is split, the cap a Send/Receive, and a move Gmail refuses three times given up |
 | 2026-11-09 | patch | #911: named messages move with their copies of the same Gmail message; a move given up once Gmail has refused it three times |

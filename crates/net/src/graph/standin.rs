@@ -444,6 +444,8 @@ pub struct State {
     /// status and the name of the error. (A method may be followed by a path, `POST /v1.0/me/mailFolders`,
     /// for the requests of that method to that address only.)
     pub fail_next: Vec<(String, u16, String)>,
+    /// The `Date` header its answers carry (an IMF-fixdate: the server's clock), when set.
+    pub date: Option<String>,
     /// It lets a change say whether another time may be proposed (`allowNewTimeProposals`),
     /// which the reference lists for a new event and not for an update. Otherwise a change that
     /// says it is answered 400. (The service may do either: a client has to live with both.)
@@ -510,6 +512,9 @@ pub struct State {
     pub others: Vec<OtherMailbox>,
     /// The people whose calendars were shared with the owner (#70), at `/users/{address}/calendar…`.
     pub people: Vec<Person>,
+    /// The token may not read groups (#2353: no `Group.Read.All`): everything at `/groups` is
+    /// 403 `ErrorAccessDenied`.
+    pub groups_refused: bool,
     /// Calendars of the owner's list that somebody else shares, with the owner the list names for
     /// each (its id, the address, the name): an invitation accepted in Outlook ([`State::add_shared_by`]).
     /// Any other calendar that is shared names `else@example.org`.
@@ -1140,7 +1145,10 @@ impl State {
             ["mailFolders", folder, rest @ ..] => self.mail_folders(asked, method, Some(folder), rest),
             ["messages", id, "$value"] if method == "GET" => self.message_value(id),
             ["messages"] if method == "GET" && asked.param("$search").is_some() => self.search_messages(asked, None),
-            ["messages"] if method == "GET" && asked.param("$filter").is_some_and(|f| f.starts_with("receivedDateTime ")) => {
+            ["messages"]
+                if method == "GET"
+                    && asked.param("$filter").is_some_and(|f| f.starts_with("receivedDateTime ") || f.starts_with("internetMessageId ")) =>
+            {
                 self.listed_messages(asked, None)
             }
             // Its drafts made, changed and sent, and its mail sent, there alone: the copy in its
@@ -1158,7 +1166,8 @@ impl State {
             // Its messages read, changed, moved, copied and deleted, within it alone: a folder
             // of another mailbox is no destination here (#70, slice 3).
             ["messages", id] => self.message_at(asked, method, id, None),
-            ["messages", id, action @ ("move" | "copy")] => self.message_at(asked, method, id, Some(action)),
+            // (And taken away for good, as on `/me`: whatever else is answered as there, #2222.)
+            ["messages", id, action] => self.message_at(asked, method, id, Some(action)),
             [first, ..] => Err(refuse(400, "BadRequest", format!("Resource not found for the segment '{first}'."))),
             [] => Err(refuse(405, "MethodNotAllowed", "The method is not allowed on this resource.")),
         };
@@ -2104,15 +2113,22 @@ impl State {
         if asked.header("authorization") != format!("Bearer {}", self.token) {
             return Err(refuse(401, "InvalidAuthenticationToken", "Access token validation failure."));
         }
-        let aimed = format!("{} /{}", asked.method, asked.path.join("/"));
-        if let Some(at) = self.fail_next.iter().position(|(method, _, _)| *method == asked.method || *method == aimed) {
+        if let Some(at) =
+            self.fail_next.iter().position(|(method, _, _)| *method == asked.method || drafts::aims_at(method, &asked.method, &asked.path))
+        {
             let (_, status, code) = self.fail_next.remove(at);
+            // (A 200 told to say so answers with an object that holds nothing it should.)
+            // (One told an object says that object.)
+            if status == 200 {
+                return Ok((200, Some(serde_json::from_str(&code).unwrap_or_else(|_| serde_json::json!({ "said": code })))));
+            }
             let code: &'static str = match code.as_str() {
                 "TooManyRequests" => "TooManyRequests",
                 "ErrorItemNotFound" => "ErrorItemNotFound",
                 "ErrorAccessDenied" => "ErrorAccessDenied",
                 "ErrorInvalidRequest" => "ErrorInvalidRequest",
                 "ErrorInvalidUser" => "ErrorInvalidUser",
+                "ErrorGroupIsUsedInNonGroupURI" => "ErrorGroupIsUsedInNonGroupURI",
                 "ErrorQuotaExceeded" => "ErrorQuotaExceeded",
                 "ErrorSendAsDenied" => "ErrorSendAsDenied",
                 "ErrorMoveDistinguishedFolder" => "ErrorMoveDistinguishedFolder",
@@ -2147,6 +2163,11 @@ impl State {
             (_, ["v1.0", "users", user, rest @ ..]) => {
                 let user = user.to_string();
                 self.of_user(asked, method, &user, rest)
+            }
+            (_, ["v1.0", "groups", rest @ ..]) => {
+                let rest: Vec<String> = rest.iter().map(|piece| piece.to_string()).collect();
+                let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+                self.of_groups(asked, method, &rest)
             }
             (_, [first, ..]) => Err(refuse(400, "BadRequest", format!("Resource not found for the segment '{first}'."))),
             _ => Err(refuse(400, "BadRequest", "Resource not found.")),
@@ -2200,7 +2221,10 @@ impl State {
             }
             ["messages"] if method == "POST" => self.create_message(asked),
             ["messages"] if method == "GET" && asked.param("$search").is_some() => self.search_messages(asked, None),
-            ["messages"] if method == "GET" && asked.param("$filter").is_some_and(|f| f.starts_with("receivedDateTime ")) => {
+            ["messages"]
+                if method == "GET"
+                    && asked.param("$filter").is_some_and(|f| f.starts_with("receivedDateTime ") || f.starts_with("internetMessageId ")) =>
+            {
                 self.listed_messages(asked, None)
             }
             // What carries a category, in the whole mailbox (#851): the owner's own alone.
@@ -2790,6 +2814,7 @@ impl StandIn {
                 let wait = state.retry_after.unwrap_or(1);
                 let location = state.location.take().map(|to| format!("Location: {to}\r\n")).unwrap_or_default();
                 let raw = state.raw.take();
+                let date = state.date.as_ref().map(|d| format!("Date: {d}\r\n")).unwrap_or_default();
                 drop(state);
                 let reason = match status {
                     200 => "OK",
@@ -2809,16 +2834,16 @@ impl StandIn {
                 let retry = if status == 429 || status == 503 { format!("Retry-After: {wait}\r\n") } else { String::new() };
                 let answer = match (raw, body) {
                     (Some((kind, raw)), _) => {
-                        format!("HTTP/1.1 {status} {reason}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{raw}", raw.len())
+                        format!("HTTP/1.1 {status} {reason}\r\n{date}Content-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{raw}", raw.len())
                     }
                     (None, Some(body)) => {
                         let body = body.to_string();
                         format!(
-                            "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; odata.metadata=minimal\r\n{retry}{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            "HTTP/1.1 {status} {reason}\r\n{date}Content-Type: application/json; odata.metadata=minimal\r\n{retry}{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                             body.len()
                         )
                     }
-                    (None, None) => format!("HTTP/1.1 {status} {reason}\r\n{retry}{location}Content-Length: 0\r\nConnection: close\r\n\r\n"),
+                    (None, None) => format!("HTTP/1.1 {status} {reason}\r\n{date}{retry}{location}Content-Length: 0\r\nConnection: close\r\n\r\n"),
                 };
                 let _ = stream.write_all(answer.as_bytes());
             }

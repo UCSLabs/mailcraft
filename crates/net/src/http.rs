@@ -165,11 +165,16 @@ pub(crate) struct Reply {
     pub(crate) challenges: Vec<String>,
     /// Its `X-EWS-Policy-Reason` header (why an organisation shuts Exchange Web Services).
     pub(crate) policy_reason: Option<String>,
+    /// Its `Content-Type` header (a JMAP answer must be JSON); none when it is too long to be one.
+    pub(crate) content_type: Option<String>,
     /// The compliance classes its `DAV` headers name (RFC 4918 §10.1): one entry for each, however
     /// the server wrote them (one header with a long list, or several).
     pub(crate) dav: Vec<String>,
     /// Its `ETag` header, as written.
     pub(crate) etag: Option<String>,
+    /// Its `Date` header (the server's clock), as Unix seconds; none when it has none or it isn't
+    /// an IMF-fixdate.
+    pub(crate) date: Option<i64>,
 }
 
 /// Most `WWW-Authenticate` headers kept of one answer, and the longest. An NTLM challenge (#252)
@@ -177,6 +182,8 @@ pub(crate) struct Reply {
 /// or tidied; the whole head is bounded by [`MAX_HEAD`] in any case.
 const MAX_CHALLENGES: usize = 16;
 const MAX_CHALLENGE: usize = 24 * 1024;
+/// The longest `Content-Type` kept: a media type and a few parameters.
+const MAX_CONTENT_TYPE: usize = 256;
 /// The classes of a `DAV` header's value, cut at the commas outside `<…>` (a coded URL may hold one).
 fn dav_classes(value: &str) -> Vec<&str> {
     let mut classes = Vec::new();
@@ -316,6 +323,20 @@ fn io_problem(e: &std::io::Error) -> NetError {
 /// (`Accept`, say). Connecting may take `patience`, and so may the answer.
 pub(crate) fn get(url: &Url, headers: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
     send(url, "GET", headers, None, patience)
+}
+
+/// [`get`] from a host nobody chose: one a domain's records or its name led to, as a domain's
+/// own settings document is ([`crate::autoconfig`]). Its addresses must be the public
+/// internet's ([`transport::Reach::Public`]; a host written as this machine, as a test's is,
+/// is this machine), and the handshake gets no more than `patience` either.
+pub(crate) fn get_public(url: &Url, headers: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
+    let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
+    let reach = if transport::is_loopback(&url.host) { transport::Reach::Any } else { transport::Reach::Public };
+    let waits = transport::Patience { connect: patience, io: patience, handshake: patience, ..Default::default() };
+    let (mut stream, _) = transport::open_reaching(&server, Service::Http, &waits, None, reach)?;
+    let request = Request { method: "GET", headers, body: None, patience, max_body: MAX_BODY };
+    let (reply, _) = exchange(&mut stream, url, &request, false)?;
+    Ok(Answer { status: reply.status, body: reply.body })
 }
 
 /// POST `fields` as a form to `url`, asking for JSON, and read the answer, whatever its status.
@@ -672,8 +693,12 @@ struct Head {
     location: Option<String>,
     challenges: Vec<String>,
     policy_reason: Option<String>,
+    content_type: Option<String>,
+    /// A `Content-Type` was read, kept or not: only the first counts.
+    saw_content_type: bool,
     dav: Vec<String>,
     etag: Option<String>,
+    date: Option<i64>,
     content_range: Option<String>,
     /// The server closes the connection after this answer: it said so, it speaks HTTP/1.0, or
     /// the way the body ends is not one that leaves the connection fit for more (a coding
@@ -731,8 +756,10 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
         location: head.location,
         challenges: head.challenges,
         policy_reason: head.policy_reason,
+        content_type: head.content_type,
         dav: head.dav,
         etag: head.etag,
+        date: head.date,
     };
     Ok((reply, reusable))
 }
@@ -773,6 +800,8 @@ fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
             head.close |= value.split(',').any(|token| token.trim().eq_ignore_ascii_case("close"));
         } else if name.eq_ignore_ascii_case("retry-after") {
             head.retry_after = Some(tidy(value));
+        } else if name.eq_ignore_ascii_case("date") {
+            head.date = mailcraft_dav::status::http_date(value);
         } else if name.eq_ignore_ascii_case("location") {
             head.location = Some(value.to_string());
         } else if name.eq_ignore_ascii_case("www-authenticate") {
@@ -781,6 +810,13 @@ fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
             }
         } else if name.eq_ignore_ascii_case("x-ews-policy-reason") {
             head.policy_reason = Some(tidy(value).chars().take(MAX_REASON).collect());
+        } else if name.eq_ignore_ascii_case("content-type") {
+            // The first one counts, as a reader of media types takes it; one too long to be a media
+            // type is none at all (cut short, it could read as another), and so is the answer's:
+            // a second field after it is not taken in its place.
+            if !std::mem::replace(&mut head.saw_content_type, true) && value.len() <= MAX_CONTENT_TYPE {
+                head.content_type = Some(value.chars().filter(|c| !c.is_control()).collect());
+            }
         } else if name.eq_ignore_ascii_case("dav") {
             for class in dav_classes(value).into_iter().filter(|class| !class.is_empty() && class.len() <= MAX_DAV_VALUE) {
                 if head.dav.len() < MAX_DAV && !class.chars().any(char::is_control) {
@@ -838,6 +874,10 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
     }
     Err(too_long(max))
 }
+
+#[cfg(test)]
+#[path = "http_content_type_tests.rs"]
+mod content_type_tests;
 
 #[cfg(test)]
 mod tests {

@@ -82,7 +82,7 @@ fn every_tab() -> Vec<(String, Vec<(&'static str, Value)>)> {
             out.push((format!("{module} › {tab}"), vec![(module, json!({})), ("ui.tab", json!({"tab": tab}))]));
         }
     }
-    for tab in ["Message", "Insert", "Format Text", "Review"] {
+    for tab in ["Message", "Insert", "Options", "Format Text", "Review"] {
         out.push((
             tab.to_string(),
             vec![("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({})), ("ui.tab", json!({"tab": tab}))],
@@ -164,7 +164,7 @@ fn every_control_has_its_place_in_both_layouts() {
         assert!(tab.groups.iter().all(|group| !group.title.is_empty() && !group.items.is_empty()), "{name}");
         seen += 1;
     }
-    assert_eq!(seen, 24);
+    assert_eq!(seen, 25);
 }
 
 /// Mail › Home in the order the simplified row has it, with its split buttons.
@@ -778,4 +778,36 @@ fn folder_search_arrows_move_and_escape_clears() {
     assert!(h.query_by_label_contains("Drafts").is_none());
     press(&mut h, egui::Key::Escape);
     assert!(h.query_by_label_contains("Drafts").is_some());
+}
+
+/// #2362: a screen reader has a control that stays on (Options › Bcc) as a check box with its
+/// state, in both layouts, and hears it change; one with no state stays a plain button.
+#[test]
+fn a_control_that_stays_on_is_a_check_box_with_its_state() {
+    use egui::accesskit::{Role, Toggled};
+    use egui_kittest::kittest::NodeT as _;
+    let mut harness = window(app(), 2400.0);
+    for (mode, on) in [("classic", true), ("simplified", false)] {
+        harness.state_mut().execute("ui.ribbonMode", json!({"value": mode})).unwrap();
+        for (command, params) in
+            [("view.mail", json!({})), ("mail.first", json!({})), ("mail.reply", json!({})), ("ui.tab", json!({"tab": "Options"}))]
+        {
+            harness.state_mut().run(command, params).unwrap();
+        }
+        harness.run_steps(3);
+        assert_eq!(harness.state().ui.show_bcc, !on, "{mode}");
+        let state = |h: &Window| h.get_by_role_and_label(Role::CheckBox, "Bcc").accesskit_node().toggled();
+        assert_eq!(state(&harness), Some(if on { Toggled::False } else { Toggled::True }), "{mode}");
+        harness.get_by_role_and_label(Role::CheckBox, "Bcc").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().ui.show_bcc, on, "{mode}");
+        assert_eq!(state(&harness), Some(if on { Toggled::True } else { Toggled::False }), "{mode}");
+        harness.state_mut().run("compose.close", json!({"discard": true})).unwrap();
+        harness.run_steps(3);
+    }
+    // A button with no state, in the classic layout, says none.
+    harness.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    harness.state_mut().run("ui.tab", json!({"tab": "Home"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(harness.get_by_role_and_label(Role::Button, "Junk").accesskit_node().toggled(), None);
 }

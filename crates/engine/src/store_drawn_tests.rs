@@ -109,7 +109,7 @@ fn a_mailbox_opened_in_place_of_another_has_its_pictures_told_when_first_read() 
     // Another mailbox, read in before its pictures were told, with a message of the same id.
     let (second, same) = mailbox(true);
     assert_eq!(same, id);
-    s.replace_mailbox(second);
+    s.replace_mailbox(second, None);
     assert!(!not_listed_anywhere(s.mailbox.message(id).unwrap()));
     s.read_at(id, crate::ReadIn::Pane, mailcraft_html::Env::default(), false);
     assert!(not_listed_anywhere(s.mailbox.message(id).unwrap()));

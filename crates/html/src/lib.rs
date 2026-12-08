@@ -39,6 +39,7 @@ mod media;
 mod preview;
 mod quote;
 mod sheet;
+mod shown;
 mod style;
 mod text;
 mod tokenizer;
@@ -48,7 +49,7 @@ use std::sync::Arc;
 
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
 pub use blocks::{MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_with_tables};
-pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture};
+pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
 pub use grid::{Grid, Place, grid};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
@@ -61,6 +62,7 @@ pub fn media_lists(html: &str) -> Vec<String> {
 }
 pub use preview::{MAX_PREVIEW_CHARS, preview, text_preview};
 pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures};
+pub use shown::{MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, shown, shown_counted, shown_text, shows_html, stand_in_label};
 pub use style::{MAX_FAMILIES, MAX_FONT_PX};
 pub use text::{autolink, blocks_to_text, from_text, quote_to_text, text_and_hidden, text_blocks, to_text};
 
@@ -677,6 +679,8 @@ pub(crate) fn is_blank(c: char) -> bool {
 #[cfg(test)]
 mod bg_tests;
 #[cfg(test)]
+mod data_svg_tests;
+#[cfg(test)]
 mod data_tests;
 #[cfg(test)]
 mod float_tests;
@@ -688,6 +692,8 @@ mod inline_tests;
 mod nested_align_tests;
 #[cfg(test)]
 mod rtl_tests;
+#[cfg(test)]
+mod shown_tests;
 #[cfg(test)]
 mod spacing_tests;
 #[cfg(test)]

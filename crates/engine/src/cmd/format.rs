@@ -8,7 +8,7 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Paragraph, Run, Style, safe_color};
+use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.select", "Select Text", "Message", select).pure().params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#).when_writing(needs_doc),
         CommandSpec::new("compose.type", "Type", "Message", type_text)
             .pure()
-            .params(r#"{"text": string, "autoList"?: bool} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own."#)
+            .params(r#"{"text": string, "autoList"?: bool, "autoCapitalize"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "capitalLanguage" is its language tag, or the interface's language when omitted"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.replaceText", "Replace Text at Position", "Message", replace_text)
             .pure()
@@ -228,7 +228,12 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 
 fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let text = p::req_str(v, "text")?.to_string();
-    edit(s, &json!({}), |b| b.type_text(&text))?;
+    if s.prefs.auto_capitalize && s.signature_edit.is_none() && p::bool(v, "autoCapitalize").unwrap_or(false) {
+        let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
+        edit(s, &json!({}), |b| b.type_with_auto_capitalization(&text, language))?;
+    } else {
+        edit(s, &json!({}), |b| b.type_text(&text))?;
+    }
     // Lists as you type (#973): only after a space, in HTML, when the owner leaves them on.
     if text == " " && p::bool(v, "autoList").unwrap_or(false) && s.prefs.auto_lists && matches!(s.doc(), Some((_, false))) {
         edit(s, &json!({}), |b| b.auto_list())?;
@@ -321,11 +326,19 @@ fn step_signature(s: &mut Session, redo: bool) -> Result<bool, CmdError> {
 }
 
 /// One step of the message being written. A step can put a picture's width back
-/// (`compose.picture.set`). Whether there was one.
+/// (`compose.picture.set`), or the original Edit Original or Remove Original took out
+/// (`quote_edit.rs`). Whether there was one.
 pub(super) fn step_compose_body(c: &mut Compose, redo: bool) -> bool {
-    let pictures = &mut c.pictures;
-    let swap = |mark| super::picture::swap_width(pictures, mark);
-    let done = if redo { c.body.redo_with(swap) } else { c.body.undo_with(swap) };
+    let Compose { body, pictures, quote, quote_away, attachments, .. } = c;
+    let swap = |mark: Mark| {
+        if mark.picture == super::quote_edit::QUOTE_STEP {
+            super::quote_edit::swap_quote(quote, quote_away, attachments);
+            mark
+        } else {
+            super::picture::swap_width(pictures, mark)
+        }
+    };
+    let done = if redo { body.redo_with(swap) } else { body.undo_with(swap) };
     c.dirty |= done;
     done
 }
@@ -612,11 +625,19 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     // nothing at all changes nothing, the selection included. Lines left blank on purpose are
     // something. (What is looked at is what would be pasted, once cleaned of what a text never
     // keeps.)
+    // (Pictures a copy in the reading pane wrote into the HTML as `data:` addresses are kept, in a
+    // message or a signature, where they stood in the text: `pasted_pictures`.)
+    let mut kept_pictures = 0;
     let from_html = match html {
         _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
-            let rich = if !plain && s.signature_edit.is_none() {
+            let with_pictures = if plain { None } else { super::pasted_pictures::take(html) };
+            let rich = if let Some(found) = &with_pictures {
+                let (rich, kept) = super::pasted_pictures::read(s, found)?;
+                kept_pictures = kept;
+                rich
+            } else if !plain && s.signature_edit.is_none() {
                 mailcraft_mime_model::rich::from_html_for_compose(html)
             } else {
                 mailcraft_mime_model::rich::from_html(html)
@@ -639,7 +660,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.
-    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().contains("<img"));
+    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().matches("<img").count() > kept_pictures);
     if pictures && let Some(o) = out.as_object_mut() {
         o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
     }

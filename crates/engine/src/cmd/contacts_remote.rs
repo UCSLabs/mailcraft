@@ -417,7 +417,7 @@ fn retry_state(change: &ContactChange) -> (u32, i64, bool, String) {
 pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Result<Merged, CmdError> {
     let owner = owner(mailbox, download.account, &download.email)?;
     // (Microsoft Graph keeps only so many of a contact's addresses and numbers.)
-    let (account, graph) = (owner.id, owner.contacts_in_graph());
+    let (account, graph, ews) = (owner.id, owner.contacts_in_graph(), owner.contacts_in_ews());
     let (folder, folder_changed) = take_folder(mailbox, account, download.folder.as_ref())?;
     let mut merged = Merged { checked: folder_changed, ..Merged::default() };
     let queue = mailbox.contact_changes.clone();
@@ -457,10 +457,17 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 // it had.
                 let had = waiting.and_then(|c| c.base.as_deref()).map_or(&old.categories, |base| &base.categories).clone();
                 keep_local(&mut fresh, &old, false);
-                // What Graph has no place for (a fourth address, another mobile number) stays here.
+                // What Graph or EWS has no place for (a fourth address, another mobile number)
+                // stays here.
                 // (The server's copy then has those that still have no place there: one that has
                 // a place now is a change to send.)
-                let mut server = graph.then(|| mailcraft_model::contact_sync::keep_graph_overflow(&mut fresh, &old));
+                let mut server = (graph || ews).then(|| {
+                    if graph {
+                        mailcraft_model::contact_sync::keep_graph_overflow(&mut fresh, &old)
+                    } else {
+                        mailcraft_model::contact_sync::keep_ews_overflow(&mut fresh, &old)
+                    }
+                });
                 if remote.categories.is_none() {
                     fresh.categories.clone_from(&had);
                     if let Some(server) = server.as_mut() {
@@ -528,6 +535,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 Some(twin) => {
                     let server = match mailbox.contact(twin).cloned() {
                         Some(here) if graph => mailcraft_model::contact_sync::keep_graph_overflow(&mut fresh, &here),
+                        Some(here) if ews => mailcraft_model::contact_sync::keep_ews_overflow(&mut fresh, &here),
                         _ => fresh,
                     };
                     let _ = note_contact(mailbox, twin, Some(server));
@@ -945,12 +953,39 @@ pub(crate) fn drop_gone_folders(mailbox: &mut Mailbox, account: Id, listed: &[Jm
     if gone.is_empty() {
         return (false, Vec::new());
     }
+    let mut lines = Vec::new();
+    // One on its way here from a folder that stays goes back there: its original's deletion waits
+    // for this create alone, and would otherwise go ahead.
+    let arriving: Vec<(Id, Id)> = mailbox
+        .contact_changes
+        .iter()
+        .filter(|c| c.kind == ContactChangeKind::Create && gone.contains_key(&c.folder))
+        .map(|c| (c.contact, c.folder))
+        .collect();
+    for (id, folder) in arriving {
+        let Some(from) = mailbox.contact(id).map(|c| c.moved_from).filter(|f| *f != 0) else { continue };
+        let stays = mailbox
+            .contact_changes
+            .iter()
+            .any(|n| n.contact == from && n.kind == ContactChangeKind::Delete && n.base.is_some() && !gone.contains_key(&n.folder));
+        if !stays {
+            continue;
+        }
+        let name = called(mailbox.contact(id));
+        mailbox.contact_changes.retain(|n| !(n.contact == id && n.kind == ContactChangeKind::Create));
+        if let Some(back) = super::contacts_move::moved_back(mailbox, id)
+            && lines.len() < MAX_KEPT_LINES
+        {
+            let to = gone.get(&folder).cloned().unwrap_or_default();
+            let why = String::new();
+            lines.push(said!("{name} couldn't be moved to {folder}{why}: it stays in {from}.", name, folder = to, why, from = back).to_string());
+        }
+    }
     let kept: HashSet<Id> =
         mailbox.contact_changes.iter().filter(|c| gone.contains_key(&c.folder) && c.kind != ContactChangeKind::Delete).map(|c| c.contact).collect();
     mailbox.contact_changes.retain(|c| !gone.contains_key(&c.folder));
     mailbox.contact_folders.retain(|f| !gone.contains_key(&f.id));
     let contacts: Vec<(Id, Id)> = mailbox.contacts.values().filter(|c| gone.contains_key(&c.folder)).map(|c| (c.id, c.folder)).collect();
-    let mut lines = Vec::new();
     for (id, folder) in contacts {
         if !kept.contains(&id) {
             let _ = mailbox.remove_contact(id);
@@ -958,7 +993,7 @@ pub(crate) fn drop_gone_folders(mailbox: &mut Mailbox, account: Id, listed: &[Jm
         }
         let name = called(mailbox.contact(id));
         if let Ok(c) = mailbox.contact_mut(id) {
-            (c.folder, c.origin) = (0, Origin::default());
+            (c.folder, c.origin, c.moved_from) = (0, Origin::default(), 0);
         }
         // lean: a line each, the first few; the rest are kept as quietly.
         if lines.len() < MAX_KEPT_LINES {

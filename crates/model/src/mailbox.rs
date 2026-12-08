@@ -21,7 +21,7 @@ mod sweep;
 use crate::sync::{RemoteFlags, same_category};
 use crate::{
     Action, Answers, Calendar, Contact, DavServer, Event, EwsServer, Id, JmapServer, KeepOffline, Message, ModelError, Rgb, Rule, Signature, Task,
-    ThreadIndex, clean_name,
+    ThreadIndex, ZimbraServer, clean_name,
 };
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
@@ -48,6 +48,10 @@ pub const MAX_CATEGORIES: usize = 1_000;
 pub const MAX_SHARED: usize = 20;
 /// Most folders one account's Favorites from its server hold ([`Mailbox::server_favorites`]).
 const MAX_SERVER_FAVORITES: usize = crate::remote::MAX_FAVORITES;
+/// Most searches kept at the top of Favorites ([`SearchFavorite`]).
+pub const MAX_SEARCH_FAVORITES: usize = 50;
+/// Longest query a saved search keeps.
+pub const MAX_SEARCH_QUERY: usize = 2_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +125,9 @@ pub struct Folder {
     /// How far down the folder was last read ([`crate::sync::FolderState::uid_from`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_from: u32,
+    /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// What an IMAP server's STATUS said of the folder when it was last read whole (#276): the
     /// same again later, and the folder may be passed over by a Send/Receive. `None` until then,
     /// and when what was read wasn't the whole of it.
@@ -147,7 +154,8 @@ pub struct Folder {
     /// to Microsoft Graph (R3.7): it is the server's folder of its kind, or of its name in the
     /// same place, in Graph's first complete listing, and takes that folder's server id there
     /// (so what is kept of it here, its favourite mark and the rules that file into it, stays).
-    /// It is never made on the server: one that complete listing doesn't have goes.
+    /// It is never made on the server: one that complete listing doesn't have goes, as does one
+    /// whose name is more than one folder's in its place, there or here (#454).
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub awaiting_listing: bool,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
@@ -165,6 +173,14 @@ pub struct Folder {
     /// file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
+    /// An IMAP folder that only holds other people's folders (#1863): one of the levels above
+    /// another user's or a shared folder that the server lists as no mailbox of its own, or not
+    /// at all (Dovecot's `shared` and `shared/alice` above `shared/alice/INBOX`), as the listing
+    /// says ([`crate::sync::ListedFolder::holds_only`]). No mail goes into it and no folder is
+    /// made or moved into it here ([`HOLDS_ONLY`]): its server would refuse them, so they would
+    /// never get there. The folders the server lists under it still come into it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub holds_only: bool,
 }
 
 const LEAD: [FolderKind; 4] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted];
@@ -192,6 +208,27 @@ pub fn sort_as_listed(list: &mut [&Folder], top: bool) {
     list.sort_by_cached_key(|f| (if top { lead_rank(f.kind) } else { 0 }, f.place.unwrap_or(u32::MAX), f.name.to_lowercase(), f.id));
 }
 
+/// A search kept at the top of Favorites: the name the owner gave it, the query Advanced Search
+/// wrote, where that search looks (`folder`, `subfolders`, `mailbox` or `everywhere`), and the
+/// folder it was saved in. A file from before the folder was kept has `folder` 0: opening it
+/// searches wherever is open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SearchFavorite {
+    pub id: Id,
+    pub name: String,
+    pub query: String,
+    pub scope: String,
+    /// The folder open when the search was saved. 0 when a file didn't say, or that folder is gone.
+    pub folder: Id,
+}
+
+impl Default for SearchFavorite {
+    fn default() -> Self {
+        SearchFavorite { id: 0, name: String::new(), query: String::new(), scope: "folder".into(), folder: 0 }
+    }
+}
+
 /// Whether a list of category names has `name`.
 fn on_list(names: &[String], name: &str) -> bool {
     names.iter().any(|have| same_category(have, name))
@@ -210,9 +247,9 @@ fn refused_line(line: &str, back: bool, why: &str) -> String {
 }
 
 /// A category's name as [`same_category`] compares it: two names are the same category's when
-/// their keys are equal.
+/// their keys are equal (one with a control character in it as the list keeps it, #454).
 pub fn category_key(name: &str) -> String {
-    name.chars().flat_map(char::to_lowercase).collect()
+    crate::sync::compared_spelling(name).chars().flat_map(char::to_lowercase).collect()
 }
 
 /// Note in `found` each name of `wanted` (as [`category_key`]s) that an item carries `there`, on
@@ -423,6 +460,13 @@ pub enum AccountKind {
     /// Its server is [`Account::ews`]; the password is given by whoever holds the connection and
     /// is never written anywhere.
     Exchange,
+    /// A mailbox on a Zimbra Collaboration server, kept in step through Zimbra's own web service
+    /// (its SOAP API in JSON, and its REST addresses for whole messages) over HTTPS alone, never by
+    /// IMAP or SMTP. Its server is [`Account::zimbra`]; the password is given by whoever holds the
+    /// connection and is never written anywhere. Works only while its switch is on
+    /// ([`AccountKind::needs_switch`]): switched off, an account of this kind in a mailbox opens
+    /// and shows its mail, but is not kept in step.
+    Zimbra,
     /// A kind this version doesn't know: an account that a newer MailCraft added, in a file that
     /// one wrote (or one whose kind can't be read at all). Only what says which account it is
     /// is read of it; the whole of it is kept as the file had it and written back so
@@ -437,27 +481,45 @@ impl AccountKind {
     /// Not an account of a kind this version doesn't know: whatever server it has, this version
     /// can't use it.
     pub fn has_server(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
+        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
     /// Whether the account keeps its mail in full only within its mail to keep offline (#143),
-    /// and older mail as headers and a preview: a Microsoft account and an Exchange server account
-    /// (#966), which both bring every message's headers and fetch the whole messages afterwards.
+    /// and older mail as headers and a preview: a Microsoft account, an Exchange server account
+    /// (#966) and a Zimbra account, which all bring every message's headers and fetch the whole
+    /// messages afterwards.
     pub fn has_offline_window(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Exchange)
+        matches!(self, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
     /// Whether a Send/Receive sends the mail that waits in the account's Outbox (through SMTP,
-    /// through Microsoft Graph, through Exchange Web Services, or over JMAP).
+    /// through Microsoft Graph, through Exchange Web Services, or over JMAP). Not yet for a Zimbra
+    /// account: its sending comes after its reading, and until then no mail is put in its Outbox,
+    /// where it would wait for ever.
     pub fn sends_mail(self) -> bool {
         matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
     }
 
-    /// Whether the account's folders and messages are known to its server by the ids the server
-    /// hands out (Microsoft Graph, JMAP), rather than by IMAP's paths and UIDs.
-    pub fn server_ids(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
+    /// Whether the kind is kept in step only while its feature switch is on (`MAILCRAFT_ZIMBRA=1`:
+    /// `Session::zimbra` in the engine). Switched off, an account of the kind opens and shows its
+    /// mail, and nothing is synchronised or sent for it.
+    pub fn needs_switch(self) -> bool {
+        matches!(self, AccountKind::Zimbra)
     }
+
+    /// Whether the account's folders and messages are known to its server by the ids the server
+    /// hands out (Microsoft Graph, JMAP, Exchange Web Services, Zimbra), rather than by IMAP's
+    /// paths and UIDs.
+    pub fn server_ids(self) -> bool {
+        matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+    }
+}
+
+/// A user-selected GNOME Online Accounts reference. No credentials or client registration.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoaAccount {
+    pub id: String,
+    pub provider: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -494,6 +556,9 @@ pub struct Account {
     /// password. No token is ever stored here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oauth: Option<OAuth>,
+    /// Configuration and authentication remain with GOA. Used only by a GOA-capable host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goa: Option<GoaAccount>,
     /// A mailbox written while the owner of an account could choose how its Favorites in
     /// Outlook were read (`favoritesSource`, 0.2.0 to 0.2.1) and had chosen anything but
     /// Microsoft Graph: Exchange Web Services, which is gone, or not now. That choice is no
@@ -564,6 +629,12 @@ pub struct Account {
     /// account has none, and in a file from before there were any.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::dav_server::lenient_repaired")]
     pub dav: Option<DavServer>,
+    /// For an [`AccountKind::Zimbra`] account: where its server's web client is, the user name it
+    /// signs in with, the certificate it trusts and where its changes go on from
+    /// ([`ZimbraServer`]). Plain settings: the password is never kept here. `None` for every other
+    /// account, and in a file from before there were any.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub zimbra: Option<ZimbraServer>,
     /// Delete on a whole conversation of more than one message goes ahead without asking first
     /// (#503): the owner ticked Don't ask again, or cleared the switch in Account Settings. Off
     /// for a new account and in a file from before there was one: the question is asked. A
@@ -587,6 +658,14 @@ pub struct Account {
     /// Inbox is told of, as for any account.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub alert_primary_only: bool,
+    /// How it Digitally signs its mail (#30 R16): the key it signs with and whether always.
+    /// Nothing set for a new account and in a file from before there was any.
+    #[serde(skip_serializing_if = "crate::signing::AccountSigning::is_default", deserialize_with = "crate::sync::lenient_or_default")]
+    pub signing: crate::signing::AccountSigning,
+    /// How it Encrypts its mail (#30 R16): whether every message is when every recipient has a
+    /// key. Nothing set for a new account and in a file from before there was any.
+    #[serde(skip_serializing_if = "crate::encrypting::AccountEncryption::is_default", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encryption: crate::encrypting::AccountEncryption,
     /// Suppress desktop new-mail alerts for this account, including alerts requested by rules.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub mute_desktop_mail: bool,
@@ -615,12 +694,14 @@ impl Account {
     }
 
     /// Keep the calendars opened by address to what can be kept: an address that could be one
-    /// (once, whatever its case), a one-line name, at most [`crate::MAX_OPENED_CALENDARS`].
+    /// (once, whatever its case), a one-line name, a group's id that is one (or none), at most
+    /// [`crate::MAX_OPENED_CALENDARS`].
     pub fn clamp_opened_calendars(&mut self) {
         let mut kept: Vec<crate::OpenedCalendar> = Vec::new();
         for mut opened in std::mem::take(&mut self.opened_calendars) {
             opened.address = crate::calendar::flat_line(&opened.address, crate::calendar::MAX_OWNER_ADDRESS).replace(' ', "");
             opened.name = crate::calendar::flat_line(&opened.name, crate::MAX_NAME);
+            opened.group = crate::remote::group_id(&opened.group).unwrap_or_default();
             let known = kept.iter().any(|have| have.address.eq_ignore_ascii_case(&opened.address));
             if opened.address.is_empty() || known || kept.len() >= crate::MAX_OPENED_CALENDARS {
                 continue;
@@ -889,9 +970,11 @@ impl Account {
         !self.is_shared() && self.kind != AccountKind::Jmap && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
     }
 
-    /// Whether its contacts are read from Microsoft: as for its to-dos ([`Account::keeps_tasks`]).
+    /// Whether its server keeps its contacts: Microsoft for its to-dos as well ([`Account::keeps_tasks`]),
+    /// or an Exchange server account that is neither a shared mailbox nor an online archive — an
+    /// archive has no directory of its own, and its owner's run reads the one the archive lives in.
     pub fn keeps_contacts(&self) -> bool {
-        self.keeps_tasks()
+        self.keeps_tasks() || (self.kind == AccountKind::Exchange && !self.is_shared() && !self.is_archive())
     }
 
     /// Whether its contacts are kept through Microsoft Graph, which has only so many places for
@@ -901,6 +984,12 @@ impl Account {
         self.keeps_contacts()
             && !matches!(self.kind, AccountKind::Jmap | AccountKind::Exchange)
             && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
+    }
+
+    /// Whether its contacts are kept through Exchange Web Services, which has only so many places
+    /// for a contact's addresses, numbers and postal addresses ([`crate::contact_sync::ews_places`]).
+    pub fn contacts_in_ews(&self) -> bool {
+        self.kind == AccountKind::Exchange && self.keeps_contacts()
     }
 
     /// The shared mailbox's own address, when this is one. Read here rather than at each call
@@ -1267,6 +1356,17 @@ fn default_categories() -> Vec<Category> {
 pub struct Mailbox {
     /// File format version.
     pub version: u32,
+    /// A tag of this mailbox's own, made once and kept in its file, that the markers its drafts
+    /// carry on a server begin with ([`Mailbox::draft_tag`]): two installs whose drafts have the
+    /// same id here make the same marker only by a chance not worth counting (review of #1116).
+    /// Empty in a file from before. (Markers made with an earlier tag are still found: a marker
+    /// is kept whole with its draft.)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub draft_tag: String,
+    /// The markers whose clear copies are still looked for in the server's Drafts after their
+    /// message was looked for once or is gone from here ([`crate::sync::ClearMarker`], #30 part 7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clear_markers: Vec<crate::sync::ClearMarker>,
     /// An account of a kind this version doesn't know goes back into the file as it came
     /// ([`Account::as_written`]).
     #[serde(serialize_with = "write_accounts", deserialize_with = "read_accounts")]
@@ -1280,6 +1380,11 @@ pub struct Mailbox {
     /// named, as it stays under the account it is opened through ([`Mailbox::accounts_in_order`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::load_limit::capped_ids")]
     pub account_order: Vec<Id>,
+    /// The account the owner chose as the default one (#775): its id, 0 until one is chosen.
+    /// Read through [`Mailbox::default_account`], which falls back to the first account while it
+    /// names none that is here.
+    #[serde(skip_serializing_if = "crate::is_zero_id", deserialize_with = "crate::sync::lenient_or_default")]
+    pub default_account_id: Id,
     #[serde(deserialize_with = "crate::load_limit::capped_vec")]
     pub folders: Vec<Folder>,
     #[serde(deserialize_with = "crate::load_limit::capped_messages")]
@@ -1356,6 +1461,9 @@ pub struct Mailbox {
     /// ([`crate::remote::EventCheck`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub event_checks: Vec<crate::remote::EventCheck>,
+    /// Searches saved from Advanced Search, newest first, shown at the top of Favorites.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub search_favorites: Vec<SearchFavorite>,
     /// The Favorites of the accounts whose server has a list of them ([`ServerFavorites`]), one
     /// entry an account at most ([`Mailbox::server_favorites`]). Nothing is written of it until
     /// a server's list has been taken in.
@@ -1402,6 +1510,11 @@ pub struct Mailbox {
     /// What dates [`Mailbox::categories_found`]: it goes up with each name found.
     #[serde(skip)]
     pub category_stamp: u64,
+    /// How much HTML the rules may still read of mail as it comes ([`crate::RULE_WORK`]; `None`:
+    /// as much as it takes, as Run Rules Now does). A message whose body doesn't fit has its rules
+    /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
+    #[serde(skip)]
+    pub rule_work: Option<crate::rule::RuleWork>,
     /// The to-dos whose message was moved into another mailbox of the owner's whose server gave
     /// it no new id (between a mailbox and its online archive, #1834 review), by the account it
     /// went into and the message's Internet Message-ID: the copy a later read of that account
@@ -1416,6 +1529,13 @@ pub struct Mailbox {
     /// sorts it ([`Mailbox::take_moved_across`]). Not in the file.
     #[serde(skip)]
     pub moved_across: BTreeMap<(Id, String), Id>,
+    /// The copies an Exchange server kept in Drafts of sends it refused, beyond the one a held
+    /// message knows (#2231 review), by account and server id: listed in Drafts afresh after that
+    /// message has gone, they are not drafts of the owner's. Each is the account, the server id and
+    /// the change key last seen of it: one changed since (in another program) is a draft of the
+    /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub refused_copies: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1474,8 +1594,11 @@ impl Default for Mailbox {
     fn default() -> Self {
         Mailbox {
             version: 1,
+            draft_tag: String::new(),
+            clear_markers: Vec::new(),
             accounts: Vec::new(),
             account_order: Vec::new(),
+            default_account_id: 0,
             folders: Vec::new(),
             messages: Messages::new(),
             contacts: BTreeMap::new(),
@@ -1501,6 +1624,7 @@ impl Default for Mailbox {
             task_place: None,
             event_checks: Vec::new(),
             favorites_from_server: Vec::new(),
+            search_favorites: Vec::new(),
             queued: Vec::new(),
             account_categories: BTreeMap::new(),
             server_categories: BTreeMap::new(),
@@ -1511,8 +1635,10 @@ impl Default for Mailbox {
             category_renames: BTreeMap::new(),
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
+            rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
+            refused_copies: Vec::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
@@ -1543,9 +1669,17 @@ pub const COPY_INTO_ARCHIVE: &str = "Mail isn't copied into an online archive fr
 /// Most messages whose to-dos wait for their copy at once ([`Mailbox::tasks_awaiting_message`]).
 const MAX_TASKS_AWAITING: usize = 10_000;
 
+/// Most copies of refused sends kept set aside at once ([`Mailbox::refused_copies`]).
+const MAX_REFUSED_COPIES: usize = 1_000;
+
 /// Why mail in an online archive isn't copied out of it (#1834 review): the server makes the copy
 /// in another mailbox without saying where, and it would come twice.
 pub const COPY_OUT_OF_ARCHIVE: &str = "Mail in an online archive is copied within the archive: move it out instead";
+
+/// Why nothing goes into a folder that only holds other people's folders ([`Folder::holds_only`],
+/// #1863): no mail, and no folder made or moved there. Its server keeps no mail in it and takes no
+/// new folder there, so the change would wait for a server that never takes it.
+pub const HOLDS_ONLY: &str = "This folder only holds other people's folders: mail and new folders go into the folders inside it";
 
 /// Why mail from another mailbox doesn't go into an Outbox that sends what lies in it, as a
 /// Microsoft account's does (#451); an IMAP account's holds it ([`MOVED_INTO_OUTBOX`], #607).
@@ -1627,6 +1761,21 @@ fn not_downloaded_yet(subject: &str) -> String {
 }
 
 impl Mailbox {
+    /// This mailbox's tag for its drafts' markers ([`Mailbox::draft_tag`]): made the first time it
+    /// is asked for, from the process's random hash keys and the time, and kept.
+    pub fn draft_tag(&mut self) -> String {
+        // (One of any other shape, a file edited by hand, is made again: a marker is only ever
+        // letters, digits and dashes.)
+        // 64 random bits: two installs' tags are the same only by a chance not worth counting,
+        // never by design (collision-resistant, not collision-free).
+        if self.draft_tag.len() != 16 || !self.draft_tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+            use std::hash::BuildHasher;
+            let seed = std::collections::hash_map::RandomState::new().hash_one((self.accounts.len(), self.messages.len(), mailcraft_time::now()));
+            self.draft_tag = format!("{seed:016x}");
+        }
+        self.draft_tag.clone()
+    }
+
     /// An empty mailbox with one local account, its standard folders and a calendar.
     pub fn with_local_account(display_name: &str, email: &str) -> Mailbox {
         let mut mb = Mailbox::default();
@@ -1684,6 +1833,12 @@ impl Mailbox {
         self.accounts.iter().find(|a| a.id == id)
     }
 
+    /// Whether `address` is one of the owner's own: the address of any of the accounts.
+    pub fn is_own_address(&self, address: &str) -> bool {
+        let address = address.trim();
+        !address.is_empty() && self.accounts.iter().any(|a| a.email.trim().eq_ignore_ascii_case(address))
+    }
+
     pub fn account_mut(&mut self, id: Id) -> Result<&mut Account, ModelError> {
         self.accounts.iter_mut().find(|a| a.id == id).ok_or(not_found("account", id))
     }
@@ -1698,9 +1853,39 @@ impl Mailbox {
         }
     }
 
-    /// The account new mail is written from: the first one.
+    /// The account new mail is written from: the one the owner chose ([`Mailbox::set_default_account`]),
+    /// else the first one. (A file may name a shared mailbox or an online archive there, which
+    /// [`Mailbox::set_default_account`] never does: it is passed over.)
     pub fn default_account(&self) -> Option<&Account> {
-        self.accounts.first()
+        self.account(self.default_account_id).filter(|a| !a.is_shared() && !a.is_archive()).or(self.accounts.first())
+    }
+
+    /// Why `account` can't be the default account, or `None` when it can: it is one of the
+    /// owner's own accounts and sends mail (#775).
+    pub fn default_refusal(&self, account: &Account) -> Option<&'static str> {
+        if account.is_shared() {
+            Some("a shared mailbox can't be the default account: choose the account it is opened through")
+        } else if account.is_archive() {
+            Some("an online archive can't be the default account: choose its mailbox")
+        } else if !account.kind.sends_mail() || (account.kind == AccountKind::Imap && account.outgoing.is_none()) {
+            Some("an account that can't send mail can't be the default account")
+        } else {
+            None
+        }
+    }
+
+    /// Make the account `id` the default one, which new mail is written from (#775). Whether it
+    /// changed anything.
+    pub fn set_default_account(&mut self, id: Id) -> Result<bool, ModelError> {
+        let account = self.account(id).ok_or_else(|| not_found("account", id))?;
+        if let Some(why) = self.default_refusal(account) {
+            return Err(invalid(why));
+        }
+        if self.default_account().is_some_and(|a| a.id == id) {
+            return Ok(false);
+        }
+        self.default_account_id = id;
+        Ok(true)
     }
 
     /// Remove an account with its folders and messages, and the shared mailboxes opened through
@@ -1720,6 +1905,7 @@ impl Mailbox {
         // Moves into these accounts whose copies a read was still to bring: none will come now, and
         // a later message of the same Message-ID is no moved one (#1834 review).
         self.moved_across.retain(|(account, _), _| !going.contains(account));
+        self.refused_copies.retain(|(account, ..)| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -1735,13 +1921,25 @@ impl Mailbox {
         }
         self.accounts.retain(|a| !going.contains(&a.id));
         self.account_order.retain(|a| !going.contains(a));
+        if going.contains(&self.default_account_id) {
+            self.default_account_id = 0;
+        }
+        let gone_folders: HashSet<Id> = self.folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.folders.retain(|f| !going.contains(&f.account));
+        for saved in &mut self.search_favorites {
+            if gone_folders.contains(&saved.folder) {
+                saved.folder = 0;
+            }
+        }
         self.messages.retain(|_, m| !going.contains(&m.account));
         self.pending.retain(|p| !going.contains(&p.account()));
         self.event_changes.retain(|change| !going.contains(&change.account));
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
+        // The clear copies still looked for in its Drafts: nothing looks for them now, and each
+        // would hold a place under the cap that a marker of another account needs (#2432).
+        self.clear_markers.retain(|c| !going.contains(&c.account));
         // Its contacts folders and what waited for them; a contact still in one is kept on this
         // computer.
         self.contact_changes.retain(|change| !going.contains(&change.account));
@@ -1922,6 +2120,9 @@ impl Mailbox {
         let o = self.account(owner).ok_or(not_found("account", owner))?;
         if o.is_shared() {
             return Err(invalid("a shared mailbox can't open another one: name the account it is opened through"));
+        }
+        if o.goa.is_some() {
+            return Err(invalid("shared mailboxes require a separate Microsoft sign-in in MailCraft"));
         }
         if o.kind != AccountKind::Microsoft {
             return Err(invalid("shared mailboxes open under an account that is kept in step through Microsoft Graph"));
@@ -2224,6 +2425,11 @@ impl Mailbox {
             }
         }
         self.messages.retain(|_, m| !gone.contains(&m.folder));
+        for saved in &mut self.search_favorites {
+            if gone.contains(&saved.folder) {
+                saved.folder = 0;
+            }
+        }
         for list in &mut self.favorites_from_server {
             list.folders.retain(|folder| !gone.contains(folder));
         }
@@ -2272,6 +2478,11 @@ impl Mailbox {
             // as a folder isn't moved into one (#756).
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't be made in {}", pf.name)));
+            }
+            // Nor, by the owner, in one that only holds others' folders (the folders its server
+            // lists in it are made with `check_taken` off, by a caller that knows their names).
+            if check_taken && pf.holds_only {
+                return Err(invalid(HOLDS_ONLY));
             }
         }
         if check_taken && self.name_taken(account, parent, &name, None) {
@@ -2328,6 +2539,12 @@ impl Mailbox {
             // the server wouldn't take it. (The special folders, Inbox and Archive, do.)
             if pf.kind == FolderKind::Custom && pf.server_owned() {
                 return Err(invalid(format!("a folder can't move into {}", pf.name)));
+            }
+            // Nor one only here into a folder that only holds others' folders: its mail would
+            // wait for a mailbox the server won't make there. (A folder the server has goes into
+            // the place its listing gives it.)
+            if pf.holds_only && f.remote.is_empty() {
+                return Err(invalid(HOLDS_ONLY));
             }
             if self.subtree(id).contains(&p) {
                 return Err(invalid("a folder can't move into itself"));
@@ -2449,6 +2666,11 @@ impl Mailbox {
                 }
                 self.folders.retain(|f| !gone.contains(&f.id));
                 self.messages.retain(|_, m| !gone.contains(&m.folder));
+                for saved in &mut self.search_favorites {
+                    if gone.contains(&saved.folder) {
+                        saved.folder = 0;
+                    }
+                }
                 for list in &mut self.favorites_from_server {
                     list.folders.retain(|folder| !gone.contains(folder));
                 }
@@ -2483,8 +2705,13 @@ impl Mailbox {
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
-        // Within what the mailbox keeps of originals in all (#30).
+        // Within what the mailbox keeps of originals in all (#30). Not of a message kept
+        // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
+        // on #1116).
         if m.original.as_ref().is_some_and(|o| !self.room_for_original(o.size())) {
+            if m.sealed_draft {
+                return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
+            }
             m.original = None;
         }
         if m.id == 0 || self.messages.contains_key(&m.id) {
@@ -2707,13 +2934,17 @@ impl Mailbox {
     /// [`Mailbox::move_message_anyway`]; `waits`: what waited for `id` when the command that
     /// moves it started ([`Mailbox::move_each`]).
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
-        let (account, remote) = {
+        let (account, remote, holds_only) = {
             let f = self.folder(folder).ok_or(not_found("folder", folder))?;
-            (f.account, f.remote.clone())
+            (f.account, f.remote.clone(), f.holds_only)
         };
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.folder == folder {
             return Ok(());
+        }
+        // Not into a folder that only holds others' folders: its server would never take the move.
+        if holds_only {
+            return Err(invalid(HOLDS_ONLY));
         }
         // Into an online archive only what its server moves there (#1818).
         if !self.moves_into(m, account) {
@@ -3194,7 +3425,11 @@ impl Mailbox {
     /// ([`Queued::PlaceMessage`]). Copying a message that isn't fetched yet out of a Microsoft
     /// account is refused: its copy would never be whole.
     pub fn copy_message_marked(&mut self, id: Id, folder: Id, stamp: u64) -> Result<Id, ModelError> {
-        let to_account = self.folder(folder).ok_or(not_found("folder", folder))?.account;
+        let to = self.folder(folder).ok_or(not_found("folder", folder))?;
+        if to.holds_only {
+            return Err(invalid(HOLDS_ONLY));
+        }
+        let to_account = to.account;
         let m = self.message(id).ok_or(not_found("message", id))?;
         let from_account = m.account;
         if from_account != to_account && self.sends_from(folder) {
@@ -3229,6 +3464,7 @@ impl Mailbox {
             copy.stale = false;
             (copy.snooze, copy.follow_up) = (None, None);
             copy.placed.clear();
+            copy.vanished = false;
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
@@ -3240,7 +3476,11 @@ impl Mailbox {
         if from_account != to_account && self.puts_on_server(to_account) {
             return Err(invalid(BETWEEN_MAILBOXES));
         }
-        if from_account != to_account && self.keeps_changes_for_server(from_account) && m.unfetched {
+        if m.unfetched
+            && self
+                .account(from_account)
+                .is_some_and(|a| a.kind.has_offline_window() && (from_account != to_account || a.kind == AccountKind::Zimbra))
+        {
             return Err(invalid(not_downloaded_yet(&subject_said(m))));
         }
         let server = m.server.clone().filter(|s| from_account == to_account && !s.gone && self.keeps_changes_for_server(from_account));
@@ -3264,6 +3504,7 @@ impl Mailbox {
         // (#566).
         copy.stale = false;
         copy.placed.clear();
+        copy.vanished = false;
         copy.left_gmail_inbox();
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
@@ -3316,6 +3557,24 @@ impl Mailbox {
         }
         let id = self.moved_across.remove(&(account, message_id.to_owned()))?;
         (!self.messages.contains_key(&id)).then_some(id)
+    }
+
+    /// Remember that the server's copy `server_id` in `account`, of change key `change_key`, is one
+    /// a refused send left ([`Mailbox::refused_copies`]), though no message knows it. Bounded.
+    pub fn set_aside_refused_copy(&mut self, account: Id, server_id: &str, change_key: &str) {
+        if !server_id.is_empty() && self.refused_copy(account, server_id).is_none() && self.refused_copies.len() < MAX_REFUSED_COPIES {
+            self.refused_copies.push((account, server_id.to_owned(), change_key.to_owned()));
+        }
+    }
+
+    /// The change key last seen of the set-aside copy `server_id` of `account`, if it is one.
+    pub fn refused_copy(&self, account: Id, server_id: &str) -> Option<&str> {
+        self.refused_copies.iter().find(|(a, id, _)| *a == account && id == server_id).map(|(.., key)| key.as_str())
+    }
+
+    /// Stop setting the copy `server_id` of `account` aside (it is gone, or a draft of the owner's).
+    pub fn release_refused_copy(&mut self, account: Id, server_id: &str) {
+        self.refused_copies.retain(|(a, id, _)| !(*a == account && id == server_id));
     }
 
     pub fn forget_message(&mut self, id: Id) -> Result<Message, ModelError> {
@@ -3485,7 +3744,7 @@ impl Mailbox {
     /// Whether `account` keeps its rules on its server (#566): a Microsoft account kept in step
     /// through Graph, not a shared mailbox (whose mail the rules leave alone).
     pub fn keeps_rules(&self, account: Id) -> bool {
-        self.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft && !a.is_shared())
+        self.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft && a.goa.is_none() && !a.is_shared())
     }
 
     /// Whether a rule for `account`'s mail (its own or every account's, switched on or off, kept
@@ -3493,13 +3752,15 @@ impl Mailbox {
     /// kept as it came ([`crate::Message::read_header`], up to 64 KB a message), so that the
     /// mailbox doesn't grow with it for the mail of an account no such rule reads: never a shared
     /// mailbox's, which the rules leave alone ([`Mailbox::rules_reach`]). Of mail that came before
-    /// such a rule, a word not found can't be told ([`crate::Condition::unread_in`]).
+    /// such a rule, a word not found can't be told ([`crate::Condition::unread_in`]). Of an online
+    /// archive's mail, its owner's rules, which Run Rules Now runs over it (#2276).
     pub fn keeps_header_as_it_came(&self, account: Id) -> bool {
+        let owner = self.rules_owner(account);
         self.rules_reach(account)
-            && self
-                .rules
-                .iter()
-                .any(|r| r.is_for(account) && r.conditions.iter().chain(&r.exceptions).any(|c| matches!(c, crate::Condition::HeaderContains(_))))
+            && self.rules.iter().any(|r| {
+                (r.is_for(account) || r.is_for(owner))
+                    && r.conditions.iter().chain(&r.exceptions).any(|c| matches!(c, crate::Condition::HeaderContains(_)))
+            })
     }
 
     /// Whether the rule reads the words of a sender or a recipient in their addresses alone: one
@@ -3514,17 +3775,24 @@ impl Mailbox {
     /// holds, and can be told, of both or of neither, and the categories, flag and importance
     /// that their actions change are the same ([`crate::Marks`]), so that the rules do the same to
     /// both. What only a server says of a message (what it last said, a read mark) is no part of
-    /// that.
+    /// that. Of an online archive's mail, its owner's rules, which Run Rules Now runs over it
+    /// (#2276).
     pub fn rules_read_alike(&self, then: &Message, now: &Message, zone: crate::time::Zone) -> bool {
         if then.account != now.account || crate::Marks::of(then) != crate::Marks::of(now) {
             return false;
         }
-        self.rules_in_order(then.account).into_iter().filter_map(|i| self.rules.get(i)).all(|r| {
+        self.rules_in_order(self.rules_owner(then.account)).into_iter().filter_map(|i| self.rules.get(i)).all(|r| {
             let how = self.rule_matching(r, then.account, zone);
-            r.conditions
-                .iter()
-                .chain(&r.exceptions)
-                .all(|c| c.matches_in(then, &how) == c.matches_in(now, &how) && c.unread_in(then) == c.unread_in(now))
+            // (What the pane shows of a body is read alike when what it is worked out of is the
+            // same, which costs no reading: one that changed is taken to read otherwise.)
+            r.conditions.iter().chain(&r.exceptions).all(|c| {
+                c.unread_in(then) == c.unread_in(now)
+                    && if c.reads_text() {
+                        then.subject == now.subject && same_text(then, now)
+                    } else {
+                        c.matches_in(then, &how) == c.matches_in(now, &how)
+                    }
+            })
         })
     }
 
@@ -3532,7 +3800,7 @@ impl Mailbox {
     /// account's address (for a rule for every account, the account the message is in).
     pub fn rule_matching(&self, rule: &Rule, account: Id, zone: crate::time::Zone) -> crate::Matching<'_> {
         let me = self.account(account).map_or("", |a| a.email.as_str());
-        crate::Matching { addresses_only: self.rule_reads_addresses(rule), me, zone }
+        crate::Matching { addresses_only: self.rule_reads_addresses(rule), me, zone, shown: None }
     }
 
     /// Whether the rules act on the mail of `account` at all: not on a shared mailbox's, whose
@@ -3588,7 +3856,32 @@ impl Mailbox {
         let now = ruling == Ruling::Now;
         let mut ran = Vec::new();
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return ran };
-        let order: Vec<Rule> = self.rules_in_order(account).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
+        // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
+        // is no new mail of the owner's, and theirs leave it alone (#2276).
+        let ruled = if now { self.rules_owner(account) } else { account };
+        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
+        // What the pane shows of its body, worked out once for the rules that read it, within
+        // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
+        // wait, in order, for a later turn ([`Mailbox::run_rules_due`]), and run then as they
+        // would have now.
+        let reads = |r: &Rule| r.conditions.iter().chain(&r.exceptions).any(crate::Condition::reads_text);
+        let text = if order.iter().any(reads) {
+            match self.rules_text(id) {
+                Some(text) => Some(text),
+                None => {
+                    let binned = self.in_deleted_items(id);
+                    if let Ok(m) = self.message_mut(id) {
+                        let rules = order.iter().map(|r| crate::RuleWaiting { rule: r.id, delete_only: false }).collect();
+                        let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
+                        let marked = Some(crate::Marks::of(m));
+                        m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules, marked, binned, deferred: true, found }));
+                    }
+                    return ran;
+                }
+            }
+        } else {
+            None
+        };
         let mut alert = false;
         // A rule that can't tell yet, which may apply after all (and stop the rest), or one that
         // waits to copy it out of its account: the rules after it run as they would if it didn't
@@ -3606,7 +3899,7 @@ impl Mailbox {
             if let Some(server) = rule.server.as_ref().filter(|s| !now && !s.id.is_empty()) {
                 rule.enabled = server.synced_enabled;
             }
-            let how = self.rule_matching(&rule, account, clock.zone);
+            let how = crate::Matching { shown: text.as_deref(), ..self.rule_matching(&rule, account, clock.zone) };
             if !rule.matches_in(m, &how) {
                 let undecided = rule.undecided_in(m, &how);
                 unsure |= undecided;
@@ -3665,7 +3958,7 @@ impl Mailbox {
             m.rule_alert |= alert;
             if !waiting.is_empty() && m.unfetched {
                 let marked = Some(crate::Marks::of(m));
-                m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules: waiting, marked, binned }));
+                m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules: waiting, marked, binned, ..Default::default() }));
             }
         }
         ran
@@ -3686,6 +3979,17 @@ impl Mailbox {
         if !self.message(id).is_some_and(|m| m.rules_waiting.is_some() && !m.partly_here()) {
             return ran;
         }
+        // What the pane shows of it, within what is left of [`Mailbox::rule_work`], when a rule
+        // that waits reads it: one that doesn't fit waits on, whole, for a later turn.
+        let reads = |r: &crate::RuleWaiting| {
+            self.rules.iter().any(|rule| rule.id == r.rule && rule.conditions.iter().chain(&rule.exceptions).any(crate::Condition::reads_text))
+        };
+        let wants_text = self.message(id).and_then(|m| m.rules_waiting.as_deref()).is_some_and(|w| w.rules.iter().any(reads));
+        let text = match wants_text.then(|| self.rules_text(id)) {
+            Some(None) => return ran,
+            Some(text) => text,
+            None => None,
+        };
         let deleted = self.in_deleted_items(id);
         let Ok(m) = self.message_mut(id) else { return ran };
         let Some(waiting) = m.rules_waiting.take() else { return ran };
@@ -3694,6 +3998,8 @@ impl Mailbox {
         // acted then may have read, nothing goes onto another account's server, by a copy or a
         // move.)
         let changed = waiting.marked.as_ref().is_some_and(|then| *then != crate::Marks::of(m));
+        // (Mail its server had before: filed, not copied, no alert, as it would have been then.)
+        let found = waiting.found;
         if m.folder != waiting.folder || (deleted && !waiting.binned) || !self.rules_reach(account) {
             return ran;
         }
@@ -3708,7 +4014,7 @@ impl Mailbox {
             if let Some(server) = rule.server.as_ref().filter(|s| !s.id.is_empty()) {
                 rule.enabled = server.synced_enabled;
             }
-            let how = self.rule_matching(&rule, account, clock.zone);
+            let how = crate::Matching { shown: text.as_deref(), ..self.rule_matching(&rule, account, clock.zone) };
             if !rule.matches_in(m, &how) {
                 cant_tell |= rule.undecided_in(m, &how);
                 continue;
@@ -3716,15 +4022,19 @@ impl Mailbox {
             // (One that acted as the message arrived but for a delete that waited on its own, which
             // an earlier build of #566 kept in the file, isn't run again.)
             if !rule.on_server() && !wait.delete_only {
-                alert |= rule.alert;
+                alert |= rule.alert && !found;
                 // (Into another account past a rule that can't tell; onto another account's server
                 // once the marks changed: this computer has none.)
                 let out = |a: &Action| {
                     let into = |f: &Id| self.folder(*f).filter(|f| f.account != account).and_then(|f| self.account(f.account));
                     matches!(a, Action::CopyTo(f) | Action::MoveTo(f) if into(f).is_some_and(|to| cant_tell || to.kind != AccountKind::Local))
                 };
-                let actions: std::borrow::Cow<[Action]> = if changed || cant_tell {
-                    rule.actions.iter().filter(|a| !out(a)).cloned().collect()
+                let actions: std::borrow::Cow<[Action]> = if changed || cant_tell || found {
+                    rule.actions
+                        .iter()
+                        .filter(|a| !(out(a) && (changed || cant_tell)) && !(found && matches!(a, Action::CopyTo(_))))
+                        .cloned()
+                        .collect()
                 } else {
                     std::borrow::Cow::Borrowed(&rule.actions)
                 };
@@ -3745,6 +4055,76 @@ impl Mailbox {
         ran
     }
 
+    /// What the reading pane shows of message `id`'s body, for the rules that read it: worked out
+    /// within what is left of [`Mailbox::rule_work`], which it takes from (the first of a period
+    /// whatever it costs); with no `rule_work`, as it is. `None` while it can't be read now: it
+    /// may not fit ([`Mailbox::rules_may_read`]: the reading goes on with others, and it has its
+    /// turn in a later period), or its body is kept on disk and isn't brought in (which reads as
+    /// nothing, never as the words it has).
+    pub fn rules_text(&mut self, id: Id) -> Option<String> {
+        let m = self.message(id)?;
+        let Some(work) = self.rule_work else { return Some(m.shown_text().into_owned()) };
+        if m.body_is_kept() || !self.rules_may_read(id) {
+            return None;
+        }
+        let start = if work.fresh { u64::MAX } else { work.left };
+        let mut budget = crate::shown::ShownBudget::of(start);
+        let text = m.shown_within(&mut budget).map(|shown| shown.text.into_owned());
+        let spent = start.saturating_sub(budget.work);
+        self.rule_work = Some(crate::rule::RuleWork { left: work.left.saturating_sub(spent), fresh: work.fresh && spent == 0 });
+        text
+    }
+
+    /// Whether what message `id`'s body shows may be worked out for the rules now: the first body
+    /// of a period whatever it costs, else one whose most it can cost (its HTML read in every look
+    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`) fits in what is left. Its HTML may be kept
+    /// on disk: the bytes it has there count.
+    pub fn rules_may_read(&self, id: Id) -> bool {
+        let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
+        let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
+        let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
+        work.fresh || most <= work.left
+    }
+
+    /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:
+    /// for [`Mailbox::run_rules_due`].
+    pub fn rules_due(&self) -> Vec<Id> {
+        let mut due: Vec<Id> = self.messages.values().filter(|m| m.rules_waiting.is_some() && !m.partly_here()).map(|m| m.id).collect();
+        due.sort_unstable();
+        due
+    }
+
+    /// The rules that wait for message `id`, here whole, have their say. Those of mail whose body
+    /// wasn't read in time as it came ([`crate::RulesWaiting::deferred`]), none of which has run,
+    /// run now as they would have then, all in order, where the message is still where it came
+    /// (one the owner filed meanwhile is theirs: the rules let it alone, as for mail waiting to be
+    /// fetched); what still can't be read waits on. Others are those that couldn't tell as it was
+    /// listed ([`Mailbox::run_waiting_rules`]); a list from a version that didn't mark it
+    /// `deferred` runs so too. Returns the names of the rules that acted.
+    pub fn run_rules_due(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
+        let Some(waiting) = self.message(id).and_then(|m| m.rules_waiting.as_deref()) else { return Vec::new() };
+        if !waiting.deferred {
+            return self.run_waiting_rules(id, clock);
+        }
+        let (folder, found, binned) = (waiting.folder, waiting.found, waiting.binned);
+        let deleted = self.in_deleted_items(id);
+        let Ok(m) = self.message_mut(id) else { return Vec::new() };
+        let held = m.rules_waiting.take();
+        // (Its folder deleted meanwhile, which keeps the folder's id, is a filing of the owner's
+        // too. Its marks changed meanwhile are read as they are now: no rule read them before.)
+        if m.folder != folder || (deleted && !binned) {
+            return Vec::new();
+        }
+        let ran = self.rules_on(id, if found { Ruling::Found } else { Ruling::Arriving }, clock);
+        // (Read once more when there was no time: the list it had stays, as it was.)
+        if let Ok(m) = self.message_mut(id)
+            && m.rules_waiting.as_ref().is_some_and(|w| w.deferred)
+        {
+            m.rules_waiting = held;
+        }
+        ran
+    }
+
     /// Run the one rule `rule` on a message now (a rule just made, run over the mail already in a
     /// folder, as Outlook offers): whether it acted. A rule for another account's mail doesn't.
     pub fn run_rule(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> bool {
@@ -3753,7 +4133,9 @@ impl Mailbox {
         if !self.rules_reach(account) {
             return false;
         }
-        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(account)).cloned() else { return false };
+        // (Over an online archive's mail, one of its owner's rules: #2276.)
+        let ruled = self.rules_owner(account);
+        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
@@ -4245,7 +4627,7 @@ impl Mailbox {
     /// ([`crate::outlook_colors::nearest_outlook_color`]), and a list that is read-only here
     /// refuses any change.
     pub fn set_category(&mut self, account: Id, name: &str, color: Rgb) -> Result<(), ModelError> {
-        let name = clean_name(name).ok_or_else(|| invalid("a category needs a name"))?;
+        let name = crate::remote::category_name(name).ok_or_else(|| invalid("a category needs a name"))?;
         let color = if self.synced_list_owner(account).is_some() { crate::outlook_colors::nearest_outlook_color(color) } else { color };
         // (Nothing to change is no change, read-only or not.)
         if self.category_of(account, &name).is_some_and(|c| c.color == color) {
@@ -4269,7 +4651,7 @@ impl Mailbox {
     /// while another list has a category of its own by the new name, and while a rule naming it
     /// waits for its server's answer.
     pub fn rename_category(&mut self, account: Id, from: &str, to: &str) -> Result<(), ModelError> {
-        let to = clean_name(to).ok_or_else(|| invalid("a category needs a name"))?;
+        let to = crate::remote::category_name(to).ok_or_else(|| invalid("a category needs a name"))?;
         let from = from.trim();
         // Taken by another category in any script's case, as the rules tell names apart: else a rule
         // that follows the rename would take that category's mail too (#566).
@@ -4988,6 +5370,11 @@ impl Mailbox {
             let by_key: HashMap<String, &String> = respelled.iter().map(|n| (category_key(n), n)).collect();
             self.each_category_list(owner, |list| {
                 for c in list.iter_mut() {
+                    // (One an item has with a control character in it is the server's spelling of
+                    // it, which the server knows it by; it stays, #454.)
+                    if c.chars().any(char::is_control) {
+                        continue;
+                    }
                     if let Some(name) = by_key.get(&category_key(c)) {
                         c.clone_from(name);
                     }
@@ -5074,7 +5461,7 @@ impl Mailbox {
             .chain(events)
             .chain(tasks)
             .flatten()
-            .filter_map(|name| clean_name(name))
+            .filter_map(|name| crate::remote::category_name(name))
             .filter(|name| seen.insert(category_key(name)))
             .take(crate::remote::MAX_REMOTE_CATEGORIES)
             .collect()
@@ -5163,6 +5550,198 @@ impl Mailbox {
         told
     }
 
+    /// Of the folders at `cleaned` (their places in [`Mailbox::folders`]: not on their server
+    /// yet, named by an earlier version that kept two spaces in a row or a character that shows
+    /// nothing), each that now has the name of a folder beside it (`Team  Projects` beside
+    /// `Team Projects`) is `Team Projects (2)`, as an import names one: made on the server by
+    /// that name, it would meet the other there and be taken for it, and what was moved into it
+    /// would go there (#454). How many were renamed.
+    fn name_apart(&mut self, cleaned: &[usize]) -> usize {
+        if cleaned.is_empty() {
+            return 0;
+        }
+        // The names in each place, as `name_taken` compares them, with how many folders there
+        // have each: read once, for a file may hold thousands of one name side by side.
+        let mut places: HashMap<(Id, Option<Id>), HashMap<String, usize>> = HashMap::new();
+        for f in &self.folders {
+            let count = places.entry((f.account, f.parent)).or_default().entry(f.name.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+        }
+        // The number to try next for a name taken in a place, so that each is tried once.
+        let mut next: HashMap<(Id, Option<Id>, String), usize> = HashMap::new();
+        let mut renamed = 0usize;
+        for &at in cleaned {
+            let Some((place, name)) = self.folders.get(at).map(|f| ((f.account, f.parent), f.name.clone())) else { continue };
+            let lowered = name.to_lowercase();
+            let Some(names) = places.get_mut(&place) else { continue };
+            if names.get(&lowered).copied().unwrap_or(0) < 2 {
+                continue;
+            }
+            let n = next.entry((place.0, place.1, lowered.clone())).or_insert(1);
+            // (A place has fewer names than numbers: one is free before the end.)
+            let named = loop {
+                *n = n.saturating_add(1);
+                // Cut to leave room for the number: kept whole, it would be cut off again.
+                let number = format!(" ({n})");
+                let cut: String = name.chars().take(crate::MAX_NAME.saturating_sub(number.chars().count())).collect();
+                let named = format!("{}{number}", cut.trim_end());
+                if !names.contains_key(&named.to_lowercase()) || *n == usize::MAX {
+                    break named;
+                }
+            };
+            if let Some(count) = names.get_mut(&lowered) {
+                *count = count.saturating_sub(1);
+            }
+            let count = names.entry(named.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+            if let Some(f) = self.folders.get_mut(at) {
+                f.name = named;
+                renamed += 1;
+            }
+        }
+        renamed
+    }
+
+    /// Drop saved searches a file shouldn't hold: too many, no name, a repeated or impossible
+    /// id, a query or a scope this version doesn't keep. Returns whether any went or changed.
+    fn repair_search_favorites(&mut self) -> bool {
+        let scopes = ["folder", "subfolders", "mailbox", "everywhere"];
+        let folders: HashSet<Id> = self.folders.iter().map(|f| f.id).collect();
+        let mut changed = false;
+        let mut seen = HashSet::new();
+        self.search_favorites.retain(|f| {
+            let keep = (1..=MAX_ID).contains(&f.id) && seen.insert(f.id);
+            changed |= !keep;
+            keep
+        });
+        for f in &mut self.search_favorites {
+            match crate::clean_name(&f.name) {
+                Some(name) if name != f.name => {
+                    f.name = name;
+                    changed = true;
+                }
+                Some(_) => {}
+                None => {
+                    f.name.clear();
+                    changed = true;
+                }
+            }
+            let query: String = f.query.chars().filter(|c| !c.is_control()).take(MAX_SEARCH_QUERY).collect();
+            if query != f.query {
+                f.query = query;
+                changed = true;
+            }
+            if !scopes.contains(&f.scope.as_str()) {
+                f.scope = "folder".into();
+                changed = true;
+            }
+            if f.folder != 0 && !folders.contains(&f.folder) {
+                f.folder = 0;
+                changed = true;
+            }
+        }
+        let before = self.search_favorites.len();
+        self.search_favorites.retain(|f| !f.name.is_empty() && !f.query.trim().is_empty());
+        changed |= self.search_favorites.len() != before;
+        // After the bad ones are gone, so a damaged entry cannot take a slot a real search needs.
+        let over = self.search_favorites.len() > MAX_SEARCH_FAVORITES;
+        self.search_favorites.truncate(MAX_SEARCH_FAVORITES);
+        changed || over
+    }
+
+    /// Drop the clear-copy markers a file shouldn't hold (#2432): one of an account that isn't
+    /// here (`known`), one not shaped as a marker, a repeat; then all but the newest
+    /// [`MAX_CLEAR_MARKERS`](crate::sync::MAX_CLEAR_MARKERS), as adding one keeps them. A file
+    /// that says millions would otherwise be gone through for every run and every message, and
+    /// the first marker added would let go of the rest one at a time. Returns whether any went.
+    fn repair_clear_markers(&mut self, known: &HashSet<Id>) -> bool {
+        let before = self.clear_markers.len();
+        let wanted = |c: &crate::sync::ClearMarker| known.contains(&c.account) && c.well_shaped();
+        // The newest that stay, a repeat once at its newest place: no more than that is kept
+        // aside, however many the file says (CodeRabbit on #2444).
+        let mut seen = HashSet::new();
+        let newest: Vec<usize> = self
+            .clear_markers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, c)| wanted(c))
+            .filter(|(_, c)| seen.insert((c.account, c.marker.as_str())))
+            .take(crate::sync::MAX_CLEAR_MARKERS)
+            .map(|(i, _)| i)
+            .collect();
+        // Each with all of its records, as the look reads them: looked for until the latest of
+        // their times (as adding it again keeps), and told if any of them was (so that a copy the
+        // server keeps isn't said again). CodeRabbit on #2444.
+        let mut merged: HashMap<(Id, &str), (i64, bool)> = HashMap::with_capacity(newest.len());
+        for &i in &newest {
+            let c = &self.clear_markers[i];
+            merged.insert((c.account, c.marker.as_str()), (c.until, c.told));
+        }
+        for c in &self.clear_markers {
+            if let Some((until, told)) = merged.get_mut(&(c.account, c.marker.as_str())) {
+                *until = (*until).max(c.until);
+                *told |= c.told;
+            }
+        }
+        let kept: Vec<crate::sync::ClearMarker> = newest
+            .iter()
+            .rev()
+            .map(|&i| {
+                let mut c = self.clear_markers[i].clone();
+                (c.until, c.told) = merged[&(c.account, c.marker.as_str())];
+                c
+            })
+            .collect();
+        self.clear_markers = kept;
+        self.clear_markers.len() != before
+    }
+
+    /// What the calendar server of `account` gave in `collections` (their addresses), once its
+    /// settings are gone without the owner asking that it go (its account became a kind that has
+    /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
+    /// the owner's changes in them included, and nothing of them waits to go to any server.
+    pub fn keep_dav_as_own(&mut self, account: Id, collections: &[String]) {
+        let kept: HashSet<Id> =
+            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(&c.origin.id)).map(|c| c.id).collect();
+        // Their events' categories were looked up on the account's list; as the mailbox's own they
+        // use the shared one, so a category only the account's list has comes along with its
+        // colour. The shared list wins a name it has, and stays within its cap.
+        let wanted: Vec<Category> = {
+            let theirs = self.categories_of(account);
+            let mut seen = HashSet::new();
+            self.events
+                .values()
+                .filter(|e| kept.contains(&e.calendar))
+                .flat_map(|e| e.categories.iter())
+                .filter_map(|name| theirs.iter().find(|c| same_category(&c.name, name.trim())))
+                .filter(|c| seen.insert(category_key(&c.name)))
+                .cloned()
+                .collect()
+        };
+        let shared = self.categories_of_mut(0);
+        for c in wanted {
+            if shared.len() >= MAX_CATEGORIES {
+                break;
+            }
+            if !shared.iter().any(|s| same_category(&s.name, &c.name)) {
+                shared.push(c);
+            }
+        }
+        for c in self.calendars.iter_mut().filter(|c| kept.contains(&c.id)) {
+            c.origin = crate::Origin::default();
+            c.rights = crate::Rights::default();
+        }
+        let mut events: HashSet<Id> = HashSet::new();
+        for e in self.events.values_mut().filter(|e| kept.contains(&e.calendar)) {
+            events.insert(e.id);
+            Arc::make_mut(e).origin = crate::Origin::default();
+        }
+        // (A deletion names the event by its address alone: the event is gone.)
+        let at = |remote: &str| collections.iter().any(|href| !href.is_empty() && remote.starts_with(href.as_str()));
+        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));
+    }
+
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and
     /// below `next_id`, every account has its standard folders, folder parents exist and don't
     /// loop, every message is in a folder, every event in a calendar. Returns what was fixed.
@@ -5176,6 +5755,10 @@ impl Mailbox {
             self.rules.truncate(MAX_RULES);
             fixed.push(format!("rules cut to {MAX_RULES}"));
         }
+        if self.give_archive_rules_to_owners() {
+            fixed.push("rules made for an online archive given to its owner".to_string());
+        }
+        let mut saved_searches = self.repair_search_favorites();
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
         }
@@ -5220,6 +5803,7 @@ impl Mailbox {
             // (A change waiting for a contact that is gone keeps its key: it is never given out again.)
             .chain(self.contact_changes.iter().map(|c| c.contact))
             .chain(self.rules.iter().map(|r| r.id))
+            .chain(self.search_favorites.iter().map(|f| f.id))
             .filter(sane)
             .max()
             .unwrap_or(0);
@@ -5332,7 +5916,7 @@ impl Mailbox {
         }
         for c in self.categories.iter_mut().chain(self.account_categories.values_mut().flatten()).chain(self.synced_categories.values_mut().flatten())
         {
-            if let Some(clean) = clean_name(&c.name)
+            if let Some(clean) = crate::remote::category_name(&c.name)
                 && clean != c.name
             {
                 c.name = clean;
@@ -5340,7 +5924,7 @@ impl Mailbox {
         }
         // (The names kept on this computer only are the lists' names, cleaned the same way, #661.)
         for name in self.local_categories.values_mut().flatten() {
-            if let Some(clean) = clean_name(name)
+            if let Some(clean) = crate::remote::category_name(name)
                 && clean != *name
             {
                 *name = clean;
@@ -5357,6 +5941,8 @@ impl Mailbox {
         for c in &mut self.calendars {
             c.owner = c.owner.as_ref().and_then(|owner| owner.cleaned());
         }
+        // Before an account is given a new id, which could be the one a missing default names.
+        self.repair_default_account(&mut fixed);
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
@@ -5394,10 +5980,22 @@ impl Mailbox {
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
         // password may go to (#209).
+        let mut dropped: Vec<(Id, Vec<String>)> = Vec::new();
         for a in &mut self.accounts {
+            // (One an account may not have is dropped: kept, it would start to be used, unshown,
+            // were the account's kind changed after its file was confirmed, #2280. What its server
+            // gave is kept as the mailbox's own, below.)
+            if a.dav.is_some() && !a.may_have_dav() {
+                let collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+                dropped.push((a.id, collections));
+                fixed.push("calendar and contacts servers of an account that can't have any dropped".into());
+            }
             if a.dav.as_mut().is_some_and(DavServer::repair) {
                 fixed.push("an account's calendar and contacts server tidied".into());
             }
+        }
+        for (account, collections) in dropped {
+            self.keep_dav_as_own(account, &collections);
         }
         // A list of categories is an account's own: a shared mailbox has its owner's.
         let own: HashSet<Id> = self.accounts.iter().filter(|a| a.shared_of.is_none()).map(|a| a.id).collect();
@@ -5438,17 +6036,43 @@ impl Mailbox {
         if self.folders.len() != before {
             fixed.push(format!("{} folder(s) of unknown accounts removed", before - self.folders.len()));
         }
-        for f in &mut self.folders {
+        // (With the accounts' ids corrected and those beyond the limit gone, above.)
+        if self.repair_clear_markers(&known_accounts) {
+            fixed.push("markers of clear copies still looked for tidied".to_string());
+        }
+        // Folders not on their server yet whose names the cleaning changed, by their places in
+        // the list (none is taken away before they are named apart).
+        let mut cleaned: Vec<usize> = Vec::new();
+        for (at, f) in self.folders.iter_mut().enumerate() {
             if f.id == 0 || !sane(&f.id) || !seen.insert(f.id) {
                 f.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 seen.insert(f.id);
                 fixed.push("a folder id corrected".into());
             }
-            match clean_name(&f.name) {
-                Some(clean) => f.name = clean,
-                None => f.name = f.kind.default_name().into(),
+            // (The name the server last said is cleaned with it when the folder has it still, so
+            // that the cleaning never goes up as a rename, #454.)
+            let servers = f.server.as_ref().is_some_and(|server| server.name == f.name);
+            let name = clean_name(&f.name).unwrap_or_else(|| f.kind.default_name().into());
+            // (One waiting for its first listing since the account was switched to Microsoft is on
+            // the server already, and is found there by its name, when that is one folder's; a
+            // special folder by what it is, #454.)
+            if name != f.name && f.server.is_none() && f.remote.is_empty() && !f.awaiting_listing && f.kind == FolderKind::Custom {
+                cleaned.push(at);
             }
+            f.name = name;
+            if servers && let Some(server) = f.server.as_mut() {
+                server.name.clone_from(&f.name);
+            }
+        }
+        if self.name_apart(&cleaned) > 0 {
+            fixed.push("a folder not on its server yet named apart from the one beside it".into());
+        }
+        // Again, now that folders of unknown accounts are gone and folder ids are corrected:
+        // a favorite that named one of those is the current folder (`0`), as `delete_folder` does.
+        saved_searches |= self.repair_search_favorites();
+        if saved_searches {
+            fixed.push("saved searches tidied".to_string());
         }
         // Parents must exist, be in the same account and not loop.
         let mut snapshot: HashMap<Id, (Id, Option<Id>)> = HashMap::with_capacity(self.folders.len());
@@ -5650,9 +6274,21 @@ impl Mailbox {
             fixed.push(format!("{called_off} snooze(s) of mail that left the Snoozed folder dropped"));
         }
         self.next_id = self.next_id.max(1);
+        // Again once the accounts' ids are put right: one of them may have been taken twice.
+        self.repair_default_account(&mut fixed);
         // (After the ids are put right: a folder it makes takes a new one.)
         fixed.extend(self.repair_contact_folders());
         fixed
+    }
+
+    /// A default account the file names that isn't one that can be (#775) is none: kept, its id
+    /// would make the next account added the default.
+    fn repair_default_account(&mut self, fixed: &mut Vec<String>) {
+        let default = self.default_account_id;
+        if default != 0 && !self.accounts.iter().any(|a| a.id == default && !a.is_shared() && !a.is_archive()) {
+            self.default_account_id = 0;
+            fixed.push("the default account named, which isn't one, set back to the first".to_string());
+        }
     }
 
     /// Keep of [`Mailbox::pending`] only what could have been noted here, and no more than
@@ -5706,6 +6342,21 @@ impl Mailbox {
         self.pending = kept;
         (before - self.pending.len()) + mended
     }
+}
+
+/// Whether `a` and `b` have the same body to work out what the reading pane shows of
+/// ([`Message::shown_text`]), and the same hidden words beside it: the rules read their words
+/// alike without reading either.
+fn same_text(a: &Message, b: &Message) -> bool {
+    let kept = |m: &Message| m.kept.as_deref().map(|k| (k.html, k.text, k.hidden, k.failed));
+    let parts = |m: &Message| {
+        m.attachments
+            .iter()
+            .filter(|p| !p.content_id.is_empty())
+            .map(|p| (p.content_id.clone(), crate::shown::is_picture_part(p)))
+            .collect::<Vec<_>>()
+    };
+    a.body == b.body && a.hidden_text == b.hidden_text && a.not_downloaded == b.not_downloaded && kept(a) == kept(b) && parts(a) == parts(b)
 }
 
 /// How the rules run on a message ([`Mailbox::rules_on`]).
