@@ -54,9 +54,10 @@ pub(crate) struct CalendarSync {
     /// it was when the check started.
     check_rx: Option<(Id, u64, Receiver<CalendarCheckResult>)>,
     check_signer: Option<mailcraft_model::Account>,
-    /// The account whose sign-in the job in flight runs on (a shared mailbox's owner), as it was
-    /// when the job started: an answer that comes after that sign-in changed is not taken (#2328).
-    job_signer: Option<mailcraft_model::Account>,
+    /// The account the job in flight is for and the account whose sign-in it runs on (a shared
+    /// mailbox and its owner; otherwise the same account twice), as they were when the job
+    /// started: an answer that comes after either changed is not taken (#2328).
+    job_signer: Option<(mailcraft_model::Account, mailcraft_model::Account)>,
 }
 
 impl CalendarSync {
@@ -201,7 +202,7 @@ impl MailApp {
         // The request the plan makes, and the engine told, are the host's.
         let started = self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)));
         if started {
-            self.calendar.job_signer = Some(signer);
+            self.calendar.job_signer = Some((owner, signer));
         }
         started
     }
@@ -230,8 +231,13 @@ impl MailApp {
         // The sign-in changed while the job ran: nothing of the answer is taken in and its tokens
         // are not kept, as for somebody else's (#2328). The job counts as failed, and the next one
         // runs on the sign-in the account has now.
-        let signer = self.calendar.job_signer.take();
-        let changed = !self.signs_in_as_when_started(signer.as_ref());
+        // (Both the account it was for and the one it signed in as: a shared mailbox that names
+        // another mailbox or another owner now is another account's calendar.)
+        let started_as = self.calendar.job_signer.take();
+        let changed = !started_as.as_ref().is_some_and(|(target, signer)| {
+            target.id == account && self.signs_in_as_when_started(Some(target)) && self.signs_in_as_when_started(Some(signer))
+        });
+        let signer = started_as.map(|(_, signer)| signer.id);
         if changed {
             log::warn!("calendar, account {account}: the account's sign-in changed while the job ran; its answer is let go of");
             result = GraphResult { account, ..Default::default() };
@@ -267,8 +273,8 @@ impl MailApp {
         }
         if let Some(tokens) = result.tokens.take() {
             if shared {
-                let owner = self.session.mailbox.owner_of(account).map(|o| o.id);
-                if let Some(owner) = owner.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
+                // (The owner it signed in as when it started, which is the owner now: else it changed.)
+                if let Some(owner) = signer.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
                     self.keep_shared_calendar_tokens(account, owner, tokens);
                 }
             } else {

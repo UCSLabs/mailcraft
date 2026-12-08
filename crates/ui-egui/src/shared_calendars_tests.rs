@@ -337,3 +337,27 @@ fn the_log_says_which_permission_a_calendar_job_waits_for() {
     assert!(crate::calendar_sync::consent_wait(false).contains("Connect calendar and contacts"));
     assert!(!shared.contains('@'));
 }
+
+/// Review of #2330: a shared mailbox that names another mailbox by the time its calendar job
+/// answers is another account's calendar, though its owner's sign-in is the same: nothing of the
+/// answer is taken in, and its token isn't kept for it.
+#[test]
+fn a_shared_mailboxs_answer_after_it_names_another_mailbox_is_not_taken() {
+    let (mut app, owner, shared, answers, _, _) = window(Ok(tokens("cal-access", "ref-2")));
+    let calendar = calendar_of(&app, shared, SHARED).id;
+    app.execute("calendar.showCalendar", json!({"id": calendar})).unwrap();
+    answers.lock().unwrap().push_back(GraphResult {
+        account: shared,
+        tokens: Some(tokens("cal-access", "ref-9")),
+        calendars: Some(listing(shared)),
+        events: Some(events(shared, "", "Stand-up")),
+        ..Default::default()
+    });
+    assert!(tick(&mut app));
+    // Meanwhile it names another mailbox (its owner and the owner's sign-in are as they were).
+    app.session.mailbox.accounts.iter_mut().find(|a| a.id == shared).unwrap().email = "elsewhere@example.org".into();
+    app.poll_calendar();
+    assert!(!app.session.mailbox.events.values().any(|e| e.title == "Stand-up"), "nothing taken in");
+    assert!(!app.shared_calendar_tokens.contains_key(&shared));
+    assert_eq!(app.tokens.get(&owner).map(|t| t.refresh.as_str()), Some("ref-1"), "the owner's refresh token is as it was");
+}
