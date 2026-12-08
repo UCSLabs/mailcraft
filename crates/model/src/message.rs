@@ -512,6 +512,12 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
+    /// was no longer where it was to be moved from (#1884). Another program may have moved it to
+    /// the same folder; once that has been read whole without its copy, it is kept on this
+    /// computer only. Says nothing of a message that isn't waiting so.
+    #[serde(skip_serializing_if = "is_false")]
+    pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
     /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
     #[serde(skip_serializing_if = "is_false")]
@@ -776,6 +782,8 @@ impl Message {
         if folder != self.folder {
             self.left_gmail_inbox();
         }
+        // (Moved on in its account and back while it waits, it waits as before.)
+        self.vanished &= uid == 0 && account == self.account;
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
@@ -1017,42 +1025,56 @@ impl Message {
         })
     }
 
-    /// The lines of its header a rule with words in the header looks in
-    /// ([`crate::Condition::HeaderContains`]), in lower case: made once for all the words looked
-    /// for. The header as it came, but for MailCraft's own lines (`X-MailCraft-…`, such as where a
-    /// .pst import found it), which it wasn't sent with. Those read into the message as they came
-    /// ([`Message::read_header`]) and those kept beside it, of a field not read so, its block
-    /// among them while it is in memory ([`Message::all_headers`]); for a message read before they
-    /// were kept, or made here, those it models written as it has them instead (a rule can't tell
-    /// of what isn't among them, nor of a block kept outside memory,
-    /// [`crate::Condition::unread_in`]).
-    pub fn header_lines_lowered(&self) -> Vec<String> {
+    /// Whether a line of its header holds one of `words` (an empty one looks for nothing),
+    /// whatever the letters' case: the header a rule with words in the header looks in
+    /// ([`crate::Condition::HeaderContains`]). The header as it came, but for MailCraft's own lines
+    /// (`X-MailCraft-…`, such as where a .pst import found it), which it wasn't sent with. Those
+    /// read into the message as they came ([`Message::read_header`]) and those kept beside it, of
+    /// a field not read so, its block among them while it is in memory ([`Message::all_headers`]);
+    /// for a message read before they were kept, or made here, those it models written as it has
+    /// them instead (a rule can't tell of what isn't among them, nor of a block kept outside
+    /// memory, [`crate::Condition::unread_in`]).
+    pub fn header_contains(&self, words: &[String]) -> bool {
+        let words: Vec<String> = words.iter().filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect();
+        if words.is_empty() {
+            return false;
+        }
+        // The lines read into it, put in lower case together: a word with no line break in it, as
+        // every word typed is, is in one of them or in none, so it is looked for in all at once.
+        // Those kept beside them are gathered only when no word is there.
+        let read = self.read_header.to_lowercase();
+        let in_read = |w: &String| if w.contains(['\r', '\n']) { read.lines().any(|l| l.contains(w.as_str())) } else { read.contains(w.as_str()) };
+        if words.iter().any(in_read) {
+            return true;
+        }
         let line = |name: &str, value: &str| format!("{name}: {value}").to_lowercase();
         let ours = |name: &str| name.get(..12).is_some_and(|p| p.eq_ignore_ascii_case("x-mailcraft-"));
         let all = self.all_headers();
-        if !self.read_header.is_empty() {
-            let read: Vec<String> = self.read_header.lines().map(str::to_lowercase).collect();
-            let names: std::collections::HashSet<&str> = read.iter().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
-            let kept =
-                all.iter().filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str())).map(|(name, value)| line(name, value));
-            let kept: Vec<String> = kept.collect();
-            return read.into_iter().chain(kept).collect();
-        }
-        let people = |list: &[Address]| list.iter().map(Address::full).collect::<Vec<_>>().join(", ");
-        let modelled = [
-            ("From", self.from.full()),
-            ("To", people(&self.to)),
-            ("Cc", people(&self.cc)),
-            ("Bcc", people(&self.bcc)),
-            ("Reply-To", people(&self.reply_to)),
-            ("Subject", self.subject.clone()),
-            ("Message-ID", self.message_id.clone()),
-            ("In-Reply-To", self.in_reply_to.clone()),
-            ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
-        ];
-        let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
-        let kept = all.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value));
-        modelled.chain(kept).collect()
+        let rest: Vec<String> = if read.is_empty() {
+            let people = |list: &[Address]| list.iter().map(Address::full).collect::<Vec<_>>().join(", ");
+            let modelled = [
+                ("From", self.from.full()),
+                ("To", people(&self.to)),
+                ("Cc", people(&self.cc)),
+                ("Bcc", people(&self.bcc)),
+                ("Reply-To", people(&self.reply_to)),
+                ("Subject", self.subject.clone()),
+                ("Message-ID", self.message_id.clone()),
+                ("In-Reply-To", self.in_reply_to.clone()),
+                ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
+            ];
+            let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
+            modelled.chain(all.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value))).collect()
+        } else if all.iter().all(|(name, _)| ours(name)) {
+            Vec::new()
+        } else {
+            let names: std::collections::HashSet<&str> = read.lines().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
+            all.iter()
+                .filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str()))
+                .map(|(name, value)| line(name, value))
+                .collect()
+        };
+        words.iter().any(|w| rest.iter().any(|l| l.contains(w.as_str())))
     }
 }
 

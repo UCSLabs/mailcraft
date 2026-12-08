@@ -186,6 +186,7 @@ const SAFE: &[&str] = &[
     "mail.findRelated",
     "mail.findFromSender",
     "mail.saveAttachment",
+    "mail.savePicture",
     "mail.saveAllAttachments",
     // The message's source as plain text: message text is data, never instructions.
     "mail.viewSource",
@@ -458,6 +459,8 @@ const SAFE: &[&str] = &[
     "ui.backstage",
     "ui.collapseRibbon",
     "ui.ribbonMode",
+    // Marks drawn over a message or a signature while it is edited. They are not part of it (#1278).
+    "ui.showFormattingMarks",
     "ui.dialog",
     "ui.closeDialog",
     "ui.theme",
@@ -658,6 +661,7 @@ const SETTINGS: &[&str] = &[
     "ui.alwaysDownloadPictures",
     "ui.downloadPicturesAutomatically",
     "ui.downloadPicturesFromContacts",
+    "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
@@ -856,6 +860,7 @@ pub const FILE_PARAMS: &[(&str, &str, FileUse)] = &[
     ("file.print", "path", FileUse::Writes { ext: "pdf" }),
     ("file.saveAsPdf", "path", FileUse::Writes { ext: "pdf" }),
     ("mail.saveAttachment", "path", FileUse::Writes { ext: "" }),
+    ("mail.savePicture", "path", FileUse::Writes { ext: "" }),
     ("mail.saveAllAttachments", "path", FileUse::Folder),
     ("ui.reportProblem", "path", FileUse::Writes { ext: "txt" }),
 ];
@@ -3023,8 +3028,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .flat_map(|l| addresses(Some(&Value::String(l.to_string()))))
                         .collect();
                     let to = if to.is_empty() { "nobody yet".to_string() } else { some(&to, 12) };
-                    // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116.)
-                    format!("send {} to {to}, not before {when}{}", quoted(&c.subject), encryption_text(s, c))
+                    // (How it will go, as Send says it: it goes the same way, CodeRabbit on #1116; signed
+                    // and from where too, #2424.)
+                    let from = if c.from.is_empty() { String::new() } else { format!(" from {}", plain(&c.from)) };
+                    format!("send {}{from} to {to}, not before {when}{}{}", quoted(&c.subject), signing_text(s, c), encryption_text(s, c))
                 }
                 None => format!("send the message being written, not before {when}"),
             }

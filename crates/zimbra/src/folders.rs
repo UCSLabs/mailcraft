@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The folders of mail (`GetFolderRequest`): the whole tree, which is small, as a complete
-//! listing. Folders of appointments, contacts, tasks and documents are left out with all that lies
-//! in them, and so are the chat history, saved searches and folders shared from other mailboxes.
+//! listing. Folders of appointments, contacts, tasks and documents are left out, and so are the
+//! chat history, saved searches and folders shared from other mailboxes; a folder of mail inside
+//! one of them is still listed, under the nearest folder of mail above it.
 
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{GraphFolder, MAX_LISTED_FOLDERS};
@@ -99,10 +100,11 @@ fn walk(folder: &Value, parent: &str, depth: usize, out: &mut Listing) {
         out.complete = false;
         return;
     }
-    if !matches!(view, "" | "message" | "conversation") || id == CHATS {
-        return;
-    }
-    let here = if id == ROOT {
+    let here = if !matches!(view, "" | "message" | "conversation") || id == CHATS {
+        // No folder of mail, but one may lie in it: left unlisted, its messages would be taken
+        // for deleted. What lies in it hangs from the folder this one hangs from.
+        parent.to_string()
+    } else if id == ROOT {
         String::new()
     } else {
         let name: String = json::line(folder.get("name")).chars().take(MAX_NAME).collect();

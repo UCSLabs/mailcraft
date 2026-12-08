@@ -277,6 +277,8 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
         return None;
     }
     request.push_only = true;
+    // (It reads nothing: nor the archive's place, #2417.)
+    request.probe_archive = false;
     request.states.clear();
     request.threads.clear();
     request.hierarchy.clear();
@@ -609,6 +611,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     errors.extend(refused.iter().cloned());
     s.graph_said.extend(refused);
+    // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
+    // the run's problems, as for IMAP and Graph (#2424).
+    let mut unsigned = Vec::new();
+    if super::signing::hold_unsigned(&mut s.mailbox, account, &result.unsigned, s.interface_language, &mut unsigned) {
+        taken.updated += 1;
+    }
+    // (Said at the run's end too, as what was refused is: a later piece may end it.)
+    errors.extend(unsigned.iter().cloned());
+    s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
         let lost;
         (down.removed, lost) = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
@@ -653,7 +664,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
                     errors.extend(lines.iter().filter_map(Value::as_str).map(str::to_owned));
                 }
                 directory_auth = applied.get("authRefused").and_then(Value::as_bool).unwrap_or(false);
-                calendar_taken = applied.get("refused").and_then(Value::as_u64) == Some(0);
+                calendar_taken = applied.get("calendarsTaken").and_then(Value::as_bool) == Some(true);
             }
             Err(e) => errors.push(e.to_string()),
         }

@@ -1259,3 +1259,26 @@ fn sent_items_by_from_folds_the_group_of_a_recipient() {
     run(&mut s, "view.sort", json!({"by": "from"}));
     assert!(s.rows().iter().any(|r| r.folded.is_some() && r.group.as_deref() == Some(group.as_str())), "still folded");
 }
+
+/// Save Picture As with no message named saves from the one being read, and a collapsed group's
+/// row is none (#2429): a picture of the group's heading message, which the pane doesn't show, is
+/// neither saved nor offered a name for.
+#[test]
+fn save_picture_without_an_id_takes_nothing_from_a_collapsed_groups_row() {
+    let (mut s, group) = inbox();
+    run(&mut s, "view.collapseGroup", json!({"group": group}));
+    let head = s.rows().iter().find(|r| r.folded.is_some()).cloned().unwrap();
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap());
+    let mut a = mailcraft_model::Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\nbytes".to_vec());
+    a.content_id = "logo@example.org".into();
+    a.inline = true;
+    m.attachments.push(a);
+    m.body.html = Some("<img src=\"cid:logo@example.org\">".into());
+    run(&mut s, "mail.select", json!({"id": head.id}));
+    assert!(s.on_collapsed_group());
+    let params = json!({"src": "cid:logo@example.org"});
+    assert!(s.run("mail.savePicture", &params).is_err(), "the group's row is no message being read");
+    assert_eq!(crate::cmd::mail::save_picture::suggested_name(&s, &params), None);
+    // Named, it is saved.
+    assert!(s.run("mail.savePicture", &json!({"id": head.id, "src": "cid:logo@example.org"})).is_ok());
+}

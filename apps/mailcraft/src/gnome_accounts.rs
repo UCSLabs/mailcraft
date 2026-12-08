@@ -196,7 +196,8 @@ fn configuration(
     }
     let incoming = server(mail, "Imap")?;
     let outgoing = server(mail, "Smtp")?;
-    if provider == "ms_graph"
+    // (Only GOA's own IMAP and SMTP profile, as `account.add` takes no other, #2427.)
+    if provider != "imap_smtp"
         || interfaces.contains_key(OAUTH)
         || !interfaces.contains_key(PASSWORD)
         || !(flag(mail, "SmtpAuthPlain") || flag(mail, "SmtpAuthLogin"))

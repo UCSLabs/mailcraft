@@ -253,6 +253,9 @@ pub struct Question {
     pub cancel: Option<String>,
     /// A box under the text, such as Don't ask again.
     pub tick: Option<Box<Tick>>,
+    /// Whether the action gets the keyboard when it is first drawn. Kept with the question, so
+    /// later frames don't take the keyboard back after the owner moves on.
+    pub(crate) focus_action: bool,
     /// A batch of calendar items, or the one event a legacy Move, Edit or Delete names: what the
     /// question showed, kept with the question itself and never in its parameters, so that the
     /// owner's yes reaches exactly that set or event ([`crate::dialogs::bind_calendar`], U-2). A
@@ -290,10 +293,17 @@ impl Question {
             note: None,
             cancel: None,
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,
         }
+    }
+
+    /// The action gets the keyboard when it is first drawn.
+    fn focus_action(mut self) -> Question {
+        self.focus_action = true;
+        self
     }
 
     /// With a box under the text, not ticked, whose `then` runs first when the owner goes ahead
@@ -681,7 +691,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             };
             // It goes ahead with what it counted, not with what the selection stands for when the
             // owner says yes: a message that came into the conversation meanwhile wasn't counted (#503).
-            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")))
+            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")).focus_action())
         }
         // A contact has no Deleted Items to go to: deleting one is for good (#186). One the
         // account may only read can't be deleted here, and the command says so without asking.
@@ -3052,7 +3062,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     app.hit.add("questionTick", 0, r.rect);
                 }
                 ui.add_space(6.0);
-                // Cancel is the one Enter and Escape reach: going ahead takes a deliberate click.
+                // Escape cancels. Delete Permanently focuses Delete once so Enter confirms it;
+                // every other question keeps going ahead as a deliberate click.
                 if answers_one_under_the_other(ui, &ask.action, &ask.more, ask.cancel.as_deref()) {
                     // Several ways of going ahead: one under the other, each saying what it does.
                     // (So is one the question's own width can't hold in a row: a row too wide for
@@ -3063,6 +3074,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         let answer = ui.add(egui::Button::new(label.as_str()).min_size(vec2(ui.available_width(), 28.0)));
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
+                            if std::mem::take(&mut ask.focus_action) {
+                                answer.request_focus();
+                            }
                         }
                         if answer.clicked() {
                             picked = Some(with.clone());
@@ -3089,6 +3103,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         }
                         let action = ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)));
                         app.hit.add("questionAction", 0, action.rect);
+                        if std::mem::take(&mut ask.focus_action) {
+                            action.request_focus();
+                        }
+                        // Cancel is drawn first, but Tab from Delete goes to it rather than to the
+                        // window's close button.
+                        if command.as_str() == "mail.deletePermanently" {
+                            ui.memory_mut(|memory| {
+                                memory.interested_in_focus(action.id, ui.layer_id());
+                                memory.interested_in_focus(cancel.id, ui.layer_id());
+                            });
+                        }
                         if action.clicked() {
                             picked = Some(ask.with.clone());
                         }
@@ -3276,8 +3301,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::SigningPin(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Smartcard PIN"), crate::digital_signatures::WIDTH, |ui| done = dialog.show(app, ui, enter));
-            // Escape or the window's X: closed without a PIN, which the host is told (Cancel
-            // told it already).
+            // The owner's own Escape or the window's X: closed without a PIN, which the host is
+            // told (Cancel told it already). Injected ones leave the question open (#2422).
+            let open = open || app.driven;
+            close &= !app.driven;
             if (close || !open) && !done {
                 dialog.close(app);
             }

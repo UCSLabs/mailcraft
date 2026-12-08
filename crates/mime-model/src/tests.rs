@@ -568,6 +568,7 @@ fn message() -> impl Strategy<Value = Message> {
             moving_out: None,
             returned: 0,
             placed: String::new(),
+            vanished: false,
             incomplete: false,
             headers_cut: false,
             categories_cut: false,

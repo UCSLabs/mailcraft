@@ -67,10 +67,21 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
         // One kept as Encrypted bytes (a draft kept Encrypted, or a message sent Encrypted, moved
         // into the Outbox) holds a note where its text was: never sent, as what it says can't be
         // read here until decrypting is built (#30 part 7, review of #1116). Send Again refuses it.
-        // (Left out before the limit, so that such messages never keep the rest from going.)
+        // (Left out before the limit, so that such messages never keep the rest from going. The
+        // chain is lazy: what is read from the store stops once the limit is reached.)
         .filter(|m| !super::encrypting::kept_encrypted(m))
         .take(MAX_SENDS)
-        .map(|m| super::signing::decided(mb, m.as_ref().clone(), s.now()))
+        .filter_map(|m| {
+            let decided = super::signing::decided(mb, m.as_ref().clone(), now);
+            // One its account's setting Encrypts that wasn't recorded as to be Encrypted (it fell
+            // due after the run's start, `hold_kept_encrypted`) waits for the next run, which
+            // records it first: Sent Items never keeps it in the clear (#2425).
+            if m.encrypt.is_none() && decided.encrypt_with.is_some() {
+                log::info!("message {} goes with the next run, once it is recorded as to be Encrypted", m.id);
+                return None;
+            }
+            Some(decided)
+        })
         .map(|m| match m.server_draft.as_ref().and(super::graph_drafts::draft_up_whole(&m)) {
             // A Digitally signed message goes as its own bytes (#30 R19): sending the draft the
             // server has would have Microsoft build the message again, and the signature break.
@@ -129,7 +140,11 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
     let mut changed = false;
     let now = s.now();
     for id in open {
-        if s.loaded_message(id).is_ok_and(|m| super::encrypting::kept_encrypted(&m))
+        // (Only one with bytes of its own, or kept so, can be kept Encrypted: no other is read
+        // from the store, #2425.)
+        let may_be_kept = s.mailbox.message(id).is_some_and(|m| m.sealed_draft || m.original.is_some());
+        if may_be_kept
+            && s.loaded_message(id).is_ok_and(|m| super::encrypting::kept_encrypted(&m))
             && let Ok(m) = s.mailbox.message_mut(id)
         {
             m.held = KEPT_ENCRYPTED_HELD.to_string();
@@ -286,7 +301,8 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
             } else if *lost {
                 format!("It may have been sent: the answer from {server} was lost. Look in Sent Items before you send it again.")
             } else {
-                format!("It wasn't sent: {why}. Change it, or send it again.")
+                let had = mb.message(done.message).is_some_and(|m| !m.blind_sent.is_empty()) || !done.blind_sent.is_empty();
+                refused_held(why, had)
             };
             said.push(if *lost && jmap {
                 mailcraft_i18n::fmt(
@@ -318,27 +334,26 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
 /// under an id of its own, which comes down), and for an Exchange server account's (sent as MIME,
 /// the draft taken away).
 ///
-/// Nor for one that went signed or Encrypted (#30): that went as its own bytes, the draft taken
-/// away, and what is kept here is the message as written, which never stands in for the copy the
-/// server files (an Encrypted one's would be the clear text, kept as sent). Whatever may have
-/// made it so counts (the message's own choices, or its account's), so that in doubt the server's
-/// copy is the one kept.
+/// Only when the run says it was sent as that draft (`done.draft`, the draft's server id): that is
+/// what was sent, and it went clear, as Microsoft builds it from the draft. A message to be signed
+/// or Encrypted never goes that way ([`sends`] sends it as its own bytes with no draft, and net
+/// refuses to send the server's draft of a message that carries either), so the clear copy kept
+/// here is never one of a message that went Encrypted. The account's settings are not asked (#2425): they say what a
+/// message may become, not what was sent, and one that went clear under "Encrypt when every
+/// recipient has a key" (a recipient had none) let go of here comes back from the delta as a
+/// [Draft] that looks unsent (#1160).
 ///
-/// And only when the run says it was sent as that draft (`done.draft`, the draft's server id): one
-/// sent as its own bytes (the draft taken away after) is never kept as the copy the server files,
-/// whatever its account's setting has become since it went.
+/// Nor, in doubt, for one whose own choices send it as its own bytes (Sign or Encrypt on, or a
+/// key to sign or encrypt with, as a run that encrypted it under its account's setting records,
+/// [`hold_kept_encrypted`]): a run can't have sent it as the draft, and the server's copy is the
+/// one kept.
 fn sent_as_draft(mb: &Mailbox, account: Id, done: &SendDone) -> Option<Id> {
     if !done.draft.as_ref().is_some_and(|d| !d.id.is_empty()) {
         return None;
     }
     let m = mb.message(done.message).filter(|m| m.account == account)?;
     let a = mb.account(account)?;
-    let protected = m.sign_with.is_some()
-        || m.encrypt_with.is_some()
-        || m.encrypt == Some(true)
-        || (m.encrypt != Some(false) && a.encryption.when_possible)
-        || a.signing.signs(m.sign);
-    if protected {
+    if m.sign_with.is_some() || m.encrypt_with.is_some() || m.encrypt == Some(true) || m.sign == Some(true) {
         return None;
     }
     let microsoft = a.kind == mailcraft_model::AccountKind::Microsoft;
@@ -496,6 +511,40 @@ pub fn hold_lost(mb: &mut Mailbox, account: Id, ids: &[Id], server: &str, lang: 
         said.push(mailcraft_i18n::fmt(line, &[("subject", &subject)]));
     }
     changed
+}
+
+/// Hold each of `refused`, a message of `account`'s Outbox its outgoing server refused for good
+/// and why (#2347): as one a Microsoft account's server refused is, it stays in the Outbox and
+/// isn't sent again until the owner says so (Send Again), so that the refusal is said once. The
+/// run told the owner already. Whether anything changed.
+pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> bool {
+    let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+    let mut changed = false;
+    for (id, why) in refused {
+        let Ok(m) = mb.message_mut(*id) else { continue };
+        if m.account != account || Some(m.folder) != outbox {
+            continue;
+        }
+        m.sending = false;
+        changed = true;
+        if m.held.is_empty() {
+            let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
+            m.held = refused_held(&why, !m.blind_sent.is_empty());
+        }
+    }
+    changed
+}
+
+/// What a message refused for `why` is held with; `had`: some of its Bcc recipients had a message
+/// of their own before it was refused (#30 part 7), which "it wasn't sent" alone would deny (#2425).
+fn refused_held(why: &str, had: bool) -> String {
+    if had {
+        format!(
+            "It wasn't sent: {why}. Some of its Bcc recipients had their own copy already, and aren't sent it again. Change it, or send it again."
+        )
+    } else {
+        format!("It wasn't sent: {why}. Change it, or send it again.")
+    }
 }
 
 /// Why a shared mailbox's mail wasn't let go at the first send (#70), in plain words.

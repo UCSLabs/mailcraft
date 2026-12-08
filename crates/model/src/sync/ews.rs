@@ -52,7 +52,8 @@ use super::{
     MessageChangeDone, PlaceDone, PlaceUp, ReadState, SendDone, SendUp, ThreadOf, Timings, is_false,
 };
 use crate::Id;
-use crate::remote::{CalendarsDownload, EventsUpload, EventsUploaded};
+use crate::contact_sync::{ContactsUpload, ContactsUploaded};
+use crate::remote::{CalendarsDownload, ContactsDownload, EventsUpload, EventsUploaded};
 
 /// Longest server id of a folder or an item, in bytes ([`crate::AccountKind::Exchange`]'s ids hold
 /// an id and a change key in one opaque string).
@@ -116,10 +117,11 @@ pub struct EwsFolderState {
     pub state: String,
 }
 
-/// Where an Exchange server run reads its calendars ([`EwsMailRequest::directory`]).
+/// Where an Exchange server run reads its calendar and address books ([`EwsMailRequest::directory`]).
 ///
-/// The calendar is read for a stretch of time. What was changed here goes up first, as mail does,
-/// and what the server says of each change comes back in [`EwsDirectoryResult`].
+/// The calendar is read for a stretch of time; the contacts are read whole. What was changed here
+/// goes up first, as mail does, and what the server says of each change comes back in
+/// [`EwsDirectoryResult`].
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EwsDirectoryRequest {
@@ -146,9 +148,12 @@ pub struct EwsDirectoryRequest {
     /// doesn't bring is asked about by name, and goes here when the server has no such item.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub series: Vec<crate::remote::CalendarAsk>,
-    /// Read the account's calendars (their list, and what is in them).
+    /// Read the account's calendars: their lists and the events in the stretch.
     #[serde(skip_serializing_if = "is_false")]
     pub calendars: bool,
+    /// Read the account's address books: every contacts folder and the contacts in it, whole.
+    #[serde(skip_serializing_if = "is_false")]
+    pub contacts: bool,
     /// The stretch of the calendar to read (Unix seconds, UTC): from, and up to.
     #[serde(skip_serializing_if = "is_zero")]
     pub from: i64,
@@ -157,16 +162,24 @@ pub struct EwsDirectoryRequest {
     /// The calendar changes made here, first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes: Option<EventsUpload>,
+    /// The contact changes made here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_changes: Option<ContactsUpload>,
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
+    /// When the run started here (Unix seconds, this computer's clock): every contacts list it
+    /// reads says so ([`crate::remote::ContactsDownload::read_at`]), which is how a lost answer
+    /// to a new contact is found again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub read_at: i64,
 }
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
 }
 
-/// What an Exchange server run brought for its calendars.
+/// What an Exchange server run brought for its calendar and address books.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EwsDirectoryResult {
@@ -184,9 +197,21 @@ pub struct EwsDirectoryResult {
     /// The events of each calendar read: the main one (no calendar name), then the others.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<crate::remote::EventsDownload>,
+    /// The contacts of each contacts folder read: one list per folder, each saying what it is
+    /// and whose it is ([`crate::remote::ContactsDownload::folder`]); empty when not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<ContactsDownload>,
+    /// The account's address books as the server listed them, whole: set when the folder listing
+    /// was complete, naming every book by its id (empty id: the main one). A book the mailbox
+    /// keeps that isn't here is gone from the server; empty when the folders weren't listed whole.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contact_listed: Vec<crate::sync::JmapContactPlace>,
     /// What became of the calendar changes sent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uploaded: Option<EventsUploaded>,
+    /// What became of the contact changes sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contacts_uploaded: Option<ContactsUploaded>,
     /// Problems worth telling the owner; empty when all went well.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
@@ -208,7 +233,9 @@ impl EwsDirectoryResult {
     /// Whether this answer is within what is taken in, or why not.
     pub fn check(&self) -> Result<(), &'static str> {
         const TOO_MANY: &str = "has more in it than is taken in";
-        if self.email.len() > crate::EwsServer::MAX_USERNAME || self.url.len() > crate::EwsServer::MAX_URL {
+        // (Counted in characters, as a mail run's are, #2416.)
+        let too_long = |name: &str| name.chars().take(crate::EwsServer::MAX_USERNAME + 1).count() > crate::EwsServer::MAX_USERNAME;
+        if too_long(&self.email) || too_long(&self.username) || self.url.len() > crate::EwsServer::MAX_URL {
             return Err("names an account or a server that is too long");
         }
         if self.errors.len() > MAX_EWS_ERRORS || self.errors.iter().any(|e| e.chars().take(MAX_EWS_ERROR + 1).count() > MAX_EWS_ERROR) {
@@ -220,11 +247,30 @@ impl EwsDirectoryResult {
         if !matches!(self.signed_in_with.as_str(), "" | "basic" | "ntlm") {
             return Err("has a way of signing in that MailCraft doesn't speak");
         }
-        if self.events.len() > crate::remote::MAX_REMOTE_CALENDARS {
+        // The caps for calendars and contacts folders hold for one account: a run reads the
+        // account's own folders, and two accounts in one mailbox each bring their own — a
+        // combined count over all of them would turn away what every single account is within.
+        let mut calendars = std::collections::HashMap::<Id, usize>::new();
+        for download in &self.events {
+            bump(&mut calendars, download.account);
+        }
+        if calendars.values().any(|n| *n > crate::remote::MAX_REMOTE_CALENDARS) {
             return Err(TOO_MANY);
         }
-        // (A calendar with more events than are taken is taken as far as they go, and not as
-        // whole, by the merge: never refused here with what became of the changes sent.)
+        let mut folders = std::collections::HashMap::<Id, usize>::new();
+        for download in &self.contacts {
+            bump(&mut folders, download.account);
+        }
+        if folders.values().any(|n| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
+            return Err(TOO_MANY);
+        }
+        // (One run reads one owner's books, and no more of them than a folder listing may hold.)
+        if self.contact_listed.len() > 1 || self.contact_listed.iter().any(|p| p.books.len() > crate::contact_sync::MAX_CONTACT_FOLDERS) {
+            return Err(TOO_MANY);
+        }
+        // (A calendar or contacts folder with more items than are taken is taken as far as they
+        // go, and not as whole, by the merge: never refused here with what became of the changes
+        // sent.)
         Ok(())
     }
 
@@ -234,12 +280,22 @@ impl EwsDirectoryResult {
     }
 }
 
+/// One more folder of `account` in a running count. A map rather than a scanned list: the count
+/// runs over every list of an answer, and a hostile answer may spread its lists over many
+/// accounts — scanning the accounts for each one would cost the square of their number.
+fn bump(counts: &mut std::collections::HashMap<Id, usize>, account: Id) {
+    let n = counts.entry(account).or_default();
+    *n = n.saturating_add(1);
+}
+
 impl std::fmt::Debug for EwsDirectoryRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EwsDirectoryRequest")
             .field("account", &self.account)
             .field("calendars", &self.calendars)
+            .field("contacts", &self.contacts)
             .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
+            .field("contact_changes", &self.contact_changes.as_ref().map(|upload| upload.ops.len()))
             .field("background", &self.background)
             .finish()
     }
@@ -251,7 +307,9 @@ impl std::fmt::Debug for EwsDirectoryResult {
             .field("account", &self.account)
             .field("calendars", &self.calendars.as_ref().map(|list| list.calendars.len()))
             .field("events", &self.events.len())
+            .field("contacts", &self.contacts.iter().map(|list| list.contacts.len()).sum::<usize>())
             .field("uploaded", &self.uploaded.as_ref().map(|upload| upload.outcomes.len()))
+            .field("contacts_uploaded", &self.contacts_uploaded.as_ref().map(|upload| upload.outcomes.len()))
             .field("errors", &self.errors.len())
             .field("busy_for", &self.busy_for)
             .field("auth_refused", &self.auth_refused)
@@ -322,7 +380,8 @@ pub struct EwsMailRequest {
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
-    /// The calendars to keep in step after the mail: none in a light run or an Inbox pass.
+    /// The calendars and address books to keep in step after the mail: none in a light run or an
+    /// Inbox pass, and none when the account has no such work waiting.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directory: Option<Box<EwsDirectoryRequest>>,
     /// Only what was done here goes up (changes, drafts, what waits in the Outbox): nothing is read
@@ -545,6 +604,10 @@ pub struct EwsMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// The sends that were to be Digitally signed or Encrypted and couldn't be: not sent, and held
+    /// in the Outbox with why, as an IMAP run's are (#2424).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsigned: Vec<crate::signing::Unsigned>,
     /// What became of each look for clear copies ([`EwsMailRequest::clear_copies`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cleared: Vec<crate::sync::ClearCopies>,
@@ -675,6 +738,7 @@ impl EwsMailResult {
             || self.messages.len() > super::MAX_MESSAGE_CHANGES
             || self.drafts.len() > MAX_EWS_PAGE_MESSAGES
             || self.sent.len() > MAX_EWS_PAGE_MESSAGES
+            || self.unsigned.len() > MAX_EWS_PAGE_MESSAGES
             || self.placed.len() > MAX_EWS_PAGE_MESSAGES
         {
             return Err(TOO_MANY);
@@ -778,6 +842,7 @@ impl EwsMailResult {
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.unsigned.extend(piece.unsigned);
         self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
         if let Some(more) = piece.folders {

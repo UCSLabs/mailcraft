@@ -295,6 +295,8 @@ pub(crate) struct ImapWorld {
     pub(crate) password: String,
     /// Scripted password-authentication verdicts; DROP closes the connection.
     pub(crate) password_replies: Vec<String>,
+    /// How many LOGINs `password` is taken for; after that it is refused, as if changed on the server.
+    pub(crate) password_good_for: Option<usize>,
     /// Release later greetings explicitly, so cancellation tests need no timing assumption.
     pub(crate) greeting_barrier_after_first: Option<Arc<Barrier>>,
     /// PLAIN availability and LOGINDISABLED for the connection after a scripted password reply.
@@ -312,6 +314,8 @@ pub(crate) struct ImapWorld {
     pub(crate) mailboxes: Vec<FakeMailbox>,
     /// Say STARTTLS is on offer (it isn't: what follows the go-ahead is no handshake).
     pub(crate) offer_starttls: bool,
+    /// How many STARTTLS commands are agreed to; after that each is answered NO.
+    pub(crate) starttls_good_for: Option<usize>,
     /// Know UID MOVE (RFC 6851), and say so.
     pub(crate) can_move: bool,
     /// Know UID EXPUNGE and tell where copied and appended messages went (RFC 4315), and say so.
@@ -442,6 +446,8 @@ pub(crate) struct SmtpWorld {
     /// With `auth` and `auth_optional`: take MAIL FROM, then refuse every recipient of a connection that hasn't
     /// signed in as a relay does ("Relay access denied").
     pub(crate) deny_relay: bool,
+    /// What to answer once a message is in, instead of taking it: a refusal of it (`550 …`, `451 …`).
+    pub(crate) after_data: String,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -683,7 +689,11 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     reply.extend(format!("{tag} BAD not offered\r\n").bytes());
                 }
             }
+            "STARTTLS" if world.offer_starttls && world.starttls_good_for == Some(0) => {
+                reply.extend(format!("{tag} NO TLS not available\r\n").bytes())
+            }
             "STARTTLS" if world.offer_starttls => {
+                world.starttls_good_for = world.starttls_good_for.map(|n| n - 1);
                 let upgrade = world.starttls_upgrade.clone();
                 drop(world);
                 let _ = reader.get_mut().write_all(format!("{tag} OK begin TLS now\r\n").as_bytes());
@@ -711,7 +721,9 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     continue;
                 }
                 let given = words(args);
-                if given == [world.user.clone(), world.password.clone()] {
+                let still_good = world.password_good_for != Some(0);
+                if still_good && given == [world.user.clone(), world.password.clone()] {
+                    world.password_good_for = world.password_good_for.map(|n| n - 1);
                     signed_in = true;
                     // The list restated in the OK, as a server whose list doesn't change may: the
                     // client need not ask again to know what is offered once signed in.
@@ -1259,8 +1271,16 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             let _ = out.write_all(b"354 go ahead\r\n");
             let Some(data) = read_data(&mut reader) else { return };
             let delivery = Delivery { from: std::mem::take(&mut from), recipients: std::mem::take(&mut recipients), data };
-            shared.lock().unwrap().delivered.push(delivery);
-            let _ = out.write_all(b"250 2.0.0 queued\r\n");
+            let mut world = shared.lock().unwrap();
+            if world.after_data.is_empty() {
+                world.delivered.push(delivery);
+                drop(world);
+                let _ = out.write_all(b"250 2.0.0 queued\r\n");
+            } else {
+                let refusal = format!("{}\r\n", world.after_data);
+                drop(world);
+                let _ = out.write_all(refusal.as_bytes());
+            }
             continue;
         } else if upper == "RSET" {
             from.clear();

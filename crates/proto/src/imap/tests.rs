@@ -190,6 +190,16 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
 }
 
 #[test]
+fn a_token_refused_for_a_passing_outage_is_not_a_refused_sign_in() {
+    // #2426, RFC 9051 section 7.1: UNAVAILABLE says the sign-in service is down for now, not
+    // that the token is bad; tried again later like a refused session, not asked for anew.
+    let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready\r\nA0001 NO [UNAVAILABLE] try later\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Rejected("[UNAVAILABLE] try later".into())));
+    assert!(!imap.is_authenticated());
+}
+
+#[test]
 fn a_server_without_the_mechanism_never_sees_the_token() {
     for (server, expected) in [
         ("A0001 NO [CANNOT] unsupported authentication mechanism\r\n", ProtoError::Auth("[CANNOT] unsupported authentication mechanism".into())),

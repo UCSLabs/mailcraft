@@ -117,11 +117,12 @@ fn one(graph: &Graph<'_>, send: &SendUp, done: &mut SendDone) -> Result<(), NetE
                 done.outcome = SendOutcome::Held { lost: false, why: e.to_string() };
                 return Ok(());
             }
-            // Everybody who was to get a message of their own has had it: nothing is left to send.
-            let Some(last) = parts.len().checked_sub(1) else {
+            // Everybody who was to get a message of their own has had it: nothing is left to send,
+            // and the draft it was saved as still goes below (#2425).
+            if parts.is_empty() {
                 done.outcome = SendOutcome::Sent;
-                return Ok(());
-            };
+            }
+            let last = parts.len().saturating_sub(1);
             for (at, (address, part)) in parts.iter().enumerate() {
                 let body = match mime_body(part) {
                     Ok(body) => body,

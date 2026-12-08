@@ -425,12 +425,19 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
             | AccountKind::Zimbra
             | AccountKind::Unknown => {}
         }
-        for shared_of in [None, Some(1)] {
-            let a = Account { kind, shared_of, ..base.clone() };
+        // (A shared mailbox and an online archive (#2412): neither has a line of its own.)
+        for (shared_of, archive_of) in [(None, None), (Some(1), None), (None, Some(1))] {
+            let a = Account { kind, shared_of, archive_of, ..base.clone() };
             let origin = "https://dav.example.org";
             if a.may_have_dav() {
-                // (Confirm servers lists `Mailbox::accounts_in_order`: no shared mailbox's own line.)
-                assert!(kind.has_server() && shared_of.is_none(), "{kind:?}: its DAV homes are used but it isn't in Confirm servers");
+                // (Confirm servers lists `Mailbox::accounts_in_order`: no shared mailbox's or archive's own line.)
+                let mut mailbox = Mailbox::default();
+                mailbox.accounts.push(Account { id: 1, ..base.clone() });
+                mailbox.accounts.push(Account { id: 2, ..a.clone() });
+                assert!(
+                    kind.has_server() && mailbox.accounts_in_order().iter().any(|x| x.id == 2),
+                    "{kind:?} {shared_of:?} {archive_of:?}: its DAV homes are used but it isn't in Confirm servers"
+                );
             } else {
                 assert!(!a.dav_may_use_mail_password(origin), "{kind:?}: the mail password goes to DAV homes it may not have");
                 assert!(!servers_text(&a).contains("dav"), "{kind:?}: DAV homes that are never used are shown");
@@ -440,7 +447,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
                 mailbox.accounts.push(Account { id: 2, ..a.clone() });
                 mailbox.repair();
                 let read = mailbox.account(2).map(|x| x.dav.is_some());
-                assert!(read.is_none_or(|kept| !kept), "{kind:?} {shared_of:?}: kept");
+                assert!(read.is_none_or(|kept| !kept), "{kind:?} {shared_of:?} {archive_of:?}: kept");
             }
         }
     }
