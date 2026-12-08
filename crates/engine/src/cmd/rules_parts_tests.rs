@@ -234,6 +234,37 @@ fn the_new_parts_act_on_arriving_mail_and_on_mail_already_there() {
     assert_eq!(s.mailbox.message(unsubscribe).map(|m| m.folder), Some(deleted));
 }
 
+/// `rules.add` takes "markJunk", which takes no value, and the rule moves the mail it finds to the
+/// account's Junk E-mail, as it arrives and at Run Rules Now.
+#[test]
+fn a_rule_that_marks_as_junk_is_made_and_moves_mail_to_junk_email() {
+    let (mut s, account, inbox, _) = session();
+    let junk = s.mailbox.folder_of_kind(account, FolderKind::Junk).unwrap();
+    let before = serde_json::to_value(&s.mailbox).unwrap();
+    let wrong = json!({"name": "x", "conditions": [{"type": "subjectContains", "value": "offer"}], "actions": [{"type": "markJunk", "value": junk}]});
+    assert!(s.run("rules.add", &wrong).is_err());
+    assert_eq!(serde_json::to_value(&s.mailbox).unwrap(), before);
+    let rule = json!({
+        "name": "Offers",
+        "conditions": [{"type": "subjectContains", "value": "offer"}],
+        "actions": [{"type": "markRead"}, {"type": "markJunk"}],
+    });
+    let id = s.run("rules.add", &rule).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id).unwrap().actions, [Action::MarkRead, Action::MarkJunk]);
+    let offer = arriving(&mut s, inbox, "ada@example.org", "An offer");
+    let other = arriving(&mut s, inbox, "ada@example.org", "Hello");
+    s.mailbox.apply_rules(offer, &s.rule_clock());
+    s.mailbox.apply_rules(other, &s.rule_clock());
+    let got = s.mailbox.message(offer).unwrap();
+    assert_eq!((got.folder, got.read), (junk, true));
+    assert_eq!(s.mailbox.message(other).unwrap().folder, inbox);
+    // Run Rules Now takes mail already in the Inbox, and counts nothing in Junk E-mail.
+    let later = arriving(&mut s, inbox, "ada@example.org", "Another offer");
+    assert_eq!(s.run("rules.run", &json!({"folder": inbox})).unwrap()["matched"], 1);
+    assert_eq!(s.mailbox.message(later).unwrap().folder, junk);
+    assert_eq!(s.run("rules.run", &json!({"folder": junk})).unwrap()["matched"], 0);
+}
+
 /// "Has the category" reads a category's name as category names are read everywhere (in any
 /// script's case): an exception for "Büro" leaves alone a message whose category the server
 /// wrote "BÜRO", and a rule that deletes doesn't take it.

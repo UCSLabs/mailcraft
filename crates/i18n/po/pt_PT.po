@@ -10541,6 +10541,12 @@ msgstr "Marcar como Lida"
 msgid "Mark as Unread"
 msgstr "Marcar como Não Lida"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Marcar como lixo eletrônico"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25941,6 +25947,12 @@ msgstr "baixa"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "marcá-la como lixo eletrônico"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "marcá-la como lida"
 
@@ -27807,6 +27819,12 @@ msgstr "o servidor não pode ver o dia em que o e-mail chegou"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "o servidor não pode ver se sinalizou o e-mail"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "o servidor não pode marcar e-mail como lixo eletrônico"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

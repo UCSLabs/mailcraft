@@ -10561,6 +10561,12 @@ msgstr "Marcare ca citit"
 msgid "Mark as Unread"
 msgstr "Marcare ca necitit"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Marcare ca nedorit"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25996,6 +26002,12 @@ msgstr "mică"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "marchează ca nedorit"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "marchează ca citit"
 
@@ -27861,6 +27873,12 @@ msgstr "serverul nu poate verifica ziua în care a sosit e-mailul"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "serverul nu poate verifica dacă ați semnalizat mesajul"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "serverul nu poate marca e-mailuri ca nedorite"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

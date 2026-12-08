@@ -10524,6 +10524,12 @@ msgstr "Segna come letto"
 msgid "Mark as Unread"
 msgstr "Segna come da leggere"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "Segna come posta indesiderata"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25884,6 +25890,12 @@ msgstr "bassa"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "segnalo come posta indesiderata"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "segnalo come letto"
 
@@ -27749,6 +27761,12 @@ msgstr "il server non può guardare il giorno in cui è arrivata la posta"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "il server non può controllare se hai contrassegnato la posta"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "il server non può segnare la posta come indesiderata"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

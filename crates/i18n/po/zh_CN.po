@@ -10518,6 +10518,12 @@ msgstr "标记为已读"
 msgid "Mark as Unread"
 msgstr "标记为未读"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Mark as junk"
+msgstr "标记为垃圾邮件"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/swipe.rs
 #, fuzzy
@@ -25876,6 +25882,12 @@ msgstr "低"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "mark it as junk"
+msgstr "标记为垃圾邮件"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "mark it as read"
 msgstr "标记为已读"
 
@@ -27742,6 +27754,12 @@ msgstr "服务器无法查看邮件到达的日期"
 #, fuzzy
 msgid "the server can't look at whether you flagged mail"
 msgstr "服务器无法查看您是否标记了邮件"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server can't mark mail as junk"
+msgstr "服务器无法将邮件标记为垃圾邮件"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

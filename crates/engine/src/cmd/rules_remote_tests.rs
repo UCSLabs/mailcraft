@@ -976,7 +976,9 @@ fn what_is_for_another_account_or_hostile_changes_nothing_it_shouldnt() {
     merge_rules(&mut s.mailbox, &RulesDownload { complete: false, ..download(account, vec![unnamed]) }).unwrap();
     assert!(!s.mailbox.rules.iter().find(|r| r.name == "Unnamed").unwrap().known());
     // And so is an action no server's rule takes, which would act here at Run Rules Now.
-    for (n, action) in [Action::FlagFor(mailcraft_model::FlagDue::Today), Action::ClearFlag, Action::ClearCategories].into_iter().enumerate() {
+    for (n, action) in
+        [Action::FlagFor(mailcraft_model::FlagDue::Today), Action::ClearFlag, Action::ClearCategories, Action::MarkJunk].into_iter().enumerate()
+    {
         let mut odd = remote(&format!("r{}", 10 + n), &format!("Odd {n}"), 10 + n as i32);
         odd.actions = vec![Action::MarkRead, action.clone()];
         merge_rules(&mut s.mailbox, &RulesDownload { complete: false, ..download(account, vec![odd]) }).unwrap();
@@ -1319,6 +1321,7 @@ fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
         (Rule { actions: vec![Action::CopyTo(999_999)], ..base.clone() }, NotOnServer::CopyNotThere),
         (Rule { actions: vec![Action::CopyTo(news), Action::CopyTo(news)], ..base.clone() }, NotOnServer::TwoCopies),
         (Rule { actions: vec![Action::ClearCategories], ..base.clone() }, NotOnServer::ClearCategories),
+        (Rule { actions: vec![Action::MarkJunk], ..base.clone() }, NotOnServer::Junk),
         (Rule { actions: vec![Action::FlagFor(FlagDue::Today)], ..base.clone() }, NotOnServer::Flag),
         (Rule { actions: vec![Action::ClearFlag], ..base.clone() }, NotOnServer::ClearFlag),
         (
@@ -1337,6 +1340,14 @@ fn the_server_keeps_the_new_parts_it_can_and_says_why_not_for_the_rest() {
         &json!({"name": "Unflag", "account": account, "conditions": [{"type": "toMe"}], "actions": [{"type": "clearFlag"}], "server": true}),
     );
     assert!(refused.is_err_and(|e| e.to_string().contains("clear a flag")));
+    // Marking as junk too: made here, refused for the server with the reason.
+    let junk = json!({"name": "Junk", "account": account, "conditions": [{"type": "toMe"}], "actions": [{"type": "markJunk"}]});
+    assert_eq!(run(&mut s, "rules.add", junk)["keep"], "here");
+    let refused = s.run(
+        "rules.add",
+        &json!({"name": "Junk too", "account": account, "conditions": [{"type": "toMe"}], "actions": [{"type": "markJunk"}], "server": true}),
+    );
+    assert!(refused.is_err_and(|e| e.to_string().contains("mark mail as junk")));
 }
 
 #[test]
