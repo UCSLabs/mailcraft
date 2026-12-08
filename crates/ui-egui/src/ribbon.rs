@@ -1523,12 +1523,13 @@ fn folder_matches(list: &[FolderRow], query: &str) -> Vec<usize> {
 pub(crate) enum FolderScope {
     /// The account in view's folders, as rules, Move Folder and a message file's menu take them.
     ThisAccount,
-    /// The folders of the account whose rules are the focused message's account's, for Always
-    /// Move Messages From, whose rule it makes (else the account in view's): a search of every
+    /// The folders of the account whose rules are the given message's account's (none: the focused
+    /// one's), for Always Move Messages From, whose rule it makes (else the account in view's): the
+    /// message right-clicked may not be the focused one, and a search of every
     /// mailbox keeps another account's folder in view. An online archive's are its owner's
     /// (#2276), as the rule is theirs, and the archive's folders are read anew each time
     /// MailCraft starts, so a rule would lose one.
-    RulesOwner,
+    RulesOwner(Option<Id>),
     /// Every account's folders, for Move to Folder: mail reaches another account's server too
     /// (#451). Not an online archive's, unless every message selected may go there (#1834
     /// review: [`mailcraft_model::Mailbox::moves_into`]).
@@ -1589,8 +1590,8 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
     let in_view = account_in_view(app);
     let mut accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
-        FolderScope::RulesOwner => {
-            let whose = app.session.focused_message().map(|m| m.account).or(in_view);
+        FolderScope::RulesOwner(message) => {
+            let whose = message.and_then(|id| mb.message(id)).or_else(|| app.session.focused_message()).map(|m| m.account).or(in_view);
             whose.and_then(|id| mb.account(mb.rules_owner(id))).into_iter().collect()
         }
         FolderScope::EveryAccount | FolderScope::CopyTargets => {
@@ -1748,10 +1749,10 @@ pub fn folder_menu(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp
     folder_menu_scope(ui, app, FolderScope::ThisAccount, pick);
 }
 
-/// The same for Always Move Messages From: the folders of the account whose rule it makes, the
-/// focused message's, an online archive's owner's for one of the archive's messages (#2276).
-fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::RulesOwner, pick);
+/// The same for Always Move Messages From: the folders of the account whose rule it makes,
+/// `message`'s, an online archive's owner's for one of the archive's messages (#2276).
+fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, message: Id, pick: impl FnMut(&mut MailApp, Id)) {
+    folder_menu_scope(ui, app, FolderScope::RulesOwner(Some(message)), pick);
 }
 
 /// The same for Move to Folder, whose folders are every account's: a message moved from one
@@ -1850,6 +1851,42 @@ fn new_items(ui: &mut Ui, app: &mut MailApp) {
     mi(ui, app, "Folder…", "folder.new", json!({}));
 }
 
+/// Home › Rules, and Rules on a message's right-click menu (#2257): Create Rule… and Always Move
+/// Messages From This Sender for `message` (none: the two are left out), then Run Rules Now and
+/// Manage Rules….
+pub(crate) fn rules_menu(ui: &mut Ui, app: &mut MailApp, message: Option<Id>) {
+    let mb = &app.session.mailbox;
+    // A draft has no sender to build a rule from yet.
+    if let Some((id, shared)) =
+        message.and_then(|id| mb.message(id)).filter(|m| !m.draft).map(|m| (m.id, mb.account(m.account).is_some_and(|a| a.is_shared())))
+    {
+        // A shared mailbox's rules are its own, which this version doesn't make: one for the
+        // owner's account would move the owner's own mail into the shared mailbox.
+        if shared {
+            let why = tl!("A shared mailbox's rules are its own: this version doesn't make them");
+            ui.add_enabled(false, egui::Button::new(tl!("Create Rule…")).min_size(vec2(190.0, 0.0))).on_disabled_hover_text(why);
+            ui.add_enabled(false, egui::Button::new(tl!("Always Move Messages From This Sender")).min_size(vec2(190.0, 0.0)))
+                .on_disabled_hover_text(why);
+        } else {
+            // The New rule offering the message's sender, subject and address, to tick.
+            if plain_item(ui, tl!("Create Rule…")) {
+                let _ = app.run("ui.dialog", json!({"name": "rules", "message": id}));
+            }
+            ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
+                folder_menu_rules(ui, app, id, |app, folder| {
+                    // The New rule filled in, for the owner to see and add, where it is kept too.
+                    let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder, "id": id}));
+                });
+            });
+        }
+        ui.separator();
+    }
+    mi(ui, app, "Run Rules Now", "rules.run", json!({}));
+    if plain_item(ui, tl!("Manage Rules…")) {
+        let _ = app.run("ui.dialog", json!({"name": "rules"}));
+    }
+}
+
 /// A menu item that isn't a command of its own: `true` when it is chosen.
 fn plain_item(ui: &mut Ui, label: &str) -> bool {
     let chosen = ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).clicked();
@@ -1924,29 +1961,9 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
         }
         Menu::Rules => {
             // The sender is the one of the message being read, which a collapsed group's row is
-            // not (#929): the item would open the dialog with nothing to build a rule from.
-            if app.session.reading().is_some() {
-                // A shared mailbox's rules are its own, which this version doesn't make: one for
-                // the owner's account would move the owner's own mail into the shared mailbox.
-                let mb = &app.session.mailbox;
-                let shared = app.session.sel.focus().and_then(|m| mb.message(m)).and_then(|m| mb.account(m.account)).is_some_and(|a| a.is_shared());
-                if shared {
-                    ui.add_enabled(false, egui::Button::new(tl!("Always Move Messages From This Sender")).min_size(vec2(190.0, 0.0)))
-                        .on_disabled_hover_text(tl!("A shared mailbox's rules are its own: this version doesn't make them"));
-                } else {
-                    ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
-                        folder_menu_rules(ui, app, |app, folder| {
-                            // The New rule filled in, for the owner to see and add, where it is kept too.
-                            let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder}));
-                        });
-                    });
-                }
-                ui.separator();
-            }
-            mi(ui, app, "Run Rules Now", "rules.run", json!({}));
-            if plain_item(ui, tl!("Manage Rules…")) {
-                let _ = app.run("ui.dialog", json!({"name": "rules"}));
-            }
+            // not (#929): the items would open the dialog with nothing to build a rule from.
+            let reading = app.session.reading();
+            rules_menu(ui, app, reading);
         }
         Menu::Junk => junk_menu(ui, app),
         Menu::OpenCalendar => {
