@@ -189,11 +189,16 @@ fn a_list_that_opens_with_latin_entries_is_still_cyrillic() {
 
 #[test]
 fn a_crafted_dictionary_cannot_make_one_word_take_millions_of_readings() {
-    // 2,000 prefixes that each leave another listed word, and 2,000 suffixes that match it.
-    let strips: Vec<String> = (0..2_000).map(|i| format!("z{i}")).collect();
-    let prefixes: String = strips.iter().map(|s| format!("PFX A {s} 0 .\n")).collect();
-    let aff = format!("SET UTF-8\nPFX A Y 2000\n{prefixes}SFX B Y 2000\n{}", "SFX B 0 0 .\n".repeat(2_000));
-    let words: String = strips.iter().map(|s| format!("{s}qqq\n")).collect();
-    let dict = Dictionary::parse(&aff, &format!("2000\n{words}")).unwrap();
-    assert!(!dict.is_correct("qqq"));
+    // `heavy` prefixes that each leave another listed word for 2,000 suffixes to match, then the one
+    // prefix that makes `unqqqs` a word. Past the work limit that last one is never reached.
+    let accepts = |heavy: usize| {
+        let strips: Vec<String> = (0..heavy).map(|i| format!("z{i}")).collect();
+        let prefixes: String = strips.iter().map(|s| format!("PFX A {s} 0 .\n")).collect();
+        let suffixes = "SFX B 0 0 .\n".repeat(2_000);
+        let aff = format!("SET UTF-8\nPFX A Y {heavy}\n{prefixes}PFX Q Y 1\nPFX Q 0 un .\nSFX B Y 2000\n{suffixes}SFX S Y 1\nSFX S 0 s .\n");
+        let words: String = strips.iter().map(|s| format!("{s}unqqqs\n")).collect();
+        Dictionary::parse(&aff, &format!("{}\n{words}qqq/QS\n", heavy + 1)).unwrap().is_correct("unqqqs")
+    };
+    assert!(accepts(10));
+    assert!(!accepts(2_000));
 }
