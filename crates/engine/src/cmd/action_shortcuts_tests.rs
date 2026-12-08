@@ -301,3 +301,118 @@ fn shortcuts_are_kept_with_the_mailbox() {
     let kept = back.action_shortcuts.iter().find(|x| u64::from(x.id) == id).unwrap();
     assert_eq!(kept.steps[0].params, Map::from_iter([("value".to_string(), json!(true))]));
 }
+
+#[test]
+fn an_agent_is_asked_about_every_class_the_steps_need() {
+    // (CodeRabbit on #2519: of a Send and a Delete, of the same rank, one was dropped.)
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    let account = s.mailbox.accounts[0].id;
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    run(&mut s, "mail.move", json!({"ids": ids, "folder": deleted}));
+    let both = make(&mut s, "Both", json!([{"command": "mail.delete"}, {"command": "mail.move", "params": {"folder": outbox}}]));
+    let params = json!({"shortcut": both, "ids": ids});
+    assert_eq!(classify(&s, "quickSteps.run", &params), Access::Owner(Class::Delete));
+    assert_eq!(crate::agent::also(&s, "quickSteps.run", &params, Class::Delete), [Class::Send]);
+    assert!(matches!(check(&s, "quickSteps.run", &params, &[Class::Delete]), Verdict::Ask(..)));
+    assert!(matches!(check(&s, "quickSteps.run", &params, &[Class::Send]), Verdict::Ask(..)));
+    assert!(matches!(check(&s, "quickSteps.run", &params, &[Class::Delete, Class::Send]), Verdict::Run));
+    // A yes to the question, which names both, covers both.
+    assert!(matches!(crate::agent::answered(&s, "quickSteps.run", &params, &[], Class::Delete), Verdict::Run));
+}
+
+#[test]
+fn each_step_is_weighed_again_as_it_runs_for_an_agent() {
+    // A Move into Deleted Items, then a Delete: weighed before the first, neither deletes for
+    // good, but the Delete does once the Move has run (CodeRabbit on #2519).
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    let account = s.mailbox.accounts[0].id;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let gone = make(&mut s, "Gone", json!([{"command": "mail.move", "params": {"folder": deleted}}, {"command": "mail.delete"}]));
+    let params = json!({"shortcut": gone, "ids": ids});
+    assert_eq!(classify(&s, "quickSteps.run", &params), Access::Safe);
+    let before = s.mailbox.clone();
+    s.agent = Some(Vec::new());
+    let why = refused(&mut s, "quickSteps.run", params.clone());
+    assert!(why.contains("mail.delete") && why.contains("as a step of the shortcut"), "{why}");
+    assert!(s.mailbox == before);
+    // Allowed to delete, it runs.
+    s.agent = Some(vec![Class::Delete]);
+    run(&mut s, "quickSteps.run", params);
+    assert!(ids.iter().all(|id| s.mailbox.message(*id).is_none()));
+}
+
+#[test]
+fn a_step_that_writes_writes_in_the_message_its_shortcut_started() {
+    // An agent's forward goes behind the message the owner is writing; what the shortcut writes
+    // goes in the forward, never in the owner's (CodeRabbit on #2519).
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.set", json!({"subject": "Mine"}));
+    let owners = s.compose_id().unwrap();
+    assert!(s.compose.as_ref().unwrap().owner_changed);
+    let pass = make(&mut s, "Pass it on", json!([{"command": "mail.forward"}, {"command": "compose.set", "params": {"to": "team@example.org"}}]));
+    s.agent = Some(Vec::new());
+    let answer = run(&mut s, "quickSteps.run", json!({"shortcut": pass, "ids": [ids[0]]}));
+    s.agent = None;
+    let forward = answer["steps"][0]["answer"]["compose"].as_u64().unwrap();
+    assert_ne!(forward, owners);
+    assert_eq!(s.compose_id(), Some(owners));
+    let mine = s.composing_by_id(owners).unwrap();
+    assert_eq!((mine.to.as_str(), mine.subject.as_str()), ("", "Mine"));
+    assert_eq!(s.composing_by_id(forward).unwrap().to, "team@example.org");
+}
+
+#[test]
+fn a_step_that_writes_runs_when_the_messages_are_gone() {
+    // A Forward, then a Delete for good, then writing in the forward: no message of those it was
+    // run on is left, but the forward is (CodeRabbit on #2519).
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    let account = s.mailbox.accounts[0].id;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    run(&mut s, "mail.move", json!({"ids": ids, "folder": deleted}));
+    let away = make(&mut s, "Away", json!([{"command": "mail.forward"}, {"command": "mail.delete"}, {"command": "compose.highImportance"}]));
+    run(&mut s, "quickSteps.run", json!({"shortcut": away, "ids": [ids[0]]}));
+    assert!(s.mailbox.message(ids[0]).is_none());
+    assert_eq!(s.compose.as_ref().unwrap().importance, mailcraft_model::Importance::High);
+    // A step that acts on the messages still needs one.
+    let gone = make(&mut s, "Gone", json!([{"command": "mail.delete"}, {"command": "mail.flag"}]));
+    let why = refused(&mut s, "quickSteps.run", json!({"shortcut": gone, "ids": [ids[1]]}));
+    assert!(why.contains("no message left"), "{why}");
+    assert!(s.mailbox.message(ids[1]).is_some());
+}
+
+#[test]
+fn an_owners_yes_is_to_the_steps_it_was_asked_about() {
+    // Two accounts, each with a folder Projects: the question names it by its path alone, so a
+    // step changed to the other one reads the same, and is another shortcut (CodeRabbit on #2519).
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    let account = s.mailbox.accounts[0].id;
+    let other = run(&mut s, "account.add", json!({"email": "bo@lumen.example", "incoming": {"host": "imap.lumen.example"}}))["id"].as_u64().unwrap();
+    let here = run(&mut s, "folder.new", json!({"name": "Projects", "account": account, "parent": null}))["id"].as_u64().unwrap();
+    let there = run(&mut s, "folder.new", json!({"name": "Projects", "account": other, "parent": null}))["id"].as_u64().unwrap();
+    let file = make(&mut s, "File it", json!([{"command": "mail.move", "params": {"folder": here}}]));
+    let params = json!({"shortcut": file, "ids": ids});
+    let what = crate::agent::describe(&s, "quickSteps.run", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "quickSteps.run", &params, &what).unwrap();
+    assert_eq!(shown.check(&s, "quickSteps.run", &params), Ok(crate::agent::bind::Reach::All));
+    let x = s.mailbox.action_shortcuts.iter_mut().find(|x| u64::from(x.id) == file).unwrap();
+    x.steps[0].params.insert("folder".into(), json!(there));
+    assert_eq!(crate::agent::describe(&s, "quickSteps.run", &params), what);
+    assert!(shown.check(&s, "quickSteps.run", &params).is_err());
+}
+
+#[test]
+fn undoing_a_change_of_the_shortcuts_is_a_change_of_settings() {
+    let mut s = sample();
+    make(&mut s, "Kept", json!([{"command": "mail.pin"}]));
+    assert!(s.undo_changes_settings(false));
+    assert_eq!(s.undo_reverts(false), Some(Class::Settings));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.undo_changes_settings(true));
+}

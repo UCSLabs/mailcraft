@@ -65,7 +65,9 @@ fn entries_that_are_no_shortcuts_are_dropped_on_reading() {
         {"id": 2, "name": "Kept", "steps": [{"command": "mail.flag"}]},
         {"id": 3, "name": "Steps not a list", "steps": {"deep": [[[]]]}}
     ]);
-    let mb = from_json(&serde_json::to_vec(&file).unwrap(), usize::MAX).unwrap();
+    // (One with an id that isn't a number is read, with no name, and goes when it is repaired.)
+    let mut mb = from_json(&serde_json::to_vec(&file).unwrap(), usize::MAX).unwrap();
+    mb.repair();
     assert_eq!(mb.action_shortcuts.len(), 1);
     assert_eq!(mb.action_shortcuts[0].name, "Kept");
     // Not a list at all: none.
@@ -141,4 +143,36 @@ fn a_mailbox_repairs_its_shortcuts() {
     assert!(fixed.iter().any(|f| f.contains("Action Shortcuts")), "{fixed:?}");
     let ids: std::collections::HashSet<u32> = mb.action_shortcuts.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), mb.action_shortcuts.len());
+}
+
+#[test]
+fn a_key_or_id_out_of_range_is_repaired_not_dropped() {
+    // (CodeRabbit on #2519: a key of 300 or an id past u32 dropped the whole shortcut.)
+    let mut file = serde_json::to_value(Mailbox::default()).unwrap();
+    file["actionShortcuts"] = json!([
+        {"id": 2, "name": "Kept", "key": 3, "steps": [{"command": "mail.flag"}]},
+        {"id": 5_000_000_000_u64, "name": "Far id", "key": 300, "steps": [{"command": "mail.flag"}]},
+        {"id": -4, "name": "Odd", "key": "seven", "steps": [{"command": "mail.flag"}]},
+        {"id": 1.5, "name": "Half", "key": -1, "steps": [{"command": "mail.flag"}]}
+    ]);
+    let mut mb = from_json(&serde_json::to_vec(&file).unwrap(), usize::MAX).unwrap();
+    mb.repair();
+    let names: Vec<&str> = mb.action_shortcuts.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Kept", "Far id", "Odd", "Half"]);
+    let keys: Vec<u8> = mb.action_shortcuts.iter().map(|s| s.key).collect();
+    assert_eq!(keys, [3, 0, 0, 0]);
+    let mut ids: Vec<u32> = mb.action_shortcuts.iter().map(|s| s.id).collect();
+    assert!(ids.iter().all(|id| (1..=action_shortcuts::MAX_SHORTCUT_ID).contains(id)), "{ids:?}");
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 4);
+}
+
+#[test]
+fn a_shortcut_dropped_keeps_no_key_from_another() {
+    // (CodeRabbit on #2519: keys were claimed before the shortcuts without a name went.)
+    let mut list = vec![ActionShortcut { key: 4, ..shortcut(1, "") }, ActionShortcut { key: 4, ..shortcut(2, "Kept") }];
+    assert!(repair(&mut list));
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].name.as_str(), list[0].key), ("Kept", 4));
 }

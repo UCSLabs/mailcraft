@@ -25195,6 +25195,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "ხელმოწერის სურათები არის PNG, JPEG ან GIF (ბევრი საფოსტო პროგრამა სხვა ტიპებს ვერ აჩვენებს)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "ჩამწერ ნაბიჯს არ აქვს სწრაფი მოქმედების პასუხის ან გადაგზავნის შეტყობინება, რომელშიც ჩაწეროს; არაფერი შეცვლილა"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"

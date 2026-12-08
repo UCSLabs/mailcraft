@@ -3,7 +3,8 @@
 //! Action Shortcuts (#2335): several steps on the selected messages in one click
 //! (Home › Action Shortcuts). A shortcut is a list of steps, each a command of
 //! [`STEPS`] with its parameters; the messages it acts on are those it is run on, never named in
-//! a step. Running one is one step of the history: one Undo takes back all it did, and a step
+//! a step. Running one is one step of the history: one Undo takes back all it changed in the
+//! mailbox (a reply or forward it started stays open, as one started by hand does), and a step
 //! that fails leaves the mailbox as it was before the first.
 //!
 //! Only the commands of [`STEPS`] may be steps, with only the parameters each lists: a shortcut
@@ -18,6 +19,7 @@ use mailcraft_model::{ActionShortcut, Id, ShortcutStep, clean_name};
 use serde_json::{Map, Value, json};
 
 use super::{bad, fail, needs_message, targets_whole};
+use crate::agent::{self, Access, Class};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Which messages a step is given.
@@ -77,7 +79,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("quickSteps.run", "Run Action Shortcut", "Home › Action Shortcuts", run)
             .params(
-                r#"{"shortcut": number, "ids"?: [number]} | {"shortcut": number, "id"?: number} (default: the selected messages; for a conversation's row selected, the messages it shows) — runs the shortcut's steps in order, as one step of the history: one Undo takes back all of them, and a step that fails leaves everything as it was. Answers {"shortcut", "messages", "steps": [{"command", "answer"}]}"#,
+                r#"{"shortcut": number, "ids"?: [number]} | {"shortcut": number, "id"?: number} (default: the selected messages; for a conversation's row selected, the messages it shows) — runs the shortcut's steps in order, as one step of the history: one Undo takes back all they changed in the mailbox (a reply or forward a step started stays open to be sent or closed), and a step that fails leaves everything as it was. Answers {"shortcut", "messages", "steps": [{"command", "answer"}]}"#,
             )
             .selection(needs_message),
     ]
@@ -347,29 +349,73 @@ fn run(s: &mut Session, v: &Value) -> CmdResult {
 
 fn run_steps(s: &mut Session, shortcut: &ActionShortcut, targets: &[Id]) -> Result<Vec<Value>, CmdError> {
     let mut answers = Vec::with_capacity(shortcut.steps.len());
+    // The message the last Reply or Forward of the shortcut started, which a step that writes
+    // writes in by its id: never the one the owner is writing, which is current when the new one
+    // was put behind it.
+    let mut started: Option<u64> = None;
     for (n, step) in shortcut.steps.iter().enumerate() {
+        let n = n.saturating_add(1);
+        let takes = step_kind(&step.command).map(|(takes, _)| takes);
         // Those of the messages still here (a move into another account's mailbox gives them
         // other ids there); the one in focus first for a step that takes one.
         let here: Vec<Id> = targets.iter().copied().filter(|id| s.mailbox.message(*id).is_some()).collect();
-        if here.is_empty() {
+        if here.is_empty() && takes != Some(Takes::Written) {
             return Err(failed!(
                 "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed",
-                n = n.saturating_add(1),
+                n,
                 name = shortcut.name
             ));
         }
         let focus = s.sel.focus().filter(|id| here.contains(id));
-        let params = step_params(step, &here, focus.or(here.first().copied()));
+        let mut params = step_params(step, &here, focus.or(here.first().copied()));
+        if takes == Some(Takes::Written) {
+            // (`check_steps` puts a Reply or Forward before it, and one that fails stops them all.)
+            let Some(compose) = started else {
+                return Err(fail("a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"));
+            };
+            if let Some(map) = params.as_object_mut() {
+                map.insert("compose".into(), json!(compose));
+            }
+        }
+        // An agent's yes was to the steps as they would run when it was asked; each is weighed
+        // again as it runs now, after those before it (a message an earlier step moved into
+        // Deleted Items is deleted for good by a Delete), and one that needs more than was allowed
+        // stops them all.
+        if let Some(allow) = s.agent.clone() {
+            agent_may(s, &step.command, &params, &allow)?;
+        }
         let answer = s.run(&step.command, &params).map_err(|e| {
             let why = e.in_lang(s.interface_language);
-            failed!(
-                "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}",
-                n = n.saturating_add(1),
-                name = shortcut.name,
-                why
-            )
+            failed!("Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}", n, name = shortcut.name, why)
         })?;
+        if STARTS.contains(&step.command.as_str()) {
+            started = answer.get("compose").and_then(Value::as_u64).or_else(|| s.compose_id());
+        }
         answers.push(json!({"command": step.command, "answer": answer}));
     }
     Ok(answers)
+}
+
+/// Whether an agent allowed `allow` may run a step `command` with `params` now: refused, with
+/// what it needs, when it needs a class not allowed (or one asked about every time that the
+/// owner's yes didn't cover), or isn't for agents at all.
+fn agent_may(s: &Session, command: &str, params: &Value, allow: &[Class]) -> Result<(), CmdError> {
+    let (class, asked) = match agent::classify(s, command, params) {
+        Access::Safe => return Ok(()),
+        Access::Never => return Err(CmdError::Failed(format!("`{command}` isn't available to agents; nothing was changed"))),
+        Access::Owner(c) => (c, false),
+        Access::Asked(c) => (c, true),
+    };
+    let mut needs = vec![class];
+    needs.extend(agent::also(s, command, params, class));
+    let missing: Vec<Class> = needs.into_iter().filter(|c| !allow.contains(c)).collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(CmdError::Failed(agent::needs_owner_for(
+        "quickSteps.run",
+        &missing,
+        asked,
+        &format!("run `{command}` as a step of the shortcut, which the owner wasn't asked about; nothing was changed"),
+    )))
 }

@@ -244,6 +244,11 @@ pub struct Shown {
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// For an Action Shortcut: its steps, whole, as a digest keyed for this question alone. The
+    /// question names a folder by its path, which two accounts can share; a step changed since
+    /// (another folder, another category) is another shortcut than the owner said yes to
+    /// (CodeRabbit on #2519).
+    shortcut: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -356,6 +361,7 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
+        let shortcut = shortcut(&keys, s, id, params);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -369,6 +375,7 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            shortcut,
         })
     }
 
@@ -405,7 +412,10 @@ impl Shown {
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
             return changed();
         }
-        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
+        if people(s, id, self.object, params) != self.people
+            || dav_identity(&self.keys, s, id, params) != self.dav
+            || shortcut(&self.keys, s, id, params) != self.shortcut
+        {
             return changed();
         }
         if encryption(&self.keys, s, id, params) != self.encryption {
@@ -908,6 +918,28 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
 
 /// The messages being written, whole, in order, as one number keyed by `keys`: an agent can't
 /// write two that come to the same one without knowing the key.
+/// The steps of the Action Shortcut `quickSteps.run` with `params` runs, as a digest keyed by
+/// `keys`; 0 for any other command. One that names no shortcut has a digest of its own.
+fn shortcut(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
+    if id != "quickSteps.run" {
+        return 0;
+    }
+    let mut out = Digest(keys.build_hasher());
+    let named = p::id_strict(params, "shortcut").ok().flatten();
+    match named.and_then(|n| s.mailbox.action_shortcuts.iter().find(|x| u64::from(x.id) == n)) {
+        None => out.0.write_u8(0),
+        Some(x) => {
+            out.0.write_u8(1);
+            out.0.write_u32(x.id);
+            if serde_json::to_writer(&mut out, &x.steps).is_err() {
+                // What can't be written can't be told from another: no two such ever match.
+                out.0.write_u64(RandomState::new().build_hasher().finish());
+            }
+        }
+    }
+    out.0.finish()
+}
+
 fn digest<'a>(keys: &RandomState, composing: impl Iterator<Item = &'a Compose>) -> u64 {
     let mut out = Digest(keys.build_hasher());
     // By id: which one is current changes as the windows take turns, not what they say.

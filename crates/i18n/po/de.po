@@ -23865,6 +23865,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "Bilder einer Signatur sind PNG, JPEG oder GIF (viele E-Mail-Programme können andere Formate nicht anzeigen)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "Ein Schritt, der schreibt, hat keine Nachricht aus der Antwort oder Weiterleitung der Schnellaktion, in die er schreiben kann; nichts wurde geändert"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"

@@ -30,13 +30,16 @@ pub const ICONS: [&str; 12] = ["bolt", "folder", "read", "flag", "reply", "forwa
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ActionShortcut {
-    /// Its id, unique among the mailbox's shortcuts (above 0).
+    /// Its id, unique among the mailbox's shortcuts (above 0). One a file gives out of range is
+    /// read as one [`repair`] gives a new one, never as a reason to drop the shortcut.
+    #[serde(deserialize_with = "read_id")]
     pub id: u32,
     pub name: String,
     /// One of [`ICONS`].
     pub icon: String,
     /// Ctrl+Shift+`key` runs it: 1 to [`MAX_KEY`], 0 for none. No two shortcuts share one.
-    #[serde(skip_serializing_if = "is_zero")]
+    /// One a file gives out of range is read as one [`repair`] takes away.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "read_key")]
     pub key: u8,
     pub steps: Vec<ShortcutStep>,
 }
@@ -59,6 +62,34 @@ pub struct ShortcutStep {
 
 fn is_zero(n: &u8) -> bool {
     *n == 0
+}
+
+/// A number from a file, whatever it says: one too large is the largest `u64`, anything that
+/// isn't a number 0 (CodeRabbit on #2519: a key of 300 dropped the whole shortcut).
+fn lenient_number<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Number(n) => n.as_u64().or_else(|| n.as_f64().filter(|f| *f >= 1.0).map(|_| u64::MAX)).unwrap_or(0),
+        _ => 0,
+    })
+}
+
+/// An id from a file: one past `u32` is `u32::MAX`, which [`repair`] renumbers.
+fn read_id<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(u32::try_from(lenient_number(deserializer)?).unwrap_or(u32::MAX))
+}
+
+/// A key from a file: one past `u8` is `u8::MAX`, which [`repair`] takes away.
+fn read_key<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(u8::try_from(lenient_number(deserializer)?).unwrap_or(u8::MAX))
 }
 
 /// The shortcuts a new mailbox starts with, and one written before there were any: our own.
@@ -118,7 +149,6 @@ pub fn next_id(list: &[ActionShortcut]) -> u32 {
 /// that name a command and whose parameters fit. Returns whether anything changed.
 pub fn repair(list: &mut Vec<ActionShortcut>) -> bool {
     let mut changed = false;
-    let mut keys = std::collections::HashSet::new();
     for s in list.iter_mut() {
         match crate::clean_name(&s.name) {
             Some(name) if name != s.name => {
@@ -135,10 +165,6 @@ pub fn repair(list: &mut Vec<ActionShortcut>) -> bool {
             s.icon = ICONS[0].into();
             changed = true;
         }
-        if s.key > MAX_KEY || (s.key != 0 && !keys.insert(s.key)) {
-            s.key = 0;
-            changed = true;
-        }
         let before = s.steps.len();
         s.steps.retain(|step| is_command_id(&step.command) && params_fit(&step.params));
         s.steps.truncate(MAX_STEPS);
@@ -150,6 +176,14 @@ pub fn repair(list: &mut Vec<ActionShortcut>) -> bool {
     if list.len() > MAX_SHORTCUTS {
         list.truncate(MAX_SHORTCUTS);
         changed = true;
+    }
+    // Keys once only the shortcuts kept are left: one dropped doesn't keep its key from the next.
+    let mut keys = std::collections::HashSet::new();
+    for s in list.iter_mut() {
+        if s.key > MAX_KEY || (s.key != 0 && !keys.insert(s.key)) {
+            s.key = 0;
+            changed = true;
+        }
     }
     // An id of 0, past the highest or taken already gets a new one: the lowest that is free.
     let mut seen = std::collections::HashSet::new();

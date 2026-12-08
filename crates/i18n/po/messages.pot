@@ -20885,6 +20885,11 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 msgid "a task needs a title"
 msgstr ""

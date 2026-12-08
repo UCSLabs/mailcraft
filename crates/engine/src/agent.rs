@@ -1020,10 +1020,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
 }
 
 /// `quickSteps.run` with `params`: the strictest class of its steps, each weighed as it would
-/// run on the messages named (#2335). One that names no shortcut, or one whose steps may not
-/// run, changes nothing: the command refuses it.
+/// run on the messages named (#2335): one no agent may run before one asked about every time,
+/// before one the owner allows, before one that is safe. One that names no shortcut, or one
+/// whose steps may not run, changes nothing: the command refuses it. The classes of the others
+/// are what it needs besides ([`shortcut_classes`], [`also`]).
 fn shortcut_access(s: &Session, params: &Value) -> Access {
-    let Some(shortcut) = crate::cmd::action_shortcuts::shortcut_to_run(s, params) else { return Access::Safe };
     let rank = |a: Access| match a {
         Access::Safe => 0,
         Access::Owner(_) => 1,
@@ -1031,13 +1032,48 @@ fn shortcut_access(s: &Session, params: &Value) -> Access {
         Access::Never => 3,
     };
     let mut most = Access::Safe;
-    for (command, step) in crate::cmd::action_shortcuts::steps_as_run(shortcut, params) {
-        let a = classify(s, &command, &step);
+    for (a, _) in shortcut_steps_access(s, params) {
         if rank(a) > rank(most) {
             most = a;
         }
     }
     most
+}
+
+/// Each step of the shortcut `quickSteps.run` with `params` runs, weighed as it would run on the
+/// messages named: its class, and what it needs besides ([`also`]).
+fn shortcut_steps_access(s: &Session, params: &Value) -> Vec<(Access, Vec<Class>)> {
+    let Some(shortcut) = crate::cmd::action_shortcuts::shortcut_to_run(s, params) else { return Vec::new() };
+    crate::cmd::action_shortcuts::steps_as_run(shortcut, params)
+        .into_iter()
+        .map(|(command, step)| {
+            let a = classify(s, &command, &step);
+            let more = match a {
+                Access::Owner(c) | Access::Asked(c) => also(s, &command, &step, c),
+                _ => Vec::new(),
+            };
+            (a, more)
+        })
+        .collect()
+}
+
+/// Every class the steps of the shortcut `quickSteps.run` with `params` need, each once, in the
+/// order of the steps: a Move to another account's server and a Delete for good are both asked
+/// about, whichever the question is asked as (#2335).
+fn shortcut_classes(s: &Session, params: &Value) -> Vec<Class> {
+    let mut all = Vec::new();
+    for (a, more) in shortcut_steps_access(s, params) {
+        let own = match a {
+            Access::Owner(c) | Access::Asked(c) => Some(c),
+            _ => None,
+        };
+        for c in own.into_iter().chain(more) {
+            if !all.contains(&c) {
+                all.push(c);
+            }
+        }
+    }
+    all
 }
 
 /// Whether `id` closes the message being written: [`LEAVING`]. Those that start another open it
@@ -2230,6 +2266,8 @@ pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
         // A change of an account's address asked as a send for a rule beside it that reads the
         // address ([`me_changes`]) is still a change to the account (#566).
         "account.edit" if class == Class::Send => vec![Class::Accounts],
+        // An Action Shortcut needs what each of its steps needs, whichever it is asked as (#2335).
+        "quickSteps.run" => shortcut_classes(s, params).into_iter().filter(|c| *c != class).collect(),
         "edit.undo" | "edit.redo" => {
             let redo = id == "edit.redo";
             let mut more = Vec::new();

@@ -4812,8 +4812,8 @@ impl Session {
         self.undo_changes_settings(redo).then_some(Class::Settings)
     }
 
-    /// Whether undoing (`redo`: redoing) puts back rules, signatures, Safe and Blocked Senders or
-    /// Public keys: a change of settings, whatever else it does (#661).
+    /// Whether undoing (`redo`: redoing) puts back rules, signatures, Safe and Blocked Senders,
+    /// Public keys or Action Shortcuts: a change of settings, whatever else it does (#661, #2335).
     pub fn undo_changes_settings(&self, redo: bool) -> bool {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
         let (to, now) = (&step.mailbox, &self.mailbox);
@@ -4822,6 +4822,8 @@ impl Session {
             || to.signatures != now.signatures
             || to.junk != now.junk
             || to.junk_accounts != now.junk_accounts
+            // (Action Shortcuts are made, changed and deleted as settings are, #2335.)
+            || to.action_shortcuts != now.action_shortcuts
             || step.touched.changed_keys()
     }
 

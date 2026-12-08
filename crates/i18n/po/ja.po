@@ -25135,6 +25135,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "署名に使用できる画像は PNG、JPEG、GIF です (他の形式は表示できないメール プログラムが多くあります)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "書き込むステップに、アクション ショートカットの返信または転送のメッセージがありません。何も変更されませんでした"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
