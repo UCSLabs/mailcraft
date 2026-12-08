@@ -148,20 +148,16 @@ fn normalize_marks(word: &str) -> Cow<'_, str> {
             out.push(c);
             continue;
         }
-        let Some(base) = pop_char(&mut out) else { continue };
-        out.push(compose_pair(base, c).unwrap_or(base));
+        // A pair not known here keeps its mark: dropping it could turn a wrong word into a right one.
+        match out.chars().next_back().and_then(|base| compose_pair(base, c)) {
+            Some(composed) => {
+                out.pop();
+                out.push(composed);
+            }
+            None => out.push(c),
+        }
     }
     Cow::Owned(out)
-}
-
-fn pop_char(text: &mut String) -> Option<char> {
-    let ch = text.chars().next_back()?;
-    let new_len = text.len().saturating_sub(ch.len_utf8());
-    if !text.is_char_boundary(new_len) {
-        return None;
-    }
-    text.truncate(new_len);
-    Some(ch)
 }
 
 fn is_combining_mark(c: char) -> bool {
@@ -334,6 +330,43 @@ fn compose_pair(base: char, mark: char) -> Option<char> {
         ('z', '\u{0301}', 'ź'),
         ('z', '\u{0307}', 'ż'),
         ('z', '\u{030C}', 'ž'),
+        // Cyrillic and Greek.
+        ('е', '\u{0308}', 'ё'),
+        ('Е', '\u{0308}', 'Ё'),
+        ('і', '\u{0308}', 'ї'),
+        ('І', '\u{0308}', 'Ї'),
+        ('и', '\u{0306}', 'й'),
+        ('И', '\u{0306}', 'Й'),
+        ('у', '\u{0306}', 'ў'),
+        ('У', '\u{0306}', 'Ў'),
+        ('е', '\u{0300}', 'ѐ'),
+        ('Е', '\u{0300}', 'Ѐ'),
+        ('и', '\u{0300}', 'ѝ'),
+        ('И', '\u{0300}', 'Ѝ'),
+        ('г', '\u{0301}', 'ѓ'),
+        ('Г', '\u{0301}', 'Ѓ'),
+        ('к', '\u{0301}', 'ќ'),
+        ('К', '\u{0301}', 'Ќ'),
+        ('α', '\u{0301}', 'ά'),
+        ('ε', '\u{0301}', 'έ'),
+        ('η', '\u{0301}', 'ή'),
+        ('ι', '\u{0301}', 'ί'),
+        ('ο', '\u{0301}', 'ό'),
+        ('υ', '\u{0301}', 'ύ'),
+        ('ω', '\u{0301}', 'ώ'),
+        ('Α', '\u{0301}', 'Ά'),
+        ('Ε', '\u{0301}', 'Έ'),
+        ('Η', '\u{0301}', 'Ή'),
+        ('Ι', '\u{0301}', 'Ί'),
+        ('Ο', '\u{0301}', 'Ό'),
+        ('Υ', '\u{0301}', 'Ύ'),
+        ('Ω', '\u{0301}', 'Ώ'),
+        ('ϊ', '\u{0301}', 'ΐ'),
+        ('ϋ', '\u{0301}', 'ΰ'),
+        ('ι', '\u{0308}', 'ϊ'),
+        ('υ', '\u{0308}', 'ϋ'),
+        ('Ι', '\u{0308}', 'Ϊ'),
+        ('Υ', '\u{0308}', 'Ϋ'),
     ];
     ROWS.iter().find(|row| row.0 == base && row.1 == mark).map(|row| row.2)
 }

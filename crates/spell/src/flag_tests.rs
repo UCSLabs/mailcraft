@@ -161,3 +161,28 @@ fn a_cyrillic_or_greek_list_checks_its_own_script() {
     assert_eq!(marked(&greek, "καλημέρα καλμέρα привет"), ["καλμέρα"]);
     assert!(!Dictionary::parse("SET UTF-8\n", "1\nनमस्ते\n").unwrap().checks_text());
 }
+
+#[test]
+fn many_prefix_rules_hide_no_later_one() {
+    let aff = format!("SET UTF-8\nPFX A Y 300\n{}PFX Q Y 1\nPFX Q 0 un .\nSFX S Y 1\nSFX S 0 s .\n", "PFX A 0 0 .\n".repeat(300));
+    assert!(Dictionary::parse(&aff, "1\ndog/QS\n").unwrap().is_correct("undogs"));
+}
+
+#[test]
+fn decomposed_cyrillic_and_greek_letters_are_composed_and_stray_marks_kept() {
+    let dict = Dictionary::parse("SET UTF-8\n", "2\nйод\nмир\n").unwrap();
+    assert!(marked(&dict, "и\u{0306}од").is_empty());
+    assert_eq!(marked(&dict, "ми\u{0306}р"), ["ми\u{0306}р"]);
+    assert_eq!(marked(&dict, "мир\u{0302}"), ["мир\u{0302}"]);
+    let greek = Dictionary::parse("SET UTF-8\n", "1\nκαλημέρα\n").unwrap();
+    assert!(marked(&greek, "καλημε\u{0301}ρα").is_empty());
+}
+
+#[test]
+fn a_list_that_opens_with_latin_entries_is_still_cyrillic() {
+    let latin: String = (0..1_001).map(|i| format!("usb{i}\n")).collect();
+    let cyrillic: String = (0..1_100).map(|i| format!("дом{i}\n")).collect();
+    let dic = format!("2102\n{latin}{cyrillic}мир\n");
+    let dict = Dictionary::parse("SET UTF-8\n", &dic).unwrap();
+    assert_eq!(marked(&dict, "мри"), ["мри"]);
+}
