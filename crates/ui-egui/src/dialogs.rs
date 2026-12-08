@@ -208,7 +208,7 @@ pub enum Dialog {
 
 /// The tabs of About: the program, the people who made it, and the people who test it
 /// ([`crate::credits`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AboutTab {
     #[default]
     About,
@@ -2375,6 +2375,50 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+/// How far the scrim has come in (0 → 1), as [`crate::motion::toward`] says it where there is a
+/// context and no `Ui` yet: it is followed at every frame, with a dialog open or not, so the
+/// window that starts with a dialog has its scrim at once, a dialog opened later dims what is
+/// behind it in, and one dialog taking another's place leaves it as it is. Off (the Animations
+/// option, or drawing in software), it is all there at once.
+fn scrim_shown(ctx: &egui::Context, open: bool) -> f32 {
+    let seconds = if ctx.global_style().animation_time > 0.0 { crate::motion::APPEAR } else { 0.0 };
+    crate::motion::toward_in(ctx, scrim_layer().id, open, seconds)
+}
+
+/// The chosen row of a list painted by hand (Command Search's results, Date and Time's formats):
+/// its fill is painted under the rows, where it was kept before they were drawn, and glides to the
+/// row when the choice moves. It glides within the list, so a list that scrolls carries it along.
+struct Chosen {
+    slot: egui::layers::ShapeIdx,
+    /// The list's top, which moves with it as it scrolls.
+    top: f32,
+    row: Option<egui::Rect>,
+}
+
+impl Chosen {
+    /// Before the rows: a place for the fill under them.
+    fn begin(ui: &Ui) -> Chosen {
+        Chosen { slot: ui.painter().add(egui::Shape::Noop), top: ui.cursor().min.y, row: None }
+    }
+
+    /// After the rows: the fill, on its way to the chosen row (`id` the list's).
+    fn end(self, ui: &Ui, id: egui::Id, radius: f32, fill: egui::Color32) {
+        let Some(row) = self.row else { return };
+        let to = row.min.y - self.top;
+        let at = crate::motion::glide(ui, id.with("chosen"), to, crate::motion::GLIDE);
+        ui.painter().set(self.slot, egui::Shape::rect_filled(row.translate(vec2(0.0, at - to)), radius, fill));
+    }
+}
+
+/// A row of a list painted by hand: its hover fill, fading in and out as the pointer comes and
+/// goes (none on the chosen row, whose fill is [`Chosen`]'s).
+fn row_hover(ui: &Ui, r: egui::Rect, resp: &egui::Response, chosen: bool, radius: f32, t: &Tokens) {
+    let over = crate::motion::hovered(ui, resp);
+    if !chosen && over > 0.0 {
+        ui.painter().rect_filled(r, radius, crate::motion::mix(egui::Color32::TRANSPARENT, t.hover, over));
+    }
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
@@ -2463,6 +2507,7 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 }
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
+    let shown = scrim_shown(ctx, app.dialog.is_some());
     let Some(mut dialog) = app.dialog.take() else { return };
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or
     // something of its own over it, which get them first (#406). A held key is one press (#393):
@@ -2472,11 +2517,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let escape = crate::keys::escape(ctx, layer);
     let enter = crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
-    // A scrim: what is behind the dialog is out of reach until it is answered.
+    // A scrim: what is behind the dialog is out of reach until it is answered, from the first
+    // frame; only its shade comes in ([`scrim_shown`], in place of the area's own fade).
     let screen = ctx.content_rect();
-    egui::Area::new(scrim_layer().id).order(scrim_layer().order).fixed_pos(screen.min).show(ctx, |ui| {
+    egui::Area::new(scrim_layer().id).order(scrim_layer().order).fixed_pos(screen.min).fade_in(false).show(ctx, |ui| {
         let resp = ui.allocate_response(screen.size(), egui::Sense::click());
-        ui.painter().rect_filled(screen, 0.0, t.scrim);
+        ui.painter().rect_filled(screen, 0.0, crate::motion::mix(egui::Color32::TRANSPARENT, t.scrim, shown));
         resp
     });
     let mut close = escape;
@@ -2508,16 +2554,16 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 let mut run: Option<String> = None;
                 egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+                    let mut chosen = Chosen::begin(ui);
                     for (i, (_, (id, label, location, shortcut, enabled))) in hits.iter().enumerate() {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
                         if i == *selected {
-                            ui.painter().rect_filled(r, 4.0, t.selection);
+                            chosen.row = Some(r);
                             if ui.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp)) {
                                 ui.scroll_to_rect(r, None);
                             }
-                        } else if resp.hovered() {
-                            ui.painter().rect_filled(r, 4.0, t.hover);
                         }
+                        row_hover(ui, r, &resp, i == *selected, 4.0, &t);
                         let ink = if *enabled { t.text } else { t.text_disabled };
                         crate::theme::paint_clipped(
                             ui.painter(),
@@ -2540,6 +2586,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             run = Some(id.clone());
                         }
                     }
+                    chosen.end(ui, egui::Id::unique("command_search_results"), 4.0, t.selection);
                     if hits.is_empty() {
                         ui.label(egui::RichText::new(tl!("No command matches.")).color(t.text_dim));
                     }
@@ -2880,14 +2927,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 }
                 egui::Frame::NONE.stroke(egui::Stroke::new(1.0, t.border)).corner_radius(4.0).inner_margin(4.0).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+                    let mut chosen = Chosen::begin(ui);
                     for (i, (format, text)) in choices.iter().enumerate() {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
                         app.hit.add("dateTimeFormat", crate::ribbon::hit_id(format), r);
-                        if i == *selected {
-                            ui.painter().rect_filled(r, 3.0, t.selection);
-                        } else if resp.hovered() {
-                            ui.painter().rect_filled(r, 3.0, t.hover);
+                        if resp.clicked() {
+                            *selected = i;
                         }
+                        if i == *selected {
+                            chosen.row = Some(r);
+                        }
+                        row_hover(ui, r, &resp, i == *selected, 3.0, &t);
                         crate::theme::paint_clipped(
                             ui.painter(),
                             egui::pos2(r.min.x + 8.0, r.center().y),
@@ -2896,13 +2946,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             regular(13.0),
                             t.text,
                         );
-                        if resp.clicked() {
-                            *selected = i;
-                        }
                         if resp.double_clicked() {
                             submit = true;
                         }
                     }
+                    chosen.end(ui, egui::Id::unique("date_time_formats"), 3.0, t.selection);
                 });
                 let (ok, cancel) = buttons(ui, tl!("OK"), !choices.is_empty());
                 submit |= ok || (enter && !choices.is_empty());
@@ -3213,6 +3261,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     }
                 });
                 ui.separator();
+                // The tab picked comes in.
+                crate::motion::fade_in(ui, egui::Id::unique("about_tab"), *tab);
                 if *tab != AboutTab::About {
                     if *tab == AboutTab::Testers {
                         crate::credits::testers_ui(ui, &t);
@@ -3523,6 +3573,10 @@ pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::Hit
         None
     })
 }
+
+#[cfg(test)]
+#[path = "dialog_motion_tests.rs"]
+mod dialog_motion_tests;
 
 #[cfg(test)]
 mod tests {

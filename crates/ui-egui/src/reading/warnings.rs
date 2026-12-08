@@ -136,8 +136,10 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
 /// `true`. Named for a screen reader as `label`; `tip` says what it does.
 fn close_button(ui: &mut Ui, label: &str, tip: &str, t: &Tokens) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(r, 3.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    // (Its shade fades in under the pointer and darkens while pressed, #1183.)
+    let shade = crate::motion::fill(ui, &resp, egui::Color32::TRANSPARENT, t.hover, t.pressed);
+    if shade.a() > 0 {
+        ui.painter().rect_filled(r, 3.0, shade);
     }
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(12.0, 12.0)), "close", t.icon, t.accent);
     let label = label.to_string();

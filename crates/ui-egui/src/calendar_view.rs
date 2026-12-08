@@ -24,11 +24,14 @@ use mailcraft_model::{Event, Freq, Id, Importance, Occurrence, Recurrence, Respo
 use mailcraft_time::{Date, DateTime, Weekday};
 use serde_json::{Value, json};
 
+use crate::people_view::{arrived, glide_to};
 use crate::theme::{Tokens, c32, medium, paint_clipped, regular, semibold};
-use crate::{MailApp, icons};
+use crate::{MailApp, icons, motion};
 
 #[cfg(test)]
 mod event_color_tests;
+#[cfg(test)]
+mod motion_tests;
 
 /// Height of the strip with Today, Back and Forward and the days in view.
 const HEADER_H: f32 = 46.0;
@@ -102,6 +105,13 @@ const MIN_TAB_W: f32 = 30.0;
 /// Most groups of calendars whose folding is remembered, and the longest heading of one.
 const MAX_FOLDED: usize = 200;
 const MAX_HEADING: usize = 200;
+/// Where the grid, the title over it and the navigator's band keep what they came in with
+/// ([`arrived`]): another view, or other days, fade in.
+const GRID_FADE_ID: &str = "calendar_grid_fade";
+const TITLE_FADE_ID: &str = "calendar_title_fade";
+const BAND_FADE_ID: &str = "calendar_band_fade";
+/// Where the picked time's highlight keeps its glide ([`glide_to`]).
+const PICK_GLIDE_ID: &str = "calendar_pick_glide";
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -141,11 +151,20 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             panes = pane_views(app);
             items = gather(app, from, to, &t, &panes);
         }
-        if app.session.view.calendar == CalView::Month {
+        // Another view, or other days, come in: only their opacity, so everything is where it
+        // is and can be clicked from the first frame.
+        let view = app.session.view.calendar;
+        let shown = arrived(ui, egui::Id::unique(GRID_FADE_ID), (view, from, to));
+        let opacity = ui.opacity();
+        if shown < 1.0 {
+            ui.multiply_opacity(0.25 + 0.75 * shown);
+        }
+        if view == CalView::Month {
             month_grid(app, ui, &mut frame, from, to, &items, &panes);
         } else {
             time_grid(app, ui, &mut frame, from, to, &items, &panes);
         }
+        ui.set_opacity(opacity);
         // Last, when every part has said where it is: a drag may end in another part than it
         // began in.
         frame.finish(app, ui, &items);
@@ -1264,6 +1283,8 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
 
     let drag_id = egui::Id::unique(NAV_DRAG_ID);
     let mut drag: Option<NavDrag> = ui.ctx().data(|d| d.get_temp(drag_id));
+    // The band behind the days in view fades in on the days the calendar goes to.
+    let band_fill = motion::mix(Color32::TRANSPARENT, t.selection, arrived(ui, egui::Id::unique(BAND_FADE_ID), (range_from, range_to)));
     let (mut held, mut let_go) = (false, false);
     // Where each day was drawn, for the day under the pointer while days are dragged over.
     let mut cells: Vec<(Rect, Date)> = Vec::with_capacity(months * 42);
@@ -1278,9 +1299,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
                 let br = Rect::from_center_size(pos2(r.max.x - pad - 12.0 - i as f32 * 26.0, r.center().y), vec2(24.0, 24.0));
                 let resp = ui.interact(br, ui.scope_id().with(("mini_step", by)), Sense::click());
                 app.hit.add("miniStep", if by > 0 { 1 } else { 0 }, br);
-                if resp.hovered() {
-                    ui.painter().rect_filled(br, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-                }
+                ui.painter().rect_filled(br, 4.0, motion::fill(ui, &resp, Color32::TRANSPARENT, t.hover, t.pressed));
                 icons::paint(ui.painter(), Rect::from_center_size(br.center(), vec2(12.0, 12.0)), icon, t.icon, t.accent);
                 if resp.on_hover_text(tl!(tip)).clicked() {
                     step = by;
@@ -1318,7 +1337,7 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
             let in_view = |col: &i64| shown(day_of(*col)) && (range_from..=range_to).contains(&day_of(*col));
             if let (Some(lo), Some(hi)) = ((0..7).find(in_view), (0..7).rev().find(in_view)) {
                 let band = Rect::from_min_max(pos2(x0 + lo as f32 * cell_w, top + 1.0), pos2(x0 + (hi + 1) as f32 * cell_w, top + MINI_ROW_H - 1.0));
-                p.rect_filled(band.shrink2(vec2(1.0, 0.0)), 10.0, t.selection);
+                p.rect_filled(band.shrink2(vec2(1.0, 0.0)), 10.0, band_fill);
             }
             // Left of the week: a click shows that week; its number in the year, when wanted.
             let margin = Rect::from_min_max(pos2(x0 - MINI_MARGIN - 4.0, top), pos2(x0 - 2.0, top + MINI_ROW_H));
@@ -1334,8 +1353,9 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
             if let Ok(id) = u64::try_from(week_first.to_days()) {
                 app.hit.add("miniWeek", id, margin);
             }
-            if resp.hovered() {
-                p.rect_filled(margin.shrink2(vec2(2.0, 2.0)), 4.0, t.hover);
+            let hover = motion::hovered(ui, &resp);
+            if hover > 0.0 {
+                p.rect_filled(margin.shrink2(vec2(2.0, 2.0)), 4.0, motion::mix(Color32::TRANSPARENT, t.hover, hover));
             }
             if numbers {
                 let font = regular(9.5);
@@ -1359,10 +1379,11 @@ fn date_navigator(app: &mut MailApp, ui: &mut Ui, months: usize) {
                     app.hit.add("miniDay", id, cell);
                 }
                 let is_today = day == today;
+                let hover = motion::toward(ui, resp.id.with("hover"), resp.hovered() && drag.is_none() && !is_today, motion::HOVER);
                 if is_today {
                     p.circle_filled(center, (MINI_ROW_H / 2.0 - 1.0).min(cell_w / 2.0), t.accent);
-                } else if resp.hovered() && drag.is_none() {
-                    p.circle_filled(center, (MINI_ROW_H / 2.0 - 1.0).min(cell_w / 2.0), t.hover);
+                } else if hover > 0.0 {
+                    p.circle_filled(center, (MINI_ROW_H / 2.0 - 1.0).min(cell_w / 2.0), motion::mix(Color32::TRANSPARENT, t.hover, hover));
                 }
                 let outside = day.month != month.month || day.year != month.year;
                 let ink = if is_today {
@@ -1828,8 +1849,9 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, t: &Tokens, n: usize, group: &L
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with(("calendar_group", n)), Sense::click());
     app.hit.add("calendarGroup", n as u64, r);
-    if resp.hovered() {
-        ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, t.hover);
+    let hover = motion::hovered(ui, &resp);
+    if hover > 0.0 {
+        ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, motion::mix(Color32::TRANSPARENT, t.hover, hover));
     }
     let icon = if group.folded { "collapsed" } else { "expanded" };
     icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(12.0, 12.0)), icon, t.icon, t.accent);
@@ -1968,10 +1990,12 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
         let named = ui.interact(label, ui.scope_id().with(("calendar_name", id)), Sense::click());
         app.hit.add("calendar", id, check);
         app.hit.add("calendarName", id, label);
-        if current {
-            ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, t.selection);
-        } else if resp.hovered() || named.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, t.hover);
+        // The calendar picked here fades in as the one before fades out; the pointer's fades too.
+        let picked = motion::toward(ui, named.id.with("current"), current, motion::GLIDE);
+        let hover = motion::toward(ui, named.id.with("hover"), (resp.hovered() || named.hovered()) && !current, motion::HOVER);
+        let fill = motion::mix(motion::mix(Color32::TRANSPARENT, t.hover, hover), t.selection, picked);
+        if fill.a() > 0 {
+            ui.painter().rect_filled(r.shrink2(vec2(4.0, 1.0)), 4.0, fill);
         }
         let p = ui.painter();
         let b = Rect::from_center_size(pos2(r.min.x + 24.0, r.center().y), vec2(15.0, 15.0));
@@ -2066,13 +2090,7 @@ fn connect_notice(app: &mut MailApp, ui: &mut Ui) {
     let wide = text_w(ui, action, medium(12.0)) + 26.0;
     let button = Rect::from_min_size(pos2(r.max.x - 12.0 - wide, r.center().y - 11.0), vec2(wide, 22.0));
     let resp = ui.interact(button, ui.scope_id().with("calendar_connect"), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.surface
-    };
+    let fill = motion::fill(ui, &resp, t.surface, t.hover, t.pressed);
     p.rect(button, 4.0, fill, Stroke::new(1.0, t.border_strong), StrokeKind::Inside);
     p.text(button.center(), Align2::CENTER_CENTER, action, medium(12.0), t.text);
     let text = tl!(
@@ -2123,13 +2141,7 @@ fn local_notice(app: &mut MailApp, ui: &mut Ui) {
     let wide = text_w(ui, action, medium(12.0)) + 26.0;
     let button = Rect::from_min_size(pos2(r.max.x - 12.0 - wide, r.center().y - 11.0), vec2(wide, 22.0));
     let resp = ui.interact(button, ui.scope_id().with("calendar_local_only"), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.surface
-    };
+    let fill = motion::fill(ui, &resp, t.surface, t.hover, t.pressed);
     p.rect(button, 4.0, fill, Stroke::new(1.0, t.border_strong), StrokeKind::Inside);
     p.text(button.center(), Align2::CENTER_CENTER, action, medium(12.0), t.text);
     let text = tln!(
@@ -2156,13 +2168,7 @@ fn header(app: &mut MailApp, ui: &mut Ui) {
     let label = tl!("Today");
     let tr = Rect::from_min_size(pos2(r.min.x + 12.0, top), vec2(text_w(ui, label, medium(12.0)) + 26.0, height));
     let resp = ui.interact(tr, ui.scope_id().with("calendar_today"), Sense::click());
-    let fill = if resp.is_pointer_button_down_on() {
-        t.pressed
-    } else if resp.hovered() {
-        t.hover
-    } else {
-        t.surface
-    };
+    let fill = motion::fill(ui, &resp, t.surface, t.hover, t.pressed);
     p.rect(tr, 4.0, fill, Stroke::new(1.0, t.border_strong), StrokeKind::Inside);
     p.text(tr.center(), Align2::CENTER_CENTER, label, medium(12.0), t.text);
     if resp.on_hover_text(crate::dates::long(app.session.today())).clicked() {
@@ -2173,9 +2179,7 @@ fn header(app: &mut MailApp, ui: &mut Ui) {
     for (icon, tip, command) in [("previous", "Back", "view.previous"), ("next", "Forward", "view.next")] {
         let br = Rect::from_min_size(pos2(x, top), vec2(28.0, height));
         let resp = ui.interact(br, ui.scope_id().with(command), Sense::click());
-        if resp.hovered() {
-            p.rect_filled(br, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-        }
+        p.rect_filled(br, 4.0, motion::fill(ui, &resp, Color32::TRANSPARENT, t.hover, t.pressed));
         icons::paint(&p, Rect::from_center_size(br.center(), vec2(16.0, 16.0)), icon, t.icon, t.accent);
         if resp.on_hover_text(tl!(tip)).clicked() {
             let _ = app.run(command, json!({}));
@@ -2190,7 +2194,10 @@ fn header(app: &mut MailApp, ui: &mut Ui) {
     let view = &app.session.view;
     let month = (view.calendar == CalView::Month && view.selected_weeks().is_none()).then_some(view.date);
     let title = range_title(month, from, to);
-    paint_clipped(&p, pos2(x, r.center().y), (r.max.x - x - 16.0).max(0.0), &title, semibold(17.0), t.text);
+    // Another view, or other days: the title comes in with the grid, from a little below.
+    let shown = arrived(ui, egui::Id::unique(TITLE_FADE_ID), (view.calendar, from, to));
+    let ink = motion::mix(Color32::TRANSPARENT, t.text, 0.25 + 0.75 * shown);
+    paint_clipped(&p, pos2(x, r.center().y + motion::rise(shown)), (r.max.x - x - 16.0).max(0.0), &title, semibold(17.0), ink);
     p.hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
 }
 
@@ -2219,9 +2226,11 @@ struct Look {
 /// stronger edge down its left in its calendar's colour, which also says how the time shows:
 /// busy is solid, tentative hatched, working elsewhere dotted, free hollow and outlined.
 /// Free events without a category use a faint calendar tint. Out of office is purple. Cancelled
-/// events fade; so, when `dim`, do those of a calendar that lies under another.
-fn look(ev: &Event, base: Color32, calendar: Color32, t: &Tokens, hovered: bool, dim: bool) -> Look {
-    let soft = t.data_soft(hovered);
+/// events fade; so, when `dim`, do those of a calendar that lies under another. Under the
+/// pointer (`hover` 0 → 1, as it comes) the tint is a little stronger.
+fn look(ev: &Event, base: Color32, calendar: Color32, t: &Tokens, hover: f32, dim: bool) -> Look {
+    let hover = if hover.is_finite() { hover.clamp(0.0, 1.0) } else { 0.0 };
+    let soft = t.data_soft(false) + (t.data_soft(true) - t.data_soft(false)) * hover;
     let purple = mix(t.blue, t.red, 0.5);
     let (edge, strength, kind, outline) = match ev.show_as {
         ShowAs::Busy => (calendar, 1.0, Edge::Solid, false),
@@ -2252,6 +2261,33 @@ fn look(ev: &Event, base: Color32, calendar: Color32, t: &Tokens, hovered: bool,
         };
     }
     Look { fill: mix(t.surface, base, soft * strength), edge, kind, outline, ink: t.text, dim: t.text_dim }
+}
+
+/// How far an event is under the pointer and how far it is selected (each 0 → 1), easing in and
+/// out as that changes: its tint and its outline follow.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Lit {
+    hover: f32,
+    selected: f32,
+}
+
+impl Lit {
+    /// For the piece of an event that `resp` is, at its place in the grid. (Kept only while it is
+    /// drawn: a calendar paging through a series meets new pieces at every step.)
+    fn of(ui: &Ui, resp: &Response, hovered: bool, selected: bool) -> Lit {
+        let pieces = egui::Id::unique("calendar_event_pieces");
+        Lit {
+            hover: motion::toward_drawn(ui, pieces, resp.id.with("hover"), hovered, motion::HOVER),
+            selected: motion::toward_drawn(ui, pieces, resp.id.with("selected"), selected, motion::GLIDE),
+        }
+    }
+}
+
+/// The selected event's outline, as strong as it is selected.
+fn paint_selected(p: &Painter, rect: Rect, radius: impl Into<CornerRadius>, lit: Lit, t: &Tokens) {
+    if lit.selected > 0.0 {
+        p.rect_stroke(rect, radius, Stroke::new(2.0, motion::mix(Color32::TRANSPARENT, t.accent, lit.selected)), StrokeKind::Inside);
+    }
 }
 
 /// The edge down the left of a block or bar; `rounded` is the radius of its outer corners.
@@ -2349,16 +2385,14 @@ fn paint_marks(p: &Painter, item: &Item, look: &Look, right: f32, text_end: f32,
 }
 
 /// An event block in the time grid: title, then the time and the place when there is room.
-fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, selected: bool, hovered: bool) {
-    let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
+fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, lit: Lit) {
+    let look = look(&item.ev, item.color, item.edge, t, lit.hover, item.dim);
     p.rect_filled(rect, 3.0, look.fill);
     if look.outline {
         p.rect_stroke(rect, 3.0, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
     }
     paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
-    if selected {
-        p.rect_stroke(rect, 3.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
+    paint_selected(p, rect, 3.0, lit, t);
     if rect.width() < 22.0 {
         return;
     }
@@ -2387,8 +2421,8 @@ fn paint_block(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, s
 
 /// A bar for a whole-day or multi-day event. `starts` and `ends` say whether this piece is where
 /// the event begins and finishes: a piece cut by the edge of the view is flat on that side.
-fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, starts: bool, ends: bool, selected: bool, hovered: bool) {
-    let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
+fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, starts: bool, ends: bool, lit: Lit) {
+    let look = look(&item.ev, item.color, item.edge, t, lit.hover, item.dim);
     let (west, east) = (if starts { 3 } else { 0 }, if ends { 3 } else { 0 });
     let radius = CornerRadius { nw: west, sw: west, ne: east, se: east };
     p.rect_filled(rect, radius, look.fill);
@@ -2398,9 +2432,7 @@ fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, sta
     if starts {
         paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
     }
-    if selected {
-        p.rect_stroke(rect, radius, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
+    paint_selected(p, rect, radius, lit, t);
     if rect.width() < 22.0 {
         return;
     }
@@ -2421,16 +2453,14 @@ fn paint_bar(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, sta
 
 /// A timed event in a month cell. Its title stays visible in narrow columns; the time
 /// appears beside it when both can fit and stays available in the tooltip.
-fn paint_chip(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, selected: bool, hovered: bool) {
-    let look = look(&item.ev, item.color, item.edge, t, hovered, item.dim);
+fn paint_chip(p: &Painter, rect: Rect, item: &Item, t: &Tokens, twelve: bool, lit: Lit) {
+    let look = look(&item.ev, item.color, item.edge, t, lit.hover, item.dim);
     p.rect_filled(rect, 3.0, look.fill);
     if look.outline {
         p.rect_stroke(rect, 3.0, Stroke::new(1.0, mix(t.surface, look.edge, 0.7)), StrokeKind::Inside);
     }
     paint_edge(p, Rect::from_min_max(rect.min, pos2(rect.min.x + EDGE_W.min(rect.width()), rect.max.y)), &look, t, 3);
-    if selected {
-        p.rect_stroke(rect, 3.0, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-    }
+    paint_selected(p, rect, 3.0, lit, t);
     if rect.width() < 22.0 {
         return;
     }
@@ -2773,8 +2803,9 @@ fn more_link(app: &mut MailApp, ui: &Ui, rect: Rect, salt: (&str, usize), count:
     if let Ok(id) = u64::try_from(day.to_days()) {
         app.hit.add("more", id, rect);
     }
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 3.0, t.hover);
+    let hover = motion::hovered(ui, &resp);
+    if hover > 0.0 {
+        ui.painter().rect_filled(rect, 3.0, motion::mix(Color32::TRANSPARENT, t.hover, hover));
     }
     let text = crate::i18n::fmt(tl!("+{n} more"), &[("n", &count.to_string())]);
     paint_clipped(
@@ -2783,7 +2814,7 @@ fn more_link(app: &mut MailApp, ui: &Ui, rect: Rect, salt: (&str, usize), count:
         rect.width() - 8.0,
         &text,
         regular(10.5),
-        if resp.hovered() { t.accent_text } else { t.text_dim },
+        motion::mix(t.text_dim, t.accent_text, hover),
     );
     if resp.clicked() {
         open_day(app, day);
@@ -4309,12 +4340,12 @@ fn tab_strip(app: &mut MailApp, ui: &mut Ui, blocks: &Blocks, panes: &[PaneView]
             let is_front = tab.id == front.id;
             let resp = ui.interact(rect, ui.scope_id().with(("pane_tab", tab.id)), Sense::click());
             app.hit.add("paneTab", tab.id, rect);
-            let strength = match (is_front, resp.hovered()) {
-                (true, _) => 0.62,
-                (false, true) => 0.36,
-                (false, false) => 0.2,
-            };
-            let fill = mix(t.surface, tab.color, strength);
+            // The tab that comes to the front fills in as the one before lets go; the pointer's
+            // tab fills a little.
+            let front_k = motion::toward(ui, resp.id.with("front"), is_front, motion::GLIDE);
+            let hover = motion::toward(ui, resp.id.with("hover"), resp.hovered() && !is_front, motion::HOVER);
+            let strength = 0.2 + (0.36 - 0.2) * hover;
+            let fill = mix(t.surface, tab.color, strength + (0.62 - strength) * front_k);
             p.rect_filled(rect, CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, fill);
             let ink = if is_front { ink_on(fill, &t) } else { t.text_dim };
             let (mut text_left, mut text_right) = (rect.min.x + 8.0, rect.max.x - 6.0);
@@ -4323,8 +4354,9 @@ fn tab_strip(app: &mut MailApp, ui: &mut Ui, blocks: &Blocks, panes: &[PaneView]
                 let at = Rect::from_center_size(pos2(rect.min.x + 12.0, rect.center().y), vec2(16.0, 16.0));
                 let arrow = ui.interact(at, ui.scope_id().with(("pane_arrow", tab.id)), Sense::click());
                 app.hit.add("paneArrow", tab.id, at);
-                if arrow.hovered() {
-                    p.rect_filled(at, 3.0, mix(fill, ink, 0.2));
+                let hover = motion::hovered(ui, &arrow);
+                if hover > 0.0 {
+                    p.rect_filled(at, 3.0, mix(fill, ink, 0.2 * hover));
                 }
                 icons::paint(&p, at.shrink(3.0), if over { "previous" } else { "next" }, ink, ink);
                 let tip = if over { tl!("Lay this calendar over the others") } else { tl!("Stand this calendar beside the others") };
@@ -4337,8 +4369,9 @@ fn tab_strip(app: &mut MailApp, ui: &mut Ui, blocks: &Blocks, panes: &[PaneView]
                 let at = Rect::from_center_size(pos2(rect.max.x - 11.0, rect.center().y), vec2(16.0, 16.0));
                 let close = ui.interact(at, ui.scope_id().with(("pane_close", tab.id)), Sense::click());
                 app.hit.add("paneClose", tab.id, at);
-                if close.hovered() {
-                    p.rect_filled(at, 3.0, mix(fill, ink, 0.2));
+                let hover = motion::hovered(ui, &close);
+                if hover > 0.0 {
+                    p.rect_filled(at, 3.0, mix(fill, ink, 0.2 * hover));
                 }
                 let (c, d) = (at.center(), 3.5);
                 p.line_segment([pos2(c.x - d, c.y - d), pos2(c.x + d, c.y + d)], Stroke::new(1.4, ink));
@@ -4439,17 +4472,22 @@ fn all_day_row(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, bars
                 p.rect_filled(cell, 0.0, t.today);
             }
             let here = |s: &&Slot| pane_of(g.panes, s.calendar) == k && (s.start.date..=s.last()).contains(day);
-            if let Some(picked) = slot.as_ref().filter(here) {
-                p.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, t.selection);
-                if entry_at.is_none() {
-                    entry_at = Some(Rect::from_min_max(pos2(cell.min.x + 3.0, r.min.y + 3.0), pos2(cell.max.x - 3.0, r.min.y + 3.0 + BAR_H)));
-                    if let Ok(id) = u64::try_from(picked.start.date.to_days()) {
-                        app.hit.add("slot", id, cell);
-                    }
+            let cell_id = ui.scope_id().with(("all_day", k, i));
+            // A day picked fades in, and one let go of fades out.
+            let marked = motion::toward(ui, cell_id.with("picked"), slot.as_ref().filter(here).is_some(), motion::HOVER);
+            if marked > 0.0 {
+                p.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, motion::mix(Color32::TRANSPARENT, t.selection, marked));
+            }
+            if let Some(picked) = slot.as_ref().filter(here)
+                && entry_at.is_none()
+            {
+                entry_at = Some(Rect::from_min_max(pos2(cell.min.x + 3.0, r.min.y + 3.0), pos2(cell.max.x - 3.0, r.min.y + 3.0 + BAR_H)));
+                if let Ok(id) = u64::try_from(picked.start.date.to_days()) {
+                    app.hit.add("slot", id, cell);
                 }
             }
             p.vline(cell.min.x, r.y_range(), Stroke::new(1.0, t.border));
-            let resp = ui.interact(cell, ui.scope_id().with(("all_day", k, i)), Sense::click_and_drag());
+            let resp = ui.interact(cell, cell_id, Sense::click_and_drag());
             if let Ok(id) = u64::try_from(day.to_days()) {
                 app.hit.add("allDay", id, cell);
             }
@@ -4487,7 +4525,8 @@ fn all_day_row(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, bars
             // the hours it becomes an appointment there.
             frame.track(ui, &resp, item, rect, Piece { bar: true, starts: bar.starts, ends: bar.ends }, &under);
             let dragging = frame.drag.is_some();
-            paint_bar(&p, rect, item, &t, g.twelve, bar.starts, bar.ends, is_selected(app, item), resp.hovered() && !dragging);
+            let lit = Lit::of(ui, &resp, resp.hovered() && !dragging, is_selected(app, item));
+            paint_bar(&p, rect, item, &t, g.twelve, bar.starts, bar.ends, lit);
             if frame.fades(item) {
                 p.rect_filled(rect, 3.0, t.surface_sunken);
             }
@@ -4650,8 +4689,14 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
             Some(Rect::from_min_max(pos2(cols.x(d) + 1.0, top + scale.y(from) + 1.0), pos2(cols.x(d + 1) - 2.0, top + scale.y(to) - 1.0)))
         });
         if let (Some(at), Some(picked)) = (picked_at, slot.as_ref()) {
-            p.rect_filled(at, 2.0, t.selection);
-            p.rect_stroke(at, 2.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
+            // Moved by the keys, within what is in view, its mark glides there (where it is in
+            // the hours, so a scroll never leaves it behind); picked with the pointer it is
+            // there at once.
+            let origin = rect.min.to_vec2();
+            let within = reveal.is_some().then_some(seen.translate(-origin));
+            let mark = glide_to(ui, egui::Id::unique(PICK_GLIDE_ID), at.translate(-origin), within).translate(origin);
+            p.rect_filled(mark, 2.0, t.selection);
+            p.rect_stroke(mark, 2.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
             if let Ok(id) = u64::try_from(picked.start.date.to_days()) {
                 app.hit.add("slot", id, at);
             }
@@ -4685,7 +4730,8 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
                     if block.intersects(seen) {
                         app.hit.add("event", item.ev.id, block.intersect(seen));
                         occurrence_hit(&mut app.hit, item, block.intersect(seen));
-                        paint_block(&p, block, item, &t, g.twelve, is_selected(app, item), resp.hovered() && !dragging);
+                        let lit = Lit::of(ui, &resp, resp.hovered() && !dragging, is_selected(app, item));
+                        paint_block(&p, block, item, &t, g.twelve, lit);
                         if frame.fades(item) {
                             // The block fades where it was while its ghost shows where it is going.
                             p.rect_filled(block, 3.0, t.surface_sunken);
@@ -5003,8 +5049,10 @@ fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
             let (r, resp) = ui.allocate_exact_size(vec2(150.0, 26.0), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, tl!(label)));
             app.hit.add("dropMenu", n as u64, r);
-            if resp.hovered() || resp.has_focus() {
-                ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+            let lit = motion::toward(ui, resp.id.with("hover"), resp.hovered() || resp.has_focus(), motion::HOVER);
+            let fill = motion::mix(motion::mix(Color32::TRANSPARENT, t.hover, lit), t.pressed, motion::pressed(ui, &resp));
+            if fill.a() > 0 {
+                ui.painter().rect_filled(r, 4.0, fill);
             }
             ui.painter().text(pos2(r.min.x + 10.0, r.center().y), Align2::LEFT_CENTER, tl!(label), regular(12.5), t.text);
             if resp.clicked() {
@@ -5126,8 +5174,9 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
             if let Ok(id) = u64::try_from(first.to_days()) {
                 app.hit.add("weekNumber", id, cell);
             }
-            if resp.hovered() {
-                p.rect_filled(cell, 0.0, t.hover);
+            let hover = motion::hovered(ui, &resp);
+            if hover > 0.0 {
+                p.rect_filled(cell, 0.0, motion::mix(Color32::TRANSPARENT, t.hover, hover));
             }
             // Two places in the middle of the column, so that a week below ten stands with the units.
             let font = regular(10.5);
@@ -5164,14 +5213,20 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                 } else if outside {
                     p.rect_filled(cell, 0.0, t.off_hours);
                 }
-                if let Some(picked) = picked.as_ref().filter(|s| picked_in == Some(k) && (s.start.date..=s.last()).contains(&day)) {
-                    p.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, t.selection);
-                    if entry_at.is_none() {
-                        entry_at =
-                            Some(Rect::from_min_max(pos2(cell.min.x + 3.0, cell.min.y + NUM_H), pos2(cell.max.x - 3.0, cell.min.y + NUM_H + BAR_H)));
-                        if let Ok(id) = u64::try_from(picked.start.date.to_days()) {
-                            app.hit.add("slot", id, cell);
-                        }
+                let cell_id = ui.scope_id().with(("month_cell", k, week, d));
+                let here = picked.as_ref().filter(|s| picked_in == Some(k) && (s.start.date..=s.last()).contains(&day));
+                // A day picked fades in, and one let go of fades out.
+                let marked = motion::toward(ui, cell_id.with("picked"), here.is_some(), motion::HOVER);
+                if marked > 0.0 {
+                    p.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, motion::mix(Color32::TRANSPARENT, t.selection, marked));
+                }
+                if let Some(picked) = here
+                    && entry_at.is_none()
+                {
+                    entry_at =
+                        Some(Rect::from_min_max(pos2(cell.min.x + 3.0, cell.min.y + NUM_H), pos2(cell.max.x - 3.0, cell.min.y + NUM_H + BAR_H)));
+                    if let Ok(id) = u64::try_from(picked.start.date.to_days()) {
+                        app.hit.add("slot", id, cell);
                     }
                 }
                 p.vline(cell.min.x, cell.y_range(), Stroke::new(1.0, t.border));
@@ -5194,7 +5249,7 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                     t.text
                 };
                 clipped.text(at, Align2::LEFT_CENTER, label, font, ink);
-                let resp = ui.interact(cell, ui.scope_id().with(("month_cell", k, week, d)), Sense::click_and_drag());
+                let resp = ui.interact(cell, cell_id, Sense::click_and_drag());
                 if let Ok(id) = u64::try_from(day.to_days()) {
                     app.hit.add("day", id, cell);
                 }
@@ -5256,7 +5311,8 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                     // Dragging moves it by days; its ends change its first and its last day.
                     frame.track(ui, &resp, item, rect, Piece { bar: true, starts, ends }, &under);
                     let dragging = frame.drag.is_some();
-                    paint_bar(&p, rect, item, &t, twelve, starts, ends, is_selected(app, item), resp.hovered() && !dragging);
+                    let lit = Lit::of(ui, &resp, resp.hovered() && !dragging, is_selected(app, item));
+                    paint_bar(&p, rect, item, &t, twelve, starts, ends, lit);
                     if frame.fades(item) {
                         p.rect_filled(rect, 3.0, t.surface_sunken);
                     }
@@ -5281,7 +5337,8 @@ fn month_grid(app: &mut MailApp, ui: &mut Ui, frame: &mut Frame, from: Date, to:
                 // Dragged to another day it keeps its time of day.
                 frame.track(ui, &resp, item, rect, Piece { bar: false, starts: false, ends: false }, &under);
                 let dragging = frame.drag.is_some();
-                paint_chip(&p, rect, item, &t, twelve, is_selected(app, item), resp.hovered() && !dragging);
+                let lit = Lit::of(ui, &resp, resp.hovered() && !dragging, is_selected(app, item));
+                paint_chip(&p, rect, item, &t, twelve, lit);
                 if frame.fades(item) {
                     p.rect_filled(rect, 3.0, t.surface_sunken);
                 }
@@ -7786,7 +7843,7 @@ mod tests {
         assert!(item("Q4 roadmap").tags.is_empty(), "the one category is the colour, not also a mark");
         // How the time shows is the edge: out of office is purple whatever the event's colour,
         // tentative hatched, free hollow and outlined, busy solid.
-        let of = |show_as: ShowAs| look(&Event { show_as, ..Default::default() }, t.blue, t.blue, &t, false, false);
+        let of = |show_as: ShowAs| look(&Event { show_as, ..Default::default() }, t.blue, t.blue, &t, 0.0, false);
         let (busy, away) = (of(ShowAs::Busy), of(ShowAs::OutOfOffice));
         assert!(busy.kind == Edge::Solid && busy.edge == t.blue && away.kind == Edge::Solid && away.edge != t.blue && away.fill == busy.fill);
         assert!(away.edge.r() > away.edge.g() && away.edge.b() > away.edge.g(), "purple: {:?}", away.edge);
@@ -8058,17 +8115,17 @@ mod tests {
         let ev = Event::default();
         let (red, green) = (t.red, t.green);
         // The tint is the item's own colour (its category's), the edge its calendar's.
-        let front = look(&ev, red, green, &t, false, false);
+        let front = look(&ev, red, green, &t, 0.0, false);
         assert_eq!(front.edge, green);
-        assert_eq!(front.fill, look(&ev, red, red, &t, false, false).fill);
-        assert_ne!(front.fill, look(&ev, green, green, &t, false, false).fill);
+        assert_eq!(front.fill, look(&ev, red, red, &t, 0.0, false).fill);
+        assert_ne!(front.fill, look(&ev, green, green, &t, 0.0, false).fill);
         // Under another calendar: fainter, its text dimmer, still told by the colour of its edge.
-        let under = look(&ev, red, green, &t, false, true);
+        let under = look(&ev, red, green, &t, 0.0, true);
         assert!(under.fill != front.fill && under.ink == t.text_dim && under.edge != front.edge && under.kind == front.kind);
         let nearer = |a: Color32, b: Color32| (0..3).map(|i| (i32::from(a.to_array()[i]) - i32::from(b.to_array()[i])).abs()).sum::<i32>();
         assert!(nearer(under.fill, t.surface) < nearer(front.fill, t.surface), "{:?} {:?}", under.fill, front.fill);
         // Out of office stays purple whatever the calendar.
-        let away = look(&Event { show_as: ShowAs::OutOfOffice, ..Default::default() }, red, green, &t, false, false);
+        let away = look(&Event { show_as: ShowAs::OutOfOffice, ..Default::default() }, red, green, &t, 0.0, false);
         assert!(away.edge != green && away.edge.b() > away.edge.g());
     }
 

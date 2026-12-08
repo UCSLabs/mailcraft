@@ -15,10 +15,11 @@ use mailcraft_time::{Date, Weekday};
 use serde_json::json;
 
 use crate::people_view::{
-    Layout, by_category, chips, choose_copy, chosen_row, clip_chars, listed, one_line, row_selected, section, selection_changed, show_rows,
+    Layout, by_category, chips, choose_copy, chosen_row, clip_chars, fade_in, glide_to, listed, one_line, row_selected, section, selection_changed,
+    show_rows,
 };
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
-use crate::{MailApp, icons, widgets};
+use crate::{MailApp, icons, motion, widgets};
 
 /// Where the task list keeps which row of the selected task has the selection.
 const TASK_ROW: &str = "task_list_row";
@@ -297,14 +298,28 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
             }
             ui.add_space(6.0);
         }
+        // The chosen filter's highlight goes under the rows, and glides from the one chosen before;
+        // where it goes is known once its row is laid out.
+        let highlight = ui.painter().add(Shape::Noop);
+        let first = ui.cursor().min.y;
         for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
             let current = app.session.view.task_filter == filter;
             let row = r.shrink2(vec2(4.0, 1.0));
             if current {
-                ui.painter().rect_filled(row, 4.0, t.selection);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(row, 4.0, t.hover);
+                // From the top of the filters, so the pane's width and place never leave it behind.
+                let at = glide_to(
+                    ui,
+                    ui.scope_id().with("tasks_view.filter"),
+                    row.translate(vec2(-row.min.x, -first)).with_max_x(1.0),
+                    Some(Rect::EVERYTHING),
+                );
+                let shown = Rect::from_min_size(pos2(row.min.x, first + at.min.y), row.size());
+                ui.painter().set(highlight, Shape::rect_filled(shown, 4.0, t.selection));
+            }
+            let hover = motion::toward(ui, resp.id.with("hover"), resp.hovered() && !current, motion::HOVER);
+            if hover > 0.0 {
+                ui.painter().rect_filled(row, 4.0, motion::mix(Color32::TRANSPARENT, t.hover, hover));
             }
             icons::paint(
                 ui.painter(),
@@ -370,7 +385,9 @@ fn list(app: &mut MailApp, ui: &mut Ui, lists: &Lists) {
         Heading::Category(i) => names.get(i as usize).map_or_else(String::new, |n| one_line(n, 200)),
         Heading::NoCategory => tl!("No category").to_string(),
     };
-    show_rows(ui, &lists.layout, reveal, app.overlay_scroll_bars, label, |ui, id, copy, rect| task_row(app, ui, id, copy, rect, today, labelled));
+    show_rows(ui, &lists.layout, (reveal, at), app.overlay_scroll_bars, label, |ui, id, copy, rect| {
+        task_row(app, ui, id, copy, rect, today, labelled)
+    });
 }
 
 /// The field above the list: type a title, press Enter, and the task exists.
@@ -465,40 +482,50 @@ fn add_hint(app: &MailApp, today: bool) -> String {
     }
 }
 
-/// One line of text cut to `width` with an ellipsis, struck through when `strike`.
-fn paint_title(p: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, strike: bool) {
+/// One line of text cut to `width` with an ellipsis, struck through by `strike` (0 → 1: a line
+/// that runs from its start to its end as a task is ticked off, all of it once it is).
+fn paint_title(p: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, strike: f32) {
     if width <= 4.0 || text.is_empty() {
         return;
     }
+    let whole = strike >= 1.0;
     let format = egui::text::TextFormat {
         font_id: font,
         color,
-        strikethrough: if strike { Stroke::new(1.0, color) } else { Stroke::NONE },
+        strikethrough: if whole { Stroke::new(1.0, color) } else { Stroke::NONE },
         ..Default::default()
     };
     let mut job = egui::text::LayoutJob::single_section(text.to_string(), format);
     job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let galley = p.layout_job(job);
-    p.galley(pos2(pos.x, pos.y - galley.size().y / 2.0), galley, color);
+    let size = galley.size();
+    p.galley(pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    if !whole && strike > 0.0 {
+        p.hline(egui::Rangef::new(pos.x, pos.x + size.x * strike), pos.y, Stroke::new(1.0, color));
+    }
 }
 
-/// The round check box: filled with a tick when done, an outline (a faint tick under the pointer)
-/// when not.
-fn paint_check(p: &egui::Painter, center: egui::Pos2, done: bool, hot: bool, t: &Tokens) {
+/// The round check box, `done` (0 → 1) as it is ticked off: filled with a tick when done, an
+/// outline (a faint tick under the pointer, `hot` 0 → 1) when not. In between, the fill grows
+/// from the middle as the outline goes.
+fn paint_check(p: &egui::Painter, center: egui::Pos2, done: f32, hot: f32, t: &Tokens) {
     let tick = |color: Color32, width: f32| {
         p.add(Shape::line(
             vec![pos2(center.x - 3.8, center.y + 0.3), pos2(center.x - 1.2, center.y + 2.9), pos2(center.x + 4.0, center.y - 2.9)],
             Stroke::new(width, color),
         ));
     };
-    if done {
-        p.circle_filled(center, 8.5, if hot { t.accent_text } else { t.accent });
-        tick(t.on_accent, 1.6);
-    } else {
-        p.circle_stroke(center, 8.0, Stroke::new(1.4, if hot { t.accent } else { t.text_disabled }));
-        if hot {
-            tick(t.accent, 1.4);
+    let faint = |color: Color32, k: f32| motion::mix(Color32::TRANSPARENT, color, k);
+    if done < 1.0 {
+        let open = 1.0 - done;
+        p.circle_stroke(center, 8.0, Stroke::new(1.4, faint(motion::mix(t.text_disabled, t.accent, hot), open)));
+        if hot > 0.0 {
+            tick(faint(t.accent, hot * open), 1.4);
         }
+    }
+    if done > 0.0 {
+        p.circle_filled(center, 4.0 + 4.5 * done, faint(motion::mix(t.accent, t.accent_text, hot), done));
+        tick(faint(t.on_accent, done), 1.6);
     }
 }
 
@@ -518,14 +545,17 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
         choose_copy(ui.ctx(), TASK_ROW, id, copy);
     }
     let done = task.is_complete();
+    // The selection's highlight is the list's, gliding from row to row ([`show_rows`]); the
+    // pointer's fades in and out, and a task ticked off (or on again) eases into its look.
+    let hover = motion::toward(ui, resp.id.with("hover"), (resp.hovered() || check_resp.hovered()) && !selected, motion::HOVER);
+    let hot = motion::hovered(ui, &check_resp);
+    let ticked = motion::toward(ui, resp.id.with("done"), done, motion::GLIDE);
     let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, 0.0, t.selection);
-    } else if resp.hovered() || check_resp.hovered() {
-        p.rect_filled(rect, 0.0, t.hover_subtle);
+    if hover > 0.0 {
+        p.rect_filled(rect, 0.0, motion::mix(Color32::TRANSPARENT, t.hover_subtle, hover));
     }
     p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
-    paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    paint_check(p, check.center(), ticked, hot, &t);
 
     // From the right: when it is due, then the markers, then where it is.
     let y = rect.center().y;
@@ -561,14 +591,9 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
         let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
         x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
     }
-    let (font, color) = if done {
-        (regular(13.0), t.text_dim)
-    } else if selected {
-        (semibold(13.0), t.text)
-    } else {
-        (regular(13.0), t.text)
-    };
-    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(&task), font, color, done);
+    let font = if selected && !done { semibold(13.0) } else { regular(13.0) };
+    let color = motion::mix(t.text, t.text_dim, ticked);
+    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(&task), font, color, ticked);
 
     if check_resp.clicked() {
         let _ = app.run("tasks.complete", json!({"id": id}));
@@ -631,6 +656,8 @@ fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
     let id = task.id;
     let today = app.session.today();
     let done = task.is_complete();
+    // Another task's details come in.
+    fade_in(ui, egui::Id::unique("tasks_view.details"), id);
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("task_details", id)).show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 18, right: 14, top: 12, bottom: 20 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
@@ -768,6 +795,8 @@ fn detail(ui: &mut Ui, label_w: f32, icon: &str, label: &str, value: &str, color
 mod account_tests;
 #[cfg(test)]
 mod arrange_tests;
+#[cfg(test)]
+mod motion_tests;
 
 #[cfg(test)]
 mod tests {

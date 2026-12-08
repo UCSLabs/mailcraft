@@ -178,16 +178,31 @@ pub fn show(ctx: &egui::Context, d: &mut Ask, app: &mut MailApp, t: &Tokens, ent
     if open { outcome } else { Outcome::Close }
 }
 
-/// The line across the window while Undo Send's wait runs: "Sending in 5 s", and Undo.
+/// The line across the window while Undo Send's wait runs: "Sending in 5 s", and Undo. It fades
+/// in when the wait starts, and a thin bar along its top says how much of the wait is left,
+/// gliding shorter as each second goes.
 pub(crate) fn undo_bar(app: &mut MailApp, ui: &mut Ui) {
-    let Some((_, at)) = app.session.undo_send_wait() else { return };
+    let Some((_, at)) = app.session.undo_send_wait() else {
+        // (Followed while it is away too, so that it fades in when a wait starts.)
+        crate::updates::bar_shown(ui, "undo_send", false);
+        return;
+    };
     let left = at.saturating_sub(app.session.now()).max(0);
     // (The count goes down a second at a time.)
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
     let said = crate::i18n::fmt(tl!("Sending in {n} s"), &[("n", &left.to_string())]);
-    crate::updates::bar(app, ui, "undo_send", &said, &[("undoSend", tl!("Undo"), true)], |app, _| {
+    let drawn = crate::updates::bar(app, ui, "undo_send", &said, &[("undoSend", tl!("Undo"), true)], |app, _| {
         let _ = app.run("compose.undoSend", json!({}));
     });
+    // How much of the wait is left (of the wait chosen, or of a longer one chosen before).
+    let wait = i64::from(app.session.prefs.undo_send()).max(left).max(1);
+    let part = (left as f32 / wait as f32).clamp(0.0, 1.0);
+    // It glides shorter; a new wait is full at once (it doesn't grow back from the last one's end).
+    let glided = crate::motion::glide(ui, egui::Id::unique("undo_send_left"), part, crate::motion::GLIDE).max(part);
+    let t = Tokens::get(ui.ctx());
+    let shown = crate::updates::bar_shown(ui, "undo_send", true);
+    let line = egui::Rect::from_min_size(drawn.min, egui::vec2(drawn.width() * glided, 2.0));
+    ui.painter().rect_filled(line, 0.0, crate::motion::mix(egui::Color32::TRANSPARENT, t.accent, shown));
 }
 
 /// What the status bar says of delayed mail: the next time, or that some went late.

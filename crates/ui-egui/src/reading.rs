@@ -166,6 +166,8 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // nothing, and the pane asks for an item to read, as it does with nothing selected at all.)
     let showing = app.session.reading();
     let picked = app.session.sel.messages.len();
+    // What the pane shows comes in when that changes: another message, several, or none.
+    come_in(ui, Place::Pane, if picked > 1 { None } else { Some(app.session.sel.focus()) });
     // What showing it needs (its body, the pictures in it, a calendar part) is brought into
     // memory first, when the mailbox keeps it on disk; the message then shows whole in this
     // very frame. (One that can't be read says so in its text, once.)
@@ -201,6 +203,14 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     show_message(app, ui, &m, Place::Pane);
 }
 
+/// What `place` shows (`shown`: the message, or what stands for none) fades in when it changes
+/// (#1183): only its opacity, so that everything in it is where it is, and can be clicked there,
+/// from the first frame. The reading pane and each window keep their own; the first time one is
+/// seen it shows what it shows at once.
+fn come_in(ui: &mut Ui, place: Place, shown: impl std::hash::Hash + std::fmt::Debug) {
+    crate::motion::fade_in(ui, egui::Id::unique("reading_comes_in").with(place), shown);
+}
+
 /// The bar over a draft in the reading pane: it hasn't been sent, and the way to open it in the
 /// composer (the command `mail.editDraft`, as a double click runs it).
 fn draft_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
@@ -224,6 +234,10 @@ fn draft_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
 pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
     let ctx = ui.ctx().clone();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    // A window that goes on to another message shows it coming in (the pane does in `show`).
+    if let Place::Window(_) = place {
+        come_in(ui, place, m.id);
+    }
     if crate::attachment_preview::showing(app, m.id) {
         select::begin(app, ui, m, place, false);
         header(app, ui, m, place, |_, _, _| {});
@@ -884,15 +898,23 @@ fn file_item(
     app.hit.add("attachment", attachment_key(m.id, index), main_rect);
     app.hit.add("attachmentMenu", attachment_key(m.id, index), drop_rect);
     let selected = crate::attachment_preview::target(app, app.hit.window(), m.id) == Some(index);
-    let (fill, border) = if selected { (t.selection_pill, t.selection_edge) } else { (t.panel, t.border) };
+    // Picked, the chip eases into the selection's colours; under the pointer a shade fades in and
+    // out, and the `▾` darkens while pressed (#1183).
+    let picked = crate::motion::toward(ui, resp.id.with("picked"), selected, crate::motion::HOVER);
+    let fill = crate::motion::mix(t.panel, t.selection_pill, picked);
+    let border = crate::motion::mix(t.border, t.selection_edge, picked);
     ui.painter().rect(r, 5.0, fill, Stroke::new(1.0, border), egui::StrokeKind::Inside);
     let left = egui::CornerRadius { nw: 5, sw: 5, ne: 0, se: 0 };
     let right = egui::CornerRadius { nw: 0, sw: 0, ne: 5, se: 5 };
-    if !selected && resp.hovered() {
-        ui.painter().rect_filled(main_rect.shrink(1.0), left, t.hover);
+    let lit = crate::motion::hovered(ui, &resp);
+    if !selected && lit > 0.0 {
+        ui.painter().rect_filled(main_rect.shrink(1.0), left, crate::motion::mix(egui::Color32::TRANSPARENT, t.hover, lit));
     }
-    if filed && (drop.hovered() || drop.is_pointer_button_down_on()) {
-        ui.painter().rect_filled(drop_rect.shrink(1.0), right, if drop.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    if filed {
+        let shade = crate::motion::fill(ui, &drop, egui::Color32::TRANSPARENT, t.hover, t.pressed);
+        if shade.a() > 0 {
+            ui.painter().rect_filled(drop_rect.shrink(1.0), right, shade);
+        }
     }
     let divider = ui.painter().round_to_pixel_center(drop_rect.min.x);
     ui.painter().line_segment([pos2(divider, r.min.y + 7.0), pos2(divider, r.max.y - 7.0)], Stroke::new(1.0, t.border));

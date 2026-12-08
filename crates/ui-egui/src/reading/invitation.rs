@@ -540,15 +540,8 @@ fn button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, checked: bool, menu:
     let p = ui.painter();
     let (fill, line) = if checked { (t.checked, t.accent) } else { (t.surface, t.border_strong) };
     p.rect(rect, 4.0, fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
-    let lit = |resp: &Response| {
-        if resp.is_pointer_button_down_on() {
-            Some(t.pressed)
-        } else if resp.hovered() {
-            Some(t.hover)
-        } else {
-            None
-        }
-    };
+    // Under the pointer a shade fades in, darker while pressed (#1183).
+    let lit = |resp: &Response| Some(crate::motion::fill(ui, resp, Color32::TRANSPARENT, t.hover, t.pressed)).filter(|c| c.a() > 0);
     if let Some(fill) = lit(&main) {
         p.rect_filled(main_rect.shrink(1.0), 3.0, fill);
     }
