@@ -298,6 +298,26 @@ msgid "+{n} more"
 msgstr "+{n} več"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} dodatni ključ"
+msgstr[1] "+{n} dodatna ključa"
+msgstr[2] "+{n} dodatni ključi"
+msgstr[3] "+{n} dodatnih ključev"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} dodatni prejemnik"
+msgstr[1] "+{n} dodatna prejemnika"
+msgstr[2] "+{n} dodatni prejemniki"
+msgstr[3] "+{n} dodatnih prejemnikov"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid ", stopped at a limit"
@@ -14812,16 +14832,6 @@ msgstr[2] "Tiskanje {n} strani na {printer}"
 msgstr[3] "Tiskanje {n} strani na {printer}"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Tiskanje {n} strani na {printer}. Natisne se samo prva stran: ostalo je izpuščeno"
-msgstr[1] "Tiskanje {n} strani na {printer}. Natisnjeni sta samo prvi {n} strani: ostalo je izpuščeno"
-msgstr[2] "Tiskanje {n} strani na {printer}. Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
-msgstr[3] "Tiskanje {n} strani na {printer}. Natisne se samo prvih {n} strani: ostalo je izpuščeno"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -16432,6 +16442,12 @@ msgstr "Shrani kot priljubljeno"
 #, fuzzy
 msgid "Save as iCalendar…"
 msgstr "Shrani kot iCalendar…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Shranjevanje ne obdrži tega, kar je bilo najdeno na {hosts}: MailCraft vas o tem ni vprašal. Če ga želite uporabiti, vnesite njegov naslov."
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -20338,6 +20354,12 @@ msgstr "Datoteka je večja, kot sme biti ključ OpenPGP."
 #. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Datoteke za tiskanje ni bilo mogoče zapisati."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
 msgid "The file to print couldn't be written: {error}"
 msgstr "Datoteke za tiskanje ni bilo mogoče zapisati: {error}"
 
@@ -21162,6 +21184,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Strežnik je odgovoril, vendar ne tako, kot odgovori strežnik Exchange. Preverite njegov naslov v nastavitvah strežnika."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Strežnik te spremembe ne more ohraniti: {why}. Počistite polje, da pravilo odstranite s strežnika in ga izvajate v tem računalniku, dokler je MailCraft odprt."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -21860,8 +21888,8 @@ msgstr "Ni česa nadomestiti: spremembe tega okna se sproti shranjujejo v tem br
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Bilo je tudi besedilo in datoteke, ki niso bile šifrirane in jih ni nihče podpisal. Besedilo tu ni prikazano; datoteke so navedene najprej, označene kot nešifrirane."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21872,12 +21900,12 @@ msgstr "Bilo je tudi besedilo, ki ni bilo šifrirano in ga ni nihče podpisal. T
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Tu ni prikazana."
-msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Tu nista prikazani."
-msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Tu niso prikazane."
-msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Tu niso prikazane."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Navedena je najprej, označena kot nešifrirana."
+msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Navedeni sta najprej, označeni kot nešifrirani."
+msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Navedene so najprej, označene kot nešifrirane."
+msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Navedene so najprej, označene kot nešifrirane."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -22136,6 +22164,12 @@ msgstr "Priljubljene tega računa prihajajo iz Outlooka in se spreminjajo tam (D
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Koledarja tega računa še ni mogoče vprašati: Pošlji/prejmi najprej prijavi račun."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Prijavni podatki tega računa nikoli ne gredo na te strežnike: potrebujejo lastno geslo."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -27671,7 +27705,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "šifrirana povezava se je na poti poškodovala (običajno je to protivirusna ali požarna programska oprema, ki pregleduje poštne povezave: za MailCraft izklopite njen pregled pošte ali SSL ali vprašajte ponudnika pošte)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "konec je pred začetkom"
@@ -28059,6 +28093,12 @@ msgstr "rezultat je za drug strežnik Zimbra"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "rezultat je za drug račun"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "rezultat ne navaja nobenega strežnika Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28879,6 +28919,12 @@ msgstr "ta prenos je bil za drug račun, ne za {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ta osnutek se hrani šifriran z vašim lastnim ključem, odpiranje šifriranega osnutka za urejanje pa v tej različici MailCrafta še ni mogoče: kar ste napisali, je tu varno, osnutek pa je še vedno mogoče izbrisati"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "ta osnutek še ni prenesen: odprite ga, ko ste povezani, in ga nato uredite"
 
@@ -29001,6 +29047,12 @@ msgstr "ta serija ima preveč preklicanih dni"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ta serija ima preveč spremenjenih dni"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "temu podpisu ni mogoče dodati nove slike: če želite dodati sliko, ga ustvarite znova"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31679,6 +31731,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "Sporočilo »{subject}« je prispelo s strežnika, a ga ni bilo mogoče shraniti v ta računalnik, zato ga ni mogoče natisniti"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "Sporočilo »{subject}« je šifrirano: kar piše v njem, se hrani samo v pomnilniku, zato se ne natisne in ne shrani kot PDF"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -31747,6 +31805,25 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Tiskanje {n} strani na {printer}. Natisne se samo prva stran: ostalo je izpuščeno"
+#~ msgstr[1] "Tiskanje {n} strani na {printer}. Natisnjeni sta samo prvi {n} strani: ostalo je izpuščeno"
+#~ msgstr[2] "Tiskanje {n} strani na {printer}. Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
+#~ msgstr[3] "Tiskanje {n} strani na {printer}. Natisne se samo prvih {n} strani: ostalo je izpuščeno"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Bila je tudi {n} datoteka, ki ni bila šifrirana. Tu ni prikazana."
+#~ msgstr[1] "Bili sta tudi {n} datoteki, ki nista bili šifrirani. Tu nista prikazani."
+#~ msgstr[2] "Bile so tudi {n} datoteke, ki niso bile šifrirane. Tu niso prikazane."
+#~ msgstr[3] "Bilo je tudi {n} datotek, ki niso bile šifrirane. Tu niso prikazane."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

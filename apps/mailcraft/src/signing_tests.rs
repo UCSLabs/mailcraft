@@ -5,7 +5,7 @@
 
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::signing::SigningKey;
-use mailcraft_model::sync::{SendOutcome, SendUp, SyncRequest, SyncResult};
+use mailcraft_model::sync::{SendUp, SyncRequest, SyncResult};
 use mailcraft_model::{Address, Body, Message};
 use mailcraft_ui_egui::digital_signatures::SigningHost;
 
@@ -56,11 +56,9 @@ fn what_cant_be_signed_is_taken_out_and_said() {
 fn a_send_that_cant_be_signed_is_held() {
     let up = |id| SendUp { message: id, draft: None, mime: Some(Box::new(message(id, true))), discard: String::new() };
     let mut sends = vec![up(1), up(2)];
-    let held = held_sends(sign_sends_with(&mut sends, &stand_in, &|| false));
+    let held = sign_sends_with(&mut sends, &stand_in, &|| false);
     assert_eq!(sends.len(), 1);
-    assert!(
-        matches!(&held[..], [d] if d.message == 2 && matches!(&d.outcome, SendOutcome::Held { lost: false, why } if why.contains("Digitally signed")))
-    );
+    assert!(matches!(&held[..], [u] if u.message == 2 && !u.encrypting && u.why.contains("PIN")), "{held:?}");
 }
 
 #[test]
@@ -85,8 +83,23 @@ fn agent_answers_are_read() {
     assert!(matches!(agent_key(&rsa), Some(mailcraft_openpgp::AgentKey::Rsa { n: [1, 2, 3], e: [3] })));
     let ecc = mailcraft_assuan::sexp::parse(b"(10:public-key(3:ecc(5:curve10:NIST P-384)(1:q2:\x04\x01)))").unwrap();
     let key = agent_key(&ecc).unwrap();
-    assert_eq!(hash_for(&key), mailcraft_openpgp::HashAlgorithm::Sha384);
+    assert_eq!(key.hash(), mailcraft_openpgp::HashAlgorithm::Sha384);
+    // Every name the OpenPGP crate knows the curve by takes the hash it needs (#2422).
+    for (curve, hash) in [
+        ("p-384", mailcraft_openpgp::HashAlgorithm::Sha384),
+        (" NIST P-521 ", mailcraft_openpgp::HashAlgorithm::Sha512),
+        ("ed25519", mailcraft_openpgp::HashAlgorithm::Sha256),
+    ] {
+        assert_eq!(mailcraft_openpgp::AgentKey::Ecc { curve, q: &[4, 1] }.hash(), hash, "{curve}");
+    }
     assert!(agent_key(&mailcraft_assuan::sexp::parse(b"(10:public-key(3:dsa))").unwrap()).is_none());
+}
+
+#[test]
+fn one_bad_fingerprint_doesnt_lose_the_owners_other_keys() {
+    let listed = ["".to_string(), "AB12".to_string(), "zz".to_string(), "0".repeat(65), "cd34".to_string()];
+    assert_eq!(exportable(&listed), ["AB12", "cd34"], "#2422");
+    assert!(exportable(&["--export-secret-keys".to_string()]).is_empty());
 }
 
 #[test]
@@ -153,9 +166,10 @@ fn a_message_that_cant_be_signed_doesnt_end_the_run_for_the_rest_of_the_outbox()
     assert!(!ran);
 
     // An Exchange run's piece for what it couldn't sign isn't its last either.
-    let held = held_sends(vec![mailcraft_model::signing::Unsigned { message: 2, why: "no PIN".into(), encrypting: false }]);
+    // (Said as unsigned, held by the engine as an IMAP run's are, never as a send's outcome, #2424.)
+    let held = vec![mailcraft_model::signing::Unsigned { message: 2, why: "no PIN".into(), encrypting: false }];
     let piece = held_piece(7, "owner@example.org".into(), held).unwrap();
-    assert!(piece.partial && piece.sent.len() == 1);
+    assert!(piece.partial && piece.unsigned.len() == 1 && piece.sent.is_empty());
     assert!(held_piece(7, String::new(), Vec::new()).is_none(), "nothing held, no piece");
 }
 

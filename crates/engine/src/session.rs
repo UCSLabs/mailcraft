@@ -733,11 +733,17 @@ pub struct Quote {
     /// The original's header lines and its HTML made fit to quote (the inside of its `<body>`,
     /// with only the elements and attributes that give it its look), for the HTML part.
     pub html: String,
-    /// The original's pictures its HTML shows (`cid:`), sent with a reply so the quote keeps
-    /// them (a forward carries every attachment anyway), and those written into it (`data:`),
-    /// each made a part of its own that the quote refers to (#602), sent with both.
+    /// The original's pictures its HTML shows (`cid:`), sent with a reply or forward so the quote
+    /// keeps them, and those written into it (`data:`), each made a part of its own that the quote
+    /// refers to (#602). In Plain Text a reply sends none; a forward sends them all as ordinary
+    /// files (#2424).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Attachment>,
+    /// It is the original of a forward, which carries all of it ([`Quote::pictures`] too) in
+    /// Plain Text as well: as written, or a draft of a forward opened again (or one that doesn't
+    /// say what it answers: then its pictures go rather than are lost).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub forward: bool,
 }
 
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
@@ -966,6 +972,9 @@ pub struct SignatureEdit {
     pub body: RichBody,
     /// Changed since it was opened or last saved.
     pub dirty: bool,
+    /// The last picture id given out while it is open: never given out again, since an undo step
+    /// can still name a picture the text no longer holds.
+    pub picture_seq: u32,
 }
 
 /// The text the editing commands work on ([`Session::doc_mut`]).
@@ -2623,8 +2632,18 @@ impl Session {
 
     /// What the message list is built from, but for the content brought into memory or let go of.
     fn list_state(&self) -> String {
+        use std::hash::{Hash, Hasher};
+        // The groups collapsed in the folder in view (#929), by a hash as for the open
+        // conversations ([`Session::shown_key`]): their headings can come to hundreds of KB, and
+        // the key is built several times a frame (#2432).
+        let mut collapsed = std::hash::DefaultHasher::new();
+        let mut folded = 0usize;
+        for group in self.prefs.collapsed_in(self.view.folder) {
+            group.hash(&mut collapsed);
+            folded = folded.saturating_add(1);
+        }
         format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}:{:x}|{:?}|{}",
             self.rev,
             self.today().to_days(),
             // `received:"last week"` is other days for another first day of the week, and
@@ -2634,8 +2653,8 @@ impl Session {
             self.words_finished(),
             self.prefs.show_groups,
             self.prefs.older_by_month,
-            // The groups collapsed in the folder in view (#929).
-            self.prefs.collapsed_in(self.view.folder).collect::<Vec<_>>().join("\u{1f}"),
+            folded,
+            collapsed.finish(),
             // (Not saved with the rest of the view, so not in its text.)
             self.view.gmail,
             serde_json::to_string(&self.view).unwrap_or_default()
@@ -4204,8 +4223,10 @@ impl Session {
     /// The groups kept collapsed are kept by the folder's id, and another mailbox file gives those
     /// ids to folders of its own (#929): kept, a heading of the one being left would collapse a
     /// group of a folder it was never meant for. So they go with the mailbox they belong to, and
-    /// this is the one place that decides it, because every way to a new mailbox comes through
-    /// here. Reading the same file back is not another mailbox, which is what Save does after it
+    /// this is the one place that decides it, because every way to another mailbox while running
+    /// comes through here. Start-up doesn't: the groups the settings keep are taken for whatever
+    /// file the window starts with, as nothing there says which file they were kept for (#2432).
+    /// Reading the same file back is not another mailbox, which is what Save does after it
     /// writes; a mailbox with no file of its own is one each time (File › New, a mailbox handed
     /// over as `data`).
     pub fn replace_mailbox(&mut self, mailbox: Mailbox, from: Option<std::path::PathBuf>) {

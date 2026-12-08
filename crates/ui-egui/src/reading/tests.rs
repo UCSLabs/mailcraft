@@ -1380,7 +1380,8 @@ impl Host {
     fn answering(app: &mut MailApp, answer: impl Fn(&str) -> Result<Vec<u8>, String> + 'static) -> Host {
         let host = Host::default();
         let asked = host.asked.clone();
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             tx.send(answer(&url)).unwrap();
             asked.lock().unwrap().push(url);
@@ -1393,7 +1394,8 @@ impl Host {
     fn holding(app: &mut MailApp) -> Host {
         let host = Host::default();
         let (asked, held) = (host.asked.clone(), host.held.clone());
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             asked.lock().unwrap().push(url);
             held.lock().unwrap().push(tx);

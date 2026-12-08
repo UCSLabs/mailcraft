@@ -10,7 +10,7 @@ use std::sync::Arc;
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::encrypting::{EncryptTo, Encryption};
 use mailcraft_model::signing::SigningKey;
-use mailcraft_model::sync::{SendOutcome, SendUp};
+use mailcraft_model::sync::SendUp;
 use mailcraft_model::{Address, Body, Message, Original};
 use pgp::composed::{EncryptionCaps, KeyType, Message as PgpMessage, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
 use pgp::crypto::ecc_curve::ECCCurve;
@@ -20,7 +20,7 @@ use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 
 use crate::encrypting::encrypt_with;
-use crate::signing::{Refused, held_sends, sign_outbox_with, sign_sends_with};
+use crate::signing::{Refused, sign_outbox_with, sign_sends_with};
 
 const NOW: i64 = 4_000_000_000;
 /// Inside the test certificates validity (2020 to 2060).
@@ -334,9 +334,7 @@ fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
     let unsigned =
         sign_sends_with(&mut sends, &|m| encrypt_with(m, NOW, &mut seeded(3), &no_own).map_err(|why| Refused { why, encrypting: true }), &|| false);
     assert!(sends.is_empty());
-    let held = held_sends(unsigned);
-    let SendOutcome::Held { why, lost } = &held[0].outcome else { panic!("held") };
-    assert!(!lost && why.starts_with("It couldn't be Encrypted: none of your own keys"), "{why}");
+    assert!(unsigned[0].encrypting && unsigned[0].why.starts_with("none of your own keys"), "{unsigned:?}");
 }
 
 #[test]

@@ -141,7 +141,11 @@ impl MailApp {
             return;
         }
         let Some(a) = self.session.mailbox.account(account).cloned().filter(|_| self.search_can_renew(account)) else {
-            let _ = reply.send(Err(tl!("Microsoft mail authorization unavailable; check your sign-in").to_string()));
+            // A shared mailbox renews nothing of its own (its token comes with its owner's Graph
+            // runs): it is not connected yet, which says nothing of the owner's sign-in.
+            let shared = self.session.mailbox.account(account).is_some_and(Account::is_shared);
+            let why = if shared { tl!("Not connected") } else { tl!("Microsoft mail authorization unavailable; check your sign-in") };
+            let _ = reply.send(Err(why.to_string()));
             return;
         };
         if self.server_searching.access.len() >= MAX_ACCESS_WAITERS {
@@ -183,6 +187,8 @@ impl MailApp {
         if !self.search_identity(&job.account, job.opening) || self.search_refresh(job.account.id).as_deref() != Some(job.from.as_str()) {
             return Err(tl!("Microsoft sign-in changed during authorization; retry").to_string());
         }
+        // A refused sign-in or missing consent is only reported here: the refresh token is kept,
+        // and the account's next Graph run asks the owner to sign in, as the calendar's does.
         let Some(mut tokens) = renewal.tokens else {
             return Err(if renewal.sign_in_refused || renewal.consent_needed {
                 tl!("Microsoft sign-in or consent required")
