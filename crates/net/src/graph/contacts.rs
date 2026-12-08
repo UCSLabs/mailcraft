@@ -16,7 +16,10 @@
 //! refusal), and again once [`WHOLE_EVERY`] has passed since it last was. A whole read still
 //! follows the list of changes first, for the position to go on from, and again after the list:
 //! a folder that changed while it was listed (the list is paged by offset, so a contact can be
-//! left out) isn't complete, and nothing is taken as gone for not being in it.
+//! left out) isn't complete, and nothing is taken as gone for not being in it. Even a complete
+//! one is no proof that a contact it left out is gone (the list of changes can be blind to the
+//! move or deletion that made it so): the mailbox keeps those ([`ContactFolder::unseen`]) and the
+//! next whole read asks for each by its id (#2235).
 //!
 //! **Up** ([`push_contacts`]): a contact made here is `POST`ed to its folder, one changed is
 //! `PATCH`ed with the fields the owner changed and no other (so what Graph keeps and MailCraft
@@ -53,6 +56,8 @@ pub const MAX_DEPTH: usize = 4;
 /// How long a folder is kept in step by its list of changes alone before it is read whole again
 /// (seconds): what such a list leaves out is found within a day.
 pub const WHOLE_EVERY: i64 = 24 * 60 * 60;
+/// Most contacts left out of a whole list asked for one by one in a read (#2235); the rest wait.
+const MAX_ASKED: usize = 50;
 /// Longest id put into an address.
 const MAX_ID: usize = 1_024;
 /// How many of each Graph keeps of a contact: e-mail addresses, business and home numbers.
@@ -165,7 +170,8 @@ pub(super) fn read_contacts_at(base: &str, token: &str, known: &[ContactFolder],
             // it and not in it wasn't made.)
             let read_at = mailcraft_time::now();
             let whole = saved(&folder.id).is_none_or(|f| whole_due(f.whole_at, read_at));
-            match read_folder(&graph, &prefix, &folder.id, delta, whole) {
+            let unseen = saved(&folder.id).map_or(&[][..], |f| f.unseen.as_slice());
+            match read_folder(&graph, &prefix, &folder.id, delta, whole, unseen) {
                 Ok(mut download) => {
                     download.read_at = read_at;
                     // (The account's own main folder is the one a download names by nothing.)
@@ -226,7 +232,8 @@ pub(super) fn whole_due(whole_at: i64, now: i64) -> bool {
 /// One folder's contacts: from the position `delta` when there is one that can be followed and
 /// the server still has, else whole; whole too when `whole` says so (see the module). `remote`
 /// is the folder's id; empty for the main one.
-fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole: bool) -> Result<ContactsDownload, NetError> {
+/// A whole read asks the server for each of `unseen` that it left out ([`ask_unseen`]).
+fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole: bool, unseen: &[String]) -> Result<ContactsDownload, NetError> {
     // The list of changes from where it was read up to: the round, or (for a whole read) where
     // the next one goes on from.
     let mut position = None;
@@ -259,7 +266,12 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
             Some(id) => id,
             // A list that says, as a list, that it has no contacts (anything else is an error):
             // it is empty, and that is all of it. With no position: the next read is whole.
-            None => return Ok(ContactsDownload { complete: true, ..Default::default() }),
+            // (So any of `unseen` the server has is in another folder.)
+            None => {
+                let mut download = ContactsDownload { complete: true, ..Default::default() };
+                ask_unseen(graph, prefix, "", unseen, &mut download)?;
+                return Ok(download);
+            }
         }
     } else {
         remote.to_string()
@@ -316,7 +328,44 @@ fn read_folder(graph: &Graph<'_>, prefix: &str, remote: &str, delta: &str, whole
     }
     // (A whole read that couldn't read every entry keeps no position: the next starts whole again.)
     download.delta = if download.complete { position } else { String::new() };
+    ask_unseen(graph, prefix, &id, unseen, &mut download)?;
     Ok(download)
+}
+
+/// Ask the server for each contact of `unseen` (kept here, left out of a whole list before) that
+/// `download` names neither way, [`MAX_ASKED`] at most (#2235): one it has in `folder` is read,
+/// one it says it doesn't have (404) or has in another folder is gone. One it couldn't say
+/// anything of is left out of both, and waits for the next read.
+fn ask_unseen(graph: &Graph<'_>, prefix: &str, folder: &str, unseen: &[String], download: &mut ContactsDownload) -> Result<(), NetError> {
+    let named: HashSet<String> = download.contacts.iter().map(|c| c.id.clone()).chain(download.gone.iter().cloned()).collect();
+    let query = http::form(&[("$select", &format!("{CONTACT_FIELDS},parentFolderId"))]);
+    for id in unseen.iter().filter(|id| valid_id(id) && !named.contains(id.as_str())).take(MAX_ASKED) {
+        let url = graph.url(&format!("{prefix}/contacts/{}?{query}", http::encode(id)));
+        let reply = match graph.ask(&url, "GET", &[], None, ASK_TIMEOUT, MAX_PAGE) {
+            Ok(reply) => reply,
+            Err(e) if e.is_refused_sign_in() => return Err(e),
+            Err(_) => continue,
+        };
+        match reply.status {
+            404 => download.gone.push(id.clone()),
+            200 => {
+                let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+                let parent = text(&json, "parentFolderId");
+                match contact_of(&json) {
+                    Some(contact) if contact.id == *id && parent == folder => download.contacts.push(contact),
+                    Some(contact) if contact.id == *id && valid_id(parent) => download.gone.push(id.clone()),
+                    _ => log::info!("contacts: a contact asked for couldn't be read; it is asked for again next time"),
+                }
+            }
+            _ => {
+                let e = graph.refusal(Doing::Contacts, &reply, "");
+                if e.is_refused_sign_in() {
+                    return Err(e);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A round of the list of changes, followed from where it stood before `listed` was read, says

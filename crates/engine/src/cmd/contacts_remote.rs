@@ -31,7 +31,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, LONGEST_WAIT,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, wait_after,
+    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, MAX_UNSEEN, RemoteContactFolder, delta, wait_after,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -552,6 +552,9 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         }
     }
     // What the server no longer has.
+    let asked: HashSet<String> = mailbox.contact_folder(folder).map(|f| f.unseen.iter().cloned().collect()).unwrap_or_default();
+    // (Left out of a whole list of Graph's, when this is one: see below.)
+    let mut unseen: Option<BTreeSet<String>> = None;
     let mut gone: HashSet<String> = download.gone.iter().map(|id| clean_key(id)).filter(|id| !id.is_empty() && !seen.contains(id)).collect();
     if download.complete && whole {
         // A new contact the server said it made without saying its name, and which a whole list
@@ -573,7 +576,22 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
             !(unwanted && c.unconfirmed == 0 && read > c.tried)
         });
         let listed_here = |id: &Id| mailbox.contact(*id).is_some_and(|c| c.folder == folder);
-        gone.extend(known.iter().filter(|(remote, id)| !seen.contains(*remote) && listed_here(id)).map(|(remote, _)| remote.clone()));
+        let left_out: Vec<(&String, &Id)> =
+            known.iter().filter(|(remote, id)| !seen.contains(*remote) && !gone.contains(*remote) && listed_here(id)).collect();
+        if graph {
+            // Graph's list is paged by offset: one left out of it may still be there (#2235).
+            // Nothing goes for that alone: the next read asks the server for each, and one changed
+            // here is the answer to its change that says.
+            unseen = Some(
+                left_out
+                    .into_iter()
+                    .filter(|(remote, id)| !deleting.contains(*remote) && !not_sent(mailbox, **id))
+                    .map(|(remote, _)| remote.clone())
+                    .collect::<BTreeSet<_>>(),
+            );
+        } else {
+            gone.extend(left_out.into_iter().map(|(remote, _)| remote.clone()));
+        }
         gone.extend(mailbox.contact_changes.iter().filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete).map(|c| c.remote.clone()));
         gone.retain(|remote| !seen.contains(remote));
         // (A second contact here under an id the server has once.)
@@ -584,11 +602,16 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
             }
         }
     }
-    for remote in gone {
+    for remote in &gone {
         // A deletion made here that the server has had (or another device made).
-        mailbox.contact_changes.retain(|c| !(c.folder == folder && c.kind == ContactChangeKind::Delete && c.remote == remote));
-        let Some(id) = known.get(&remote).copied() else { continue };
+        mailbox.contact_changes.retain(|c| !(c.folder == folder && c.kind == ContactChangeKind::Delete && c.remote == *remote));
+        let Some(id) = known.get(remote).copied() else { continue };
         if not_sent(mailbox, id) {
+            // (One that was left out of a list and changed here since: the answer to its change
+            // says whether it is there, not where the server says it is now, #2235.)
+            if graph && asked.contains(remote) {
+                continue;
+            }
             // Changed here: made again rather than lost.
             if let Ok(c) = mailbox.contact_mut(id) {
                 c.origin.id.clear();
@@ -603,13 +626,24 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     let position = delta(&download.delta);
     // (A whole list with no position, a folder the server has nothing in, drops one it no longer
     // has: the next read is whole again, not from a position it forgot.)
+    // Those still to be asked for: what this whole list left out, else those that were and that
+    // this download says nothing of.
+    let still = known.keys().filter(|r| asked.contains(*r) && !seen.contains(*r) && !gone.contains(*r)).cloned();
+    let unseen: Vec<String> = unseen.unwrap_or_else(|| still.collect()).into_iter().take(MAX_UNSEEN).collect();
+    if let Some(f) = mailbox.contact_folders.iter_mut().find(|f| f.id == folder)
+        && f.unseen != unseen
+    {
+        f.unseen = unseen;
+        merged.checked = true;
+    }
     if whole && let Some(f) = mailbox.contact_folders.iter_mut().find(|f| f.id == folder) {
         if (!position.is_empty() || download.complete) && f.delta != position {
             f.delta = position;
             merged.checked = true;
         }
-        // When it was last read whole: a list of changes alone isn't trusted for long (#2214).
-        if download.complete && download.read_at > 0 && f.whole_at != download.read_at {
+        // When it was last read whole: a list of changes alone isn't trusted for long (#2214). One
+        // that left out contacts it has here isn't the last: the next read is whole again, and asks.
+        if download.complete && download.read_at > 0 && f.unseen.is_empty() && f.whole_at != download.read_at {
             f.whole_at = download.read_at;
             merged.checked = true;
         }

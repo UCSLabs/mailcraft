@@ -103,7 +103,15 @@ pub struct ContactFolder {
     /// reads the folder whole again when this is old, whatever position it has.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub whole_at: Timestamp,
+    /// What the server calls contacts kept here that its last whole list left out, when nothing
+    /// else said they were gone (#2235): a list paged by offset can leave out one that is there.
+    /// They stay until the server, asked for each, says where they are; [`MAX_UNSEEN`] at most.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<String>,
 }
+
+/// Most contacts of a folder kept waiting to be asked for one by one ([`ContactFolder::unseen`]).
+pub const MAX_UNSEEN: usize = 500;
 
 /// The name a main contacts folder is given until its server says another.
 pub const MAIN_FOLDER_NAME: &str = "Contacts";
@@ -135,6 +143,7 @@ impl ContactFolder {
         self.owner = self.owner.tidied()?;
         self.delta = delta(&self.delta);
         self.whole_at = self.whole_at.max(0);
+        self.unseen = self.unseen.iter().map(|id| key(id)).filter(|id| !id.is_empty()).take(MAX_UNSEEN).collect();
         Some(self)
     }
 }

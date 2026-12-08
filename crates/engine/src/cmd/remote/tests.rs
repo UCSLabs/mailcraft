@@ -1434,18 +1434,22 @@ fn contacts_are_merged_and_those_from_a_server_are_not_changed_here() {
     run(&mut s, "people.edit", json!({"id": mine, "last": "Park"}));
     let before = own(&s);
 
-    // Later: one changed, one gone, one new, one said twice, some that can't be kept.
-    let later = everybody(
-        account,
-        vec![
-            RemoteContact { change_key: "ck-c-ada-2".into(), company: "Difference Engines Ltd".into(), ..ada.clone() },
-            person("c-cy", "Cy", "cy@example.org"),
-            person("c-eve", "Eve", "eve@example.org"),
-            person("c-eve", "Eve again", "eve@example.org"),
-            person("", "Nameless", "x@example.org"),
-            RemoteContact { id: "c-blank".into(), ..Default::default() },
-        ],
-    );
+    // Later: one changed, one gone, one new, one said twice, some that can't be kept. (Gone as
+    // the server says, not only for being left out of a whole list: #2235.)
+    let later = ContactsDownload {
+        gone: vec!["c-bo".into()],
+        ..everybody(
+            account,
+            vec![
+                RemoteContact { change_key: "ck-c-ada-2".into(), company: "Difference Engines Ltd".into(), ..ada.clone() },
+                person("c-cy", "Cy", "cy@example.org"),
+                person("c-eve", "Eve", "eve@example.org"),
+                person("c-eve", "Eve again", "eve@example.org"),
+                person("", "Nameless", "x@example.org"),
+                RemoteContact { id: "c-blank".into(), ..Default::default() },
+            ],
+        )
+    };
     let merged = apply_contacts(&mut s, &later).unwrap();
     assert_eq!(counts(&merged), (1, 1, 1, 1, 3));
     assert_eq!(names(&s, account), ["Ada Lovelace", "Cy", "Eve"]);
@@ -1473,11 +1477,13 @@ fn contacts_are_merged_and_those_from_a_server_are_not_changed_here() {
     );
     assert!(merge_contacts(&mut s.mailbox, &everybody(424_242, Vec::new())).is_err());
     assert!(s.mailbox == snapshot);
-    // An empty list that is all there is: everybody from the server goes, the one that is
-    // selected too, and nobody else; but one changed here (Ada's categories) is made again.
+    // An empty list that is all there is, the server saying each is gone (#2235): everybody from
+    // the server goes, the one that is selected too, and nobody else; but one changed here (Ada's
+    // categories) is made again.
     let cy = names_of(&s, "Cy");
     run(&mut s, "people.select", json!({"id": cy}));
-    assert_eq!(counts(&apply_contacts(&mut s, &everybody(account, Vec::new())).unwrap()), (0, 1, 3, 0, 0));
+    let gone = ["c-ada", "c-cy", "c-eve", "c-fay"].iter().map(|id| id.to_string()).collect();
+    assert_eq!(counts(&apply_contacts(&mut s, &ContactsDownload { gone, ..everybody(account, Vec::new()) }).unwrap()), (0, 1, 3, 0, 0));
     assert!(names(&s, account) == ["Ada Lovelace"] && s.sel.contact.is_none());
     assert_eq!(s.mailbox.contact_changes.iter().map(|c| (c.contact, c.kind)).collect::<Vec<_>>(), [(kept.id, ContactChangeKind::Create)]);
     assert_eq!(own(&s), before);

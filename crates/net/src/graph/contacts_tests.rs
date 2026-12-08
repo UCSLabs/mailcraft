@@ -63,6 +63,8 @@ struct State {
     /// A list of changes from a position names again every contact there, unchanged, as Graph
     /// may.
     replay: bool,
+    /// As `on_page`, the contact `.1` is moved to the folder `.2` (#2235).
+    move_on_page: Option<(usize, &'static str, &'static str)>,
 }
 
 impl State {
@@ -188,6 +190,16 @@ fn answer(state: &mut State, request: &str, base: &str) -> Vec<u8> {
                 return error("400 Bad Request", "BadRequest");
             }
             let skip: usize = param("$skip").and_then(|t| t.parse().ok()).unwrap_or(0);
+            if let Some((page, id, to)) = state.move_on_page
+                && page * 2 == skip
+            {
+                state.move_on_page = None;
+                state.count += 1;
+                let count = state.count;
+                if let Some(c) = state.contacts.iter_mut().find(|c| c.id == id) {
+                    (c.folder, c.changed) = (to.to_string(), count);
+                }
+            }
             if let Some((page, id, delete)) = state.on_page
                 && page * 2 == skip
             {
@@ -215,6 +227,12 @@ fn answer(state: &mut State, request: &str, base: &str) -> Vec<u8> {
             }
         }
         ("GET", [.., "contacts", id]) => match state.contacts.iter().find(|c| c.id == *id && !c.gone) {
+            // (A contact asked for with the folder it is in: as a list has it, and that folder.)
+            Some(c) if param("$select").is_some_and(|s| s.contains("parentFolderId")) => {
+                let mut body = c.body.clone();
+                body["parentFolderId"] = json!(c.folder.strip_prefix(&format!("{mailbox}:")).unwrap_or(&c.folder));
+                json_answer("200 OK", &body.to_string())
+            }
             Some(c) => json_answer("200 OK", &json!({"emailAddresses": c.body["emailAddresses"]}).to_string()),
             None => error("404 Not Found", "ErrorItemNotFound"),
         },
@@ -964,4 +982,57 @@ fn a_whole_read_that_isnt_complete_still_brings_what_its_list_of_changes_said_is
     assert!(!main.complete && main.delta.is_empty(), "{main:?}");
     assert_eq!(main.gone, ["ada="]);
     assert_eq!(main.contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["bo="]);
+}
+
+/// Review of #2235: another device moves a contact its list of changes is blind to while the
+/// folder's plain list is read: one still there is left out, and nothing says the folder changed.
+/// A mailbox that keeps it asks for it at the next whole read, with every other one left out: one
+/// there is read, one gone (404) or in another folder is gone; none is gone for being left out.
+#[test]
+fn contacts_left_out_of_a_whole_list_are_asked_for_one_by_one() {
+    let state = six();
+    {
+        let mut s = state.lock().unwrap();
+        s.blind.push("ada=".into());
+        // Ada, on the first page, moves to Team as the second is asked for: the one after her
+        // moves up a page and is never listed.
+        s.move_on_page = Some((1, "ada=", "team="));
+    }
+    let server = stand_in(state.clone());
+    let read = read_contacts_at(&server.url(""), TOKEN, &[], &[]);
+    assert!(read.errors.is_empty(), "{:?}", read.errors);
+    let main = main_of(&read);
+    let listed: Vec<&str> = main.contacts.iter().map(|c| c.id.as_str()).collect();
+    let left_out: Vec<String> = ["bo=", "p0=", "p1=", "p2=", "p3="].iter().filter(|id| !listed.contains(id)).map(|id| id.to_string()).collect();
+    assert_eq!(left_out.len(), 1, "{listed:?}");
+    // Complete as far as the list of changes can tell, and nothing said to be gone.
+    assert!(main.complete && main.gone.is_empty(), "{main:?}");
+    assert_eq!(left_out, ["p0="]);
+    // The next whole read: Bo moves away the same way, and P1 is left out this time; P3 is
+    // deleted where the list of changes doesn't see it. The mailbox asks for those it kept: P0,
+    // P1 (left out before), Ada, P3 and one the server never had.
+    {
+        let mut s = state.lock().unwrap();
+        s.blind.extend(["bo=".to_string(), "p3=".to_string()]);
+        if let Some(c) = s.contacts.iter_mut().find(|c| c.id == "p3=") {
+            c.gone = true;
+        }
+        s.move_on_page = Some((1, "bo=", "team="));
+    }
+    let unseen: Vec<String> = ["p0=", "p1=", "ada=", "p3=", "never="].iter().map(|id| id.to_string()).collect();
+    let kept: Vec<ContactFolder> = kept_from(&read)
+        .into_iter()
+        .map(|f| if f.remote.is_empty() { ContactFolder { whole_at: 0, unseen: unseen.clone(), ..f } } else { f })
+        .collect();
+    let next = read_contacts_at(&server.url(""), TOKEN, &kept, &[]);
+    assert!(next.errors.is_empty(), "{:?}", next.errors);
+    let main = main_of(&next);
+    let ids: Vec<&str> = main.contacts.iter().map(|c| c.id.as_str()).collect();
+    // Bo, P0 and P2 from the list, P1 asked for by its id: still there, read all the same.
+    assert_eq!(ids, ["bo=", "p0=", "p2=", "p1="]);
+    assert_eq!(main.contacts.last().map(|c| c.display_name.as_str()), Some("P 1"));
+    // In another folder now, deleted, never there: gone from this one, as the server says.
+    let mut gone = main.gone.clone();
+    gone.sort_unstable();
+    assert_eq!(gone, ["ada=", "never=", "p3="]);
 }
