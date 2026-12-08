@@ -2864,8 +2864,8 @@ msgstr "De bază (nume de utilizator și parolă printr-o conexiune securizată)
 msgid "Basic Text"
 msgstr "Text de bază"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Cci"
@@ -3462,8 +3462,8 @@ msgstr "Modificări de categorii permise"
 msgid "Category Changes to Send"
 msgstr "Modificări de categorii de trimis"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Cc"
@@ -3531,6 +3531,11 @@ msgstr "Înlocuire tot"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Modificare răspunsuri automate"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15215,6 +15220,12 @@ msgstr "Eliminare atașament"
 msgid "Remove Everything"
 msgstr "Eliminare totală"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Elimină antetele redirecționate"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15562,6 +15573,11 @@ msgstr "Înlocuire peste tot"
 #, fuzzy
 msgid "Replace It"
 msgstr "Înlocuiți-o"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17501,10 +17517,22 @@ msgid "Show As"
 msgstr "Afișare ca"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Afișare Cci"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Afișare calendar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Afișare Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17523,6 +17551,12 @@ msgstr "Afișare contacte din"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Afișare contribuitori"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Afișare câmpuri"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17899,7 +17933,7 @@ msgid "Sign In"
 msgstr "Conectare"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Conectare din nou"
@@ -21078,11 +21112,23 @@ msgstr "Serverul arată un certificat care are nevoie de decizia dvs."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Serverul a refuzat conectarea pentru acest cont. Folosiți Trimitere/primire ca să vă conectați din nou."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Serverul a refuzat conectarea pentru {account}: tastați din nou parola"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Serverul a refuzat conectarea pentru {name}: conectați-vă din nou"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Serverul a refuzat conectarea. Tastați din nou parola. Dacă era corectă, verificați numele de utilizator în setările contului (Fișier › Informații)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25518,12 +25564,6 @@ msgstr "închideți întâi o conversație: fiecare dintre cele 1.000 deschise a
 msgid "collected from mail"
 msgstr "colectat din e-mailuri"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "vine după ce Google analizează MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25855,6 +25895,12 @@ msgstr "este în afara dosarului care se golește: lăsat neatins"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "face parte dintr-o cutie poștală deschisă din afara dosarului propriu al MailCraft: este a dvs. și nu a fost atinsă"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "este dezactivat în această versiune"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -26040,6 +26086,12 @@ msgstr "scrie altor persoane sau accesează webul"
 #, fuzzy
 msgid "its account"
 msgstr "contul său"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "adresa sa este pe acest computer sau într-o rețea privată"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30478,6 +30530,15 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} mesaj care a revenit gol după o ștergere refuzată se descarcă din nou."
 msgstr[1] "{n} mesaje care au revenit goale după o ștergere refuzată se descarcă din nou."
 msgstr[2] "{n} de mesaje care au revenit goale după o ștergere refuzată se descarcă din nou."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} mesaj care era doar pe acest computer se afla într-un dosar pe care serverul nu îl mai afișează. Acum este în dosarul „{name}”."
+msgstr[1] "{n} mesaje care erau doar pe acest computer se aflau într-un dosar pe care serverul nu îl mai afișează. Acum sunt în dosarul „{name}”."
+msgstr[2] "{n} de mesaje care erau doar pe acest computer se aflau într-un dosar pe care serverul nu îl mai afișează. Acum sunt în dosarul „{name}”."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

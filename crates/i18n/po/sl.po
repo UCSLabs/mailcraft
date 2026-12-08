@@ -2871,8 +2871,8 @@ msgstr "Osnovno (uporabniško ime in geslo prek varne povezave)"
 msgid "Basic Text"
 msgstr "Osnovno besedilo"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Skp"
@@ -3469,8 +3469,8 @@ msgstr "Spremembe kategorij dovoljene"
 msgid "Category Changes to Send"
 msgstr "Spremembe kategorij za pošiljanje"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Kp"
@@ -3538,6 +3538,11 @@ msgstr "Spremeni vse"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Spremeni samodejne odgovore"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15245,6 +15250,12 @@ msgstr "Odstrani prilogo"
 msgid "Remove Everything"
 msgstr "Odstrani vse"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Odstrani glave posredovanega sporočila"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15592,6 +15603,11 @@ msgstr "Zamenjaj vse"
 #, fuzzy
 msgid "Replace It"
 msgstr "Nadomesti ga"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17536,10 +17552,22 @@ msgid "Show As"
 msgstr "Pokaži kot"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Pokaži Skp"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Pokaži koledar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Pokaži Kp"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17558,6 +17586,12 @@ msgstr "Pokaži stike od"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Pokaži sodelavce"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Pokaži polja"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17934,7 +17968,7 @@ msgid "Sign In"
 msgstr "Prijavi se"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Prijavi se znova"
@@ -21119,11 +21153,23 @@ msgstr "Strežnik pokaže potrdilo, o katerem se morate odločiti."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Strežnik je zavrnil prijavo za ta račun. Za ponovno prijavo uporabite Pošlji/prejmi."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Strežnik je zavrnil prijavo za {account}: znova vnesite geslo"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Strežnik je zavrnil prijavo za {name}: prijavite se znova"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Strežnik je zavrnil prijavo. Znova vnesite geslo. Če je bilo pravilno, preverite uporabniško ime v nastavitvah računa (Datoteka › Informacije)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25582,12 +25628,6 @@ msgstr "najprej zaprite pogovor: v vsakem od 1000 odprtih je izbrano sporočilo"
 msgid "collected from mail"
 msgstr "zbrano iz pošte"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "pride, ko Google pregleda MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25920,6 +25960,12 @@ msgstr "je zunaj mape, ki se prazni: puščeno pri miru"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "je del poštnega predala, ki je bil odprt zunaj lastne mape MailCraft: je vaš in ni bil spremenjen"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "je v tej različici izklopljeno"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -26105,6 +26151,12 @@ msgstr "piše drugim osebam ali seže v splet"
 #, fuzzy
 msgid "its account"
 msgstr "njegov račun"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30627,6 +30679,16 @@ msgstr[0] "{n} sporočilo, ki se je po zavrnjenem brisanju vrnilo prazno, se zno
 msgstr[1] "{n} sporočili, ki sta se po zavrnjenem brisanju vrnili prazni, se znova prenašata."
 msgstr[2] "{n} sporočila, ki so se po zavrnjenem brisanju vrnila prazna, se znova prenašajo."
 msgstr[3] "{n} sporočil, ki so se po zavrnjenem brisanju vrnila prazna, se znova prenaša."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} sporočilo, ki je bilo samo v tem računalniku, je bilo v mapi, ki je strežnik ne navaja več. Zdaj je v mapi „{name}“."
+msgstr[1] "{n} sporočili, ki sta bili samo v tem računalniku, sta bili v mapi, ki je strežnik ne navaja več. Zdaj sta v mapi „{name}“."
+msgstr[2] "{n} sporočila, ki so bila samo v tem računalniku, so bila v mapi, ki je strežnik ne navaja več. Zdaj so v mapi „{name}“."
+msgstr[3] "{n} sporočil, ki so bila samo v tem računalniku, je bilo v mapi, ki je strežnik ne navaja več. Zdaj so v mapi „{name}“."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

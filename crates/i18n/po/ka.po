@@ -2861,8 +2861,8 @@ msgstr "საბაზისო (მომხმარებლის სახ
 msgid "Basic Text"
 msgstr "ძირითადი ტექსტი"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "ფარული ასლი"
@@ -3459,8 +3459,8 @@ msgstr "კატეგორიების ცვლილებების �
 msgid "Category Changes to Send"
 msgstr "გასაგზავნი კატეგორიების ცვლილებები"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "ასლი"
@@ -3528,6 +3528,11 @@ msgstr "ყველას ჩანაცვლება"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "ავტომატური პასუხების შეცვლა"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15193,6 +15198,12 @@ msgstr "დანართის წაშლა"
 msgid "Remove Everything"
 msgstr "ყველაფრის წაშლა"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "გადაგზავნილი სათაურების წაშლა"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15540,6 +15551,11 @@ msgstr "ყველას ჩანაცვლება"
 #, fuzzy
 msgid "Replace It"
 msgstr "ჩანაცვლება"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17474,10 +17490,22 @@ msgid "Show As"
 msgstr "სტატუსი"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "ფარული ასლის ჩვენება"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "კალენდრის ჩვენება"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "ასლის ჩვენება"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17496,6 +17524,12 @@ msgstr "ვისი კონტაქტების ჩვენება"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "მონაწილეების ჩვენება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "ველების ჩვენება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17872,7 +17906,7 @@ msgid "Sign In"
 msgstr "შესვლა"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "ხელახლა შესვლა"
@@ -21044,11 +21078,23 @@ msgstr "სერვერი აჩვენებს სერტიფიკ�
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "სერვერმა ამ ანგარიშით შესვლა უარყო. ხელახლა შესასვლელად გამოიყენეთ „გაგზავნა/მიღება“."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "სერვერმა ანგარიშით {account} შესვლა უარყო: ხელახლა შეიყვანეთ პაროლი"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "სერვერმა ანგარიშით {name} შესვლა უარყო: ხელახლა შედით"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "სერვერმა შესვლა უარყო. ხელახლა შეიყვანეთ პაროლი. თუ ის სწორი იყო, შეამოწმეთ მომხმარებლის სახელი ანგარიშის პარამეტრებში (ფაილი › ინფორმაცია)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25465,12 +25511,6 @@ msgstr "ჯერ დახურეთ მიმოწერა: 1000 გახ
 msgid "collected from mail"
 msgstr "შეგროვებულია ფოსტიდან"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "ხელმისაწვდომი იქნება, როცა Google MailCraft-ს განიხილავს"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25803,6 +25843,12 @@ msgstr "გასასუფთავებელი საქაღალდ�
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "იმ საფოსტო ყუთის ნაწილია, რომელიც MailCraft-ის საკუთარი საქაღალდის გარედან გახსენით: ის თქვენია და ხელი არ ხლებია"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "გამორთულია ამ ვერსიაში"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25988,6 +26034,12 @@ msgstr "სხვა ადამიანებს წერს ან ინ�
 #, fuzzy
 msgid "its account"
 msgstr "მისი ანგარიში"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30344,6 +30396,14 @@ msgid "{n} message that came back empty after a refused delete is being download
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
 msgstr[0] "წერილები ({n}), რომლებიც უარყოფილი წაშლის შემდეგ ცარიელი დაბრუნდა, ხელახლა ჩამოიტვირთება."
 msgstr[1] "წერილები ({n}), რომლებიც უარყოფილი წაშლის შემდეგ ცარიელი დაბრუნდა, ხელახლა ჩამოიტვირთება."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} წერილი, რომელიც მხოლოდ ამ კომპიუტერზე იყო, ისეთ საქაღალდეში იყო, რომელსაც სერვერი აღარ ასახელებს. ახლა ის საქაღალდეშია „{name}“."
+msgstr[1] "{n} წერილი, რომელიც მხოლოდ ამ კომპიუტერზე იყო, ისეთ საქაღალდეში იყო, რომელსაც სერვერი აღარ ასახელებს. ახლა ისინი საქაღალდეშია „{name}“."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

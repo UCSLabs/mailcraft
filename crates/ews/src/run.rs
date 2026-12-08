@@ -50,7 +50,7 @@ use mailcraft_model::sync::{
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
-use crate::hierarchy::{MAX_NAME, SyncFolderHierarchy};
+use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::{HttpExchange, RESPONSE_LIMIT, TransportError};
 use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
@@ -347,7 +347,9 @@ struct Specials {
 /// shows one Outbox, MailCraft's own, not two (#747). A list that had it loses it (its id is among
 /// the deleted). While it holds mail it is listed like any other folder, so nothing is hidden: a
 /// delta that doesn't bring it has it as the server says it is now, at the top of the mail, where
-/// every server keeps it. Never sent from, either way. The id it left out, if it did.
+/// every server keeps it. Never sent from, either way. The id it left out, if it did; it is said
+/// to be left out ([`EwsFolderDeltas::left_out`]), not gone, so that what only is here in it is
+/// kept on this computer rather than made on the server again.
 fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<String> {
     let outbox = specials.outbox.as_ref()?;
     let id = outbox.id.as_str();
@@ -356,12 +358,17 @@ fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<St
         if !deltas.deleted.iter().any(|have| have == id) {
             deltas.deleted.push(id.to_owned());
         }
+        if !deltas.left_out.iter().any(|have| have == id) {
+            deltas.left_out.push(id.to_owned());
+        }
         return Some(id.to_owned());
     }
-    let name: String = outbox.display_name.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-    if !name.is_empty() && !deltas.changed.iter().any(|f| f.id == id) {
+    if let Some(name) = mailcraft_model::listed_folder_name(&outbox.display_name)
+        && !deltas.changed.iter().any(|f| f.id == id)
+    {
         deltas.changed.push(GraphFolder {
             id: id.to_owned(),
+            name_cleaned: name != outbox.display_name,
             name,
             kind: FolderKind::Custom,
             total: outbox.total_count.unwrap_or(0),
@@ -1199,3 +1206,7 @@ impl<E: HttpExchange> Run<'_, E> {
         probe
     }
 }
+
+#[cfg(test)]
+#[path = "outbox_name_tests.rs"]
+mod outbox_name_tests;

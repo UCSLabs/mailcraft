@@ -2377,8 +2377,8 @@ msgstr ""
 msgid "Basic Text"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Bcc"
 msgstr ""
 
@@ -2874,8 +2874,8 @@ msgstr ""
 msgid "Category Changes to Send"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Cc"
 msgstr ""
 
@@ -2929,6 +2929,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/auto_replies.rs
 msgid "Change Automatic Replies"
+msgstr ""
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
 msgstr ""
 
 #. interface
@@ -12594,6 +12599,11 @@ msgstr ""
 msgid "Remove Everything"
 msgstr ""
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+msgid "Remove Forwarded Headers"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -12878,6 +12888,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Replace It"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
 msgstr ""
 
 #. command label
@@ -14470,8 +14485,18 @@ msgid "Show As"
 msgstr ""
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Bcc"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 msgid "Show Calendar"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Show Cc"
 msgstr ""
 
 #. command label
@@ -14487,6 +14512,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Show Contributors"
+msgstr ""
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid "Show Fields"
 msgstr ""
 
 #. interface
@@ -14799,7 +14829,7 @@ msgid "Sign In"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 msgid "Sign In Again"
 msgstr ""
 
@@ -17441,9 +17471,19 @@ msgstr ""
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 msgid "The server turned down the sign-in for {name}: sign in again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
 msgstr ""
 
 #. interface
@@ -21111,11 +21151,6 @@ msgstr ""
 msgid "collected from mail"
 msgstr ""
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-msgid "comes once Google has reviewed MailCraft"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "confidential"
@@ -21394,6 +21429,11 @@ msgstr ""
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr ""
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+msgid "is switched off in this build"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "isn't a folder MailCraft keeps its data in: left alone"
@@ -21547,6 +21587,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "its account"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+msgid "its address is on this computer or a private network"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -25206,6 +25251,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/lib.rs
 msgid "{n} message that came back empty after a refused delete is being downloaded again."
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
 msgstr[0] ""
 msgstr[1] ""
 

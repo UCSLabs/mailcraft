@@ -2861,8 +2861,8 @@ msgstr "Básica (usuário e senha em conexão segura)"
 msgid "Basic Text"
 msgstr "Texto Básico"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Cco"
@@ -3459,8 +3459,8 @@ msgstr "Alterações de Categoria Permitidas"
 msgid "Category Changes to Send"
 msgstr "Alterações de Categoria a Enviar"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Cc"
@@ -3528,6 +3528,11 @@ msgstr "Alterar Tudo"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Alterar Respostas Automáticas"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15191,6 +15196,12 @@ msgstr "Remover Anexo"
 msgid "Remove Everything"
 msgstr "Remover Tudo"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Remover cabeçalhos encaminhados"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15538,6 +15549,11 @@ msgstr "Substituir Tudo"
 #, fuzzy
 msgid "Replace It"
 msgstr "Substituí-la"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17472,10 +17488,22 @@ msgid "Show As"
 msgstr "Mostrar Como"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Mostrar Cco"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Mostrar Calendário"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Mostrar Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17494,6 +17522,12 @@ msgstr "Mostrar Contatos De"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Mostrar Colaboradores"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Mostrar campos"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17870,7 +17904,7 @@ msgid "Sign In"
 msgstr "Entrar"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Entrar de Novo"
@@ -21043,11 +21077,23 @@ msgstr "O servidor mostra um certificado que precisa da sua decisão."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "O servidor recusou a entrada desta conta. Use Enviar/Receber para entrar de novo."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "O servidor recusou a entrada de {account}: digite a senha de novo"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "O servidor recusou a entrada de {name}: entre de novo"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "O servidor recusou a entrada. Digite a senha de novo. Se estava certa, verifique o nome de usuário nas configurações da conta (Arquivo › Informações)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25462,12 +25508,6 @@ msgstr "feche uma conversa primeiro: cada uma das 1.000 abertas tem uma mensagem
 msgid "collected from mail"
 msgstr "coletado do email"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "vem depois que o Google revisar o MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25800,6 +25840,12 @@ msgstr "está fora da pasta sendo limpa: deixado como está"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "faz parte de uma caixa que você abriu fora da pasta do MailCraft: é sua e não foi tocada"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "está desativado nesta versão"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25985,6 +26031,12 @@ msgstr "ele escreve para outras pessoas ou acessa a web"
 #, fuzzy
 msgid "its account"
 msgstr "sua conta"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "o endereço dele está neste computador ou em uma rede privada"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30341,6 +30393,14 @@ msgid "{n} message that came back empty after a refused delete is being download
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
 msgstr[0] "{n} mensagem que voltou vazia após exclusão recusada está sendo baixada de novo."
 msgstr[1] "{n} mensagens que voltaram vazias após exclusão recusada estão sendo baixadas de novo."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} mensagem que estava apenas neste computador estava em uma pasta que o servidor não lista mais. Ela agora está na pasta \"{name}\"."
+msgstr[1] "{n} mensagens que estavam apenas neste computador estavam em uma pasta que o servidor não lista mais. Elas agora estão na pasta \"{name}\"."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

@@ -2854,8 +2854,8 @@ msgstr "基本身份验证（通过安全连接传送用户名和密码）"
 msgid "Basic Text"
 msgstr "基本文本"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "密送"
@@ -3452,8 +3452,8 @@ msgstr "已允许类别更改"
 msgid "Category Changes to Send"
 msgstr "要发送的类别更改"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "抄送"
@@ -3521,6 +3521,11 @@ msgstr "全部替换"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "更改自动回复"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15160,6 +15165,12 @@ msgstr "移除附件"
 msgid "Remove Everything"
 msgstr "移除所有内容"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "删除转发标头"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15507,6 +15518,11 @@ msgstr "全部替换"
 #, fuzzy
 msgid "Replace It"
 msgstr "替换"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17434,10 +17450,22 @@ msgid "Show As"
 msgstr "显示为"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "显示密送"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "显示日历"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "显示抄送"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17456,6 +17484,12 @@ msgstr "显示以下账户的联系人"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "显示贡献者"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "显示字段"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17830,7 +17864,7 @@ msgid "Sign In"
 msgstr "登录"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "再次登录"
@@ -20997,11 +21031,23 @@ msgstr "服务器提供的证书需要您确认。"
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "服务器拒绝了此账户的登录请求。请使用“发送/接收”重新登录。"
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "服务器拒绝了 {account} 的登录请求：请重新输入其密码"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "服务器拒绝了 {name} 的登录请求：请重新登录"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "服务器拒绝了登录请求。请重新输入密码。如果密码正确，请检查账户设置中的用户名（文件 › 信息）。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25397,12 +25443,6 @@ msgstr "请先关闭一个会话：已打开的 1,000 个会话都选中了邮�
 msgid "collected from mail"
 msgstr "从邮件收集"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "Google 审查 MailCraft 后就会出现"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25735,6 +25775,12 @@ msgstr "位于待清理的文件夹之外：未作处理"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "它属于您从 MailCraft 数据文件夹之外打开的邮箱，已保留原样"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "在此版本中已关闭"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25920,6 +25966,12 @@ msgstr "它会给他人发信或访问网络"
 #, fuzzy
 msgid "its account"
 msgstr "其账户"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "其地址位于本计算机或专用网络上"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30193,6 +30245,13 @@ msgstr[0] "有 {n} 封邮件仍保留在移入的位置：它们经过数字签�
 msgid "{n} message that came back empty after a refused delete is being downloaded again."
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
 msgstr[0] "有 {n} 封邮件在删除被拒绝后返回了空内容，正在重新下载。"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "有 {n} 封仅在此计算机上的邮件位于服务器不再列出的文件夹中，现已移至文件夹“{name}”。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

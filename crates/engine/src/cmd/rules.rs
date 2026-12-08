@@ -299,7 +299,7 @@ fn condition(v: &Value) -> Result<Condition, CmdError> {
         "category" => {
             // (A name longer than a category's is refused, not cut: an exception for it would never hold.)
             let names: Vec<String> =
-                words_of(v, "categories", MAX_WORD, Words::Categories)?.iter().map(|c| category_name(c)).collect::<Result<_, _>>()?;
+                words_of(v, "categories", MAX_WORD, Words::Categories)?.iter().map(|c| rule_category(c)).collect::<Result<_, _>>()?;
             if names.is_empty() {
                 return Err(bad("category needs a category name"));
             }
@@ -353,7 +353,7 @@ fn action(s: &Session, v: &Value) -> Result<Action, CmdError> {
     Ok(match kind {
         "moveTo" => Action::MoveTo(folder()?),
         "copyTo" => Action::CopyTo(folder()?),
-        "categorize" => Action::Categorize(category_name(p::str(v, "value").unwrap_or(""))?),
+        "categorize" => Action::Categorize(rule_category(p::str(v, "value").unwrap_or(""))?),
         "flag" => alone(v, kind, Action::Flag)?,
         "flagFor" => {
             Action::FlagFor(FlagDue::parse(p::str(v, "value").unwrap_or("")).ok_or_else(|| bad("flagFor is today, tomorrow, thisWeek or nextWeek"))?)
@@ -371,11 +371,11 @@ fn action(s: &Session, v: &Value) -> Result<Action, CmdError> {
 
 /// A category's name as a rule keeps it: one longer than a name can be is refused, not cut, as a
 /// category of that name would be another (#566).
-fn category_name(name: &str) -> Result<String, CmdError> {
-    if name.trim().chars().filter(|c| !c.is_control()).count() > MAX_NAME {
+fn rule_category(name: &str) -> Result<String, CmdError> {
+    if mailcraft_model::remote::is_category_name_cut(name) {
         return Err(bad(format!("a category's name is at most {MAX_NAME} characters")));
     }
-    clean_name(name).ok_or_else(|| bad("a category needs a name"))
+    mailcraft_model::remote::category_name(name).ok_or_else(|| bad("a category needs a name"))
 }
 
 /// A condition or an action that is a yes or no, which takes no `value`: one given `false` (or a

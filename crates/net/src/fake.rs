@@ -293,7 +293,8 @@ type StartTls = Arc<dyn Fn(Box<dyn MailIo>) -> Box<dyn MailIo> + Send + Sync>;
 pub(crate) struct ImapWorld {
     pub(crate) user: String,
     pub(crate) password: String,
-    /// Scripted password-authentication verdicts; DROP closes the connection.
+    /// Scripted password-authentication verdicts; DROP closes the connection. `EARLY <verdict>`
+    /// answers AUTHENTICATE PLAIN before any `+`, as a server without the command does.
     pub(crate) password_replies: Vec<String>,
     /// How many LOGINs `password` is taken for; after that it is refused, as if changed on the server.
     pub(crate) password_good_for: Option<usize>,
@@ -738,6 +739,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     let scripted = (!world.password_replies.is_empty()).then(|| world.password_replies.remove(0));
                     let caps = world.capabilities(secured);
                     drop(world);
+                    if let Some(early) = scripted.as_deref().and_then(|answer| answer.strip_prefix("EARLY ")) {
+                        let _ = reader.get_mut().write_all(format!("{tag} {early}\r\n").as_bytes());
+                        continue;
+                    }
                     let payload = if with_command.is_empty() {
                         let _ = reader.get_mut().write_all(b"+ \r\n");
                         let Some(line) = read_line(&mut reader) else { return };

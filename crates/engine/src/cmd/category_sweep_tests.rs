@@ -504,7 +504,7 @@ fn an_agents_question_says_that_outlooks_mail_and_events_get_the_new_name() {
         other => panic!("{other:?}"),
     }
     // Other letters alone leave the mail and events there as they are: nothing is promised of them.
-    match check(&s, "category.rename", &json!({"account": a, "from": "Holiday", "to": " HOLI\u{7}DAY "}), &[]) {
+    match check(&s, "category.rename", &json!({"account": a, "from": "Holiday", "to": " HOLIDAY\u{7} "}), &[]) {
         Verdict::Ask(_, text) => assert!(text.contains("the new spelling is made there") && !text.contains("mail and events"), "{text}"),
         other => panic!("{other:?}"),
     }

@@ -2864,8 +2864,8 @@ msgstr "Základní (uživatelské jméno a heslo přes zabezpečené připojení
 msgid "Basic Text"
 msgstr "Základní text"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Skrytá kopie"
@@ -3462,8 +3462,8 @@ msgstr "Změny kategorií povoleny"
 msgid "Category Changes to Send"
 msgstr "Změny kategorií k odeslání"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Kopie"
@@ -3531,6 +3531,11 @@ msgstr "Nahradit vše"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Změnit automatické odpovědi"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15217,6 +15222,12 @@ msgstr "Odebrat přílohu"
 msgid "Remove Everything"
 msgstr "Odstranit vše"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Odebrat záhlaví přeposlané zprávy"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15564,6 +15575,11 @@ msgstr "Nahradit vše"
 #, fuzzy
 msgid "Replace It"
 msgstr "Nahradit ji"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17503,10 +17519,22 @@ msgid "Show As"
 msgstr "Zobrazit jako"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Zobrazit skrytou kopii"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Zobrazit kalendář"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Zobrazit kopii"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17525,6 +17553,12 @@ msgstr "Zobrazit kontakty z"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Zobrazit přispěvatele"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Zobrazit pole"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17901,7 +17935,7 @@ msgid "Sign In"
 msgstr "Přihlásit se"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Znovu se přihlásit"
@@ -21080,11 +21114,23 @@ msgstr "Server ukazuje certifikát, který vyžaduje vaše rozhodnutí."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Server odmítl přihlášení tohoto účtu. Znovu se přihlaste pomocí Odeslat/přijmout."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Server odmítl přihlášení účtu {account}: zadejte jeho heslo znovu"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Server odmítl přihlášení účtu {name}: přihlaste se znovu"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Server odmítl přihlášení. Zadejte heslo znovu. Pokud bylo správné, zkontrolujte uživatelské jméno v nastavení účtu (Soubor › Informace)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25522,12 +25568,6 @@ msgstr "nejprve zavřete některou konverzaci: každá z 1 000 otevřených má 
 msgid "collected from mail"
 msgstr "shromážděno z pošty"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "přijde, až Google MailCraft posoudí"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25860,6 +25900,12 @@ msgstr "je mimo vymazávanou složku: ponecháno beze změny"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "je součástí poštovní schránky, kterou jste otevřeli mimo vlastní složku MailCraftu: je vaše a nebylo jí dotčeno"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "je v tomto sestavení vypnuto"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -26045,6 +26091,12 @@ msgstr "píše jiným lidem nebo se obrací na web"
 #, fuzzy
 msgid "its account"
 msgstr "jeho účet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "jeho adresa je na tomto počítači nebo v soukromé síti"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30484,6 +30536,15 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} zpráva, která se po odmítnutém odstranění vrátila prázdná, se znovu stahuje."
 msgstr[1] "{n} zprávy, které se po odmítnutém odstranění vrátily prázdné, se znovu stahují."
 msgstr[2] "{n} zpráv, které se po odmítnutém odstranění vrátily prázdné, se znovu stahuje."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} zpráva, která byla jen na tomto počítači, byla ve složce, kterou server už neuvádí. Teď je ve složce „{name}“."
+msgstr[1] "{n} zprávy, které byly jen na tomto počítači, byly ve složce, kterou server už neuvádí. Teď jsou ve složce „{name}“."
+msgstr[2] "{n} zpráv, které byly jen na tomto počítači, bylo ve složce, kterou server už neuvádí. Teď jsou ve složce „{name}“."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

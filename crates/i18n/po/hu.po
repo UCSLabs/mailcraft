@@ -2860,8 +2860,8 @@ msgstr "Alap (felhasználó neve és jelszó egy biztonságos kapcsolaton keresz
 msgid "Basic Text"
 msgstr "Alapvető szövegformázás"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Titkos másolat"
@@ -3458,8 +3458,8 @@ msgstr "Kategóriamódosítás engedélyezve"
 msgid "Category Changes to Send"
 msgstr "Elküldendő kategóriamódosítások"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Másolat"
@@ -3525,6 +3525,11 @@ msgstr "Az összes cseréje"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Automatikus válasz módosítása"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15166,6 +15171,12 @@ msgstr "Melléklet eltávolítása"
 msgid "Remove Everything"
 msgstr "Minden eltávolítása"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Továbbított fejlécek eltávolítása"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15511,6 +15522,11 @@ msgstr "Az összes helyettesítése"
 #, fuzzy
 msgid "Replace It"
 msgstr "Lecserélés"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17441,10 +17457,22 @@ msgid "Show As"
 msgstr "Megjelenítés állapota"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Titkos másolat megjelenítése"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Naptár megjelenítése"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Másolat megjelenítése"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17463,6 +17491,12 @@ msgstr "Kapcsolatok megjelenítése"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Közreműködők megjelenítése"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Mezők megjelenítése"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17839,7 +17873,7 @@ msgid "Sign In"
 msgstr "Bejelentkezés"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Újbóli bejelentkezés"
@@ -21012,11 +21046,23 @@ msgstr "A szerveren van egy igazolás, amire szükség van."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "A szerver lehalkította a fiók bejelentkezését. A Send/Receive használatával újra bejelentkezhet."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "A szerver elutasította a(z) {account} bejelentkezését: írja be újra a jelszót"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "A szerver lehalkította a {name} bejelentkezését: jelentkezzen be újra"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "A szerver elutasította a bejelentkezést. Írja be újra a jelszót. Ha helyes volt, ellenőrizze a felhasználónevet a fiók beállításaiban (Fájl › Információ)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25425,12 +25471,6 @@ msgstr "először zárjunk le egy beszélgetést: az 1000 nyitott közül mindeg
 msgid "collected from mail"
 msgstr "levélből gyűjtötték"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "jön, ha a Google már felülvizsgálta MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25763,6 +25803,12 @@ msgstr "kívül van a kiürült mappán: egyedül hagy"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "egy olyan postafiók része, amelyet a MailCraft saját mappáján kívülről nyitott meg. A MailCraft nem módosította."
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "ebben a változatban ki van kapcsolva"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25948,6 +25994,12 @@ msgstr "ír másoknak, vagy kinyúl a webre"
 #, fuzzy
 msgid "its account"
 msgstr "a saját fiókja"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "a címe ezen a számítógépen vagy egy magánhálózaton van"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30304,6 +30356,14 @@ msgid "{n} message that came back empty after a refused delete is being download
 msgid_plural "{n} messages that came back empty after a refused delete are being downloaded again."
 msgstr[0] "A MailCraft újra letölt {n} üzenetet, amely egy elutasított törlés után üresen került vissza."
 msgstr[1] "A MailCraft újra letölt {n} üzenetet, amely egy elutasított törlés után üresen került vissza."
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} üzenet, amely csak ezen a számítógépen volt, egy olyan mappában volt, amelyet a kiszolgáló már nem listáz. Most a(z) \"{name}\" mappában van."
+msgstr[1] "{n} üzenet, amely csak ezen a számítógépen volt, egy olyan mappában volt, amelyet a kiszolgáló már nem listáz. Ezek most a(z) \"{name}\" mappában vannak."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
