@@ -529,6 +529,12 @@ msgstr "@{login}: {prs} PRs mesclados, {commits} commits, +{added} / −{deleted
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Um arquivo .pst está sendo importado: tente de novo quando terminar"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Uma cópia Cco de \"{subject}\" foi enviada sem confirmação de entrega: o servidor de saída não as oferece"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2417,6 +2423,12 @@ msgstr "Peça à lista para parar de enviar email. O MailCraft pergunta primeiro
 msgid "Ask to be told when the message is read"
 msgstr "Pedir para ser avisado quando a mensagem for lida"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Pedir para ser avisado quando a mensagem chegar à caixa de correio do destinatário. Uma conta JMAP ainda não pede"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2861,11 +2873,17 @@ msgstr "Básica (usuário e senha em conexão segura)"
 msgid "Basic Text"
 msgstr "Texto Básico"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Cco"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Cópias Cco de \"{subject}\" foram enviadas sem confirmação de entrega: o servidor de saída não as oferece"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3459,8 +3477,8 @@ msgstr "Alterações de Categoria Permitidas"
 msgid "Category Changes to Send"
 msgstr "Alterações de Categoria a Enviar"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Cc"
@@ -3528,6 +3546,11 @@ msgstr "Alterar Tudo"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Alterar Respostas Automáticas"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4836,6 +4859,12 @@ msgstr "Criar Mensagem"
 #, fuzzy
 msgid "Create Rule"
 msgstr "Criar Regra"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Create Rule…"
+msgstr "Criar regra…"
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -7328,6 +7357,12 @@ msgstr "Da lista de endereços da organização de {account}. Mostrado enquanto 
 #, fuzzy
 msgid "From {name}"
 msgstr "De {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "From {sender}"
+msgstr "De {sender}"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
@@ -15191,6 +15226,12 @@ msgstr "Remover Anexo"
 msgid "Remove Everything"
 msgstr "Remover Tudo"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Remover cabeçalhos encaminhados"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15540,6 +15581,11 @@ msgid "Replace It"
 msgstr "Substituí-la"
 
 #. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Replace Subject Text"
@@ -15655,8 +15701,8 @@ msgstr "Relatar um Problema"
 msgid "Request Responses"
 msgstr "Solicitar Respostas"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Solicitar Confirmação de Entrega"
@@ -15890,7 +15936,7 @@ msgid "Rule Changes to Send"
 msgstr "Alterações de Regra a Enviar"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Regras"
@@ -17173,6 +17219,18 @@ msgstr "A confidencialidade é"
 msgid "Sent"
 msgstr "Enviado"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Enviado \"{subject}\" sem confirmação de entrega: o servidor de saída não as oferece"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Enviado '{subject}' sem confirmação de entrega: uma conta JMAP ainda não pede"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17202,6 +17260,12 @@ msgstr "Enviado para"
 #, fuzzy
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "Enviado em privado à equipe do MailCraft. Se for um problema real podemos torná-lo público no GitHub, com o que você escreveu e os diagnósticos, para acompanhar. Deixe de fora qualquer coisa privada."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sent to {address}"
+msgstr "Enviado para {address}"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -17478,10 +17542,22 @@ msgid "Show As"
 msgstr "Mostrar Como"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Mostrar Cco"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Mostrar Calendário"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Mostrar Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17500,6 +17576,12 @@ msgstr "Mostrar Contatos De"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Mostrar Colaboradores"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Mostrar campos"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18655,7 +18737,7 @@ msgstr "Subpastas"
 msgid "Subject"
 msgstr "Assunto"
 
-#. name
+#. interface, name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Subject contains"
@@ -25486,12 +25568,6 @@ msgstr "feche uma conversa primeiro: cada uma das 1.000 abertas tem uma mensagem
 msgid "collected from mail"
 msgstr "coletado do email"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "vem depois que o Google revisar o MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25824,6 +25900,12 @@ msgstr "está fora da pasta sendo limpa: deixado como está"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "faz parte de uma caixa que você abriu fora da pasta do MailCraft: é sua e não foi tocada"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "está desativado nesta versão"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25911,8 +25993,8 @@ msgstr "tem duas exceções do mesmo tipo que procuram coisas diferentes, e o se
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "é um desenho de um tipo que não é mostrado (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "é um desenho (SVG) danificado ou que não pode ser exibido"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -26009,6 +26091,12 @@ msgstr "ele escreve para outras pessoas ou acessa a web"
 #, fuzzy
 msgid "its account"
 msgstr "sua conta"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "o endereço dele está neste computador ou em uma rede privada"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30360,6 +30448,14 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} mensagem que voltou vazia após exclusão recusada está sendo baixada de novo."
 msgstr[1] "{n} mensagens que voltaram vazias após exclusão recusada estão sendo baixadas de novo."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} mensagem que estava apenas neste computador estava em uma pasta que o servidor não lista mais. Ela agora está na pasta \"{name}\"."
+msgstr[1] "{n} mensagens que estavam apenas neste computador estavam em uma pasta que o servidor não lista mais. Elas agora estão na pasta \"{name}\"."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -31183,6 +31279,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "é um desenho de um tipo que não é mostrado (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

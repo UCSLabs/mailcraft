@@ -531,6 +531,12 @@ msgstr "@{login}: {prs} sloučených PR, {commits} commitů, +{added} / −{dele
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Probíhá import souboru .pst: zkuste to znovu, až skončí"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Skrytá kopie „{subject}“ odešla bez potvrzení o doručení: odchozí server je nenabízí"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2419,6 +2425,12 @@ msgstr "Požádat konferenci, aby vám přestala posílat poštu. MailCraft se n
 msgid "Ask to be told when the message is read"
 msgstr "Požádat o oznámení, až bude zpráva přečtena"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Požádat o oznámení, až zpráva dorazí do schránky příjemce. Účet JMAP o to zatím nežádá"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2864,11 +2876,17 @@ msgstr "Základní (uživatelské jméno a heslo přes zabezpečené připojení
 msgid "Basic Text"
 msgstr "Základní text"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Skrytá kopie"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Skryté kopie „{subject}“ odešly bez potvrzení o doručení: odchozí server je nenabízí"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3462,8 +3480,8 @@ msgstr "Změny kategorií povoleny"
 msgid "Category Changes to Send"
 msgstr "Změny kategorií k odeslání"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Kopie"
@@ -3531,6 +3549,11 @@ msgstr "Nahradit vše"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Změnit automatické odpovědi"
+
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4839,6 +4862,12 @@ msgstr "Vytvořit zprávu"
 #, fuzzy
 msgid "Create Rule"
 msgstr "Vytvořit pravidlo"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Create Rule…"
+msgstr "Vytvořit pravidlo…"
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -7345,6 +7374,12 @@ msgstr "Ze seznamu adres organizace účtu {account}. Zobrazuje se jen během hl
 #, fuzzy
 msgid "From {name}"
 msgstr "Od {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "From {sender}"
+msgstr "Od {sender}"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
@@ -15217,6 +15252,12 @@ msgstr "Odebrat přílohu"
 msgid "Remove Everything"
 msgstr "Odstranit vše"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Odebrat záhlaví přeposlané zprávy"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15566,6 +15607,11 @@ msgid "Replace It"
 msgstr "Nahradit ji"
 
 #. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Replace Subject Text"
@@ -15681,8 +15727,8 @@ msgstr "Nahlásit problém"
 msgid "Request Responses"
 msgstr "Žádat o odpovědi"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Požadovat potvrzení o doručení"
@@ -15916,7 +15962,7 @@ msgid "Rule Changes to Send"
 msgstr "Změny pravidel k odeslání"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Pravidla"
@@ -17204,6 +17250,18 @@ msgstr "Citlivost je"
 msgid "Sent"
 msgstr "Odesláno"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Odesláno „{subject}“ bez potvrzení o doručení: odchozí server je nenabízí"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Odesláno '{subject}' bez potvrzení o doručení: účet JMAP o to zatím nežádá"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17233,6 +17291,12 @@ msgstr "Odesláno komu"
 #, fuzzy
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "Odesláno soukromě týmu MailCraftu. Pokud jde o skutečný problém, můžeme ho zveřejnit na GitHubu spolu s tím, co jste napsali, a s diagnostikou, abychom ho mohli sledovat. Vynechte vše soukromé."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sent to {address}"
+msgstr "Odesláno na {address}"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -17509,10 +17573,22 @@ msgid "Show As"
 msgstr "Zobrazit jako"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Zobrazit skrytou kopii"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Zobrazit kalendář"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Zobrazit kopii"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17531,6 +17607,12 @@ msgstr "Zobrazit kontakty z"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Zobrazit přispěvatele"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Zobrazit pole"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18686,7 +18768,7 @@ msgstr "Podsložky"
 msgid "Subject"
 msgstr "Předmět"
 
-#. name
+#. interface, name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Subject contains"
@@ -25546,12 +25628,6 @@ msgstr "nejprve zavřete některou konverzaci: každá z 1 000 otevřených má 
 msgid "collected from mail"
 msgstr "shromážděno z pošty"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "přijde, až Google MailCraft posoudí"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25884,6 +25960,12 @@ msgstr "je mimo vymazávanou složku: ponecháno beze změny"
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "je součástí poštovní schránky, kterou jste otevřeli mimo vlastní složku MailCraftu: je vaše a nebylo jí dotčeno"
 
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "je v tomto sestavení vypnuto"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -25971,8 +26053,8 @@ msgstr "má dvě výjimky jednoho druhu, které hledají různé věci, a server
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "je to kresba druhu, který se nezobrazuje (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "jde o poškozenou kresbu (SVG) nebo ji nelze zobrazit"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -26069,6 +26151,12 @@ msgstr "píše jiným lidem nebo se obrací na web"
 #, fuzzy
 msgid "its account"
 msgstr "jeho účet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "jeho adresa je na tomto počítači nebo v soukromé síti"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30503,6 +30591,15 @@ msgstr[0] "{n} zpráva, která se po odmítnutém odstranění vrátila prázdn�
 msgstr[1] "{n} zprávy, které se po odmítnutém odstranění vrátily prázdné, se znovu stahují."
 msgstr[2] "{n} zpráv, které se po odmítnutém odstranění vrátily prázdné, se znovu stahuje."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} zpráva, která byla jen na tomto počítači, byla ve složce, kterou server už neuvádí. Teď je ve složce „{name}“."
+msgstr[1] "{n} zprávy, které byly jen na tomto počítači, byly ve složce, kterou server už neuvádí. Teď jsou ve složce „{name}“."
+msgstr[2] "{n} zpráv, které byly jen na tomto počítači, bylo ve složce, kterou server už neuvádí. Teď jsou ve složce „{name}“."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -31387,6 +31484,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "je to kresba druhu, který se nezobrazuje (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

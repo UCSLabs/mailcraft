@@ -249,7 +249,8 @@ fn found_server(v: Option<&Value>, usual: (u16, u16)) -> Option<(Server, Via)> {
 /// source's placeholders make of it. Anything else that still has a placeholder in it, or that
 /// no field could hold, is the address.
 fn found_username(template: &str, email: &str, domain: &str) -> String {
-    let template: String = template.trim().chars().filter(|c| !c.is_control()).take(254).collect();
+    // (Neither control characters nor the ones that show nothing or turn the text round.)
+    let template: String = template.trim().chars().filter(|c| !c.is_control() && !mailcraft_names::is_format(*c)).take(254).collect();
     if template.is_empty() {
         return email.to_string();
     }
@@ -1239,6 +1240,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             uid_validity: f.uid_validity,
             uid_seen: f.uid_seen,
             uid_from: f.uid_from,
+            uid_gaps: f.uid_gaps.clone(),
             known_uids: known.remove(&f.id).unwrap_or_default(),
             again: again.remove(&f.id).unwrap_or_default(),
             failing: f.failing.iter().take(MAX_FAILING).map(|(uid, tries)| (*uid, *tries)).collect(),
@@ -3284,6 +3286,13 @@ fn take_in(
         f.uid_seen = if reset { delta.uid_seen } else { delta.uid_seen.max(old_seen) };
         if reset || delta.uid_from != 0 {
             f.uid_from = delta.uid_from;
+        }
+        // What the limit left out of the old numbering means nothing in the new (#2384).
+        if reset {
+            f.uid_gaps.clear();
+        }
+        if let Some(gaps) = &delta.uid_gaps {
+            f.uid_gaps.clone_from(gaps);
         }
     }
 }

@@ -43,9 +43,15 @@ pub struct FolderState {
     pub uid_seen: u32,
     /// The oldest UID of the newest messages the folder was last read down to: older ones were
     /// left out by the limit of how many to have here, and come down when it grows. Between this
-    /// and `uid_seen`, what isn't here left the folder here and is not asked for again. 0 until
-    /// the folder is read with it (a mailbox from before it was kept).
+    /// and `uid_seen`, what isn't here left the folder here and is not asked for again, except in
+    /// `uid_gaps`. 0 until the folder is read with it (a mailbox from before it was kept).
     pub uid_from: u32,
+    /// Stretches of UIDs, first and last, between `uid_from` and `uid_seen` whose messages the
+    /// limit left out (#2384): mail that came all at once to a folder read before, more of it
+    /// than the limit takes. What of them isn't here comes down when the limit grows, as what lies
+    /// below `uid_from` does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// UIDs of the messages the mailbox has in this folder (to notice deletions and flag changes).
     pub known_uids: Vec<u32>,
     /// UIDs of messages here that are to be downloaded again, whole, to be read anew (#650:
@@ -460,9 +466,24 @@ pub struct MovingOut {
 
 /// Whether two names are the same category's. Outlook's categories are matched by name and a
 /// mailbox can't have two whose names differ in case only, so neither can a message: names are
-/// compared without regard to case (in every script, not ASCII only).
+/// compared without regard to case (in every script, not ASCII only). A name with a control
+/// character in it is compared as the list of categories keeps it, with a space for each, trimmed
+/// ([`crate::remote::category_name`]): a message's category from Microsoft with a tab in it is the
+/// list's, and has its colour (#454).
 pub fn same_category(a: &str, b: &str) -> bool {
+    a == b || compared_spelling(a).chars().flat_map(char::to_lowercase).eq(compared_spelling(b).chars().flat_map(char::to_lowercase))
+}
+
+/// Whether two names are one category to its server: the same but for case. Two that only
+/// [`same_category`] takes for one (a tab against a space) are two there (#454).
+fn same_on_server(a: &str, b: &str) -> bool {
     a == b || a.chars().flat_map(char::to_lowercase).eq(b.chars().flat_map(char::to_lowercase))
+}
+
+/// A category's name as [`same_category`] compares it, but for case: one with a control character
+/// in it as the list keeps it, uncut, the rest as it is ([`crate::category_key`] adds the case).
+pub(crate) fn compared_spelling(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.chars().any(char::is_control) { crate::remote::line(name, usize::MAX).into() } else { name.into() }
 }
 
 /// A message's categories after a run, when they were changed here and may have been changed on
@@ -470,7 +491,9 @@ pub fn same_category(a: &str, b: &str) -> bool {
 /// here since the last synced list (`synced`) is applied to the server's list as it is now, so
 /// that a category the server added meanwhile stays.
 ///
-/// - Names are matched as [`same_category`] does; a name given twice counts once.
+/// - Names are matched as [`same_category`] does; a name given twice counts once. Of the server's
+///   own names, only two that differ in case alone are one: two that differ by a tab against a
+///   space are two categories there, and both stay (#454).
 /// - The server's order is kept, with what was added here after it in the order it has here.
 /// - A category on the server's list is written as the server writes it; one added here as it
 ///   is written here.
@@ -479,8 +502,10 @@ pub fn merge_categories(synced: &[String], here: &[String], server: &[String]) -
     let has = |list: &[String], name: &str| list.iter().any(|c| same_category(c, name));
     let mut merged: Vec<String> = Vec::new();
     for name in server {
-        let taken_away = has(synced, name) && !has(here, name);
-        if !taken_away && !has(&merged, name) {
+        // (What was taken away is one of the server's own, by its rule: one it added meanwhile
+        // under another spelling of it stays, #454.)
+        let taken_away = synced.iter().any(|c| same_on_server(c, name)) && !has(here, name);
+        if !taken_away && !merged.iter().any(|c| same_on_server(c, name)) {
             merged.push(name.clone());
         }
     }
@@ -613,6 +638,10 @@ pub struct FolderDelta {
     /// How far down the folder is read now ([`FolderState::uid_from`]), said by the last piece
     /// of it; 0 says nothing.
     pub uid_from: u32,
+    /// What the limit has left out above `uid_from` now ([`FolderState::uid_gaps`]), said by every
+    /// piece, each after what it brought; `None` says nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uid_gaps: Option<Vec<(u32, u32)>>,
     /// Newly downloaded messages (`uid` set; `folder` and `account` are filled in when applied).
     pub new: Vec<Message>,
     /// Current flags of messages the mailbox already had.
@@ -1037,6 +1066,7 @@ impl SyncResult {
                         uid_validity: _,
                         uid_seen,
                         uid_from,
+                        uid_gaps,
                         new,
                         flags,
                         removed,
@@ -1057,6 +1087,10 @@ impl SyncResult {
                     folder.uid_seen = folder.uid_seen.max(uid_seen);
                     if uid_from != 0 {
                         folder.uid_from = uid_from;
+                    }
+                    // Each piece says what is left out after it: the latest is the one.
+                    if uid_gaps.is_some() {
+                        folder.uid_gaps = uid_gaps;
                     }
                     folder.new.extend(new);
                     folder.flags.extend(flags);
@@ -1487,6 +1521,11 @@ pub struct GraphMessage {
     /// here (#611).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft: Option<bool>,
+    /// Whether a draft asks for a delivery receipt (Graph's `isDeliveryReceiptRequested`). `None`
+    /// when the listing didn't say. Only a draft takes it: a request in mail that comes in is
+    /// never read into the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_receipt: Option<bool>,
     /// Some of its recipients (To, Cc) were left out as it was listed, past what is kept of one or
     /// as an address that can't be kept, or the end of its subject: a rule can't tell from it what
     /// they said until it is fetched ([`crate::Message::headers_cut`], #566).
@@ -1571,6 +1610,12 @@ pub struct GraphFolder {
     /// which can't be deleted or moved (#756).
     #[serde(skip_serializing_if = "is_false")]
     pub well_known: bool,
+    /// The server's own name for it isn't `name`: that is it cleaned to be kept here
+    /// ([`crate::listed_folder_name`]: two spaces in a row, a tab, a character that shows
+    /// nothing). A folder made here has on the server the name it was sent, so such a one is
+    /// never taken for it by its name (#454).
+    #[serde(skip_serializing_if = "is_false")]
+    pub name_cleaned: bool,
 }
 
 fn is_zero_usize(n: &usize) -> bool {
@@ -1922,6 +1967,15 @@ mod tests {
     #[test]
     fn categories_are_matched_by_name_whatever_the_case_and_counted_once() {
         assert!(same_category("Red", "red") && same_category("ÉTÉ", "été") && !same_category("Red", "Red "));
+        // A name with a control character in it is the list's (#454); white space alone is not,
+        // nor is a long name its beginning. ("Red\t" is "Red", so not "Red ", as "Red" isn't.)
+        let long = "x".repeat(crate::MAX_NAME + 10);
+        assert!(same_category("Team\tA", "team a") && same_category(" Red\u{7}", "Red") && same_category("Team\r\nA", "Team\t\tA"));
+        assert!(!same_category("Team  A", "Team A") && !same_category("\u{7}", " ") && !same_category(&long, &long[..crate::MAX_NAME]));
+        assert!(!same_category("Red\t", "Red "));
+        for (a, b) in [("Team\tA", "team a"), ("Red\t", "Red "), ("Red", "RED"), (" Red\u{7}", "Red")] {
+            assert_eq!(same_category(a, b), crate::category_key(a) == crate::category_key(b), "{a:?} {b:?}");
+        }
         // Spelled differently here and there: the server's spelling, once.
         assert_eq!(merged(&[], &["blue"], &["Blue"]), ["Blue"]);
         // Taken away here under another spelling.
@@ -1929,6 +1983,14 @@ mod tests {
         // Duplicates in any list count once.
         assert_eq!(merged(&["Red", "red"], &["Red", "Red", "Green", "green"], &["Red", "RED", "Blue"]), ["Red", "Blue", "Green"]);
         assert_eq!(merged(&[], &[], &[]), Vec::<String>::new());
+        // Two of the server's that differ by a tab against a space are two there, and both stay as
+        // another is put on; one put on here that is one of them is there already (#454).
+        let both = ["Team A", "Team\tA"];
+        assert_eq!(merged(&both, &["Team A", "Team\tA", "Blue"], &both), ["Team A", "Team\tA", "Blue"]);
+        assert_eq!(merged(&["Team\tA"], &["Team\tA", "team a"], &["Team\tA"]), ["Team\tA"]);
+        assert_eq!(merged(&["Team A"], &[], &["Team A", "Team\tA"]), ["Team\tA"]);
+        // A spelling the server put on meanwhile is another category there, and stays.
+        assert_eq!(merged(&["Team A"], &[], &["Team\tA"]), ["Team\tA"]);
     }
 
     /// R3.3: the queue of copies and deletes for good, and a message being moved out of the

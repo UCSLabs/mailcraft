@@ -28,6 +28,8 @@ pub mod categories_remote;
 mod categories_remote_tests;
 pub mod category;
 #[cfg(test)]
+mod category_spelling_tests;
+#[cfg(test)]
 mod category_sweep_tests;
 #[cfg(test)]
 mod category_tests;
@@ -54,6 +56,8 @@ pub mod dav_sync;
 mod dav_sync_tests;
 #[cfg(test)]
 mod default_account_tests;
+#[cfg(test)]
+mod delivery_receipt_tests;
 pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;

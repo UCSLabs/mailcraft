@@ -66,7 +66,7 @@ encoding_rs = "0.8"
 # every platform and in the browser) and the system's own zone. Unlicense OR MIT; the database is
 # in the public domain. Used by `mailcraft-time` only, which wraps it (`Zone`); calendar maths is
 # our own.
-jiff = { version = "0.2.38", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 
 # Unicode's word boundaries (UAX #29), for Review › Word Count (`mailcraft-engine`). MIT OR
 # Apache-2.0, Rust throughout, builds for the browser; already in the tree (egui runs on it).
@@ -149,6 +149,12 @@ ed25519-dalek = { version = "2", default-features = false }
 # (which brings BMP, the pictures inside one) for a sender's picture that is a web site's icon
 # alone: everything else names the kinds it decodes (`reading::images::KINDS`).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "ico"] }
+# SVG drawings: the pictures of mail that are SVG (#565, `reading::svg`) and the app icon
+# (`cargo xtask icon`). Pure Rust (usvg, tiny-skia). None of its features: no text, so no fonts are
+# looked for or read, and no decoders of the pictures a drawing may hold, which are never loaded.
+resvg = { version = "0.45", default-features = false }
+# The path and length syntax of SVG, which resvg reads with (already in the tree): a drawing is measured with it before resvg reads it (`reading::svg`).
+svgtypes = "0.15"
 
 # ui
 egui = "0.37"

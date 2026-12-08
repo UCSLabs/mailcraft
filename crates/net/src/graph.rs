@@ -927,7 +927,26 @@ fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendO
     for (at, (address, part)) in parts.iter().enumerate() {
         let body = &mime_body_with(part, options)?;
         let message_id = &part.message_id;
-        if at == last {
+        if at == last && message.delivery_receipt {
+            // A delivery receipt is not a header, so `sendMail` would drop it. The copy that is
+            // filed is made a draft, the flag set, and that draft sent. It stays in Sent Items.
+            let mut done =
+                mailcraft_model::sync::SendDone { message: message.id, outcome: mailcraft_model::sync::SendOutcome::Waits, ..Default::default() };
+            mail::send_with_receipt(&graph, message.id, part, body, "", &mut done)?;
+            match done.outcome {
+                mailcraft_model::sync::SendOutcome::Sent => {}
+                mailcraft_model::sync::SendOutcome::Held { lost: true, .. } => {
+                    return Err(NetError::Proto(ProtoError::Rejected("Microsoft didn't say whether a message went".into())));
+                }
+                mailcraft_model::sync::SendOutcome::Held { lost: false, ref why } if went.is_empty() && why == mail::MAY_NOT_SEND => {
+                    return Err(NetError::Forbidden("Microsoft says this account may not send it".into()));
+                }
+                mailcraft_model::sync::SendOutcome::Held { lost: false, ref why } if !why.is_empty() => {
+                    return Err(NetError::Config(why.clone().into()));
+                }
+                _ => return Err(NetError::Config("Microsoft didn't take the message; it wasn't sent".into())),
+            }
+        } else if at == last {
             // The one that goes with `sendMail` files the one copy in Sent Items.
             let reply = graph.ask(&graph.url(SEND_MAIL), "POST", &[("Content-Type", "text/plain")], Some(body), SEND_TIMEOUT, http::MAX_BODY)?;
             if reply.status != 202 {
@@ -942,7 +961,7 @@ fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendO
                 draft_left: String::new(),
                 blind_sent: Vec::new(),
             };
-            mail::send_unfiled(&graph, body, message_id, &mut done)?;
+            mail::send_unfiled(&graph, body, message_id, message.delivery_receipt, &mut done)?;
             match done.outcome {
                 mailcraft_model::sync::SendOutcome::Sent => {}
                 mailcraft_model::sync::SendOutcome::Held { lost: true, .. } => {

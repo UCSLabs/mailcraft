@@ -1727,9 +1727,8 @@ fn identity(id_token: &str) -> Tokens {
         let shaped = text.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'));
         (shaped && text.len() <= MAX_IDENTITY && !text.chars().any(|c| c.is_whitespace() || unprintable(c))).then(|| text.to_string())
     };
-    // A name is one line, of a length a name has.
-    let words: Vec<&str> = claim("name").split(|c: char| c.is_whitespace() || unprintable(c)).filter(|word| !word.is_empty()).collect();
-    let name: String = words.join(" ").chars().take(MAX_IDENTITY).collect();
+    // A name is kept as names are (#454), of a length a name has.
+    let name = mailcraft_names::incoming(claim("name"), MAX_IDENTITY).unwrap_or_default();
     // The directory that signed them in (`tid`: a GUID), which is how an organisation's account
     // is told from a personal one. Anything that isn't shaped like one says nothing.
     let tenant = claim("tid").trim();

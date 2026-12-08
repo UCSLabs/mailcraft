@@ -1028,7 +1028,7 @@ fn toggle_flag(s: &mut Session, v: &Value) -> CmdResult {
 /// is put on or taken off, and whether it is put on. The agent gate reads them through this too
 /// (#661), so that the two never differ.
 pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(String, BTreeSet<Id>, bool), crate::CmdError> {
-    let name = mailcraft_model::clean_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
+    let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     // (Read without the list's cache: the agent gate asks this of a session it can't change.)
     let ids = super::targets_now(s, v)?;
     let all_have = ids.iter().filter_map(|id| s.mailbox.message(*id)).all(|m| m.has_category(&name));
@@ -1046,6 +1046,9 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
         spelled.insert(account, super::category::spelled(s, account, &name, on)?);
     }
     each(s, v, |m| {
+        if on && super::category::has_own_spelling(&m.categories, &name) {
+            return;
+        }
         m.categories.retain(|c| !mailcraft_model::sync::same_category(c, &name));
         if on {
             m.categories.push(spelled.get(&m.account).unwrap_or(&name).clone());
