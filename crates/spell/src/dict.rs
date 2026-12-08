@@ -18,6 +18,9 @@ const MAX_COMPOUND_CHARS: usize = 128;
 const COMPOUND_STEPS: u32 = 20_000;
 /// Second suffixes tried on one word.
 const MAX_SECOND: usize = 20_000;
+/// Work spent trying prefixes together with suffixes on one word, in rules and readings looked at.
+/// A real dictionary stays far below it; it bounds the time and memory a crafted one can take.
+const MAX_CROSS_WORK: usize = 1_000_000;
 
 struct Stem {
     text: String,
@@ -579,13 +582,20 @@ impl Dictionary {
         // Many prefix rules leave the same word: its suffixes are taken off once, and only the
         // readings whose stem is listed are kept.
         let mut seen: HashMap<String, Vec<Chain<'_>>> = HashMap::new();
+        let mut work = MAX_CROSS_WORK;
         for prefix in self.prefixes.iter().filter(|prefix| prefix.cross) {
             let Some(after) = lower.strip_prefix(&prefix.add) else { continue };
+            if work == 0 {
+                break;
+            }
             let chains = seen.entry(prefixed(&prefix.strip, after)).or_insert_with_key(|word| {
                 let mut chains = self.chains(word);
+                work = work.saturating_sub(self.suffix_groups.len().saturating_add(chains.len()));
                 chains.retain(|chain| self.by_lower.contains_key(&to_lower(&fold_accents(&chain.stem))));
+                chains.shrink_to_fit();
                 chains
             });
+            work = work.saturating_sub(chains.len().saturating_add(1));
             for chain in chains.iter() {
                 if chain.has(|rule| !rule.cross) || !prefix.condition.matches_start(&chain.stem) {
                     continue;

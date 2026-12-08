@@ -186,3 +186,14 @@ fn a_list_that_opens_with_latin_entries_is_still_cyrillic() {
     let dict = Dictionary::parse("SET UTF-8\n", &dic).unwrap();
     assert_eq!(marked(&dict, "мри"), ["мри"]);
 }
+
+#[test]
+fn a_crafted_dictionary_cannot_make_one_word_take_millions_of_readings() {
+    // 2,000 prefixes that each leave another listed word, and 2,000 suffixes that match it.
+    let strips: Vec<String> = (0..2_000).map(|i| format!("z{i}")).collect();
+    let prefixes: String = strips.iter().map(|s| format!("PFX A {s} 0 .\n")).collect();
+    let aff = format!("SET UTF-8\nPFX A Y 2000\n{prefixes}SFX B Y 2000\n{}", "SFX B 0 0 .\n".repeat(2_000));
+    let words: String = strips.iter().map(|s| format!("{s}qqq\n")).collect();
+    let dict = Dictionary::parse(&aff, &format!("2000\n{words}")).unwrap();
+    assert!(!dict.is_correct("qqq"));
+}
