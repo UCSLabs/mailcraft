@@ -595,6 +595,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
         sends: 0,
+        send_cap: usize::MAX,
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -869,4 +870,47 @@ fn a_series_whose_rule_cant_be_kept_comes_down_with_no_rule() {
     let day = read.events.iter().find(|e| e.id == "o-30").expect("its occurrence comes down");
     assert_eq!(day.series, "s-1");
     assert!(read.complete);
+}
+
+/// A plain list's own reads can spend the room before the stretch is listed: the events of the
+/// stretch read by then are kept.
+#[test]
+fn events_of_the_stretch_read_before_the_room_ran_out_are_kept() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(&format!("{}{}", named("a"), named("b"))), whole(&[Some(single("a")), Some(single("b"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert!(!read.complete);
+}
+
+/// An own calendar the public calendars' share cut short is read again with what they left.
+#[test]
+fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let both = format!("{}{}", single("a"), single("b"));
+    let server = Script::new(&[view(""), view(&both), whole(&[Some(single("a")), Some(single("b"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom { events: 5, ..crate::directory_run::EventsRoom::new() };
+    let cut = [(calendar_folder(), String::new())];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_calendars_again(&request, None, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.len(), 2);
+    assert!(out.events[0].complete);
 }

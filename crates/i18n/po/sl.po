@@ -22804,6 +22804,11 @@ msgstr "Ta element še ni dosegel strežnika {who}. Posredujte ga, ko bo tam (č
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
 msgstr "Ta element je še na poti na strežnik računa. Premaknite ga, ko bo tam (čez hip)."

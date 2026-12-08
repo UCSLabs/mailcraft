@@ -4696,7 +4696,7 @@ impl Session {
         // or redone over an account whose server or sign-in changed leaves no listing or data of
         // the other server behind (#1365 review).)
         for account in crate::cmd::public_folders::server_changed(&now, &self.mailbox) {
-            crate::cmd::public_folders::after_server_swap(self, &now, account);
+            crate::cmd::public_folders::after_server_swap(self, account);
         }
         // (An undone open left the run's contacts and calendar of the folder standing outside the
         // undo step: they go with it, as closing the folder takes them (#1270 review).)

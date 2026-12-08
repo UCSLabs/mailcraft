@@ -166,7 +166,7 @@ pub struct EwsDirectoryRequest {
     #[serde(skip_serializing_if = "is_false")]
     pub browse_public: bool,
     /// The stretch the picked public calendars are read for (Unix seconds, UTC): wider than
-    /// `from..to`, around today (#1263). Zero: `from..to`.
+    /// `from..to`, around today (#1263). Both zero: `from..to`.
     #[serde(skip_serializing_if = "is_zero")]
     pub public_from: i64,
     #[serde(skip_serializing_if = "is_zero")]

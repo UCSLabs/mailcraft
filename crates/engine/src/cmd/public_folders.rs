@@ -262,10 +262,14 @@ pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
             let extra = match s.mailbox.account(account) {
                 Some(a) if s.mailbox.accounts.iter().any(|o| o.id != a.id && o.email.eq_ignore_ascii_case(&a.email)) => {
                     let label = clean(&a.name);
-                    match a.ews.as_ref().map(|server| host_of(&server.url)).filter(|host| !host.is_empty()) {
-                        Some(host) => format!(" (account \"{label}\" at {host})"),
-                        None => format!(" (account \"{label}\")"),
-                    }
+                    let host_for = |a: &Account| a.ews.as_ref().map(|server| host_of(&server.url)).unwrap_or_default();
+                    let host = host_for(a);
+                    // (Where label and host are the same too, only the account's number tells.)
+                    let alike = s.mailbox.accounts.iter().any(|o| {
+                        o.id != a.id && o.email.eq_ignore_ascii_case(&a.email) && clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host)
+                    });
+                    let number = if alike { format!(", number {}", a.id) } else { String::new() };
+                    if host.is_empty() { format!(" (account \"{label}\"{number})") } else { format!(" (account \"{label}\" at {host}{number})") }
                 }
                 _ => String::new(),
             };
@@ -367,28 +371,26 @@ pub(crate) fn server_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
 /// Forget what a swap of mailboxes leaves of an account whose Exchange server changed: the
 /// listing made under the other one, and the events or contacts of public folders that aren't
 /// shown here any more. The folders this mailbox shows stay: they belong to its server.
-pub(crate) fn after_server_swap(s: &mut Session, before: &Mailbox, account: Id) {
-    // (Which folder ids were public folders there: what was shown, and what the listing knew.)
-    let mut known: Vec<String> = before.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
-    if let Some(found) = s.public_folders.get(&account).and_then(|l| l.folders.as_ref()) {
-        for folder in found {
-            if !known.contains(&folder.id) {
-                known.push(folder.id.clone());
-            }
-        }
-    }
+pub(crate) fn after_server_swap(s: &mut Session, account: Id) {
     s.public_folders.remove(&account);
-    let here: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
-    let mut stale: Vec<String> = known.into_iter().filter(|id| !here.contains(id)).collect();
-    // (A public address book carries its owner on the folder: whatever isn't shown here goes.)
-    for folder in s.mailbox.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public) {
-        if !here.contains(&folder.remote) && !stale.contains(&folder.remote) {
-            stale.push(folder.remote.clone());
-        }
-    }
-    for id in stale {
+    // (Only what is cached can be removed: a long listing of folders never shown costs nothing.)
+    for id in cached_unshown(&s.mailbox, account) {
         let _ = forget(&mut s.mailbox, account, &id);
     }
+}
+
+/// The public folders `account` has a calendar or an address book of here without showing them.
+fn cached_unshown(mb: &Mailbox, account: Id) -> Vec<String> {
+    let here: Vec<&str> = mb.account(account).map(|a| a.opened_public.iter().map(|o| o.id.as_str()).collect()).unwrap_or_default();
+    let books = mb.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public).map(|f| &f.remote);
+    let calendars = mb.calendars.iter().filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP).map(|c| &c.origin.id);
+    let mut stale: Vec<String> = Vec::new();
+    for id in books.chain(calendars) {
+        if !here.contains(&id.as_str()) && !stale.contains(id) {
+            stale.push(id.clone());
+        }
+    }
+    stale
 }
 
 /// The accounts whose shown public folders differ between two mailboxes: undoing or redoing the
@@ -405,19 +407,7 @@ pub(crate) fn open_changed(before: &Mailbox, after: &Mailbox) -> Vec<Id> {
 /// undo step, so an undone open would leave them under a folder nobody shows. They go, as they do
 /// when the owner closes the folder; a redo opens it again and the next run reads it whole.
 pub(crate) fn after_open_swap(mb: &mut Mailbox, before: &Mailbox, account: Id) {
-    let here: Vec<String> = mb.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
-    let mut stale: Vec<String> = Vec::new();
-    for folder in mb.contact_folders.iter().filter(|f| f.account == account && f.owner == FolderOwner::Public) {
-        if !here.contains(&folder.remote) && !stale.contains(&folder.remote) {
-            stale.push(folder.remote.clone());
-        }
-    }
-    for calendar in mb.calendars.iter().filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP) {
-        if !here.contains(&calendar.origin.id) && !stale.contains(&calendar.origin.id) {
-            stale.push(calendar.origin.id.clone());
-        }
-    }
-    for id in stale {
+    for id in cached_unshown(mb, account) {
         let _ = forget(mb, account, &id);
     }
     // (Contacts a run brought in while the folder was shown, of a book the swap restored away
@@ -448,7 +438,22 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox) {
         if out.calendars.iter().all(|c| !public(c))
             && let Some(calendar) = now.calendars.iter().find(|c| public(c))
         {
-            out.calendars.push(calendar.clone());
+            // (A full table: a server's calendar the snapshot has and a sync has removed since
+            // gives up its place; without one the public calendar waits for the next run.)
+            if out.calendars.len() >= super::remote::MAX_CALENDARS
+                && let Some(gone) = out
+                    .calendars
+                    .iter()
+                    .find(|c| {
+                        c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
+                    })
+                    .map(|c| c.id)
+            {
+                super::remote::forget_calendars(out, &[gone]);
+            }
+            if out.calendars.len() < super::remote::MAX_CALENDARS {
+                out.calendars.push(calendar.clone());
+            }
         }
         let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
         if out.contact_folders.iter().all(|f| !book(f))

@@ -72,6 +72,9 @@ struct PublicServer {
     /// Name one more own book, `pf-late`, once the picked book pf-m-0 has been listed: made
     /// between the two inventories of the own books.
     late_book: bool,
+    /// Say it is busy to every other listing of the public folders, so that the
+    /// last request the cap allows finds a busy server.
+    busy: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -102,6 +105,7 @@ impl PublicServer {
             own_big: 0,
             onepager: false,
             late_book: false,
+            busy: false,
             listings: Mutex::new(0),
         }
     }
@@ -197,10 +201,24 @@ impl HttpExchange for PublicServer {
         } else if find_folder && self.empty_page && body.contains("publicfoldersroot") {
             // (A page with nothing on it that doesn't say it's the last one.)
             Some(folders_raw("", 999_999, false))
+        } else if find_folder
+            && self.busy
+            && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-"))
+            && self.asked().iter().filter(|b| b.contains("<m:FindFolder") && (b.contains("publicfoldersroot") || b.contains("Id=\"pf-"))).count() % 2
+                == 0
+        {
+            Some(refused("FindFolder", "ErrorServerBusy"))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
-            let many: String = (0..250).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
-            Some(folders_raw(&many, 250, true))
+            // (With `late_book` one place is left for the default folder, and `pf-late` comes
+            // beside the rest once the own contacts have been read.)
+            let late = self.late_book && self.asked().iter().any(|earlier| earlier.contains("Id=\"c-w-"));
+            let count = if self.late_book { 249 } else { 250 };
+            let mut many: String = (0..count).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
+            if late {
+                many.push_str(&folder("pf-late", "Late book", "IPF.Contact", 0));
+            }
+            Some(folders_raw(&many, count + u32::from(late), true))
         } else if find_folder
             && self.late_book
             && body.contains("Id=\"msgfolderroot\"")
@@ -1082,7 +1100,31 @@ fn an_own_book_the_second_inventory_names_is_not_taken_for_gone() {
     request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
     let result = run(&server, &request);
     let listed = result.contact_listed.iter().find(|p| p.owner == mailcraft_model::contact_sync::FolderOwner::Own).expect("listed whole");
-    assert!(listed.books.iter().any(|id| id == "pf-late"), "{:?}", listed.books);
+    // The main book once, as the empty id, and the new one.
+    assert_eq!(listed.books, [String::new(), "pf-late".to_owned()]);
+}
+
+#[test]
+fn two_inventories_naming_more_books_than_a_result_may_say_nothing_is_gone() {
+    let server = PublicServer { shares: true, own_big: 6000, own_books: true, late_book: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    assert!(result.contact_listed.is_empty(), "{:?}", result.contact_listed.iter().map(|p| p.books.len()).collect::<Vec<_>>());
+    result.check().unwrap();
+}
+
+#[test]
+fn a_busy_server_gets_no_more_requests_than_the_walk_may_make() {
+    let server = PublicServer { junk_forever: true, busy: true, ..PublicServer::new() };
+    let mut request = request();
+    request.calendars = false;
+    request.contacts = false;
+    request.browse_public = true;
+    let result = run(&server, &request);
+    let sent = server.asked().iter().filter(|b| b.contains("<m:FindFolder") && (b.contains("publicfoldersroot") || b.contains("Id=\"pf-"))).count();
+    assert_eq!(sent, 200);
+    assert!(result.public_listing.is_some() && result.public_partial);
 }
 
 #[test]
@@ -1094,4 +1136,37 @@ fn a_public_calendar_asked_for_days_before_1970_is_read_for_them() {
     run(&server, &request);
     let view = server.asked().into_iter().find(|body| body.contains("CalendarView") && body.contains("pf-holidays")).expect("a view");
     assert!(view.contains("StartDate=\"1969-12-01"), "{view}");
+}
+
+#[test]
+fn a_public_stretch_that_starts_at_the_epoch_is_read_for_itself() {
+    let server = PublicServer::new();
+    let mut request = request();
+    (request.from, request.to) = (0, 86_400);
+    (request.public_from, request.public_to) = (0, 100 * 86_400);
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    run(&server, &request);
+    let view = server.asked().into_iter().find(|body| body.contains("CalendarView") && body.contains("pf-holidays")).expect("a view");
+    assert!(view.contains("EndDate=\"1970-04-11"), "{view}");
+}
+
+#[test]
+fn the_asked_for_listing_is_made_before_the_picked_folders_are_read() {
+    let server = PublicServer::new();
+    let mut request = request();
+    request.browse_public = true;
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    run(&server, &request);
+    let asked = server.asked();
+    let listing = asked.iter().position(|body| body.contains("publicfoldersroot")).expect("listed");
+    let read = asked.iter().position(|body| body.contains("Id=\"pf-holidays\"") && body.contains("<m:FindItem")).expect("read");
+    assert!(listing < read, "{listing} {read}");
+}
+
+#[test]
+fn a_folder_page_that_does_not_say_it_is_the_last_has_not_ended() {
+    let xml = folders_raw("", 0, true).replace(" IncludesLastItemInRange=\"true\"", "");
+    let find = crate::folder::FindFolder::new(crate::DistinguishedFolder::PublicFoldersRoot, false, 0, 10);
+    let page = find.answer(&crate::reply::Reply::parse(xml.as_bytes()).unwrap()).unwrap();
+    assert!(page.last && !page.ended);
 }

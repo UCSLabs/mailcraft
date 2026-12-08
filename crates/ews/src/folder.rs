@@ -319,6 +319,8 @@ pub struct FoldersPage {
     pub folders: Vec<FolderInfo>,
     /// There are no more folders after this page.
     pub last: bool,
+    /// The server said so itself: not said, or said otherwise, is not `ended`.
+    pub ended: bool,
     /// How many folders the server put in the page, read or not: what the next page starts
     /// after, and more than `folders` when one couldn't be read.
     pub listed: usize,
@@ -402,6 +404,10 @@ impl FindFolder {
         page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
             let last = last.trim();
             !(last.eq_ignore_ascii_case("false") || last == "0")
+        });
+        page.ended = root.attribute("IncludesLastItemInRange").is_some_and(|last| {
+            let last = last.trim();
+            last.eq_ignore_ascii_case("true") || last == "1"
         });
         Ok(page)
     }

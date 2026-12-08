@@ -331,3 +331,16 @@ fn the_stretch_read_is_what_every_calendar_was_read_for() {
     (result.events[1].from, result.events[1].to) = (3_000, 9_000);
     assert_eq!(read_stretch(&result), None);
 }
+
+/// A read of the days on screen that came in part is not taken for read.
+#[test]
+fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.failures.contains_key(&account));
+}

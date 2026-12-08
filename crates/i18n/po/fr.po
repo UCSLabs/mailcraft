@@ -22091,6 +22091,11 @@ msgstr "Cet élément n'a pas encore atteint le serveur de {who}. Transférez-le
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
 msgstr "Cet élément est encore en route vers le serveur du compte. Déplacez-le une fois qu'il y sera (dans un instant)."

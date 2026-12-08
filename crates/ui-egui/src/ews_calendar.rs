@@ -243,7 +243,11 @@ impl MailApp {
         if !result.signed_in_with.is_empty() {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
-        let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
+        // (A list or a calendar that came in part leaves the days to be read again.)
+        let mut came_whole = result.errors.is_empty()
+            && result.busy_for.is_none()
+            && result.calendars.as_ref().is_none_or(|list| list.complete)
+            && result.events.iter().all(|download| download.complete);
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)

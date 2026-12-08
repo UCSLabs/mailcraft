@@ -745,7 +745,7 @@ impl Account {
         self.opened_calendars = kept;
         // (Only an Exchange server account's own sign-in reads public folders: a pick of any other
         // could never be closed again, and its cache would stay (#1365 review).)
-        let owns_picks = self.kind == crate::AccountKind::Exchange && !self.is_shared();
+        let owns_picks = self.kind == crate::AccountKind::Exchange && !self.is_shared() && !self.is_archive();
         let mut public: Vec<crate::PublicFolder> = Vec::new();
         for mut folder in std::mem::take(&mut self.opened_public).into_iter().filter(|_| owns_picks) {
             folder.name = crate::calendar::flat_line(&folder.name, crate::MAX_PUBLIC_NAME);
@@ -6239,6 +6239,20 @@ impl Mailbox {
                 *bad_of.entry(c.id).or_default() += 1;
             }
         }
+        // (A number only stale public calendars shared: their events go with them here, as no
+        // later pass could tell whose they were and they would end up in the default calendar.)
+        let mut only_stale: HashMap<Id, bool> = HashMap::new();
+        for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
+            let stale = c.group == crate::PUBLIC_GROUP
+                && self.accounts.iter().any(|a| {
+                    a.id == c.origin.account && a.kind == crate::AccountKind::Exchange && !a.opened_public.iter().any(|o| o.id == c.origin.id)
+                });
+            *only_stale.entry(c.id).or_insert(true) &= stale;
+        }
+        let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();
+        for id in doomed {
+            let _ = self.remove_event(id);
+        }
         // (One lookup per event, at its original id: a sequential rewrite would move an event
         // twice when one renamed calendar's new id is another's old one (#1270 review).)
         let mut renamed: HashMap<Id, Id> = HashMap::new();
@@ -6247,10 +6261,8 @@ impl Mailbox {
                 let old = c.id;
                 // (Never a number two calendars shared: events still naming it would be bound to
                 // this one instead of being kept as orphans (#1270 review).)
-                for _ in 0..bad_of.len() {
-                    if bad_of.get(&self.next_id).is_some_and(|n| *n > 1) {
-                        self.next_id = self.next_id.saturating_add(1);
-                    }
+                while self.next_id < Id::MAX && bad_of.get(&self.next_id).is_some_and(|n| *n > 1) {
+                    self.next_id = self.next_id.saturating_add(1);
                 }
                 c.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);

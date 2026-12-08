@@ -1186,9 +1186,13 @@ fn a_removed_account_leaves_no_listing_behind() {
 #[test]
 fn only_an_exchange_servers_own_account_keeps_public_picks() {
     let pick = PublicFolder { id: "pf-a".into(), name: "A".into(), kind: PublicFolderKind::Contacts };
-    let mut local = Account { opened_public: vec![pick], ..Default::default() };
+    let mut local = Account { opened_public: vec![pick.clone()], ..Default::default() };
     local.clamp_opened_calendars();
     assert!(local.opened_public.is_empty());
+    // An online archive is an Exchange account too, and shows no public folders.
+    let mut archive = Account { kind: mailcraft_model::AccountKind::Exchange, archive_of: Some(1), opened_public: vec![pick], ..Default::default() };
+    archive.clamp_opened_calendars();
+    assert!(archive.opened_public.is_empty());
 }
 
 #[test]
@@ -1257,13 +1261,102 @@ fn a_public_events_lost_category_is_not_queued_to_go_up() {
 #[test]
 fn a_number_two_damaged_calendars_shared_is_given_to_neither() {
     let (mut s, _) = session();
-    let bad: u64 = (1 << 53) + 5;
+    // (The last number in range comes first: the next one given out would be the shared one.)
+    let max: u64 = 1 << 53;
+    let bad = max + 1;
     for name in ["One", "Two"] {
         s.mailbox.calendars.push(Calendar { id: bad, name: name.into(), ..Default::default() });
     }
+    s.mailbox.events.insert(880, std::sync::Arc::new(mailcraft_model::Event { id: 880, calendar: bad, title: "Whose".into(), ..Default::default() }));
     let mut file = serde_json::to_value(&s.mailbox).unwrap();
-    file["nextId"] = serde_json::json!(bad);
+    file["nextId"] = serde_json::json!(max);
     s.mailbox = serde_json::from_value(file).unwrap();
     s.mailbox.repair();
     assert!(s.mailbox.calendars.iter().all(|c| c.id != bad), "{:?}", s.mailbox.calendars);
+    let event = s.mailbox.events.values().find(|e| e.title == "Whose").expect("kept");
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == event.calendar && c.name != "One" && c.name != "Two"), "{event:?}");
+}
+
+#[test]
+fn events_of_a_number_only_stale_public_calendars_shared_go_with_them() {
+    let (mut s, account) = session();
+    let bad: u64 = (1 << 53) + 11;
+    for name in ["Old one", "Old two"] {
+        s.mailbox.calendars.push(Calendar {
+            id: bad,
+            name: name.into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            origin: Origin { account, id: name.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.mailbox.events.insert(880, std::sync::Arc::new(mailcraft_model::Event { id: 880, calendar: bad, title: "Stale".into(), ..Default::default() }));
+    s.mailbox.repair();
+    assert!(s.mailbox.events.values().all(|e| e.title != "Stale"), "{:?}", s.mailbox.events);
+}
+
+#[test]
+fn two_accounts_alike_in_address_label_and_host_are_told_apart_by_number() {
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.id = 0;
+    twin.opened_public = listing();
+    let other = s.mailbox.add_account(twin);
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let asked = |id: u64| crate::cmd::public_folders::described(&s, "publicFolders.close", &json!({"account": id, "id": "pf-holidays"}));
+    assert!(asked(account).contains(&format!("number {account}")), "{}", asked(account));
+    assert_ne!(asked(account), asked(other));
+}
+
+#[test]
+fn an_item_of_a_public_calendar_is_not_forwarded_through_the_server() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
+    let refused = s.run("calendar.forward", &json!({"id": event, "to": ["bo@example.org"], "send": true}));
+    assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("public folder")), "{refused:?}");
+    assert!(s.mailbox.event_changes.is_empty());
+}
+
+#[test]
+fn a_list_without_a_main_calendar_takes_no_calendar_under_an_address_books_id() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let mut odd = result(account, None, false);
+    if let Some(list) = &mut odd.calendars {
+        list.calendars = vec![RemoteCalendar { id: "pf-phones".into(), group: "Public Folders".into(), rights: Rights::Read, ..Default::default() }];
+    }
+    odd.contacts.clear();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &odd).unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-phones"), "{:?}", s.mailbox.calendars);
+}
+
+#[test]
+fn undo_adds_no_public_calendar_past_the_mailboxs_limit() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut now = s.mailbox.clone();
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut out = s.mailbox.clone();
+    while out.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + out.calendars.len() as u64;
+        out.calendars.push(Calendar { id, ..Default::default() });
+    }
+    crate::cmd::public_folders::run_public_stay(&mut out, &now);
+    assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS);
+    // One a sync removed meanwhile gives up its place.
+    out.calendars[7].origin = Origin { account, id: "gone".into(), ..Default::default() };
+    crate::cmd::public_folders::run_public_stay(&mut out, &now);
+    assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS);
+    assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"));
 }

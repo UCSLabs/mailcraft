@@ -94,7 +94,7 @@ use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most calendars a mailbox has, as for the ones made here.
-const MAX_CALENDARS: usize = 200;
+pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest text of a parameter error handed back.
 const MAX_SHOWN: usize = 200;
 /// Most outcomes taken from one answer, and most lines said about them.
@@ -3780,7 +3780,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             .mailbox
             .account(account)
             .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            .map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect())
+            .map(|a| a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect())
             .unwrap_or_default();
         download
             .calendars

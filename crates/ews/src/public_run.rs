@@ -110,8 +110,8 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
     ) -> Result<(), Asked> {
-        // (The picked books share the run's contact room with the account's own books.)
-        self.read_public(request, out, room, events).await?;
+        // (The listing the owner asked for comes first: a picked folder that keeps ending the run
+        // would otherwise leave it asked for and never made.)
         if request.browse_public {
             out.public_browsed = true;
             match self.list_public().await {
@@ -123,23 +123,31 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
             }
         }
+        // (The picked books share the run's contact room with the account's own books.)
+        self.read_public(request, out, room, events).await?;
         Ok(())
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether
     /// the caps cut the walk short with folders still unlooked at.
     pub(crate) async fn list_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
+        self.send_cap = self.sends.saturating_add(MAX_REQUESTS);
+        let walked = self.walk_public().await;
+        self.send_cap = usize::MAX;
+        walked
+    }
+
+    async fn walk_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
         let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
         let (mut looked_at, mut cut) = (0usize, false);
-        // (Counted by what was sent: a page asked again of a busy server counts again.)
-        let sent_before = self.sends;
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
-                if self.sends.saturating_sub(sent_before) >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
+                // (Counted by what was sent: a page asked again of a busy server counts again.)
+                if self.sends >= self.send_cap || looked_at >= MAX_LOOKED_AT {
                     // (Work is still queued or a page is still open: what comes next waits for a
                     // later listing, and this one says so — an empty answer would otherwise read
                     // as a public-folder tree with nothing in it (#1365 review).)
@@ -151,6 +159,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 };
                 let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
                     Ok(page) => page,
+                    // (The last request allowed found the server busy: what was found stands.)
+                    Err(Asked::Bad) if self.sends >= self.send_cap => return Ok((found, true)),
                     // (A folder below the top that the owner may not look into is passed over.)
                     Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => break,
                     Err(other) => return Err(other),
@@ -203,11 +213,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                 }
-                if page.last || moved == 0 {
+                if page.ended || moved == 0 {
                     // (A page that listed nothing while the server doesn't report the end: the
                     // walk can't move past it, and what waits beyond stays unseen — the listing
                     // isn't the whole tree (#1270 review).)
-                    if moved == 0 && !page.last {
+                    if moved == 0 && !page.ended {
                         cut = true;
                     }
                     break;
@@ -291,12 +301,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         ..Default::default()
                     });
                     // (A stretch of their own, around today: `public_from..public_to`.)
-                    // (Not said is zero: a stretch before 1970 is one like any other.)
-                    let (from, to) = if request.public_to > request.public_from && request.public_from != 0 {
-                        (request.public_from, request.public_to)
-                    } else {
-                        (request.from, request.to)
-                    };
+                    // (Not said is (0, 0): the epoch and days before it are days like any other.)
+                    let (from, to) =
+                        if request.public_to > request.public_from { (request.public_from, request.public_to) } else { (request.from, request.to) };
                     let to = to.max(from.saturating_add(1));
                     // (The series expected in the stretch, as the account's own calendars are read:
                     // a series the listing no longer holds is then asked about by id and, gone on
