@@ -287,9 +287,11 @@ pub(crate) fn read_stretch(result: &EwsDirectoryResult) -> Option<(Id, i64, i64)
     {
         return None;
     }
-    let from = result.events.iter().map(|download| download.from).min()?;
-    let to = result.events.iter().map(|download| download.to).max()?;
-    Some((result.account, from, to))
+    // (What every calendar was read for: a public folder's stretch is wider than the account's
+    // own (#1365 review).)
+    let from = result.events.iter().map(|download| download.from).max()?;
+    let to = result.events.iter().map(|download| download.to).min()?;
+    (to > from).then_some((result.account, from, to))
 }
 
 #[cfg(test)]

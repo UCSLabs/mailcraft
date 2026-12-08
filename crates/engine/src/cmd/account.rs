@@ -1168,6 +1168,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     }
     // (Their mailbox's working hours go once the removal has gone through: `Session::run`.)
     s.mailbox.remove_account(id)?;
+    s.public_folders.retain(|account, _| !going.contains(account));
     // Where the sync driver's jobs and permissions stood for them goes too (to-dos, rules,
     // automatic replies, the calendar, the Favorites, free and busy times, what waited to be
     // sent): nobody is to be asked about an account that isn't there.

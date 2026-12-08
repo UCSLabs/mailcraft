@@ -3503,7 +3503,9 @@ fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, ha
         // (Not by itself for a meeting the owner called: nothing is written to the server about
         // one of those that the owner didn't just do. The category stays here.)
         let own_meeting = !fresh.origin.guest && !fresh.attendees.is_empty();
-        if !own_meeting && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
+        // (Nor in a public folder's calendar, which is only read: the change would wait for good.)
+        let mirror = mailbox.calendars.iter().any(|c| c.id == fresh.calendar && c.group == mailcraft_model::PUBLIC_GROUP && c.rights == Rights::Read);
+        if !own_meeting && !mirror && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
             mailbox.event_changes.push(EventChange {
                 account,
                 kind: EventChangeKind::Update,
@@ -3774,7 +3776,15 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // the account's own (#1270 review). Such a list never removes anything.
     let no_main = !none_listed && !download.calendars.iter().any(|calendar| calendar.main);
     if no_main {
-        download.calendars.retain(|calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && calendar.rights == Rights::Read);
+        let picks: HashSet<String> = s
+            .mailbox
+            .account(account)
+            .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            .map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect())
+            .unwrap_or_default();
+        download
+            .calendars
+            .retain(|calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && calendar.rights == Rights::Read && picks.contains(&calendar.id));
         if download.calendars.is_empty() {
             return Ok(json!({"added": 0, "updated": 0, "removed": 0, "complete": false}));
         }

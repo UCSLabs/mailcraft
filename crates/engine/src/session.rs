@@ -4346,7 +4346,8 @@ impl Session {
                     .iter()
                     .map(|a| {
                         let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
-                        (a.id, a.email.clone(), format!("{:?}\u{1}{server}", a.kind))
+                        let eligible = crate::cmd::public_folders::eligible(a);
+                        (a.id, a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind))
                     })
                     .collect()
             };

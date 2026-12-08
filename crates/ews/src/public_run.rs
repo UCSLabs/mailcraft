@@ -131,19 +131,20 @@ impl<E: HttpExchange> Run<'_, E> {
     pub(crate) async fn list_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
         let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
-        let (mut looked_at, mut requests, mut cut) = (0usize, 0usize, false);
+        let (mut looked_at, mut cut) = (0usize, false);
+        // (Counted by what was sent: a page asked again of a busy server counts again.)
+        let sent_before = self.sends;
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
-                if requests >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
+                if self.sends.saturating_sub(sent_before) >= MAX_REQUESTS || looked_at >= MAX_LOOKED_AT {
                     // (Work is still queued or a page is still open: what comes next waits for a
                     // later listing, and this one says so — an empty answer would otherwise read
                     // as a public-folder tree with nothing in it (#1365 review).)
                     return Ok((found, true));
                 }
-                requests = requests.saturating_add(1);
                 let find = match &parent {
                     None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
                     Some(id) => FindFolder::below(id, offset, PAGE),
@@ -176,7 +177,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(kind) = kind_of(&folder.class)
                         && !found.iter().any(|have| have.id == folder.id.as_str())
                     {
-                        if found.len() < MAX_PUBLIC_LISTING {
+                        // (An id that could never be kept as a pick takes no place in the
+                        // listing from one that can (#1270 review).)
+                        if found.len() < MAX_PUBLIC_LISTING && mailcraft_model::sync::ews_pick_ok(folder.id.as_str()) {
                             found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
                         } else {
                             // (A calendar or book the result cap won't take: the tree holds more
@@ -288,12 +291,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         ..Default::default()
                     });
                     // (A stretch of their own, around today: `public_from..public_to`.)
-                    let (from, to) = if request.public_to > request.public_from && request.public_from > 0 {
+                    // (Not said is zero: a stretch before 1970 is one like any other.)
+                    let (from, to) = if request.public_to > request.public_from && request.public_from != 0 {
                         (request.public_from, request.public_to)
                     } else {
                         (request.from, request.to)
                     };
-                    let from = from.max(1);
                     let to = to.max(from.saturating_add(1));
                     // (The series expected in the stretch, as the account's own calendars are read:
                     // a series the listing no longer holds is then asked about by id and, gone on
@@ -499,7 +502,7 @@ impl<E: HttpExchange> Run<'_, E> {
             .count();
         if partial > 0 {
             out.errors.push(format!(
-                "Couldn't read all of {partial} address book(s) in the public folders: they hold more contacts than one run reads, and the rest wait for the next"
+                "Couldn't read all of {partial} address book(s) in the public folders: only part of them is here, and nothing of the rest is taken for gone"
             ));
         }
         Ok(())

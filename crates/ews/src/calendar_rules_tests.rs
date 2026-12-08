@@ -594,6 +594,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -757,7 +758,7 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     let server = Script::new(&[view(&series), whole(&[Some(series.clone())]), view(&day), whole(&[Some(day.clone())])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget };
+    let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget, ..crate::directory_run::EventsRoom::new() };
     let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)) else {
         panic!("not read")
     };

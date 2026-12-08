@@ -743,8 +743,11 @@ impl Account {
             kept.push(opened);
         }
         self.opened_calendars = kept;
+        // (Only an Exchange server account's own sign-in reads public folders: a pick of any other
+        // could never be closed again, and its cache would stay (#1365 review).)
+        let owns_picks = self.kind == crate::AccountKind::Exchange && !self.is_shared();
         let mut public: Vec<crate::PublicFolder> = Vec::new();
-        for mut folder in std::mem::take(&mut self.opened_public) {
+        for mut folder in std::mem::take(&mut self.opened_public).into_iter().filter(|_| owns_picks) {
             folder.name = crate::calendar::flat_line(&folder.name, crate::MAX_PUBLIC_NAME);
             let known = public.iter().any(|have| have.id == folder.id);
             // (The pick rule of the storage contract, not just the id rule: an id with padding would
@@ -4555,10 +4558,11 @@ impl Mailbox {
             // id. Id 0 names no book at all — it is the folder of the local contacts, and no
             // stale row may empty it (#1270 review).)
             let kept_ids: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+            let gone_ids: HashSet<Id> = gone.iter().map(|(id, _)| *id).collect();
             let homeless: Vec<Id> = self
                 .contacts
                 .iter()
-                .filter(|(_, c)| c.folder != 0 && gone.iter().any(|(id, _)| *id == c.folder) && !kept_ids.contains(&c.folder))
+                .filter(|(_, c)| c.folder != 0 && gone_ids.contains(&c.folder) && !kept_ids.contains(&c.folder))
                 .map(|(id, _)| *id)
                 .collect();
             for id in homeless {
@@ -4571,20 +4575,14 @@ impl Mailbox {
         // account of another kind can have a calendar group of its server named like the label,
         // and that calendar is nobody's mirror to clear (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
-        let gone_cals: Vec<(Id, String)> = self
-            .calendars
-            .iter()
-            .filter(|c| {
-                c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()))
-            })
-            .map(|c| (c.origin.account, c.origin.id.clone()))
-            .collect();
-        if !gone_cals.is_empty() {
-            let is_gone = |c: &Calendar| gone_cals.contains(&(c.origin.account, c.origin.id.clone()));
-            // (Rows go by the server's own identity, never by the local id: an ordinary calendar
-            // the file gave a stale mirror's damaged id stands with its events — and events leave
-            // only where no calendar of that id survives (#1270 review).)
-            let removed: Vec<Id> = self.calendars.iter().filter(|c| is_gone(c)).map(|c| c.id).collect();
+        let is_gone = |c: &Calendar| {
+            c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()))
+        };
+        // (Rows go by what each row is, never by the local id or the server id alone: an ordinary
+        // calendar the file gave a stale mirror's id stands with its events — and events leave
+        // only where no calendar of that id survives (#1270, #1365 review).)
+        let removed: HashSet<Id> = self.calendars.iter().filter(|c| is_gone(c)).map(|c| c.id).collect();
+        if !removed.is_empty() {
             let surviving: HashSet<Id> = self.calendars.iter().filter(|c| !is_gone(c)).map(|c| c.id).collect();
             let events: Vec<Id> =
                 self.events.values().filter(|e| removed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
@@ -6247,6 +6245,13 @@ impl Mailbox {
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
+                // (Never a number two calendars shared: events still naming it would be bound to
+                // this one instead of being kept as orphans (#1270 review).)
+                for _ in 0..bad_of.len() {
+                    if bad_of.get(&self.next_id).is_some_and(|n| *n > 1) {
+                        self.next_id = self.next_id.saturating_add(1);
+                    }
+                }
                 c.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {

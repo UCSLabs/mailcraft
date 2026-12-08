@@ -398,7 +398,11 @@ impl FindFolder {
                 }
             }
         }
-        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        // (An `xs:boolean`: "0" says there is more, as "false" does.)
+        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
+            let last = last.trim();
+            !(last.eq_ignore_ascii_case("false") || last == "0")
+        });
         Ok(page)
     }
 }

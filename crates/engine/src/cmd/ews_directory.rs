@@ -318,7 +318,10 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
-        if closed_public.contains(&download.calendar) {
+        // (A public folder's events come only for a folder that is still shown, whether or not
+        // this result lists calendars: a late one would make the removed calendar again (#1365
+        // review).)
+        if closed_public.contains(&download.calendar) || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar)) {
             continue;
         }
         // (A public folder's events come into its calendar only once its read-only descriptor was

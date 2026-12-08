@@ -196,6 +196,7 @@ fn public_folders_are_for_an_exchange_server_accounts_own_mailbox_only() {
 #[test]
 fn an_account_keeps_only_public_folders_that_can_be() {
     let mut account = Account {
+        kind: mailcraft_model::AccountKind::Exchange,
         opened_public: vec![
             PublicFolder { id: "pf-1".into(), name: "One\nline".into(), kind: PublicFolderKind::Calendar },
             PublicFolder { id: "pf-1".into(), name: "Twice".into(), kind: PublicFolderKind::Calendar },
@@ -1142,4 +1143,127 @@ fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
     let c = s.mailbox.contact(contact).unwrap_or_else(|| panic!("the second undo brings the contact back too"));
     assert!(c.origin.is_remote(), "and the contact keeps its link to its server");
     assert!(!s.mailbox.contact_changes.iter().any(|n| n.contact == contact), "and nothing waits to be sent for it");
+}
+
+#[test]
+fn late_public_events_for_a_closed_folder_make_no_calendar_even_without_a_calendar_list() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    let mut late = result(account, None, true);
+    late.calendars = None;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &late).unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "{:?}", s.mailbox.calendars);
+    assert!(s.mailbox.events.values().all(|e| e.title != "Summer break"));
+}
+
+#[test]
+fn a_list_without_a_main_calendar_brings_only_picked_public_ones() {
+    let (mut s, account) = session();
+    // (Never picked: the label and read rights alone are no reason to take it.)
+    let mut unpicked = result(account, None, true);
+    if let Some(list) = &mut unpicked.calendars {
+        list.calendars.retain(|c| !c.main);
+    }
+    unpicked.events.clear();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &unpicked).unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "{:?}", s.mailbox.calendars);
+}
+
+#[test]
+fn a_removed_account_leaves_no_listing_behind() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    assert!(s.public_folders.contains_key(&account));
+    s.run("account.remove", &json!({"id": account})).unwrap();
+    assert!(!s.public_folders.contains_key(&account));
+}
+
+#[test]
+fn only_an_exchange_servers_own_account_keeps_public_picks() {
+    let pick = PublicFolder { id: "pf-a".into(), name: "A".into(), kind: PublicFolderKind::Contacts };
+    let mut local = Account { opened_public: vec![pick], ..Default::default() };
+    local.clamp_opened_calendars();
+    assert!(local.opened_public.is_empty());
+}
+
+#[test]
+fn repair_leaves_an_ordinary_calendar_that_shares_a_stale_mirrors_server_id() {
+    let (mut s, account) = session();
+    let row = |id: u64, name: &str, group: &str| Calendar {
+        id,
+        name: name.into(),
+        group: group.into(),
+        origin: Origin { account, id: "same-id".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.push(row(700, "Mine", "My Calendars"));
+    s.mailbox.calendars.push(row(701, "Mirror", mailcraft_model::PUBLIC_GROUP));
+    s.mailbox.repair();
+    assert!(s.mailbox.calendars.iter().any(|c| c.name == "Mine"), "{:?}", s.mailbox.calendars);
+    assert!(s.mailbox.calendars.iter().all(|c| c.name != "Mirror"), "{:?}", s.mailbox.calendars);
+}
+
+#[test]
+fn closing_a_book_a_file_held_twice_takes_the_contacts_of_both_rows() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let mut second = s.mailbox.contact_folders.iter().find(|f| f.remote == "pf-phones").unwrap().clone();
+    second.id = 9_001;
+    s.mailbox.contact_folders.push(second);
+    let contact = s.mailbox.contacts.values().find(|c| c.display_name == "Front desk").unwrap().id;
+    s.mailbox.contact_mut(contact).unwrap().folder = 9_001;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert!(s.mailbox.contacts.values().all(|c| c.display_name != "Front desk"), "{:?}", s.mailbox.contacts);
+}
+
+#[test]
+fn a_reload_that_makes_the_account_ineligible_drops_the_asked_for_listing() {
+    let (mut s, account) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let mut other = s.mailbox.clone();
+    other.account_mut(account).unwrap().ews.as_mut().unwrap().url = "http://exchange.example.org/EWS/Exchange.asmx".into();
+    assert!(!crate::cmd::public_folders::eligible(other.account(account).unwrap()));
+    let mut archive = s.mailbox.clone();
+    archive.account_mut(account).unwrap().archive_of = Some(999);
+    let path = s.path.clone();
+    s.replace_mailbox(archive, path);
+    assert!(!s.public_folders.contains_key(&account));
+}
+
+#[test]
+fn a_public_events_lost_category_is_not_queued_to_go_up() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
+    s.mailbox.event_mut(event).unwrap().categories = vec!["Blue".into()];
+    let mut again = result(account, None, true);
+    again.events[0].has_categories = true;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &again).unwrap();
+    assert!(s.mailbox.event_changes.is_empty(), "{:?}", s.mailbox.event_changes);
+}
+
+#[test]
+fn a_number_two_damaged_calendars_shared_is_given_to_neither() {
+    let (mut s, _) = session();
+    let bad: u64 = (1 << 53) + 5;
+    for name in ["One", "Two"] {
+        s.mailbox.calendars.push(Calendar { id: bad, name: name.into(), ..Default::default() });
+    }
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    file["nextId"] = serde_json::json!(bad);
+    s.mailbox = serde_json::from_value(file).unwrap();
+    s.mailbox.repair();
+    assert!(s.mailbox.calendars.iter().all(|c| c.id != bad), "{:?}", s.mailbox.calendars);
 }

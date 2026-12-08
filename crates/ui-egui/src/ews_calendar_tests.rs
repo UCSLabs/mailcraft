@@ -319,3 +319,15 @@ fn a_stretch_that_came_in_part_is_not_read() {
     list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
     assert_eq!(read_stretch(&list), None);
 }
+
+/// A public folder's wider stretch doesn't count the account's own calendar as read for it.
+#[test]
+fn the_stretch_read_is_what_every_calendar_was_read_for() {
+    let mut result = found(&EwsDirectoryRequest { account: 7, email: ME.into(), from: 1_000, to: 2_000, ..Default::default() });
+    let mut wider = result.events[0].clone();
+    (wider.from, wider.to) = (100, 9_000);
+    result.events.push(wider);
+    assert_eq!(read_stretch(&result), Some((7, 1_000, 2_000)));
+    (result.events[1].from, result.events[1].to) = (3_000, 9_000);
+    assert_eq!(read_stretch(&result), None);
+}

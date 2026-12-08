@@ -771,12 +771,12 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
     };
     assert!(event_bytes(&invited(500)) > event_bytes(&invited(0)) + 500 * 200, "attendees spend the budget");
     // One that doesn't fit spends the room whole: nothing more is read in the run.
-    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small) };
+    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() };
     assert!(!room.spend(&invited(1)) && room.spent() && !room.spend(&small));
     // Room left for no event at all is spent: no more is asked for (CodeRabbit on #2450).
-    assert!(EventsRoom { events: 10, bytes: 0 }.spent());
-    assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1 }.spent());
-    assert!(!EventsRoom { events: 10, bytes: event_bytes(&small) }.spent());
+    assert!(EventsRoom { events: 10, bytes: 0, ..EventsRoom::new() }.spent());
+    assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1, ..EventsRoom::new() }.spent());
+    assert!(!EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() }.spent());
 }
 
 /// A contact that doesn't fit the run's bytes spends the room whole, as an event does: no later
@@ -937,4 +937,47 @@ fn an_own_book_past_the_reserve_knows_it_is_done() {
     while plain.spend(&small, true) {}
     assert!(plain.own_spent());
     assert!(plain.spent());
+}
+
+/// Full own calendars leave the picked public ones their quarter of the run's events.
+#[test]
+fn the_own_calendars_leave_the_picked_public_ones_a_quarter() {
+    let small = RemoteEvent::default();
+    let mut room = EventsRoom::keeping_back(1);
+    let mut kept = 0usize;
+    while room.spend(&small) {
+        kept += 1;
+    }
+    assert_eq!(kept, MAX_EVENTS_RUN - MAX_EVENTS_RUN / 4);
+    assert!(room.spent(), "the own reads are done at the reserve");
+    room.release();
+    assert!(!room.spent() && room.spend(&small));
+    // An own event too big for what isn't kept back doesn't take the reserve with it.
+    let mut room = EventsRoom { bytes: MAX_EVENT_BYTES_RUN / 4 + 1, ..EventsRoom::keeping_back(1) };
+    assert!(!room.spend(&small) && room.spent());
+    room.release();
+    assert!(room.spend(&small));
+}
+
+/// What a plain list's items turn out to be: one that is neither a series nor in the stretch is
+/// neither kept nor counted against the run's room.
+#[test]
+fn an_old_single_item_read_to_know_it_takes_no_room() {
+    let old = RemoteEvent { id: "old".into(), start: 10, end: 20, ..Default::default() };
+    let now = RemoteEvent { id: "now".into(), start: 1_000, end: 1_100, ..Default::default() };
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let ids = ["old".to_owned(), "now".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
+    let (mut out, mut gone) = (Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut room, &|e| e.start < 2_000 && e.end >= 500));
+    assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
+}
+
+/// The own books are done when no contact's bytes fit before the public books' share either.
+#[test]
+fn the_own_reads_stop_at_the_byte_reserve_too() {
+    let small = RemoteContact::default();
+    let room = ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small) - 1, ..ContactsRoom::new(1) };
+    assert!(room.own_spent() && !room.spent());
+    assert!(!ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small), ..ContactsRoom::new(1) }.own_spent());
 }

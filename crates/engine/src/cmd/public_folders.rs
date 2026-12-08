@@ -197,11 +197,17 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         .map(|c| c.id)
         .collect();
     let events = super::remote::forget_calendars(mb, &here);
-    let book = mb.contact_folder_named(account, &FolderOwner::Public, id);
+    // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
+    let books: std::collections::HashSet<Id> = mb
+        .contact_folders
+        .iter()
+        .filter(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == id && f.id != 0)
+        .map(|f| f.id)
+        .collect();
     // (Membership is the folder: a contact the file left without an origin still sits in the book
     // and leaves with it, where the origin's account alone would strand it as an
     // On-this-computer contact. Id 0 names no book — it is the local folder (#1270 review).)
-    let gone: Vec<Id> = mb.contacts.values().filter(|c| book.is_some_and(|book| book != 0 && c.folder == book)).map(|c| c.id).collect();
+    let gone: Vec<Id> = mb.contacts.values().filter(|c| books.contains(&c.folder)).map(|c| c.id).collect();
     let mut contacts = 0usize;
     for contact in gone {
         if mb.remove_contact(contact).is_ok() {

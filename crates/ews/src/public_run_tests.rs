@@ -69,6 +69,9 @@ struct PublicServer {
     /// Answer pf-one with three contacts, one to a page: partial pages that are not the last
     /// are allowed, and the walk must step over them rather than stand still.
     onepager: bool,
+    /// Name one more own book, `pf-late`, once the picked book pf-m-0 has been listed: made
+    /// between the two inventories of the own books.
+    late_book: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -98,6 +101,7 @@ impl PublicServer {
             tight: false,
             own_big: 0,
             onepager: false,
+            late_book: false,
             listings: Mutex::new(0),
         }
     }
@@ -197,6 +201,12 @@ impl HttpExchange for PublicServer {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
             let many: String = (0..250).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
             Some(folders_raw(&many, 250, true))
+        } else if find_folder
+            && self.late_book
+            && body.contains("Id=\"msgfolderroot\"")
+            && self.asked().iter().any(|earlier| earlier.contains("Id=\"pf-m-0\""))
+        {
+            Some(folders_raw(&folder("pf-late", "Late book", "IPF.Contact", 0), 1, true))
         } else if find_item && self.own_books && body.contains("Id=\"pf-o-") {
             Some(items_raw("", 0, true))
         } else if find_folder && self.wide && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
@@ -364,7 +374,12 @@ impl HttpExchange for PublicServer {
             // continuation after the public turn has something to come back to (#1270 review).)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             let end = off.saturating_add(512).min(self.own_big);
-            let page: String = (off..end).map(|i| format!("<t:Contact><t:ItemId Id=\"c-w-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            // (With `reorder`, the listing after the public turn comes back to front.)
+            let turned = self.reorder && self.asked().iter().any(|earlier| earlier.contains("Id=\"pf-m-0\""));
+            let page: String = (off..end)
+                .map(|i| if turned { self.own_big - 1 - i } else { i })
+                .map(|i| format!("<t:Contact><t:ItemId Id=\"c-w-{i}\" ChangeKey=\"AQ==\"/></t:Contact>"))
+                .collect();
             Some(items_raw(&page, self.own_big as u32, end >= self.own_big))
         } else if body.contains("<m:GetItem") && self.own_big > 0 && body.contains("Id=\"c-w-") {
             let ids: Vec<String> =
@@ -1041,4 +1056,42 @@ fn a_server_that_pages_one_entry_at_a_time_is_still_walked_to_its_end() {
     assert_eq!(book.contacts.len(), 3, "{}", book.contacts.len());
     assert!(book.complete, "a one-entry page moves the walk on instead of spinning on its offset");
     nothing_written(&server);
+}
+
+#[test]
+fn an_own_book_listed_in_another_order_the_second_time_still_brings_every_contact_once() {
+    let server = PublicServer { shares: true, own_big: 6000, reorder: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    let ids: std::collections::HashSet<String> = own.contacts.iter().map(|c| c.id.clone()).collect();
+    assert_eq!((own.contacts.len(), ids.len()), (6000, 6000));
+    assert!((0..6000).all(|i| ids.contains(&format!("c-w-{i}"))));
+    nothing_written(&server);
+}
+
+#[test]
+fn an_own_book_the_second_inventory_names_is_not_taken_for_gone() {
+    let server = PublicServer { shares: true, own_big: 6000, late_book: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let listed = result.contact_listed.iter().find(|p| p.owner == mailcraft_model::contact_sync::FolderOwner::Own).expect("listed whole");
+    assert!(listed.books.iter().any(|id| id == "pf-late"), "{:?}", listed.books);
+}
+
+#[test]
+fn a_public_calendar_asked_for_days_before_1970_is_read_for_them() {
+    let server = PublicServer::new();
+    let mut request = request();
+    (request.from, request.to) = (-2_678_400, -86_400);
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    run(&server, &request);
+    let view = server.asked().into_iter().find(|body| body.contains("CalendarView") && body.contains("pf-holidays")).expect("a view");
+    assert!(view.contains("StartDate=\"1969-12-01"), "{view}");
 }
