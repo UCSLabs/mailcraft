@@ -125,6 +125,9 @@ pub struct Folder {
     /// How far down the folder was last read ([`crate::sync::FolderState::uid_from`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_from: u32,
+    /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// What an IMAP server's STATUS said of the folder when it was last read whole (#276): the
     /// same again later, and the folder may be passed over by a Send/Receive. `None` until then,
     /// and when what was read wasn't the whole of it.
@@ -1526,6 +1529,13 @@ pub struct Mailbox {
     /// sorts it ([`Mailbox::take_moved_across`]). Not in the file.
     #[serde(skip)]
     pub moved_across: BTreeMap<(Id, String), Id>,
+    /// The copies an Exchange server kept in Drafts of sends it refused, beyond the one a held
+    /// message knows (#2231 review), by account and server id: listed in Drafts afresh after that
+    /// message has gone, they are not drafts of the owner's. Each is the account, the server id and
+    /// the change key last seen of it: one changed since (in another program) is a draft of the
+    /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub refused_copies: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1628,6 +1638,7 @@ impl Default for Mailbox {
             rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
+            refused_copies: Vec::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
@@ -1657,6 +1668,9 @@ pub const COPY_INTO_ARCHIVE: &str = "Mail isn't copied into an online archive fr
 
 /// Most messages whose to-dos wait for their copy at once ([`Mailbox::tasks_awaiting_message`]).
 const MAX_TASKS_AWAITING: usize = 10_000;
+
+/// Most copies of refused sends kept set aside at once ([`Mailbox::refused_copies`]).
+const MAX_REFUSED_COPIES: usize = 1_000;
 
 /// Why mail in an online archive isn't copied out of it (#1834 review): the server makes the copy
 /// in another mailbox without saying where, and it would come twice.
@@ -1891,6 +1905,7 @@ impl Mailbox {
         // Moves into these accounts whose copies a read was still to bring: none will come now, and
         // a later message of the same Message-ID is no moved one (#1834 review).
         self.moved_across.retain(|(account, _), _| !going.contains(account));
+        self.refused_copies.retain(|(account, ..)| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -3542,6 +3557,24 @@ impl Mailbox {
         }
         let id = self.moved_across.remove(&(account, message_id.to_owned()))?;
         (!self.messages.contains_key(&id)).then_some(id)
+    }
+
+    /// Remember that the server's copy `server_id` in `account`, of change key `change_key`, is one
+    /// a refused send left ([`Mailbox::refused_copies`]), though no message knows it. Bounded.
+    pub fn set_aside_refused_copy(&mut self, account: Id, server_id: &str, change_key: &str) {
+        if !server_id.is_empty() && self.refused_copy(account, server_id).is_none() && self.refused_copies.len() < MAX_REFUSED_COPIES {
+            self.refused_copies.push((account, server_id.to_owned(), change_key.to_owned()));
+        }
+    }
+
+    /// The change key last seen of the set-aside copy `server_id` of `account`, if it is one.
+    pub fn refused_copy(&self, account: Id, server_id: &str) -> Option<&str> {
+        self.refused_copies.iter().find(|(a, id, _)| *a == account && id == server_id).map(|(.., key)| key.as_str())
+    }
+
+    /// Stop setting the copy `server_id` of `account` aside (it is gone, or a draft of the owner's).
+    pub fn release_refused_copy(&mut self, account: Id, server_id: &str) {
+        self.refused_copies.retain(|(a, id, _)| !(*a == account && id == server_id));
     }
 
     pub fn forget_message(&mut self, id: Id) -> Result<Message, ModelError> {
