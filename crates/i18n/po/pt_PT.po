@@ -20810,6 +20810,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "O servidor respondeu, mas não como um servidor Exchange. Confira o endereço em Definições do servidor."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "O servidor não pode manter esta alteração: {why}. Desmarque a caixa para retirar a regra do servidor e executá-la neste computador, enquanto o MailCraft estiver aberto."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."

@@ -20811,6 +20811,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "სერვერმა უპასუხა, მაგრამ არა ისე, როგორც Exchange სერვერი პასუხობს. შეამოწმეთ მისი მისამართი სერვერის პარამეტრებში."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "სერვერს ამ ცვლილების შენახვა არ შეუძლია: {why}. მოხსენით მონიშვნა, რომ წესი სერვერიდან მოიხსნას და ამ კომპიუტერზე იმუშაოს, სანამ MailCraft ღიაა."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."

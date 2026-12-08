@@ -20880,6 +20880,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Strežnik je odgovoril, vendar ne tako, kot odgovori strežnik Exchange. Preverite njegov naslov v nastavitvah strežnika."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Strežnik te spremembe ne more ohraniti: {why}. Počistite polje, da pravilo odstranite s strežnika in ga izvajate v tem računalniku, dokler je MailCraft odprt."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."

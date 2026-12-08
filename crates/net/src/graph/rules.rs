@@ -454,6 +454,9 @@ fn change_body(op: &RuleOp) -> Result<Option<Value>, &'static str> {
         if sent(RulePart::Name) {
             body.insert("displayName".into(), json!(rule.name));
         }
+        // Each part goes whole, with only what the rule has: Graph replaces a part it is given,
+        // so what was taken away goes too, and it refuses `null` or `[]` for a list in one
+        // (checked on a real tenant, #2430).
         if sent(RulePart::Conditions) {
             body.insert("conditions".into(), Value::Object(conditions_of_rule(&rule)?));
         }
