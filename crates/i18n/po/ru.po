@@ -5460,7 +5460,7 @@ msgstr "Направлять ответы"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Discard"
-msgstr "Отменить"
+msgstr "Не сохранять"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
@@ -6119,7 +6119,7 @@ msgstr "Любая из кнопок отправит {name} ваш ответ �
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Email"
-msgstr "Написать"
+msgstr "Эл. почта"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -22692,7 +22692,7 @@ msgstr "Не удаётся проверить цифровую подпись �
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
-msgstr[0] "{n} встреча будет перенесена на {when} в {to}."
+msgstr[0] "{n} встреча будет перенесена в {to}: самая ранняя — на {when}, остальные — на столько же."
 msgstr[1] "{n} встречи будут перенесены в {to}: самая ранняя — на {when}, остальные — на столько же."
 msgstr[2] "{n} встреч будут перенесены в {to}: самая ранняя — на {when}, остальные — на столько же."
 
