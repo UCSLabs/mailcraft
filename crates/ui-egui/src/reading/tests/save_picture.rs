@@ -20,8 +20,15 @@ fn a_picture_that_is_shown_offers_save_picture_as_and_one_that_is_not_does_not()
          <img src=\"https://img.example/remote.png\" width=80 height=60 alt=\"Remote\">",
         b64(&png(80, 60))
     );
-    let (app, ids) = app_with(vec![message(0, ("Rowan Ash", "rowan@example.org"), "Figures", Some(html), "The chart.".into())]);
+    let (mut app, ids) = app_with(vec![message(0, ("Rowan Ash", "rowan@example.org"), "Figures", Some(html), "The chart.".into())]);
     let id = ids[0];
+    // Handed over as a download (as in the browser), so what the command gave can be looked at.
+    let saved: std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<u8>)>>> = std::rc::Rc::default();
+    let kept = saved.clone();
+    app.services.download = Some(Box::new(move |name: &str, bytes: &[u8]| {
+        kept.borrow_mut().push((name.to_string(), bytes.to_vec()));
+        Ok(())
+    }));
     let mut harness = window(app, (1100.0, 900.0));
     select(&mut harness, id);
     let named = |harness: &super::Window| harness.query_all_by_label(SAVE).count();
@@ -46,8 +53,9 @@ fn a_picture_that_is_shown_offers_save_picture_as_and_one_that_is_not_does_not()
     let shown = centre(&harness, true);
     menu_click(&mut harness, shown);
     assert_eq!(named(&harness), 1);
-    // Choosing it runs the command; without a file dialog here it answers with the picture's bytes.
+    // Choosing it runs the command, which saves the picture's bytes under a picture's name.
     choose(&mut harness, SAVE, shown);
     harness.run_steps(3);
     assert_eq!(named(&harness), 0, "the menu shuts when something is chosen");
+    assert_eq!(*saved.borrow(), vec![("picture.png".to_string(), png(80, 60))], "{:?}", harness.state().last_error);
 }

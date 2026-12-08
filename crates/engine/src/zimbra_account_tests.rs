@@ -55,7 +55,7 @@ fn a_zimbra_account_is_added_and_its_commands_answer() {
     assert!(crate::cmd::account::sync_request(&s, id).is_err());
     assert!(said(s.run("sync.zimbraRequest", &json!({"account": id}))).contains(NOT_BUILT));
     assert!(said(s.run("sync.zimbraFetchRequest", &json!({"account": id}))).contains(NOT_BUILT));
-    let result = json!({"result": {"account": id, "email": "ada@example.org"}});
+    let result = json!({"result": {"account": id, "email": "ada@example.org", "url": URL}});
     assert!(said(s.run("sync.applyZimbra", &result)).contains(NOT_BUILT));
     // A result that isn't one, or for another account, is refused before anything else.
     assert!(!said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "eve@example.org"}}))).contains(NOT_BUILT));
@@ -69,14 +69,18 @@ fn a_result_for_another_zimbra_server_is_refused() {
     let result = |url: &str| json!({"result": {"account": id, "email": "ada@example.org", "url": url}});
     // Another host's result is refused even though it names this account and its login.
     assert!(said(s.run("sync.applyZimbra", &result("https://other.example.org"))).contains("another Zimbra server"));
-    // A trailing slash or other case still names the account's server, and so does no URL at
-    // all; each is refused only by what the stage then doesn't do.
+    // A trailing slash or other case still names the account's server; each is refused only by
+    // what the stage then doesn't do.
     for url in [URL, "https://zimbra.example.org/", "HTTPS://ZIMBRA.EXAMPLE.ORG"] {
         assert!(said(s.run("sync.applyZimbra", &result(url))).contains(NOT_BUILT), "{url}");
     }
     // (A path is the server's own: another one is another service at that host.)
     assert!(said(s.run("sync.applyZimbra", &result("https://zimbra.example.org/other"))).contains("another Zimbra server"));
-    assert!(said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "ada@example.org"}}))).contains(NOT_BUILT));
+    // A result that names no server is refused, and said to name none (#2428).
+    for url in ["", "  "] {
+        assert!(said(s.run("sync.applyZimbra", &result(url))).contains("names no Zimbra server"), "{url:?}");
+    }
+    assert!(said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "ada@example.org"}}))).contains("names no Zimbra server"));
 }
 
 #[test]

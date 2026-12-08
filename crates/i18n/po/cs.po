@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Zprávu '{subject}' se nepodařilo zašifrovat, proto nebyla odeslána: {why}. Zůstává v poště k odeslání."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}“ se na poštovním serveru nepřesune, protože ji server mezitím přesunul nebo odstranil: zůstává jen v tomto počítači."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -290,6 +296,24 @@ msgstr "+Řádky"
 #, fuzzy
 msgid "+{n} more"
 msgstr "+{n} další"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} další klíč"
+msgstr[1] "+{n} další klíče"
+msgstr[2] "+{n} dalších klíčů"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} další příjemce"
+msgstr[1] "+{n} další příjemci"
+msgstr[2] "+{n} dalších příjemců"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -1496,6 +1520,18 @@ msgstr "Když v poště přijmete, předběžně přijmete nebo odmítnete žád
 #, fuzzy
 msgid "Agenda"
 msgstr "Agenda"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "Zarovnat doleva"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "Zarovnat doprava"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3456,6 +3492,12 @@ msgstr "Kopie: {names}"
 msgid "Celebrate"
 msgstr "Oslava"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "Zarovnat na střed"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4744,8 +4786,8 @@ msgstr "Poštovní schránku se nepodařilo uložit: {error}"
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ se nepodařilo odeslat: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "‚{subject}‘ se nepodařilo odeslat: {why}. Je zadržena ve složce Pošta k odeslání."
@@ -7103,7 +7145,7 @@ msgid "Format Painter"
 msgstr "Kopírovat formát"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Formátovat text"
@@ -9149,6 +9191,12 @@ msgid "Keep Both"
 msgstr "Ponechat obojí"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "Ukládat stažené obrázky v tomto počítači"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9189,6 +9237,12 @@ msgstr "Ponechat účet"
 #, fuzzy
 msgid "Keep data"
 msgstr "Ponechat data"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "Ukládat stažené obrázky v tomto počítači"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -10778,6 +10832,12 @@ msgstr "Microsoft odpověděl: {words}"
 msgid "Microsoft application ID"
 msgstr "ID aplikace Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft nevrátil platné oprávnění k poště pro tento účet"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10833,6 +10893,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft uchovává u kontaktu tři e-mailové adresy; tato zůstane v tomto počítači."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Probíhá autorizace pošty Microsoft; zkuste to za chvíli znovu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Autorizace pošty Microsoft je dočasně nedostupná"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Autorizace pošty Microsoft není dostupná; zkontrolujte své přihlášení"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10855,6 +10933,24 @@ msgstr "Microsoft už vaše přihlášení nepřijímá. Přihlaste se znovu, ab
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft dovoluje zobrazit svou přihlašovací stránku jen registrované aplikaci a toto sestavení MailCraftu zatím vlastní registraci nemá."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "Přihlášení k Microsoftu se během autorizace změnilo; zkuste to znovu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Je vyžadováno přihlášení k Microsoftu nebo udělení souhlasu"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Přihlášení k Microsoftu nebo poštovní schránka se změnily"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -12939,6 +13035,12 @@ msgstr "října"
 msgid "Off"
 msgstr "Vypnuto"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "Vypnuto: obrázky se drží jen v paměti a stahují se znovu, když jsou příště potřeba, takže jejich server může vidět více otevření."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -13966,8 +14068,8 @@ msgstr "Stránky:"
 msgid "Paper"
 msgstr "Papír"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Odstavec"
@@ -14486,15 +14588,6 @@ msgid_plural "Printing {n} pages on {printer}"
 msgstr[0] "Tiskne se {n} strana na {printer}"
 msgstr[1] "Tisknou se {n} strany na {printer}"
 msgstr[2] "Tiskne se {n} stran na {printer}"
-
-#. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Tiskne se {n} strana na {printer}. Vytiskne se jen první strana: zbytek se vynechá"
-msgstr[1] "Tisknou se {n} strany na {printer}. Vytisknou se jen první {n} strany: zbytek se vynechá"
-msgstr[2] "Tiskne se {n} stran na {printer}. Vytiskne se jen prvních {n} stran: zbytek se vynechá"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -16085,6 +16178,12 @@ msgid "Save as iCalendar…"
 msgstr "Uložit jako iCalendar…"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Uložení nezachová, co bylo nalezeno na {hosts}: MailCraft se vás na to nezeptal. Chcete-li to použít, zadejte jeho adresu."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Save draft"
@@ -17646,6 +17745,18 @@ msgstr "Zobrazovat uživatelská jména, zobrazovaná jména nebo skutečná jm�
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Zobrazovat čísla týdnů v zobrazení Měsíc a v navigátoru data"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Zobrazit nebo skrýt značky formátování"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Zobrazit/skrýt ¶"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19412,6 +19523,12 @@ msgstr "Kalendář „{name}“ je kopie kalendáře na webu: zde ho lze jen č�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "Kalendář \"{name}\" je na serveru JMAP: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
 
@@ -19906,6 +20023,12 @@ msgstr "Soubor neobsahuje žádné události."
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "Soubor je větší, než může být klíč OpenPGP."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Soubor k tisku se nepodařilo zapsat."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -20511,6 +20634,12 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "Příjemci se změnili, zatímco jste byli dotázáni: zpráva nebyla odeslána. Stiskněte znovu Odeslat."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Obnovené přihlášení se nepodařilo uložit. Zůstává zachováno pouze pro tuto relaci."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The report service couldn't be reached. Check that you're online and try again, or open it on GitHub."
@@ -20713,6 +20842,12 @@ msgstr "Server odpověděl bez adresy Exchange Web Services. Požádejte o ni sp
 #, fuzzy
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "Server odpověděl, ale ne tak, jak odpovídá server Exchange. Zkontrolujte jeho adresu v Nastavení serveru."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Server tuto změnu nemůže uložit: {why}. Zrušte zaškrtnutí políčka, chcete-li pravidlo ze serveru odebrat a spouštět ho na tomto počítači, dokud je MailCraft otevřený."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -21407,8 +21542,8 @@ msgstr "Není co nahrazovat: změny tohoto okna se v tomto prohlížeči ukláda
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Byl tam také text a soubory, které nebyly zašifrovány a nikdo je nepodepsal. Nejsou zde zobrazeny."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Byl tu také text a soubory, které nebyly šifrované a nikdo je nepodepsal. Text se zde nezobrazuje; soubory jsou uvedeny jako první a označeny jako nešifrované."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21419,11 +21554,11 @@ msgstr "Byl tam také text, který nebyl zašifrován a nikdo ho nepodepsal. Nen
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Byl tam také {n} soubor, který nebyl zašifrován. Není zde zobrazen."
-msgstr[1] "Byly tam také {n} soubory, které nebyly zašifrovány. Nejsou zde zobrazeny."
-msgstr[2] "Bylo tam také {n} souborů, které nebyly zašifrovány. Nejsou zde zobrazeny."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Byl tu také {n} soubor, který nebyl šifrovaný. Je uveden jako první a označen jako nešifrovaný."
+msgstr[1] "Byly tu také {n} soubory, které nebyly šifrované. Jsou uvedeny jako první a označeny jako nešifrované."
+msgstr[2] "Bylo tu také {n} souborů, které nebyly šifrované. Jsou uvedeny jako první a označeny jako nešifrované."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21682,6 +21817,12 @@ msgstr "Oblíbené tohoto účtu pocházejí z Outlooku a mění se tam (Soubor 
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho nejprve přihlásí."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílají: potřebují vlastní heslo."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -23966,6 +24107,12 @@ msgstr "Úložiště certifikátů Windows"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows uchovává certifikát a jeho soukromý klíč ve vašem úložišti certifikátů a před jeho použitím MailCraftem se vás zeptá."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "Když je to vypnuto, nic z obrázků z webu se nezapisuje na disk tohoto počítače. Drží se jen v paměti, dokud MailCraft běží, a zahodí se, když je okno skryté nebo obrázky vymažete. Obrázek se pak stáhne znovu, když je příště potřeba, takže jeho server může vidět více otevření. Již uložené obrázky zůstanou, dokud je nevymažete."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -27176,7 +27323,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "šifrované spojení bylo cestou poškozeno (obvykle za tím stojí antivirový program nebo firewall, který kontroluje poštovní spojení: vypněte pro MailCraft kontrolu pošty či SSL, nebo se zeptejte poskytovatele pošty)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "konec je před začátkem"
@@ -27564,6 +27711,12 @@ msgstr "výsledek patří jinému serveru Zimbra"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "výsledek je pro jiný účet"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "výsledek neuvádí žádný server Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28339,6 +28492,12 @@ msgstr "kategorie tohoto účtu nejsou synchronizované s jeho serverem"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "přihlášení k tomuto účtu je spravováno online účty GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "tato adresa patří skupině Microsoft 365 a MailCraft zatím neumí otevřít poštovní schránku skupiny"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28374,6 +28533,12 @@ msgstr "tento adresář byl načten z jiného serveru nebo jiným uživatelem, n
 #, fuzzy
 msgid "this download was for another account, not for {name}"
 msgstr "toto stahování bylo pro jiný účet, ne pro {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "tento koncept je uchováván zašifrovaný vaším vlastním klíčem a otevřít zašifrovaný koncept k úpravám zatím v této verzi MailCraftu nelze: co jste napsali, je zde v bezpečí a koncept lze stále smazat"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28500,6 +28665,12 @@ msgstr "tato řada má příliš mnoho zrušených dnů"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "tato řada má příliš mnoho změněných dnů"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "do tohoto podpisu nelze přidat další obrázek: chcete-li nějaký přidat, vytvořte podpis znovu"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28807,6 +28978,18 @@ msgstr "{address} nešlo otevřít."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} nešlo otevřít: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} je skupina Microsoft 365, ne sdílená poštovní schránka. MailCraft zatím neumí otevřít poštovní schránku skupiny."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} je skupina Microsoft 365. MailCraft zatím neumí otevřít kalendář skupiny."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30111,6 +30294,15 @@ msgstr[1] "{n} zprávy už tu jsou a vynechají se"
 msgstr[2] "{n} zpráv už tu je a vynechá se"
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} zpráva se na poštovním serveru nepřesune, protože ji server mezitím přesunul nebo odstranil: zůstává jen v tomto počítači."
+msgstr[1] "{n} zprávy se na poštovním serveru nepřesunou, protože je server mezitím přesunul nebo odstranil: zůstávají jen v tomto počítači."
+msgstr[2] "{n} zpráv se na poštovním serveru nepřesune, protože je server mezitím přesunul nebo odstranil: zůstávají jen v tomto počítači."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30993,6 +31185,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "Zpráva „{subject}“ přišla ze serveru, ale nepodařilo se ji uložit do tohoto počítače, proto ji nelze vytisknout"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "Zpráva „{subject}“ je šifrovaná: co říká, je uchováno jen v paměti, proto se netiskne ani neukládá jako PDF"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -31060,6 +31258,31 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Tiskne se {n} strana na {printer}. Vytiskne se jen první strana: zbytek se vynechá"
+#~ msgstr[1] "Tisknou se {n} strany na {printer}. Vytisknou se jen první {n} strany: zbytek se vynechá"
+#~ msgstr[2] "Tiskne se {n} stran na {printer}. Vytiskne se jen prvních {n} stran: zbytek se vynechá"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Byl tam také text a soubory, které nebyly zašifrovány a nikdo je nepodepsal. Nejsou zde zobrazeny."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Byl tam také {n} soubor, který nebyl zašifrován. Není zde zobrazen."
+#~ msgstr[1] "Byly tam také {n} soubory, které nebyly zašifrovány. Nejsou zde zobrazeny."
+#~ msgstr[2] "Bylo tam také {n} souborů, které nebyly zašifrovány. Nejsou zde zobrazeny."
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "Vypnuto: při každém otevření zprávy se její obrázky stáhnou znovu a jejich server vidí každé otevření."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "Je-li to vypnuto, obrázek z webu se drží jen v paměti, dokud je zobrazen, a na disk tohoto počítače se nic nezapisuje. Stejný obrázek se pak stahuje znovu při každém otevření zprávy, takže jeho server se dozví o každém otevření, ne jen o prvním. Již uložené obrázky zůstanou, dokud je nevymažete."
 
 #, fuzzy
 #~ msgid "New rule"

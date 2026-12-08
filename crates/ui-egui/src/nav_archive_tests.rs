@@ -406,3 +406,43 @@ fn an_archive_folder_named_like_its_owners_is_told_apart_by_the_archives_name() 
     assert!(shown.iter().any(|t| t == "Inbox - Online Archive – ada@corp.example"), "{shown:?}");
     assert!(!shown.iter().any(|t| t.contains("Kept under this name")), "{shown:?}");
 }
+
+/// #2276: Always Move Messages From with a folder of the archive in view offers its owner's
+/// folders, whose rule it makes, not the archive's: those are read anew each time MailCraft
+/// starts, and a rule would lose one.
+#[test]
+fn always_move_from_the_archive_offers_its_owners_folders() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    let (mut app, owner, archive) = app();
+    let mb = &mut app.session.mailbox;
+    let year = mb.add_folder(archive, None, "2019").unwrap();
+    let inbox = mb.folder_of_kind(owner, mailcraft_model::FolderKind::Inbox).unwrap();
+    app.session.view.folder = year;
+    let ids = |scope: FolderScope| folder_rows(&app, scope).0.iter().map(|row| row.id).collect::<Vec<_>>();
+    let (theirs, own) = (ids(FolderScope::RulesOwner), ids(FolderScope::ThisAccount));
+    assert!(theirs.contains(&inbox) && !theirs.contains(&year), "{theirs:?}");
+    assert!(own.contains(&year), "Move Folder and the rest keep the archive's");
+}
+
+/// CodeRabbit on #2308: a search of every mailbox keeps another account's folder in view. Always
+/// Move on one of the archive's messages found there offers its owner's folders, whose rule it
+/// makes, not those of the account in view; with nothing focused, the account in view's.
+#[test]
+fn always_move_offers_the_folders_of_the_focused_messages_rules_owner() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    use mailcraft_model::{FolderKind, Message};
+    let (mut app, owner, archive) = app();
+    let mb = &mut app.session.mailbox;
+    let year = mb.add_folder(archive, None, "2019").unwrap();
+    let inbox = mb.folder_of_kind(owner, FolderKind::Inbox).unwrap();
+    let elsewhere = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
+    let m = mb.add_message(Message { folder: year, ..Default::default() }).unwrap();
+    app.session.view.folder = elsewhere;
+    app.session.sel.messages = vec![m];
+    let ids = |app: &MailApp| folder_rows(app, FolderScope::RulesOwner).0.iter().map(|row| row.id).collect::<Vec<_>>();
+    let offered = ids(&app);
+    assert!(offered.contains(&inbox) && !offered.contains(&elsewhere) && !offered.contains(&year), "{offered:?}");
+    app.session.sel.messages.clear();
+    let offered = ids(&app);
+    assert!(offered.contains(&elsewhere) && !offered.contains(&inbox), "{offered:?}");
+}

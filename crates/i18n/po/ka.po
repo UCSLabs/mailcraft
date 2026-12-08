@@ -154,6 +154,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "„{subject}“ ვერ დაიშიფრა, ამიტომ არ გაიგზავნა: {why}. წერილი გასაგზავნებში რჩება."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "„{subject}“ ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ის მას შემდეგ გადაიტანა ან წაშალა: ის მხოლოდ ამ კომპიუტერზე ინახება."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -290,6 +296,22 @@ msgstr "+სტრ."
 #, fuzzy
 msgid "+{n} more"
 msgstr "+ კიდევ {n}"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} სხვა გასაღები"
+msgstr[1] "+{n} სხვა გასაღები"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} სხვა მიმღები"
+msgstr[1] "+{n} სხვა მიმღები"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -1498,6 +1520,18 @@ msgstr "როცა ფოსტაში შეხვედრის მოთ
 #, fuzzy
 msgid "Agenda"
 msgstr "დღის წესრიგი"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Left"
+msgstr "მარცხნივ გასწორება"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Align Right"
+msgstr "მარჯვნივ გასწორება"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -3455,6 +3489,12 @@ msgstr "ასლი: {names}"
 msgid "Celebrate"
 msgstr "ზეიმი"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Center"
+msgstr "ცენტრში გასწორება"
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -4743,8 +4783,8 @@ msgstr "საფოსტო ყუთი ვერ შეინახა: {err
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ ვერ გაიგზავნა: {error}"
 
-#. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/engine/src/cmd/graph_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}“ ვერ გაიგზავნა: {why}. წერილი გასაგზავნებში რჩება."
@@ -7092,7 +7132,7 @@ msgid "Format Painter"
 msgstr "ფორმატის ფუნჯი"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "ტექსტის ფორმატირება"
@@ -7829,7 +7869,7 @@ msgstr "პასუხები სხვა მისამართებზ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Header contains"
-msgstr "სათაური შეიცავს"
+msgstr "თავსართი შეიცავს"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs
@@ -9132,6 +9172,12 @@ msgid "Keep Both"
 msgstr "ორივეს შენარჩუნება"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Keep Downloaded Pictures on This Computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -9172,6 +9218,12 @@ msgstr "ანგარიშის დატოვება"
 #, fuzzy
 msgid "Keep data"
 msgstr "მონაცემების დატოვება"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Keep downloaded pictures on this computer"
+msgstr "ჩამოტვირთული სურათების შენახვა ამ კომპიუტერზე"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -10759,6 +10811,12 @@ msgstr "Microsoft-მა უპასუხა: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft-ის აპლიკაციის ID"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft-მა ამ ანგარიშისთვის ფოსტის მოქმედი ავტორიზაცია არ დააბრუნა"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10814,6 +10872,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft კონტაქტისთვის სამ ელფოსტის მისამართს ინახავს; ეს ამ კომპიუტერზე რჩება."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Microsoft-ის ფოსტის ავტორიზაცია მიმდინარეობს; ცოტა ხანში სცადეთ ხელახლა"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Microsoft-ის ფოსტის ავტორიზაცია დროებით მიუწვდომელია"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Microsoft-ის ფოსტის ავტორიზაცია მიუწვდომელია; შეამოწმეთ ანგარიშში შესვლა"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10836,6 +10912,24 @@ msgstr "Microsoft თქვენს შესვლას აღარ იღ�
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft შესვლის გვერდის ჩვენების უფლებას მხოლოდ რეგისტრირებულ აპლიკაციას აძლევს, MailCraft-ის ამ ანაწყობს კი საკუთარი რეგისტრაცია ჯერ არ აქვს."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "ავტორიზაციის დროს Microsoft-ის ანგარიშში შესვლის მონაცემები შეიცვალა; სცადეთ ხელახლა"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "საჭიროა Microsoft-ის ანგარიშში შესვლა ან თანხმობა"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Microsoft-ის ანგარიშში შესვლა ან საფოსტო ყუთი შეიცვალა"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -12919,6 +13013,12 @@ msgstr "ოქტომბერი"
 msgid "Off"
 msgstr "გამორთულია"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+msgstr "გამორთულია: სურათები მხოლოდ მეხსიერებაში ინახება და შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მათმა სერვერმა შეიძლება მეტი გახსნა დაინახოს."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
 #, fuzzy
@@ -13945,8 +14045,8 @@ msgstr "გვერდები:"
 msgid "Paper"
 msgstr "ქაღალდი"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "აბზაცი"
@@ -14464,14 +14564,6 @@ msgid "Printing {n} page on {printer}"
 msgid_plural "Printing {n} pages on {printer}"
 msgstr[0] "{printer}-ზე იბეჭდება {n} გვერდი"
 msgstr[1] "{printer}-ზე იბეჭდება {n} გვერდი"
-
-#. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი გვერდი: დანარჩენი გამოტოვებულია"
-msgstr[1] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი {n} გვერდი: დანარჩენი გამოტოვებულია"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -16062,6 +16154,12 @@ msgid "Save as iCalendar…"
 msgstr "შენახვა iCalendar-ად…"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "შენახვა არ ინახავს იმას, რაც {hosts}-ზე მოიძებნა: MailCraft-ს ამის შესახებ არ უკითხავს. გამოსაყენებლად აკრიფეთ მისი მისამართი."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Save draft"
@@ -17618,6 +17716,18 @@ msgstr "მომხმარებლის სახელების, სა
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "კვირის ნომრების ჩვენება თვის ხედში და თარიღის ნავიგატორში"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "ფორმატირების ნიშნების ჩვენება ან დამალვა"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "¶ ჩვენება/დამალვა"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19384,6 +19494,12 @@ msgstr "კალენდარი „{name}“ ინტერნეტში 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "კალენდარი „{name}“ JMAP სერვერზეა: ეს ვერსია მას კითხულობს, მაგრამ ცვლილებების გაგზავნა ჯერ არ შეუძლია."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "კალენდარი „{name}“ კალენდრის სერვერზეა: ეს ვერსია მას კითხულობს, მაგრამ ცვლილებების გაგზავნა ჯერ არ შეუძლია."
 
@@ -19876,6 +19992,12 @@ msgstr "ფაილში ღონისძიებები არ არი
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "ფაილი იმაზე დიდია, ვიდრე OpenPGP გასაღები შეიძლება იყოს."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "დასაბეჭდი ფაილის ჩაწერა ვერ მოხერხდა."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -20480,6 +20602,12 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "მიმღებები შეიცვალა, სანამ გეკითხებოდით: შეტყობინება არ გაიგზავნა. კვლავ დააჭირეთ გაგზავნას."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "განახლებული შესვლის მონაცემების შენახვა ვერ მოხერხდა. ისინი მხოლოდ ამ სესიისთვის ინახება."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The report service couldn't be reached. Check that you're online and try again, or open it on GitHub."
@@ -20681,6 +20809,12 @@ msgstr "სერვერმა უპასუხა Exchange Web Services-ი
 #, fuzzy
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "სერვერმა უპასუხა, მაგრამ არა ისე, როგორც Exchange სერვერი პასუხობს. შეამოწმეთ მისი მისამართი სერვერის პარამეტრებში."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "სერვერს ამ ცვლილების შენახვა არ შეუძლია: {why}. მოხსენით მონიშვნა, რომ წესი სერვერიდან მოიხსნას და ამ კომპიუტერზე იმუშაოს, სანამ MailCraft ღიაა."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -21369,8 +21503,8 @@ msgstr "ჩასანაცვლებელი არაფერია: ა
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "ასევე იყო ტექსტი და ფაილები, რომლებიც დაშიფრული არ იყო და არავის მოუწერია მათზე ხელი. ისინი აქ არ ჩანს."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "ასევე იყო დაუშიფრავი ტექსტი და ფაილები, რომლებსაც არავინ მოაწერა ხელი. ტექსტი აქ არ ჩანს; ფაილები პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21381,10 +21515,10 @@ msgstr "ასევე იყო ტექსტი, რომელიც დ�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "ასევე იყო {n} ფაილი, რომელიც დაშიფრული არ იყო. ის აქ არ ჩანს."
-msgstr[1] "ასევე იყო {n} ფაილი, რომლებიც დაშიფრული არ იყო. ისინი აქ არ ჩანს."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "ასევე იყო {n} დაუშიფრავი ფაილი. ის პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
+msgstr[1] "ასევე იყო {n} დაუშიფრავი ფაილი. ისინი პირველად არის ჩამოთვლილი, მონიშნული როგორც დაუშიფრავი."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21643,6 +21777,12 @@ msgstr "ამ ანგარიშის რჩეულები Outlook-ი�
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "ამ ანგარიშის კალენდრის გამოკითხვა ჯერ შეუძლებელია: „გაგზავნა/მიღება“ ჯერ მასში შევა."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "ამ ანგარიშის შესვლის მონაცემები ამ სერვერებზე არასოდეს იგზავნება: მათ საკუთარი პაროლი სჭირდებათ."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -23915,6 +24055,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows სერტიფიკატს და მის პირად გასაღებს თქვენს სერტიფიკატების საცავში ინახავს და MailCraft-ის მიერ გამოყენებამდე გეკითხებათ."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+msgstr "გამორთვისას ვებიდან მიღებული სურათებიდან არაფერი იწერება ამ კომპიუტერის დისკზე. ისინი მეხსიერებაში ინახება მხოლოდ მანამ, სანამ MailCraft მუშაობს, და იშლება, როცა ფანჯარა იმალება ან სურათებს გაასუფთავებთ. შემდეგ სურათი შემდეგ საჭიროებისას თავიდან ჩამოიტვირთება, ამიტომ მისმა სერვერმა შეიძლება მეტი გახსნა დაინახოს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -25481,7 +25627,7 @@ msgstr "ზედმეტად ბევრი ფაილია: დან�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "header contains {words}"
-msgstr "სათაური შეიცავს {words}"
+msgstr "თავსართი შეიცავს {words}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27120,7 +27266,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "დაშიფრული კავშირი გზაში დაზიანდა (როგორც წესი, ამას იწვევს ანტივირუსი ან ფაიერვოლი, რომელიც ფოსტის კავშირებს ამოწმებს: გამორთეთ მასში ფოსტის ან SSL-ის შემოწმება MailCraft-ისთვის, ან მიმართეთ ფოსტის პროვაიდერს)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "დასასრული დასაწყისზე ადრეა"
@@ -27508,6 +27654,12 @@ msgstr "შედეგი სხვა Zimbra სერვერს ეკუ�
 #, fuzzy
 msgid "the result is for another account"
 msgstr "შედეგი სხვა ანგარიშისთვისაა"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "შედეგში Zimbra სერვერი არ არის მითითებული"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28283,6 +28435,12 @@ msgstr "ამ ანგარიშის კატეგორიები თ
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "ამ ანგარიშის შესვლას მართავს GNOME ონლაინ ანგარიშები"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "ეს მისამართი Microsoft 365 ჯგუფს ეკუთვნის და MailCraft-ს ჯერ არ შეუძლია ჯგუფის საფოსტო ყუთის გახსნა"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28318,6 +28476,12 @@ msgstr "ეს კატალოგი წაკითხულია {name}-�
 #, fuzzy
 msgid "this download was for another account, not for {name}"
 msgstr "ეს ჩამოტვირთვა სხვა ანგარიშისთვის იყო და არა ანგარიშისთვის {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ეს მონახაზი თქვენი საკუთარი გასაღებით დაშიფრული სახით ინახება, ხოლო დაშიფრული მონახაზის რედაქტირებისთვის გახსნა MailCraft-ის ამ ვერსიაში ჯერ შეუძლებელია: რაც დაწერეთ, აქ უსაფრთხოდაა და მონახაზის წაშლა კვლავ შესაძლებელია"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28444,6 +28608,12 @@ msgstr "ამ სერიას ზედმეტად ბევრი გ�
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ამ სერიას ზედმეტად ბევრი შეცვლილი დღე აქვს"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "ამ ხელმოწერას სხვა სურათს ვეღარ დაამატებთ: სურათის დასამატებლად ხელახლა შექმენით იგი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28748,6 +28918,18 @@ msgstr "{address} ვერ გაიხსნა."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} ვერ გაიხსნა: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} არის Microsoft 365 ჯგუფი და არა საერთო საფოსტო ყუთი. MailCraft-ს ჯერ არ შეუძლია ჯგუფის საფოსტო ყუთის გახსნა."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} არის Microsoft 365 ჯგუფი. MailCraft-ს ჯერ არ შეუძლია ჯგუფის კალენდრის გახსნა."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29982,6 +30164,14 @@ msgstr[0] "უკვე აქაა და გამოტოვებული
 msgstr[1] "უკვე აქაა და გამოტოვებულია წერილი: {n}"
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} წერილი ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ის მას შემდეგ გადაიტანა ან წაშალა: ის მხოლოდ ამ კომპიუტერზე ინახება."
+msgstr[1] "{n} წერილი ფოსტის სერვერზე არ გადაიტანება, რადგან სერვერმა ისინი მას შემდეგ გადაიტანა ან წაშალა: ისინი მხოლოდ ამ კომპიუტერზე ინახება."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30796,6 +30986,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "„{subject}“ სერვერიდან მოვიდა, მაგრამ ამ კომპიუტერში შენახვა ვერ მოხერხდა, ამიტომ მისი დაბეჭდვა შეუძლებელია"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "„{subject}“ დაშიფრულია: მისი შინაარსი მხოლოდ მეხსიერებაში ინახება, ამიტომ არ იბეჭდება და PDF-ად არ ინახება"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -30862,6 +31058,29 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი გვერდი: დანარჩენი გამოტოვებულია"
+#~ msgstr[1] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი {n} გვერდი: დანარჩენი გამოტოვებულია"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "ასევე იყო ტექსტი და ფაილები, რომლებიც დაშიფრული არ იყო და არავის მოუწერია მათზე ხელი. ისინი აქ არ ჩანს."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "ასევე იყო {n} ფაილი, რომელიც დაშიფრული არ იყო. ის აქ არ ჩანს."
+#~ msgstr[1] "ასევე იყო {n} ფაილი, რომლებიც დაშიფრული არ იყო. ისინი აქ არ ჩანს."
+
+#, fuzzy
+#~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."
+#~ msgstr "გამორთულია: შეტყობინების ყოველ გახსნაზე მისი სურათები თავიდან იტვირთება და მათი სერვერი ყოველ გახსნას ხედავს."
+
+#, fuzzy
+#~ msgid "With this off, a picture from the web is held in memory only while it is shown, and nothing is written to this computer's disk. The same picture is then downloaded again each time you open the message, so its server learns about each opening, not just the first. Pictures already kept stay until you clear them."
+#~ msgstr "გამორთულ მდგომარეობაში ვებ-სურათი მეხსიერებაში ინახება მხოლოდ ჩვენების დროს და ამ კომპიუტერის დისკზე არაფერი იწერება. ამ დროს იგივე სურათი შეტყობინების ყოველ გახსნაზე თავიდან იტვირთება, ამიტომ მისი სერვერი ყოველ გახსნას გებულობს, არა მხოლოდ პირველს. უკვე შენახული სურათები რჩება, სანამ არ გაასუფთავებთ."
 
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."

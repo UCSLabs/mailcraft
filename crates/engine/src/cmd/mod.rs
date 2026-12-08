@@ -182,6 +182,8 @@ mod reply_to_first_tests;
 mod resend_reply_to_tests;
 pub mod rules;
 #[cfg(test)]
+mod rules_archive_tests;
+#[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
 mod rules_edit_agent_tests;

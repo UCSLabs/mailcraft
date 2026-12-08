@@ -461,10 +461,14 @@ struct Pace {
 }
 
 /// Why a shared mailbox won't be opened, when an answer of Graph's says so by its own code (#70):
-/// a 403 `ErrorAccessDenied`, a 404 `ErrorInvalidUser`, or `MailboxNotEnabledForRESTAPI` (and
-/// its twin `MailboxNotSupportedForRESTAPI`). Any other code (a quota, a consent, a folder that
-/// isn't there) is none of these.
+/// a 403 `ErrorAccessDenied`, a 404 `ErrorInvalidUser`, `MailboxNotEnabledForRESTAPI` (and its
+/// twin `MailboxNotSupportedForRESTAPI`), or an address that is a Microsoft 365 group's
+/// ([`is_group_address`]). Any other code (a quota, a consent, a folder that isn't there) is none
+/// of these.
 pub(crate) fn shared_refusal(status: u64, body: &Value) -> Option<SharedRefusal> {
+    if is_group_address(body) {
+        return Some(SharedRefusal::IsGroup);
+    }
     let code = body.get("error").and_then(|error| error.get("code")).and_then(Value::as_str).unwrap_or("");
     match (status, code) {
         (_, "MailboxNotEnabledForRESTAPI" | "MailboxNotSupportedForRESTAPI") => Some(SharedRefusal::NotThroughGraph),
@@ -472,6 +476,13 @@ pub(crate) fn shared_refusal(status: u64, body: &Value) -> Option<SharedRefusal>
         (404, "ErrorInvalidUser") => Some(SharedRefusal::NoMailbox),
         _ => None,
     }
+}
+
+/// Whether an answer of Graph's to `/users/{address}/…` says the address is a Microsoft 365
+/// group's (#2360): `ErrorGroupIsUsedInNonGroupURI`, whatever the status. A group's mailbox and
+/// calendar are only at `/groups/{id}`, which isn't read, so asking again never helps.
+pub(crate) fn is_group_address(body: &Value) -> bool {
+    body.get("error").and_then(|error| error.get("code")).and_then(Value::as_str) == Some("ErrorGroupIsUsedInNonGroupURI")
 }
 
 /// What `Prefer` asks for of the ids in every answer to the Graph code of mail.
@@ -962,7 +973,7 @@ fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, Ne
     let message = if message.date == 0 { Cow::Owned(Message { date: mailcraft_time::now(), ..message.clone() }) } else { Cow::Borrowed(message) };
     let offset_minutes = options.offset_minutes.unwrap_or_else(|| mailcraft_time::local_offset_minutes(message.date));
     // With the Bcc field: it is the only way Graph learns of those it names.
-    let mime = mailcraft_mime_model::write(&message, &WriteOptions { include_bcc: true, offset_minutes });
+    let mime = mailcraft_mime_model::write_to_send(&message, &WriteOptions { include_bcc: true, offset_minutes });
     if mime.len() > MAX_MESSAGE {
         return Err(NetError::Config("the message is too large to send through Microsoft Graph".into()));
     }

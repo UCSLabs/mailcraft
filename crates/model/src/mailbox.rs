@@ -964,9 +964,11 @@ impl Account {
         !self.is_shared() && self.kind != AccountKind::Jmap && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
     }
 
-    /// Whether its contacts are read from Microsoft: as for its to-dos ([`Account::keeps_tasks`]).
+    /// Whether its server keeps its contacts: Microsoft for its to-dos as well ([`Account::keeps_tasks`]),
+    /// or an Exchange server account that is neither a shared mailbox nor an online archive — an
+    /// archive has no directory of its own, and its owner's run reads the one the archive lives in.
     pub fn keeps_contacts(&self) -> bool {
-        self.keeps_tasks()
+        self.keeps_tasks() || (self.kind == AccountKind::Exchange && !self.is_shared() && !self.is_archive())
     }
 
     /// Whether its contacts are kept through Microsoft Graph, which has only so many places for
@@ -976,6 +978,12 @@ impl Account {
         self.keeps_contacts()
             && !matches!(self.kind, AccountKind::Jmap | AccountKind::Exchange)
             && self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
+    }
+
+    /// Whether its contacts are kept through Exchange Web Services, which has only so many places
+    /// for a contact's addresses, numbers and postal addresses ([`crate::contact_sync::ews_places`]).
+    pub fn contacts_in_ews(&self) -> bool {
+        self.kind == AccountKind::Exchange && self.keeps_contacts()
     }
 
     /// The shared mailbox's own address, when this is one. Read here rather than at each call
@@ -1872,6 +1880,9 @@ impl Mailbox {
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
+        // The clear copies still looked for in its Drafts: nothing looks for them now, and each
+        // would hold a place under the cap that a marker of another account needs (#2432).
+        self.clear_markers.retain(|c| !going.contains(&c.account));
         // Its contacts folders and what waited for them; a contact still in one is kept on this
         // computer.
         self.contact_changes.retain(|change| !going.contains(&change.account));
@@ -3396,6 +3407,7 @@ impl Mailbox {
             copy.stale = false;
             (copy.snooze, copy.follow_up) = (None, None);
             copy.placed.clear();
+            copy.vanished = false;
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
@@ -3435,6 +3447,7 @@ impl Mailbox {
         // (#566).
         copy.stale = false;
         copy.placed.clear();
+        copy.vanished = false;
         copy.left_gmail_inbox();
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
@@ -3664,13 +3677,15 @@ impl Mailbox {
     /// kept as it came ([`crate::Message::read_header`], up to 64 KB a message), so that the
     /// mailbox doesn't grow with it for the mail of an account no such rule reads: never a shared
     /// mailbox's, which the rules leave alone ([`Mailbox::rules_reach`]). Of mail that came before
-    /// such a rule, a word not found can't be told ([`crate::Condition::unread_in`]).
+    /// such a rule, a word not found can't be told ([`crate::Condition::unread_in`]). Of an online
+    /// archive's mail, its owner's rules, which Run Rules Now runs over it (#2276).
     pub fn keeps_header_as_it_came(&self, account: Id) -> bool {
+        let owner = self.rules_owner(account);
         self.rules_reach(account)
-            && self
-                .rules
-                .iter()
-                .any(|r| r.is_for(account) && r.conditions.iter().chain(&r.exceptions).any(|c| matches!(c, crate::Condition::HeaderContains(_))))
+            && self.rules.iter().any(|r| {
+                (r.is_for(account) || r.is_for(owner))
+                    && r.conditions.iter().chain(&r.exceptions).any(|c| matches!(c, crate::Condition::HeaderContains(_)))
+            })
     }
 
     /// Whether the rule reads the words of a sender or a recipient in their addresses alone: one
@@ -3685,12 +3700,13 @@ impl Mailbox {
     /// holds, and can be told, of both or of neither, and the categories, flag and importance
     /// that their actions change are the same ([`crate::Marks`]), so that the rules do the same to
     /// both. What only a server says of a message (what it last said, a read mark) is no part of
-    /// that.
+    /// that. Of an online archive's mail, its owner's rules, which Run Rules Now runs over it
+    /// (#2276).
     pub fn rules_read_alike(&self, then: &Message, now: &Message, zone: crate::time::Zone) -> bool {
         if then.account != now.account || crate::Marks::of(then) != crate::Marks::of(now) {
             return false;
         }
-        self.rules_in_order(then.account).into_iter().filter_map(|i| self.rules.get(i)).all(|r| {
+        self.rules_in_order(self.rules_owner(then.account)).into_iter().filter_map(|i| self.rules.get(i)).all(|r| {
             let how = self.rule_matching(r, then.account, zone);
             // (What the pane shows of a body is read alike when what it is worked out of is the
             // same, which costs no reading: one that changed is taken to read otherwise.)
@@ -3762,7 +3778,10 @@ impl Mailbox {
         let now = ruling == Ruling::Now;
         let mut ran = Vec::new();
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return ran };
-        let order: Vec<Rule> = self.rules_in_order(account).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
+        // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
+        // is no new mail of the owner's, and theirs leave it alone (#2276).
+        let ruled = if now { self.rules_owner(account) } else { account };
+        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
         // What the pane shows of its body, worked out once for the rules that read it, within
         // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
         // wait, in order, for a later turn ([`Mailbox::run_rules_due`]), and run then as they
@@ -4036,7 +4055,9 @@ impl Mailbox {
         if !self.rules_reach(account) {
             return false;
         }
-        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(account)).cloned() else { return false };
+        // (Over an online archive's mail, one of its owner's rules: #2276.)
+        let ruled = self.rules_owner(account);
+        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
@@ -5493,6 +5514,54 @@ impl Mailbox {
         changed || over
     }
 
+    /// Drop the clear-copy markers a file shouldn't hold (#2432): one of an account that isn't
+    /// here (`known`), one not shaped as a marker, a repeat; then all but the newest
+    /// [`MAX_CLEAR_MARKERS`](crate::sync::MAX_CLEAR_MARKERS), as adding one keeps them. A file
+    /// that says millions would otherwise be gone through for every run and every message, and
+    /// the first marker added would let go of the rest one at a time. Returns whether any went.
+    fn repair_clear_markers(&mut self, known: &HashSet<Id>) -> bool {
+        let before = self.clear_markers.len();
+        let wanted = |c: &crate::sync::ClearMarker| known.contains(&c.account) && c.well_shaped();
+        // The newest that stay, a repeat once at its newest place: no more than that is kept
+        // aside, however many the file says (CodeRabbit on #2444).
+        let mut seen = HashSet::new();
+        let newest: Vec<usize> = self
+            .clear_markers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, c)| wanted(c))
+            .filter(|(_, c)| seen.insert((c.account, c.marker.as_str())))
+            .take(crate::sync::MAX_CLEAR_MARKERS)
+            .map(|(i, _)| i)
+            .collect();
+        // Each with all of its records, as the look reads them: looked for until the latest of
+        // their times (as adding it again keeps), and told if any of them was (so that a copy the
+        // server keeps isn't said again). CodeRabbit on #2444.
+        let mut merged: HashMap<(Id, &str), (i64, bool)> = HashMap::with_capacity(newest.len());
+        for &i in &newest {
+            let c = &self.clear_markers[i];
+            merged.insert((c.account, c.marker.as_str()), (c.until, c.told));
+        }
+        for c in &self.clear_markers {
+            if let Some((until, told)) = merged.get_mut(&(c.account, c.marker.as_str())) {
+                *until = (*until).max(c.until);
+                *told |= c.told;
+            }
+        }
+        let kept: Vec<crate::sync::ClearMarker> = newest
+            .iter()
+            .rev()
+            .map(|&i| {
+                let mut c = self.clear_markers[i].clone();
+                (c.until, c.told) = merged[&(c.account, c.marker.as_str())];
+                c
+            })
+            .collect();
+        self.clear_markers = kept;
+        self.clear_markers.len() != before
+    }
+
     /// What the calendar server of `account` gave in `collections` (their addresses), once its
     /// settings are gone without the owner asking that it go (its account became a kind that has
     /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
@@ -5550,6 +5619,9 @@ impl Mailbox {
         if self.rules.len() > MAX_RULES {
             self.rules.truncate(MAX_RULES);
             fixed.push(format!("rules cut to {MAX_RULES}"));
+        }
+        if self.give_archive_rules_to_owners() {
+            fixed.push("rules made for an online archive given to its owner".to_string());
         }
         let mut saved_searches = self.repair_search_favorites();
         if self.repair_follow_ups_pending() {
@@ -5826,6 +5898,10 @@ impl Mailbox {
         self.folders.retain(|f| known_accounts.contains(&f.account));
         if self.folders.len() != before {
             fixed.push(format!("{} folder(s) of unknown accounts removed", before - self.folders.len()));
+        }
+        // (With the accounts' ids corrected and those beyond the limit gone, above.)
+        if self.repair_clear_markers(&known_accounts) {
+            fixed.push("markers of clear copies still looked for tidied".to_string());
         }
         for f in &mut self.folders {
             if f.id == 0 || !sane(&f.id) || !seen.insert(f.id) {

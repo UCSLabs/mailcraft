@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// Largest attached picture that is looked at, in bytes.
-pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
+pub const MAX_PICTURE_BYTES: usize = mailcraft_model::shown::MAX_PICTURE_BYTES;
 
 /// Longest side of a picture that is decoded, in pixels.
 pub const MAX_PICTURE_SIDE: u32 = 16_384;

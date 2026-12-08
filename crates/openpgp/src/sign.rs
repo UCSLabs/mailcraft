@@ -101,6 +101,21 @@ pub enum AgentKey<'a> {
     Ecc { curve: &'a str, q: &'a [u8] },
 }
 
+impl AgentKey<'_> {
+    /// The hash this key signs with: as large as its curve, by every name [`sign_detached`] knows
+    /// the curve by (#2422); SHA-256 for the rest.
+    pub fn hash(&self) -> HashAlgorithm {
+        match self {
+            AgentKey::Ecc { curve, .. } => match Curve::from_name(curve) {
+                Some(Curve::P384) => HashAlgorithm::Sha384,
+                Some(Curve::P521) => HashAlgorithm::Sha512,
+                _ => HashAlgorithm::Sha256,
+            },
+            AgentKey::Rsa { .. } => HashAlgorithm::Sha256,
+        }
+    }
+}
+
 /// The elliptic curves signed with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Curve {
