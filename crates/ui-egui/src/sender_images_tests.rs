@@ -62,7 +62,7 @@ fn window(answer: impl Fn(&str) -> Result<Vec<u8>, String> + 'static) -> (MailAp
     let noted = asked.clone();
     let services = Services {
         // A host that could download a message's pictures (it is never asked to here).
-        pictures: Some(Box::new(|_| mpsc::channel().1)),
+        pictures: Some(Box::new(|_, _| mpsc::channel().1)),
         sender_images: Some(Box::new(move |address: String, _| {
             let (tx, rx) = mpsc::channel();
             tx.send(answer(&address)).unwrap();

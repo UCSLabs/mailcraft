@@ -951,3 +951,112 @@ fn nothing_is_searched_in_a_mailbox_whose_servers_are_unconfirmed() {
     a.unconfirmed = false;
     assert!(d.find(&a));
 }
+
+/// A JMAP account that signs in with a bearer token has no mail password to lend: Find never
+/// sends the token held for it to a calendar server, and the box can't be cleared (#2408).
+#[test]
+fn a_jmap_bearer_token_never_goes_to_a_calendar_server_from_find() {
+    let (mut a, id, shared) = finding();
+    let account = a.session.mailbox.account_mut(id).unwrap();
+    account.kind = mailcraft_model::AccountKind::Jmap;
+    account.jmap = Some(mailcraft_model::JmapServer { session: "https://jmap.example.org/session".into(), bearer: true });
+    account.dav = None;
+    a.passwords.insert(id, "token".into());
+    assert_eq!(a.mail_password_at_hand(id), None);
+    let mut d = DavSettings::open(&a, id).unwrap();
+    assert!(d.forced && d.own_password());
+    d.separate = false;
+    assert!(d.own_password());
+    assert_eq!(d.find_password(&a), None);
+    assert!(!d.find(&a));
+    assert!(shared.lock().unwrap().jobs.is_empty());
+}
+
+/// A search that signs in with the mail password at `CAL` and finds calendar homes on `CAL` and
+/// on `www`, an in-domain host that answered without asking for a password (so nobody asked the
+/// owner about it), after the questions in `asked` were answered as they say.
+fn found_unshown_home(asked: &[(&str, bool)]) -> (MailApp, Id, DavSettings) {
+    let (mut a, id, shared) = finding();
+    a.passwords.insert(id, "mail".into());
+    let mut d = DavSettings::open(&a, id).unwrap();
+    assert!(!d.own_password());
+    assert!(d.find(&a));
+    let tell = shared.lock().unwrap().tell[0].clone();
+    for (host, yes) in asked {
+        tell.send(crate::dav_find::DavFindEvent::Question { host: (*host).into(), why: mailcraft_model::DavFindQuestion::OwnDomain }).unwrap();
+        d.poll();
+        d.answer(*yes);
+    }
+    let homes = vec![format!("{CAL}/cal/ada/"), "https://www.example.org/cal/".to_string()];
+    let found = mailcraft_model::DavFound { calendar_homes: homes, calendars: 2, ..Default::default() };
+    tell.send(crate::dav_find::DavFindEvent::Finished(Ok(found))).unwrap();
+    d.poll();
+    (a, id, d)
+}
+
+/// A home Find found on a host the owner never saw (only the first home is in the field) isn't
+/// kept by Save: the mail password would go there on its first 401, unasked (#2412). One on a
+/// host the owner said yes to is.
+#[test]
+fn save_keeps_no_home_on_a_host_the_owner_never_saw() {
+    const WWW: &str = "https://www.example.org";
+    let (mut a, id, mut d) = found_unshown_home(&[]);
+    assert_eq!(d.calendars, format!("{CAL}/cal/ada/"));
+    assert_eq!(d.unseen_origins(&a), vec![WWW.to_string()], "said in the window");
+    assert!(d.save(&mut a));
+    let account = a.session.mailbox.account(id).unwrap();
+    assert_eq!(account.dav.as_ref().unwrap().calendar_homes, vec![format!("{CAL}/cal/ada/")]);
+    assert!(account.dav_may_use_mail_password(CAL));
+    assert!(!account.dav_may_use_mail_password(WWW), "the mail password goes to an origin the owner never saw");
+
+    let (mut a, id, d) = found_unshown_home(&[("www.example.org", true)]);
+    assert!(d.unseen_origins(&a).is_empty());
+    let mut d = d;
+    assert!(d.save(&mut a));
+    assert!(a.session.mailbox.account(id).unwrap().dav_may_use_mail_password(WWW), "the owner said yes to it");
+
+    let (mut a, id, mut d) = found_unshown_home(&[("www.example.org", false)]);
+    assert!(d.save(&mut a));
+    assert!(!a.session.mailbox.account(id).unwrap().dav_may_use_mail_password(WWW), "the owner said no to it");
+}
+
+/// Homes kept already (saved, or confirmed with the file's servers) stay kept by a Save that
+/// leaves their field alone.
+#[test]
+fn homes_kept_already_on_other_hosts_stay_kept() {
+    let (mut a, id) = app();
+    let cal = [format!("{CAL}/calendars/ada/"), format!("{ELSEWHERE}/calendars/team/")];
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": cal})).unwrap();
+    let mut d = DavSettings::open(&a, id).unwrap();
+    assert!(d.unseen_origins(&a).is_empty());
+    d.username = "ada-dav".into();
+    assert!(d.save(&mut a));
+    assert_eq!(a.session.mailbox.account(id).unwrap().dav.clone().unwrap().calendar_homes, cal);
+}
+
+/// The window is for the account of the mailbox it was opened in: once another takes its place
+/// (File › Open, the control channel, an agent), whose account may have the same id, it goes, and
+/// what was typed there is neither saved nor held, nor searched with, for the other's (#2412).
+#[test]
+fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
+    let (mut a, id, shared) = finding();
+    a.execute("ui.dialog", json!({"name": "davSettings", "id": id})).unwrap();
+    assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::DavSettings(_))));
+    let mut d = DavSettings::open(&a, id).unwrap();
+    d.calendars = format!("{CAL}/cal/ada/");
+    d.separate = true;
+    d.password = "typed for the first mailbox".into();
+    d.password_typed();
+    // Another mailbox whose account has the same id.
+    let mut other = a.session.mailbox.clone();
+    other.account_mut(id).unwrap().email = "bob@example.net".into();
+    a.session.replace_mailbox(other, None);
+    // (Before the window has looked, too.)
+    assert!(!d.find(&a));
+    assert!(shared.lock().unwrap().jobs.is_empty());
+    assert!(!d.save(&mut a));
+    assert!(a.session.mailbox.account(id).unwrap().dav.is_none());
+    assert!(a.dav_passwords.is_empty());
+    a.drop_secrets_if_replaced();
+    assert!(a.dialog.is_none());
+}

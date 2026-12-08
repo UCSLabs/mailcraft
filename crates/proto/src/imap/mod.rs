@@ -838,7 +838,8 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`.
+    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`,
+    /// but NO [UNAVAILABLE] → `ProtoError::Rejected`.
     ///
     /// The token goes out with the command (RFC 4959) only to a server that listed both
     /// `SASL-IR` and `AUTH=XOAUTH2`. Any other server, one that listed neither or hasn't said
@@ -882,7 +883,8 @@ impl<S: Read + Write> Imap<S> {
             // Nobody is signed in by a token that was never sent.
             Status::Ok if asked == 0 => Err(ProtoError::Protocol(said!("the server ended the command early"))),
             Status::Ok => self.signed_in(&line),
-            Status::No => Err(ProtoError::Auth(self.refusal(&line))),
+            // RFC 9051 section 7.1: UNAVAILABLE is a passing outage, not a bad token (#2426).
+            Status::No if line.code != "UNAVAILABLE" => Err(ProtoError::Auth(self.refusal(&line))),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
     }

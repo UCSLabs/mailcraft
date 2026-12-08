@@ -298,6 +298,22 @@ msgid "+{n} more"
 msgstr "altri {n}"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} altra chiave"
+msgstr[1] "+{n} altre chiavi"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} altro destinatario"
+msgstr[1] "+{n} altri destinatari"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid ", stopped at a limit"
@@ -14575,14 +14591,6 @@ msgstr[0] "Stampa di {n} pagina su {printer}"
 msgstr[1] "Stampa di {n} pagine su {printer}"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Stampa di {n} pagina su {printer}. Viene stampata solo la prima pagina: il resto è omesso"
-msgstr[1] "Stampa di {n} pagine su {printer}. Vengono stampate solo le prime {n} pagine: il resto è omesso"
-
-#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Print…"
@@ -16165,6 +16173,12 @@ msgstr "Salva come preferito"
 #, fuzzy
 msgid "Save as iCalendar…"
 msgstr "Salva come iCalendar…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Salva non conserva ciò che è stato trovato su {hosts}: MailCraft non te lo ha chiesto. Digita il suo indirizzo per usarlo."
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -20010,6 +20024,12 @@ msgstr "Il file è più grande di quanto possa essere una chiave OpenPGP."
 #. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Non è stato possibile scrivere il file da stampare."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
 msgid "The file to print couldn't be written: {error}"
 msgstr "Non è stato possibile scrivere il file da stampare: {error}"
 
@@ -20818,6 +20838,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Il server ha risposto, ma non come risponde un server Exchange. Controlla il suo indirizzo in Impostazioni server."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Il server non può mantenere questa modifica: {why}. Deseleziona la casella per togliere la regola dal server ed eseguirla su questo computer, finché MailCraft è aperto."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -21504,8 +21530,8 @@ msgstr "Non c'è niente da sostituire: le modifiche di questa finestra vengono c
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "C'erano anche testo e file non crittografati, che nessuno ha firmato. Non vengono mostrati qui."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "C'erano anche testo e file non crittografati, che nessuno ha firmato. Il testo non è mostrato qui; i file sono elencati per primi, contrassegnati come non crittografati."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21516,10 +21542,10 @@ msgstr "C'era anche del testo non crittografato, che nessuno ha firmato. Non vie
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "C'era anche {n} file non crittografato. Non viene mostrato qui."
-msgstr[1] "C'erano anche {n} file non crittografati. Non vengono mostrati qui."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "C'era anche {n} file non crittografato. È elencato per primo, contrassegnato come non crittografato."
+msgstr[1] "C'erano anche {n} file non crittografati. Sono elencati per primi, contrassegnati come non crittografati."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21778,6 +21804,12 @@ msgstr "I Preferiti di questo account provengono da Outlook e si modificano lì 
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Non è ancora possibile interrogare il calendario di questo account: prima Invia/Ricevi effettua l'accesso."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Le credenziali di accesso di questo account non vengono mai inviate a questi server: serve una password propria."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -27254,7 +27286,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "la connessione cifrata è stata danneggiata lungo il percorso (di solito è colpa di un antivirus o di un firewall che analizza le connessioni di posta: disattivi l'analisi della posta o SSL per MailCraft, oppure chieda al provider di posta)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "la fine è precedente all'inizio"
@@ -27641,6 +27673,12 @@ msgstr "il risultato è per un altro server Zimbra"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "il risultato è per un altro account"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "il risultato non indica alcun server Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28461,6 +28499,12 @@ msgstr "questo download era per un altro account, non per {name}"
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "questa bozza è conservata crittografata con la tua chiave, e aprire per la modifica una bozza conservata crittografata non è ancora possibile in questa versione di MailCraft: ciò che hai scritto è al sicuro qui e la bozza può ancora essere eliminata"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "questa bozza non è ancora stata scaricata: aprirla quando si è online, poi modificarla"
 
@@ -28583,6 +28627,12 @@ msgstr "questa serie ha troppi giorni annullati"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "questa serie ha troppi giorni modificati"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "questa firma non può contenere un'altra immagine: ricreala per aggiungerne una"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30951,6 +31001,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "«{subject}» è arrivato dal suo server, ma non è stato possibile conservarlo su questo computer, quindi non può essere stampato"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "«{subject}» è crittografato: il contenuto resta solo in memoria, quindi non viene stampato né salvato come PDF"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -31033,6 +31089,21 @@ msgstr "−Righe"
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 #~ msgstr "Il calendario \"{name}\" si trova su un server di calendario: questa versione lo legge, ma non può ancora inviargli modifiche."
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Stampa di {n} pagina su {printer}. Viene stampata solo la prima pagina: il resto è omesso"
+#~ msgstr[1] "Stampa di {n} pagine su {printer}. Vengono stampate solo le prime {n} pagine: il resto è omesso"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "C'erano anche testo e file non crittografati, che nessuno ha firmato. Non vengono mostrati qui."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "C'era anche {n} file non crittografato. Non viene mostrato qui."
+#~ msgstr[1] "C'erano anche {n} file non crittografati. Non vengono mostrati qui."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

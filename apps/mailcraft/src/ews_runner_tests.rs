@@ -175,3 +175,18 @@ fn a_pieces_time_goes_to_what_it_brings_and_its_requests_are_those_since_the_pie
     let second = lap.take(SyncPhase::NewMail, 9);
     assert_eq!((second.phases[0].phase, second.requests(), lap.phase), (SyncPhase::NewMail, 4, SyncPhase::NewMail));
 }
+
+/// A read that already has as many problems as are taken in, and a sign-in or a certificate
+/// that couldn't be had, still has no more than that: the result is taken in, not refused whole
+/// (#2416).
+#[test]
+fn a_calendar_read_full_of_problems_stays_within_the_cap() {
+    let full = || EwsDirectoryResult { errors: vec!["e".into(); mailcraft_model::sync::MAX_EWS_ERRORS], ..Default::default() };
+    let told = settled_directory(full(), Some(&CertificateProblem::Unacceptable(CertificateFault::Expired, info())), None);
+    assert_eq!(told.errors.len(), mailcraft_model::sync::MAX_EWS_ERRORS);
+    assert!(!told.errors[0].starts_with('e'), "the certificate's line is kept: {:?}", told.errors[0]);
+    assert_eq!(told.check(), Ok(()));
+    let signed = settled_directory(full(), None, Some(AuthProblem::NtlmFailed));
+    assert_eq!(signed.errors.len(), mailcraft_model::sync::MAX_EWS_ERRORS);
+    assert_eq!(signed.check(), Ok(()));
+}

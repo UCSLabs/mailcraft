@@ -474,6 +474,9 @@ pub struct AccountSetup {
     note: String,
     /// Set for an account that signs in on its provider's page instead of with a password.
     oauth: Option<OAuth>,
+    /// The sign-in the provider's page was opened for, with the client it was opened with: what
+    /// it brings after the account is gone is judged by that client, not by one chosen since.
+    signing_in_with: Option<OAuth>,
     username: String,
     incoming: ServerFields,
     outgoing: ServerFields,
@@ -654,6 +657,7 @@ impl AccountSetup {
             service: String::new(),
             note: String::new(),
             oauth: None,
+            signing_in_with: None,
             username: String::new(),
             incoming: ServerFields::default(),
             outgoing: ServerFields::default(),
@@ -1447,6 +1451,7 @@ impl AccountSetup {
         let Some(oauth) = self.oauth.clone() else { return };
         self.go(Page::SignIn);
         self.ended = None;
+        self.signing_in_with = Some(app.effective_oauth(oauth.clone()));
         match app.begin_setup_sign_in(oauth, self.email.trim(), self.mail_only) {
             Ok(()) => self.waiting = true,
             Err(e) => self.error = e,
@@ -1517,6 +1522,8 @@ impl AccountSetup {
     fn convert_existing_google(&mut self, app: &mut MailApp, tokens: mailcraft_model::sync::Tokens) {
         let Some(id) = self.edit.as_ref().map(|edit| edit.id) else { return };
         let Some(existing) = app.session.mailbox.account(id).cloned() else {
+            // (Its removal couldn't revoke this grant: it came after. It is revoked now, #2427.)
+            app.revoke_called_off_sign_in(self.signing_in_with.clone(), &self.email, &tokens);
             self.oauth = None;
             self.go(Page::Settings);
             self.error = tl!("This account was removed while Google sign-in was open").to_string();
@@ -1564,6 +1571,9 @@ impl AccountSetup {
                 && self.edit.as_ref().is_some_and(|edit| AccountSetup::edit(account).fields() == edit.baseline)
         });
         if !valid {
+            if app.session.mailbox.account(id).is_none() {
+                app.revoke_called_off_sign_in(self.signing_in_with.clone(), &self.email, &tokens);
+            }
             self.oauth = app.session.mailbox.account(id).and_then(|account| account.oauth.clone());
             self.reconnecting_google = false;
             self.go(Page::Settings);

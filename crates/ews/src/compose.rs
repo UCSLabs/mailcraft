@@ -259,18 +259,18 @@ impl FindDraft {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
-        let whole = root.attribute("IncludesLastItemInRange") == Some("true");
+        let mut whole = root.attribute("IncludesLastItemInRange") == Some("true");
         let Some(items) = root.child_in(TYPES, "Items") else { return Ok((Vec::new(), whole)) };
-        let found = items
-            .children
-            .iter()
-            .filter(|c| *c.namespace == *TYPES)
-            .filter_map(|item| {
-                let id = item.child_in(TYPES, "ItemId")?;
-                let take = |name: &str| id.attribute(name).filter(|v| valid_id(v)).map(str::to_owned);
-                Some(Saved { id: take("Id")?, change_key: take("ChangeKey").unwrap_or_default() })
-            })
-            .collect();
+        let mut found = Vec::new();
+        for item in items.children.iter().filter(|c| *c.namespace == *TYPES) {
+            let id = item.child_in(TYPES, "ItemId");
+            let take = |name: &str| id.and_then(|id| id.attribute(name)).filter(|v| valid_id(v)).map(str::to_owned);
+            match take("Id") {
+                Some(id) => found.push(Saved { id, change_key: take("ChangeKey").unwrap_or_default() }),
+                // (A copy whose id can't be used is still there: the look isn't the whole of them, #2417.)
+                None => whole = false,
+            }
+        }
         Ok((found, whole))
     }
 }
@@ -383,30 +383,6 @@ impl std::fmt::Debug for SendMessage {
 }
 
 impl SendMessage {
-    /// Writes `message` as it goes. Not a message that can go (no recipient, an address that isn't
-    /// one, too large) is said so, and nothing is sent.
-    pub fn new(message: &Message) -> Result<Self, Unsendable> {
-        if mailcraft_mime_model::signature_missing(message) {
-            return Err(Unsendable::NotSigned);
-        }
-        if mailcraft_mime_model::encryption_missing(message) {
-            return Err(Unsendable::NotEncrypted);
-        }
-        // (An Encrypted message whose Bcc recipients are each given a message of their own goes
-        // to the others alone, see [`SendMessage::blind`].)
-        Self::build(&message.for_main(), true)
-    }
-
-    /// The message each Bcc recipient of an Encrypted message is sent of their own (#30 part 7),
-    /// to them alone and not filed in Sent Items: they go before the message itself.
-    pub fn blind(message: &Message) -> Result<Vec<Self>, Unsendable> {
-        message
-            .blind_messages(true)
-            .into_iter()
-            .map(|(_, copy)| if mailcraft_mime_model::body_not_encrypted(&copy) { Err(Unsendable::NotEncrypted) } else { Self::build(&copy, false) })
-            .collect()
-    }
-
     /// Everything a message is sent as, in order, each with the Bcc recipient it is the message of
     /// (none for the message itself): theirs first, then the message everybody else gets, which is
     /// the one filed in Sent Items. A message to Bcc recipients alone has no message but theirs, and

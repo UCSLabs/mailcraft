@@ -198,9 +198,6 @@ fn typed_deletions_without_messages_keep_their_token() {
         let response = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [group]}}}));
         assert_eq!(delta::answer(&response, false), Err(Error::Unreadable));
     }
-    let ids = (1..=1001).map(|id| id.to_string()).collect::<Vec<_>>().join(",");
-    let response = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [{"cn": [{"ids": ids}]}]}}}));
-    assert_eq!(delta::answer(&response, false), Err(Error::Unreadable));
 }
 
 #[test]
@@ -448,4 +445,67 @@ fn a_list_of_more_ids_than_asked_for_is_no_list() {
     // Ids of another mailbox don't count; what follows the last one taken is still read.
     assert_eq!(crate::json::ids(Some(&json!("1,x:9")), 1), Some(vec!["1".to_string()]));
     assert_eq!(crate::json::ids(Some(&json!("1,bad id")), 1), None);
+}
+
+#[test]
+fn a_delta_page_past_its_limits_reads_afresh_instead_of_sticking() {
+    // #2428: a page holding more than was asked for can't be trusted (its token is never kept),
+    // but answered as unreadable the run would fail on the same page for ever: a fresh read.
+    let changed: Vec<_> = (0..=delta::CHANGES).map(|n| json!({"id": (257 + n).to_string()})).collect();
+    let many = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "m": changed}}}));
+    assert_eq!(delta::answer(&many, false), Err(Error::MustResync));
+    let ids = (1..=1001).map(|id| id.to_string()).collect::<Vec<_>>().join(",");
+    for group in [json!({"m": [{"ids": ids}]}), json!({"cn": [{"ids": ids}]}), json!({"cn": [{"ids": "1"}], "m": [{"ids": ids}]})] {
+        let response = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [group]}}}));
+        assert_eq!(delta::answer(&response, false), Err(Error::MustResync));
+    }
+    // Another mailbox's ids don't count against the limit.
+    let ids = (1..=1000).map(|id| id.to_string()).chain(["x:9".to_string()]).collect::<Vec<_>>().join(",");
+    let full = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [{"m": [{"ids": ids}]}]}}}));
+    assert_eq!(delta::answer(&full, false).map(|d| d.deleted.len()), Ok(1000));
+}
+
+#[test]
+fn a_deletion_of_a_kind_not_known_here_is_checked_and_passed_over() {
+    // #2428: a kind the list doesn't name (a later server's) removes no mail, and doesn't stop
+    // the account for good; its shape is still held to what a typed deletion is.
+    for group in [
+        json!({"ids": "500", "comment": [{"ids": "500"}]}),
+        json!({"notes": {"ids": "500"}, "m": [{"ids": "501"}]}),
+        json!({"later": 7, "m": [{"ids": "501"}]}),
+    ] {
+        let response = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [group.clone()]}}}));
+        let delta = delta::answer(&response, false).unwrap();
+        assert_eq!(delta.token, "5");
+        assert_eq!(delta.deleted, if group.get("m").is_some() { vec!["501".to_string()] } else { Vec::new() });
+    }
+    for group in
+        [json!({"comment": null}), json!({"comment": 7}), json!({"comment": [{}]}), json!({"comment": [{"ids": "bad"}]}), json!({"ids": "500"})]
+    {
+        let response = answer(200, &json!({"Body": {"SyncResponse": {"token": "5", "deleted": [group]}}}));
+        assert_eq!(delta::answer(&response, false), Err(Error::Unreadable));
+    }
+}
+
+#[test]
+fn a_mail_folder_inside_one_of_contacts_is_listed() {
+    // #2428: a folder of mail under a contacts folder is still mail: left out, its messages would
+    // be taken for deleted. It hangs from the nearest folder of mail above it.
+    let tree = json!({"Body": {"GetFolderResponse": {"folder": {"id": "1", "folder": [
+        {"id": "7", "name": "Contacts", "view": "contact", "folder": [{"id": "300", "name": "Filed", "view": "message"}]},
+        {"id": "2", "name": "Inbox", "view": "message"},
+    ]}}}});
+    let listing = folders::answer(&answer(200, &tree)).unwrap();
+    assert!(listing.complete);
+    let ids: Vec<(&str, &str)> = listing.folders.iter().map(|f| (f.id.as_str(), f.parent.as_str())).collect();
+    assert_eq!(ids, [("300", ""), ("2", "")]);
+}
+
+#[test]
+fn a_refusal_in_json_with_no_body_is_a_refusal() {
+    // #2428: a proxy or single sign-on in front of the service answers 401 in JSON of its own.
+    let proxy = json!({"error": "unauthorized"});
+    assert_eq!(delta::answer(&answer(401, &proxy), false), Err(Error::AuthRefused));
+    assert_eq!(delta::answer(&answer(502, &proxy), false), Err(Error::Status(502)));
+    assert_eq!(delta::answer(&answer(200, &proxy), false), Err(Error::Unreadable));
 }

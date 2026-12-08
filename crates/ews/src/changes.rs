@@ -22,8 +22,10 @@ use crate::xml::Node;
 
 /// One refusal that answers a request made for several items (the target folder is gone, say): it
 /// is each item's, as it would have been had they gone one by one. A busy server is the whole
-/// request's. Nothing else is told by this: an answer with a message short of one for each, that
-/// isn't a refusal, is a truncated one.
+/// request's. Only a code that is the folder's, the mailbox's or the request's is spread so: one
+/// that can be a single item's (`ErrorItemNotFound` above all, which would have every item taken
+/// as gone from the server, #2417) isn't. Nothing else is told by this: an answer with a message
+/// short of one for each, that isn't such a refusal, is a truncated one.
 fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<ResponseCode, Error>> {
     let [message] = messages else { return None };
     if items < 2 {
@@ -31,7 +33,19 @@ fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<Resp
     }
     match message.ok() {
         Ok(_) => None,
-        Err(Error::Server(code)) => Some(Ok(code)),
+        Err(Error::Server(
+            code @ (ResponseCode::AccessDenied
+            | ResponseCode::FolderNotFound
+            | ResponseCode::NonExistentMailbox
+            | ResponseCode::MailboxUnavailable
+            | ResponseCode::InvalidRequest
+            | ResponseCode::SchemaValidation
+            | ResponseCode::InvalidServerVersion
+            | ResponseCode::InternalServerError
+            | ResponseCode::TimeoutExpired),
+        )) => Some(Ok(code)),
+        Err(Error::Server(ResponseCode::Other(name))) if name == "ErrorToFolderNotFound" => Some(Ok(ResponseCode::Other(name))),
+        Err(Error::Server(_)) => None,
         Err(other) => Some(Err(other)),
     }
 }

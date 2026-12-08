@@ -214,9 +214,15 @@ mod native {
 
         /// The same error with `secret` (a password, a token) blanked out, should a server have written it back.
         pub(crate) fn without(self, secret: &str) -> NetError {
+            self.without_all(&[secret])
+        }
+
+        /// The same error with every one of `secrets` blanked out at once ([`blank_all`]): one that
+        /// overlaps another leaves no part of either behind (#2426).
+        pub(crate) fn without_all(self, secrets: &[&str]) -> NetError {
             use mailcraft_proto::ProtoError as P;
-            let clean = |text: String| scrub(&text, secret);
-            let blank = |text: Text| text.map_plain(&|said: String| scrub(&said, secret));
+            let clean = |text: String| blank_all(&text, secrets);
+            let blank = |text: Text| text.map_plain(&|said: String| blank_all(&said, secrets));
             match self {
                 NetError::Connect { host, reason } => NetError::Connect { host, reason: blank(reason) },
                 NetError::Tls { host, reason } => NetError::Tls { host, reason: blank(reason) },

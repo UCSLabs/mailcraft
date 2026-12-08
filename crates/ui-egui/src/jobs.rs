@@ -125,6 +125,8 @@ impl MailApp {
             }
         }
         self.server_searching = Default::default();
+        // What was known of Exchange server calendars' reads is the old mailbox's (#2418).
+        self.ews_calendar_forget();
         // What came of unsubscribing (#1207) is the old mailbox's: its message ids may name
         // others here, and a request on its way is let go (its answer is no longer read).
         self.unsubscribing = Default::default();
@@ -141,6 +143,7 @@ impl MailApp {
     pub(crate) fn forget_mail_runs(&mut self) {
         self.services.sync_cancel.store(true, Ordering::Relaxed);
         self.call_off_ews_extras();
+        self.ews_calendar_stop();
         self.inbox_check.forget();
         // The watches on the Inboxes belong to the mailbox that was open (#276).
         self.idle.stop_all();
