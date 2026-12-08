@@ -128,6 +128,8 @@ pub struct Imap<S> {
     /// Most text (outside literals) the current command may bring: [`MAX_COMMAND_TEXT`], or more
     /// for a listing of a big mailbox's flags.
     text_cap: usize,
+    /// Literal bytes still allowed in the current batched body fetch.
+    body_batch_left: Option<usize>,
     /// Untagged lines too long to take are read past instead of ending the session, for the
     /// current command alone (a Gmail search, #911); `skipped` says one was.
     skip_long: bool,
@@ -699,6 +701,17 @@ pub fn uid_sets(uids: &[u32]) -> Vec<(String, Vec<u32>)> {
 
 fn ignore(_: Vec<Value>) {}
 
+fn include_body(message: &mut Fetched, item: Item, header_only: bool) {
+    if let Some(flags) = item.flags {
+        message.flags = flags;
+    }
+    message.internal_date = item.internal_date.or(message.internal_date.take());
+    // Only what was asked for: a whole message in answer to a question about its
+    // header is not taken in.
+    let requested = if header_only { item.header } else { item.body };
+    message.body = requested.or(message.body.take());
+}
+
 impl<S: Read + Write> Imap<S> {
     /// Read the greeting (`* OK` or `* PREAUTH`; `* BYE` is an error).
     pub fn connect(stream: S) -> Result<Self, ProtoError> {
@@ -735,6 +748,7 @@ impl<S: Read + Write> Imap<S> {
             text_seen: 0,
             response_cap: MAX_RESPONSES,
             text_cap: MAX_COMMAND_TEXT,
+            body_batch_left: None,
             skip_long: false,
             skipped: false,
             idle_tag: None,
@@ -838,7 +852,8 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`.
+    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`,
+    /// but NO [UNAVAILABLE] → `ProtoError::Rejected`.
     ///
     /// The token goes out with the command (RFC 4959) only to a server that listed both
     /// `SASL-IR` and `AUTH=XOAUTH2`. Any other server, one that listed neither or hasn't said
@@ -882,7 +897,8 @@ impl<S: Read + Write> Imap<S> {
             // Nobody is signed in by a token that was never sent.
             Status::Ok if asked == 0 => Err(ProtoError::Protocol(said!("the server ended the command early"))),
             Status::Ok => self.signed_in(&line),
-            Status::No => Err(ProtoError::Auth(self.refusal(&line))),
+            // RFC 9051 section 7.1: UNAVAILABLE is a passing outage, not a bad token (#2426).
+            Status::No if line.code != "UNAVAILABLE" => Err(ProtoError::Auth(self.refusal(&line))),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
     }
@@ -1067,6 +1083,48 @@ impl<S: Read + Write> Imap<S> {
         self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[])", false)
     }
 
+    /// Read whole messages with one UID FETCH. After a successful command, only requested UIDs
+    /// that came with a body are returned. The literal budget applies to the whole command, even
+    /// if a server reports inaccurate sizes or sends a body more than once.
+    pub fn uid_fetch_messages(&mut self, uids: &[u32], bytes: usize) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let sets = uid_sets(uids);
+        let [(set, uids)] = sets.as_slice() else {
+            return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
+        };
+        let command = Self::fetch(set, "(UID FLAGS INTERNALDATE BODY.PEEK[])")?;
+        let mut found = BTreeMap::new();
+        let budget = bytes.min(MAX_LITERAL);
+        let mut kept = 0usize;
+        let mut too_much = false;
+        self.body_batch_left = Some(budget);
+        let result = self.run(command, &mut |values| {
+            if !too_much
+                && let Some(item) = Item::from(values)
+                && uids.binary_search(&item.uid).is_ok()
+            {
+                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
+                // A server can quote a short body instead of sending it as a literal.
+                if let Some(body) = &item.body {
+                    // Every body that arrives counts, also one that replaces an earlier body.
+                    let total = kept.saturating_add(body.len());
+                    if total > budget {
+                        too_much = true;
+                        return;
+                    }
+                    kept = total;
+                }
+                include_body(message, item, false);
+            }
+        });
+        self.body_batch_left = None;
+        result?;
+        if too_much {
+            return Err(ProtoError::Rejected(said!("the server sent too much in answer to one command")));
+        }
+        found.retain(|_, message| message.body.is_some());
+        Ok(found)
+    }
+
     /// UID FETCH <uid> (UID FLAGS INTERNALDATE BODY.PEEK[HEADER]): the header alone of a message
     /// that is not taken whole (one that is too large), in [`Fetched::body`], up to and with the
     /// empty line that ends it. `None` when the UID is gone.
@@ -1086,14 +1144,7 @@ impl<S: Read + Write> Imap<S> {
                 && item.uid == uid
             {
                 let message = found.get_or_insert_with(|| Fetched { uid, ..Default::default() });
-                if let Some(flags) = item.flags {
-                    message.flags = flags;
-                }
-                message.internal_date = item.internal_date.or(message.internal_date.take());
-                // Only what was asked for: a whole message in answer to a question about its
-                // header is not taken in.
-                let asked_for = if header_only { item.header } else { item.body };
-                message.body = asked_for.or(message.body.take());
+                include_body(message, item, header_only);
             }
         })?;
         Ok(found.filter(|message| message.body.is_some()))
@@ -1445,6 +1496,9 @@ impl<S: Read + Write> Imap<S> {
                     mb = MAX_LITERAL >> 20
                 ))
             })?;
+            if let Some(left) = &mut self.body_batch_left {
+                *left = left.checked_sub(size).ok_or_else(|| ProtoError::Protocol(said!("the server sent too much in answer to one command")))?;
+            }
             let literal = self.wire.read_block(size)?;
             literal_bytes = literal_bytes.saturating_add(size);
             log::trace!("S: ({size} bytes)");

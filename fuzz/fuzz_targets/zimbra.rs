@@ -10,16 +10,23 @@
 
 use mailcraft_zimbra::HttpResponse;
 
+/// An accepted answer is looked at whole, as a log line or a caller would.
+fn inspect<T: std::fmt::Debug, E>(answer: Result<T, E>) {
+    if let Ok(value) = answer {
+        std::hint::black_box(format!("{value:?}"));
+    }
+}
+
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     for status in [200, 500] {
         let response = HttpResponse::new(status, data.to_vec());
-        let _ = mailcraft_zimbra::soap::answer("AuthRequest", &response);
-        let _ = mailcraft_zimbra::auth::answer(&response);
-        let _ = mailcraft_zimbra::folders::answer(&response);
+        inspect(mailcraft_zimbra::soap::answer("AuthRequest", &response));
+        inspect(mailcraft_zimbra::auth::answer(&response));
+        inspect(mailcraft_zimbra::folders::answer(&response));
         for first in [false, true] {
-            let _ = mailcraft_zimbra::delta::answer(&response, first);
+            inspect(mailcraft_zimbra::delta::answer(&response, first));
         }
-        let _ = mailcraft_zimbra::items::answer(&response);
-        let _ = mailcraft_zimbra::fetch::answer(&response);
+        inspect(mailcraft_zimbra::items::answer(&response));
+        inspect(mailcraft_zimbra::fetch::answer(&response));
     }
 });

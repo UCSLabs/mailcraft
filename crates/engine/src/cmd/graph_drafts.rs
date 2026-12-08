@@ -166,11 +166,14 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now))
         .filter_map(|m| m.server_draft.as_ref().map(|sd| &sd.marker))
         .filter(|marker| !kept.contains(marker));
+    // Only markers of this mailbox's own tag: one made before the tag existed may be another
+    // install's too, and what it finds there may be that one's draft (#2425).
+    let own = format!("mailcraft-draft-{}-", mb.draft_tag);
     for marker in of_messages.chain(kept.iter().copied()) {
         if out.len() >= MAX_CLEAR_COPIES {
             break;
         }
-        if !marker.is_empty() && !out.contains(marker) {
+        if !mb.draft_tag.is_empty() && marker.starts_with(&own) && !out.contains(marker) {
             out.push(marker.clone());
         }
     }
@@ -179,8 +182,9 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
 
 /// Whether `m`, a message of `account`'s, may have left a clear copy on the server by a save whose
 /// answer was lost: it went, or goes, Encrypted (by its own choice or by the account's setting:
-/// planned now), and carries the marker of a save. (Never one the server has as its draft, by its
-/// id: that copy is what goes, or went, unencrypted, and is not taken away.)
+/// planned now), and carries the marker of a save. (The copy the server has as its draft carries
+/// the marker too: a look finds it with the others and moves it to Deleted Items, and the message
+/// no longer knows it as its server copy, `clear_copies_done`.)
 fn went_encrypted_with_marker(mb: &Mailbox, m: &Message, now: i64) -> bool {
     if !m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()) {
         return false;
@@ -218,10 +222,10 @@ pub(crate) fn add_marker(mb: &mut Mailbox, account: Id, marker: String, until: i
         kept.until = later;
         return changed;
     }
-    // (The oldest go first: bounded.)
-    while mb.clear_markers.len() >= mailcraft_model::sync::MAX_CLEAR_MARKERS {
-        mb.clear_markers.remove(0);
-    }
+    // (The oldest go first, all at once: bounded, and a list longer than the cap, a file's that
+    // `repair` didn't see, costs one pass, #2432.)
+    let over = (mb.clear_markers.len() + 1).saturating_sub(mailcraft_model::sync::MAX_CLEAR_MARKERS);
+    mb.clear_markers.drain(..over);
     mb.clear_markers.push(mailcraft_model::sync::ClearMarker { account, marker, until, told: false });
     true
 }

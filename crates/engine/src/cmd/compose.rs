@@ -15,6 +15,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
+use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
@@ -752,7 +753,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 shown_pictures(&m, &html)
             };
             pictures.extend(written);
-            Some(Quote { text, html, pictures })
+            Some(Quote { text, html, pictures, forward: mode == ComposeMode::Forward })
         }
         _ => None,
     };
@@ -1147,7 +1148,7 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     }
     // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
     if m.sealed_draft {
-        return Err(fail(super::encrypting::SEALED_DRAFT));
+        return Err(fail(SEALED_DRAFT));
     }
     // Only its headers are here: written over, the server's whole draft would be lost.
     if m.unfetched {
@@ -1258,7 +1259,12 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             let text = quote_text(marker, &quoted);
             let (pictures, files) = quoted_parts(m, &quoted);
             quoted_files = Some(files);
-            (Some(html.get(..at).unwrap_or("").to_string()), Some(Quote { text, html: quoted, pictures }))
+            (
+                Some(html.get(..at).unwrap_or("").to_string()),
+                // (A draft of a forward says so, `answers_of`; one that says nothing, its original
+                // gone before it was saved, is taken for one: its pictures go rather than are lost.)
+                Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
+            )
         }
         None => (m.body.html.clone(), None),
     };
@@ -1266,27 +1272,45 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     // as a new one is; they are the text's, no longer attachments.
     let mut pictures: Vec<Picture> = Vec::new();
     let mut taken: Vec<String> = Vec::new();
+    // A picture refused once is refused again, without its bytes copied and checked again for
+    // each time the HTML shows it, and each Content-ID is found without going through the
+    // attachments again (#2414): the HTML may show one picture millions of times.
+    let mut refused: HashSet<String> = HashSet::new();
+    let mut inline: HashMap<&str, &Attachment> = HashMap::new();
+    for a in m.attachments.iter().filter(|a| a.inline) {
+        inline.entry(a.content_id.as_str()).or_insert(a);
+    }
     let rich = own_html.as_deref().map(|html| {
         mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
             if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
                 return pictures.get(at).map(|p| p.id);
             }
-            let a = m.attachments.iter().find(|a| a.inline && a.content_id == img.cid)?;
-            // Signature pictures become ordinary body pictures on reopen. Allocate above every
-            // existing pic- id so a signature id cannot collide with one later in the document.
-            let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
-                id.split('.').next()?.parse().ok()?
-            } else {
-                img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
-                let highest = m
-                    .attachments
-                    .iter()
-                    .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
-                    .chain(pictures.iter().map(|p| p.id))
-                    .max();
-                highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
+            if refused.contains(&img.cid) {
+                return None;
+            }
+            let picture = (|| {
+                let a = inline.get(img.cid.as_str())?;
+                // Signature pictures become ordinary body pictures on reopen. Allocate above every
+                // existing pic- id so a signature id cannot collide with one later in the document.
+                let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
+                    id.split('.').next()?.parse().ok()?
+                } else {
+                    img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
+                    let highest = m
+                        .attachments
+                        .iter()
+                        .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
+                        .chain(pictures.iter().map(|p| p.id))
+                        .max();
+                    highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
+                };
+                mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
+            })();
+            let Some(picture) = picture else {
+                refused.insert(img.cid.clone());
+                return None;
             };
-            let picture = mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)?;
+            let id = picture.id;
             pictures.push(picture);
             taken.push(img.cid.clone());
             Some(id)
@@ -1368,7 +1392,12 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
             crate::cmd::encrypting::Will::Encrypted { .. } | crate::cmd::encrypting::Will::Conflict { .. } | crate::cmd::encrypting::Will::Refused(_)
         )
     };
-    let was_encrypted = account.is_some_and(|a| a != was_account) && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
+    let moved = account.is_some_and(|a| a != was_account);
+    let was_encrypted = moved && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
+    // So with Sign (#2410): one that would go Digitally signed by its account's Always (or is to
+    // be and can't be yet) stays to be signed; with no key in the new account, Send refuses it.
+    let signs = |s: &Session, c: &Compose| !matches!(crate::cmd::signing::will_sign(s, c), Ok(None));
+    let was_signed = moved && s.compose.as_ref().is_some_and(|c| c.sign.is_none() && signs(s, c));
     let c = compose_mut(s)?;
     let before = c.clone();
     if let Some(sig) = swap {
@@ -1410,6 +1439,12 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         let after = c.clone();
         if !encrypts(s, &after) {
             compose_mut(s)?.encrypt = Some(true);
+        }
+    }
+    if was_signed {
+        let after = compose_mut(s)?.clone();
+        if !signs(s, &after) {
+            compose_mut(s)?.sign = Some(true);
         }
     }
     let c = compose_mut(s)?;
@@ -2027,7 +2062,7 @@ fn picture_cid(p: &Picture, message_id: &str) -> String {
 const PICTURE_CID: &str = "pic-";
 
 /// What goes with the message: the attachments, and in HTML the pictures of the text, of the
-/// signature and of the quoted original.
+/// signature and of the quoted original (a forward's, in Plain Text, as ordinary files).
 fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
     let mut all = Vec::new();
     if c.format == BodyFormat::Html {
@@ -2054,10 +2089,16 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             kept: None,
         }));
     }
-    if c.format == BodyFormat::Html
-        && let Some(q) = &c.quote
-    {
-        all.extend(q.pictures.iter().map(|p| Attachment { inline: true, ..p.clone() }));
+    // A forward carries the whole original: in Plain Text, where nothing shows them in place, the
+    // pictures its quote drew go as ordinary files (#2424). A reply sends them only to show them.
+    if let Some(q) = &c.quote {
+        let inline = match c.format {
+            BodyFormat::Html => Some(true),
+            BodyFormat::Plain => q.forward.then_some(false),
+        };
+        if let Some(inline) = inline {
+            all.extend(q.pictures.iter().map(|p| Attachment { inline, ..p.clone() }));
+        }
     }
     // Own pictures, then the quoted original, then ordinary files: a file that repeats a
     // picture's Content-ID must not become the first matching part after saving a draft.
@@ -2131,6 +2172,11 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
             let listed = s.mailbox.clear_markers.iter().any(|c| c.account == d.account && c.marker == sd.marker);
             if !sd.marker.is_empty() && (listed || d.local_only) {
                 retired = Some(std::mem::take(&mut sd.marker));
+                // (Nor is the server's copy, which still carries that marker until this goes: a
+                // look during the wait would take the draft waiting to be sent. It goes as a new
+                // draft, the old copy taken away by the look, #2424.)
+                m.server = None;
+                sd.synced = None;
             }
         }
     }

@@ -1601,7 +1601,7 @@ fn refusal(error: &str, description: &str) -> NetError {
 /// POST the form to the token endpoint and read the tokens out of the answer. `secrets` are
 /// the parts of the form that must not come back in an error.
 fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expected: Expected, secrets: &[&str]) -> Result<Tokens, Refused> {
-    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| secrets.iter().fold(e, |e, secret| e.without(secret)))?;
+    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| e.without_all(secrets))?;
     tokens_from(&answer, earlier_refresh, expected, mailcraft_time::now(), secrets)
 }
 
@@ -1624,7 +1624,7 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
     if !text("error").is_empty() {
         // A careless server may repeat what it was sent; that is taken out before the text is
         // shortened, as a secret cut in half would no longer be recognised.
-        let hide = |text: &str| secrets.iter().fold(text.to_string(), |text, secret| crate::scrub(&text, secret));
+        let hide = |text: &str| crate::blank_all(text, secrets);
         // Microsoft lists its own numbers for the refusal beside the description that names them.
         let listed = json.as_ref().and_then(|json| json.get("error_codes")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         let codes: Vec<u64> = listed.iter().take(MAX_CODES).filter_map(Value::as_u64).collect();
@@ -1719,7 +1719,8 @@ fn claims(id_token: &str) -> Option<Value> {
 
 /// Whether `tid` is shaped like the id of a Microsoft directory (a GUID).
 fn directory_id(tid: &str) -> bool {
-    tid.len() == 36 && tid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+    // (8-4-4-4-12 hex digits: the dashes where a GUID has them, and nowhere else.)
+    tid.len() == 36 && tid.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
 }
 
 /// Whether an identity token is from the provider, for this program and still good (OpenID
@@ -1743,16 +1744,22 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
         return Err("is from another server");
     }
     // `aud` is our client id or a list with it in; with others beside it, `azp` has to say the
-    // token was given to us.
-    let ours = Some(expected.client_id);
+    // token was given to us. A Microsoft client id is a GUID, the same in either case: the owner's
+    // own may be entered in upper case, and the directory writes it in lower (#2426).
+    let ours = |id: &Value| {
+        id.as_str().is_some_and(|id| match expected.provider {
+            OAuthProvider::Microsoft if directory_id(id) => id.eq_ignore_ascii_case(expected.client_id),
+            _ => id == expected.client_id,
+        })
+    };
     let (for_us, shared) = match claims.get("aud") {
-        Some(Value::String(one)) => (one == expected.client_id, false),
-        Some(Value::Array(many)) => (many.iter().any(|aud| aud.as_str() == ours), many.len() > 1),
+        Some(one @ Value::String(_)) => (ours(one), false),
+        Some(Value::Array(many)) => (many.iter().any(ours), many.len() > 1),
         _ => (false, false),
     };
     let given_to_us = match claims.get("azp") {
         None => !shared,
-        Some(azp) => azp.as_str() == ours,
+        Some(azp) => ours(azp),
     };
     if !for_us || !given_to_us {
         return Err("is for another program");

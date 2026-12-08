@@ -173,12 +173,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // So do deletes, one request for each run of them.
             let together = plain_moves(rest);
             let deleting = plain_deletes(rest);
-            let (sent, outcomes): (Vec<&MessageChange>, Vec<Option<MessageOutcome>>) = if together.len() > 1 {
-                (together.iter().map(|(change, ..)| *change).collect(), self.moves(&together).await?)
+            // (What was done before a stop is kept with the piece, then the stop goes on up, #2417.)
+            let (sent, outcomes, ended): (Vec<&MessageChange>, Vec<Option<MessageOutcome>>, Result<(), Asked>) = if together.len() > 1 {
+                (together.iter().map(|(change, ..)| *change).collect(), self.moves(&together).await?, Ok(()))
             } else if deleting.len() > 1 {
-                (deleting.iter().map(|(change, _)| *change).collect(), self.deletes(&deleting).await?)
+                let (outcomes, ended) = self.deletes(&deleting).await;
+                (deleting.iter().map(|(change, _)| *change).collect(), outcomes, ended)
             } else {
-                (Vec::new(), Vec::new())
+                (Vec::new(), Vec::new(), Ok(()))
             };
             if !sent.is_empty() {
                 for (change, outcome) in sent.iter().zip(outcomes) {
@@ -186,6 +188,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         piece.messages.push(MessageChangeDone { change: (*change).clone(), outcome, there: None });
                     }
                 }
+                ended?;
                 rest = rest.get(sent.len()..).unwrap_or_default();
                 continue;
             }
@@ -421,25 +424,44 @@ impl<E: HttpExchange> Run<'_, E> {
         }
     }
 
-    /// Plain deletes asked in one request; what became of each, in order.
-    async fn deletes(&mut self, deletes: &[(&MessageChange, &str)]) -> Result<Vec<Option<MessageOutcome>>, Asked> {
+    /// Plain deletes asked in one request; what became of each, in order, as far as it got before
+    /// the run was to stop (then why).
+    async fn deletes(&mut self, deletes: &[(&MessageChange, &str)]) -> (Vec<Option<MessageOutcome>>, Result<(), Asked>) {
         let ids: Vec<&str> = deletes.iter().map(|(_, id)| *id).collect();
         let op = DeleteItem::many(&ids, DeleteMode::SoftDelete);
         log::info!("ews up: {} deletes asked in one request", ids.len());
         match self.ask(&op.element(), &|reply| op.answers(reply)).await {
-            Ok(answers) => Ok(answers
-                .into_iter()
-                .map(|answer| match answer {
-                    Ok(()) => Some(MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() }),
-                    // Busy beside deletes that were done: it is asked for again next run, not refused.
-                    Err(ResponseCode::ServerBusy) => None,
-                    Err(code) => settle(Asked::Code(code)).ok().flatten(),
-                })
-                .collect()),
-            Err(error) => {
-                let all = settle(error)?;
-                Ok(deletes.iter().map(|_| all.clone()).collect())
+            Ok(answers) => (
+                answers
+                    .into_iter()
+                    .map(|answer| match answer {
+                        Ok(()) => Some(MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() }),
+                        // Busy beside deletes that were done: it is asked for again next run, not refused.
+                        Err(ResponseCode::ServerBusy) => None,
+                        Err(code) => settle(Asked::Code(code)).ok().flatten(),
+                    })
+                    .collect(),
+                Ok(()),
+            ),
+            // (An answer that can't be read, or one short of a message for each, may follow
+            // deletes that were done: none is refused and put back for it. Each is asked alone,
+            // which a delete done already answers as gone, #2417.)
+            Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
+                log::warn!("ews up: a batch of deletes got an answer that could not be read; each is asked alone");
+                let none = HashMap::new();
+                let mut each = Vec::with_capacity(deletes.len());
+                for (change, _) in deletes {
+                    match self.message_change(change, &none).await {
+                        Ok(outcome) => each.push(outcome),
+                        Err(stop) => return (each, Err(stop)),
+                    }
+                }
+                (each, Ok(()))
             }
+            Err(error) => match settle(error) {
+                Ok(all) => (deletes.iter().map(|_| all.clone()).collect(), Ok(())),
+                Err(stop) => (Vec::new(), Err(stop)),
+            },
         }
     }
 

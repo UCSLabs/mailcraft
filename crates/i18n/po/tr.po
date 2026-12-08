@@ -157,6 +157,11 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}' Şifrelenemediği için gönderilmedi: {why}. Giden Kutusu'nda tutuluyor."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -293,6 +298,22 @@ msgstr "+Satır"
 #, fuzzy
 msgid "+{n} more"
 msgstr "+{n} daha"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} anahtar daha"
+msgstr[1] "+{n} anahtar daha"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} alıcı daha"
+msgstr[1] "+{n} alıcı daha"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7113,7 +7134,7 @@ msgid "Format Painter"
 msgstr "Biçim Boyacısı"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Metni Biçimlendir"
@@ -10792,6 +10813,12 @@ msgstr "Microsoft yanıtladı: {words}"
 msgid "Microsoft application ID"
 msgstr "Microsoft uygulama kimliği"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft bu hesap için geçerli bir posta yetkilendirmesi döndürmedi"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10847,6 +10874,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft bir kişi için üç e-posta adresi tutar; bu adres bu bilgisayarda kalır."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Microsoft posta yetkilendirmesi sürüyor; kısa süre sonra yeniden deneyin"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Microsoft posta yetkilendirmesi geçici olarak kullanılamıyor"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Microsoft posta yetkilendirmesi kullanılamıyor; oturum açma durumunuzu kontrol edin"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10869,6 +10914,24 @@ msgstr "Microsoft artık oturum açmanızı kabul etmiyor. Otomatik yanıtların
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft yalnızca kayıtlı bir uygulamanın oturum açma sayfasını göstermesine izin verir ve MailCraft'ın bu derlemesinin henüz kendi kaydı yoktur."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "Yetkilendirme sırasında Microsoft oturum açma bilgileri değişti; yeniden deneyin"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Microsoft oturum açma veya onay gerekiyor"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "Microsoft oturum açma bilgileri veya posta kutusu değişti"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13984,8 +14047,8 @@ msgstr "Sayfalar:"
 msgid "Paper"
 msgstr "Kâğıt"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Paragraph"
 msgstr "Paragraf"
@@ -14503,14 +14566,6 @@ msgid "Printing {n} page on {printer}"
 msgid_plural "Printing {n} pages on {printer}"
 msgstr[0] "{printer} yazıcısında {n} sayfa yazdırılıyor"
 msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor"
-
-#. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
-msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -16101,6 +16156,12 @@ msgid "Save as iCalendar…"
 msgstr "iCalendar olarak kaydet…"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Kaydet, {hosts} üzerinde bulunanları tutmaz: MailCraft bunu size sormadı. Kullanmak için adresini yazın."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Save draft"
@@ -17657,6 +17718,18 @@ msgstr "Kullanıcı adlarını, görünen adları veya gerçek adları göster"
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Ay görünümünde ve tarih gezgininde hafta numaralarını göster"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Biçimlendirme işaretlerini göster veya gizle"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Göster/Gizle ¶"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19423,6 +19496,12 @@ msgstr "\"{name}\" takvimi web üzerindeki bir takvimin kopyasıdır: burada yal
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "\"{name}\" takvimi bir JMAP sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
 
@@ -19915,6 +19994,12 @@ msgstr "Dosyada hiç etkinlik yok."
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "Dosya bir OpenPGP anahtarının olabileceğinden daha büyük."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Yazdırılacak dosya yazılamadı."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -20519,6 +20604,12 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "Siz sorulurken alıcılar değişti: gönderilmedi. Yeniden Gönder'e basın."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "Yenilenen oturum açma bilgileri kaydedilemedi. Yalnızca bu oturum için saklanıyor."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The report service couldn't be reached. Check that you're online and try again, or open it on GitHub."
@@ -20721,6 +20812,12 @@ msgstr "Sunucu, Exchange Web Services adresini vermeden yanıtladı. Yöneticini
 #, fuzzy
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "Sunucu yanıt verdi ancak bir Exchange sunucusu gibi değil. Sunucu ayarlarından adresini kontrol edin."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Sunucu bu değişikliği tutamaz: {why}. Kuralı sunucudan kaldırıp MailCraft açıkken bu bilgisayarda çalıştırmak için kutunun işaretini kaldırın."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -21409,8 +21506,8 @@ msgstr "Değiştirilecek bir şey yok: bu pencerenin değişiklikleri geldikçe 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Şifrelenmemiş metin ve dosyalar da vardı ve kimse onları imzalamadı. Burada gösterilmezler."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Şifrelenmemiş ve kimsenin imzalamadığı metin ve dosyalar da vardı. Metin burada gösterilmez; dosyalar en başta, şifrelenmemiş olarak işaretli listelenir."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -21421,10 +21518,10 @@ msgstr "Şifrelenmemiş bir metin de vardı ve kimse onu imzalamadı. Burada gö
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmez."
-msgstr[1] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmezler."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Şifrelenmemiş {n} dosya da vardı. En başta, şifrelenmemiş olarak işaretli listelenir."
+msgstr[1] "Şifrelenmemiş {n} dosya da vardı. En başta, şifrelenmemiş olarak işaretli listelenir."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21683,6 +21780,12 @@ msgstr "Bu hesabın Sık Kullanılanları Outlook'tan gelir ve orada değiştiri
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Bu hesabın takvimi henüz sorgulanamıyor: Gönder/Al önce oturum açar."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "Bu hesabın oturum açma bilgileri bu sunuculara asla gönderilmez: kendi parolaları gerekir."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -27164,7 +27267,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "şifreli bağlantı yolda bozuldu (buna genellikle posta bağlantılarını tarayan antivirüs veya güvenlik duvarı yazılımları yol açar: MailCraft için posta veya SSL taramasını kapatın ya da posta sağlayıcınıza danışın)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "bitiş, başlangıçtan önce"
@@ -27552,6 +27655,12 @@ msgstr "sonuç başka bir Zimbra sunucusuna ait"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "sonuç başka bir hesaba ait"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "sonuç hiçbir Zimbra sunucusu belirtmiyor"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -28327,6 +28436,12 @@ msgstr "bu hesabın kategorileri kendi sunucusuyla eşitlenmiyor"
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "bu hesabın oturum açması GNOME Çevrimiçi Hesaplar tarafından yönetiliyor"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "bu adres bir Microsoft 365 grubuna ait ve MailCraft henüz bir grubun posta kutusunu açamıyor"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -28362,6 +28477,12 @@ msgstr "bu dizin {name} hesabınınkinden farklı bir sunucudan veya kullanıcı
 #, fuzzy
 msgid "this download was for another account, not for {name}"
 msgstr "bu indirme {name} için değil, başka bir hesap içindi"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "bu taslak kendi anahtarınızla Şifreli olarak saklanıyor ve Şifreli saklanan bir taslağı düzenlemek için açmak MailCraft'ın bu sürümünde henüz mümkün değil: yazdıklarınız burada güvende ve taslak hâlâ silinebilir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28488,6 +28609,12 @@ msgstr "bu seride çok fazla iptal edilen gün var"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "bu seride çok fazla değiştirilen gün var"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "bu imzaya başka bir resim eklenemez: resim eklemek için imzayı yeniden oluşturun"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28792,6 +28919,18 @@ msgstr "{address} açılamadı."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "{address} açılamadı: {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} bir Microsoft 365 grubu, paylaşılan bir posta kutusu değil. MailCraft henüz bir grubun posta kutusunu açamıyor."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} bir Microsoft 365 grubu. MailCraft henüz bir grubun takvimini açamıyor."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30026,6 +30165,13 @@ msgstr[0] "{n} ileti zaten burada olduğu için hariç tutuldu"
 msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30840,6 +30986,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "“{subject}” sunucusundan geldi ama bu bilgisayarda tutulamadı, bu yüzden yazdırılamıyor"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "“{subject}” şifreli: söyledikleri yalnızca bellekte tutulur, bu yüzden yazdırılmaz ve PDF olarak kaydedilmez"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -30906,6 +31058,21 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
+#~ msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Şifrelenmemiş metin ve dosyalar da vardı ve kimse onları imzalamadı. Burada gösterilmezler."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmez."
+#~ msgstr[1] "Şifrelenmemiş {n} dosya da vardı. Burada gösterilmezler."
 
 #, fuzzy
 #~ msgid "Off: each time a message is opened, its pictures are downloaded again, and their server sees each opening."

@@ -162,6 +162,21 @@ fn a_403_is_told_apart_by_graphs_code_not_by_its_status() {
     }
 }
 
+#[test]
+fn a_microsoft_365_groups_address_is_said_to_be_a_group_whatever_the_status() {
+    let server = StandIn::start().unwrap();
+    server.state().add_other(SHARED, true);
+    // 403 is what Microsoft 365 answers (seen on a real tenant); the code decides, not the status.
+    for status in [403, 400, 404] {
+        server.state().other(SHARED).unwrap().refusing = Some((status, "ErrorGroupIsUsedInNonGroupURI"));
+        let pieces = run(&server, &request(SHARED, Vec::new()));
+        assert_eq!(pieces[0].refused, Some(SharedRefusal::IsGroup), "{status}: {:?}", pieces[0].errors);
+        assert!(pieces[0].errors.iter().any(|e| e.contains("Microsoft 365 group")), "{status}: {:?}", pieces[0].errors);
+        assert!(pieces[0].errors.iter().all(|e| !e.contains(SHARED)), "no address in what may be logged: {:?}", pieces[0].errors);
+        assert!(pieces[0].listing.is_none());
+    }
+}
+
 /// The owner's own messages as the stand-in has them, in an order that compares.
 fn owners(server: &StandIn) -> Vec<String> {
     let state = server.state();

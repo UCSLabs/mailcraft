@@ -97,6 +97,7 @@ impl MailApp {
     pub(crate) fn calendar_job_for(&self, account: Id) -> bool {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
         self.calendar.jobs.account().is_some_and(|busy| busy == owner || busy == account)
+            || self.server_searching.renewing_account().is_some_and(|busy| busy == owner || busy == account)
     }
 
     /// A Send/Receive the owner asked for was started for `account`: its calendar and contacts

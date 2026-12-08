@@ -136,6 +136,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}' n'a pas pu être chiffré et n'a donc pas été envoyé : {why}. Il reste dans la Boîte d'envoi."
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr "« {subject} » n’est pas déplacé sur son serveur de messagerie, qui l’a déplacé ou supprimé depuis : il est conservé sur cet ordinateur uniquement."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
 msgstr "« {subject} » ne peut pas être déplacé : le serveur de messagerie l'a déjà déplacé ou supprimé, ou le dossier de destination n'existe plus ou refuse le message."
@@ -250,6 +256,22 @@ msgstr "+Lignes"
 #: crates/ui-egui/src/calendar_view.rs
 msgid "+{n} more"
 msgstr "+{n} autres"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more key"
+msgid_plural "+{n} more keys"
+msgstr[0] "+{n} autre clé"
+msgstr[1] "+{n} autres clés"
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "+{n} more recipient"
+msgid_plural "+{n} more recipients"
+msgstr[0] "+{n} autre destinataire"
+msgstr[1] "+{n} autres destinataires"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -6752,7 +6774,7 @@ msgid "Format Painter"
 msgstr "Reproduire la mise en forme"
 
 #. ribbon location
-#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Format Text"
 msgstr "Format du texte"
@@ -10404,6 +10426,12 @@ msgstr "Microsoft a répondu : {words}"
 msgid "Microsoft application ID"
 msgstr "ID d'application Microsoft"
 
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft did not return valid mail authorization for this account"
+msgstr "Microsoft n'a pas renvoyé d'autorisation de messagerie valide pour ce compte"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10459,6 +10487,24 @@ msgid "Microsoft keeps three email addresses for a contact; this one stays on th
 msgstr "Microsoft conserve trois adresses e-mail par contact ; celle-ci reste sur cet ordinateur."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization is busy; retry shortly"
+msgstr "Une autorisation de messagerie Microsoft est en cours ; réessayez dans un instant"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization temporarily unavailable"
+msgstr "Autorisation de messagerie Microsoft temporairement indisponible"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft mail authorization unavailable; check your sign-in"
+msgstr "Autorisation de messagerie Microsoft indisponible ; vérifiez votre connexion"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Microsoft needs an application ID"
@@ -10481,6 +10527,24 @@ msgstr "Microsoft n'accepte plus votre connexion. Reconnectez-vous pour lire et 
 #, fuzzy
 msgid "Microsoft only lets a registered application show its sign-in page, and this build of MailCraft has no registration of its own yet."
 msgstr "Microsoft ne laisse afficher sa page de connexion qu'à une application inscrite, et cette version de MailCraft n'a pas encore d'inscription propre."
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in changed during authorization; retry"
+msgstr "La connexion à Microsoft a changé pendant l'autorisation ; réessayez"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or consent required"
+msgstr "Connexion à Microsoft ou consentement requis"
+
+#. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "Microsoft sign-in or mailbox changed"
+msgstr "La connexion à Microsoft ou la boîte aux lettres a changé"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -13587,8 +13651,8 @@ msgstr "Pages :"
 msgid "Paper"
 msgstr "Papier"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. ribbon, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 msgid "Paragraph"
 msgstr "Paragraphe"
 
@@ -14098,14 +14162,6 @@ msgid "Printing {n} page on {printer}"
 msgid_plural "Printing {n} pages on {printer}"
 msgstr[0] "Impression de {n} page sur {printer}"
 msgstr[1] "Impression de {n} pages sur {printer}"
-
-#. interface
-#: crates/ui-egui/src/printing.rs
-#, fuzzy
-msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
-msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Impression de {n} page sur {printer}. Seule la première page est imprimée : le reste est omis"
-msgstr[1] "Impression de {n} pages sur {printer}. Seules les {n} premières pages sont imprimées : le reste est omis"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -15683,6 +15739,12 @@ msgid "Save as iCalendar…"
 msgstr "Enregistrer au format iCalendar…"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
+msgstr "Enregistrer ne conserve pas ce qui a été trouvé sur {hosts} : MailCraft ne vous l'a pas demandé. Saisissez son adresse pour l'utiliser."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Save draft"
@@ -17227,6 +17289,18 @@ msgstr "Afficher les noms d'utilisateur, les noms d'affichage ou les noms réels
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Afficher les numéros de semaine dans l'affichage Mois et le navigateur de dates"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide formatting marks"
+msgstr "Afficher ou masquer les marques de mise en forme"
+
+#. interface, ribbon
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Show/Hide ¶"
+msgstr "Afficher/Masquer ¶"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -18980,6 +19054,12 @@ msgstr "Le calendrier « {name} » est une copie d'un calendrier du web : il ne 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
+msgstr "Le calendrier \"{name}\" est sur un serveur JMAP : cette version le lit, mais ne peut pas encore lui envoyer de modifications."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Le calendrier \"{name}\" est sur un serveur de calendrier : cette version le lit, mais ne peut pas encore lui envoyer de modifications."
 
@@ -19472,6 +19552,12 @@ msgstr "Le fichier ne contient aucun événement."
 #, fuzzy
 msgid "The file is larger than an OpenPGP key can be."
 msgstr "Le fichier est plus volumineux qu'une clé OpenPGP ne peut l'être."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The file to print couldn't be written."
+msgstr "Le fichier à imprimer n'a pas pu être écrit."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -20075,6 +20161,12 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "Les destinataires ont changé pendant la question : le message n'a pas été envoyé. Cliquez de nouveau sur Envoyer."
 
 #. interface
+#: crates/ui-egui/src/server_search.rs
+#, fuzzy
+msgid "The renewed sign-in could not be saved. It is kept for this session only."
+msgstr "La connexion renouvelée n'a pas pu être enregistrée. Elle est conservée uniquement pour cette session."
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The report service couldn't be reached. Check that you're online and try again, or open it on GitHub."
@@ -20277,6 +20369,12 @@ msgstr "Le serveur a répondu sans l'adresse d'Exchange Web Services. Demandez-l
 #, fuzzy
 msgid "The server answered, but not as an Exchange server does. Check its address in Server settings."
 msgstr "Le serveur a répondu, mais pas comme le fait un serveur Exchange. Vérifiez son adresse dans les paramètres du serveur."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Le serveur ne peut pas conserver cette modification : {why}. Décochez la case pour retirer la règle du serveur et l'exécuter sur cet ordinateur, tant que MailCraft est ouvert."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20965,8 +21063,8 @@ msgstr "Il n'y a rien à remplacer : les modifications de cette fenêtre sont co
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
-msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Ils ne sont pas affichés ici."
+msgid "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Le texte n'est pas affiché ici ; les fichiers sont listés en premier, marqués non chiffrés."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -20977,10 +21075,10 @@ msgstr "Il y avait aussi du texte non chiffré, que personne n'a signé. Il n'es
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
-msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
-msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il n'est pas affiché ici."
-msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils ne sont pas affichés ici."
+msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
+msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
+msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il est listé en premier, marqué non chiffré."
+msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils sont listés en premier, marqués non chiffrés."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -21238,6 +21336,12 @@ msgstr "Les favoris de ce compte proviennent d'Outlook et se modifient là-bas (
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Le calendrier de ce compte ne peut pas encore être interrogé : Envoyer/Recevoir le connecte d'abord."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account's sign-in never goes to these servers: they need a password of their own."
+msgstr "L'identification de ce compte n'est jamais envoyée à ces serveurs : ils ont besoin de leur propre mot de passe."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -26671,7 +26775,7 @@ msgid "the encrypted connection was damaged on the way (this is usually antiviru
 msgstr "la connexion chiffrée a été endommagée en route (c'est le plus souvent un antivirus ou un pare-feu qui analyse les connexions de messagerie : désactivez son analyse du courrier ou du SSL pour MailCraft, ou interrogez le fournisseur de messagerie)"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/zones.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "the end is before the start"
 msgstr "la fin est antérieure au début"
@@ -27058,6 +27162,12 @@ msgstr "le résultat concerne un autre serveur Zimbra"
 #, fuzzy
 msgid "the result is for another account"
 msgstr "le résultat est pour un autre compte"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "the result names no Zimbra server"
+msgstr "le résultat n'indique aucun serveur Zimbra"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -27827,6 +27937,12 @@ msgstr "les catégories de ce compte ne sont pas synchronisées avec son serveur
 msgid "this account's sign-in is managed by GNOME Online Accounts"
 msgstr "la connexion à ce compte est gérée par les comptes en ligne GNOME"
 
+#. name
+#: crates/model/src/sync.rs
+#, fuzzy
+msgid "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet"
+msgstr "cette adresse est celle d'un groupe Microsoft 365, et MailCraft ne peut pas encore ouvrir la boîte aux lettres d'un groupe"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -27862,6 +27978,12 @@ msgstr "cet annuaire a été lu depuis un autre serveur ou utilisateur que celui
 #, fuzzy
 msgid "this download was for another account, not for {name}"
 msgstr "ce téléchargement était destiné à un autre compte, pas à {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
+msgstr "ce brouillon est conservé chiffré avec votre propre clé, et ouvrir pour modification un brouillon conservé chiffré n'est pas encore possible dans cette version de MailCraft : ce que vous avez écrit est en sécurité ici, et le brouillon peut toujours être supprimé"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27988,6 +28110,12 @@ msgstr "cette série a trop de jours annulés"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "cette série a trop de jours modifiés"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "cette signature ne peut pas recevoir d'autre image : recréez-la pour en ajouter une"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28292,6 +28420,18 @@ msgstr "Impossible d'ouvrir {address}."
 #, fuzzy
 msgid "{address} couldn't be opened: {error}"
 msgstr "Impossible d'ouvrir {address} : {error}"
+
+#. interface
+#: crates/ui-egui/src/shared_mailboxes.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group, not a shared mailbox. MailCraft can't open a group's mailbox yet."
+msgstr "{address} est un groupe Microsoft 365, pas une boîte aux lettres partagée. MailCraft ne peut pas encore ouvrir la boîte aux lettres d'un groupe."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+msgstr "{address} est un groupe Microsoft 365. MailCraft ne peut pas encore ouvrir le calendrier d'un groupe."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29524,6 +29664,14 @@ msgstr[0] "{n} message est déjà ici et est laissé de côté"
 msgstr[1] "{n} messages sont déjà ici et sont laissés de côté"
 
 #. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
+msgstr[0] "{n} message n’est pas déplacé sur son serveur de messagerie, qui l’a déplacé ou supprimé depuis : il est conservé sur cet ordinateur uniquement."
+msgstr[1] "{n} messages ne sont pas déplacés sur leur serveur de messagerie, qui les a déplacés ou supprimés depuis : ils sont conservés sur cet ordinateur uniquement."
+
+#. what a command says
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
@@ -30335,6 +30483,12 @@ msgid "“{subject}” came from its server but couldn't be kept on this compute
 msgstr "« {subject} » est arrivé de son serveur, mais n'a pas pu être conservé sur cet ordinateur, il ne peut donc pas être imprimé"
 
 #. what a command says
+#: crates/engine/src/print.rs
+#, fuzzy
+msgid "“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF"
+msgstr "« {subject} » est chiffré : son contenu reste uniquement en mémoire, il n'est donc ni imprimé ni enregistré en PDF"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
@@ -30400,6 +30554,21 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
+#~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
+#~ msgstr[0] "Impression de {n} page sur {printer}. Seule la première page est imprimée : le reste est omis"
+#~ msgstr[1] "Impression de {n} pages sur {printer}. Seules les {n} premières pages sont imprimées : le reste est omis"
+
+#~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
+#~ msgstr "Il y avait aussi du texte et des fichiers non chiffrés, que personne n'a signés. Ils ne sont pas affichés ici."
+
+#, fuzzy
+#~ msgid "There was also {n} file that wasn't encrypted. It isn't shown here."
+#~ msgid_plural "There were also {n} files that weren't encrypted. They aren't shown here."
+#~ msgstr[0] "Il y avait aussi {n} fichier non chiffré. Il n'est pas affiché ici."
+#~ msgstr[1] "Il y avait aussi {n} fichiers non chiffrés. Ils ne sont pas affichés ici."
 
 #~ msgid "The colour is set in Outlook"
 #~ msgstr "La couleur est définie dans Outlook"

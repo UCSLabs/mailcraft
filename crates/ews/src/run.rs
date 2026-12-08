@@ -62,7 +62,7 @@ use crate::userconfig::GetUserOptions;
 pub const PAGE: u32 = 200;
 
 /// The smallest a folder's page shrinks to: the least `MaxChangesReturned` the schema takes.
-const MIN_PAGE: u32 = 1;
+pub(crate) const MIN_PAGE: u32 = 1;
 /// How many times one request is made again for a busy server.
 pub(crate) const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
@@ -621,7 +621,7 @@ pub(crate) async fn sync_store<E: HttpExchange>(
         run.conversations(&request.threads, &mut out).await
     };
     // And the signature the server keeps for the owner (#484), on the same terms: never worth failing the run for.
-    let signature = if request.signature && !request.inbox_pass && !out.stopped && out.busy_for.is_none() && !out.auth_refused {
+    let signature = if request.signature && !request.inbox_pass && !request.push_only && !out.stopped && out.busy_for.is_none() && !out.auth_refused {
         run.signature(&mut out).await
     } else {
         None
@@ -632,8 +632,9 @@ pub(crate) async fn sync_store<E: HttpExchange>(
     }
     log::debug!("ews mail: the run is over (clean: {}, stopped: {}, busy: {})", out.clean(), out.stopped, out.busy_for.is_some());
     // Whether the mailbox has an online archive (#1818): asked of the mailbox only, and not after
-    // a run that was stopped, turned down or told to wait. Never worth failing the run for.
-    let ask = request.probe_archive && store == Store::Primary && !out.stopped && !out.auth_refused && out.busy_for.is_none();
+    // a run that was stopped, turned down or told to wait, nor in one that only goes up (#2417).
+    // Never worth failing the run for.
+    let ask = request.probe_archive && !request.push_only && store == Store::Primary && !out.stopped && !out.auth_refused && out.busy_for.is_none();
     let archive = match ask {
         true => Some(match run.probe().await {
             ArchiveProbe::Present => ArchiveSeen::Present,
@@ -884,7 +885,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (A server that answers the page with more than any answer this program reads —
                 // Kerio Connect's servlet among them, which sends whole messages when only the
                 // list was asked for (#964)) — is asked for fewer changes at a time, and stays
-                // asked that way for the rest of the run.)
+                // asked that way for the rest of this folder. One item too big even alone keeps
+                // the folder failing, run after run, and the others are read past it.)
                 Err(Asked::TooLarge) if self.page > MIN_PAGE => {
                     self.page = (self.page / 2).max(MIN_PAGE);
                     if !self.page_said {

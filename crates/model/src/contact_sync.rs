@@ -809,8 +809,9 @@ pub fn local_only(mailbox: &crate::Mailbox, c: &Contact) -> LocalOnly {
     match mailbox.contact_folder(c.folder).and_then(|f| mailbox.account(f.account)) {
         // A Microsoft account: its contacts are kept through Graph, with its places.
         Some(a) if a.contacts_in_graph() => of_places(c, &graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()),
-        // An Exchange server account: its fixed keys are its places (#962).
-        Some(a) if a.kind == crate::AccountKind::Exchange => of_places(c, &ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()),
+        // An Exchange server account that keeps contacts (not a shared mailbox nor an archive,
+        // #2418): its fixed keys are its places (#962).
+        Some(a) if a.contacts_in_ews() => of_places(c, &ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()),
         // Other servers keep every entry, as far as MailCraft knows; one that doesn't adds its
         // places here.
         _ => LocalOnly::default(),

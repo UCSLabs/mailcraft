@@ -5575,6 +5575,17 @@ pub(crate) mod rules {
             rule.account != 0 && !unread && Self::parts_of(rule).is_some()
         }
 
+        /// What the Rules window's Run Rules Now runs the rules of `account` over: the folder in
+        /// view when they are its account's rules (an online archive's are its owner's, #2276),
+        /// else their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
+        fn run_rules_now_over(mb: &Mailbox, account: Id, in_view: Id) -> Option<Id> {
+            if mb.folder(in_view).is_some_and(|f| mb.rules_owner(f.account) == account) {
+                Some(in_view)
+            } else {
+                mb.folder_of_kind(account, FolderKind::Inbox)
+            }
+        }
+
         /// The name Always Move Messages From This Sender gives a rule.
         fn always_move_name(sender: &str, folder: &str) -> String {
             crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]).chars().take(mailcraft_model::MAX_NAME).collect()
@@ -5590,7 +5601,8 @@ pub(crate) mod rules {
             let Some(m) = id.and_then(|id| mb.message(id)) else { return };
             let Some(target) = mb.folder(folder).filter(|_| !mb.is_send_queue(folder)) else { return };
             let sender = m.from.email.trim();
-            let account = m.account;
+            // (An online archive's message: its owner's rule, #2276.)
+            let account = mb.rules_owner(m.account);
             if sender.is_empty() || !rule_accounts(mb).iter().any(|(id, _)| *id == account) {
                 return;
             }
@@ -5636,8 +5648,9 @@ pub(crate) mod rules {
                 self.name = Self::always_move_name(sender, &to.name);
                 given.clone_from(&self.name);
             }
-            // The mail already there that the new rule may run over is the account's own.
-            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| f.account != account)) {
+            // The mail already there that the new rule may run over is the account's own (an
+            // online archive's is its owner's, #2276).
+            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| mb.rules_owner(f.account) != account)) {
                 self.run_in = None;
                 self.then_run = false;
             }
@@ -5707,7 +5720,10 @@ pub(crate) mod rules {
                         map.remove(part);
                     }
                 }
-                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 {
+                // (One the server has stays there, and the edit is refused as `rules.edit` refuses
+                // it, unless the owner unticks the box: taking it off the server deletes it there,
+                // #2430.)
+                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 && !self.was_on_server() {
                     map.insert("server".into(), json!(false));
                 }
             }
@@ -5717,6 +5733,11 @@ pub(crate) mod rules {
         /// Whether editing an existing rule.
         pub fn is_editing(&self) -> bool {
             self.editing != 0
+        }
+
+        /// Whether the rule being edited was kept on its server when the editor opened.
+        fn was_on_server(&self) -> bool {
+            self.editing != 0 && self.opened.get("server") == Some(&json!(true))
         }
 
         /// What the rule still needs before Add can run, in words: a name, all that each
@@ -5783,11 +5804,7 @@ pub(crate) mod rules {
             let (there, here): (Vec<Rule>, Vec<Rule>) = rules.into_iter().partition(|r| r.account == account && r.keep == Keep::Server);
             let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id)).collect::<Vec<_>>();
             let categories: Vec<String> = mb.every_category().into_iter().map(|c| c.name).collect();
-            // Run Rules Now runs the rules shown, over the folder in view when it is their account's,
-            // else over their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
-            let in_view = app.session.view.folder;
-            let over =
-                if mb.folder(in_view).is_some_and(|f| f.account == account) { Some(in_view) } else { mb.folder_of_kind(account, FolderKind::Inbox) };
+            let over = Self::run_rules_now_over(mb, account, app.session.view.folder);
             let folder_over = over.map(|f| crate::nav::folder_path(mb, f)).unwrap_or_default();
             // (Never a shared mailbox's folder: the dialog shows the rules of the owner's own
             // accounts, and the rules leave a shared mailbox's mail alone.)
@@ -6058,10 +6075,12 @@ pub(crate) mod rules {
             // when it can't.
             if let Some((address, cannot)) = place {
                 let can = cannot.is_none();
-                let mut ticked = self.server && can;
+                // (One the server has can be taken off it whatever the edit: the box stays live.)
+                let kept = self.was_on_server();
+                let mut ticked = self.server && (can || kept);
                 let label = crate::i18n::fmt(tl!("Keep on the server of {address}"), &[("address", address)]);
                 row(ui, "", |ui| {
-                    if ui.add_enabled(can, egui::Checkbox::new(&mut ticked, label)).changed() {
+                    if ui.add_enabled(can || kept, egui::Checkbox::new(&mut ticked, label)).changed() {
                         self.server = ticked;
                     }
                 });
@@ -6069,6 +6088,13 @@ pub(crate) mod rules {
                     Some(NotOnServer::NoServer) => {
                         (tl!("MailCraft keeps this account's rules on this computer: the rule runs while MailCraft is open.").to_string(), false)
                     }
+                    Some(why) if ticked => (
+                        crate::i18n::fmt(
+                            tl!("The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."),
+                            &[("why", tl!(why.said()))],
+                        ),
+                        true,
+                    ),
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),
