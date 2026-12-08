@@ -152,6 +152,8 @@ mod ews_push_lane;
 #[cfg(test)]
 mod ews_push_lane_tests;
 pub mod ews_setup;
+#[cfg(test)]
+mod ews_sign_in_again_tests;
 pub mod favorites_sync;
 #[cfg(test)]
 mod field_drag_tests;
@@ -384,6 +386,7 @@ pub mod updates;
 mod view_source;
 #[cfg(test)]
 mod view_source_tests;
+mod web_gif;
 pub mod widgets;
 pub mod window_geometry;
 pub mod window_places;
@@ -826,6 +829,9 @@ impl Services {
     }
 }
 
+/// Downloads the picture at a secure web address ([`RichClipboard::picture_downloader`]).
+pub type PictureDownloader = std::sync::Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
+
 /// The system's clipboard with HTML on it ([`Services::clipboard`]).
 pub trait RichClipboard {
     /// Put `html` on the clipboard with `text` beside it for programs that take text.
@@ -849,6 +855,14 @@ pub trait RichClipboard {
     /// Whether the clipboard holds a picture, without reading it where that is cheaper.
     fn has_image(&self) -> bool {
         self.image().is_some()
+    }
+    /// What downloads the picture at a secure web address, for the GIF the clipboard's HTML names
+    /// beside its still frame (`web_gif`): it runs on a thread of its own, with the limits of every
+    /// picture from the web, and gives the bytes, or None when it can't. None (the default): this
+    /// host downloads nothing, and the still frame stays. The host gives one only where the system's
+    /// own emoji panel puts a GIF on the clipboard that way (Windows).
+    fn picture_downloader(&self) -> Option<PictureDownloader> {
+        None
     }
     /// The text on the clipboard, all of it, for Paste in a text's menu (`text_menu`): a key press
     /// has the system read it, a menu item has nothing to. The menu then does with it what Ctrl+V
@@ -1116,7 +1130,8 @@ pub struct UiState {
     pub swipe_right: swipe::Action,
     /// Interface size in percent: scales the whole interface on top of the system's display scale.
     pub interface_size: theme::InterfaceSize,
-    /// Desktop: the main window's size and position, restored at the next launch.
+    /// Desktop main window geometry. Saved preferences use egui points at `interface_size`.
+    /// While the app is running, `MailApp::ui` keeps this in native logical points.
     pub window: Option<window_geometry::WindowGeometry>,
     /// Desktop: the size and place each kind of window of its own last had (#286), for the next
     /// one of its kind.
@@ -1313,6 +1328,11 @@ impl UiState {
     /// The colour a custom accent shows: the one saved, or the default when none was picked yet.
     pub fn custom_accent_color(&self) -> egui::Color32 {
         self.custom_accent.unwrap_or(theme::DEFAULT_CUSTOM_COLOR)
+    }
+
+    /// The main window from saved preferences, in the native logical points used at launch.
+    pub fn restored_window(&self) -> Option<window_geometry::WindowGeometry> {
+        self.window?.scaled(self.interface_size.zoom_factor()).sanitized()
     }
 }
 
@@ -1897,6 +1917,8 @@ pub struct MailApp {
     /// The system's certification authorities for mail, read off the window's thread by the host
     /// (#30): handed to the session when they come, and the window never waits for them.
     pub trust_anchors_arriving: Option<std::sync::mpsc::Receiver<Vec<Vec<u8>>>>,
+    /// The GIFs being downloaded for pictures pasted as a still frame (`web_gif`).
+    pub(crate) gifs_arriving: Vec<web_gif::Arriving>,
     /// How many rows of the list may still have their Digital signature checked this frame, and
     /// whether one was left for the next (#30: the list never checks many in one frame).
     pub(crate) row_checks_left: u32,
@@ -2159,6 +2181,10 @@ pub struct MailApp {
     /// JMAP accounts whose server turned their credential down this session: no round that starts
     /// by itself goes back to one until the owner asks for its Send/Receive ([`jmap_mail`]).
     jmap_refused: std::collections::HashSet<Id>,
+    /// Exchange server accounts whose server turned their password down (#971), apart from
+    /// `jmap_refused`, which a run that stopped at a certificate is put in too: only these are
+    /// said to be turned down ([`MailApp::ews_turned_down`]). Cleared with `jmap_refused`.
+    ews_refused: std::collections::HashSet<Id>,
     control_rx: Option<Receiver<ControlRequest>>,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
@@ -2239,6 +2265,10 @@ pub struct MailApp {
     /// JMAP accounts the owner pressed Send in while their secret wasn't at hand: each is asked
     /// for it once, when nothing else is under way ([`MailApp::ask_for_jmap_send`]).
     jmap_send_asks: std::collections::HashSet<Id>,
+    /// An Exchange server account whose server turned down the password a Send/Receive the owner
+    /// asked for went with, while another question was open (Add Account's last page, say): its
+    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971).
+    ews_ask_again: Option<Id>,
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
@@ -2378,6 +2408,7 @@ impl MailApp {
         MailApp {
             session,
             trust_anchors_arriving: None,
+            gifs_arriving: Vec::new(),
             row_checks_left: 1,
             row_checks_wanted: false,
             security: security::State::default(),
@@ -2489,6 +2520,7 @@ impl MailApp {
             ews_run_stopped: false,
             sync_password: None,
             jmap_refused: Default::default(),
+            ews_refused: Default::default(),
             control_rx: None,
             shot_token: 0,
             queued_shots: Vec::new(),
@@ -2525,6 +2557,7 @@ impl MailApp {
             snooze_last: 0,
             follow_up_last: 0,
             jmap_send_asks: Default::default(),
+            ews_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
             unkept_said: None,
@@ -2591,6 +2624,7 @@ impl MailApp {
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.
     pub fn prefs(&self) -> UiState {
         let mut ui = self.ui.clone();
+        ui.window = ui.window.map(|window| window.scaled(ui.interface_size.zoom_factor().recip()));
         ui.options = self.session.prefs.clone();
         ui.view = self.session.view.clone();
         // All Accounts only while it is what the list shows (#625).
@@ -2625,7 +2659,7 @@ impl MailApp {
 
     /// Restore preferences saved by [`MailApp::prefs`].
     pub fn apply_prefs(&mut self, ui: UiState) {
-        self.ui = ui;
+        self.ui = UiState { window: ui.restored_window(), ..ui };
         self.ui.backstage = false;
         // As in Outlook, a run starts on Home, and File on Info: where the owner last was isn't
         // where they want to start.
@@ -3048,7 +3082,17 @@ impl MailApp {
         // What was done to the text being written leaves the keyboard in it.
         if r.is_ok()
             && (format_body
-                || matches!(id, "compose.link" | "compose.undo" | "compose.redo" | "edit.paste" | "compose.formatHtml" | "compose.formatPlain"))
+                || matches!(
+                    id,
+                    "compose.link"
+                        | "compose.undo"
+                        | "compose.redo"
+                        | "edit.paste"
+                        | "compose.formatHtml"
+                        | "compose.formatPlain"
+                        | "compose.editQuote"
+                        | "compose.removeQuote"
+                ))
         {
             self.want_body_focus();
         }
@@ -3222,6 +3266,7 @@ impl MailApp {
             self.dav_passwords.retain(|(id, _), _| *id != account);
             self.tokens.remove(&account);
             self.jmap_refused.remove(&account);
+            self.ews_refused.remove(&account);
             self.ews_unreadable.remove(&account);
             self.ews_signed_in.remove(&account);
             self.ews_certificate.remove(&account);
@@ -3259,6 +3304,7 @@ impl MailApp {
             self.graph_tokens.remove(&before.id);
             self.forget_favorites(before.id);
             self.jmap_refused.remove(&before.id);
+            self.ews_refused.remove(&before.id);
             self.ews_signed_in.remove(&before.id);
             self.ews_certificate.remove(&before.id);
         }
@@ -3274,6 +3320,7 @@ impl MailApp {
                     self.tokens.remove(&account);
                     self.graph_tokens.remove(&account);
                     self.jmap_refused.remove(&account);
+                    self.ews_refused.remove(&account);
                 }
             }
         }
@@ -4348,6 +4395,7 @@ impl MailApp {
     /// (it is remembered for later runs once the server has let the first one in).
     pub(crate) fn adopt_password(&mut self, account: Id, password: String) {
         self.jmap_refused.remove(&account);
+        self.ews_refused.remove(&account);
         self.passwords.insert(account, password);
     }
 
@@ -4718,7 +4766,9 @@ impl MailApp {
             self.tokens.clear();
             self.graph_tokens.clear();
             self.jmap_refused.clear();
+            self.ews_refused.clear();
             self.jmap_send_asks.clear();
+            self.ews_ask_again = None;
             self.ews_unreadable.clear();
             self.ews_signed_in.clear();
             self.ews_certificate.clear();
@@ -4842,6 +4892,10 @@ impl MailApp {
         }
         // The owner pressed Send in a JMAP account whose secret isn't at hand: asked for now (M6).
         if self.ask_for_jmap_send() {
+            return;
+        }
+        // An Exchange server account turned down while another question was open: asked now (#971).
+        if self.ask_ews_again() {
             return;
         }
         self.settle_progress();
@@ -5511,6 +5565,14 @@ impl MailApp {
         self.sync_rx.is_some() || self.graph_rx.is_some()
     }
 
+    /// Whether a Send/Receive asked for now would be turned away as already running
+    /// (`start_sync`): a run, or a job of Microsoft Graph, under way (one without a stream of
+    /// pieces too; the Inbox checked by itself gives way), a run beside the first, or the send gate
+    /// held. What offers to start one (Sign In Again, #971) isn't offered meanwhile.
+    pub(crate) fn sync_would_wait(&self) -> bool {
+        self.sync_rx.is_some() || (self.graph_rx.is_some() && !self.inbox_check.under_way()) || self.ews_extra_syncing() || self.send_gate.is_some()
+    }
+
     /// Whether a job of Microsoft Graph is under way for an account.
     pub fn graph_running(&self) -> bool {
         self.graph_rx.is_some()
@@ -5864,6 +5926,8 @@ impl MailApp {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
+        // A GIF that has come takes the place of the still frame pasted for it.
+        web_gif::poll(self);
         // Rules waiting for time to read mail have their say a period's worth at a time, with or
         // without Send/Receive; the window comes back for the rest. Not in a mailbox whose
         // servers aren't confirmed: its rules don't run ([`unconfirmed`]).

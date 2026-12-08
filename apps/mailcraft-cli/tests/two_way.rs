@@ -481,9 +481,11 @@ fn a_run_called_off_at_any_point_is_finished_by_the_next() {
             nothing_lost_nothing_twice(&mut r, &what);
             assert_eq!(r.smtp.world().delivered.len(), 1, "{what}");
         }
-        // Called off in the middle of the Inbox: it says so, and what came is there to see.
+        // Called off in the middle of the Inbox: it says so, and what came is there to see. The
+        // newest message comes on its own first (#2438), so the run is called off after the piece
+        // that follows it.
         let mut r = busy(can_move, uidplus);
-        let stop_at = lines.iter().position(|line| line.starts_with("Inbox: ")).unwrap() + 1;
+        let stop_at = lines.iter().enumerate().filter(|(_, line)| line.starts_with("Inbox: ")).nth(1).unwrap().0 + 1;
         let (totals, _) = r.sync_in_pieces(usize::MAX, stop_at);
         assert!(totals.stopped && totals.new > 0 && totals.new < 60, "{totals:?}");
         assert!(r.s.sync_status.starts_with(&format!("Stopped ({} new messages, 1 sent) — ", totals.new)), "{}", r.s.sync_status);

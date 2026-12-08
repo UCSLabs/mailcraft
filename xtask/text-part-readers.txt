@@ -76,7 +76,7 @@ crates/net/src/graph/rules.rs 6  # a Graph rule's request body; a request's body
 crates/net/src/graph/standin.rs 3  # the Graph stand-in server (a test server); the fake Graph server's bodies; its events' bodies
 crates/net/src/graph/standin/messages.rs 1  # the Graph stand-in server (a test server)
 crates/openpgp/src/armour.rs 5  # an armour reader's own Body type (and an Option of it)
-crates/proto/src/imap/mod.rs 6  # IMAP command parts (Part::Text of a command line); a fetched message's bytes
+crates/proto/src/imap/mod.rs 7  # IMAP command parts (Part::Text of a command line); a fetched message's bytes, also when a group of messages is fetched in one request
 crates/proto/src/imap/status.rs 1  # IMAP command parts
 crates/ui-egui/src/mail_view.rs 8  # inline tests making bodies; test messages made
 crates/ui-egui/src/platform.rs 1  # a notification's body (not a message's)
@@ -125,10 +125,11 @@ crates/net/src/graph/recategorize.rs 3  # a Graph request's or reply's body (JSO
 crates/net/src/graph/settings.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/standin/todo.rs 1  # a stand-in server's own bodies (a test server)
 crates/net/src/graph/tasks.rs 2  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/http.rs 4  # an HTTP request's or reply's bytes, not a message's
+crates/net/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/https.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/google.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net/src/gmail.rs 1  # a Gmail API reply's body (JSON), not a message's
 crates/net/src/pictures.rs 3  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/report.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/subscription.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's

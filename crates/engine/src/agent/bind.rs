@@ -472,7 +472,9 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     let mut rules = Vec::new();
     let (messages, folders) = if id == "rules.run" {
         as_shown.0 = s.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, Arc::clone(m))).collect();
-        rules = s.mailbox.rules_in_order(account).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();
+        // (Over an online archive's mail, its owner's rules, which are what runs there: #2276.)
+        let ruled = s.mailbox.rules_owner(account);
+        rules = s.mailbox.rules_in_order(ruled).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();
         (as_shown.0.keys().copied().collect(), Vec::new())
     } else if id == "folder.empty" {
         (crate::cmd::folder::emptied(s, folder), crate::cmd::folder::emptied_with(s, folder))
