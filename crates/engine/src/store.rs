@@ -203,13 +203,33 @@ impl Reader {
 
 /// The file a mailbox path stands for: itself, or where it leads when it is a link. A mailbox
 /// kept somewhere else through a link stays there, with its content beside it, instead of the
-/// link being replaced by a file the first time it is saved.
-fn resolve(path: &Path) -> PathBuf {
+/// link being replaced by a file the first time it is saved. That holds for a link to a file not
+/// made yet too (a mailbox started through a link): its first save makes the file where the link
+/// leads, and the lock taken before then is the one beside that file (#2432).
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| leads_to(path)),
         _ => path.to_path_buf(),
     }
 }
+
+/// Where the link `path` leads when there is nothing at its end: link by link, a relative one
+/// read from its own folder. Links that go round lead nowhere, and the link itself is kept.
+fn leads_to(path: &Path) -> PathBuf {
+    let mut at = path.to_path_buf();
+    // (A bound, as the system's own following has one.)
+    for _ in 0..MAX_LINKS {
+        let Ok(to) = fs::read_link(&at) else { return at };
+        at = match at.parent() {
+            Some(dir) => dir.join(to),
+            None => to,
+        };
+    }
+    path.to_path_buf()
+}
+
+/// The most links [`leads_to`] follows.
+const MAX_LINKS: usize = 32;
 
 // ---- names ----
 

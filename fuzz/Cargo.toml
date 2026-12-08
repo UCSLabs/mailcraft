@@ -37,6 +37,9 @@ mailcraft-smime = { path = "../crates/smime" }
 mailcraft-spell = { path = "../crates/spell" }
 mailcraft-tnef = { path = "../crates/tnef" }
 mailcraft-vcard = { path = "../crates/vcard" }
+mailcraft-zimbra = { path = "../crates/zimbra" }
+# What an Encrypted message opens to is overwritten when dropped (`smime_decrypt`).
+zeroize = "1"
 
 # Its own workspace, so the main one's builds, lints and cargo-deny leave it alone.
 [workspace]
@@ -135,6 +138,13 @@ bench = false
 [[bin]]
 name = "jmap_response"
 path = "fuzz_targets/jmap_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jmap_event_stream"
+path = "fuzz_targets/jmap_event_stream.rs"
 test = false
 doc = false
 bench = false
@@ -259,6 +269,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "smime_decrypt"
+path = "fuzz_targets/smime_decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "header_block"
 path = "fuzz_targets/header_block.rs"
 test = false
@@ -266,8 +283,22 @@ doc = false
 bench = false
 
 [[bin]]
+name = "openpgp_decrypt"
+path = "fuzz_targets/openpgp_decrypt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "spell"
 path = "fuzz_targets/spell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zimbra"
+path = "fuzz_targets/zimbra.rs"
 test = false
 doc = false
 bench = false

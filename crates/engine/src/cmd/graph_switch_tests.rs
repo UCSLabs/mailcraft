@@ -360,11 +360,32 @@ fn a_message_put_aside_whose_draft_went_with_the_switch_counts_as_not_saved_too(
 #[test]
 fn a_switched_account_has_no_calendar_and_contacts_server_of_its_own() {
     let (mut s, ids) = mailbox();
-    s.mailbox.account_mut(ids.account).unwrap().dav =
-        Some(mailcraft_model::DavServer { calendar_homes: vec!["https://dav.example.org/cal/".into()], ..Default::default() });
+    const WORK: &str = "https://dav.example.org/cal/work/";
+    s.mailbox.account_mut(ids.account).unwrap().dav = Some(mailcraft_model::DavServer {
+        calendar_homes: vec!["https://dav.example.org/cal/".into()],
+        collections: vec![mailcraft_model::DavCollectionState { href: WORK.into(), ..Default::default() }],
+        ..Default::default()
+    });
+    // What the server gave stays as the mailbox's own, pointing at no server (#2280 review).
+    let origin = mailcraft_model::Origin { account: ids.account, id: WORK.into(), ..Default::default() };
+    let calendar = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: calendar,
+        name: "Work".into(),
+        origin,
+        rights: mailcraft_model::Rights::Read,
+        ..Default::default()
+    });
     let dir = scratch("dav");
     s.path = Some(dir.join("mailbox.mailcraft"));
+    s.dav_listed.insert(ids.account, 1);
+    s.dav_asked.insert(ids.account, 1);
+    s.dav_seen.insert(ids.account, Default::default());
     assert_eq!(answer(&mut s, ids.account, "switch").unwrap()["switched"], json!(true));
     assert!(s.mailbox.account(ids.account).unwrap().dav.is_none());
+    // What was known of the server goes too, and a read under way is not taken in (#2419).
+    assert_eq!(s.dav_generation.get(&ids.account).copied(), Some(1));
+    assert!(!s.dav_listed.contains_key(&ids.account) && !s.dav_asked.contains_key(&ids.account) && !s.dav_seen.contains_key(&ids.account));
+    assert!(s.mailbox.calendars.iter().find(|c| c.id == calendar).is_some_and(|c| c.origin.is_local() && c.rights.can_edit()));
     let _ = std::fs::remove_dir_all(&dir);
 }

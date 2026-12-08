@@ -478,6 +478,22 @@ pub struct Message {
     /// finds it; once it is fetched its own attachments say.
     #[serde(skip_serializing_if = "is_false")]
     pub attachments_on_server: bool,
+    /// What a Microsoft account's server last said of whether it has attachments (Graph's
+    /// `hasAttachments`), kept once it is fetched: a meeting invitation's own calendar part isn't
+    /// one, a calendar file attached to it is, as the target's Arrange By Attachments has it
+    /// (#575). `None` while no such server has ever said: JMAP, Exchange server, IMAP and local
+    /// mail (a JMAP server may count an invitation's own calendar part, RFC 8621 §4.1.4), mail
+    /// imported from a file, and mail fetched by a build from before this was kept. A message
+    /// moved or copied out of its account keeps the answer. A draft goes by its own files, and
+    /// one whose attachments were removed here by [`Message::attachments_changed_here`].
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub server_attachments: Option<bool>,
+    /// Its attachments were changed here (Remove Attachment), which its server isn't told: what
+    /// its parts said of whether it has attachments then, which stands for them instead of what
+    /// the server says ([`Message::server_attachments`]), until the server's copy is fetched
+    /// again (#575). `None` for every other message.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub attachments_changed_here: Option<bool>,
     /// It was moved here, out of a Microsoft account (into a local folder or another account),
     /// from the server's copy this names, and that copy is still on the server: it is **being
     /// moved** (R3 spec S19). The server's copy is removed only once this message is fetched
@@ -496,6 +512,12 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
+    /// was no longer where it was to be moved from (#1884). Another program may have moved it to
+    /// the same folder; once that has been read whole without its copy, it is kept on this
+    /// computer only. Says nothing of a message that isn't waiting so.
+    #[serde(skip_serializing_if = "is_false")]
+    pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
     /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
     #[serde(skip_serializing_if = "is_false")]
@@ -541,6 +563,51 @@ pub struct Message {
     /// stopped mid-send.
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
+    /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
+    /// the account's Always add a Digital signature holds. Kept with a draft.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign: Option<bool>,
+    /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
+    /// decided at Send. The host signs it on its way out ([`Message::original`] then holds what
+    /// goes), and nothing sends it unsigned. `None` for every other message.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sign_with: Option<crate::signing::SigningKey>,
+    /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
+    /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
+    /// is begun with it on. Kept with a draft.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub encrypt: Option<bool>,
+    /// For a message queued to be sent: what it is to be Encrypted to (#30 R16a, R17), decided at
+    /// Send from the Public keys kept. The host encrypts it on its way out ([`Message::original`]
+    /// then holds what goes), and nothing sends it in the clear. `None` for every other message.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub encrypt_with: Option<crate::encrypting::Encryption>,
+    /// For a draft: it stays on this computer, never put on a server (#30 R20): it is to be
+    /// Encrypted, and what a server would be given of it is its clear text.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub local_only: bool,
+    /// For a draft that is to be Encrypted (#30 part 7): what is kept of it is the Encrypted message
+    /// ([`Message::original`]), to the owner's own key, and no clear text of its body or files:
+    /// opening it to edit waits for decrypting (part 6). Also a message sent Encrypted whose
+    /// Encrypted bytes were lost before its Sent copy was filed: kept with a note, never its text.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub sealed_draft: bool,
+    /// For a message queued to be sent that is Encrypted and has Bcc recipients (#30 part 7): the
+    /// message of its own that each of them is sent, encrypted to them and the owner alone, so
+    /// that nothing in the message the others get names them. Made by the host on the way out,
+    /// and only in the copy the run is handed.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub blind_copies: Vec<crate::encrypting::BlindCopy>,
+    /// The Bcc recipients of an Encrypted message whose message of their own has gone already (a
+    /// send cut off part way, #30 part 7): a send again gives them nothing more, and the message
+    /// everybody else gets leaves them out. Kept with the message in the Outbox.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub blind_sent: Vec<String>,
+    /// Where the host hands back what an Encrypted message went as (#30 part 7), for the copy
+    /// kept in Sent Items to be that and not the clear text. Shared by the copies of the message
+    /// the run is handed; never written.
+    #[serde(skip)]
+    pub sealed: crate::encrypting::Sealed,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
     /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
@@ -715,6 +782,8 @@ impl Message {
         if folder != self.folder {
             self.left_gmail_inbox();
         }
+        // (Moved on in its account and back while it waits, it waits as before.)
+        self.vanished &= uid == 0 && account == self.account;
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
@@ -797,7 +866,12 @@ impl Message {
         if self.has_header(NOT_DOWNLOADED) {
             return None;
         }
-        // The bytes it came as are a second copy of what its parts hold (#30).
+        // The bytes it came as are a second copy of what its parts hold (#30). Not of a message
+        // kept Encrypted, whose parts are only a note: its bytes are all it holds (CodeRabbit on
+        // #1116).
+        if self.sealed_draft {
+            return Some(self.size());
+        }
         Some(self.size().saturating_sub(self.original.as_ref().map_or(0, Original::size)))
     }
 
@@ -825,11 +899,19 @@ impl Message {
     /// while its server is asked to delete it: the content kept on disk for it is named by
     /// nothing once the mailbox file no longer has the message, and goes with the next sweep.
     pub fn to_fetch_again(&mut self) {
+        /// How much HTML its preview is worked out of (bytes, each look counting once).
+        const PREVIEW_WORK: u64 = 256 << 10;
         let had_files = self.has_attachments();
         // (The text in memory, when there is one: a short text stays in the mailbox file while
         // its HTML is kept on disk. Not the words that say the text couldn't be read.)
+        // What the reading pane shows of it (`Message::shown_text`), never a text part beside
+        // HTML it doesn't show: none when its HTML is kept on disk, whose words aren't here.
         let failed = self.kept.as_deref().is_some_and(|k| k.failed);
-        let preview = if failed { String::new() } else { self.body.text.chars().take(PREVIEW_CHARS).collect() };
+        // (Within a small budget: a copy is written so at every save, and a body that costs more
+        // to work out is fetched again with no preview, as one whose HTML is on disk.)
+        let mut budget = crate::shown::ShownBudget::of(PREVIEW_WORK);
+        let shown = if failed { None } else { self.shown_within(&mut budget) };
+        let preview = shown.map(|shown| shown.text.chars().take(PREVIEW_CHARS).collect()).unwrap_or_default();
         self.body = Body { text: preview, html: None };
         self.hidden_text = String::new();
         self.attachments.clear();
@@ -943,42 +1025,56 @@ impl Message {
         })
     }
 
-    /// The lines of its header a rule with words in the header looks in
-    /// ([`crate::Condition::HeaderContains`]), in lower case: made once for all the words looked
-    /// for. The header as it came, but for MailCraft's own lines (`X-MailCraft-…`, such as where a
-    /// .pst import found it), which it wasn't sent with. Those read into the message as they came
-    /// ([`Message::read_header`]) and those kept beside it, of a field not read so, its block
-    /// among them while it is in memory ([`Message::all_headers`]); for a message read before they
-    /// were kept, or made here, those it models written as it has them instead (a rule can't tell
-    /// of what isn't among them, nor of a block kept outside memory,
-    /// [`crate::Condition::unread_in`]).
-    pub fn header_lines_lowered(&self) -> Vec<String> {
+    /// Whether a line of its header holds one of `words` (an empty one looks for nothing),
+    /// whatever the letters' case: the header a rule with words in the header looks in
+    /// ([`crate::Condition::HeaderContains`]). The header as it came, but for MailCraft's own lines
+    /// (`X-MailCraft-…`, such as where a .pst import found it), which it wasn't sent with. Those
+    /// read into the message as they came ([`Message::read_header`]) and those kept beside it, of
+    /// a field not read so, its block among them while it is in memory ([`Message::all_headers`]);
+    /// for a message read before they were kept, or made here, those it models written as it has
+    /// them instead (a rule can't tell of what isn't among them, nor of a block kept outside
+    /// memory, [`crate::Condition::unread_in`]).
+    pub fn header_contains(&self, words: &[String]) -> bool {
+        let words: Vec<String> = words.iter().filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect();
+        if words.is_empty() {
+            return false;
+        }
+        // The lines read into it, put in lower case together: a word with no line break in it, as
+        // every word typed is, is in one of them or in none, so it is looked for in all at once.
+        // Those kept beside them are gathered only when no word is there.
+        let read = self.read_header.to_lowercase();
+        let in_read = |w: &String| if w.contains(['\r', '\n']) { read.lines().any(|l| l.contains(w.as_str())) } else { read.contains(w.as_str()) };
+        if words.iter().any(in_read) {
+            return true;
+        }
         let line = |name: &str, value: &str| format!("{name}: {value}").to_lowercase();
         let ours = |name: &str| name.get(..12).is_some_and(|p| p.eq_ignore_ascii_case("x-mailcraft-"));
         let all = self.all_headers();
-        if !self.read_header.is_empty() {
-            let read: Vec<String> = self.read_header.lines().map(str::to_lowercase).collect();
-            let names: std::collections::HashSet<&str> = read.iter().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
-            let kept =
-                all.iter().filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str())).map(|(name, value)| line(name, value));
-            let kept: Vec<String> = kept.collect();
-            return read.into_iter().chain(kept).collect();
-        }
-        let people = |list: &[Address]| list.iter().map(Address::full).collect::<Vec<_>>().join(", ");
-        let modelled = [
-            ("From", self.from.full()),
-            ("To", people(&self.to)),
-            ("Cc", people(&self.cc)),
-            ("Bcc", people(&self.bcc)),
-            ("Reply-To", people(&self.reply_to)),
-            ("Subject", self.subject.clone()),
-            ("Message-ID", self.message_id.clone()),
-            ("In-Reply-To", self.in_reply_to.clone()),
-            ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
-        ];
-        let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
-        let kept = all.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value));
-        modelled.chain(kept).collect()
+        let rest: Vec<String> = if read.is_empty() {
+            let people = |list: &[Address]| list.iter().map(Address::full).collect::<Vec<_>>().join(", ");
+            let modelled = [
+                ("From", self.from.full()),
+                ("To", people(&self.to)),
+                ("Cc", people(&self.cc)),
+                ("Bcc", people(&self.bcc)),
+                ("Reply-To", people(&self.reply_to)),
+                ("Subject", self.subject.clone()),
+                ("Message-ID", self.message_id.clone()),
+                ("In-Reply-To", self.in_reply_to.clone()),
+                ("References", self.references.iter().map(|r| format!("<{r}>")).collect::<Vec<_>>().join(" ")),
+            ];
+            let modelled = modelled.iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| line(name, value));
+            modelled.chain(all.iter().filter(|(name, _)| !ours(name)).map(|(name, value)| line(name, value))).collect()
+        } else if all.iter().all(|(name, _)| ours(name)) {
+            Vec::new()
+        } else {
+            let names: std::collections::HashSet<&str> = read.lines().filter_map(|l| l.split_once(':').map(|(name, _)| name)).collect();
+            all.iter()
+                .filter(|(name, _)| !ours(name) && !names.contains(name.to_lowercase().as_str()))
+                .map(|(name, value)| line(name, value))
+                .collect()
+        };
+        words.iter().any(|w| rest.iter().any(|l| l.contains(w.as_str())))
     }
 }
 

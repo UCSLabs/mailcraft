@@ -43,7 +43,13 @@
 //! turn that off for the computer from the start, and `{"host": {"updates": "didntStart 0.4.2"}}`
 //! has the running version be one newly installed that didn't start twice running, with 0.4.2
 //! kept to go back to.
+//! `{"host": {"davFind": true}}` has Find in File › Info › Calendars and Contacts search a stand-in
+//! (#209): it asks once about `dav.example.net`, and on a yes finds two calendars and an address
+//! book there (nothing is sent). `{"click": "label"}` clicks the last thing with that label (the
+//! one in front), and `{"typePassword": "text"}` types into the password field in front.
 //! `{"host": {"ownKeys": true}}` lists two made-up keys of the owner's in File › Options › Security (#30).
+//! `{"host": {"printers": true}}` has two made-up printers for File › Print (#32), the first the
+//! default, as a host lists them; a job sent to one is taken and goes nowhere.
 //! `{"host": {"pictures": true}}` lets pictures on the web be downloaded, each a drawn stand-in
 //! (nothing is fetched), so that the pictures bar offers what it does in the app.
 //! `{"host": {"tasksWork": true}}` has every Microsoft account's To Do work, so that the window
@@ -57,7 +63,8 @@
 //! permission first), `"refused"` (it refused the sign-in) or `"sendConsent"` (a shared
 //! mailbox's mail waits for permission to send from shared mailboxes, #70), `"opened"` (the
 //! calendars opened by address are listed, each named from its address, with read rights, #70),
-//! `"openedRefused"` (the server wouldn't give them) or `"openedConsent"` (the sign-in doesn't
+//! `"openedRefused"` (the server wouldn't give them), `"openedGroup"` (each address is a Microsoft
+//! 365 group's, #2360) or `"openedConsent"` (the sign-in doesn't
 //! cover reading other people's calendars), `"listedTwice operations@example.org Example Operations"`
 //! (the account's list has the calendar of the shared mailbox at that address too, by that name,
 //! unless the owner hid it); anything else answers with nothing.
@@ -243,6 +250,39 @@ impl mailcraft_ui_egui::SecretStore for StandInSecrets {
 
 /// Removing MailCraft's data: nothing is kept by this window, so nothing is removed.
 struct StandInWipe;
+
+/// Two keys of the owner's that can sign (#30), and a smartcard that wants its PIN when the
+/// script says `{"host": {"signing": "pin"}}`.
+struct StandInSigning(std::sync::atomic::AtomicBool);
+
+impl mailcraft_ui_egui::digital_signatures::SigningHost for StandInSigning {
+    fn keys(&self) -> std::sync::mpsc::Receiver<Result<Vec<mailcraft_ui_egui::digital_signatures::SigningChoice>, String>> {
+        use mailcraft_model::digital_signature::SignatureFormat;
+        use mailcraft_ui_egui::digital_signatures::SigningChoice;
+        use mailcraft_ui_egui::own_keys::KeyPlace;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let choice = |format, fp: &str, label: &str, place: KeyPlace| {
+            mailcraft_model::signing::SigningKey::new(format, fp, label).map(|key| SigningChoice {
+                key,
+                addresses: vec![label.to_string()],
+                place,
+                expires: 1_830_000_000,
+            })
+        };
+        let keys = [
+            choice(SignatureFormat::Smime, &"3F".repeat(32), "you@lumen.example", KeyPlace::WindowsStore),
+            choice(SignatureFormat::OpenPgp, &"9C".repeat(20), "you@lumen.example", KeyPlace::GnupgCard),
+        ];
+        let _ = tx.send(Ok(keys.into_iter().flatten().collect()));
+        rx
+    }
+    // Said once, as a host says a refusal once since the owner was last asked.
+    fn pin_wanted(&self) -> Option<String> {
+        self.0.swap(false, std::sync::atomic::Ordering::Relaxed).then(|| "Lumen PIV".to_string())
+    }
+    fn give_pin(&self, _: String) {}
+    fn no_pin(&self) {}
+}
 
 impl mailcraft_ui_egui::data_removal::DataWipe for StandInWipe {
     fn erase(&self, _: Option<&std::path::Path>) -> mailcraft_ui_egui::data_removal::WipeReport {
@@ -503,8 +543,9 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
             let how = graphing.lock().map(|host| host.graph.clone()).unwrap_or_default();
             let (consent_needed, sign_in_refused, send_consent_needed) = (how == "consent", how == "refused", how == "sendConsent");
             // Calendars opened by address (#70): "opened" lists each with a name made of its address
-            // (read rights), "openedRefused" says the server wouldn't give any, "openedConsent" says
-            // the sign-in doesn't cover reading other people's calendars.
+            // (read rights), "openedRefused" says the server wouldn't give any, "openedGroup" that
+            // each address is a Microsoft 365 group's (#2360), "openedConsent" says the sign-in
+            // doesn't cover reading other people's calendars.
             let main = mailcraft_model::remote::RemoteCalendar { id: "c-main".into(), name: "Calendar".into(), main: true, ..Default::default() };
             let mut calendars = vec![main];
             let mut refused = Vec::new();
@@ -524,11 +565,12 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
                         owner: Some(owner),
                         ..Default::default()
                     });
-                } else if how == "openedRefused" {
-                    refused.push(mailcraft_model::remote::OpenedRefusal {
-                        address: one.address.clone(),
-                        why: mailcraft_model::remote::OpenedWhy::NoRights,
-                    });
+                } else if let Some(why) = match how.as_str() {
+                    "openedRefused" => Some(mailcraft_model::remote::OpenedWhy::NoRights),
+                    "openedGroup" => Some(mailcraft_model::remote::OpenedWhy::IsGroup),
+                    _ => None,
+                } {
+                    refused.push(mailcraft_model::remote::OpenedRefusal { address: one.address.clone(), why });
                 }
             }
             // "listedTwice address Name": the account's list has, besides its own calendar, the
@@ -695,6 +737,10 @@ fn main() {
     // A word index beside a mailbox opened from a file (`file.open`), as the window keeps one
     // (R6.2); the sample is kept in no file and has none.
     session.index_words = true;
+    // Zimbra accounts, being tested, when a line of the script says so (`{"zimbra": true}`).
+    session.zimbra = lines.iter().any(|l| l.get("zimbra").and_then(serde_json::Value::as_bool) == Some(true));
+    // (Calendar and contacts servers, as the app has them: `MAILCRAFT_DAV=1`, #209.)
+    session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
     // A stand-in for the host's part in signing in, when a line of the script speaks to one.
     let host: Arc<Mutex<Host>> = Default::default();
     let stood_in = lines.iter().any(|l| l.get("host").is_some());
@@ -703,6 +749,9 @@ fn main() {
     services.alert = Some(Box::new(StandInAlerts(host.clone())));
     // Remove MailCraft's data (#177): offered, and removes nothing here.
     services.data_wipe = Some(Box::new(StandInWipe));
+    // The owner's keys for Digital signatures (#30), none of them real.
+    let pin = lines.iter().any(|l| l.pointer("/host/signing").and_then(|v| v.as_str()) == Some("pin"));
+    services.signing = Some(Arc::new(StandInSigning(std::sync::atomic::AtomicBool::new(pin))));
     // Open MailCraft's data folder (#460): offered, and opens nothing here.
     services.spelling = Some(Box::new(mailcraft_ui_egui::spelling::BundledChecker));
     services.data_folder = Some(mailcraft_ui_egui::data_removal::DataFolder {
@@ -716,6 +765,20 @@ fn main() {
         lines.iter().find_map(|l| l.pointer("/host/updates").and_then(|v| v.as_str())?.strip_prefix("didntStart ").map(str::to_string))
     {
         services.update_start.didnt_start = Some((env!("CARGO_PKG_VERSION").to_string(), kept));
+    }
+    // Printers (#32), when a line says (`{"host": {"printers": true}}`): made up, and what is
+    // printed on them goes nowhere.
+    if lines.iter().any(|l| l.pointer("/host/printers").is_some()) {
+        use mailcraft_ui_egui::printing::{Host, Printer};
+        services.print = Some(Host {
+            printers: std::sync::Arc::new(|| {
+                vec![
+                    Printer { name: "Home_Inkjet".into(), label: "Home Inkjet".into(), default: true },
+                    Printer { name: "Office_Laser".into(), label: "Laser on the second floor".into(), default: false },
+                ]
+            }),
+            submit: std::sync::Arc::new(|_job| Ok(())),
+        });
     }
     // The owner's own keys (#30), when a line says (`{"host": {"ownKeys": true}}`): a smartcard's
     // certificate and a GnuPG key, made up, and GnuPG trusting nothing.
@@ -847,9 +910,32 @@ fn main() {
                 // In front or not, for desktop alerts about new mail.
                 harness.input_mut().focused = !host.unfocused;
             }
+            // Find searches a stand-in for calendar and contacts servers (#209): one question,
+            // then what a yes finds.
+            if said.get("davFind").is_some() {
+                harness.state_mut().services.dav_find = Some(Box::new(|job: mailcraft_ui_egui::dav_find::DavFindJob| {
+                    use mailcraft_ui_egui::dav_find::DavFindEvent;
+                    let (tx, rx) = channel();
+                    let _ = tx.send(DavFindEvent::Question { host: "dav.example.net".into(), why: mailcraft_model::DavFindQuestion::Elsewhere });
+                    std::thread::spawn(move || {
+                        let end = match job.answers.recv() {
+                            Ok(true) => Ok(mailcraft_model::DavFound {
+                                calendar_homes: vec!["https://dav.example.net/calendars/ada/".into()],
+                                contact_homes: vec!["https://dav.example.net/addressbooks/ada/".into()],
+                                calendars: 2,
+                                address_books: 1,
+                                passed_over: 1,
+                            }),
+                            _ => Err(mailcraft_model::DavFindFailure::Declined),
+                        };
+                        let _ = tx.send(DavFindEvent::Finished(end));
+                    });
+                    rx
+                }));
+            }
             // Pictures on the web can be downloaded: each is a drawn stand-in (nothing is fetched).
             if said.get("pictures").is_some() {
-                harness.state_mut().services.pictures = Some(Box::new(|address: String| {
+                harness.state_mut().services.pictures = Some(Box::new(|address: String, _keep: bool| {
                     let (tx, rx) = channel();
                     let _ = tx.send(Ok(stand_in_picture(&address)));
                     rx
@@ -933,6 +1019,20 @@ fn main() {
         // What the system hands the program (a later start, the command line): `{"open": "…"}`.
         if let Some(what) = l.get("open").and_then(|v| v.as_str()) {
             harness.state_mut().open_from_system(what);
+            step_n(&mut harness, 2);
+        }
+        // A click on what has this label, the last one (in front): `{"click": "Find"}`.
+        if let Some(label) = l.get("click").and_then(|v| v.as_str()) {
+            use egui_kittest::kittest::Queryable;
+            harness.query_all_by_label(label).last().expect("something with that label").click();
+            step_n(&mut harness, 2);
+        }
+        // Text typed into the password field in front: `{"typePassword": "…"}`.
+        if let Some(text) = l.get("typePassword").and_then(|v| v.as_str()) {
+            use egui_kittest::kittest::Queryable;
+            harness.query_all_by_role(egui::accesskit::Role::PasswordInput).last().expect("a password field").focus();
+            step_n(&mut harness, 1);
+            harness.event(egui::Event::Text(text.to_owned()));
             step_n(&mut harness, 2);
         }
         if let Some(wheel) = l.get("wheel") {

@@ -98,6 +98,9 @@ struct Flight {
     answer: Receiver<Result<Vec<u8>, String>>,
     /// When it was asked for (milliseconds).
     since: f64,
+    /// Whether the host may keep it: not one of an opened Encrypted message's (#2413), whose
+    /// address is then neither logged nor touched in the host's cache.
+    keep: bool,
 }
 
 /// What downloading for one message has come to.
@@ -133,8 +136,9 @@ pub struct RemotePictures {
     /// Messages the owner said "Download pictures" for.
     asked: VecDeque<Mark>,
     /// Addresses that messages on screen are waiting for. Gathered while they are laid out and
-    /// taken up at the next frame: what is no longer on screen is no longer asked for.
-    waiting: Vec<(Id, Arc<str>)>,
+    /// taken up at the next frame: what is no longer on screen is no longer asked for. With
+    /// whether it was an opened Encrypted message's (#2413).
+    waiting: Vec<(Id, Arc<str>, bool)>,
     flying: Vec<Flight>,
     spent: VecDeque<(Id, Spent)>,
     /// The frame arrivals were last looked for in.
@@ -160,6 +164,11 @@ impl RemotePictures {
         self.waiting.clear();
         self.spent.clear();
         Pictures::of(ctx).lock().unwrap_or_else(|e| e.into_inner()).let_go();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn waiting_len(&self) -> usize {
+        self.waiting.len()
     }
 
     fn spent(&self, message: Id) -> Spent {
@@ -277,6 +286,13 @@ pub fn access(app: &MailApp, m: &Message) -> Access {
     if !available(app) {
         return Access::Unavailable;
     }
+    // What an Encrypted message opened to fetches nothing because of a switch or a rule (what
+    // it says is the owner's own mail, and the address of a picture could carry it away). One
+    // sent with an encryption that can't tell it was changed (AES-CBC, 3DES) can be made to
+    // carry its text out in an address (EFAIL): nothing, whatever the owner says.
+    if let Some(authenticated) = app.session.decrypted_authenticated(m.id) {
+        return if authenticated && app.remote_pictures.asked.contains(&mark(m)) { Access::Allowed } else { Access::Blocked };
+    }
     // What lands in Junk E-mail is trusted by nobody's say-so but the owner's, message by message.
     let trusted = !in_junk(app, m)
         && (app.ui.download_pictures
@@ -287,6 +303,11 @@ pub fn access(app: &MailApp, m: &Message) -> Access {
 
 /// Take in the pictures the host has brought, and hand it the next ones that messages on
 /// screen wait for. Once a frame, wherever it is called from.
+/// Tell the host whether the owner keeps downloaded pictures on this computer (#1346).
+pub(crate) fn tell_host_keeping(services: &crate::Services, ui: &UiState) {
+    services.pictures_memory_only.store(!ui.keep_pictures, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let frame = images::frame(ctx);
     let state = &mut app.remote_pictures;
@@ -294,6 +315,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         return;
     }
     state.ticked = Some(frame);
+    tell_host_keeping(&app.services, &app.ui);
     if std::mem::take(&mut state.forget_all) {
         // What is on its way was asked for before: it is not waited for, and not kept.
         state.flying.clear();
@@ -303,12 +325,15 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     let now = crate::now_ms();
-    let mut landed: Vec<(Id, Arc<str>, Result<Vec<u8>, Arc<str>>)> = Vec::new();
+    let mut landed: Vec<(Id, Arc<str>, Result<Vec<u8>, Arc<str>>, bool)> = Vec::new();
     state.flying.retain(|flight| {
         let answer = match flight.answer.try_recv() {
             Ok(Ok(bytes)) => Ok(bytes),
             Ok(Err(why)) => {
-                log::debug!("a picture was not downloaded: {}", why.chars().take(200).collect::<String>());
+                // (Why may name the server: not for what an Encrypted message opened to.)
+                if flight.keep {
+                    log::debug!("a picture was not downloaded: {}", why.chars().take(200).collect::<String>());
+                }
                 Err(images::reason(&why))
             }
             // The host went away, or is taking longer than anything should.
@@ -316,13 +341,13 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             Err(TryRecvError::Empty) if now - flight.since > PATIENCE_MS => Err(Arc::from(tl!("it took too long"))),
             Err(TryRecvError::Empty) => return true,
         };
-        landed.push((flight.message, flight.url.clone(), answer));
+        landed.push((flight.message, flight.url.clone(), answer, flight.keep));
         false
     });
     if !landed.is_empty() {
         let pictures = Pictures::of(ctx);
         let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (message, url, answer) in landed {
+        for (message, url, answer, keep) in landed {
             state.spend(message, 0, answer.as_ref().map_or(0, Vec::len));
             // Whatever came is a stranger's bytes: a picture within the limits, or nothing.
             let outcome = match answer {
@@ -331,7 +356,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 Ok(bytes) => Err(Arc::from(images::not_a_picture(&bytes))),
                 Err(why) => Err(why),
             };
-            if let (Err(_), Some(kept)) = (&outcome, &app.services.picture_cache) {
+            if let (Err(_), Some(kept), true) = (&outcome, &app.services.picture_cache, keep) {
                 // Whatever the host may have kept from there is no use: it is not kept on.
                 kept.forget(&url);
             }
@@ -343,7 +368,11 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     // that was taken back in between is taken back for these too.
     let waiting = std::mem::take(&mut state.waiting);
     let allowed = |message: &Id| app.session.mailbox.messages.get(message).is_some_and(|m| access(app, m) == Access::Allowed);
-    let waiting: Vec<(Id, Arc<str>)> = waiting.into_iter().filter(|(message, _)| allowed(message)).collect();
+    // A picture of an opened Encrypted message that has been let go of since is not asked for:
+    // its address came from what the message opened to, which the switches never stand for.
+    let still_opened = |message: &Id, opened: bool| !opened || app.session.decrypted_authenticated(*message).is_some();
+    let waiting: Vec<(Id, Arc<str>, bool)> =
+        waiting.into_iter().filter(|(message, _, opened)| still_opened(message, *opened) && allowed(message)).collect();
     let state = &mut app.remote_pictures;
     if let Some(download) = &app.services.pictures
         && !waiting.is_empty()
@@ -351,7 +380,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     {
         let pictures = Pictures::of(ctx);
         let pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (message, url) in waiting {
+        for (message, url, opened) in waiting {
             if state.flying.len() >= AT_A_TIME {
                 // The rest is asked for again by its message, for as long as that is on screen.
                 break;
@@ -361,8 +390,11 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 continue;
             }
             state.spend(message, 1, 0);
-            let answer = download(url.to_string());
-            state.flying.push(Flight { message, url, answer, since: now });
+            // What an Encrypted message opened to is held in memory only, never kept on disk
+            // (#2413): not its pictures, nor the addresses they came from.
+            let keep = !opened && app.session.decrypted_authenticated(message).is_none();
+            let answer = download(url.to_string(), keep);
+            state.flying.push(Flight { message, url, answer, since: now, keep });
         }
     }
     if !state.flying.is_empty() {
@@ -380,6 +412,8 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     let frame = images::frame(ctx);
     let pictures = Pictures::of(ctx);
     let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
+    // A picture of what an Encrypted message opened to is held in memory only (#2413).
+    let opened = app.session.decrypted_authenticated(m.id).is_some();
     // "Try again": what failed of this message's pictures is forgotten, here and by the host,
     // and so asked for once more, below.
     if let Some(at) = app.remote_pictures.retry.iter().position(|id| *id == m.id) {
@@ -388,7 +422,8 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
         for url in &doc.remote {
             if pictures.forget_failure(url) {
                 again += 1;
-                if let Some(kept) = &app.services.picture_cache {
+                // (Not for what an Encrypted message opened to: the host's cache is not touched.)
+                if let Some(kept) = app.services.picture_cache.as_ref().filter(|_| !opened) {
                     kept.forget(url);
                 }
             }
@@ -405,8 +440,8 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             None if out => progress.left_out += 1,
             None => {
                 progress.waiting += 1;
-                if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting)| waiting == url) {
-                    state.waiting.push((m.id, url.clone()));
+                if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting, _)| waiting == url) {
+                    state.waiting.push((m.id, url.clone(), opened));
                 }
             }
         }
@@ -443,6 +478,12 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
         Access::Unavailable => {
             (tl!("Pictures not shown.").to_string(), tl!("This message has pictures on the web. This build can't download them.").to_string(), false)
         }
+        // (First: nothing the owner remembered or chose changes it.)
+        Access::Blocked if app.session.decrypted_authenticated(m.id) == Some(false) => (
+            tl!("Pictures not downloaded.").to_string(),
+            tl!("This message was sent with an older encryption that can't tell whether it was changed, so someone could have altered it to send what it says to a web address. Its pictures are never downloaded.").to_string(),
+            false,
+        ),
         Access::Blocked if remembered_unvouched(app, m) => (
             tl!("Pictures not downloaded.").to_string(),
             tl!("You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first.").to_string(),
@@ -481,6 +522,12 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             let action =
                 |ui: &mut Ui, label: String, tip: &str| ui.add(egui::Link::new(egui::RichText::new(label).font(semibold(11.5)))).on_hover_text(tip);
+            // Nothing is offered for an opened message that can't be trusted not to leak, and the
+            // switches for all mail and for a sender don't reach an opened message at all.
+            let opened = app.session.decrypted_authenticated(m.id);
+            if opened == Some(false) {
+                return;
+            }
             match access {
                 Access::Blocked => {}
                 // Only what failed can be tried again; what was left out for its number or its weight can't.
@@ -489,7 +536,8 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
                     if place == Place::Pane {
                         app.hit.add("retryPictures", m.id, again.rect);
                     }
-                    if again.clicked() {
+                    // (Not for a click the control channel injected, on an opened message: its server could tell.)
+                    if again.clicked() && !(opened.is_some() && app.driven) {
                         let _ = app.run("ui.retryPictures", json!({"message": m.id}));
                     }
                     return;
@@ -504,12 +552,12 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
             if place == Place::Pane {
                 app.hit.add("downloadPictures", m.id, download.rect);
             }
-            if download.clicked() {
+            if download.clicked() && !(opened.is_some() && app.driven) {
                 let _ = app.run("ui.downloadPictures", json!({"message": m.id}));
             }
             // The switch of File › Options for all mail, from here (#910): it asks first. It does
             // nothing for Junk E-mail, so it is not offered there.
-            if !in_junk(app, m) && !app.ui.download_pictures {
+            if !in_junk(app, m) && !app.ui.download_pictures && opened.is_none() {
                 let all = action(
                     ui,
                     tl!("Download pictures in all mail").to_string(),
@@ -522,10 +570,10 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
                     let _ = app.run("ui.downloadPicturesAutomatically", json!({"value": true}));
                 }
             }
-            // Remembering a sender does nothing for what is in Junk E-mail, so it is not offered
-            // there. Where the server doesn't vouch for the address the option is shown greyed out
+            // Remembering a sender does nothing for what is in Junk E-mail, nor for an opened Encrypted
+            // message, so it is not offered there. Where the server doesn't vouch for the address the option is shown greyed out
             // with the reason, and the domain's is left out (#1347).
-            let Some(from) = sender(&m.from.email).filter(|_| !in_junk(app, m)) else { return };
+            let Some(from) = sender(&m.from.email).filter(|_| opened.is_none() && !in_junk(app, m)) else { return };
             if !vouched(app.session.mailbox.account(m.account), m) {
                 // The bar already says a remembered sender is asked first: nothing more to say.
                 if sender_remembered(&app.ui, &m.from.email) || domain_remembered(&app.ui, &m.from.email) {
@@ -611,6 +659,21 @@ pub fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     // What the host keeps of them between runs, when it keeps anything.
     let Some((count, bytes)) = app.services.picture_cache.as_ref().map(|kept| kept.usage()) else { return };
+    let mut keep = app.ui.keep_pictures;
+    let tip = tl!(
+        "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+    );
+    if ui.checkbox(&mut keep, tl!("Keep downloaded pictures on this computer")).on_hover_text(tip).changed() {
+        let _ = app.run("ui.keepPictures", json!({"value": keep}));
+    }
+    if !keep {
+        ui.label(
+            egui::RichText::new(tl!(
+                "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+            ))
+            .color(t.text_dim),
+        );
+    }
     ui.horizontal(|ui| {
         let kept = match count {
             0 => tl!("No downloaded pictures are kept on this computer.").to_string(),
@@ -678,7 +741,7 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
 /// The message a command is about: the one it names, else the one being read.
 fn subject(app: &MailApp, p: &Value) -> Result<Arc<Message>, String> {
     let id = match p.get("message") {
-        None | Some(Value::Null) => app.session.sel.focus().ok_or_else(|| tl!("Select a message first").to_string())?,
+        None | Some(Value::Null) => app.session.reading().ok_or_else(|| tl!("Select a message first").to_string())?,
         Some(id) => id.as_u64().ok_or_else(|| "`message` is a message's id".to_string())?,
     };
     app.session.mailbox.messages.get(&id).cloned().ok_or_else(|| format!("no message with id {id}"))
@@ -692,6 +755,13 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         "ui.downloadPicturesAutomatically" => {
             let on = p.get("value").and_then(Value::as_bool).unwrap_or(!app.ui.download_pictures);
             app.ui.download_pictures = on;
+            Ok(json!({"value": on}))
+        }
+        "ui.keepPictures" => {
+            let on = p.get("value").and_then(Value::as_bool).unwrap_or(!app.ui.keep_pictures);
+            app.ui.keep_pictures = on;
+            // The host is told now, not at the next frame: a download started in between obeys it.
+            tell_host_keeping(&app.services, &app.ui);
             Ok(json!({"value": on}))
         }
         "ui.downloadPicturesFromContacts" => {
@@ -716,6 +786,9 @@ fn download(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let m = subject(app, p)?;
     if !available(app) {
         return Err(tl!("This build can't download pictures").to_string());
+    }
+    if app.session.decrypted_authenticated(m.id) == Some(false) {
+        return Err(tl!("This message was encrypted in a way that can't tell whether it was changed: its pictures are never downloaded").to_string());
     }
     let mark = mark(&m);
     let asked = &mut app.remote_pictures.asked;

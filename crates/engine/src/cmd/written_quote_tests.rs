@@ -84,11 +84,8 @@ fn reply_reply_all_and_forward_carry_the_pictures_written_into_the_original() {
         assert!(pic.name.ends_with(".png") && !pic.name.is_empty());
         assert!(q.html.contains(&format!("<img src=\"cid:{}\" width=\"64\">", pic.content_id)), "{command}: {}", q.html);
         assert!(!q.html.contains("data:") && q.html.contains("<p>Regards, Rowan</p>"), "{command}: {}", q.html);
-        // The attached logo is carried as before: with the quote for an answer, as an
-        // attachment of the forward.
-        let logo_with_quote = q.pictures.iter().any(|a| a.content_id == "logo@rowan.example");
-        let logo_attached = c.attachments.iter().any(|a| a.content_id == "logo@rowan.example");
-        assert_eq!((logo_with_quote, logo_attached), (command != "mail.forward", command == "mail.forward"), "{command}");
+        assert!(q.pictures.iter().any(|a| a.content_id == "logo@rowan.example"), "{command}");
+        assert!(!c.attachments.iter().any(|a| a.content_id == "logo@rowan.example"), "{command}");
 
         if command == "mail.forward" {
             run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
@@ -387,4 +384,64 @@ fn a_reply_to_the_reply_carries_the_pictures_again_once_each() {
     assert_eq!(ids.iter().filter(|c| **c == pic.content_id).count(), 1, "{ids:?}");
     assert_eq!(ids.iter().filter(|c| **c == "logo@rowan.example").count(), 1, "{ids:?}");
     assert_eq!(ids.len(), 2, "{ids:?}");
+}
+
+/// #2424: a forward in Plain Text still carries every part of the original, the pictures its HTML
+/// drew among them, as ordinary attachments (there is no HTML left to show them in place).
+#[test]
+fn a_forward_in_plain_text_carries_the_pictures_as_attachments() {
+    let mut s = session();
+    let id = in_inbox(&mut s, chart_html());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    let pic = written(compose(&s))[0].clone();
+    run(&mut s, "compose.formatPlain", json!({}));
+    assert_eq!(compose(&s).format, BodyFormat::Plain);
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(sent).unwrap();
+    assert!(m.body.html.is_none());
+    let mut names: Vec<&str> = m.attachments.iter().map(|a| a.name.as_str()).collect();
+    names.sort();
+    assert_eq!(names, ["figures.pdf", "logo.png", pic.name.as_str()], "{names:?}");
+    assert!(m.attachments.iter().all(|a| !a.inline), "{:?}", m.attachments);
+    let wire = wire(m);
+    assert!(wire.contains("logo.png") && wire.contains(&pic.name), "{wire}");
+}
+
+/// #2424: and kept as a draft in Plain Text first, the forward reopens and sends them all.
+#[test]
+fn a_plain_text_draft_of_the_forward_sends_the_pictures_too() {
+    let mut s = session();
+    let id = in_inbox(&mut s, chart_html());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    let d = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": d}));
+    assert_eq!(compose(&s).format, BodyFormat::Plain);
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(sent).unwrap();
+    assert!(m.body.html.is_none());
+    assert_eq!(m.attachments.len(), 3, "{:?}", m.attachments.iter().map(|a| &a.name).collect::<Vec<_>>());
+    assert!(m.attachments.iter().any(|a| a.name == "logo.png"));
+}
+
+/// #2424: a draft that no longer says what it forwards (the original was deleted before it was
+/// saved) still sends the quote's pictures in Plain Text, rather than losing them.
+#[test]
+fn a_plain_text_draft_whose_original_is_gone_still_sends_the_pictures() {
+    let mut s = session();
+    let id = in_inbox(&mut s, chart_html());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    s.mailbox.messages.remove(&id);
+    let d = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    assert!(s.mailbox.message(d).unwrap().answers.is_none());
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": d}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(sent).unwrap();
+    assert_eq!(m.attachments.len(), 3, "{:?}", m.attachments.iter().map(|a| &a.name).collect::<Vec<_>>());
 }

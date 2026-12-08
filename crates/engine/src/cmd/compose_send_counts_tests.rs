@@ -104,7 +104,7 @@ fn a_mailbox_changed_from_outside_or_replaced_is_counted_afresh() {
     let account = other.accounts[0].id;
     let sent = other.folder_of_kind(account, FolderKind::Sent).unwrap();
     other.add_message(Message { account, folder: sent, to: vec![Address::new("Rue", "rue@example.org")], date: 5, ..Default::default() }).unwrap();
-    s.replace_mailbox(other);
+    s.replace_mailbox(other, None);
     assert_eq!(found(&s, "r"), ["rue@example.org"]);
 }
 

@@ -207,6 +207,7 @@ fn a_download_becomes_events_in_a_calendar_of_the_accounts_own() {
                 series: "series-1".into(),
                 guest: true,
                 occurrence: None,
+                original: None,
             },
             ..Default::default()
         }
@@ -470,6 +471,19 @@ fn times_become_the_wall_clock_times_of_their_own_moment() {
     // day the clocks go back is twenty-five hours long there.
     assert_eq!(days(at(2026, 11, 1, 4, 0), at(2026, 11, 2, 5, 0), &new_york), november_first);
     assert_eq!(days(at(2026, 10, 31, 22, 0), at(2026, 11, 1, 22, 0), &|_| 120), november_first);
+    // An all-day event whose midnight is the evening before in UTC (`2026-11-22T23:00Z` for the
+    // 23rd in Europe): its own zone names the day, wherever this computer is.
+    let evening = RemoteEvent {
+        start: at(2026, 11, 22, 23, 0),
+        end: at(2026, 11, 23, 23, 0),
+        all_day: true,
+        start_zone: "W. Europe Standard Time".into(),
+        ..remote("e", "x", 0, 0)
+    };
+    for offset_at in [&new_york as &dyn Fn(Timestamp) -> i32, &utc, &far_east, &far_west] {
+        let event = event_from_remote(&evening, "", offset_at);
+        assert_eq!((event.start, event.end), (clock(2026, 11, 23, 0, 0), clock(2026, 11, 24, 0, 0)));
+    }
     // Nothing overflows at the ends of time.
     for instant in [i64::MIN, -1, 0, i64::MAX] {
         for offset in [i32::MIN, 0, i32::MAX] {
@@ -1906,6 +1920,36 @@ fn a_series_made_elsewhere_keeps_its_days_of_the_week_here() {
     assert_eq!(shown(&s, "Tokyo call"), [(5, 20), (12, 20), (19, 20), (26, 20)]);
 }
 
+/// A series changed here, with the server yet to hear, whose rule on the server became one that
+/// can't be said here (CodeRabbit on #2471): it stays as the owner left it, and the server's
+/// occurrences of it are its own days, not events beside it. Once the server has heard, a rule it
+/// still can't say here is dropped: the occurrences are events of their own, and nothing is left
+/// on the old days beyond them.
+#[test]
+fn a_series_changed_here_keeps_its_rule_while_the_server_s_can_t_be_said() {
+    let (mut s, account) = session();
+    apply_events(&mut s, &october(account, standup(&STANDUP_DAYS))).unwrap();
+    let series = event_called(&s, account, "s-1");
+    run(&mut s, "calendar.edit", json!({"id": series.id, "location": "Room 2"}));
+    let ruleless = |days: &[u8]| {
+        let mut events = standup(days);
+        events.last_mut().unwrap().recurrence = None;
+        october(account, events)
+    };
+    apply_events(&mut s, &ruleless(&[5, 7])).unwrap();
+    let kept = s.mailbox.event(series.id).unwrap();
+    assert_eq!((kept.recurrence.is_some(), kept.location.as_str()), (true, "Room 2"));
+    assert_eq!(from_server(&s, account).iter().filter(|e| e.title == "Stand-up").count(), 1, "no occurrence beside the series");
+    assert_eq!(ops(&s, account).len(), 1, "the change still waits");
+
+    push_done(&mut s, account);
+    apply_events(&mut s, &ruleless(&[5, 7])).unwrap();
+    assert!(from_server(&s, account).iter().all(|e| e.recurrence.is_none()));
+    assert_eq!(shown(&s, "Stand-up"), [(5, 9), (7, 9)]);
+    let later = s.mailbox.events.values().filter(|e| e.title == "Stand-up").flat_map(|e| e.occurrences(day(11, 1), day(12, 31))).count();
+    assert_eq!(later, 0, "nothing on the old days beyond the stretch");
+}
+
 #[test]
 fn one_day_of_a_series_or_all_of_it_is_changed_on_the_server() {
     let (mut s, account) = session();
@@ -3057,4 +3101,76 @@ fn a_download_rehomes_only_strays_never_what_is_on_its_way_to_the_server() {
     assert!(in_server(&s, made) && in_server(&s, mine));
     assert!([made, mine].iter().all(|id| s.mailbox.event(*id).is_some_and(|e| e.origin.account == account && !e.origin.id.is_empty())));
     assert!(!creating(&s, made) && !creating(&s, mine));
+}
+
+/// A calendar the server no longer lists goes, with what the server had in it (#2416: one the
+/// owner deleted elsewhere). What was made or changed in it here and not sent yet is the owner's
+/// alone: it is kept on this computer, the owner is told, and nothing is sent for it.
+#[test]
+fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
+    use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
+    let (mut s, account, _, _, _) = served();
+    let entry = |id: &str, main: bool| RemoteCalendar { id: id.into(), name: id.into(), main, ..Default::default() };
+    let list = |calendars: Vec<RemoteCalendar>| CalendarsDownload {
+        account,
+        email: "ada@example.org".into(),
+        complete: true,
+        calendars,
+        ..Default::default()
+    };
+    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true), entry("cal-team", false)])).unwrap();
+    let team = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "cal-team").map(|c| c.id).unwrap();
+    let download = EventsDownload {
+        calendar: "cal-team".into(),
+        ..october(account, vec![remote("t-1", "Offsite", at(2026, 10, 20, 13, 0), 60), remote("t-2", "Standup", at(2026, 10, 21, 9, 0), 15)])
+    };
+    apply_events(&mut s, &download).unwrap();
+    let (offsite, standup) = (event_called(&s, account, "t-1").id, event_called(&s, account, "t-2").id);
+    // Made here, and changed here: neither sent yet. The stand-up is as the server has it.
+    let made = run(&mut s, "calendar.new", json!({"title": "Retro", "start": "2026-10-21T10:00", "calendar": team}))["id"].as_u64().unwrap();
+    run(&mut s, "calendar.edit", json!({"id": offsite, "title": "Offsite, moved"}));
+    assert_eq!(s.mailbox.event_changes.len(), 2);
+
+    // (On their way to the server when the list comes.)
+    let sending = event_upload(&s, account).unwrap();
+    let merged = super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
+    assert_eq!(merged["removed"], 1);
+    assert!(s.mailbox.calendar(team).is_none() && s.mailbox.event(standup).is_none());
+    for (id, title) in [(made, "Retro"), (offsite, "Offsite, moved")] {
+        let kept = s.mailbox.event(id).unwrap_or_else(|| panic!("{title} is kept"));
+        assert_eq!(kept.title, title);
+        assert!(kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{title}");
+    }
+    assert!(s.mailbox.event_changes.is_empty(), "nothing is sent for them");
+    let said: Vec<&str> = merged["dropped"]["messages"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    let said = said.join("\n");
+    assert!(said.contains("\"Retro\" was in a calendar the server no longer lists") && said.contains("Offsite, moved"), "{said}");
+    assert!(s.mailbox.clone().repair().is_empty());
+    // The server's answer to what was on its way doesn't take them back there.
+    apply_event_outcomes(&mut s, &all_done(&sending)).unwrap();
+    for id in [made, offsite] {
+        assert!(s.mailbox.event(id).is_some_and(|kept| kept.origin.is_local()), "{id}");
+    }
+    assert!(s.mailbox.event_changes.iter().all(|change| change.event != made && change.event != offsite));
+
+    // A mailbox with as many calendars as it may have still keeps them: the one that goes
+    // makes the room.
+    let (mut s, account, _, _, _) = served();
+    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true), entry("cal-team", false)])).unwrap();
+    let team = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "cal-team").map(|c| c.id).unwrap();
+    let made = run(&mut s, "calendar.new", json!({"title": "Retro", "start": "2026-10-21T10:00", "calendar": team}))["id"].as_u64().unwrap();
+    // (Every other calendar is another account's server's: none is the mailbox's own.)
+    let other = s.mailbox.accounts.iter().map(|a| a.id).find(|id| *id != account).unwrap();
+    let mut others = 0;
+    for calendar in s.mailbox.calendars.iter_mut().filter(|c| c.origin.is_local()) {
+        others += 1;
+        calendar.origin = Origin { account: other, id: format!("x-{others}"), ..Default::default() };
+    }
+    while s.mailbox.calendars.len() < super::MAX_CALENDARS {
+        let id = s.mailbox.alloc_id();
+        let origin = Origin { account: other, id: format!("y-{id}"), ..Default::default() };
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id, name: format!("Other {id}"), origin, ..Default::default() });
+    }
+    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
+    assert!(s.mailbox.event(made).is_some_and(|kept| kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some()));
 }

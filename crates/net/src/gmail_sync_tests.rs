@@ -47,7 +47,7 @@ fn an_inbox_on_gmail_comes_with_its_categories() {
             (5, Some(GmailCategory::Promotions), GMAIL_IDS + 5)
         ]
     );
-    // And every message of the Inbox's, said once with the piece that ends it.
+    // And every message of the Inbox's in the combined result.
     assert_eq!(inbox.gmail, [sorted(1, GmailCategory::Primary), sorted(2, GmailCategory::Social), sorted(5, GmailCategory::Promotions)]);
     // Four searches of the Inbox, over the messages it lists (6 is marked as deleted, and not
     // asked about); no other folder is asked.
@@ -77,6 +77,57 @@ fn an_inbox_on_gmail_comes_with_its_categories() {
     let inbox = delta(&again, "INBOX");
     assert!(inbox.new.is_empty());
     assert_eq!(inbox.gmail, [sorted(1, GmailCategory::Primary), sorted(2, GmailCategory::Updates), sorted(5, GmailCategory::Promotions)]);
+}
+
+#[test]
+fn new_inbox_mail_is_handed_over_before_older_categories_are_refreshed() {
+    check_new_mail_before_history(false);
+    check_new_mail_before_history(true);
+}
+
+fn check_new_mail_before_history(retry_old_uid: bool) {
+    let imap = Fake::imap(gmail_world());
+    let first = whole(&request(account(Some(&imap), None), local_folders()), Limits::in_pieces(), gmail());
+    let mut folders = applied(&local_folders(), &first);
+    if retry_old_uid {
+        let state = folders.iter_mut().find(|f| f.remote == "INBOX").unwrap();
+        state.known_uids.retain(|uid| *uid != 1);
+        state.failing.insert(1, 1);
+    }
+    {
+        let mut world = imap.world();
+        inbox(&mut world).messages.push(message(7, "", "New message"));
+        world.gmail_categories.retain(|(_, uid, _)| *uid != 2);
+        world.gmail_categories.extend([("INBOX".into(), 2, "updates".into()), ("INBOX".into(), 7, "forums".into())]);
+        world.log.clear();
+    }
+
+    let mut at_delivery = None;
+    let mut later_category_delta = None;
+    let mut result = SyncResult::default();
+    sync_as(&request(account(Some(&imap), None), folders), Limits::in_pieces(), gmail(), &AtomicBool::new(false), &mut |piece| {
+        if let Some(message) = piece.folders.iter().filter(|f| f.remote == "INBOX").flat_map(|f| &f.new).find(|m| m.uid == 7) {
+            at_delivery = Some((message.gmail_category, message.gmail_id, searches(&imap)));
+        }
+        if let Some(delta) = piece.folders.iter().find(|f| f.remote == "INBOX" && f.gmail.contains(&sorted(2, GmailCategory::Updates))) {
+            assert!(at_delivery.is_some(), "historical categories arrived before the new message");
+            later_category_delta = Some((delta.uid_validity, delta.uid_seen, delta.uid_from, delta.complete, delta.new.is_empty()));
+        }
+        result.absorb(piece);
+    });
+
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let (category, id, looked_for) = at_delivery.expect("new Inbox mail arrived");
+    assert_eq!((category, id), (Some(GmailCategory::Forums), GMAIL_IDS + 7));
+    let incoming = if retry_old_uid { "1,7" } else { "7" };
+    let prefix = format!("UID SEARCH UID {incoming} UNDELETED ");
+    assert!(looked_for.len() == GmailCategory::SEARCHED.len() && looked_for.iter().all(|search| search.starts_with(&prefix)), "{looked_for:?}");
+    let inbox = delta(&result, "INBOX");
+    let expected: &[_] = if retry_old_uid { &[1, 7] } else { &[7] };
+    assert_eq!(uids(&inbox.new), expected);
+    assert!(inbox.complete);
+    assert_eq!(inbox.uid_seen, 7);
+    assert_eq!(later_category_delta, Some((inbox.uid_validity, 0, 0, false, true)), "late categorization carries no cursor or completion update");
 }
 
 #[test]
@@ -125,7 +176,7 @@ fn a_large_inbox_is_searched_in_sets_the_answer_fits() {
     let result = whole(&request, Limits::in_pieces(), gmail());
     let sets: Vec<String> =
         searches(&imap).iter().filter(|s| s.ends_with("social\"")).map(|s| s.split(' ').nth(3).unwrap_or("").to_string()).collect();
-    assert_eq!(sets, ["1:5000", "5001:10000", "10001:12001"]);
+    assert_eq!(sets, ["12001", "1:5000", "5001:10000", "10001:12000"]);
     let inbox = delta(&result, "INBOX");
     assert_eq!(inbox.gmail.len(), 12_001);
     assert_eq!(inbox.new.first().map(|m| (m.uid, m.gmail_category)), Some((12_001, Some(GmailCategory::Forums))));
@@ -148,7 +199,7 @@ fn deleted_messages_count_towards_the_sets_and_are_never_sorted() {
     assert_eq!(result.errors, Vec::<String>::new());
     let sets: Vec<String> =
         searches(&imap).iter().filter(|s| s.ends_with("social\"")).map(|s| s.split(' ').nth(3).unwrap_or("").to_string()).collect();
-    assert_eq!(sets, ["1:5000", "5001:6000"]);
+    assert_eq!(sets, ["5999:6000", "1:5000", "5001:5998"]);
     let inbox = delta(&result, "INBOX");
     assert_eq!(inbox.gmail.len(), 3_000, "the messages not marked as deleted, and no other");
     assert!(inbox.gmail.iter().all(|g| g.uid % 2 == 1));

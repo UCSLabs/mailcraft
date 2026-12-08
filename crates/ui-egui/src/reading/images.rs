@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// Largest attached picture that is looked at, in bytes.
-pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
+pub const MAX_PICTURE_BYTES: usize = mailcraft_model::shown::MAX_PICTURE_BYTES;
 
 /// Longest side of a picture that is decoded, in pixels.
 pub const MAX_PICTURE_SIDE: u32 = 16_384;
@@ -47,7 +47,7 @@ const IDLE_SECONDS: f64 = 5.0;
 const WIDTH_STEP: u32 = 64;
 
 /// Most different pictures of one message that are shown; the rest are placeholders.
-pub const MAX_PICTURES_PER_MESSAGE: usize = 200;
+pub const MAX_PICTURES_PER_MESSAGE: usize = mailcraft_html::MAX_PICTURES;
 
 /// Most pictures from the web that are kept, and the most their bytes (as they came) may take.
 /// The least recently shown go first. Nothing of them is written to disk from here (the host
@@ -67,6 +67,11 @@ pub fn frame(ctx: &egui::Context) -> u64 {
 pub fn is_remote(src: &str) -> bool {
     let src = src.trim_start();
     ["http://", "https://"].iter().any(|scheme| src.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme)))
+}
+
+/// The attachment a `cid:` address refers to ([`mailcraft_model::shown::part`]).
+pub fn attachment<'a>(message: &'a mailcraft_model::Message, src: &str) -> Option<&'a mailcraft_model::Attachment> {
+    mailcraft_model::shown::part(message, src)
 }
 
 /// The kinds of picture shown, by what their bytes are: in a message (and in a signature), and
@@ -140,6 +145,25 @@ fn decode_as(data: &[u8], max_side: u32, max_width: u32, kinds: &[image::ImageFo
     let rgba = if [w, h] == [rgba.width(), rgba.height()] { rgba } else { image::imageops::thumbnail(&rgba, w, h) };
     let size = [usize::try_from(rgba.width()).ok()?, usize::try_from(rgba.height()).ok()?];
     (rgba.as_raw().len() == size[0].checked_mul(size[1])?.checked_mul(4)?).then(|| egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+}
+
+/// A picture's pixels for the clipboard: width, height and RGBA bytes. `None` for bytes that
+/// are not a picture the pane shows, one with a side over [`crate::MAX_PICTURE_SIDE`] (by its
+/// header and by the frame decoded), and one whose decoder fails or panics. The only way a
+/// picture is decoded for the clipboard.
+pub fn picture_rgba(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    let side = crate::MAX_PICTURE_SIDE;
+    let fits = |w: u32, h: u32| w >= 1 && h >= 1 && usize::try_from(w).is_ok_and(|w| w <= side) && usize::try_from(h).is_ok_and(|h| h <= side);
+    let [w, h] = probe(data)?;
+    if !fits(w, h) {
+        return None;
+    }
+    // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
+    let decoded = std::panic::catch_unwind(|| reader(data, KINDS).and_then(|r| r.decode().ok())).ok().flatten()?;
+    let rgba = decoded.into_rgba8();
+    let (w, h) = (rgba.width(), rgba.height());
+    let (width, height) = (usize::try_from(w).ok()?, usize::try_from(h).ok()?);
+    (fits(w, h) && rgba.as_raw().len() == width.checked_mul(height)?.checked_mul(4)?).then(|| (width, height, rgba.into_raw()))
 }
 
 /// What is known of one attachment as a picture.
@@ -303,6 +327,15 @@ impl Pictures {
     /// The same, for the curious: it does not count as being shown.
     pub fn remote_peek(&self, url: &str) -> Option<&Remote> {
         self.remote.get(url).map(|entry| &entry.state)
+    }
+
+    /// The pictures from the web that have come, by their address (a print takes them as they
+    /// are: nothing is fetched to print).
+    pub fn remote_ready(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.remote.iter().filter_map(|(url, entry)| match &entry.state {
+            Remote::Ready(data) => Some((url.as_ref(), data)),
+            Remote::Failed(_) => None,
+        })
     }
 
     /// Forget what became of the picture at `url` when it failed, so that it is asked for
@@ -525,6 +558,7 @@ mod tests {
         }
         // A part without a Content-ID is never matched by an empty address.
         assert_eq!(attachment(&m, "cid:"), None);
+        assert_eq!(found("cid:a%2"), None);
     }
 
     #[test]

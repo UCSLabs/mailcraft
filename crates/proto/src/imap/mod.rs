@@ -24,7 +24,7 @@ mod utf7;
 pub use idle::IdleEvent;
 pub use status::{FolderStatus, MAX_STATUS_BATCH};
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
 
 use parse::{Piece, Status, StatusLine, Value};
@@ -128,6 +128,8 @@ pub struct Imap<S> {
     /// Most text (outside literals) the current command may bring: [`MAX_COMMAND_TEXT`], or more
     /// for a listing of a big mailbox's flags.
     text_cap: usize,
+    /// Literal bytes still allowed in the current batched body fetch.
+    body_batch_left: Option<usize>,
     /// Untagged lines too long to take are read past instead of ending the session, for the
     /// current command alone (a Gmail search, #911); `skipped` says one was.
     skip_long: bool,
@@ -147,13 +149,26 @@ pub struct Mailbox {
     pub flags: Vec<String>,
 }
 
-/// The personal IMAP namespace (RFC 2342): `prefix` (as the server spells it, e.g. `"INBOX."`) and
+/// An IMAP namespace (RFC 2342): `prefix` (as the server spells it, e.g. `"INBOX."`, `"shared/"`) and
 /// hierarchy `delimiter` (`'.'`, `'/'`), if any.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Namespace {
     pub prefix: String,
     pub delimiter: Option<char>,
 }
+
+/// Every namespace the server names (RFC 2342): the account's own (`personal`), other users'
+/// mailboxes shared with it (`other_users`, often `shared/` or `Other Users/`) and mailboxes
+/// shared by everyone (`shared`, often `Public/`). At most [`MAX_NAMESPACES`] of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Namespaces {
+    pub personal: Vec<Namespace>,
+    pub other_users: Vec<Namespace>,
+    pub shared: Vec<Namespace>,
+}
+
+/// Most namespaces of each kind kept from one NAMESPACE answer.
+pub const MAX_NAMESPACES: usize = 16;
 
 impl Mailbox {
     /// Whether the mailbox has `flag` (`\Noselect`), whatever the letter case.
@@ -372,14 +387,24 @@ fn mailbox_from(values: Vec<Value>) -> Option<Mailbox> {
     Some(Mailbox { name: decode_utf7(&raw), raw, delimiter, flags: short_flags(flags) })
 }
 
-/// From `NAMESPACE ((prefix delimiter) ...) other shared` (RFC 2342): the first personal namespace.
-fn namespace_from(values: Vec<Value>) -> Option<Namespace> {
+/// From `NAMESPACE personal other shared` (RFC 2342), each `NIL` or `((prefix delimiter
+/// [extensions]) ...)`: every namespace of each kind, up to [`MAX_NAMESPACES`]. A group the
+/// server writes otherwise is taken as empty.
+fn namespaces_from(values: Vec<Value>) -> Option<Namespaces> {
     let mut values = values.into_iter();
     if !values.next()?.atom()?.eq_ignore_ascii_case("NAMESPACE") {
         return None;
     }
-    let Value::List(personal) = values.next()? else { return None };
-    let Value::List(desc) = personal.into_iter().next()? else { return None };
+    let mut group = || match values.next() {
+        Some(Value::List(descs)) => descs.into_iter().take(MAX_NAMESPACES).filter_map(namespace_of).collect(),
+        _ => Vec::new(),
+    };
+    Some(Namespaces { personal: group(), other_users: group(), shared: group() })
+}
+
+/// One `(prefix delimiter ...)` of a NAMESPACE answer.
+fn namespace_of(desc: Value) -> Option<Namespace> {
+    let Value::List(desc) = desc else { return None };
     let mut desc = desc.into_iter();
     let prefix = desc.next()?.into_text()?;
     if prefix.len() > MAX_MAILBOX_NAME {
@@ -390,6 +415,29 @@ fn namespace_from(values: Vec<Value>) -> Option<Namespace> {
         _ => None,
     };
     Some(Namespace { prefix, delimiter })
+}
+
+/// The flags of a mailbox named twice in one listing, `more` being the second naming's: each
+/// flag once (at most [`MAX_FLAGS`]); one that can be opened if either naming says so (neither
+/// `\Noselect` nor `\NonExistent` then), and with mailboxes inside if either says that.
+pub(crate) fn merge_flags(flags: &mut Vec<String>, more: Vec<String>) {
+    let open = |flags: &[String]| !flags.iter().any(|f| f.eq_ignore_ascii_case("\\Noselect") || f.eq_ignore_ascii_case("\\NonExistent"));
+    let either_open = open(flags) || open(&more);
+    // Before the cap is looked at, so that `\HasChildren` has room even when it is reached.
+    if more.iter().any(|f| f.eq_ignore_ascii_case("\\HasChildren")) {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\HasNoChildren"));
+    }
+    for flag in more {
+        if flags.len() < MAX_FLAGS && !flags.iter().any(|f| f.eq_ignore_ascii_case(&flag)) {
+            flags.push(flag);
+        }
+    }
+    if either_open {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\Noselect") && !f.eq_ignore_ascii_case("\\NonExistent"));
+    }
+    if flags.iter().any(|f| f.eq_ignore_ascii_case("\\HasChildren")) {
+        flags.retain(|f| !f.eq_ignore_ascii_case("\\HasNoChildren"));
+    }
 }
 
 /// The flags of a list, as many as are kept and each cut at a character boundary.
@@ -653,6 +701,17 @@ pub fn uid_sets(uids: &[u32]) -> Vec<(String, Vec<u32>)> {
 
 fn ignore(_: Vec<Value>) {}
 
+fn include_body(message: &mut Fetched, item: Item, header_only: bool) {
+    if let Some(flags) = item.flags {
+        message.flags = flags;
+    }
+    message.internal_date = item.internal_date.or(message.internal_date.take());
+    // Only what was asked for: a whole message in answer to a question about its
+    // header is not taken in.
+    let requested = if header_only { item.header } else { item.body };
+    message.body = requested.or(message.body.take());
+}
+
 impl<S: Read + Write> Imap<S> {
     /// Read the greeting (`* OK` or `* PREAUTH`; `* BYE` is an error).
     pub fn connect(stream: S) -> Result<Self, ProtoError> {
@@ -689,6 +748,7 @@ impl<S: Read + Write> Imap<S> {
             text_seen: 0,
             response_cap: MAX_RESPONSES,
             text_cap: MAX_COMMAND_TEXT,
+            body_batch_left: None,
             skip_long: false,
             skipped: false,
             idle_tag: None,
@@ -792,7 +852,8 @@ impl<S: Read + Write> Imap<S> {
         Ok(())
     }
 
-    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`.
+    /// AUTHENTICATE XOAUTH2: an OAuth access token in place of a password. NO → `ProtoError::Auth`,
+    /// but NO [UNAVAILABLE] → `ProtoError::Rejected`.
     ///
     /// The token goes out with the command (RFC 4959) only to a server that listed both
     /// `SASL-IR` and `AUTH=XOAUTH2`. Any other server, one that listed neither or hasn't said
@@ -836,7 +897,8 @@ impl<S: Read + Write> Imap<S> {
             // Nobody is signed in by a token that was never sent.
             Status::Ok if asked == 0 => Err(ProtoError::Protocol(said!("the server ended the command early"))),
             Status::Ok => self.signed_in(&line),
-            Status::No => Err(ProtoError::Auth(self.refusal(&line))),
+            // RFC 9051 section 7.1: UNAVAILABLE is a passing outage, not a bad token (#2426).
+            Status::No if line.code != "UNAVAILABLE" => Err(ProtoError::Auth(self.refusal(&line))),
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
     }
@@ -849,20 +911,30 @@ impl<S: Read + Write> Imap<S> {
     /// [`list`](Self::list), and how many more mailboxes the server listed that were read and
     /// dropped because the list was full ([`MAX_MAILBOXES`], [`MAX_LIST_BYTES`]): 0 when it
     /// was kept whole.
+    ///
+    /// A mailbox the server names twice (Dovecot names another user's Inbox twice when it has
+    /// mailboxes inside) is listed once, where it first came, with the flags of both
+    /// ([`merge_flags`]): one named once as `\Noselect` and once as a mailbox can be opened.
     pub fn list_counted(&mut self) -> Result<(Vec<Mailbox>, usize), ProtoError> {
         let mut out: Vec<Mailbox> = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
         let (mut kept, mut dropped) = (0usize, 0usize);
         self.run(Command::new("LIST").arg("\"\"").arg("\"*\""), &mut |values| {
             let full = out.len() >= MAX_MAILBOXES || kept >= MAX_LIST_BYTES;
-            // A mailbox the server names twice is listed once; past either cap, nothing is kept.
+            // Past either cap, nothing is kept.
             let Some(mailbox) = mailbox_from(values) else { return };
             if full {
                 dropped = dropped.saturating_add(1);
-            } else if seen.insert(mailbox.raw.clone()) {
+            } else if let Some(first) = seen.get(&mailbox.raw).and_then(|at| out.get_mut(*at)) {
+                let before: usize = first.flags.iter().map(String::len).sum();
+                merge_flags(&mut first.flags, mailbox.flags);
+                let after: usize = first.flags.iter().map(String::len).sum();
+                kept = kept.saturating_add(after.saturating_sub(before));
+            } else {
                 // The name twice (as written, decoded) and once more in `seen`, and the flags.
                 let size = mailbox.raw.len().saturating_mul(2).saturating_add(mailbox.name.len());
                 kept = mailbox.flags.iter().fold(kept.saturating_add(size), |kept, flag| kept.saturating_add(flag.len()));
+                seen.insert(mailbox.raw.clone(), out.len());
                 out.push(mailbox);
             }
         })?;
@@ -872,16 +944,22 @@ impl<S: Read + Write> Imap<S> {
     /// NAMESPACE (RFC 2342): the server's first personal namespace, or `None` when the server
     /// offers no `NAMESPACE` capability or names no personal namespace.
     pub fn namespace(&mut self) -> Result<Option<Namespace>, ProtoError> {
+        Ok(self.namespaces()?.personal.into_iter().next())
+    }
+
+    /// NAMESPACE (RFC 2342): every namespace the server names; none when it offers no
+    /// `NAMESPACE` capability.
+    pub fn namespaces(&mut self) -> Result<Namespaces, ProtoError> {
         if !self.offers("NAMESPACE") {
-            return Ok(None);
+            return Ok(Namespaces::default());
         }
         let mut found = None;
         self.run(Command::new("NAMESPACE"), &mut |values| {
             if found.is_none() {
-                found = namespace_from(values);
+                found = namespaces_from(values);
             }
         })?;
-        Ok(found)
+        Ok(found.unwrap_or_default())
     }
 
     /// EXAMINE (read-only) or SELECT.
@@ -1005,6 +1083,48 @@ impl<S: Read + Write> Imap<S> {
         self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[])", false)
     }
 
+    /// Read whole messages with one UID FETCH. After a successful command, only requested UIDs
+    /// that came with a body are returned. The literal budget applies to the whole command, even
+    /// if a server reports inaccurate sizes or sends a body more than once.
+    pub fn uid_fetch_messages(&mut self, uids: &[u32], bytes: usize) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let sets = uid_sets(uids);
+        let [(set, uids)] = sets.as_slice() else {
+            return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
+        };
+        let command = Self::fetch(set, "(UID FLAGS INTERNALDATE BODY.PEEK[])")?;
+        let mut found = BTreeMap::new();
+        let budget = bytes.min(MAX_LITERAL);
+        let mut kept = 0usize;
+        let mut too_much = false;
+        self.body_batch_left = Some(budget);
+        let result = self.run(command, &mut |values| {
+            if !too_much
+                && let Some(item) = Item::from(values)
+                && uids.binary_search(&item.uid).is_ok()
+            {
+                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
+                // A server can quote a short body instead of sending it as a literal.
+                if let Some(body) = &item.body {
+                    // Every body that arrives counts, also one that replaces an earlier body.
+                    let total = kept.saturating_add(body.len());
+                    if total > budget {
+                        too_much = true;
+                        return;
+                    }
+                    kept = total;
+                }
+                include_body(message, item, false);
+            }
+        });
+        self.body_batch_left = None;
+        result?;
+        if too_much {
+            return Err(ProtoError::Rejected(said!("the server sent too much in answer to one command")));
+        }
+        found.retain(|_, message| message.body.is_some());
+        Ok(found)
+    }
+
     /// UID FETCH <uid> (UID FLAGS INTERNALDATE BODY.PEEK[HEADER]): the header alone of a message
     /// that is not taken whole (one that is too large), in [`Fetched::body`], up to and with the
     /// empty line that ends it. `None` when the UID is gone.
@@ -1024,14 +1144,7 @@ impl<S: Read + Write> Imap<S> {
                 && item.uid == uid
             {
                 let message = found.get_or_insert_with(|| Fetched { uid, ..Default::default() });
-                if let Some(flags) = item.flags {
-                    message.flags = flags;
-                }
-                message.internal_date = item.internal_date.or(message.internal_date.take());
-                // Only what was asked for: a whole message in answer to a question about its
-                // header is not taken in.
-                let asked_for = if header_only { item.header } else { item.body };
-                message.body = asked_for.or(message.body.take());
+                include_body(message, item, header_only);
             }
         })?;
         Ok(found.filter(|message| message.body.is_some()))
@@ -1383,6 +1496,9 @@ impl<S: Read + Write> Imap<S> {
                     mb = MAX_LITERAL >> 20
                 ))
             })?;
+            if let Some(left) = &mut self.body_batch_left {
+                *left = left.checked_sub(size).ok_or_else(|| ProtoError::Protocol(said!("the server sent too much in answer to one command")))?;
+            }
             let literal = self.wire.read_block(size)?;
             literal_bytes = literal_bytes.saturating_add(size);
             log::trace!("S: ({size} bytes)");

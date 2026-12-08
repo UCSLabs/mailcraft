@@ -190,6 +190,16 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
 }
 
 #[test]
+fn a_token_refused_for_a_passing_outage_is_not_a_refused_sign_in() {
+    // #2426, RFC 9051 section 7.1: UNAVAILABLE says the sign-in service is down for now, not
+    // that the token is bad; tried again later like a refused session, not asked for anew.
+    let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready\r\nA0001 NO [UNAVAILABLE] try later\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Rejected("[UNAVAILABLE] try later".into())));
+    assert!(!imap.is_authenticated());
+}
+
+#[test]
 fn a_server_without_the_mechanism_never_sees_the_token() {
     for (server, expected) in [
         ("A0001 NO [CANNOT] unsupported authentication mechanism\r\n", ProtoError::Auth("[CANNOT] unsupported authentication mechanism".into())),
@@ -357,6 +367,45 @@ fn a_message_arrives_whole_whatever_is_in_it() {
     );
     assert_eq!(s.sent(), "A0001 UID FETCH 12 (UID FLAGS INTERNALDATE BODY.PEEK[])\r\n");
     assert!(s.finished());
+}
+
+#[test]
+fn body_batches_keep_only_requested_messages_and_merge_their_items() {
+    let mut s = Script::new(
+        "* 2 FETCH (BODY[] {4}\r\nmail UID 8)\r\n* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 3 FETCH (UID 99 BODY[] {5}\r\nother)\r\n* 2 FETCH (UID 8 FLAGS (\\Seen))\r\nA0001 OK done\r\n",
+    );
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[8, 4, 9], 12).unwrap();
+    assert_eq!(got.keys().copied().collect::<Vec<_>>(), [4, 8]);
+    assert_eq!(got[&4].body.as_deref(), Some(&b"old"[..]));
+    assert_eq!(got[&8].body.as_deref(), Some(&b"mail"[..]));
+    assert_eq!(got[&8].flags, ["\\Seen"]);
+}
+
+#[test]
+fn body_batches_obey_one_byte_budget_for_the_entire_command() {
+    for (answer, rejected) in [
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] {4}\r\nmail)\r\nA0001 OK done\r\n", false),
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] \"mail\")\r\nA0001 OK done\r\n", true),
+    ] {
+        let mut s = Script::new(answer);
+        let result = Imap::resume(&mut s).uid_fetch_messages(&[4, 8], 6);
+        if rejected {
+            assert!(matches!(result, Err(ProtoError::Rejected(_))));
+        } else {
+            assert!(matches!(result, Err(ProtoError::Protocol(_))));
+        }
+    }
+}
+
+#[test]
+fn body_batches_count_a_body_sent_twice_against_the_budget() {
+    let twice = "* 1 FETCH (UID 4 BODY[] \"old\")\r\n* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n";
+    let mut s = Script::new(twice);
+    let result = Imap::resume(&mut s).uid_fetch_messages(&[4], 6);
+    assert!(matches!(result, Err(ProtoError::Rejected(_))));
+    let mut s = Script::new("* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n");
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[4], 6).unwrap();
+    assert_eq!(got[&4].body.as_deref(), Some(&b"mail"[..]));
 }
 
 #[test]
@@ -1066,6 +1115,40 @@ fn namespace_reads_personal_prefix_and_delimiter() {
     assert_eq!(s.sent(), "");
 }
 
+/// Dovecot's answer with other users' and public mailboxes: every group is read, extensions
+/// and odd values passed over, and a group written as nothing a list is empty.
+#[test]
+fn namespaces_reads_every_group() {
+    let answer = "* NAMESPACE ((\"\" \"/\")) ((\"shared/\" \"/\" \"X-PARAM\" (\"a\"))) ((\"Public/\" \"/\") (\"Other.\" NIL))\r\nA0001 OK done\r\n";
+    let mut s = Script::new(answer);
+    let mut imap = Imap::resume(&mut s);
+    imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
+    let ns = imap.namespaces().unwrap();
+    let one = |prefix: &str, delimiter| Namespace { prefix: prefix.into(), delimiter };
+    assert_eq!(ns.personal, [one("", Some('/'))]);
+    assert_eq!(ns.other_users, [one("shared/", Some('/'))]);
+    assert_eq!(ns.shared, [one("Public/", Some('/')), one("Other.", None)]);
+
+    // Groups cut short, or garbage in them: what can be read is, and nothing panics.
+    for (answer, other) in [
+        ("* NAMESPACE NIL\r\nA0001 OK done\r\n", 0),
+        ("* NAMESPACE ((\"\" \"/\")) (\"x\" ()) NIL\r\nA0001 OK done\r\n", 0),
+        ("* NAMESPACE NIL ((\"shared/\" \"/\") 7 ((1))) NIL\r\nA0001 OK done\r\n", 1),
+    ] {
+        let mut s = Script::new(answer);
+        let mut imap = Imap::resume(&mut s);
+        imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
+        assert_eq!(imap.namespaces().unwrap().other_users.len(), other, "{answer}");
+    }
+
+    // Many namespaces: no more than are kept.
+    let many: String = (0..100).map(|n| format!("(\"u{n}/\" \"/\")")).collect();
+    let mut s = Script::new(format!("* NAMESPACE NIL ({many}) NIL\r\nA0001 OK done\r\n"));
+    let mut imap = Imap::resume(&mut s);
+    imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
+    assert_eq!(imap.namespaces().unwrap().other_users.len(), MAX_NAMESPACES);
+}
+
 /// #1147: a token sign-in is followed by the `ID` command where the server offers it, as for a
 /// password (Coremail refuses every mailbox until a client has said which it is).
 #[test]
@@ -1097,4 +1180,37 @@ fn a_token_sign_in_after_starttls_asks_what_the_server_can_do_before_id() {
     imap.authenticate_xoauth2("ada@example.org", TOKEN).unwrap();
     assert_eq!(s.sent(), format!("A0001 AUTHENTICATE XOAUTH2\r\n{}\r\nA0002 CAPABILITY\r\n", bearer()));
     assert!(s.finished());
+}
+
+/// A mailbox named twice with different flags is one, where it first came, that can be opened
+/// when either naming says so (#1863: Dovecot names another's Inbox twice); named closed both
+/// times, it stays closed.
+#[test]
+fn a_mailbox_named_twice_has_the_flags_of_both() {
+    let mut server = String::new();
+    server += "* LIST (\\Noselect \\HasNoChildren) \"/\" shared/erin/INBOX\r\n";
+    server += "* LIST (\\Noselect) \"/\" shared\r\n";
+    server += "* LIST (\\HasChildren \\Sent) \"/\" shared/erin/INBOX\r\n";
+    server += "* LIST (\\NonExistent \\hasnochildren) \"/\" shared/erin/INBOX\r\n";
+    server += "* LIST (\\Noselect \\HasChildren) \"/\" shared\r\n";
+    server += "A0001 OK done\r\n";
+    let mut s = Script::new(server);
+    let list = Imap::resume(&mut s).list().unwrap();
+    assert_eq!(
+        list,
+        [
+            mailbox("shared/erin/INBOX", "shared/erin/INBOX", Some('/'), &["\\HasChildren", "\\Sent"]),
+            mailbox("shared", "shared", Some('/'), &["\\Noselect", "\\HasChildren"]),
+        ]
+    );
+    // Never more than MAX_FLAGS, whatever is added.
+    let mut flags: Vec<String> = (0..MAX_FLAGS).map(|n| format!("$f{n}")).collect();
+    merge_flags(&mut flags, vec!["$more".into(), "\\Noselect".into()]);
+    assert_eq!(flags.len(), MAX_FLAGS);
+    // At the cap, `\HasChildren` of the second naming still takes the place of `\HasNoChildren`.
+    let mut full: Vec<String> = (1..MAX_FLAGS).map(|n| format!("$f{n}")).collect();
+    full.insert(0, "\\HasNoChildren".into());
+    merge_flags(&mut full, vec!["\\haschildren".into()]);
+    assert_eq!(full.len(), MAX_FLAGS);
+    assert!(full.iter().any(|f| f == "\\haschildren") && !full.iter().any(|f| f.eq_ignore_ascii_case("\\HasNoChildren")), "{full:?}");
 }

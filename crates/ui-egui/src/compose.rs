@@ -10,10 +10,14 @@ use crate::theme::{Tokens, paint_clipped, regular};
 use crate::{MailApp, icons};
 
 #[cfg(test)]
+mod align_tests;
+#[cfg(test)]
 mod attachment_tests;
 pub(crate) mod editor;
 #[cfg(test)]
 mod font_tests;
+#[cfg(test)]
+mod forwarded_logo_tests;
 pub(crate) mod from_list;
 #[cfg(test)]
 mod from_list_tests;
@@ -22,6 +26,8 @@ mod picture_size;
 mod picture_tests;
 #[cfg(test)]
 mod several_tests;
+#[cfg(test)]
+mod signature_room_tests;
 #[cfg(test)]
 mod tests;
 
@@ -81,6 +87,24 @@ fn line_edit<'t>(text: &'t mut String, id: egui::Id, hint: &str, width: f32) -> 
 /// What takes the place of the name being typed on a line of recipients when the suggestion
 /// `who` is taken: the name and the address, then `; ` for the next one; after a space, unless it
 /// is the line's `first`.
+/// The name takes at most this much of a suggestion's row; more is cut with an ellipsis.
+const SUGGESTED_NAME_WIDTH: f32 = 240.0;
+
+/// A suggestion's row: the name, then the address at the far side. Both stay on one line. egui's
+/// own `content(..).description(..)` lets the name be the part that shrinks, so a long address
+/// squeezed it to a letter per line (#2352). Here the address is the part that shrinks, and it is
+/// cut with an ellipsis; a finite maximum width is what makes egui truncate rather than wrap.
+pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
+    use egui::{Atom, AtomExt as _, RichText};
+    let address = Atom::from(RichText::new(who.email).weak()).atom_shrink(true).atom_max_size(vec2(100_000.0, f32::INFINITY));
+    let row = egui::Suggestion::new(insert);
+    if who.name.is_empty() {
+        return row.content(address);
+    }
+    let name = Atom::from(who.name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
+    row.content((name, Atom::grow(), address))
+}
+
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
     let name: String = who.name.chars().filter(|c| !c.is_control() && !"\"<>".contains(*c)).collect();
     let name = name.trim();
@@ -122,13 +146,7 @@ pub(crate) fn recipient_line(
         if !offer || typed.trim().is_empty() {
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed)
-            .into_iter()
-            .map(|who| {
-                let row = egui::Suggestion::new(completed(q.is_at_start(), &who));
-                if who.name.is_empty() { row.content(who.email) } else { row.content(who.name).description(who.email) }
-            })
-            .collect()
+        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
     });
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
@@ -215,6 +233,9 @@ struct Shown {
     /// Each attachment's name, as it is written to a file (a forward carries the sender's), and size.
     attachments: Vec<(String, String)>,
     quote: bool,
+    /// What it will be at Send (#30 R16a): signed with the key named, unsigned (`Ok(None)`), or
+    /// to be signed and it can't be yet (why).
+    signing: Result<Option<String>, &'static str>,
     /// Delay Delivery: not sent before this time.
     send_at: Option<i64>,
 }
@@ -241,6 +262,8 @@ impl Shown {
                 .map(|a| (mailcraft_engine::opening::file_name(&a.name), mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64)))
                 .collect(),
             quote: c.quote.is_some(),
+            signing: mailcraft_engine::cmd::signing::will_sign(&app.session, c)
+                .map(|key| key.as_ref().map(mailcraft_model::signing::SigningKey::shown)),
         })
     }
 }
@@ -299,6 +322,9 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
         header(app, ui, &c, focus_to);
     }
 
+    signing_line(app, ui, &c);
+    encryption_line(app, ui);
+
     // Attachments, with separate targets to open and remove each one.
     if !c.attachments.is_empty() {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 12, top: 6, bottom: 6 }).show(ui, |ui| {
@@ -320,22 +346,122 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 16 }).show(ui, |ui| {
             let below = c.quote || editor::unedited_html_signature(app).is_some();
-            let room = if below { 8.0 * 19.0 } else { (ui.available_height() - 26.0).max(8.0 * 19.0) };
+            // Room to write above what comes under the text; but a signature laid out in the text
+            // already ends it, and the original follows it as it goes out: room there would be
+            // blank lines under a short signature that the message doesn't have.
+            let room = if editor::signature_in_text(app) && c.quote {
+                0.0
+            } else if below {
+                8.0 * 19.0
+            } else {
+                (ui.available_height() - 26.0).max(8.0 * 19.0)
+            };
             editor::show(app, ui, room, fresh && !focus_to);
             signature(app, ui);
             if c.quote {
                 ui.add_space(8.0);
+                quote_links(app, ui);
                 // The original senses the pointer over all of the view it is drawn in: kept to
                 // below where it begins, so that it doesn't lie over the owner's text and take a
                 // click meant for it (the body then never got the keyboard back, #158).
-                let below = Rect::everything_below(ui.cursor().min.y);
+                let top = ui.cursor().min.y;
+                let below = Rect::everything_below(top);
                 ui.scope(|ui| {
                     ui.set_clip_rect(ui.clip_rect().intersect(below));
                     crate::reading::show_quote(app, ui);
                 });
+                app.hit.add("composeQuote", 0, Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y)));
             }
         });
     });
+}
+
+/// What the message will be at Send, shown before it (#30 R16a): Digitally signed, with which
+/// key and in which form, or why it can't be yet, with a way to choose the key. Nothing for a
+/// message that goes unsigned.
+fn signing_line(app: &mut MailApp, ui: &mut Ui, c: &Shown) {
+    let t = Tokens::get(ui.ctx());
+    let (text, problem) = match &c.signing {
+        Ok(None) => return,
+        Ok(Some(key)) => (crate::i18n::fmt(tl!("Digitally signed at Send with {key} (clear-signed)"), &[("key", key)]), false),
+        // (The line itself opens Digital Signatures: it says so, rather than where else it is.)
+        Err(why) if *why == mailcraft_engine::cmd::signing::NO_KEY => {
+            (tl!("Click here to choose the certificate or key to sign with, or turn Sign off").to_string(), true)
+        }
+        Err(why) => (crate::i18n::t(why).to_string(), true),
+    };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    let icon = Rect::from_center_size(pos2(r.min.x + 24.0, r.center().y), vec2(16.0, 16.0));
+    icons::paint(ui.painter(), icon, "digitalSign", if problem { t.red } else { t.icon }, t.accent);
+    let resp = ui.interact(r, ui.scope_id().with("compose_signing"), Sense::click());
+    // Read out as what it says, a button that opens Digital Signatures.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    let colour = if problem { t.red } else { t.text_dim };
+    paint_clipped(ui.painter(), pos2(r.min.x + 40.0, r.center().y), (r.width() - 52.0).max(0.0), &text, regular(12.0), colour);
+    if resp.on_hover_text(tl!("Digital Signatures")).clicked() {
+        let _ = app.run("ui.dialog", json!({"name": "digitalSignatures", "account": c.account}));
+    }
+    ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
+}
+
+/// What Encrypt will do to the message at Send, shown before it (#30 R16a): Encrypted, to how many
+/// and in which form, or why it can't be; nothing for a message that goes as it is.
+fn encryption_line(app: &mut MailApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let will = crate::encryption::shown(app);
+    let mut line = will.as_ref().and_then(crate::encryption::words);
+    // What became of the draft last saved (#30 part 7): kept Encrypted, or on this computer only.
+    if let Some(note) = crate::encryption::draft_note(app) {
+        line = Some(match line {
+            Some((text, problem)) => (format!("{text} · {note}"), problem),
+            None => (note, false),
+        });
+    }
+    let Some((text, problem)) = line else { return };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    let icon = Rect::from_center_size(pos2(r.min.x + 24.0, r.center().y), vec2(16.0, 16.0));
+    icons::paint(ui.painter(), icon, "lock", if problem { t.red } else { t.icon }, t.accent);
+    let colour = if problem { t.red } else { t.text_dim };
+    paint_clipped(ui.painter(), pos2(r.min.x + 40.0, r.center().y), (r.width() - 52.0).max(0.0), &text, regular(12.0), colour);
+    // (The whole line on hover, as a long one is cut short; and read out, CodeRabbit on #1116.)
+    let resp = ui.interact(r, ui.scope_id().with("compose_encrypting"), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    resp.on_hover_text(format!("{}: {text}", tl!("Encrypt")));
+    ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
+}
+
+/// Above the original a reply or forward in HTML carries: Edit original makes it text of the
+/// message, to be cut, copied and deleted in part as any other, and Remove original leaves it
+/// out (#1006). Undo puts it back either way.
+fn quote_links(app: &mut MailApp, ui: &mut Ui) {
+    let (edit, remove) = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(16.0, 0.0);
+            let edit = ui.link(tl!("Edit original")).on_hover_text(tl!(
+                "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+            ));
+            let remove = ui.link(tl!("Remove original")).on_hover_text(tl!("Leaves the original out of your message. Undo puts it back."));
+            (edit, remove)
+        })
+        .inner;
+    app.hit.add("composeEditQuote", 0, edit.rect);
+    app.hit.add("composeRemoveQuote", 0, remove.rect);
+    ui.add_space(6.0);
+    if edit.clicked()
+        && let Ok(answer) = app.run("compose.editQuote", json!({}))
+    {
+        let n = answer["picturesLeftOut"].as_u64().unwrap_or(0);
+        if n > 0 {
+            app.status(tln!(
+                n,
+                "{n} picture of the original couldn't be put in your text (from the web, or too large).",
+                "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+            ));
+        }
+    }
+    if remove.clicked() {
+        let _ = app.run("compose.removeQuote", json!({}));
+    }
 }
 
 fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, index: usize, name: &str, size: &str) {
@@ -546,6 +672,7 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         let current = from_list::current(&app.session.mailbox, c.account, &c.from);
         let end = r.max.x - 12.0;
         let pick = Rect::from_min_max(pos2((r.min.x + 16.0 + label_width).min(end), r.min.y + 4.0), pos2(end, r.max.y - 4.0));
+        app.hit.add("composeFrom", 0, pick);
         let resp = ui.interact(pick, ui.scope_id().with("compose_from"), Sense::click());
         if resp.hovered() {
             ui.painter().rect_filled(pick.expand2(vec2(4.0, 0.0)), 4.0, t.hover);
@@ -553,21 +680,29 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         paint_clipped(ui.painter(), pos2(pick.min.x, pick.center().y), pick.width(), &format!("{current} ▾"), regular(13.0), t.text);
         // (In the order of the folder pane, #702; an account's other addresses under its own.)
         let choices = from_list::choices(&app.session.mailbox);
-        egui::Popup::menu(&resp).show(|ui| {
-            for choice in choices {
-                let picked = ui
-                    .horizontal(|ui| {
-                        if !choice.from.is_empty() {
-                            ui.add_space(14.0);
-                        }
-                        ui.selectable_label(from_list::is_current(&choice, c.account, &c.from), &choice.label).clicked()
-                    })
-                    .inner;
-                if picked {
-                    let _ = app.execute("compose.set", json!({"account": choice.account, "from": choice.from}));
-                    ui.close();
+        let opening = !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
+        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            let out = egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for choice in choices {
+                    let current = from_list::is_current(&choice, c.account, &c.from);
+                    let item = ui
+                        .horizontal(|ui| {
+                            if !choice.from.is_empty() {
+                                ui.add_space(14.0);
+                            }
+                            ui.selectable_label(current, &choice.label)
+                        })
+                        .inner;
+                    if opening && current {
+                        item.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                    }
+                    if item.clicked() {
+                        let _ = app.execute("compose.set", json!({"account": choice.account, "from": choice.from}));
+                        ui.close();
+                    }
                 }
-            }
+            });
+            app.hit.add("composeFromMenu", 0, out.inner_rect);
         });
         ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
     }
@@ -587,13 +722,20 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         // A quiet way to get the Bcc line.
         let last = ui.min_rect();
         let br = Rect::from_min_size(pos2(last.max.x - 12.0 - bcc_width, top + if choice { 34.0 } else { 4.0 }), vec2(bcc_width, 22.0));
+        // One stop for the keyboard (Enter or Space shows the line), drawn when it has it.
         let resp = ui.interact(br, ui.scope_id().with("show_bcc"), Sense::click());
-        let color = if resp.hovered() { t.accent_text } else { t.text_dim };
+        if resp.has_focus() {
+            ui.painter().rect_filled(br, 4.0, t.hover);
+            ui.painter().rect_stroke(br, 4.0, Stroke::new(1.5, t.focus_ring), egui::StrokeKind::Inside);
+        }
+        let color = if resp.hovered() || resp.has_focus() { t.accent_text } else { t.text_dim };
         ui.painter().with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, bcc, regular(11.5), color);
         if resp.clicked()
             && let Some(id) = app.session.compose_id()
         {
             app.compose_bcc.insert(id);
+            // The keyboard follows into the line just shown.
+            ui.memory_mut(|m| m.request_focus(header_id(id, "bcc")));
         }
     }
 }

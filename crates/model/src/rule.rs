@@ -82,7 +82,7 @@ pub enum Condition {
     /// It is not in To.
     NotToMe,
     SubjectOrBodyContains(#[serde(with = "words")] Vec<String>),
-    /// A line of the header holds one of the words ([`Message::header_lines_lowered`]).
+    /// A line of the header holds one of the words ([`Message::header_contains`]).
     HeaderContains(#[serde(with = "words")] Vec<String>),
     Sensitivity(Sensitivity),
     /// Its size is between these, in KB, both included.
@@ -121,12 +121,34 @@ pub struct Matching<'a> {
     pub me: &'a str,
     /// The zone whose clock the days of [`Condition::ReceivedBetween`] are by.
     pub zone: Zone,
+    /// What the reading pane shows of the body, worked out once for every rule that reads it
+    /// ([`Mailbox::rules_text`](crate::Mailbox::rules_text)); `None`: worked out when read.
+    pub shown: Option<&'a str>,
 }
 
 impl Default for Matching<'_> {
     fn default() -> Self {
-        Matching { addresses_only: false, me: "", zone: Zone::fixed(0).unwrap_or_else(Zone::system) }
+        Matching { addresses_only: false, me: "", zone: Zone::fixed(0).unwrap_or_else(Zone::system), shown: None }
     }
+}
+
+/// How much HTML the rules read of mail as it comes, in one period of [`RULE_PERIOD`] (bytes,
+/// each look of a body counting once, as [`crate::shown::ShownBudget`]): some half a second of
+/// reading. The first body of a period is read whatever it costs, so each period gets one read. A
+/// message whose body doesn't fit has its rules wait, unrun, for a later period
+/// ([`RulesWaiting::deferred`]).
+pub const RULE_WORK: u64 = 16 << 20;
+
+/// How often [`RULE_WORK`] is given again.
+pub const RULE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// What is left of [`RULE_WORK`] ([`Mailbox::rule_work`](crate::Mailbox::rule_work)).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuleWork {
+    /// Bytes that may still be read.
+    pub left: u64,
+    /// Nothing has been read yet this period: the next body is read whatever it costs.
+    pub fresh: bool,
 }
 
 /// The clock a rule runs by: when "today" is for a flag it sets, and the hour its due day ends.
@@ -143,9 +165,15 @@ pub struct RuleClock {
 /// MailCraft's note saying so ([`Message::not_downloaded`], which a sender can't set), not the
 /// message's own; nor of one whose text kept beside the mailbox couldn't be brought in, whose text
 /// may be MailCraft's note saying that ([`crate::KeptBody::failed`]). Either is partly here, and a
-/// rule that reads its text can't tell yet.
-fn own_text(m: &Message) -> &str {
-    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) { "" } else { &m.body.text }
+/// rule that reads its text can't tell yet. What it reads is what the reading pane shows
+/// ([`Message::shown_text`]), never a text part the owner isn't shown.
+/// Worked out once for all the rules ([`Matching::shown`]) when it is given.
+fn own_text<'a>(m: &'a Message, how: &Matching<'a>) -> std::borrow::Cow<'a, str> {
+    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
+        "".into()
+    } else {
+        how.shown.map_or_else(|| m.shown_text(), std::borrow::Cow::Borrowed)
+    }
 }
 
 /// Whether one of `words` (an empty one looks for nothing) is in one of `texts`, whatever the
@@ -184,7 +212,7 @@ impl Condition {
             Condition::FromContains(w) => any(w, &|t| person(&m.from, t)),
             Condition::ToContains(w) => any(w, &|t| m.to.iter().chain(&m.cc).any(|a| person(a, t))),
             Condition::SubjectContains(w) => any(w, &|t| contains_ci(&m.subject, t)),
-            Condition::BodyContains(w) => any_in(w, &[own_text(m), &m.hidden_text]),
+            Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), &m.hidden_text]),
             Condition::HasAttachment => m.has_attachments(),
             Condition::Importance(i) => m.importance == *i,
             Condition::From(people) => people.iter().any(|p| is(&m.from, p)),
@@ -194,11 +222,8 @@ impl Condition {
             Condition::CcMe => m.cc.iter().any(me),
             Condition::ToOrCcMe => m.to.iter().chain(&m.cc).any(me),
             Condition::NotToMe => !how.me.trim().is_empty() && !m.to.iter().any(me),
-            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, own_text(m), &m.hidden_text]),
-            Condition::HeaderContains(w) => {
-                let lines = m.header_lines_lowered();
-                any_in(w, &lines.iter().map(String::as_str).collect::<Vec<_>>())
-            }
+            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, &own_text(m, how), &m.hidden_text]),
+            Condition::HeaderContains(w) => m.header_contains(w),
             Condition::Sensitivity(s) => m.sensitivity() == *s,
             Condition::SizeBetween { min, max } => m.size_known() && m.list_size().is_some_and(|bytes| (*min..=*max).contains(&(bytes / 1024))),
             Condition::MeetingRequest => m.is_meeting_request(),
@@ -289,6 +314,12 @@ impl Condition {
     /// Whether it reads the body, which has to be in memory for it.
     pub fn reads_body(&self) -> bool {
         matches!(self, Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_) | Condition::MeetingRequest)
+    }
+
+    /// Whether it reads what the reading pane shows of the body ([`Message::shown_text`]), which
+    /// costs as much as the sender makes it.
+    pub fn reads_text(&self) -> bool {
+        matches!(self, Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_))
     }
 
     /// Whether it reads the address of the account whose mail it is ([`Matching::me`]).
@@ -546,6 +577,41 @@ impl Keep {
     }
 }
 
+/// A part of a rule as a server keeps it, which a change sends alone: the actions with the
+/// folders mail is moved and copied to, and whether the rules after it stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RulePart {
+    Name,
+    Conditions,
+    Exceptions,
+    Actions,
+}
+
+/// Whether two condition lists are the same, ignoring order and capitalization: the words of a
+/// condition compare as a rule matches them, in any order, each as often (#2430).
+pub fn same_conditions(here: &[Condition], there: &[Condition]) -> bool {
+    let same = |a: &Condition, b: &Condition| match (a.words(), b.words()) {
+        (Some(x), Some(y)) => std::mem::discriminant(a) == std::mem::discriminant(b) && same_parts(x, y, |v, w| same_word(a.word_kind(), v, w)),
+        (None, None) => a == b,
+        _ => false,
+    };
+    same_parts(here, there, same)
+}
+
+/// Whether `here` and `there` hold the same parts, in any order, each as often, by `same`.
+fn same_parts<T>(here: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    let mut left: Vec<&T> = there.iter().collect();
+    here.len() == there.len()
+        && here.iter().all(|a| match left.iter().position(|b| same(a, b)) {
+            Some(i) => {
+                left.swap_remove(i);
+                true
+            }
+            None => false,
+        })
+}
+
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -563,6 +629,15 @@ pub struct ServerRule {
     /// changed here since is the difference ([`Rule::changed_here`]), and only that is sent.
     pub synced_enabled: bool,
     pub synced_sequence: i32,
+    /// The name, conditions, exceptions, actions, and stop flag as the server last had them:
+    /// what it last confirmed taking, or what it last gave. What was changed here since is the
+    /// difference ([`Rule::changed_here`]), and only that is sent.
+    pub synced_name: String,
+    pub synced_conditions: Vec<Condition>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub synced_exceptions: Vec<Condition>,
+    pub synced_actions: Vec<Action>,
+    pub synced_stop: bool,
     /// The parts of it this version doesn't know, by the server's names (`forwardTo`,
     /// `isVoicemail`…). Such a rule is switched on and off, moved and deleted, and never
     /// rewritten or run here.
@@ -619,6 +694,15 @@ pub struct RulesWaiting {
     /// alone.
     #[serde(skip_serializing_if = "is_false")]
     pub binned: bool,
+    /// It was here whole, but what the reading pane shows of its body wasn't worked out as it came
+    /// ([`RULE_WORK`]): none of its rules has run yet, and all of them run, in order, once it is
+    /// read ([`Mailbox::run_rules_due`](crate::Mailbox::run_rules_due)).
+    #[serde(skip_serializing_if = "is_false")]
+    pub deferred: bool,
+    /// It was mail its server had before it was read here ([`Mailbox::apply_rules_found`](crate::Mailbox::apply_rules_found)):
+    /// filed, but neither copied nor alerted for, when its rules have their say.
+    #[serde(skip_serializing_if = "is_false")]
+    pub found: bool,
 }
 
 /// What a message carries that a rule reads and an agent may change without asking: its
@@ -830,13 +914,68 @@ impl Rule {
         self.server.as_ref().is_none_or(|s| s.unknown.is_empty())
     }
 
+    /// Whether the server's synced values are empty/default (no sync yet).
+    pub fn synced_empty(&self) -> bool {
+        self.server.as_ref().is_some_and(|s| {
+            s.synced_name.is_empty()
+                && s.synced_conditions.is_empty()
+                && s.synced_exceptions.is_empty()
+                && s.synced_actions.is_empty()
+                && !s.synced_stop
+                && !s.synced_enabled
+                && s.synced_sequence == 0
+        })
+    }
+
     /// Whether the server doesn't let it be changed or deleted.
     pub fn read_only(&self) -> bool {
         self.server.as_ref().is_some_and(|s| s.read_only)
     }
 
-    /// Whether it was switched on or off, or moved, here since the server last had it.
+    /// Whether two action lists are the same, ignoring order and capitalization.
+    fn actions_eq(&self, other: &[Action]) -> bool {
+        let same = |a: &Action, b: &Action| match (a, b) {
+            (Action::Categorize(x), Action::Categorize(y)) => x.eq_ignore_ascii_case(y),
+            _ => a == b,
+        };
+        self.actions.len() == other.len()
+            && self.actions.iter().all(|a| other.iter().any(|b| same(a, b)))
+            && other.iter().all(|b| self.actions.iter().any(|a| same(a, b)))
+    }
+
+    /// What of it was changed here since the server last had it, beside the switch and the place:
+    /// only that is sent. Nothing when there is no baseline yet (a rule from before the server's
+    /// parts were kept, every real one of which has a condition), which the next download sets.
+    pub fn changed_parts(&self) -> Vec<RulePart> {
+        // (One with parts not known here is never rewritten: nothing of it goes but its switch and
+        // place.)
+        let Some(s) = self.server.as_ref().filter(|s| !s.id.is_empty() && !s.synced_conditions.is_empty() && s.unknown.is_empty()) else {
+            return Vec::new();
+        };
+        let mut parts = Vec::new();
+        // (A rename in capitals alone is a rename.)
+        if self.name != s.synced_name {
+            parts.push(RulePart::Name);
+        }
+        if !same_conditions(&self.conditions, &s.synced_conditions) {
+            parts.push(RulePart::Conditions);
+        }
+        if !same_conditions(&self.exceptions, &s.synced_exceptions) {
+            parts.push(RulePart::Exceptions);
+        }
+        if !self.actions_eq(&s.synced_actions) || self.stop != s.synced_stop {
+            parts.push(RulePart::Actions);
+        }
+        parts
+    }
+
+    /// Whether it was switched on or off, moved, or changed ([`Rule::changed_parts`]) here since
+    /// the server last had it.
     pub fn changed_here(&self) -> bool {
-        self.server.as_ref().is_some_and(|s| !s.id.is_empty() && (self.enabled != s.synced_enabled || s.sequence != s.synced_sequence))
+        self.server.as_ref().is_some_and(|s| {
+            !s.id.is_empty()
+                && !self.synced_empty()
+                && (self.enabled != s.synced_enabled || s.sequence != s.synced_sequence || !self.changed_parts().is_empty())
+        })
     }
 }

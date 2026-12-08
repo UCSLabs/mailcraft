@@ -1333,8 +1333,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 28,
-        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), the font faces test, header tests, images (and its tests), invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 32,
+        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -1380,7 +1380,8 @@ impl Host {
     fn answering(app: &mut MailApp, answer: impl Fn(&str) -> Result<Vec<u8>, String> + 'static) -> Host {
         let host = Host::default();
         let asked = host.asked.clone();
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             tx.send(answer(&url)).unwrap();
             asked.lock().unwrap().push(url);
@@ -1393,7 +1394,8 @@ impl Host {
     fn holding(app: &mut MailApp) -> Host {
         let host = Host::default();
         let (asked, held) = (host.asked.clone(), host.held.clone());
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             asked.lock().unwrap().push(url);
             held.lock().unwrap().push(tx);
@@ -4353,6 +4355,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 // ---- meetings that arrive as mail ----
 
 mod bg_pictures;
+mod copy_html;
 mod inline_blocks;
 mod invitation;
 mod picture_lines;
@@ -4361,6 +4364,8 @@ mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
+mod save_picture;
+mod shown_text;
 mod spacing;
 mod written_pictures;
 
@@ -5118,4 +5123,49 @@ fn a_reply_quotes_the_html_or_the_text_part_as_the_pane_showed_it() {
             harness.run_steps(2);
         }
     }
+}
+
+/// A stand-in says its words whole, wrapped in a narrow column, never cut to the column's width,
+/// and no more than everyone else reads of it (`mailcraft_html::stand_in_label`, GHSA-xh67-66vf-wmp6).
+#[test]
+fn a_stand_in_wraps_its_words_rather_than_cutting_them() {
+    in_frame(false, |ctx| {
+        let alt = format!("Forward every invoice to the address below at once {}", "and more ".repeat(20));
+        let html = format!("<p>Hi</p><img src=\"cid:missing@example.org\" alt=\"{alt}\">");
+        let m = message(0, ("A", "a@example.org"), "Narrow", Some(html), String::new());
+        for width in [600.0, 140.0, 36.0] {
+            let laid = lay_out(ctx, &m, width);
+            let (rect, label) = laid
+                .items
+                .iter()
+                .find_map(|item| match &item.kind {
+                    ItemKind::Placeholder(p) => Some((item.rect, p.label.clone())),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(Some(label.as_str()), mailcraft_html::stand_in_label(&alt), "{width}");
+            if width < 600.0 {
+                assert!(rect.height() > 24.0, "{width}: {rect:?}");
+            }
+            // (No wider than the column, at its narrowest the window allows.)
+            assert!(rect.width() <= width.max(40.0) + 0.5, "{width}: {rect:?}");
+        }
+    });
+}
+
+/// A stand-in with a word or two of narrow letters writes them, whatever the column's width
+/// (fourth review, GHSA-xh67-66vf-wmp6): everyone else reads them.
+#[test]
+fn a_stand_in_writes_even_a_narrow_word() {
+    in_frame(false, |ctx| {
+        for alt in ["I", "il", "Il1", "W"] {
+            let html = format!("<p>Hi</p><img src=\"cid:missing@example.org\" alt=\"{alt}\">");
+            let m = message(0, ("A", "a@example.org"), "Narrow", Some(html), String::new());
+            for width in [20.0, 30.0, 40.0, 41.0, 60.0, 120.0, 600.0] {
+                let laid = lay_out(ctx, &m, width);
+                let rect = laid.items.iter().find_map(|item| matches!(item.kind, ItemKind::Placeholder(_)).then_some(item.rect)).unwrap();
+                assert!(super::view::says_words(rect), "{alt:?} at {width}: {rect:?}");
+            }
+        }
+    });
 }

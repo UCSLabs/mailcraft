@@ -719,6 +719,16 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 _ => pen.line_c(&[(7.5, 8.0), (12.5, 8.0)], mark),
             }
         }
+        // Sign (#30): the seal of a Digital signature, empty, with a stroke of a pen across it:
+        // the message is to be signed, not yet checked.
+        "digitalSign" => {
+            pen.circle(10.0, 8.0, 5.75, c);
+            pen.line_c(&[(6.5, 12.5), (5.0, 18.0), (7.5, 16.5), (9.0, 18.0), (9.5, 14.0)], c);
+            pen.line_c(&[(13.5, 12.5), (15.0, 18.0), (12.5, 16.5), (11.0, 18.0), (10.5, 14.0)], c);
+            if !tiny {
+                pen.path().m(&pen, 7.0, 9.0).c(&pen, (8.0, 6.0), (9.0, 6.0), 9.5, 8.5).c(&pen, (10.0, 10.5), (11.5, 10.0), 13.0, 7.0).draw(&pen, a);
+            }
+        }
         // A sender warning: a triangle with an exclamation mark in it.
         "warning" => {
             pen.rounded(&[(10.0, 2.5), (18.0, 16.5), (2.0, 16.5)], true, 1.0, red);
@@ -1265,6 +1275,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line(&[(5.5, 9.0), (5.0, 12.5), (7.0, 13.5), (10.5, 12.0)]);
             pen.frect_r(3.5, 14.5, 16.5, 17.5, 1.0, a);
         }
+        // Format Text › Show/Hide ¶: a paragraph mark, a bowl and two stems.
+        "formattingMarks" => {
+            pen.circle(8.0, 7.2, 3.1, c);
+            pen.line(&[(10.4, 4.2), (10.4, 16.2)]);
+            pen.line(&[(13.0, 4.2), (13.0, 16.2)]);
+        }
         // Format Painter: a brush, its bristles the accent.
         "formatPainter" => {
             pen.rect(3.5, 3.0, 15.5, 7.5, c);
@@ -1279,6 +1295,21 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.text(14.5, 14.0, 10.0, "b", c, 0.0);
             pen.line_c(&[(4.5, 11.0), (4.5, 14.5), (9.5, 14.5)], a);
             pen.head(9.5, 14.5, 0.0, 2.0, a);
+        }
+        // Lines of text, long and short by turns, standing at the left, the middle or the right.
+        "alignLeft" | "alignCenter" | "alignRight" => {
+            let short = match name {
+                "alignLeft" => 2.5,
+                "alignCenter" => 5.5,
+                _ => 8.5,
+            };
+            for (i, y) in [4.0, 8.0, 12.0, 16.0].into_iter().enumerate() {
+                if i % 2 == 0 {
+                    pen.line(&[(2.5, y), (17.5, y)]);
+                } else {
+                    pen.line(&[(short, y), (short + 9.0, y)]);
+                }
+            }
         }
         "formatPlain" => {
             pen.line(&[(3.5, 5.5), (16.5, 5.5)]);
@@ -1421,6 +1452,7 @@ pub const NAMES: &[&str] = &[
     "sealNotVerified",
     "sealChanged",
     "sealUnchecked",
+    "digitalSign",
     "recurrence",
     "repeat",
     "scheduling",
@@ -1512,6 +1544,10 @@ pub const NAMES: &[&str] = &[
     "symbol",
     "increaseIndent",
     "decreaseIndent",
+    "alignLeft",
+    "alignCenter",
+    "alignRight",
+    "formattingMarks",
     "showPassword",
     "hidePassword",
 ];

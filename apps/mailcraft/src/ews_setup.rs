@@ -76,6 +76,7 @@ fn transport_failure(error: NetError) -> TransportError {
     match error {
         NetError::Certificate(_) | NetError::Tls { .. } => TransportError::Tls,
         NetError::Connect { .. } => TransportError::Unreachable,
+        error if mailcraft_net::https::is_too_long(&error) => TransportError::BodyTooLarge,
         _ => TransportError::Other,
     }
 }
@@ -334,3 +335,7 @@ pub(crate) fn run_setup(job: EwsSetupJob, wake: &egui::Context) -> Receiver<EwsS
     }
     rx
 }
+
+#[cfg(test)]
+#[path = "ews_setup_tests.rs"]
+mod tests;

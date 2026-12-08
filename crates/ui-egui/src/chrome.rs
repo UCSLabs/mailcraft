@@ -56,8 +56,12 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
         t.title_bar
     };
     ui.painter().rect(r, h / 2.0, fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
-    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, font, t.text);
+    // Mirrored in Hebrew: the icon at the right end, the label running left from it.
+    let rtl = crate::rtl::is_rtl();
+    let (icon_x, text_x, align) =
+        if rtl { (r.max.x - 15.0, r.max.x - 26.0, Align2::RIGHT_CENTER) } else { (r.min.x + 15.0, r.min.x + 26.0, Align2::LEFT_CENTER) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.on_hover_text(tip).clicked() {
         let _ = app.run(id, json!({}));
@@ -316,6 +320,11 @@ pub(crate) fn scopes() -> [(Scope, &'static str, &'static str); 4] {
         (Scope::Mailbox, tl!("Current Mailbox"), "mailbox"),
         (Scope::Everywhere, tl!("All Mailboxes"), "everywhere"),
     ]
+}
+
+/// `view.search`'s code for `scope`.
+pub(crate) fn scope_code(scope: Scope) -> &'static str {
+    scopes().into_iter().find(|(s, ..)| *s == scope).map_or("folder", |(_, _, code)| code)
 }
 
 /// The search box's own keys: the arrows, and Tab while the list under it shows. Escape is always
@@ -611,7 +620,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
                             // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.syncing()
+                            if app.stoppable()
                                 && ui
                                     .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
                                     .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
