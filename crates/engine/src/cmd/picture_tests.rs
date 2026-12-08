@@ -355,6 +355,36 @@ fn a_draft_written_by_hand_cannot_bring_in_what_a_picture_may_not_be() {
     assert!(c.pictures.is_empty() && c.body.text().pictures().is_empty(), "neither is taken as a picture");
 }
 
+/// #2414: a draft that shows one part that may not be a picture two hundred thousand times opens
+/// at once: the part is refused once, not copied and checked again for each time.
+#[test]
+fn a_draft_showing_a_refused_part_many_times_opens_quickly() {
+    use mailcraft_model::{Attachment, Body};
+    let mut s = session();
+    let drafts = s.mailbox.folder_of_kind(s.mailbox.default_account().unwrap().id, mailcraft_model::FolderKind::Drafts).unwrap();
+    let junk =
+        Attachment { content_id: "pic-1001.x@mailcraft.invalid".into(), inline: true, ..Attachment::new("a.png", "image/png", vec![7; 4 << 20]) };
+    let m = mailcraft_model::Message {
+        account: s.mailbox.default_account().unwrap().id,
+        folder: drafts,
+        draft: true,
+        subject: "hand".into(),
+        body: Body {
+            text: "x".into(),
+            html: Some(format!("<html><body><div>x{}</div></body></html>", format!("<img src=\"cid:{}\">", junk.content_id).repeat(200_000))),
+        },
+        attachments: vec![junk],
+        ..Default::default()
+    };
+    let id = s.mailbox.add_message(m).unwrap();
+    let started = std::time::Instant::now();
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "took {:?}", started.elapsed());
+    let c = compose(&s);
+    assert!(c.pictures.is_empty() && c.body.text().pictures().is_empty(), "not taken as a picture");
+    assert_eq!(c.attachments.len(), 1, "kept as an attachment");
+}
+
 #[test]
 fn agents_give_the_picture_as_data_never_as_a_path() {
     use crate::agent::{Class, Verdict, check};

@@ -9,7 +9,8 @@
 //! sent, this one holds a client to the standard (RFC 8620, 8621) as a real server does, for the part
 //! it serves: the session, `Mailbox/get`, `Email/query`, `Email/get`, the download of a blob, what changes
 //! mail (`Email/set`: see `standin/changing.rs`), and what sends it (the upload of a blob, `Email/import`,
-//! `Identity/get` and `EmailSubmission/set`: see `standin/sending.rs`).
+//! `Identity/get` and `EmailSubmission/set`: see `standin/sending.rs`), and the event source that says what
+//! changed (see `standin/push.rs`).
 //!
 //! - **Who.** `Authorization: Basic` with [`USER`] and [`PASSWORD`], or `Bearer` with the one token it
 //!   holds ([`Data::token`], [`TOKEN`] at first; a token it no longer holds is refused like any other:
@@ -39,9 +40,10 @@
 //! - **What it answers with.** JSON as `application/json`, a request refused as a whole as problem details
 //!   (`application/problem+json`, RFC 9457), a blob as `application/octet-stream`, and a `Retry-After` in
 //!   seconds when it asks to be left alone.
-//! - **Not there.** Making, renaming and removing mailboxes, `*/changes`, `Thread/get`, push, and whatever
-//!   of sending is not said in `standin/sending.rs` (a submission is not undone, and nothing is delayed).
-//!   The session names no `eventSourceUrl`.
+//! - **Not there.** Making, renaming and removing mailboxes, `*/changes`, `Thread/get`, push subscriptions
+//!   and WebSocket push, and whatever of sending is not said in `standin/sending.rs` (a submission is not
+//!   undone, and nothing is delayed). The event stream ends once it has said what it has
+//!   (`standin/push.rs`).
 //! - **Kinds of server.** [`Data::profile`] makes it a store of the standard kind, which parses the header
 //!   fields of an email for a client (`subject`, `from`…), or a server that names a message by where it
 //!   is, which serves the raw fields only, keeps an email in one mailbox and refuses `Mailbox/set`
@@ -71,12 +73,16 @@ use crate::{
 };
 
 mod by_place;
+mod calendars;
 mod changing;
 mod contacts;
+mod push;
 mod sending;
 
 pub use by_place::Profile;
+pub use calendars::{CALENDARS, Cal, Calendars};
 pub use contacts::{Book, CONTACTS, Contacts};
+pub use push::MAX_PENDING;
 pub use sending::{Identity, Submission};
 
 /// The session's address, to connect to.
@@ -275,6 +281,20 @@ pub struct Data {
     pub uncounted: BTreeSet<String>,
     /// Contacts (RFC 9610): off until a test turns them on (`standin/contacts.rs`).
     pub contacts: Contacts,
+    /// Calendars (JMAP for Calendars, read only): off until a test turns them on (`standin/calendars.rs`).
+    pub calendars: Calendars,
+    /// The session names the event source (`eventSourceUrl`, `standin/push.rs`); without it, there is none.
+    pub event_source: bool,
+    /// The query of every event stream it was asked to open, oldest first (the first 10,000).
+    pub streams: Vec<String>,
+    /// What the next event streams are answered with instead of being opened, oldest first: an HTTP status
+    /// and a `Retry-After` of that many seconds.
+    pub refuse_next_stream: VecDeque<(u16, Option<u32>)>,
+    /// Every event stream is answered 401, whatever the credentials, while the session and the API go on
+    /// letting them in: an event source behind a door of its own that turns them down.
+    pub refuse_event_source: bool,
+    /// The changes the next event stream tells: the account, and each type with its new state.
+    pending: VecDeque<(String, BTreeMap<String, String>)>,
     next: u32,
     version: u32,
     /// For the answer being made: the `Retry-After` it carries, and what its calls were asked.
@@ -320,6 +340,12 @@ impl Data {
             forgetful_headers: BTreeSet::new(),
             uncounted: BTreeSet::new(),
             contacts: Contacts::default(),
+            calendars: Calendars::default(),
+            event_source: true,
+            streams: Vec::new(),
+            refuse_next_stream: VecDeque::new(),
+            refuse_event_source: false,
+            pending: VecDeque::new(),
             next: 0,
             version: 0,
             retry_after: None,
@@ -336,6 +362,7 @@ impl Data {
 
     fn changed(&mut self) {
         self.version = self.version.saturating_add(1);
+        self.mail_changed(false);
     }
 
     fn state(&self) -> String {
@@ -363,7 +390,8 @@ impl Data {
             received: received.into(),
             raw: raw.to_vec(),
         });
-        self.changed();
+        self.version = self.version.saturating_add(1);
+        self.mail_changed(true);
         id
     }
 
@@ -463,6 +491,9 @@ impl Data {
         let (status, body, calls) = if method == "GET" && path.starts_with(DOWNLOAD_PATH) {
             let (status, body) = self.download(fields, &path);
             (status, body, Vec::new())
+        } else if method == "GET" && path == push::EVENT_SOURCE_PATH && self.event_source {
+            let (status, body) = self.event_source(fields, address.query().unwrap_or_default());
+            (status, body, Vec::new())
         } else if method == "POST" && path.starts_with(UPLOAD_PATH) {
             let (status, answer) = self.upload(fields, &path, body);
             (status, serde_json::to_vec(&answer).unwrap_or_default(), Vec::new())
@@ -476,6 +507,7 @@ impl Data {
         }
         let content_type = match status {
             200 if path.starts_with(DOWNLOAD_PATH) => "application/octet-stream",
+            200 if path == push::EVENT_SOURCE_PATH => "text/event-stream",
             200 | 201 => "application/json",
             _ => "application/problem+json",
         };
@@ -534,7 +566,12 @@ impl Data {
     }
 
     fn session(&self) -> Value {
-        let mut session = self.with_contacts(self.session_without_sending());
+        let mut session = self.with_calendars(self.with_contacts(self.session_without_sending()));
+        if self.event_source
+            && let Value::Object(map) = &mut session
+        {
+            map.insert("eventSourceUrl".into(), json!(push::EVENT_SOURCE_URL));
+        }
         if self.submission {
             // Sending, for the session and for the account (RFC 8621 §1.3.2).
             for (at, says) in [
@@ -598,7 +635,10 @@ impl Data {
             return rejected("notRequest", "a request has `using` (a list of names) and `methodCalls`");
         };
         let known = |capability: &str| {
-            matches!(capability, CORE | MAIL) || (self.submission && capability == SUBMISSION) || (self.contacts.on && capability == CONTACTS)
+            matches!(capability, CORE | MAIL)
+                || (self.submission && capability == SUBMISSION)
+                || (self.contacts.on && capability == CONTACTS)
+                || (self.calendars.on && capability == CALENDARS)
         };
         if using.iter().any(|capability| !known(capability)) {
             return rejected("unknownCapability", "a capability this server doesn't have is in `using`");
@@ -645,6 +685,7 @@ impl Data {
             "AddressBook/get" | "ContactCard/get" | "ContactCard/changes" | "ContactCard/query" | "ContactCard/set" => {
                 self.contacts.on && using.contains(&CONTACTS)
             }
+            "Calendar/get" | "CalendarEvent/query" | "CalendarEvent/get" => self.calendars.on && using.contains(&CALENDARS),
             _ => false,
         };
         if !served {
@@ -660,6 +701,7 @@ impl Data {
             "Identity/get" => self.identity_get(&args),
             "EmailSubmission/set" => self.submission_set(&args),
             "Email/get" => self.email_get(&args),
+            "Calendar/get" | "CalendarEvent/query" | "CalendarEvent/get" => self.calendars_method(name, &args),
             _ => self.contacts_method(name, &args),
         }
     }

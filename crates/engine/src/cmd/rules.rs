@@ -569,9 +569,12 @@ fn server_cannot_change(mb: &Mailbox, before: &Rule, after: &Rule) -> Option<Not
             })
             .collect()
     };
+    // The actions go to the server whole, with the stop flag: a move or copy they keep has to be
+    // one the server can be told of, or the server's rule would lose it (#2430).
+    let actions_go = after.actions != before.actions || after.stop != before.stop;
     let unchanged = mailcraft_model::same_conditions(&after.conditions, &before.conditions)
         && mailcraft_model::same_conditions(&after.exceptions, &before.exceptions)
-        && after.actions == before.actions
+        && !actions_go
         && after.alert == before.alert;
     if unchanged {
         return None;
@@ -579,7 +582,12 @@ fn server_cannot_change(mb: &Mailbox, before: &Rule, after: &Rule) -> Option<Not
     let probe = Rule {
         conditions: added(&after.conditions, &before.conditions),
         exceptions: added(&after.exceptions, &before.exceptions),
-        actions: after.actions.iter().filter(|a| !before.actions.contains(a)).cloned().collect(),
+        actions: after
+            .actions
+            .iter()
+            .filter(|a| !before.actions.contains(a) || (actions_go && matches!(a, Action::MoveTo(_) | Action::CopyTo(_))))
+            .cloned()
+            .collect(),
         alert: after.alert && !before.alert,
         account: after.account,
         ..Default::default()

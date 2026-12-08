@@ -173,10 +173,10 @@ fn the_split_form_round_trips() {
     let saved = save(&path, &mb).unwrap();
     assert!(saved.bytes > 0 && saved.blobs > 0 && !saved.unchanged);
 
-    // The mailbox file is format 4 and holds no content; each content file is named by the
+    // The mailbox file is format 5 and holds no content; each content file is named by the
     // SHA-256 of what is in it, in the folder of its first two digits.
     let head = fs::read(&path).unwrap();
-    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[4u8, 0, 0, 0, 0, 0, 0, 0][..]));
+    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[5u8, 0, 0, 0, 0, 0, 0, 0][..]));
     assert!(saved.compacted && saved.bytes == head.len() as u64);
     let content: u64 = mb.messages.values().map(|m| m.size()).sum();
     assert!(saved.bytes < content / 4, "{} of {content}", saved.bytes);
@@ -2119,6 +2119,9 @@ mod pack_tests;
 
 #[path = "store_original_tests.rs"]
 mod original;
+
+#[path = "store_send_state_tests.rs"]
+mod send_state;
 
 /// #702: the order the owner put the accounts in goes into the mailbox file with the save after
 /// the move, and comes back from it; the default account stays the first added.

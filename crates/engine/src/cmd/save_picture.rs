@@ -10,8 +10,8 @@
 //!   engine can't see and never fetches for: the window gives their bytes as base64 `data`.
 //!
 //! Whatever the bytes came from, they are checked here: a PNG, JPEG, GIF or WebP by their own first
-//! bytes ([`mailcraft_model::shown::picture_kind`], the reading pane's check), within the cap of a
-//! picture written into a message. Anything else is refused and nothing is written. The name is
+//! bytes ([`mailcraft_model::shown::picture_kind`], the reading pane's check), within the reading
+//! pane's cap of a picture it shows. Anything else is refused and nothing is written. The name is
 //! the part's own, made safe as Save Attachment makes one, with the extension of what the bytes
 //! are; a picture with no name of its own is `picture.png` (or `.jpg`, `.gif`, `.webp`).
 
@@ -20,8 +20,11 @@ use serde_json::Value;
 use crate::cmd::{bad, base64_decode, deliver, fail};
 use crate::{CmdResult, Part, Session, p};
 
-/// The most a picture may be: the cap of one written into a message.
-const MAX_BYTES: usize = mailcraft_html::MAX_DATA_PICTURE_BYTES;
+/// The most a picture may be: the most the reading pane shows (a picture it shows is one it saves).
+const MAX_BYTES: usize = mailcraft_model::shown::MAX_PICTURE_BYTES;
+
+/// The most base64 text of a picture's bytes looked at (4 characters for 3 bytes, and line breaks).
+const MAX_DATA_TEXT: usize = MAX_BYTES.saturating_div(3).saturating_mul(4).saturating_add(MAX_BYTES / 8);
 
 /// The extension of a kind of picture.
 fn extension(kind: &str) -> &'static str {
@@ -37,17 +40,16 @@ fn extension(kind: &str) -> &'static str {
 /// extension of what the bytes are (a name that says `.exe` for a PNG is saved as `.png`).
 pub fn picture_name(name: &str, kind: &str) -> String {
     let want = extension(kind);
-    let safe = crate::opening::file_name(name);
+    // (Empty when nothing of `name` is left.)
+    let safe = crate::opening::file_name_or(name, "");
     let stem = match safe.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() && ext.eq_ignore_ascii_case(want) || (want == "jpg" && ext.eq_ignore_ascii_case("jpeg")) => {
+        Some((stem, ext)) if !stem.is_empty() && (ext.eq_ignore_ascii_case(want) || (want == "jpg" && ext.eq_ignore_ascii_case("jpeg"))) => {
             return safe;
         }
         Some((stem, _)) if !stem.is_empty() => stem,
         _ => safe.as_str(),
     };
-    // (`file_name` says "attachment" for a name with nothing in it.)
-    let stem = if name.trim().is_empty() || stem == "attachment" { "picture" } else { stem };
-    format!("{stem}.{want}")
+    format!("{}.{want}", if stem.is_empty() { "picture" } else { stem })
 }
 
 /// The picture the parameters name, as its bytes and its kind: a `cid:` part of the message, or
@@ -63,15 +65,19 @@ fn picture(s: &Session, v: &Value) -> Result<(Vec<u8>, &'static str, String), cr
     let (bytes, name) = match (cid, v.get("data")) {
         (Some(_), Some(_)) => return Err(bad("a `cid:` picture is a part of the message: give `src` or `data`, not both")),
         (Some(src), None) => {
-            let id = p::id_strict(v, "id")?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+            let id = p::id_strict(v, "id")?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
             let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
             let (index, part) = mailcraft_model::shown::part_for(&m.attachments, src).ok_or_else(|| fail("the message has no such picture"))?;
+            // (Before a part kept on disk is read.)
+            if part.size() > MAX_BYTES {
+                return Err(failed!("a picture is at most {mb} MB", mb = MAX_BYTES >> 20));
+            }
             let name = part.name.clone();
             (s.content(id, Part::Attachment(index))?.as_ref().clone(), name)
         }
         (None, Some(Value::String(data))) => {
             // The text is looked at before anything is decoded (base64 is 4 characters for 3 bytes).
-            if data.len() > MAX_BYTES.saturating_div(3).saturating_mul(4).saturating_add(MAX_BYTES / 8) {
+            if data.len() > MAX_DATA_TEXT {
                 return Err(failed!("a picture is at most {mb} MB", mb = MAX_BYTES >> 20));
             }
             (base64_decode(data)?, String::new())
@@ -94,14 +100,20 @@ pub(super) fn save_picture(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The name the window offers in its Save dialog for the picture these parameters name; `None`
-/// when they name none. Only the start of `data` is read.
+/// when they name none or one larger than is saved. Only the start of `data` is read.
 pub fn suggested_name(s: &Session, v: &Value) -> Option<String> {
     if let Some(Value::String(data)) = v.get("data") {
+        if data.len() > MAX_DATA_TEXT {
+            return None;
+        }
         let head = base64_decode(data.get(..data.len().min(32)).and_then(|h| h.get(..h.len() / 4 * 4))?).ok()?;
         return Some(picture_name("", mailcraft_model::shown::picture_kind(&head)?));
     }
-    let id = p::id_strict(v, "id").ok()?.or(s.sel.focus())?;
+    let id = p::id_strict(v, "id").ok()?.or(s.reading())?;
     let (index, part) = mailcraft_model::shown::part_for(&s.mailbox.message(id)?.attachments, p::str(v, "src")?.trim())?;
+    if part.size() > MAX_BYTES {
+        return None;
+    }
     // The bytes as the save reads them: a part kept on disk has none in the message itself.
     let bytes = s.content(id, Part::Attachment(index)).ok()?;
     Some(picture_name(&part.name, mailcraft_model::shown::picture_kind(&bytes).unwrap_or("image/png")))

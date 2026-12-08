@@ -136,9 +136,12 @@ impl RichBody {
         &self.text
     }
 
-    /// The text without formatting (positions count its characters).
+    /// The text without formatting (positions count its characters). A manual line break is a
+    /// newline here, one character for one, so the text an agent reads (`composing.body`) is
+    /// ordinary text. The rich text still holds the line-break character.
     pub fn plain(&self) -> String {
-        self.text.text()
+        let text = self.text.text();
+        if text.contains(super::LINE_BREAK) { text.replace(super::LINE_BREAK, "\n") } else { text }
     }
 
     pub fn selection(&self) -> Selection {
@@ -307,7 +310,7 @@ impl RichBody {
             self.typing = None;
             return Ok(());
         }
-        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !text.contains(['\n', '\r']) && self.can_undo());
+        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !ends_line(text) && self.can_undo());
         let mut end = 0;
         self.edit(start.is_some() && self.typing_continues, |t, s| {
             t.delete(sel.start(), sel.end())?;
@@ -316,7 +319,7 @@ impl RichBody {
             Ok(())
         })?;
         self.pending = None;
-        self.typing = (!text.contains(['\n', '\r'])).then_some((start.map_or(sel.start(), |(start, _)| start), end));
+        self.typing = (!ends_line(text)).then_some((start.map_or(sel.start(), |(start, _)| start), end));
         self.typing_continues = true;
         Ok(())
     }
@@ -325,7 +328,8 @@ impl RichBody {
     /// The correction is its own undo step, so Undo restores what was typed.
     pub fn type_with_auto_capitalization(&mut self, text: &str, language: &str) -> Result<(), ModelError> {
         let sel = self.selection;
-        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n") {
+        // (U+2028 is a manual line break, `LINE_BREAK`: Shift+Enter.)
+        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n" | "\u{2028}") {
             self.typing.filter(|&(_, end)| end == sel.head).and_then(|(start, _)| capitals::find(&self.text, start, sel.head, language))
         } else {
             None
@@ -406,7 +410,9 @@ impl RichBody {
             return self.delete(sel.start(), sel.end());
         }
         let at = sel.head;
-        let at_start = at == 0 || self.plain().chars().nth(at - 1) == Some('\n');
+        // The paragraph's own start, not a newline in the plain view: a manual line break is a
+        // newline there, and Backspace deletes that break rather than ending the list item.
+        let at_start = self.text.paragraph_span(at).is_some_and(|(start, _)| start == at);
         if at_start && self.text.list_at(at) != ListKind::None {
             return self.edit(false, |t, _| t.set_list(at, at, ListKind::None));
         }
@@ -739,4 +745,9 @@ impl RichBody {
         self.typing = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
+}
+
+/// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+fn ends_line(text: &str) -> bool {
+    text.contains(['\n', '\r', super::LINE_BREAK])
 }

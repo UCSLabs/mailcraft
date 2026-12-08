@@ -151,3 +151,13 @@ fn a_dav_user_name_keeps_its_case_in_the_key_and_the_host_and_origin_do_not() {
     assert_eq!(dav_secret_key(&g, "https://outlook.office365.com/"), None);
     assert!(crate::dav_secret_keys(&g).iter().all(|k| !k.contains("googleapis")));
 }
+
+#[test]
+fn a_zimbra_password_is_named_alike_for_every_address_of_its_server() {
+    let account = zimbra_account();
+    let mut same = zimbra_account();
+    same.zimbra.as_mut().unwrap().url = "HTTPS://Mail.Example.org:443/".into();
+    assert_eq!(secret_key("password", &same), secret_key("password", &account));
+    same.zimbra.as_mut().unwrap().url = "https://mail.example.org:8443".into();
+    assert_ne!(secret_key("password", &same), secret_key("password", &account));
+}

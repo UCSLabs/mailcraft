@@ -244,3 +244,14 @@ fn a_signature_in_a_font_this_version_doesnt_know_keeps_the_rest_of_its_look() {
     assert_eq!((style.color.as_deref(), style.bold, style.font), (Some("#1f6feb"), true, Font::parse("aFontFromLater")));
     assert_eq!(back.plain(), "Avery Quinn\nLumen Studio");
 }
+
+/// #2429: past the last picture id there is, no picture is added: never one given out before,
+/// which an undo step can still name.
+#[test]
+fn no_picture_is_added_past_the_last_id() {
+    let mut sig = Signature::plain_text("Work", "Avery");
+    assert!(sig.add_picture_after(u32::MAX, "a.png", png(0), None, None).is_err());
+    assert!(sig.pictures().is_empty());
+    assert_eq!(sig.add_picture_after(u32::MAX - 1, "a.png", png(0), None, None).unwrap(), u32::MAX);
+    assert!(sig.add_picture("b.png", png(0), None, None).is_err());
+}

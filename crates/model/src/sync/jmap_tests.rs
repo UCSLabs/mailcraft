@@ -43,6 +43,7 @@ fn request() -> JmapMailRequest {
             }],
             places: vec![super::JmapContactPlace { owner: crate::contact_sync::FolderOwner::Person(ME.into()), state: "s1".into(), books: vec![] }],
         }),
+        calendars: Some(super::JmapCalendarsRequest { from: 1_800_000_000, to: 1_830_000_000, zone: "Europe/Berlin".into() }),
     }
 }
 
@@ -95,6 +96,13 @@ fn result() -> JmapMailResult {
         contacts_sent: Some(crate::contact_sync::ContactsUploaded { email: ME.into(), ..Default::default() }),
         contacts: vec![crate::remote::ContactsDownload { email: ME.into(), ..Default::default() }],
         contact_listed: vec![JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: vec![String::new(), "AB2".into()] }],
+        calendar_list: Some(crate::remote::CalendarsDownload { email: ME.into(), ..Default::default() }),
+        calendar_events: vec![crate::remote::EventsDownload {
+            email: ME.into(),
+            events: vec![crate::remote::RemoteEvent { title: format!("Lunch with {ME}"), ..Default::default() }],
+            ..Default::default()
+        }],
+        calendars_read: true,
     }
 }
 
@@ -244,11 +252,11 @@ fn debug_output_has_counts_only() {
     }
     assert_eq!(
         format!("{request:?}"),
-        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, background: true, contact_ops: Some(1) }"
+        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, background: true, contact_ops: Some(1), calendars: true }"
     );
     assert_eq!(
         format!("{result:?}"),
-        "JmapMailResult { account: 3, changes: 4, sent: 1, listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1 }"
+        "JmapMailResult { account: 3, changes: 4, sent: 1, listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
     );
 }
 

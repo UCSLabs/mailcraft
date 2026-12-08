@@ -225,6 +225,8 @@ struct Found {
     created: Option<mailcraft_time::Timestamp>,
     /// The folder it was listed in (Drafts), if the server said.
     folder: String,
+    /// The server's clock when it was listed (the answer's `Date`), if it said.
+    listed: Option<mailcraft_time::Timestamp>,
 }
 
 /// How many pages of a list of drafts are read (fifty each) before it is said to be unfinished.
@@ -275,6 +277,7 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
                     internet_id: text(m, "internetMessageId").to_string(),
                     created: super::super::instant(text(m, "createdDateTime")),
                     folder: text(m, "parentFolderId").to_string(),
+                    listed: reply.date,
                 }),
                 // (A draft with no id a request can name can't be taken away: the look is not
                 // finished, and it is looked for again next run, #2222.)
@@ -400,9 +403,11 @@ pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<
     let keep: Vec<String> = keep.iter().map(|id| format!("<{}>", id.trim().trim_start_matches('<').trim_end_matches('>'))).collect();
     let (found, _) = drafts_where(graph, &marker_filter(BCC_COPY_MARKER))?;
     // (Not those made in the last quarter of an hour: another computer of the owner's may be sending
-    // one this moment, and its Outbox is not this one's.)
-    let before = mailcraft_time::now().saturating_sub(ORPHAN_AFTER_SECONDS);
-    for Found { id, internet_id, created, folder } in found {
+    // one this moment, and its Outbox is not this one's. By the server's clock, which made them,
+    // when this one's is ahead of it: a fast clock here never takes a copy for an old one, #2425.)
+    let here = mailcraft_time::now();
+    for Found { id, internet_id, created, folder, listed } in found {
+        let before = listed.map_or(here, |there| there.min(here)).saturating_sub(ORPHAN_AFTER_SECONDS);
         if created.is_none_or(|at| at > before) {
             continue;
         }

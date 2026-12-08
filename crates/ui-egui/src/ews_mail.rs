@@ -330,11 +330,7 @@ impl MailApp {
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
             match apply_ews_mail(&mut self.session, piece) {
                 Ok(said) => {
-                    if let Some((account, from, to)) = stretch
-                        && said["calendarTaken"].as_bool() == Some(true)
-                    {
-                        self.ews_calendar_was_read(account, from, to, crate::now_ms());
-                    }
+                    self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
                     self.note_ews_answer(account, &said, last);
                     // (A read is judged as the engine judges it: a change the server refused is

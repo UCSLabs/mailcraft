@@ -100,7 +100,10 @@ fn spaced(mut b: Block, space: u8) -> Block {
 impl Session {
     /// The calendar's days `from`–`to` as a document.
     pub fn print_calendar(&self, from: Date, to: Date, style: CalendarStyle, labels: &Labels) -> Result<Doc, CmdError> {
-        if to < from || from.days_until(to) >= MAX_DAYS {
+        if to < from {
+            return Err(fail("the end is before the start"));
+        }
+        if from.days_until(to) >= MAX_DAYS {
             return Err(failed!("print at most {n} days of the calendar at a time", n = MAX_DAYS));
         }
         let lang = self.dated();
@@ -120,10 +123,11 @@ impl Session {
         let mut blocks = Vec::new();
         match style {
             CalendarStyle::Agenda => {
-                let mut day = from;
                 let mut first = true;
                 let mut written = 0usize;
-                while day <= to {
+                // Counted, not stepped to `to`: a step past the calendar's last day stays on it.
+                for n in 0..=from.days_until(to) {
+                    let day = from.add_days(n);
                     let today: Vec<_> = occurrences.iter().filter(|o| on_day(o, day)).collect();
                     let heading = Block::new(BlockKind::Heading(3), vec![text(date::long(&lang, day_of(day)))]);
                     blocks.push(spaced(heading, if first { 0 } else { 2 }));
@@ -157,14 +161,15 @@ impl Session {
                     if more > 0 {
                         blocks.push(para(vec![muted(format!("+{more}"))]));
                     }
-                    day = day.add_days(1);
                 }
             }
             CalendarStyle::Month => {
                 let mut written = 0usize;
-                let mut month = from.start_of_month();
                 let mut first = true;
-                while month <= to {
+                // Counted, as the days are: at most the months of `MAX_DAYS` days.
+                let months = (i64::from(to.year) - i64::from(from.year)) * 12 + i64::from(to.month) - i64::from(from.month);
+                for m in 0..=months {
+                    let month = from.start_of_month().add_months(m as i32);
                     let heading = Block::new(BlockKind::Heading(2), vec![text(date::month_year(&lang, month.year, month.month))]);
                     blocks.push(spaced(heading, if first { 0 } else { 2 }));
                     first = false;
@@ -175,11 +180,19 @@ impl Session {
                         })
                         .collect();
                     let mut rows = vec![Row { cells: names }];
-                    let mut day = month.start_of_week(week_start);
-                    let end = month.end_of_month();
-                    while day <= end {
+                    // The grid's cells counted from the month's first day: those before 0001-01-01
+                    // or after 9999-12-31, which the calendar has not, are left empty.
+                    let lead = (i64::from(month.weekday().index()) - i64::from(week_start.index())).rem_euclid(7);
+                    let length = month.days_until(month.end_of_month()) + 1;
+                    for week in 0..(lead + length + 6) / 7 {
                         let mut cells = Vec::new();
-                        for _ in 0..7 {
+                        for i in 0..7 {
+                            let n = week * 7 + i - lead;
+                            let day = month.add_days(n);
+                            if month.days_until(day) != n {
+                                cells.push(Cell { background: Some(OUTSIDE), ..cell(Vec::new()) });
+                                continue;
+                            }
                             let mut lines = vec![para(vec![bold(day.day.to_string())])];
                             // An item on each of its days, as day by day has it: one that began
                             // before the range (a week's holiday) too.
@@ -202,12 +215,10 @@ impl Session {
                                 c.background = Some(OUTSIDE);
                             }
                             cells.push(c);
-                            day = day.add_days(1);
                         }
                         rows.push(Row { cells });
                     }
                     blocks.push(table(rows, 7, true));
-                    month = month.add_months(1);
                 }
             }
         }

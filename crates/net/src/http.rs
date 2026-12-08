@@ -172,6 +172,9 @@ pub(crate) struct Reply {
     pub(crate) dav: Vec<String>,
     /// Its `ETag` header, as written.
     pub(crate) etag: Option<String>,
+    /// Its `Date` header (the server's clock), as Unix seconds; none when it has none or it isn't
+    /// an IMF-fixdate.
+    pub(crate) date: Option<i64>,
 }
 
 /// Most `WWW-Authenticate` headers kept of one answer, and the longest. An NTLM challenge (#252)
@@ -681,6 +684,7 @@ struct Head {
     saw_content_type: bool,
     dav: Vec<String>,
     etag: Option<String>,
+    date: Option<i64>,
     content_range: Option<String>,
     /// The server closes the connection after this answer: it said so, it speaks HTTP/1.0, or
     /// the way the body ends is not one that leaves the connection fit for more (a coding
@@ -741,6 +745,7 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
         content_type: head.content_type,
         dav: head.dav,
         etag: head.etag,
+        date: head.date,
     };
     Ok((reply, reusable))
 }
@@ -781,6 +786,8 @@ fn read_head<R: Read>(reader: &mut Reader<'_, R>) -> Result<Head, NetError> {
             head.close |= value.split(',').any(|token| token.trim().eq_ignore_ascii_case("close"));
         } else if name.eq_ignore_ascii_case("retry-after") {
             head.retry_after = Some(tidy(value));
+        } else if name.eq_ignore_ascii_case("date") {
+            head.date = mailcraft_dav::status::http_date(value);
         } else if name.eq_ignore_ascii_case("location") {
             head.location = Some(value.to_string());
         } else if name.eq_ignore_ascii_case("www-authenticate") {
