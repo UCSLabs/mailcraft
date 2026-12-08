@@ -37,6 +37,11 @@ pub fn decode(bytes: &[u8], label: &str) -> String {
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
 
+/// Whether [`decode`] has a set of this name, rather than falling back to UTF-8.
+pub fn knows(label: &str) -> bool {
+    encoding(&label.trim().to_ascii_lowercase()).is_some()
+}
+
 /// The character set a name means: the standard's own names, and a few more that mail uses.
 /// None for a name it doesn't know and for its "replacement" sets.
 fn encoding(label: &str) -> Option<&'static Encoding> {

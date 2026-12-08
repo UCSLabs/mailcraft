@@ -3,11 +3,12 @@
 //! Dictionary words, affix lookup and compound patterns.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::affix::{self, Affix, Flags, Pat, Quant, Rule};
 use crate::error::Error;
 use crate::fold::{case_ok, fold_accents, to_lower};
+use crate::scan::Script;
 
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_WORD: usize = 256;
@@ -15,8 +16,10 @@ const MAX_FLAGS: usize = 64;
 const MAX_GRAMS: usize = 48;
 const MAX_COMPOUND_CHARS: usize = 128;
 const COMPOUND_STEPS: u32 = 20_000;
-/// Ways of taking suffixes off one word that are looked at.
-const MAX_CHAINS: usize = 512;
+/// Second suffixes tried on one word.
+const MAX_SECOND: usize = 20_000;
+/// Prefixes of one word that are tried together with suffixes.
+const MAX_CROSS: usize = 256;
 
 struct Stem {
     text: String,
@@ -63,14 +66,15 @@ impl Chain<'_> {
 }
 
 pub struct Dictionary {
+    script: Script,
     stems: Vec<Stem>,
     flag_arena: String,
     by_lower: HashMap<String, Vec<u32>>,
     suffix_groups: Vec<Group>,
     prefixes: Vec<Rule>,
     suffixes: Vec<Rule>,
-    /// Suffix flags that some suffix's continuation flags name: only those can be a second suffix.
-    continued: HashSet<char>,
+    /// For each flag, the suffixes whose continuation flags name it: what may come before it.
+    before: HashMap<char, Vec<u16>>,
     reps: Vec<(String, String)>,
     try_chars: Vec<char>,
     iconv: Vec<(String, String)>,
@@ -117,7 +121,8 @@ impl Dictionary {
             suffix_groups: Vec::new(),
             prefixes: aff.prefixes,
             suffixes: aff.suffixes,
-            continued: HashSet::new(),
+            before: HashMap::new(),
+            script: Script::Latin,
             reps: aff.reps,
             try_chars: aff.try_chars,
             iconv: aff.iconv,
@@ -187,7 +192,7 @@ impl Dictionary {
         let mut found = None;
         if let Some(ids) = self.by_lower.get(&key) {
             for &id in ids {
-                if self.stems.get(id as usize).is_some_and(|stem| stem.text == word) {
+                if self.stems.get(id as usize).is_some_and(|stem| stem.text == word && self.same_limits(stem_flags(&self.flag_arena, stem), flags)) {
                     found = Some(id);
                     break;
                 }
@@ -216,6 +221,10 @@ impl Dictionary {
         self.by_lower.entry(key).or_default().push(id);
     }
 
+    fn same_limits(&self, a: &str, b: &str) -> bool {
+        [self.need_affix, self.forbidden, self.only_in_compound, self.nosuggest].into_iter().all(|flag| flag_in(a, flag) == flag_in(b, flag))
+    }
+
     fn merge_flags(&mut self, id: u32, extra: &str) {
         let Some(stem) = self.stems.get(id as usize) else { return };
         let mut combined = stem_flags(&self.flag_arena, stem).to_string();
@@ -238,15 +247,43 @@ impl Dictionary {
         stem.flag_len = u8::try_from(combined.len()).unwrap_or(255);
     }
 
+    /// Whether text can be checked against this list: it is written in a script whose words the
+    /// scanner can tell apart (Latin, Cyrillic, Greek).
+    pub fn checks_text(&self) -> bool {
+        self.script != Script::Other
+    }
+
+    pub(crate) fn script(&self) -> Script {
+        self.script
+    }
+
     fn finish(&mut self) {
+        let mut seen = [0usize; 4];
+        for c in self.stems.iter().take(1_000).filter_map(|stem| stem.text.chars().find(|c| c.is_alphabetic())) {
+            if let Some(count) = seen.get_mut(Script::of(c) as usize) {
+                *count = count.saturating_add(1);
+            }
+        }
+        let [latin, cyrillic, greek, other] = seen;
+        let most = latin.max(cyrillic).max(greek).max(other);
+        self.script = match most {
+            m if m == latin => Script::Latin,
+            m if m == cyrillic => Script::Cyrillic,
+            m if m == greek => Script::Greek,
+            _ => Script::Other,
+        };
         self.index_suffixes();
         self.index_ngrams();
         self.index_compounds();
     }
 
     fn index_suffixes(&mut self) {
-        let named: HashSet<char> = self.suffixes.iter().flat_map(|rule| rule.cont.chars()).collect();
-        self.continued = self.suffixes.iter().map(|rule| rule.flag).filter(|flag| named.contains(flag)).collect();
+        for (index, rule) in self.suffixes.iter().enumerate() {
+            let Some(slot) = u16::try_from(index).ok() else { continue };
+            for flag in rule.cont.chars() {
+                self.before.entry(flag).or_default().push(slot);
+            }
+        }
         for (index, rule) in self.suffixes.iter().enumerate() {
             let Some(slot) = u16::try_from(index).ok() else { continue };
             if let Some(group) = self.suffix_groups.iter_mut().find(|group| group.add == rule.add) {
@@ -495,14 +532,16 @@ impl Dictionary {
     /// continuation flags allow the second (`read`, `able`, `s`).
     fn chains(&self, word: &str) -> Vec<Chain<'_>> {
         let mut out = Vec::new();
+        let mut budget = MAX_SECOND;
         for (mid, outer) in self.unsuffixed(word) {
-            if out.len() >= MAX_CHAINS {
-                break;
-            }
-            if self.continued.contains(&outer.flag) {
-                let room = MAX_CHAINS.saturating_sub(out.len());
-                let two = self.unsuffixed(&mid).filter(|(_, inner)| inner.cont.contains(outer.flag));
-                out.extend(two.take(room).map(|(stem, inner)| Chain { stem, inner, outer: Some(outer) }));
+            for &index in self.before.get(&outer.flag).into_iter().flatten().take(budget) {
+                budget = budget.saturating_sub(1);
+                let Some(inner) = self.suffixes.get(usize::from(index)) else { continue };
+                let Some(base) = mid.strip_suffix(inner.add.as_str()) else { continue };
+                let stem = joined(base, &inner.strip);
+                if inner.condition.matches_end(&stem) {
+                    out.push(Chain { stem, inner, outer: Some(outer) });
+                }
             }
             out.push(Chain { stem: mid, inner: outer, outer: None });
         }
@@ -539,8 +578,8 @@ impl Dictionary {
     }
 
     fn note_cross(&self, original: &str, folded: &str, lower: &str, correct: &mut bool, suggestable: &mut bool) {
-        for prefix in self.prefixes.iter().filter(|prefix| prefix.cross) {
-            let Some(after) = lower.strip_prefix(&prefix.add) else { continue };
+        let matching = self.prefixes.iter().filter(|prefix| prefix.cross).filter_map(|prefix| Some((prefix, lower.strip_prefix(&prefix.add)?)));
+        for (prefix, after) in matching.take(MAX_CROSS) {
             let unprefixed = prefixed(&prefix.strip, after);
             for chain in self.chains(&unprefixed) {
                 if chain.has(|rule| !rule.cross) || !prefix.condition.matches_start(&chain.stem) {
@@ -717,6 +756,9 @@ impl Dictionary {
             }
             let Some(stem) = self.stems.get(id as usize) else { continue };
             if !flag_has(&self.flag_arena, stem, flag) {
+                continue;
+            }
+            if flagged(&self.flag_arena, stem, self.forbidden) || flagged(&self.flag_arena, stem, self.need_affix) {
                 continue;
             }
             let next_clean = clean && !flagged(&self.flag_arena, stem, self.nosuggest);

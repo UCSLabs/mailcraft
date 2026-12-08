@@ -127,3 +127,37 @@ fn the_flag_line_is_found_behind_a_byte_order_mark_and_in_lower_case() {
         assert!(Dictionary::parse(&aff, "1\ncat/AA\n").unwrap().is_correct("cats"), "{first}");
     }
 }
+
+#[test]
+fn single_suffixes_are_never_cut_off() {
+    let aff = format!("SET UTF-8\n{}SFX B Y 1\nSFX B 0 s .\n", "SFX A Y 1\nSFX A 0 s/B .\n".repeat(600));
+    assert!(Dictionary::parse(&aff, "1\ncat/B\n").unwrap().is_correct("cats"));
+}
+
+#[test]
+fn compound_parts_obey_forbidden_and_needaffix() {
+    let aff = "SET UTF-8\nFORBIDDENWORD !\nNEEDAFFIX ?\nCOMPOUNDMIN 1\nCOMPOUNDRULE 1\nCOMPOUNDRULE AB\n";
+    let dict = Dictionary::parse(aff, "4\ncat/A!\nroot/A?\nox/A\ndog/B\n").unwrap();
+    assert!(dict.is_correct("oxdog"));
+    assert!(!dict.is_correct("catdog"));
+    assert!(!dict.is_correct("rootdog"));
+}
+
+#[test]
+fn a_plain_entry_keeps_its_rights_beside_a_needaffix_homonym() {
+    let aff = "SET UTF-8\nNEEDAFFIX !\nSFX S Y 1\nSFX S 0 s .\n";
+    for dic in ["2\ncat\ncat/!S\n", "2\ncat/!S\ncat\n"] {
+        let dict = Dictionary::parse(aff, dic).unwrap();
+        assert!(dict.is_correct("cat") && dict.is_correct("cats"), "{dic}");
+    }
+}
+
+#[test]
+fn a_cyrillic_or_greek_list_checks_its_own_script() {
+    let dict = Dictionary::parse("SET UTF-8\nTRY ивет\n", "2\nпривет\nмир\n").unwrap();
+    assert_eq!(marked(&dict, "привет привте hello мир"), ["привте"]);
+    assert_eq!(dict.suggest("привте", &[]).first().map(String::as_str), Some("привет"));
+    let greek = Dictionary::parse("SET UTF-8\n", "1\nκαλημέρα\n").unwrap();
+    assert_eq!(marked(&greek, "καλημέρα καλμέρα привет"), ["καλμέρα"]);
+    assert!(!Dictionary::parse("SET UTF-8\n", "1\nनमस्ते\n").unwrap().checks_text());
+}

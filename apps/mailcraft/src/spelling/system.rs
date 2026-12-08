@@ -159,7 +159,7 @@ fn readable(aff: &Path, dic: &Path) -> bool {
     if std::fs::File::open(aff).and_then(|file| file.take(64 * 1024).read_to_end(&mut head)).is_err() {
         return false;
     }
-    set_of(&head).is_none_or(|label| label == "utf-8" || label == "utf8" || legacy(&label))
+    set_of(&head).is_none_or(|label| label == "utf-8" || label == "utf8" || legacy(&label).is_some())
 }
 
 /// A file, if it is no larger than `cap`. No more than that is read, even if it grows meanwhile.
@@ -173,16 +173,15 @@ pub(crate) fn read_capped(path: &Path, cap: u64) -> Option<Vec<u8>> {
 pub(crate) fn load(aff: &Path, dic: &Path) -> Option<Dictionary> {
     let aff = read_capped(aff, MAX_AFF)?;
     let dic = read_capped(dic, MAX_DIC)?;
-    match set_of(&aff).as_deref() {
-        None | Some("utf-8" | "utf8") => Dictionary::parse(std::str::from_utf8(&aff).ok()?, std::str::from_utf8(&dic).ok()?).ok(),
-        Some(label) if legacy(label) => {
-            let label = label.strip_prefix("microsoft-").unwrap_or(label);
-            // Hunspell writes `ISO8859-16`; not every such spelling is a name the reader knows.
-            let label = &label.replacen("iso8859", "iso-8859", 1);
-            Dictionary::parse_decoded(&mailcraft_charset::decode(&aff, label), &mailcraft_charset::decode(&dic, label)).ok()
+    let dict = match set_of(&aff) {
+        Some(label) if label != "utf-8" && label != "utf8" => {
+            let label = legacy(&label)?;
+            Dictionary::parse_decoded(&mailcraft_charset::decode(&aff, &label), &mailcraft_charset::decode(&dic, &label)).ok()
         }
-        Some(_) => None,
-    }
+        _ => Dictionary::parse(std::str::from_utf8(&aff).ok()?, std::str::from_utf8(&dic).ok()?).ok(),
+    };
+    // A script the scanner can't split into words would mark nothing: not offered.
+    dict.filter(Dictionary::checks_text)
 }
 
 /// The `SET` line of an affix file, in lower case. It is ASCII in every character set it names.
@@ -197,10 +196,13 @@ pub(crate) fn set_of(aff: &[u8]) -> Option<String> {
     })
 }
 
-/// The one-byte sets Hunspell dictionaries still come in, which `mailcraft-charset` reads. Any other
-/// (`ISCII-DEVANAGARI`, `TIS620-2533`…) leaves the dictionary out rather than read it wrongly.
-fn legacy(label: &str) -> bool {
-    ["iso8859-", "iso-8859-", "koi8-", "cp125", "windows-125", "microsoft-cp125"].iter().any(|p| label.starts_with(p))
+/// The one-byte sets Hunspell dictionaries still come in, by the name `mailcraft-charset` has for
+/// them. Any other (`ISCII-DEVANAGARI`, `KOI8-T`…) leaves the dictionary out rather than read it
+/// wrongly.
+fn legacy(label: &str) -> Option<String> {
+    let label = label.strip_prefix("microsoft-").unwrap_or(label).replacen("iso8859", "iso-8859", 1);
+    let one_byte = ["iso-8859-", "koi8-", "cp125", "windows-125"].iter().any(|p| label.starts_with(p));
+    (one_byte && mailcraft_charset::knows(&label)).then_some(label)
 }
 
 #[cfg(test)]

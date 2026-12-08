@@ -72,6 +72,8 @@ fn a_latin_1_dictionary_is_read_in_its_set_and_an_unknown_set_is_left_out() {
     assert!(load(&dir.path().join("ro.aff"), &dir.path().join("ro.dic")).unwrap().is_correct("și"));
     write(dir.path(), "hi", b"SET ISCII-DEVANAGARI\n", b"1\nx\n");
     assert!(load(&dir.path().join("hi.aff"), &dir.path().join("hi.dic")).is_none());
+    write(dir.path(), "tg", b"SET KOI8-T\n", b"1\nx\n");
+    assert!(load(&dir.path().join("tg.aff"), &dir.path().join("tg.dic")).is_none());
     // A UTF-8 dictionary that isn't UTF-8 is left out, not read wrongly.
     write(dir.path(), "es", b"SET UTF-8\n", b"1\n\xE9\n");
     assert!(load(&dir.path().join("es.aff"), &dir.path().join("es.dic")).is_none());
