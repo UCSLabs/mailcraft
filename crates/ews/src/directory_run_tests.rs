@@ -982,32 +982,27 @@ fn the_own_reads_stop_at_the_byte_reserve_too() {
     assert!(!ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small), ..ContactsRoom::new(1) }.own_spent());
 }
 
-/// A contact read again in a newer version takes the old one's place.
+/// A contact read again takes its old copy's place and room, and no other's.
 #[test]
-fn a_contact_that_changed_between_two_reads_is_kept_in_its_newer_version() {
-    let contact = |id: &str, key: &str| RemoteContact { id: id.into(), change_key: key.into(), ..Default::default() };
-    let mut kept = vec![contact("a", "k1"), contact("b", "k1")];
-    let asked: std::collections::HashMap<String, usize> = [("a".to_owned(), 1)].into();
-    take_versions(&mut kept, &asked, vec![contact("a", "k2"), contact("c", "k1")], true);
-    let got: Vec<(&str, &str)> = kept.iter().map(|c| (c.id.as_str(), c.change_key.as_str())).collect();
-    assert_eq!(got, [("a", "k2"), ("b", "k1"), ("c", "k1")]);
-    // One asked for again that a whole read didn't bring is gone; a read with a hole says nothing.
-    take_versions(&mut kept, &asked, Vec::new(), false);
-    assert_eq!(kept.len(), 3);
-    take_versions(&mut kept, &asked, Vec::new(), true);
-    assert_eq!(kept.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
-}
-
-/// A contact read again takes its old copy's place in the room, not one more.
-#[test]
-fn a_replaced_contact_takes_no_further_place() {
-    let small = RemoteContact { id: "a".into(), ..Default::default() };
-    let replaced: std::collections::HashMap<String, usize> = [("a".to_owned(), kept_bytes(&small))].into();
-    let mut room = ContactsRoom { contacts: 0, bytes: 0, ..ContactsRoom::new(0) };
-    room.give_back(&replaced);
-    assert!(room.spend(&small, false));
-    room.take_back(&replaced, std::slice::from_ref(&small));
-    assert_eq!((room.contacts, room.bytes), (0, 0));
+fn a_contact_read_again_takes_its_old_copys_place_only() {
+    let contact =
+        |id: &str, key: &str, notes: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact("a", "k1", 0), contact("b", "k1", 0)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    // One that comes replaces its copy and counts only the difference; one a read with a hole
+    // didn't bring keeps its copy and its room.
+    let mut room = ContactsRoom { contacts: 0, bytes: 5, ..ContactsRoom::new(0) };
+    assert!(!room.adopt(&mut kept, &old, vec![contact("a", "k2", 3)], false));
+    assert_eq!((room.contacts, room.bytes), (0, 2));
+    assert_eq!(kept.iter().map(|c| c.change_key.as_str()).collect::<Vec<_>>(), ["k2", "k1"]);
+    // One too big for what is free keeps the old copy.
+    assert!(!room.adopt(&mut kept, &old, vec![contact("b", "k2", 100)], false));
+    assert_eq!(kept[1].change_key, "k1");
+    // With the read whole, one that didn't come is gone and frees its place.
+    let b_bytes = kept_bytes(&kept[1]);
+    assert!(room.adopt(&mut kept, &[("b".to_owned(), b_bytes)].into(), Vec::new(), true));
+    assert_eq!(kept.len(), 1);
+    assert_eq!((room.contacts, room.bytes), (1, 2 + b_bytes));
 }
 
 /// Each picked public calendar gets its share, and what one didn't use is still there.

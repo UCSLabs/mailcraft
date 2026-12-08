@@ -28,7 +28,7 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
 use crate::directory;
-use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom, kept_bytes, take_versions};
+use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -371,7 +371,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
-                    let (contacts, complete, retry, _listing, _asked) =
+                    let (contacts, complete, retry, _listing, _changed) =
                         match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new()).await {
                             Ok(read) => read,
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
@@ -380,7 +380,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                     "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
                                 );
                                 unread.push(picked.id.clone());
-                                (Vec::new(), false, false, None, std::collections::HashMap::new())
+                                (Vec::new(), false, false, None, Vec::new())
                             }
                         };
                     if retry {
@@ -469,11 +469,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 };
                 // (Who the book has already: contacts every earlier read of this run kept, so no
                 // round asks for anybody twice however the server orders its listing.)
-                let seen: std::collections::HashMap<String, (String, usize)> = out
+                let seen: std::collections::HashMap<String, String> = out
                     .contacts
                     .iter()
                     .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
-                    .map(|d| d.contacts.iter().map(|c| (c.id.clone(), (c.change_key.clone(), kept_bytes(c)))).collect())
+                    .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                     .unwrap_or_default();
                 let more = match self.read_public_contacts(&folder, room, left, &seen).await {
                     Ok(read) => read,
@@ -481,7 +481,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
                     Err(_) => continue,
                 };
-                let (contacts, complete, _retry, listing, asked) = more;
+                let (contacts, complete, _retry, listing, changed) = more;
                 if let Some(book) = out
                     .contacts
                     .iter_mut()
@@ -491,13 +491,25 @@ impl<E: HttpExchange> Run<'_, E> {
                     // deleted between the reads is gone from it, and mustn't survive inside a
                     // download that calls itself whole (#1270 review).)
                     if let Some(listing) = &listing {
-                        book.contacts.retain(|c| listing.contains(c.id.as_str()));
+                        book.contacts.retain(|c| {
+                            let stays = listing.contains(c.id.as_str());
+                            if !stays {
+                                room.free(c);
+                            }
+                            stays
+                        });
                     }
                     // (A contact an earlier read kept comes again only when it has changed
                     // since, and then in place of the old one.)
+                    // (Only contacts not here before are progress: reading one again is none.)
                     brought |= !contacts.is_empty();
-                    take_versions(&mut book.contacts, &asked, contacts, complete);
-                    book.complete |= complete;
+                    book.contacts.extend(contacts);
+                    let again = match self.reread_contacts(&mut book.contacts, &changed, room).await {
+                        Ok(again) => again,
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        Err(_) => false,
+                    };
+                    book.complete |= complete && again;
                     if !book.complete {
                         still.push(picked);
                     }
@@ -553,22 +565,15 @@ impl<E: HttpExchange> Run<'_, E> {
         folder: &FolderInfo,
         room: &mut ContactsRoom,
         books_left: usize,
-        seen: &std::collections::HashMap<String, (String, usize)>,
-    ) -> Result<
-        (
-            Vec<mailcraft_model::remote::RemoteContact>,
-            bool,
-            bool,
-            Option<std::collections::HashSet<String>>,
-            std::collections::HashMap<String, usize>,
-        ),
-        Asked,
-    > {
+        seen: &std::collections::HashMap<String, String>,
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>, Vec<(String, String)>), Asked>
+    {
         // (This book's share of what the run may still keep: a book that fills its share is read
         // again at the run's end, over just the books that filled theirs, so capacity the other
         // picks left unused reaches it. Contacts beyond the run's whole room stay unread until
         // the owner picks fewer books — the book keeps saying it isn't whole (#1270 review).)
         let (cap_contacts, cap_bytes) = room.share(books_left);
+        let mut changed: Vec<(String, String)> = Vec::new();
         let mut ids: Vec<(String, String)> = Vec::new();
         // (Every id the book listed, `seen` and share-cut ones included: what the listing holds
         // at its end is what the book holds now, which is what a second pass merges against.)
@@ -607,9 +612,12 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The entry the page before ended with: the step back asked for it again.)
                     continue;
                 }
-                // (Only a version that is named can be known to be the one held.)
-                if seen.get(id.0.as_str()).is_some_and(|(key, _)| !key.is_empty() && *key == id.1) {
-                    // (Brought by the first read already: the second pass asks for nobody twice.)
+                if let Some(held) = seen.get(id.0.as_str()) {
+                    // (Held already: read again only when it isn't known to be in this version,
+                    // and in its own place, not in one a new contact needs.)
+                    if (held.is_empty() || *held != id.1) && changed.len() < seen.len() {
+                        changed.push(id);
+                    }
                     continue;
                 }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
@@ -637,13 +645,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        // (One read again in a newer version takes its old copy's place, not one more.)
-        let replaced: std::collections::HashMap<String, usize> =
-            ids.iter().filter_map(|(id, _)| seen.get(id).map(|(_, bytes)| (id.clone(), *bytes))).collect();
-        room.give_back(&replaced);
-        let read = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await;
-        room.take_back(&replaced, read.as_ref().map(|(contacts, ..)| contacts.as_slice()).unwrap_or_default());
-        let (contacts, whole, _out_of_room, hole) = read?;
+        let (contacts, whole, _out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the
@@ -653,7 +655,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The listing only says what the book holds when the walk saw it to the end and the
         // server left no unreadable entry in it — the same ground `complete` stands on.)
         let listing = (listed && !junk).then_some(all_ids);
-        Ok((contacts, complete, retry, listing, replaced))
+        Ok((contacts, complete, retry, listing, changed))
     }
 }
 

@@ -100,19 +100,53 @@ impl ContactsRoom {
         (self.contacts.checked_div(books).unwrap_or(0), self.bytes.checked_div(books).unwrap_or(0))
     }
 
-    /// The room of contacts about to be read again, in a newer version.
-    pub(crate) fn give_back(&mut self, replaced: &std::collections::HashMap<String, usize>) {
-        self.contacts = self.contacts.saturating_add(replaced.len());
-        self.bytes = replaced.values().fold(self.bytes, |sum, bytes| sum.saturating_add(*bytes));
+    /// A contact kept is not kept after all: its place and bytes are free again.
+    pub(crate) fn free(&mut self, contact: &RemoteContact) {
+        self.contacts = self.contacts.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(kept_bytes(contact));
     }
 
-    /// Take it again for those that didn't come: their old copy stays.
-    pub(crate) fn take_back(&mut self, replaced: &std::collections::HashMap<String, usize>, fresh: &[RemoteContact]) {
-        let came: std::collections::HashSet<&str> = fresh.iter().map(|c| c.id.as_str()).collect();
-        for (_, bytes) in replaced.iter().filter(|(id, _)| !came.contains(id.as_str())) {
-            self.contacts = self.contacts.saturating_sub(1);
-            self.bytes = self.bytes.saturating_sub(*bytes);
+    /// Room to read the contacts `old` (id and bytes held) again: their own places and no other,
+    /// with their bytes and those still free.
+    fn places_of(&self, old: &std::collections::HashMap<String, usize>) -> ContactsRoom {
+        let bytes = old.values().fold(self.bytes, |sum, bytes| sum.saturating_add(*bytes));
+        ContactsRoom { contacts: old.len(), bytes, reserve_contacts: 0, reserve_bytes: 0 }
+    }
+
+    /// Put what was read again in the old copies' place and count the difference; one that
+    /// doesn't fit leaves the old copy, with its room. With the read `whole`, one that didn't
+    /// come is gone from the server. Answers whether everything is now as the server has it.
+    pub(crate) fn adopt(
+        &mut self,
+        kept: &mut Vec<RemoteContact>,
+        old: &std::collections::HashMap<String, usize>,
+        fresh: Vec<RemoteContact>,
+        whole: bool,
+    ) -> bool {
+        let came: std::collections::HashSet<String> = fresh.iter().map(|c| c.id.clone()).collect();
+        if whole {
+            kept.retain(|c| {
+                let gone = old.contains_key(&c.id) && !came.contains(&c.id);
+                if gone {
+                    self.free(c);
+                }
+                !gone
+            });
         }
+        let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
+        let mut fitted = true;
+        for contact in fresh {
+            let Some(held) = at.get(&contact.id).and_then(|i| kept.get_mut(*i)) else { continue };
+            let before = kept_bytes(held);
+            let after = kept_bytes(&contact);
+            if after > self.bytes.saturating_add(before) {
+                fitted = false;
+                continue;
+            }
+            self.bytes = self.bytes.saturating_add(before).saturating_sub(after);
+            *held = contact;
+        }
+        whole && fitted
     }
 
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
@@ -761,6 +795,25 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
+    /// Read again the contacts of `kept` that `changed` names, each in its old copy's place.
+    /// Answers whether all of them are now as the server has them.
+    pub(crate) async fn reread_contacts(
+        &mut self,
+        kept: &mut Vec<RemoteContact>,
+        changed: &[(String, String)],
+        room: &mut ContactsRoom,
+    ) -> Result<bool, Asked> {
+        if changed.is_empty() {
+            return Ok(true);
+        }
+        let named: std::collections::HashSet<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
+        let old: std::collections::HashMap<String, usize> =
+            kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
+        let mut places = room.places_of(&old);
+        let (fresh, whole, ..) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
+        Ok(room.adopt(kept, &old, fresh, whole))
+    }
+
     /// One contacts folder: its contacts, and whether the folder's whole list of them is here.
     async fn read_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>, room: &mut ContactsRoom) -> Result<(Vec<RemoteContact>, bool), Asked> {
         if room.own_spent() {
@@ -866,26 +919,25 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             };
             let have: std::collections::HashMap<String, String> = download.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect();
-            // (Not read again only in the version the first pass has.)
-            let rest: Vec<(String, String)> = ids.iter().filter(|(id, key)| key.is_empty() || have.get(id) != Some(key)).cloned().collect();
+            // (First those not here yet, then those not known to be in the version held.)
+            let rest: Vec<(String, String)> = ids.iter().filter(|(id, _)| !have.contains_key(id)).cloned().collect();
+            let changed: Vec<(String, String)> =
+                ids.iter().filter(|(id, key)| have.get(id).is_some_and(|held| key.is_empty() || held != key)).cloned().collect();
             let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
             // (A contact the first pass brought that the second listing no longer names: the
             // download may carry it, but can't claim to be the book whole.)
             let first_still_listed = have.keys().all(|id| listed_ids.contains(id));
-            let replaced: std::collections::HashMap<String, usize> =
-                download.contacts.iter().filter(|c| rest.iter().any(|(id, _)| *id == c.id)).map(|c| (c.id.clone(), kept_bytes(c))).collect();
-            room.give_back(&replaced);
-            let read_again = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await;
-            let (contacts, whole, _capped, _hole) = match read_again {
+            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                Err(_) => {
-                    room.take_back(&replaced, &[]);
-                    continue;
-                }
+                Err(_) => continue,
             };
-            room.take_back(&replaced, &contacts);
-            take_versions(&mut download.contacts, &replaced, contacts, whole);
+            download.contacts.extend(contacts);
+            let whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
+                Ok(again) => whole && again,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => false,
+            };
             download.complete = whole_books && list_whole && whole && first_still_listed;
         }
         Ok(())
@@ -1613,22 +1665,6 @@ fn took(
         }
     }
     whole
-}
-
-/// Add `fresh` to `kept`: one already there is replaced by what was read of it now. `asked`: the
-/// ones read again; with the read `whole`, one of those that didn't come is gone from the server.
-pub(crate) fn take_versions(kept: &mut Vec<RemoteContact>, asked: &std::collections::HashMap<String, usize>, fresh: Vec<RemoteContact>, whole: bool) {
-    if whole {
-        let came: std::collections::HashSet<&str> = fresh.iter().map(|c| c.id.as_str()).collect();
-        kept.retain(|c| !asked.contains_key(&c.id) || came.contains(c.id.as_str()));
-    }
-    let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
-    for contact in fresh {
-        match at.get(&contact.id).and_then(|i| kept.get_mut(*i)) {
-            Some(old) => *old = contact,
-            None => kept.push(contact),
-        }
-    }
 }
 
 /// Cut `download` to what a download is taken with: one cut is not whole, so nothing cut is

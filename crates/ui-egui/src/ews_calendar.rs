@@ -173,6 +173,10 @@ impl MailApp {
 
     /// `account`'s calendar was read for `from..to` at `now` (a Send/Receive's stretch, or a job's).
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
+        // (Whoever read them: days now read whole wait for nothing any more.)
+        if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+            parts.retain(|((start, end), ..)| !(from <= *start && *end <= to));
+        }
         let read = self.ews_calendar.read.entry(account).or_default();
         read.retain(|(_, _, at)| now - at < FRESH_MS);
         read.push((from, to, now));
@@ -285,9 +289,6 @@ impl MailApp {
             }
         } else if came_whole {
             self.ews_calendar.failures.remove(&account);
-            if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
-                parts.retain(|((from, to), ..)| !(job.stretch.0 <= *from && *to <= job.stretch.1));
-            }
             self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
         } else {
             self.ews_calendar_failed(account, now);

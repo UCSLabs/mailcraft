@@ -356,3 +356,18 @@ fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
     }
     assert!(!a.ews_calendar_tick_at(5.0));
 }
+
+/// A Send/Receive that read the days whole ends their wait too.
+#[test]
+fn days_a_send_receive_read_wait_no_longer_for_an_earlier_part() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
+    assert!(a.ews_calendar.partial.get(&account).is_none_or(Vec::is_empty));
+}

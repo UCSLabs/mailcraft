@@ -73,7 +73,8 @@ pub fn eligible(account: &Account) -> bool {
 pub(crate) fn server_of(account: &Account) -> Option<(String, String)> {
     account.ews.as_ref().map(|e| {
         let who = if e.username.trim().is_empty() { account.email.as_str() } else { e.username.as_str() };
-        (e.url.trim().to_owned(), who.trim().to_lowercase())
+        // (As `read_as_now` compares it: ASCII case aside.)
+        (e.url.trim().to_owned(), who.trim().to_ascii_lowercase())
     })
 }
 

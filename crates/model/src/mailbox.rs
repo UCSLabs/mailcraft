@@ -6253,10 +6253,15 @@ impl Mailbox {
                 kept.opened_public.into_iter().map(move |o| (a.id, o.id))
             })
             .collect();
-        let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+        // (Of accounts that share a number, the first keeps it; the rest are renumbered below.)
+        let mut keeps: HashMap<Id, bool> = HashMap::new();
+        for a in &self.accounts {
+            keeps.entry(a.id).or_insert(a.kind == crate::AccountKind::Exchange);
+        }
         for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
-            let stale =
-                c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()));
+            let stale = c.group == crate::PUBLIC_GROUP
+                && keeps.get(&c.origin.account) == Some(&true)
+                && !shown.contains(&(c.origin.account, c.origin.id.clone()));
             *only_stale.entry(c.id).or_insert(true) &= stale;
         }
         let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();

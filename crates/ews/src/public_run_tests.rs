@@ -79,6 +79,8 @@ struct PublicServer {
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
     busy_at_cap: bool,
+    /// Name no version of any item.
+    keyless: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -112,6 +114,7 @@ impl PublicServer {
             busy: false,
             old_at_cap: false,
             busy_at_cap: false,
+            keyless: false,
             listings: Mutex::new(0),
         }
     }
@@ -550,7 +553,10 @@ impl HttpExchange for PublicServer {
             None
         };
         let answered = match answer {
-            Some(body) => Ok(HttpResponse::new(200, body.into_bytes())),
+            Some(body) => {
+                let body = if self.keyless { body.replace(" ChangeKey=\"AQ==\"", "") } else { body };
+                Ok(HttpResponse::new(200, body.into_bytes()))
+            }
             None => crate::standin::block_on(self.standin.exchange(request)).unwrap_or(Err(TransportError::Other)),
         };
         ready(answered)
@@ -1233,4 +1239,20 @@ fn a_server_busy_for_the_last_time_at_the_cap_still_leaves_what_was_found() {
     assert!(result.public_partial, "{:?}", result.errors);
     assert_eq!(result.public_listing.unwrap().iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["pf-early"]);
     assert_eq!(result.busy_for, None);
+}
+
+#[test]
+fn a_book_of_unnamed_versions_cut_by_its_byte_share_still_finishes() {
+    let server = PublicServer { keyless: true, fat: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    // (Its share of the run's byte room ends the first read in the middle of the book; what the
+    // small pick leaves unused reaches it at the run's end, over every contact the first read
+    // didn't bring — none of them twice (#1270 review).)
+    assert_eq!(fat.contacts.len(), 200, "{}", fat.contacts.len());
+    assert!(fat.complete, "a byte-cut book is read on, not left a stuck prefix");
+    assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
+    nothing_written(&server);
 }
