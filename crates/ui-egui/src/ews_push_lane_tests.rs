@@ -169,6 +169,37 @@ fn a_run_beside_the_first_whose_password_is_turned_down_forgets_it() {
     assert!(a.passwords.contains_key(&first), "the other account is not touched");
 }
 
+/// Whether an account has to be signed in again (#1556) is said by a run beside the first as by
+/// the first: turned down, its account is marked and its password goes, even when the run then
+/// stops without its last piece; let in, the mark goes. A piece for the address the account had
+/// before (it was edited meanwhile) says neither.
+#[test]
+fn a_run_beside_the_first_says_whether_its_account_has_to_be_signed_in_again() {
+    let needed = |a: &MailApp, id: u64| a.session.mailbox.account(id).unwrap().sign_in_needed;
+    // Turned down, and its thread ends before the last piece.
+    let (mut a, _, pipes, first, second) = two_together();
+    pipes.lock().unwrap()[&second].send(EwsMailResult { auth_refused: true, ..piece(second, "bo@example.org") }).unwrap();
+    pipes.lock().unwrap().remove(&second);
+    a.poll_sync();
+    assert!(a.ews_extra.is_empty());
+    assert!(needed(&a, second) && !needed(&a, first), "that account alone");
+    assert!(!a.passwords.contains_key(&second), "the next Send/Receive asks for it again");
+    // For the address it had before: no mark, and none taken away. Its own answer takes it away.
+    let (mut a, _, pipes, _, second) = two_together();
+    let before = |piece: EwsMailResult| EwsMailResult { email: "before@example.org".into(), ..piece };
+    pipes.lock().unwrap()[&second].send(before(EwsMailResult { auth_refused: true, ..piece(second, "bo@example.org") })).unwrap();
+    a.poll_sync();
+    assert!(!needed(&a, second));
+    a.note_sign_in_needed(second, true);
+    let answer = || EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..piece(second, "bo@example.org") };
+    pipes.lock().unwrap()[&second].send(before(answer())).unwrap();
+    a.poll_sync();
+    assert!(needed(&a, second));
+    pipes.lock().unwrap()[&second].send(answer()).unwrap();
+    a.poll_sync();
+    assert!(!needed(&a, second));
+}
+
 /// A run whose thread ends early is over: nothing more comes, and it isn't started again at once.
 #[test]
 fn a_run_beside_the_first_that_ends_without_its_last_piece_is_let_go_of() {

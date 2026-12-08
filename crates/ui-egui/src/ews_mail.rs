@@ -171,9 +171,12 @@ impl MailApp {
 
     /// The server turned the password of `account` down: the next Send/Receive asks for it again,
     /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
-    /// then. What the system remembered is no good either.
+    /// then. What the system remembered is no good either. The window says so until a sign-in goes
+    /// through (#1556).
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
         let account = self.ews_credential_account(account);
+        // (An online archive's sign-in is its owner's, so the owner is the one marked, #1818.)
+        self.note_sign_in_needed(account, true);
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
         if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
@@ -284,7 +287,12 @@ impl MailApp {
                     log::warn!("ews mail: the run stopped without its last piece (its thread ended early)");
                     self.session.end_run_unfinished(account);
                     self.archive_run_ended(account, false, true);
-                    (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
+                    (self.sync_rx, self.sync_password) = (None, None);
+                    // A piece said the password was turned down before it stopped (#1556): it goes
+                    // as at a run's end, and the account is marked, so the next try asks again.
+                    if std::mem::take(&mut self.sync_refused) {
+                        self.ews_password_refused(account);
+                    }
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -306,7 +314,10 @@ impl MailApp {
                 }
                 continue;
             }
-            self.sync_refused |= piece.auth_refused;
+            // (A piece of a run for the address or server the account had before, edited while the
+            // run was under way, says nothing of its sign-in: the engine doesn't take it in either.)
+            let ours = mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
+            self.sync_refused |= ours && piece.auth_refused;
             // New mail may be waiting to be fetched whole: the background looks again.
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();
@@ -315,7 +326,12 @@ impl MailApp {
             self.ews_run_trouble |= untrusted;
             // The server answered with its folders or its mail: it took the password (#802).
             if piece.server_answered() {
-                self.keep_accepted_password(self.ews_credential_account(account));
+                let holder = self.ews_credential_account(account);
+                self.keep_accepted_password(holder);
+                // (And the sign-in went through, #1556: an online archive's is its owner's.)
+                if ours && !self.sync_refused {
+                    self.note_sign_in_needed(holder, false);
+                }
             }
             // What File › Info says: how this run signed in, and a certificate that needs a say.
             if !piece.signed_in_with.is_empty() {
